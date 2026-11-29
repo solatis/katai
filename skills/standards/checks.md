@@ -105,10 +105,10 @@ rewrite is declined as outside the change.
 5. Run `kt:audit <base>...HEAD plan: <plan>` when the change has a
    plan, and `kt:audit <base>...HEAD` when it has none. Held to the
    owner's lines, the word `lines` follows the range. Where the plan names a
-   document that the change did not change, such as the local note, its
-   path follows `also:`. Save the report verbatim. Apply
-   each row, or decline it with its reason. A row that rewrites lines outside
-   the change applies only to a block the owner wrote.
+   document that the change did not change, its path follows `also:`. Save
+   the report verbatim. Apply each row, or decline it with its reason. A row
+   that rewrites lines outside the change applies only to a block the owner
+   wrote.
 6. Run the step check again, fix each finding, and repeat until its last line
    reports 0 findings.
 

@@ -27,11 +27,11 @@ $ARGUMENTS
 
 ## This turn
 
-Read and report. The seed writes two things: the seed report, and on the
-first unit in a shared repository the orientation in the local note. The
-one other write is closing a met milestone, where `milestones.md` allows
-it. You write no code, documents or plans, create no tracker items or
-branches, make no commits and delete nothing.
+Read and report. The seed writes two things: the seed report, and the
+owner's answers to the values asked once in the local note. The one other
+write is closing a met milestone, where `milestones.md` allows it. You
+write no code, documents or plans, create no tracker items or branches,
+make no commits and delete nothing.
 
 ## Steps
 
@@ -157,10 +157,9 @@ repository's candidates come from, or which items are never offered, such
 as "only the items of the current release" or "the list is `TODO.md`, not
 the tracker". Take the candidates again as the answer says, and ask again.
 The answer is a value of the repository: the report's Where carries it as
-`candidates: <the answer>, settled by owner, <date>`, and the plan stage
-writes it into the instruction file with the values asked once, so that the
-next run starts from it. Ask for no such sentence where the owner gave
-none.
+`candidates: <the answer>, settled by owner, <date>`, and the seed writes
+it into the local note with the values asked once, so that the next run
+starts from it. Ask for no such sentence where the owner gave none.
 
 Correct: the milestone's goal is "a command line tool that scripts can
 drive". The tree has the tool's commands, and they print only text. You cut

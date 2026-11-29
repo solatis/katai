@@ -7,8 +7,9 @@ Date: 2026-11-29
 The owner chooses a way of working for a task by naming it with the command
 that starts the work, such as
 `/kt:start fix the retry bug. use the X workflow`. The start stage read
-those words as part of the description, and no later stage saw them. A plan, build or merge stage in a cleared session
-had no line that named the skill.
+those words as part of the description, and no later stage saw them. A
+plan, build or merge stage in a cleared session had no line that named the
+skill.
 
 Each stage also chose again, from the skill descriptions of its own
 session, which skill takes the tracker, the pull requests, CI and the merge.

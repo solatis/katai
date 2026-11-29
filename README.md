@@ -73,5 +73,11 @@ where it is in three steps:
    which skill takes each step, and the later stages read it there, so you
    name it once.
 
-What none of the three says, katai asks you once and writes down as a plain
-sentence in the repository's instruction file.
+What none of the three says, such as how pull requests are merged or which
+release branches take a change, katai asks you once and writes down as a
+plain sentence in `.claude/AGENTS.md` of your checkout, a note of yours that
+git does not track, so that the next piece of work does not ask again. What
+it learns about the code, such as the layout and the build and test
+commands, it proposes for the repository's root `AGENTS.md`, in a commit of
+the pull request that you and the repository's reviewers see. It writes
+nothing about katai there.

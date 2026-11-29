@@ -54,12 +54,15 @@ A value the unit rests on (`context.md`, "The values the unit rests on")
 that no printed line, instruction file or covering skill settles is asked
 once, here, with history's answer as the recommendation. A
 `release candidates:` line, for example, names a branch but does not say
-whether it takes merges. Its answer becomes one
-plain sentence in the repository's instruction file, a "no" included, so
-that no later unit asks it again. The plan stage writes that sentence; this
-round only asks. Read the instruction files and the local note first: a
-value they give is not asked.
+whether it takes merges. Read the instruction files, the local note and the
+plans in flight first: a value they give is not asked. "Where the answers
+go" says where each answer is written, so that no later unit asks it again.
 
+- The merge style, where the `merge style:` line reads `unknown` and
+  neither the instruction files nor the skill the owner invoked name one.
+  The choices are squash, fast-forward and merge commit, in that order. The
+  recommendation is the style the `merge:` line counts most, and there is
+  none where it counts no pull request.
 - Each release candidate that the instruction files and the covering skills
   do not name. One question per candidate, with three choices in this
   order: "takes every merge", "only when named at the plan review" and
@@ -78,8 +81,8 @@ value they give is not asked.
   listing. The `steps:` line carries the answer for this unit.
 - How items are made, where `item keys:` shows another tracker's keys and
   no skill covers that tracker. The choices are "the owner makes each item
-  and gives its key at the plan stage" and "no item, the plan is the item", and the recommendation follows the counts on the
-  `item keys:` line.
+  and gives its key at the plan stage" and "no item, the plan is the item",
+  and the recommendation follows the counts on the `item keys:` line.
 - A conflict between a rule of the instruction files and a rule file of
   katai's standards (the `standards` folder beside this skill's base
   directory) on what the owner's change adds: which rule wins there. With
@@ -134,12 +137,16 @@ Each answer is the owner's decision as of today's date, and the report
 carries it as `settled by owner, <date>`: a design answer in its Decisions
 entry, and a value in its Where line. The plan's Rationale repeats a design
 answer under "settled by" in the same words, so that the build can land it
-marked the same way. The plan stage writes each value into the repository's
-instruction file; the seed writes none of them. A choice the owner left to
-you is `proposal` and keeps your recommendation. An answer that gives an
-issue a new direction reshapes it before the report is written: run Shape
-each issue again for what the answer touches, and ask what the new shape
-raises.
+marked the same way. A value is a workflow fact (`kt:workflow`, "Where a
+fact goes"): write it into the local note as its answer comes, as "The
+local note" there says, so that a unit seeded next reads it. Two answers go
+elsewhere. Which skill takes a step stays on the `steps:` line of this
+unit. A conflict with a rule of the standards goes to the place the owner
+ruled: the local note, written now, or a tracked file, which the plan stage
+lands. A choice the owner left to you is `proposal` and keeps your
+recommendation. An answer that gives an issue a new direction reshapes it
+before the report is written: run Shape each issue again for what the
+answer touches, and ask what the new shape raises.
 
 A question the owner defers goes under Open questions. The plan records your
 recommendation for it, and the approval of the plan review settles it.
@@ -168,5 +175,6 @@ return `u64` or `String`?", so the owner has to open the code to learn what
 the cursor is. Or: three of the questions are about an issue the owner did
 not choose. Or: the id is listed first with the recommendation in its
 label, so the order says which one you want before the owner has read the
-alternatives. Or: the seed writes the answer about `release-2.x` into the
-instruction file itself.
+alternatives. Or: the answer about `release-2.x` waits in a plan for a
+`docs` commit, and a second unit seeded before that commit lands asks it
+again.

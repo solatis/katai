@@ -4,9 +4,8 @@ The `AGENTS.md` hierarchy is the map. The root file says which document
 answers which question, and the `AGENTS.md` of a directory says what that
 directory is and how to change it. Where the repository has no `AGENTS.md`,
 the instruction files Claude Code loaded, the `README` and the layout of the
-top folders are the map. In a shared repository the local note, which the
-stage printed, is part of the map. Follow that map rather than a list kept
-here, so that this skill stays correct as the repository changes.
+top folders are the map. Follow that map rather than a list kept here, so
+that this skill stays correct as the repository changes.
 
 First, scope. From the unit's issues and the structure of the repository as
 its documents describe it, write down the set the unit touches:
@@ -73,11 +72,12 @@ time. Gather them now:
 
 - The skill the owner invoked, or none, and which skill takes each step,
   in the order of `kt:workflow`, "Handing a step to a skill".
-- The checkout, main or linked, and `owner:` own or shared, which decides
-  the repository's instruction file (`kt:workflow`, "Own and shared").
+- The checkout, main or linked, and `owner:` own or shared (`kt:workflow`,
+  "Own and shared").
 - The base: the `base:` line, or a base the instruction files name for
   this work.
-- The merge style: the `merge:` line.
+- The merge style: the skill the owner invoked or the instruction files,
+  else the `merge style:` line (`kt:workflow`, "Branches and commits").
 - The forms of the names: the skill the owner invoked, the `recent:` lines,
   the instruction files, and the skill that covers the tracker
   (`kt:workflow`, "Names").
@@ -115,13 +115,16 @@ Each value has a source: a printed line, an instruction file at
 `path:line`, or the skill that supplied it. A value that has none of these
 is asked once, in the challenge round (`challenge.md`).
 
-## A first unit in a shared repository
+## The orientation the root file lacks
 
-Where `owner: shared` and the stage printed `local note: none`, gather as
-well what a later stage needs to find its way here: the layout in a few
-lines; the build, lint and test commands, with the file that names each;
-and the conventions you found, such as the base, the merge style, the forms
-of the names and the CI. `report.md` writes this orientation into the local
-note. A rule of a skill the owner invoked, such as its forms of names, is no
-convention of the repository and stays out of the orientation, because the
-next unit may run without that skill.
+Read the root instruction file (`kt:workflow`, "Where a fact goes") for the
+layout, the build, lint and test commands, and the conventions of the code
+in the scoped set. For each of these that the file says nothing about,
+gather it from the tree: the layout in a few lines, each command with the
+file that names it, each convention with a path that shows it. Gather
+nothing where the local note says that the root file takes no orientation,
+and nothing that a plan in flight already adds. `report.md` lists the
+orientation, and the plan stage lands it. The orientation holds nothing of
+the workflow and nothing of katai. A rule of a skill the owner invoked,
+such as its forms of names, is no convention of the repository and stays
+out, because the next unit may run without that skill.

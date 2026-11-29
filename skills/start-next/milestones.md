@@ -24,7 +24,7 @@ silent, the owner is asked:
   choices, and with history's answer as the recommendation: the order in
   which the recent milestones closed. This is a value asked once, so its
   answer goes into the report's Where as `settled by owner, <date>`, and
-  the plan stage writes it.
+  the seed writes it into the local note.
 - Whether a met milestone closes without asking. Where the instruction
   files say so, close it. Where they do not, ask the owner before closing
   it, with the evidence that it is met.
@@ -49,8 +49,8 @@ Work through these steps in order; each one feeds the next.
    says for a repository without open milestones.
 2. Its goals. Read the milestone's description whole
    (`gh api repos/{owner}/{repo}/milestones/<n>`). The goals are `owner` by
-   provenance where the repository's instruction file names milestone goals
-   among the owner's sources, and `agent` otherwise. Any mechanism the description
+   provenance where the instruction files name milestone goals among the
+   owner's sources, and `agent` otherwise. Any mechanism the description
    names beyond the goal is `agent`, as `kt:seed` classifies it.
 3. The tree against the goals. For each goal, check what the tree already
    delivers: the directories, the code, the tests, `git log`. A goal the
