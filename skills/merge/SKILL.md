@@ -223,8 +223,8 @@ pull request of this run, do this for each unit that this run completed:
    say that the owner may correct an assessment in words. The question
    carries no recommendation and nothing is picked in advance, because the
    owner's weighing is what it collects; a lesson marked `Asked: yes` says
-   so in its description. The decisions are listed in the question's
-   context and are not picked.
+   so in its description. The two summary lines and the decisions are
+   listed in the question's context and are not picked.
 5. Append the answer to `<unit>-candidates.md` under `## Owner's answer`:
    the date, the numbers picked, and the owner's words as they came. Where
    the owner picked none, write `<lessons>/<unit>.md` with the header lines
@@ -243,8 +243,8 @@ pull request of this run, do this for each unit that this run completed:
 
 Change no rule file: not katai's, not this repository's instruction files,
 not the owner's own configuration. A picked lesson is no request for a rule
-change. A rule changes only when the owner reads the records of several
-units together, as "Lessons" says.
+change, and it goes into no commit. It waits in the lessons folder as input
+for the later improvement session that "Lessons" names.
 
 ## The closing lines
 
@@ -289,5 +289,5 @@ to change the rule now. Or: you ask which lessons to capture with a
 recommendation, or you leave out a place you judge small, so the owner
 weighs the candidates as you weighed them. Or: you write the record before
 the owner approved the draft. Or: the owner leaves L2 unpicked, and the
-record drops it entirely, so a third unit with the same place shows no
-earlier one.
+record drops it entirely, so the later improvement session cannot see the
+same place recur in a third unit.

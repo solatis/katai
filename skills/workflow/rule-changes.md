@@ -17,7 +17,8 @@ before it reads or writes the lessons folder.
   during the unit, as "Changing a rule" says, and `<unit>-candidates.md`, the
   postmortem's candidate lessons and the owner's pick while the record is
   made.
-- After the unit's last pull request has merged, the postmortem sorts the
+- After the unit's last pull request has merged, the postmortem reads that
+  unit alone. It sums up what went right and what went wrong, and sorts the
   owner's marks on the unit's reviews into candidate lessons, a class or a
   place each, with a one-sentence assessment. The merge stage asks the
   owner which to capture, as a checklist. The postmortem then drafts the
@@ -29,13 +30,16 @@ before it reads or writes the lessons folder.
   to come, and a record that carries every mark at the same weight buries
   the lessons that do.
 - No stage turns a record into a rule change, and keeping a lesson asks
-  for none. The owner reads the records of several units together, of every
-  repository, and changes a rule when the same picked class shows across
-  them, as "Changing a rule" says. One unit's
-  marks are too few to weigh a sentence against its opposite, and a rule
-  rewritten after each unit swings between them.
+  for none. A lesson is never committed into a repository. It is input for
+  a later change of documentation, code or structure, and that change
+  states a fact or an instruction. Reading the records of many units
+  together, across repositories, belongs to a later improvement session
+  outside the stages, which katai does not hold yet. One unit's marks are
+  too few to weigh a sentence against its opposite, and a rule rewritten
+  after each unit swings between them.
 - A record stays until the owner deletes it. It may quote the owner's words
-  and the repository's names, because it stays on this machine.
+  and the repository's names, because it stays on this machine. It quotes
+  nothing of another unit or another repository.
 
 ## Changing a rule
 
@@ -52,7 +56,7 @@ change costs before the owner approves it.
    kind of place it was about: a doc comment, the top of a body, a line, a
    test, a plan sketch or a message. The change touches rules for that kind
    of place and for no other. The quotes go to the owner with the proposal
-   and stay out of any commit to katai.
+   and stay out of every commit.
 2. A class. The remarks come from two reviews or more, or the owner's words
    say that the defect recurs, such as "again", "always" or "you keep". One
    review without such words is a place. A place gets its fix and no rule.
@@ -65,10 +69,12 @@ change costs before the owner approves it.
    file and section. It changes one or two sentences.
 5. The replay. For each remark, the change says what the new sentence would
    have produced at that place. Then it searches the owner's earlier
-   remarks for the opposite complaint, in every project, through the
-   owner's review channel, with two or three wordings, and quotes up to
-   three of them. It says why the new sentence does not provoke them, or it
-   states the trade.
+   remarks in this repository for the opposite complaint, in its lessons
+   folder and through the owner's review channel, with two or three
+   wordings, and quotes up to three of them. It says why the new sentence
+   does not provoke them, or it states the trade. A search across
+   repositories belongs to the later improvement session that "Lessons"
+   names.
 6. Kind before quantity. A sentence that sets or removes a number, a share
    or a cap, or that says "most", "many" or "few", gives way to a sentence
    about the kind of thing and where it goes. A quantity stays only with its
@@ -84,23 +90,26 @@ change costs before the owner approves it.
 
 No stage asks the owner for a rule change. The postmortem drafts the
 unit's lessons and the owner picks and reviews them, as "Lessons" says, and a rule
-changes when the owner reads the records together and asks for it. During a review the build fixes the
+changes only when the owner asks for it. During a review the build fixes the
 places the owner remarked on and asks for no rule change. When the owner
 writes that a rule changes now, it changes in that build, in a commit of its
 own, except a rule of katai, which changes only from a session in katai's
-own clone. A lesson about how the owner wants the work done goes into a rule file
-through this section. A memory note may point at the rule, and it holds no
-lesson of its own.
+own clone. What the owner wants of the work becomes a rule only through
+this section, as a fact or an instruction. A lesson stays in the lessons
+folder. A memory note may point at the rule, and it holds no lesson of its
+own.
 
-A lesson has one of three homes. A lesson that holds unchanged for any
-repository, such as code standards, planning style or the workflow, is a
-change to katai. A lesson about this repository's code, build, layout or
-people is a sentence in this repository's instruction file. A lesson about
-how the owner works across repositories goes to the owner's own
-configuration. A lesson takes the home of the sentence that covers it; with
-none, the proposal names its home and the owner's answer may move it.
+A lesson leads to a change in one of three homes. A lesson that holds
+unchanged for any repository, such as code standards, planning style or the
+workflow, leads to a change to katai. A lesson about this repository's code,
+build, layout or people leads to a sentence in this repository's
+instruction file, or to a change of its documentation, code or structure.
+A lesson about how the owner works across repositories leads to a change to
+the owner's own configuration. A lesson takes the home of the sentence that
+covers it; with none, the proposal names its home and the owner's answer
+may move it.
 
-How each lands, once the owner asks for it:
+How a rule change lands, once the owner asks for it:
 
 - katai. A stage in another repository never edits katai. Where the owner
   asks there for a katai rule to change, add the owner's words, dated, to
@@ -120,15 +129,15 @@ How each lands, once the owner asks for it:
   and show the diff in the closing message.
 
 The owner's request is a yes to the change's text, not to a commit, so a
-lesson that lands as a commit gets its own review.
+rule change that lands as a commit gets its own review.
 
 Correct: the owner remarks on a missing step number in two reviews. After
 the merge, the postmortem drafts the class, the sentence that the build had
-read another way, the owner's earlier "don't go overboard with the
-numbering", and the unnumbered and numbered steps, after the owner picked
-it. Nobody asks about the rule. Some units later the owner reads the records,
-finds the same class in two other repositories, and rewords the one
-sentence in a session in katai's clone, with its decision record.
+read another way, and the unnumbered and numbered steps, after the owner
+picked it. Nobody asks about the rule, and the record stays in the lessons
+folder. Some units later, an improvement session in katai's clone reads
+the records together, finds the same class in two other repositories, and
+rewords the one sentence, with its decision record.
 
 Incorrect: the owner writes "too much prose" at three doc comments in one
 review, and the session caps every comment at two lines in the next commit.

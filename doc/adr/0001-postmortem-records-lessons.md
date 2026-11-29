@@ -1,6 +1,6 @@
 # 0001. The postmortem records lessons and changes no rule
 
-Date: 2026-11-28
+Date: 2026-11-29
 
 ## Context
 
@@ -22,28 +22,52 @@ carries every mark at one weight. The agent cannot tell a remark that
 matters for the units to come from a passing one, and a batch reading of
 many such records drowns the first in the second.
 
+As first decided, the postmortem also read far beyond its unit. To find a
+class and its opposite complaints, it read the records of every
+repository's units and searched the owner's remarks in every project. To
+find the sentence that covers a class, it read every katai skill, katai's
+records and the owner's whole configuration. It did both in each of its two
+passes. A record of a public repository could then quote the owner's words
+from a private one, and each pass read tens of thousands of lines for a
+unit whose marks fit on a page. Yet the owner's remarks already show what
+recurs, and the review of each pull request head names the rule sentence
+the build had followed.
+
 ## Decision
+
+The postmortem reads one unit and keeps its look at why short. It sums up
+what went right and what went wrong, and it sorts the lessons that follow.
+It reads the unit's marks, the unit's reviews, the commits that answered
+them, and the file of each rule sentence a review named. A class shows in
+this unit's marks: in two reviews or more, or in the owner's words that it
+recurs. The look at why ends at the sentence the reviews named, and at this
+repository's instruction files where they named none. The postmortem reads
+no record of another unit and no remark made in another repository.
 
 The postmortem runs in two passes. The first sorts every mark and returns
 the candidate lessons, a class or a place each, with a one-sentence
-assessment. The merge stage asks the owner which to capture, as one
-checklist with no recommendation and nothing picked in advance, and the
-owner may correct an assessment in words.
+assessment, under one line on what went right and one on what went wrong.
+The merge stage asks the owner which to capture, as one checklist with no
+recommendation and nothing picked in advance, and the owner may correct an
+assessment in words.
 
-The second pass drafts the record from the owner's pick. Each picked lesson
-holds its evidence and a before and after: the marked excerpt at the
-reviewed head and the same excerpt after the commit that answered it. A
-picked class also holds the rule sentence that covers it, what failed, the
-earlier opposite complaints and its home. A lesson not picked is one line.
-The draft holds no proposed rule text. The merge stage shows it for review,
-and writes the approved draft to
+The second pass takes the sort from the first and drafts the record from
+the owner's pick. Each picked lesson holds its evidence and a before and
+after: the marked excerpt at the reviewed head and the same excerpt after
+the commit that answered it. A picked class also holds the rule sentence
+that covers it, what failed, the opposite marks of the same unit and its
+home. A lesson not picked is one line. The draft holds no proposed rule
+text. The merge stage shows it for review, and writes the approved draft to
 `~/.local/state/katai/github.com/<owner>/<repo>/lessons/<unit>.md`. It asks
 nothing about rules.
 
-No stage turns a record into a rule change. The owner reads the records of
-several units together and changes a rule where a class shows across them,
-under the requirements of "Changing a rule". A katai rule changes only from
-a session in katai's clone. Where the owner asks for a katai change from
+A lesson stays in the lessons folder and is never committed into a
+repository. It is input for a later change of documentation, code or
+structure, and that change states a fact or an instruction. No stage turns
+a record into a rule change. Reading the records of many units together,
+across repositories, belongs to a later improvement session outside the
+stages, which katai does not hold yet. A katai rule changes only from a
+session in katai's clone. Where the owner asks for a katai change from
 another repository, the request goes into `<unit>-asked.md` in the lessons
 folder and the postmortem carries it into the record.
 
@@ -56,8 +80,8 @@ folder and the postmortem carries it into the record.
   not depend on where the sentence lives.
 - Record proposed sentences beside the evidence. Rejected: a sentence written
   from one unit anchors the later batch reading on that unit's view.
-- A stage that reads the records and proposes a batch. Not built yet; the
-  owner reads the folder by hand for now.
+- A stage that reads the records and proposes a batch. Not built yet. It is
+  the later improvement session.
 - Write the record uncurated and let the batch reading weigh it. Rejected:
   the reader of a batch no longer remembers which remark mattered, and the
   owner who made it does, at the end of the unit.
@@ -70,13 +94,32 @@ folder and the postmortem carries it into the record.
   keeps it at little noise.
 - Let the postmortem propose a pick. Rejected: a weight shown first is the
   weight the owner starts from.
+- Find classes and opposite complaints in the records and remarks of every
+  repository. Rejected: one repository's record would quote another, which
+  may be private, and the reading across units belongs to the later
+  improvement session.
+- Read every rule file of katai and of the owner's configuration to find
+  the sentence that covers a class. Rejected: the review already names the
+  sentence the build followed, and a search through every rule file is the
+  deep look that belongs to the later session.
+- Commit a lesson into the repository's instruction files. Rejected: a
+  lesson is the evidence of one unit, and a repository keeps the fact or
+  the instruction that a later change draws from it.
 
 ## Consequences
 
 - A merge no longer ends with questions about rules, and no rules pull
   request comes out of a merge. It ends with a checklist of lessons and a
   review of the draft, and the record waits until the owner approves it.
-- Lessons wait in the folder until the owner reads them, so a defect may
-  recur for a few units before its rule changes.
-- Records may quote private repositories; they stay on the machine, and a
-  katai change written from them is stated in general words.
+- A postmortem reads one unit, so its cost does not grow with the number of
+  repositories, records or installed skills.
+- A class that spans units shows only when the later session reads the
+  records together, so a defect may recur for a few units before its rule
+  changes.
+- A class whose reviews named the wrong sentence keeps that sentence in its
+  record, because the postmortem searches no further.
+- A record quotes the owner's words and its own repository's names. It
+  stays on the machine and quotes no other repository, and a katai change
+  written from it is stated in general words.
+- No lesson reaches a commit, so a repository's tracked files hold facts and
+  instructions and no history of reviews.
