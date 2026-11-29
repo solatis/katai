@@ -211,7 +211,7 @@ def <name>(<params>) -> <result>:
 // <Name> <contract claim> [evidence]
 func <Name>(<params>) (<result>, error) {
     // style: notes
-    // because: <reason, e.g. one match over the message kinds>
+    // because: <reason, e.g. one switch over the message kinds>
     //
     // at <line or construct>: <reason or what the line achieves> [evidence]
 }
