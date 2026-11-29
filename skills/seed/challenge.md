@@ -83,14 +83,6 @@ go" says where each answer is written, so that no later unit asks it again.
   no skill covers that tracker. The choices are "the owner makes each item
   and gives its key at the plan stage" and "no item, the plan is the item",
   and the recommendation follows the counts on the `item keys:` line.
-- A conflict between a rule of the instruction files and a rule file of
-  katai's standards (the `standards` folder beside this skill's base
-  directory) on what the owner's change adds: which rule wins there. With
-  it, where the answer is kept. Propose the place where this repository
-  already keeps its rules for the subject, as the context step found it,
-  and the form of "Where a repository departs from a rule" in
-  `kt:standards`. katai fixes no place, so the place is proposed for each
-  case and the owner rules on it.
 - Any other value a later step needs that nothing gives.
 
 In `/kt:start-next`, `milestones.md` may have asked the order of the
@@ -133,11 +125,9 @@ entry, and a value in its Where line. The plan's Rationale repeats a design
 answer under "settled by" in the same words, so that the build can land it
 marked the same way. A value is a workflow fact (`kt:workflow`, "Where a
 fact goes"): write it into the local note as its answer comes, as "The
-local note" there says, so that a unit seeded next reads it. Two answers go
-elsewhere. Which skill takes a step stays on the `steps:` line of this
-unit. A conflict with a rule of the standards goes to the place the owner
-ruled: the local note, written now, or a tracked file, which the plan stage
-lands. A choice the owner left to you is `proposal` and keeps your
+local note" there says, so that a unit seeded next reads it. One answer
+goes elsewhere: which skill takes a step stays on the `steps:` line of this
+unit. A choice the owner left to you is `proposal` and keeps your
 recommendation. An answer that gives an issue a new direction reshapes it
 before the report is written: run Shape each issue again for what the
 answer touches, and ask what the new shape raises.

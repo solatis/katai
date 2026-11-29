@@ -12,7 +12,7 @@ that change katai itself.
   that `claude plugin install kt --marketplace <clone>` installs it from a
   clone and loads it from there.
 - `skills/` holds one folder per skill. `start`, `start-next`, `plan`, `build`
-  and `merge` are the commands the owner types. `workflow`, `seed`,
+  and `merge` are the stage commands the owner types. `workflow`, `seed`,
   `postmortem`, `standards`, `read`, `audit`, `attack-plan`,
   `attack-build` and `github` are loaded by those and never typed.
 - `skills/github/` holds the commands of the pull-request and merge steps,
@@ -34,11 +34,13 @@ that change katai itself.
   the answer is formed.
 - `skills/standards/` holds the frame every standard shares in `SKILL.md`,
   and one rule file per subject beside it: `comments.md`, `prose.md`,
-  `names.md`, `code.md` and `tests.md`. Its "What a stage reads" is the
-  one read list of the stages. Beside it, `narrative-languages.md` holds
-  the examples of `narrative.md` in languages and `repair.md` the repair
-  of existing code and documents. `skills/audit/reconcile.md` holds how an
-  audit reconciles a change against its plan.
+  `names.md`, `code.md` and `tests.md`, with `narrative.md` on comments
+  inside functions and `placement.md` on where knowledge lives. Its "What
+  a stage reads" is the one read list of the stages. Beside them,
+  `narrative-languages.md` holds the examples of `narrative.md` in
+  languages, `checks.md` the checks after a change and `repair.md` the
+  repair of existing code and documents. `skills/audit/reconcile.md` holds
+  how an audit reconciles a change against its plan.
 - `scripts/repo_state.py` runs at the start of every stage and prints what
   the stage needs to know about the repository. `scripts/step_check_prs.py`
   runs at the start of the merge stage. Their tests are beside them:
@@ -56,8 +58,13 @@ katai is public and has to work for someone who has never heard of its
 author. A sentence belongs in katai only if a stranger with a GitHub
 repository could use it unchanged.
 
-- No company, no person, no private repository.
-- No tracker product other than GitHub, and no tracker id.
+- No company, no person, no private repository. katai's author and its
+  repository are named only where a file needs them: the manifests in
+  `.claude-plugin/`, the copyright line of `LICENSE`, and the clone command
+  of `README.md`.
+- No tracker product other than GitHub, and no id of a real item. An
+  example may invent a key, such as `AB-123`, to show a form that carries
+  one.
 - No product for asking the user or showing a review. katai says "ask the
   owner" and "show this for review". How that happens is the user's own
   configuration.
@@ -82,7 +89,7 @@ instruction file.
   installed clone stays on `main`.
 - Commit messages are one line: `type(scope): subject`, imperative and
   lowercase, with no body.
-- A change reaches `main` through a pull request, and `main` moves by
-  fast-forward.
+- A change reaches `main` through a pull request, which is squash-merged
+  with the subject `<PR title> (#<n>)`.
 - To try an install without touching a real configuration, run the install
   command with `CLAUDE_CONFIG_DIR` set to a scratch directory.

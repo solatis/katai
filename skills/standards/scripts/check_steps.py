@@ -1173,7 +1173,7 @@ def range_sources(base, rev, markdown_too):
     return Inputs(sha, sources, skipped)
 
 
-# The new side of a hunk header, such as "@@ -10,2 +12,3 @@ fn f()" with groups 12 and 3.
+# The new side of a hunk header, such as "@@ -10,2 +12,3 @@" with groups 12 and 3.
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 

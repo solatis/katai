@@ -54,13 +54,13 @@ Work through these steps in order; each one feeds the next.
 3. The tree against the goals. For each goal, check what the tree already
    delivers: the directories, the code, the tests, `git log`. A goal the
    tree meets is met; say so with the evidence.
-4. Candidates, in this order:
-   1. work in flight: a plan or an open pull request exists for it;
-   2. open issues of the milestone
+4. Candidates, in this order, leaving out work in flight, which a plan or
+   an open pull request names (`SKILL.md`, step 2):
+   1. open issues of the milestone
       (`gh issue list --milestone "<title>" --state open --json number,title,body`);
-   3. new issues, each a piece of what an unmet goal still needs that no
+   2. new issues, each a piece of what an unmet goal still needs that no
       open issue covers;
-   4. open issues with no milestone, only where they are small and on the
+   3. open issues with no milestone, only where they are small and on the
       subject of a candidate above.
 
    Every candidate carries its source: an issue number, or the goal it
@@ -71,7 +71,7 @@ Work through these steps in order; each one feeds the next.
 5. Return to `SKILL.md`, step 3, with the candidates.
 
 A milestone that has no issues yet, such as one just reached, is cut from
-its goals alone. Every candidate is then a new issue, from step 4.3.
+its goals alone. Every candidate is then a new issue, from step 4.2.
 
 An open issue of the milestone that the tree shows as landed is stale. It
 is reported and not offered, and it keeps the milestone open until the

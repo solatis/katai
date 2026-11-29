@@ -71,9 +71,10 @@ file in scope.
 3. `${CLAUDE_SKILL_DIR}/../standards/narrative.md` and
    `${CLAUDE_SKILL_DIR}/../standards/narrative-languages.md` when the scope
    holds code or tests. You apply it to each function in scope.
-4. `${CLAUDE_SKILL_DIR}/../standards/placement.md` when the scope holds
-   Markdown. You apply it, and the rules of the documentation folder's
-   `AGENTS.md`, to each document in scope.
+4. `${CLAUDE_SKILL_DIR}/../standards/placement.md` when the `placement`
+   check runs. You apply it to each comment and each document in scope,
+   and the rules of the documentation folder's `AGENTS.md` to each
+   document in scope.
 5. The documents of the change: each `AGENTS.md` from the root down to each
    path in scope, each decision record that the code in scope cites, and the
    paths after `also:`.

@@ -105,9 +105,8 @@ time. Gather them now:
   manifest and the lint configuration.
 - Where the repository keeps its rules for comments, code and tests: the
   instruction file, the document or the decision records that hold them,
-  each at `path:line`. A sentence found there that conflicts with a rule
-  file of `kt:standards` and does not name the rule is noted for the
-  challenge round.
+  each at `path:line`. The plan stage, which reads the rule files of
+  `kt:standards`, holds these rules against them.
 - For each existing item: the item, and the skill that read it.
 
 Each value has a source: a printed line, an instruction file at

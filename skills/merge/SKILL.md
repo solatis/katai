@@ -21,8 +21,15 @@ $ARGUMENTS
 </issues>
 
 The pull requests to merge are those of the issues the argument names, by
-item, pull request number or branch, else those the build-stage message of
-this session names. With neither, stop and ask the owner which.
+item, pull request number or branch. Without an argument, they are the open
+pull requests of the plans, each found by its plan's `Branch:` on a
+`pull request:` line, whose pushed head the owner approved in the build's
+review, read back as `kt:workflow`, "Asking and reviews", says. Where
+their plans name more than one unit on their `Unit:` lines, ask the owner
+which unit, or all of them. Where the owner's review channel cannot show an
+approval, such as this conversation in a cleared session, ask the owner
+which of the plans' open pull requests to merge. With none, say so and
+stop.
 
 ## Entry check
 

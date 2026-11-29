@@ -45,7 +45,7 @@ CUT_WINDOW = 40
 # source.
 BINARY_HEAD = 8000
 
-# The new side of a hunk header, such as "@@ -10,2 +12,3 @@ fn f()" with groups 12 and 3.
+# The new side of a hunk header, such as "@@ -10,2 +12,3 @@" with groups 12 and 3.
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 

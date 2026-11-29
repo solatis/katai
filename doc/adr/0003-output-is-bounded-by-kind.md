@@ -6,11 +6,11 @@ Date: 2026-11-28
 
 A stage fixes the form of its messages: the seed report, the plan-stage
 message, the build-stage message, the closing lines of the merge, and the
-answers of the two reader skills and the postmortem. Nothing bounded the
-text a session writes between tool calls. A build lands many commits and
-runs several checks, and a session tends to announce each step, repeat what
-a tool printed and restate the plan it follows. That text costs tokens, and
-the owner has to read past it to find the messages that matter.
+answers of the four skills that check a change and the postmortem. Nothing
+bounded the text a session writes between tool calls. A build lands many
+commits and runs several checks, and a session tends to announce each step,
+repeat what a tool printed and restate the plan it follows. That text costs
+tokens, and the owner has to read past it to find the messages that matter.
 
 The opposite defect matters as much. "Asking and reviews" asks that a
 question carries its context, because the owner reads it cold. The owner

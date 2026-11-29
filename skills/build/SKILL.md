@@ -23,9 +23,12 @@ $ARGUMENTS
 The issues are those the argument names: an item, a branch, or a unit's
 slug for all of its issues. Words that name every plan, such as "all plans"
 or "the plans", take every plan of the plans folder. Without an argument the
-issues are those the plan-stage message of this session names; with
-neither, stop and ask the owner which. Each issue's plan is the
-`<slug>-plan.md` in the plans folder whose header lines name it.
+issues are those of every plan whose `plan:` line says `Status: approved`,
+and the entry check below decides for each where the build starts. Where
+those plans name more than one unit on their `Unit:` lines, ask the owner
+which unit, or all of them. With no such plan, say so and stop. Each
+issue's plan is the `<slug>-plan.md` in the plans folder whose header lines
+name it.
 
 The plans, the script's output above and GitHub are the whole input, so the
 stage runs the same in a cleared session, from any checkout and from a
