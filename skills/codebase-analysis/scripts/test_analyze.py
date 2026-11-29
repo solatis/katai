@@ -91,13 +91,15 @@ class StepScriptTest(unittest.TestCase):
         cases = {
             "certain after the first round": (
                 "certain",
-                ["Scope", "Survey", "Deepen (Iteration 1 of 4)",
+                ["Scope", "Survey", "Deepen (Iteration 1 of 3)",
                  "Deepen Complete", "Synthesize"],
             ),
+            # The title counts the rounds that ask for reading, so the last
+            # of them reads "3 of 3".
             "never certain": (
                 "low",
-                ["Scope", "Survey", "Deepen (Iteration 1 of 4)",
-                 "Deepen (Iteration 2 of 4)", "Deepen (Iteration 3 of 4)",
+                ["Scope", "Survey", "Deepen (Iteration 1 of 3)",
+                 "Deepen (Iteration 2 of 3)", "Deepen (Iteration 3 of 3)",
                  "Deepen Complete", "Synthesize"],
             ),
         }

@@ -16,9 +16,9 @@ The script uses only the standard library, and it reads and writes no file.
 import argparse
 import os
 
-# The deepen step moves on to synthesize at this round, whatever the
-# confidence. Rounds 1 to 3 ask for more reading, and this round only moves on.
-MAX_DEEPEN_ITERATIONS = 4
+# The deepen step asks for more reading in this many rounds. The round after
+# the last one moves on to synthesize, whatever the confidence.
+DEEPEN_ROUNDS = 3
 
 CONFIDENCE_LEVELS = ("exploring", "low", "medium", "high", "certain")
 
@@ -203,8 +203,8 @@ DEEPEN = (
     "\n"
     "ADVANCE:\n"
     "  - confidence == certain: Proceed to SYNTHESIZE\n"
-    f"  - confidence != certain AND iteration < {MAX_DEEPEN_ITERATIONS}: Continue DEEPEN\n"
-    f"  - iteration >= {MAX_DEEPEN_ITERATIONS}: Force proceed to SYNTHESIZE"
+    f"  - confidence != certain AND iteration < {DEEPEN_ROUNDS}: Continue DEEPEN\n"
+    f"  - iteration >= {DEEPEN_ROUNDS}: Force proceed to SYNTHESIZE"
 )
 
 SYNTHESIZE = (
@@ -371,8 +371,8 @@ def survey_body(explore_cmd):
 def deepen_step(iteration, confidence, path):
     """Return the title, body and next command of one round of the deepen step.
 
-    Each round asks for more reading until the confidence is certain or the
-    last round is reached, and then the step moves on to synthesize.
+    Each of the DEEPEN_ROUNDS rounds asks for more reading. The step moves on
+    to synthesize once the confidence is certain or every round has run.
     """
     if confidence == "certain":
         return (
@@ -380,10 +380,10 @@ def deepen_step(iteration, confidence, path):
             "Deep understanding achieved.\n\nPROCEED to SYNTHESIZE step.",
             command(path, "--step 4"),
         )
-    if iteration >= MAX_DEEPEN_ITERATIONS:
+    if iteration > DEEPEN_ROUNDS:
         return (
             "Deepen Complete",
-            f"Maximum DEEPEN iterations reached ({iteration}/{MAX_DEEPEN_ITERATIONS}).\n\n"
+            f"All {DEEPEN_ROUNDS} DEEPEN iterations done.\n\n"
             "FORCE transition to SYNTHESIZE.",
             command(path, "--step 4"),
         )
@@ -391,7 +391,7 @@ def deepen_step(iteration, confidence, path):
     # confidence it assessed in this round.
     slot = "{" + "|".join(CONFIDENCE_LEVELS) + "}"
     return (
-        f"Deepen (Iteration {iteration} of {MAX_DEEPEN_ITERATIONS})",
+        f"Deepen (Iteration {iteration} of {DEEPEN_ROUNDS})",
         DEEPEN,
         command(path, f"--step 3 --iteration {iteration + 1} --confidence {slot}"),
     )
