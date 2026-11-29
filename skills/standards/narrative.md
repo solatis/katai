@@ -13,18 +13,17 @@ not copy their wording or their semantics.
 
 Each function gets one of three levels. Rule 2 of `comments.md` says when a
 function qualifies for each, which functions are bare whatever else is true
-of them, and that the first level that applies wins. The levels, in the
-order of the test:
+of them, and that the first level that applies wins. What each level gets,
+in the order of the test:
 
-1. Walkthrough. The reader cannot see the function's plan at any single line.
-   The function gets a doc comment, a walkthrough at the top of its body, one
-   back-reference per numbered step, and a note at each line where the reader
-   stops.
-2. Notes. The reader would stop at one or more lines of the function. It gets
-   a doc comment and a note at each such line.
-3. Bare. Any other function. Its body has no comment, except that a constant
-   says where it came from. It gets a doc comment only where the language's
-   convention for public items wants one.
+1. Walkthrough: a doc comment, a walkthrough at the top of its body, one
+   back-reference per numbered step, and a note at each line where the
+   reader stops.
+2. Notes: a doc comment and a note at each line where the reader would
+   stop.
+3. Bare: no comment in its body, except that a constant says where it came
+   from, and a doc comment only where the language's convention for public
+   items wants one.
 
 Length and branch count do not move a function between levels. A function
 with five obvious branches is bare, and a function with one dense line gets
@@ -49,22 +48,11 @@ Rule 10 of `comments.md` gives the size of each kind of comment. A comment
 above its size usually holds a second fact. Split it, and move each fact to
 the step or the line it concerns.
 
-The step check is `<scripts>/check_steps.py`, where `<scripts>` is the
-absolute path of the scripts folder, as the loaded `kt:standards` shows it
-in "The scripts". Run it over the source files in scope, with the deny
-patterns that step 1 of `checks.md` names:
-
-```
-python3 <scripts>/check_steps.py [--deny REGEX]... <path>...
-python3 <scripts>/check_steps.py --markdown <file.md>
-```
-
-The second form checks the fenced code blocks of a Markdown file whose fence
-names a language. The script prints one line per finding and ends with a line
-that counts them. It checks the step numbers, the back-references and the
-denied patterns. It does not check whether a back-reference sits at the right
-line, whether a function that qualifies has a walkthrough, or whether a
-comment is true.
+Run the step check over the source files in scope, in the form for paths
+that "The scripts" in `SKILL.md` gives, with the deny patterns that step 1
+of `checks.md` names. Its `--markdown` form checks the fenced code blocks of
+a Markdown file whose fence names a language. What the check covers, and
+what it leaves to the readers, the end of `comments.md` says.
 
 ## Examples
 
@@ -495,8 +483,8 @@ already shows the fact. The length of the code does not decide either.
    survive because it is there. A comment that reads as a patch on an
    earlier version is rewritten whole, even when every clause is true. Where
    the stage printed `owner: shared`, this holds for the blocks the owner
-   wrote, and "Held to the owner's lines" in `checks.md` says what happens
-   to a block of another author.
+   wrote, and "What a change is held to" in `SKILL.md` says what happens to
+   a block of another author.
 4. When the why cannot be verified, write the what and ask the owner for
    the reason. An audit lists the function under "Rationale unknown" as a
    question. Leave performance motives and history to the owner's answer.
@@ -538,5 +526,5 @@ already shows the fact. The length of the code does not decide either.
       qualifies for a walkthrough and has none, as a question under
       "Rationale unknown".
 7. New code elsewhere in this repository follows the same rules from the
-   start. "Repairing existing code and documents" in `SKILL.md` is the
+   start. "Repairing existing code and documents", in `repair.md`, is the
    repair path.

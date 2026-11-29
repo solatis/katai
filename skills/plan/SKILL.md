@@ -10,20 +10,18 @@ allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py")
 
 # /kt:plan -- the plan stage
 
-Load `kt:workflow` through the Skill tool first. This stage opens on this
-invocation and only this invocation. It creates tracker items, writes plans
-in the plans folder and writes down the values the owner answers here. It
-changes no tracked file, creates no branch and makes no commit.
+Load `kt:workflow` through the Skill tool first, and read its
+`${CLAUDE_SKILL_DIR}/../workflow/branches-and-steps.md` and
+`${CLAUDE_SKILL_DIR}/../workflow/names-and-facts.md`. This stage opens on
+this invocation and only this invocation. It creates tracker items, writes
+plans in the plans folder and writes down the values the owner answers
+here. It changes no tracked file, creates no branch and makes no commit.
 
 The argument, when the owner gave one, names the unit:
 
 <unit>
 $ARGUMENTS
 </unit>
-
-Ask the owner the way the owner's instructions say, and end your turn until
-the answer comes; where they say nothing, ask in this conversation. The same
-holds for the review this stage shows.
 
 ## Entry check
 
@@ -47,27 +45,18 @@ session, from any checkout and from a linked worktree.
 - A plan with `Status: approved` for an issue of the unit is through this
   stage: say so and leave it out.
 - No seed report and no draft plan of the unit: stop and say so.
-- `owner: unknown` is read as shared.
-
-"The instruction files" below are those Claude Code loaded and the local
-note as the script printed it. In a linked worktree the local note reaches
-the stage only through that print.
 
 ## Step by step
 
 1. Create the tracker item of every issue that has none, one at a time, in
    landing order.
 
-   If a skill covers this repository's tracker, use it for this step. The
-   stage keeps the order of the steps and the gates; the skill supplies how
-   the step is done.
-
-   The skill gets, in words, the issue's title word for word from the seed
-   report, its slug, the issue's paragraph, and the item of the issue it
-   stacks on. Where no skill covers the tracker, the script's tracker
-   evidence decides:
-   - GitHub issues in use, which is one or more open milestones or one or
-     more issues in 90 days: create the issue.
+   This is the tracker step of `kt:workflow`, "Handing a step to a skill".
+   The skill that takes it gets, in words, the issue's title word for word
+   from the seed report, its slug, the issue's paragraph, and the item of
+   the issue it stacks on. Where no skill takes it, the tracker evidence
+   decides, as `kt:workflow`, "The tracker", reads it:
+   - GitHub issues: create the issue.
 
      ```
      gh issue create -t "<title>" -b "<paragraph>" [-m "<milestone title>"]
@@ -78,14 +67,12 @@ the stage only through that print.
      `Depends on #<n>` for a stacked issue. `-m` names the milestone the
      seed report says the unit serves.
 
-   - Another tracker's keys on the `item keys:` line: make the item the way
-     the instruction files or the seed report's Where say items are made
-     here, a value asked once. Where neither says, or where the tracker
-     evidence reads `unknown`, ask the owner how the item is made, because
-     a GitHub issue there is a stray item, and write the answer as step 4
-     says.
-   - No tracker at all, which is no open milestone, no issue in 90 days and
-     no item keys: make no item. The plan is the item.
+   - Another tracker: make the item the way the instruction files or the
+     seed report's Where say items are made here, a value asked once.
+     Where neither says, or where the tracker evidence reads `unknown`, ask
+     the owner how the item is made, because a GitHub issue there is a
+     stray item, and write the answer as step 4 says.
+   - No tracker: make no item. The plan is the item.
 
    An issue the seed report marks `existing` keeps its item, and this step
    makes nothing for it. An issue a redirect adds gets its item here too,
@@ -93,8 +80,8 @@ the stage only through that print.
    pull request title of the seed report that holds the item's key as a
    placeholder gets the key now, as `kt:workflow`, "Names", says.
 
-2. Load `kt:standards` through the Skill tool, and read its
-   `narrative.md`, `placement.md`, `code.md` and `tests.md`.
+2. Load `kt:standards` through the Skill tool, and read the rule files
+   that its "What a stage reads" names for the plan stage.
 3. Read `${CLAUDE_SKILL_DIR}/plan-shape.md`, and write one plan per
    issue, `<slug>-plan.md` in the folder of the `plans:` line, in that
    shape, with `Status: draft`. Create the folder when it is missing. The
@@ -116,13 +103,12 @@ the stage only through that print.
      lines, without their sources.
 
 4. Write each answer the owner gives in this stage to a value asked once,
-   such as how items are made, into the local note at once, as
-   `kt:workflow`, "Where a fact goes", says, as one plain sentence, a "no"
-   included, such as "`release-2.x` takes no merges." The seed wrote the
-   answers of its challenge round already. An answer to a conflict with a
-   rule of the standards that the owner put in a tracked file is a
-   Knowledge row of the unit's first plan, and a `docs` commit of the build
-   lands it.
+   such as how items are made, into the local note as `kt:workflow`, "Where
+   a fact goes", says, such as "`release-2.x` takes no merges." The seed
+   wrote the answers of its challenge round already. An answer to a
+   conflict with a rule of the standards that the owner put in a tracked
+   file is a Knowledge row of the unit's first plan, and a `docs` commit of
+   the build lands it.
 
    Where the seed report has an Orientation section, the unit's first plan
    lands it in the root instruction file: a `docs` commit before its other
@@ -230,15 +216,15 @@ the stage only through that print.
    open questions.
 
 7. The owner's answer is one of two.
-   - An approval. An approval may carry remarks. Apply them, and the
-     approval stands for the result. Fold each remark into the plan it
-     concerns. A remark about comments rewrites every sketch it concerns,
-     as `plan-shape.md`, Design, says, and the step check of step 5 runs
-     again on the plans it changed. A remark that corrects a value which
-     holds beyond this unit, such as the reviewer or a release line, also
-     becomes a sentence as step 4 writes one, and so does a drop of the
-     orientation commit, such as "The root `AGENTS.md` takes no
-     orientation." The plans count as approved without a second review.
+   - An approval, also one that carries remarks ("Asking and reviews").
+     Fold each remark into the plan it concerns. A remark about comments
+     rewrites every sketch it concerns, as `plan-shape.md`, Design, says,
+     and the step check of step 5 runs again on the plans it changed. A
+     remark that corrects a value which holds beyond this unit, such as the
+     reviewer or a release line, also becomes a sentence as step 4 writes
+     one, and so does a drop of the orientation commit, such as "The root
+     `AGENTS.md` takes no orientation." The plans count as approved without
+     a second review.
      Change each plan's `Status:` line from `draft` to `approved`, so that
      a cleared session reads them as approved, and delete the seed report.
      Then post the plan-stage message and wait. The build stage opens when
@@ -263,10 +249,10 @@ Correct: the seed report names two issues, `cache-expiry` and
 `cache-metrics`, which stacks on it. The repository's history shows GitHub
 issues in use and no skill covers its tracker, so you create issue #41 with
 the seed report's title, then issue #42 with `Depends on #41`. You load the
-comment guide, write both plans, check them, show both in one review and
-end your turn. The owner approves with one remark about a sketch; you
-rewrite that sketch, run the step check on that plan, set both statuses to
-approved, delete the seed report, post the message and wait.
+standards guide and its rule files, write both plans, check them, show both
+in one review and end your turn. The owner approves with one remark about a
+sketch; you rewrite that sketch, run the step check on that plan, set both
+statuses to approved, delete the seed report, post the message and wait.
 
 Incorrect: the owner approves the plans and you create the first branch
 because the plans are approved. Or: you show each plan in its own review, so

@@ -10,7 +10,8 @@ This skill is a guide. A standard is a rule file in this skill's directory
 for one subject, one set for every repository. The guide says how the
 standards are applied, checked and departed from, and its references show
 examples. Read the rule file of a subject before you write anything of that
-subject.
+subject: "Files" says when, and "What a stage reads" says which files each
+katai stage reads.
 
 Where documents live and what they hold is the repository's own policy. It is
 the "Documentation strategy" section of the root `AGENTS.md`, which the
@@ -41,8 +42,12 @@ there.
 ## What a change is held to
 
 - Comments and documents: whole files where `owner: own`, and the lines the
-  change adds or rewrites where `owner: shared`, as "Held to the owner's
-  lines" says below.
+  change adds or rewrites where `owner: shared`. There a comment block that
+  another author wrote, as `git blame` shows, is not rewritten whole: a
+  finding in it is listed in the review's "Checks" and left, and rule 13 of
+  `comments.md`, which rewrites a touched block whole, holds for the
+  owner's own blocks. "Held to the owner's lines" in `checks.md` says how
+  each check is held to those lines.
 - Code and tests: what the change adds or rewrites, in every repository.
   Rule 18 of `code.md` and rule 17 of `tests.md` say so. Bringing existing
   code or tests under the rules changes what the code does or what is
@@ -55,7 +60,8 @@ one repository, such as a port, a fixture or a command, lives in its
 instruction files. Neither is written into a rule file here.
 
 The guide works from what the stage printed. Where no stage printed an
-`owner:` line, the repository counts as shared.
+`owner:` line, or the line reads `unknown`, the repository counts as
+shared.
 
 ## Where a reason lands
 
@@ -85,7 +91,7 @@ Where the repository has no "Documentation strategy":
   owner starts it as a unit, and it reaches the repository through a pull
   request that the others see. Until then a reason lands as `owner: shared`
   says above.
-- The repair of existing code and documents below does not run.
+- The repair of existing code and documents, `repair.md`, does not run.
 
 ## Files
 
@@ -93,14 +99,38 @@ Where the repository has no "Documentation strategy":
 | ------------------------- | ------------------------------------------------------------------------------------------- |
 | `comments.md`             | before you write or change code or a sketch: the rules for comments                         |
 | `prose.md`                | before you write a sentence of a comment or a document                                      |
-| `narrative.md`            | before you write or change code, or the sketches of a plan                                  |
+| `narrative.md`            | before you write or change code                                                             |
 | `placement.md`            | before you write or move a document, or a comment that holds knowledge                      |
 | `names.md`                | before you name a type, an interface, a function, a field, a module or a file               |
 | `code.md`                 | before you sketch or write a function, a type or a module                                   |
 | `tests.md`                | before you sketch or write a test                                                           |
 | `checks.md`               | after a change is complete, before it leaves the session                                    |
+| `repair.md`               | when you are asked to bring existing code and documents under the rules                     |
 | `scripts/check_steps.py`  | the step check: it checks walkthrough numbers, back-references and denied marks             |
 | `scripts/change_parts.py` | the part list: it splits a change, or the files under given paths, into parts for `kt:read` |
+
+### What a stage reads
+
+An author reads each rule file its work is held to, before the first work
+of that subject, and no file more. Each katai stage reads at these points:
+
+- The plan stage, before it writes the first plan: `comments.md`,
+  `prose.md`, `names.md`, `code.md`, `tests.md` and `placement.md`. Its
+  sketches, the claims and names of its Rationale and Design, its Tests
+  part and the homes of its reasons are of these subjects. Its audits hold
+  the Design to `code.md` and `names.md` and the Tests part to `tests.md`,
+  and its step check holds the sketches to the numbering of `comments.md`.
+  The build writes each comment from the plan's claims, so the plan does
+  not read `narrative.md`, which shows how the rules apply to written code.
+- The build stage, before the first commit of the session: `comments.md`,
+  `prose.md`, `narrative.md`, `placement.md`, `names.md`, `code.md` and
+  `tests.md`. Its commits carry code, tests, comments and documents, and
+  its audits hold them to each of these files. It reads `checks.md` after
+  the last code commit of its first issue, before the first check.
+- A fork reads what its own skill names. `kt:read`, `kt:attack-plan` and
+  `kt:attack-build` read no rule file, and `kt:audit` reads the files of
+  its focus.
+- A session outside the stages reads by the table above.
 
 ## The scripts
 
@@ -120,13 +150,13 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" --words <any words>
 
 `--plan` checks the sketches of a plan as `--markdown` does, and also its
 Tests part: each test sketch names its kind, what it pins, why it has its
-level and its fakes. Step 1 of `checks.md` names the deny patterns. `--lines <range>` keeps only
-the findings on the lines that `git diff -U0 <range>` adds or changes. For a
-git range, the check prints one line `skipped <path>: <reason>` on stderr,
-before the findings, for each changed file whose comment syntax it does not
-know, such as a build file or a test script, and for each directory it
-leaves out, such as `vendor/`, with the count of its changed files. The last
-line on stdout is
+level and its fakes. Step 1 of `checks.md` names the deny patterns.
+`--lines <range>` keeps only the findings on the lines that
+`git diff -U0 <range>` adds or changes. For a git range, the check prints
+one line `skipped <path>: <reason>` on stderr, before the findings, for
+each changed file whose comment syntax it does not know, such as a build
+file or a test script, and for each directory it leaves out, such as
+`vendor/`, with the count of its changed files. The last line on stdout is
 `check_steps: <n> findings in <m> files`. Exit status 0 means no finding, 1
 means findings, and 2 means a usage or git error. A skipped file is no
 finding.
@@ -139,13 +169,12 @@ agent `kt:cold-reader`, `kt:audit` on the agent `kt:auditor`, and
 cold reader knows no rule and no plan and reports where it stops. The
 auditor knows the rules and reports each line that breaks one. The
 attacker knows the claims and no rule, and reports each claim it broke
-with the case that breaks it. An agent
-file says how its reader thinks, and the skill says what it reads and how
-it answers. Call each through the
-Skill tool, with the words after its name as its arguments. The subagent sees
-none of the conversation, and its last message comes back to the caller. The
-skill passes its first words to a script, so each of them is one plain word
-without quotes or spaces.
+with the case that breaks it. An agent file says how its reader thinks, and
+the skill says what it reads and how it answers. Call each through the
+Skill tool, with the words after its name as its arguments. The subagent
+sees none of the conversation, and its last message comes back to the
+caller. The skill passes its first words to a script, so each of them is
+one plain word without quotes or spaces.
 
 - `kt:read` takes the range of a change, or one or more paths joined
   by commas, and the number of one part, and nothing else. For paths, the
@@ -154,13 +183,8 @@ without quotes or spaces.
   The script splits a range into parts of about 300 changed lines, and paths
   into parts of about 300 lines. One reader reads each part. A reader who has
   not seen the change reads the files as they are on disk, every changed text
-  file included. It returns one row for each line where it stopped, each
-  function whose plan it had to rebuild, each comment that told it nothing,
-  each walkthrough item that repeats its code, each statement it believes
-  false, each doc comment that does not say with a verb what its function
-  does, each sentence it had to untangle, each term the code defines that a
-  comment uses before any comment explains it, and each term or statement in
-  a document it could not place.
+  file included. It returns one row for each place where it stopped, and
+  each row names the kind of the stop.
 - `kt:audit <scope> [lines] [plan: <plan>] [focus: ...] [also: ...]`
   takes a range or one path. `lines` holds it to the lines the change adds or
   rewrites. It may also take a plan to reconcile against, a focus that limits
@@ -184,22 +208,10 @@ whole answer. That answer is no check that ran, and the caller corrects the
 call and runs the check again.
 
 The caller of an attack passes the plan or the range alone, for the same
-reason as the caller of `kt:read`. The caller of `kt:read` passes the range or the paths and the part
-number alone, because the reader is useful only while it does not know what
-the author knows. The caller of `kt:audit` adds facts about the task,
-and never its view of the result.
-
-## Held to the owner's lines
-
-Where the stage printed `owner: shared`, the checks judge only the lines that
-the change adds or rewrites. Where it printed `owner: own`, every check covers
-whole files. "Held to the owner's lines" in `checks.md` says how each check
-is held to those lines: the step check takes `--lines <base>...HEAD`, a
-reader's stop on a line the change does not touch is declined with that
-reason, and `kt:audit` gets the token `lines`. A comment block that
-another author wrote is not rewritten whole. A finding in it is listed in the
-review's "Checks" and left. Rule 13 of `comments.md`, which
-rewrites a touched block whole, holds for the owner's own blocks.
+reason as the caller of `kt:read`. The caller of `kt:read` passes the range
+or the paths and the part number alone, because the reader is useful only
+while it does not know what the author knows. The caller of `kt:audit` adds
+facts about the task, and never its view of the result.
 
 ## Who writes
 
@@ -234,7 +246,7 @@ repair.
    mentions a plan, a review, an issue or the conversation, counts as wrong
    even when each clause is true. It is rewritten whole from the code. Held
    to the owner's lines, this holds for the owner's own blocks, and a block
-   of another author is reported as the section above says.
+   of another author is reported as "What a change is held to" says.
 4. Code that needs a comment gets it. A missing note at a line where the
    reader stops is as much a defect as a note that repeats its line. A
    function that qualifies for a walkthrough under `comments.md` gets one,
@@ -244,65 +256,6 @@ repair.
    of the surrounding file.
 6. Moving is cut-and-paste, not copy. After a move the knowledge exists once,
    at the most local place, and every other mention is a pointer or is gone.
-
-## Repairing existing code and documents
-
-A session that is asked to bring existing code and documents under the rules
-works as follows:
-
-1. Read `comments.md`, `prose.md` and the repository's policy files. If the root `AGENTS.md`
-   has no "Documentation strategy" section, stop and say so; the repair runs
-   only where the repository has one.
-2. Run `kt:audit <path>` for one component directory at a time, leaf
-   directories first. Several `kt:audit` calls for independent
-   components may run side by side. Keep each report as it came back.
-3. Apply each report row by row. Write a reason only from the evidence its
-   row names, or from evidence you find yourself. Ask the owner for each
-   reason that has no evidence, and write that comment after the answer
-   arrives. A row you do not apply is declined with its reason.
-4. Verify. After editing Markdown, run `npx prettier --write` on the touched
-   files. Do not run a code formatter. Review `git diff` hunk by hunk: every
-   changed line in a source file must be a comment line. Revert any hunk that
-   changes a non-comment token and redo it by hand. Run the step check over
-   the changed files, with the deny patterns that step 1 of `checks.md`
-   names, and fix each finding until it reports none. Run the build or
-   tests when that is cheap.
-5. Follow `checks.md` over the commits of the repair, with one difference in
-   the first reader round, which is step 2 of `checks.md`. Where that step
-   lists the parts of the range of the change, a repair lists the parts of the
-   paths that it gave to `kt:audit`, so that a reader also reads the
-   functions that the repair left as they were. The second reader round, step
-   4 of `checks.md`, reads its range as `checks.md` says.
-6. Report, in the form of the "Report" section, with the rows applied and
-   declined.
-
-## Reconciling against a plan document
-
-A plan document says what the comments and documents were going to be,
-written while the reasons were still in context; the code says what they
-became. The gap between the two is where reasons get lost, because the plan
-is deleted once its work lands. `kt:audit` follows these steps when
-its caller names a plan:
-
-1. Collect every promise the plan makes about prose: each claim in the
-   sketches of its design section, and each row of its rationale table with
-   the landing place its knowledge section gives it (a decision record, an
-   `AGENTS.md` row, a code comment, or `plan only`).
-2. Skip the `plan only` rows. The plan drops them on purpose.
-3. Hold every other promise to the cut pass in `narrative.md` before
-   looking for it. A promise that fails the cut pass is not written, even
-   when the plan asks for it: it repeats the code, it names a rejected
-   alternative no reader of that line would propose, or it records the
-   conversation. List it under "Dropped on purpose".
-4. For each remaining promise, find where it landed. A changed wording is
-   fine when the claim survives. A claim that is gone is a finding.
-5. Each finding becomes one row of the narrative or placement plan table,
-   with the plan as its evidence for each reason, so the session that applies
-   the report writes the missing reason where the plan said it would go. A
-   promise the code contradicts (the design changed while building) is not
-   written. It goes under "Needs a human" with both versions quoted.
-6. Report the findings under "Unlanded from the plan", one line each: the
-   promise, where the plan said it would land, what is there instead.
 
 ## Report
 

@@ -16,15 +16,15 @@ that reader: an executor who writes every commit, every comment and every
 document row from the plan alone, without guessing and without asking, and
 who could defend each choice to the owner the way you can now.
 
-Step 2 of the plan stage has loaded `kt:standards` and read its
-`narrative.md` and `placement.md`. They give the comment shape and the
-placement ladder the build stage is held to, so the plan's comment
-specifications and homes name that shape from the start rather than
-repaired after. The guide's vocabulary names the shapes; the plan is still
-read by someone who has not loaded it, so every shape and reason is said in
-plain words. "The comment rules" below are the rules that guide applies.
-Step 2 has also read `code.md` and `tests.md`, which the Design and its
-tests are held to.
+Step 2 of the plan stage has loaded `kt:standards` and read the rule files
+it names for the plan stage. `comments.md` and `placement.md` give the
+comment shape and the placement ladder the build stage is held to, so the
+plan's comment specifications and homes name that shape from the start
+rather than repaired after. The guide's vocabulary names the shapes; the
+plan is still read by someone who has not loaded it, so every shape and
+reason is said in plain words. "The comment rules" below are the rules of
+`comments.md`. `code.md`, `names.md` and `tests.md` are what the Design,
+its names and its tests are held to.
 
 ## Header
 
@@ -88,22 +88,17 @@ it is never dropped.
    with its evidence in brackets (`path:line`, a test, a Rationale row).
    The doc comment holds one to three contract facts. A function that
    qualifies for a walkthrough under the comment rules is sketched with the
-   walkthrough in full. The walkthrough opens with what the function does
-   and how, and then has one numbered item per step. An item says what its
-   step does, and it gives the step's reason when the step has one. Below
-   the walkthrough, the sketch puts one back-reference per item at the
-   place where its step will begin. A back-reference is a one-line comment
-   with the item's number and a few words from the item, and it carries no
-   claim and no evidence. A note claim sits at the line or construct it
-   explains. It gives a reason, such as why a guard, a threshold, a
-   constant or an order is there, or it says what a dense line achieves,
-   such as a closure, a pattern, a combinator chain or arithmetic on
-   indexes. A rejected alternative appears at a line only when a reader of
-   that line would propose it. A pseudo-code statement may anchor a step
-   (`expired = entries_older_than(region, ttl)`) and is
-   illustrative: the code commit follows the signature and the claims, not
-   the sketch's statements. A claim is one sentence, and two claims never
-   share a bullet.
+   walkthrough in full, its items as rule 3 of `comments.md` gives them.
+   Below the walkthrough, the sketch puts one back-reference per item at
+   the place where its step will begin, as rule 6 gives it, and a
+   back-reference carries no claim and no evidence. A note claim sits at
+   the line or construct it explains and says what rule 7 asks of a note. A
+   rejected alternative appears at a line only where rule 12 allows it. A
+   pseudo-code statement may anchor a step
+   (`expired = entries_older_than(region, ttl)`) and is illustrative: the
+   code commit follows the signature and the claims, not the sketch's
+   statements. A claim is one sentence, and two claims never share a
+   bullet.
 
    The sketch is the shape and the claims, not the wording. The executor
    rewrites every comment at build time, with the code in view, in the
@@ -145,12 +140,11 @@ it is never dropped.
    <date>" keeps that trace in a document or a record, and in a comment it
    reaches no mark of who decided or when.
 
-   In a repository the owner shares with others, a reason lands in a code
-   comment on the owner's lines or in a file there that is already the
-   owner's, and nothing of the workflow goes into a file a colleague keeps.
-   In every repository, each fact of the seed report's Orientation section
-   is a row here that lands in the root instruction file with a `docs`
-   commit (`kt:workflow`, "Where a fact goes").
+   In a repository the owner shares with others, a reason lands as "Where a
+   reason lands" in `kt:standards` says. In every repository, each fact of
+   the seed report's Orientation section is a row here that lands in the
+   root instruction file with a `docs` commit (`kt:workflow`, "Where a fact
+   goes").
 
 6. How the knowledge lands. One line: the build stage is `/kt:build`,
    which writes every comment and document row from sections 4 and 5 in

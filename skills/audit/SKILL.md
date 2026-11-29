@@ -129,9 +129,9 @@ with no finding gets the one line `no rows`.
   with Grep for the two forms that rule 16 of `comments.md` forbids: the
   path of the repository's folder of decision records, and `(owner,`.
 
-When a plan is named, follow "Reconciling against a plan document" in the
-guide. A reason that nothing supports is a question under "Rationale
-unknown".
+When a plan is named, read `${CLAUDE_SKILL_DIR}/reconcile.md`, "Reconciling
+against a plan document", and follow it. A reason that nothing supports is
+a question under "Rationale unknown".
 
 ## Your answer
 
