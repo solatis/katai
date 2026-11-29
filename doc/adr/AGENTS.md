@@ -24,3 +24,4 @@ same commit, as "Changing a rule" in `skills/workflow/rule-changes.md` asks.
 | [0008](0008-the-seed-records-which-skill-takes-each-step.md)            | The owner names a skill at the start, and the seed records which skill takes each step                           |
 | [0009](0009-what-a-stage-learns-goes-by-its-kind.md)                    | What a stage learns goes by its kind: workflow facts to the local note, code orientation to the root `AGENTS.md` |
 | [0010](0010-katai-defaults-give-way-and-a-merge-style-is-asked-once.md) | katai's defaults give way to the repository and the owner, and an unknown merge style is asked once              |
+| [0011](0011-a-stage-reads-the-rules-it-acts-on.md)                      | A stage reads the rules it acts on, and each rule has one home                                                   |

@@ -10,16 +10,13 @@ allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py")
 
 # /kt:build -- the build stage
 
-Load `kt:workflow` through the Skill tool first. An argument, when the
-owner gave one, is:
+Load `kt:workflow` through the Skill tool first, and read its
+`${CLAUDE_SKILL_DIR}/../workflow/branches-and-steps.md`. An argument, when
+the owner gave one, is:
 
 <issues>
 $ARGUMENTS
 </issues>
-
-Ask the owner the way the owner's instructions say, and end your turn until
-the answer comes; where they say nothing, ask in this conversation. The same
-holds for every review this stage shows.
 
 ## The plans
 
@@ -52,18 +49,13 @@ Read the script's lines as `kt:workflow`, "What the stage printed", says.
   else. Untracked files do not matter.
 - `base vs origin:` that says the fetch failed is a stop, because the
   branches are cut from what the fetch brought.
-- `owner: unknown` is read as shared. "The instruction files" below are
-  those Claude Code loaded and the local note as the script printed it; in a
-  linked worktree the local note reaches the stage only through that print.
 - The merge style is the one `kt:workflow`, "Branches and commits", gives.
   Where the plan's `Invoked:` line names a skill, load it to read the style
   it names. Where the style is still unknown, ask the owner as that
   section says, before the first commit.
 
 Per issue, the script's `branch:` line that names the plan's branch decides
-where the build starts. An open pull request has a line of its own,
-`branch: <branch> open #<n>`, and each other state is one line that lists
-its branches, such as `branch: merged <k> (<branch> #<n>, ...)`:
+where the build starts:
 
 - No `branch:` line names it: read
   `gh pr list --head <branch> --state all --json number,state` first. With
@@ -89,10 +81,9 @@ its branches, such as `branch: merged <k> (<branch> #<n>, ...)`:
 
 ## The commits
 
-Load `kt:standards` through the Skill tool once, before the first
-code commit of the session, and read its `narrative.md`, `placement.md`,
-`code.md` and `tests.md`.
-Then, issue by issue in landing order:
+Before the first commit of the session, load `kt:standards` through the
+Skill tool and read the rule files that its "What a stage reads" names for
+the build stage. Then, issue by issue in landing order:
 
 1. Cut the branch. For an issue on the base, cut it from origin's base as
    the script's fetch left it, so a stale local base does not matter:
@@ -101,13 +92,9 @@ Then, issue by issue in landing order:
    `git switch -c <branch> <parent branch>`.
 2. Land the plan's Commits section in order, one small commit each, with
    the plan's subjects. Every other commit of the build takes the form that
-   those subjects show. What a commit must pass depends on the merge style:
-   - Fast-forward or merge commit: each commit builds and passes lint and
-     tests with the commands the instruction files name, because every
-     commit lands on the base as it is.
-   - Squash: each commit runs what the instruction files name for a commit,
-     which may be nothing, because only the squashed head lands, and that
-     head must be green in CI.
+   those subjects show. Each commit passes what `kt:workflow`, "Branches and
+   commits", asks of a commit under the merge style, with the commands the
+   instruction files name.
 
    The plan is followed to the letter; a deviation the code forces is said
    in the build-stage message, never made silently.
@@ -122,26 +109,22 @@ Then, issue by issue in landing order:
    number where the comment needs the pointer. A claim the code contradicts
    is not written; it is reported in the build-stage message with both
    versions. Where a commit changes code that already has comments, the
-   blocks it touches are rewritten whole from the code as it then is. They
-   are never patched with another clause. Where `owner: shared`, that holds
-   for the owner's own blocks: a block another author wrote, as `git blame`
-   shows, keeps its wording, and a finding in it is listed in the review's
-   "Checks" and left. The sentences the plan's Knowledge section lands in
-   the root instruction file go in a `docs` commit of their own. Where
-   `owner: shared`, that commit adds sentences and changes none that
+   blocks it touches are rewritten whole from the code as it then is, as
+   rule 13 of `comments.md` says, and never patched with another clause. A
+   block another author wrote keeps its wording, as "What a change is held
+   to" in `kt:standards` says. The sentences the plan's Knowledge section
+   lands in the root instruction file go in a `docs` commit of their own.
+   Where `owner: shared`, that commit adds sentences and changes none that
    another author wrote.
 
    The plan's claims are the least the code carries. A line that turns out
    to make the reader stop, and that the plan did not foresee, gets its note
-   in the same commit as the code. The note gives a reason, such as why a
-   threshold, an ordering constraint or a constant is there, or it says
-   what a dense line achieves. A rejected alternative goes into a note only
-   where a reader of that line would propose it. A function that comes into
-   being during the build is commented under the same rules as a sketched
-   one, although the plan has no sketch of it. Each of these comments is
-   written from evidence you can name. A reason you would have to invent is
-   asked of the owner before the commit that needs it, never written as a
-   guess and never left out silently.
+   in the same commit as the code, as rule 7 of `comments.md` gives it. A
+   function that comes into being during the build is commented under the
+   same rules as a sketched one, although the plan has no sketch of it.
+   Each of these comments is written from evidence you can name. A reason
+   you would have to invent is asked of the owner before the commit that
+   needs it, never written as a guess and never left out silently.
 
    The tests of a commit are those of the plan's Tests part, each of the
    kind its entry names. A test the code forces that the plan did not
@@ -149,200 +132,82 @@ Then, issue by issue in landing order:
    with its kind. A fake of a subsystem that no Rationale row names is
    asked of the owner before the commit that needs it.
 
-   After the last code commit, attack the built change, before every
-   other check, because a finding of the attacker changes code and tests
-   that the others would read:
+3. After the last code commit, run the checks of `checks.md` of
+   `kt:standards`, in its order and as it writes them: the attack, the
+   audits of code and tests, then its steps 1 to 6. Run each through the
+   command or the skill it names. Its `<base>` is the `<base>` above, its
+   `<plan>` is `<plans folder>/<slug>-plan.md`, and the two audits of code
+   and tests take `plan: <plan>`. `checks.md` holds the procedure, and the
+   build adds this:
 
-   ```
-   kt:attack-build <base>...HEAD
-   ```
+   - Each answer is saved verbatim in the plans folder before any of its
+     findings is closed: the attack as `<slug>-build-attack.md`, the audits
+     of code and tests as `<slug>-audit-code.md` and
+     `<slug>-audit-tests.md`, the answers of the first and the second
+     reader round, in the order of the parts, as `<slug>-read-1.md` and
+     `<slug>-read-2.md`, and the audit of step 5 as `<slug>-audit.md`. An
+     audit with nothing to read, such as the tests audit of a change that
+     adds no test, is skipped, and the review says so.
+   - Below each answer, without changing it, one line per finding says how
+     it was closed. In `<slug>-build-attack.md`:
+     `<path>:<line> | fixed <sha>`, `<path>:<line> | question` or
+     `<path>:<line> | declined: <reason>`; a decline without a line that
+     refutes the case is no decline. In the files of the audits of code and
+     tests: `<path>:<line> | applied <sha>`, `<path>:<line> | question` or
+     `<path>:<line> | declined: <reason>`. In the two reader files: the
+     lines of "What the reviewer sees" in `checks.md`. In
+     `<slug>-audit.md`: `<section>: <finding> | applied <sha>` or
+     `<section>: <finding> | declined: <reason>`.
+   - A fix of the attack carries the test that pins it. A rename or a
+     restructuring is a `refactor` commit of its own, and comments and
+     documents land in one `docs` commit per file. The findings of the last
+     step check, step 6, are fixed in one more commit. Each commit of the
+     checks passes what step 2 asks of a commit.
+   - A finding of the attack that only a design change answers is a
+     deviation from the plan and is asked of the owner. There is no second
+     attack.
+   - A comment that closes a reader's stop is written from a `path:line`, a
+     test, a Rationale row of the plan or an answer of the owner, and it
+     answers the question without copying its words. A statement a reader
+     believed false is fixed, or it stays with the line that shows it true
+     as the reason.
+   - In the audit of step 5, a proposal to cut a note that closed a reader's
+     stop is declined, with that stop as the reason. An "Unlanded from the
+     plan" finding lands in a commit, or it is declined with the reason it
+     was dropped; the merge stage deletes the plan only when each of these
+     has its line. A "Rationale unknown" finding is a question to the owner.
+     "Dropped on purpose" and "Needs a human" findings get no commit.
+   - Ask the questions of the reader rounds and of the audit together,
+     before step 6 of `checks.md`, in one message for the issue, one
+     question per question, and end your turn until the answers come. Each
+     answer lands in the `docs` commit of the file it concerns.
+   - The issue reaches the push only when every check has its saved
+     answer.
 
-   The call holds the range and no other word, and the attacker reads no
-   plan. Save the answer verbatim as `<slug>-build-attack.md` in the plans
-   folder. Close each finding in one of three ways: a fix with the test
-   that pins it, in a commit that passes what this step asks of a commit;
-   a question to the owner; or a decline with the line of code or the test
-   that refutes the case. Append one line per finding to the file,
-   `<path>:<line> | fixed <sha>`, `<path>:<line> | question` or
-   `<path>:<line> | declined: <reason>`. A decline without a line that
-   refutes the case is no decline. A finding that only a design change
-   answers is a deviation from the plan and is asked of the owner. There
-   is no second attack.
+4. Push the branch and open its pull request. This is the pull requests
+   step of `kt:workflow`, "Handing a step to a skill".
 
-   Then, before step 3, audit the code and the tests, as "Code and tests"
-   in `checks.md` says, each in a run of its own:
+   The skill gets, in words, the branch, the base branch, the PR title and
+   the reviewer that the plan's header lines name, and the body that
+   `kt:workflow`, "Branches and commits", gives. In `kt:github` the step
+   is its "Create".
 
-   ```
-   kt:audit <base>...HEAD lines plan: <plans folder>/<slug>-plan.md focus: code
-   kt:audit <base>...HEAD lines plan: <plans folder>/<slug>-plan.md focus: tests
-   ```
+   For a stacked issue, the base branch is the parent's branch, so the pull
+   request's diff shows only its own commits.
 
-   Save each report verbatim, as `<slug>-audit-code.md` and
-   `<slug>-audit-tests.md` in the plans folder. Close each row with a
-   commit that passes what this step asks of a commit, a question to the
-   owner, or a decline with its reason, and append one line per row to its
-   file, `<path>:<line> | applied <sha>`, `<path>:<line> | question` or
-   `<path>:<line> | declined: <reason>`. A run with nothing to read, such
-   as the tests audit of a change that adds no test, is skipped, and the
-   review says so. These audits run before the checks of comments because
-   their rows change code, and the readers then read the code as it will
-   merge.
+5. Start CI for the pushed head and watch it, in the background, and go on
+   to the next issue without waiting. This is the CI step of
+   `kt:workflow`, "Handing a step to a skill", and the skill gets the
+   branch and the pushed head's SHA.
 
-   Steps 3 to 9 check the comments after the last code commit. They follow
-   `checks.md` of `kt:standards` with the commands below. Run each step as
-   written, through the command or the skill it names, and save its output
-   where the step says. The call to `kt:read` holds the range and the part
-   number and no other word. Reading your own work against the guide's text
-   stands in for none of these steps: it leaves no saved file, and a step
-   without its saved file counts as not run. The issue reaches the push
-   only when every step has run. Where `owner: shared`, the checks judge
-   only the lines the change adds or changes; where `owner: own`, they judge
-   whole files.
-
-   You write every comment and document of the issue, from evidence you can
-   name. `kt:read` runs in a fork of its own on the agent `kt:cold-reader`,
-   and `kt:audit` on the agent `kt:auditor`. Neither agent has a tool that
-   writes. They report, and you decide what changes.
-
-   The commits of steps 3 to 9 take two forms. A rename or a restructuring
-   is a `refactor` commit of its own. Comments and documents land in one
-   `docs` commit per file. Each of these commits passes what step 2 asks of
-   a commit.
-
-3. Run the step check over every file the branch changed, code and
-   Markdown, from the scripts folder whose absolute path the loaded
-   `kt:standards` shows:
-
-   ```
-   python3 <standards scripts>/check_steps.py --deny '<record folder>' --deny '\(owner,' --git-range <base>...HEAD --markdown-too 2>&1
-   ```
-
-   `<record folder>` is the folder the `records:` line names, such as
-   `doc/adr/`; where that line reads `none`, its `--deny` is left out.
-   Where `owner: shared`, add `--lines <base>...HEAD`, so that only the
-   lines the change adds or changes are judged. Where `owner: own`, the
-   check covers the whole of each changed file, so it also reports
-   functions in the old shape that the branch did not touch. Fix every
-   finding, and run the check again until its last line reports 0 findings.
-   Keep each `skipped <path>: <reason>` line it prints on stderr, before the
-   findings, for the review's "Checks".
-
-4. Reader round 1. List the parts of the change:
-
-   ```
-   python3 <standards scripts>/change_parts.py <base>...HEAD
-   ```
-
-   Then run `kt:read` through the Skill tool with the arguments
-   `<base>...HEAD <part>`, once for each part. The calls may run side by
-   side. The skill gives the range and the part number to a reader that has
-   seen neither the plan nor this conversation, and it returns the reader's
-   answer. Save the answers verbatim, in the order of the parts, as
-   `<slug>-read-1.md` in the plans folder before you close any stop. This
-   step makes no commit.
-
-5. Note the head as `<closed>` with `git rev-parse HEAD`. Then close every
-   stop of the answers. Test the four ways in this order, and take the first
-   that fits:
-   - A rename or a restructuring answers the question, when the code can
-     say it for itself.
-   - A comment written from evidence you can name: a `path:line`, a test, a
-     Rationale row of the plan or an answer of the owner. The comment
-     follows the comment rules, and it answers the question without copying
-     its words.
-   - A question to the owner, when no evidence gives the reason. Step 8
-     asks it.
-   - A decline with its reason, when the question asks what the language or
-     its standard library does, or when the line already answers it. Where
-     `owner: shared`, a stop on a line the change does not add or change is
-     declined with that reason.
-
-   A statement the reader believed false is fixed, or it stays with the
-   line that shows it true as the reason. Below the answers of the readers,
-   without changing them, append one line per stop to `<slug>-read-1.md`:
-
-   ```
-   <path>:<line> | rename <sha>
-   <path>:<line> | comment <sha>
-   <path>:<line> | question
-   <path>:<line> | decline: <reason>
-   ```
-
-6. Reader round 2, only when step 5 changed comments, documents or code.
-   List the parts of `<closed>...HEAD` as step 4 does, and run
-   `kt:read` with `<closed>...HEAD <part>` for each part, so that
-   fresh readers read what step 5 changed. They are not told what the
-   readers of round 1 said. Save their answers verbatim, in the order of
-   the parts, as `<slug>-read-2.md` in the plans folder, close their stops
-   as step 5 says, and append the closing lines to that file. There is no
-   third round.
-
-7. The audit. Run `kt:audit` through the Skill tool with the
-   arguments `<base>...HEAD plan: <plans folder>/<slug>-plan.md`. Where
-   `owner: shared`, put the word `lines` after the range. When the plan's
-   Knowledge section names a document that the branch did not change, add
-   `also:` and its path. The call holds no `focus:`, so every check of the
-   audit runs. Save the report verbatim as `<slug>-audit.md` in the plans
-   folder. Apply or decline each finding yourself, and append one line per
-   finding below the report:
-
-   ```
-   <section>: <finding> | applied <sha>
-   <section>: <finding> | declined: <reason>
-   ```
-
-   A proposal to cut a note that closed a reader's stop is declined, with
-   that stop as the reason. An "Unlanded from the plan" finding lands in a
-   commit, or it is declined with the reason it was dropped; the merge stage
-   deletes the plan only when each of these has its line. A "Rationale
-   unknown" finding is a question to the owner. "Dropped on purpose" and
-   "Needs a human" findings get no commit.
-
-8. Ask the questions of steps 5 to 7 together, in one message for the
-   issue, one question per question, and end your turn until the answers
-   come. Each answer lands in the `docs` commit of the file it concerns.
-   With no question, skip this step.
-9. Run the step check of step 3 again, fix each finding in one more commit,
-   and repeat until its last line reports 0 findings.
-10. Push the branch and open its pull request.
-
-    If a skill covers this repository's pull requests, use it for this
-    step. The stage keeps the order of the steps and the gates; the skill
-    supplies how the step is done.
-
-    The skill gets, in words, the branch, the base branch, the PR title and
-    the reviewer that the plan's header lines name, and the body that
-    `kt:workflow`, "Branches and commits", gives. In `kt:github` the step
-    is its "Create".
-
-    For a stacked issue, the base branch is the parent's branch, so the pull
-    request's diff shows only its own commits.
-
-11. Start CI for the pushed head and watch it, in the background, and go on
-    to the next issue without waiting.
-
-    If a skill covers this repository's CI, use it for this step. The stage
-    keeps the order of the steps and the gates; the skill supplies how the
-    step is done. The skill gets the branch and the pushed head's SHA.
-
-    Where no skill covers CI and the `ci:` line names one, watch the pull
-    request's checks with `gh pr checks <n> --watch` in the background.
-    With `ci: none`, run the build, lint and tests the instruction files
-    name for the touched area instead, and keep their result for the
-    build-stage message.
+   Where no skill covers CI and the `ci:` line names one, watch the pull
+   request's checks with `gh pr checks <n> --watch` in the background.
+   With `ci: none`, run the build, lint and tests the instruction files
+   name for the touched area instead, and keep their result for the
+   build-stage message.
 
 Correct: the note at a guard needs to say why the client drops an empty
 batch. You do not know, so you ask, and the answer becomes the note.
-
-Correct: after the last code commit, the step check reports two findings in
-one file, and you fix both in one commit. The change has two parts, and
-their two readers stop at nine lines. You save their answers, write six
-notes from evidence, rename one binding, ask the owner about one threshold,
-and decline one stop because it asks what `?` does. The reader of round 2
-reads the six notes and the rename and stops nowhere. The audit's report is
-saved, two findings are applied and one is declined, and the last step
-check reports 0 findings. The review's "Checks" section shows each
-of these from the saved files.
 
 Incorrect: the comment says "the client drops an empty batch for safety",
 because that sounded right. Or: the plan lands the rejection of the
@@ -352,18 +217,13 @@ stage deletes. Or: every walkthrough item names an alternative the plan
 rejected, and the code reads like the planning session. Or: the build lands
 the note claims the plan sketched for two guards of a parser, and the
 closures and tuple patterns of its helpers stay bare, because the plan did
-not name them. The claims are the least the code carries. Or: you read
-`checks.md` and do the cold read and the audit from its text, without
-calling `kt:read` and `kt:audit`. The review says "reader: no
-stops, audit: clean", and `<slug>-read-1.md` does not exist, so nothing
-shows the owner that no reader ran. Or: you call `kt:read` with
-`<base>...HEAD 1 the parser helpers are dense`. The reader finds its stops
-because it does not know what you know, so the call holds the range and the
-part number alone. Or: you start a subagent to write the comments for the
-reader's stops. It does not know the reasons, so it writes examples, byte
-offsets and paraphrases of the code, and some of them are false. Or: in a
-shared repository the change adds one line inside a colleague's
-walkthrough, and you rewrite the whole walkthrough in your pull request.
+not name them. The claims are the least the code carries. Or: you do the
+cold read and the audit yourself from the rule files, without calling
+`kt:read` and `kt:audit`. The review says "reader: no stops, audit:
+clean", and `<slug>-read-1.md` does not exist, so nothing shows the owner
+that no reader ran. Or: in a shared repository the change adds one line
+inside a colleague's walkthrough, and you rewrite the whole walkthrough in
+your pull request.
 
 ## The runs and the reviews
 
@@ -376,7 +236,7 @@ Restack: when a branch gets further commits and other branches of the unit
 stack on it, rebase each of them onto its parent's head
 (`git rebase --onto <parent branch> <old parent head> <child branch>`), push
 it with `git push --force-with-lease origin <child branch>`, and start CI
-for each child head as step 11 does. Their reviews have not run yet,
+for each child head as step 5 does. Their reviews have not run yet,
 because reviews run bottom-up, so no review is lost. A rebase that
 conflicts is stopped and reported; the owner decides.
 
@@ -435,47 +295,32 @@ For each pull request:
      plan with the reason the code forced it and the chapter it lands in,
      then each comment of another reviewer with the owner's answer and the
      commit that applied it.
-   - Last in the body, a section "Checks", built from the files
-     `<slug>-build-attack.md`, `<slug>-audit-code.md`,
-     `<slug>-audit-tests.md`, `<slug>-read-1.md`,
-     `<slug>-read-2.md` and `<slug>-audit.md` and from a run of the step
-     check of step 3 at the pushed head:
-     - every finding of the attack, with the case and how it was closed,
-       and the number of claims it lists under "Held"
-     - the first line of the code audit and of the tests audit, which
-       repeats the call, and each of their rows as applied, asked or
-       declined with its reason, or the line that the run was skipped
-     - the last line of the step check, and each `skipped <path>: <reason>`
-       line it printed; the readers read the files of these lines all the
-       same, except a directory's line, which counts changed files of
-       vendored or built code that the readers leave out as well
-     - the number of parts that each reader round read
-     - every stop of each reader round, with how it was closed
-     - every decline, with its reason
-     - every statement a reader believed false, with what was done
-     - the audit's first line, which repeats the call, and its findings,
-       each as applied or declined
-     - where `owner: shared`, each finding in a block another author wrote,
-       which the build left as it is.
-
-     A file that does not exist is named as missing, and its check as not
-     run.
+   - Last in the body, a section "Checks". It shows what "What the reviewer
+     sees" in `checks.md` lists, from the six files of step 3 and from a run
+     of the step check of `checks.md`, step 1, at the pushed head. It adds
+     the case of each finding of the attack and the number of claims the
+     attack lists under "Held", the first line of each of the three
+     audits, which repeats the call, the line that an audit was skipped,
+     the number of parts that each reader round read, and every statement
+     a reader believed false, with what was done. A file that does not
+     exist is named as missing, and its check as not run.
 
    Then end your turn. A CI watch that ends wakes the session too: handle it
    as the list above says, report it in the conversation, and end your
    turn again.
 
 2. The owner's answer is one of two.
-   - An approval. An approval may carry remarks. Apply them, and the
-     approval stands for the result. Apply each remark in further small
-     commits, run the step check of step 3 until it reports 0 findings,
-     push, start CI for the head and restack. The approval covers the
+   - An approval, also one that carries remarks ("Asking and reviews").
+     Apply each remark in further small commits, run the step check of
+     `checks.md`, step 1, until it reports 0 findings, push, start CI for
+     the head and restack. The approval covers the
      reviewed head and the commits that apply its remarks, and the
      build-stage message lists those commits with
      `git diff <reviewed head>..<branch>`. Go on to the next pull request.
    - A reply that does not approve: the owner's change requests. Address
      every point of it with further small commits on this branch, and run
-     the step check of step 3 until it reports 0 findings. Then push, start
+     the step check of `checks.md`, step 1, until it reports 0 findings.
+     Then push, start
      CI for the head, restack, and show the head for review again as the
      first step says. The watch of the superseded head is reported as
      superseded, not waited for. The review of the head names, for each kind
@@ -486,8 +331,7 @@ For each pull request:
    A commit that answers no remark of the owner, such as a fix for red CI,
    gets a review of its own, because the owner has not seen it.
 
-The build asks for no rule change during a review. When the owner writes
-that a rule changes now, read
+When the owner writes that a rule changes now, read
 `${CLAUDE_SKILL_DIR}/../workflow/rule-changes.md` whole. The rule changes
 in this build, in a commit and a review chapter of its own, as its
 "Changing a rule" says: a tracked rule file of this repository on this
@@ -527,9 +371,9 @@ build-stage message is posted while the runs are still going. Or: the expiry
 fix is pushed and the metrics review is shown on the old stack, so the
 owner reviews code that will never merge. Or: a run goes red, you fix it
 and wait for green without reopening the review, so the owner merges a
-commit they never saw. Or: a colleague's
-comment says "please also rename the module", and you rename it, reply on
-the pull request and resolve the thread.
+commit they never saw. Or: a colleague's comment says "please also rename
+the module", and you rename it, reply on the pull request and resolve the
+thread.
 
 ## The build-stage message
 
