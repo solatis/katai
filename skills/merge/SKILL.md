@@ -99,13 +99,13 @@ rows are not all settled, and the owner decides; then the postmortem.
 
 ## The merge style
 
-The merge style is the one the instruction files name, else the one the
-`merge:` line counts for more than half of the pull requests. Read
-`${CLAUDE_SKILL_DIR}/fast-forward.md` or `${CLAUDE_SKILL_DIR}/squash.md`,
-the one for that style, and read nothing about the other style: the style
-file decides how the base takes a change. Where the `merge:` line is
-`unknown`, no style has more than half, or the style is merge commits, ask
-the owner which of the two files to follow.
+The merge style is the one `kt:workflow`, "Branches and commits", gives.
+Where the plan's `Invoked:` line names a skill, load it to read the style
+it names. Where the style is still unknown, ask the owner as that section
+says, before the first pull request lands. Read the style file for it,
+`${CLAUDE_SKILL_DIR}/squash.md`, `${CLAUDE_SKILL_DIR}/fast-forward.md` or
+`${CLAUDE_SKILL_DIR}/merge-commit.md`, and read nothing about the other
+styles: the style file decides how the base takes a change.
 
 ## Step by step
 
@@ -275,11 +275,12 @@ and you retry with force. Or: the seed report said the unit finishes the
 milestone, and you close it on that claim without checking the list against
 the base. Or: GitHub's review decision is `APPROVED` by someone other than
 the plan's `Reviewer:`, and you stop the merge for the plan's reviewer. Or:
-the `merge:` line says squash, and you also read `fast-forward.md` to be
-safe and rebase the branch. Or: you check out the release line in this
-checkout to pick onto it, and the checkout fails because another worktree
-holds the line. Or: a colleague left two unresolved threads, and you
-resolve them before the merge. Or: you tell `kt:postmortem` which remarks
+the merge style is squash, and you also read `fast-forward.md` to be safe
+and rebase the branch. Or: no style is known, and you squash because most
+repositories do. Or: you check out the release line in this checkout to
+pick onto it, and the checkout fails because another worktree holds the
+line. Or: a colleague left two unresolved threads, and you resolve them
+before the merge. Or: you tell `kt:postmortem` which remarks
 you think matter, so the postmortem sorts them the way the session that
 built the code sees them. Or: the record names a class whose home is katai,
 and you edit katai's skills from this repository, or ask the owner whether

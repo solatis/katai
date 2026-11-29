@@ -1,21 +1,22 @@
 # Squash
 
 The base takes each pull request as one commit, with the subject
-`<PR title> (#<n>)` and an empty body, so the base holds one line per
-change. Never force a push of the base or of a release line.
+`<PR title> (#<n>)` and the body that `kt:workflow`, "Branches and
+commits", gives, empty by default, so the base holds one commit per change.
+Never force a push of the base or of a release line.
 
 For each pull request, in landing order:
 
 1. Note the head SHA of the `pull request:` line as `<old head>`, then
-   squash it with the plan's `PR title:` as the title, by the command of the
-   skill that the plan's `Steps:` line names for the merge, such as
-   `kt:github`, "Squash-merge" (`kt:workflow`, "Handing a step to a
+   squash it with the plan's `PR title:` as the title and that body, by the
+   command of the skill that the plan's `Steps:` line names for the merge,
+   such as `kt:github`, "Squash-merge" (`kt:workflow`, "Handing a step to a
    skill"). That skill holds the command, and this file holds the order of
-   the steps around it. With any skill's command, the branch goes in step 5,
-   after step 3 has retargeted its children, so the squash takes no option
-   that deletes the branch, such as `--delete-branch`. Tell a skill other
-   than `kt:github` that this stage retargets the children and deletes the
-   branch, so that it runs the squash and its check only.
+   the steps around it. With any skill's command, the branch goes in step
+   5, after step 3 has retargeted its children, so the squash takes no
+   option that deletes the branch, such as `--delete-branch`. Tell a skill
+   other than `kt:github` that this stage retargets the children and
+   deletes the branch, so that it runs the squash and its check only.
 
 2. Verify instead of assuming:
 

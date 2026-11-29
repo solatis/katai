@@ -1,6 +1,6 @@
 ---
 name: github
-description: The github skill -- GitHub pull requests through the gh CLI. Load it whenever a PR must be created, inspected, checked for approval or merge state, watched for checks, reviews or comments, squash-merged, fast-forwarded, stacked or verified after merge, when its branch must be deleted or its merge cherry-picked onto a release line, also from a linked worktree, whenever gh, "pull request", "PR", "merge", "squash" or "cherry-pick after merge" comes up, or when another skill says to open, check or merge a PR. The katai stages load it for their pull-request and merge steps; the owner never types it.
+description: The github skill -- GitHub pull requests through the gh CLI. Load it whenever a PR must be created, inspected, checked for approval or merge state, watched for checks, reviews or comments, squash-merged, fast-forwarded, merged with a merge commit, stacked or verified after merge, when its branch must be deleted or its merge cherry-picked onto a release line, also from a linked worktree, whenever gh, "pull request", "PR", "merge", "squash" or "cherry-pick after merge" comes up, or when another skill says to open, check or merge a PR. The katai stages load it for their pull-request and merge steps; the owner never types it.
 user-invocable: false
 ---
 
@@ -13,12 +13,12 @@ addressed as `<owner>/<repo>`; inside a clone the current repo is implied.
 
 ```
 git push -u origin <branch>
-gh pr create -B <base> -t "<title>" -b "" -r <reviewer>
+gh pr create -B <base> -t "<title>" -b "<body>" -r <reviewer>
 ```
 
 `-r` is reviewer, `-a` is assignee; they are different roles. Leave out
-`-r` where nobody is asked to review. `-b ""` keeps the body empty instead
-of opening an editor.
+`-r` where nobody is asked to review. `-b` takes the body the caller gives,
+and `-b ""` an empty one; either keeps `gh` from opening an editor.
 
 ## Inspect
 
@@ -110,13 +110,14 @@ after the last line), `STATE_DIR`.
 ## Squash-merge
 
 ```
-gh pr merge <n> --squash --subject "<title> (#<n>)" --body ""
+gh pr merge <n> --squash --subject "<title> (#<n>)" --body "<body>"
 ```
 
 - `--subject` becomes the squash commit subject. GitHub's default is the PR
   title followed by ` (#<n>)`; pass it explicitly so it is deterministic.
-- `--body ""` overrides the repository default, which for most repos is the
-  concatenated commit messages.
+- `--body` replaces the repository default, which for most repos is the
+  concatenated commit messages. It takes the body the caller gives, and
+  `--body ""` keeps the commit's body empty.
 - The command takes no `--delete-branch`. That option deletes the branch in
   the same call as the merge, before a stacked child is retargeted, and
   GitHub closes a pull request whose base branch disappears. It also checks
@@ -149,6 +150,29 @@ git branch -D <branch>      # -D, because git does not see a squashed branch as 
 Where the repository deletes a branch on merge, the push finds nothing left
 to delete on origin.
 
+## Merge commit
+
+```
+gh pr merge <n> --merge
+```
+
+- The merge commit takes the message the repository's settings give, so
+  the command passes no `--subject` and no `--body`.
+- The command takes no `--delete-branch`, for the reasons "Squash-merge"
+  gives.
+
+Verify instead of assuming:
+
+```
+gh api repos/<owner>/<repo>/pulls/<n> --jq '.merged, .merge_commit_sha'
+git fetch origin <base>
+git rev-parse <merge_commit_sha>^2    # must equal the reviewed head
+```
+
+Then retarget each open pull request whose base is this branch, and delete
+the branch after that, as "Squash-merge" says, with `git branch -d`: git
+sees the branch as merged, because the base holds its commits.
+
 ## Fast-forward merge
 
 GitHub has no merge button that keeps the branch's commits and SHAs: rebase
@@ -180,7 +204,9 @@ git push origin --delete <parent-branch>
 ```
 
 After a fast-forward merge of the parent, the child is already a
-fast-forward of the base. After a squash-merge of the parent it is not:
+fast-forward of the base. After a merge commit of the parent, it needs no
+rebase either, because the base holds the parent's commits. After a
+squash-merge of the parent it does:
 `git rebase --onto <base> <old parent head> <child-branch>`.
 
 ## Review follow-ups
@@ -210,9 +236,11 @@ git -C "$W" push origin HEAD:<release>
 git worktree remove --force "$W"
 ```
 
-The landed commits are the squash commit, `<merge_commit_sha>`, or the range
-that a fast-forward landed. The check before the push is the one the caller
-names, and without one the repository's build, lint and tests.
+The landed commits are the squash commit, `<merge_commit_sha>`, the range
+that a fast-forward landed, or for a merge commit the branch's commits,
+`<merge_commit_sha>^1..<merge_commit_sha>^2`. The check before the push is
+the one the caller names, and without one the repository's build, lint and
+tests.
 
 Resolve only trivial conflicts (generated or vendored files, lock files,
 whitespace, adjacent additions). Any conflict in hand-written code:
@@ -234,9 +262,9 @@ worktree when `git rev-parse --git-dir` and `git rev-parse --git-common-dir`
 differ. There, each step above has a form that leaves the checkout on its
 branch:
 
-- Squash-merge: the same commands without the `git switch` line. The
-  worktree keeps its branch, so the local branch stays, as the last item
-  says.
+- Squash-merge and merge commit: the same commands without the
+  `git switch` line. The worktree keeps its branch, so the local branch
+  stays, as the last item says.
 - Fast-forward: push the reviewed head to the base, without a checkout of
   the base, and never with force:
 

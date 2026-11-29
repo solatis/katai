@@ -55,10 +55,10 @@ Read the script's lines as `kt:workflow`, "What the stage printed", says.
 - `owner: unknown` is read as shared. "The instruction files" below are
   those Claude Code loaded and the local note as the script printed it; in a
   linked worktree the local note reaches the stage only through that print.
-- The merge style is the one the instruction files name, else the one the
-  `merge:` line counts for more than half of the pull requests. Where the
-  line is `unknown` or no style has more than half, each commit meets the
-  fast-forward rule of step 2, which a squash also accepts.
+- The merge style is the one `kt:workflow`, "Branches and commits", gives.
+  Where the plan's `Invoked:` line names a skill, load it to read the style
+  it names. Where the style is still unknown, ask the owner as that
+  section says, before the first commit.
 
 Per issue, the script's `branch:` line that names the plan's branch decides
 where the build starts. An open pull request has a line of its own,
@@ -101,11 +101,10 @@ Then, issue by issue in landing order:
    `git switch -c <branch> <parent branch>`.
 2. Land the plan's Commits section in order, one small commit each, with
    the plan's subjects. Every other commit of the build takes the form that
-   those subjects show. What a commit must pass
-   depends on the merge style:
-   - Fast-forward: each commit builds and passes lint and tests with the
-     commands the instruction files name, because every commit lands on the
-     base as it is.
+   those subjects show. What a commit must pass depends on the merge style:
+   - Fast-forward or merge commit: each commit builds and passes lint and
+     tests with the commands the instruction files name, because every
+     commit lands on the base as it is.
    - Squash: each commit runs what the instruction files name for a commit,
      which may be nothing, because only the squashed head lands, and that
      head must be green in CI.
@@ -127,9 +126,10 @@ Then, issue by issue in landing order:
    are never patched with another clause. Where `owner: shared`, that holds
    for the owner's own blocks: a block another author wrote, as `git blame`
    shows, keeps its wording, and a finding in it is listed in the review's
-   "Checks" and left. In the owner's own repository, the sentences
-   the plan's Knowledge section lands in the root `AGENTS.md` go in a `docs`
-   commit of their own.
+   "Checks" and left. The sentences the plan's Knowledge section lands in
+   the root instruction file go in a `docs` commit of their own. Where
+   `owner: shared`, that commit adds sentences and changes none that
+   another author wrote.
 
    The plan's claims are the least the code carries. A line that turns out
    to make the reader stop, and that the plan did not foresee, gets its note
@@ -169,9 +169,8 @@ Then, issue by issue in landing order:
    answers is a deviation from the plan and is asked of the owner. There
    is no second attack.
 
-   Then, before step 3, audit the code and the
-   tests, as "Code and tests" in `checks.md` says, each in a run of its
-   own:
+   Then, before step 3, audit the code and the tests, as "Code and tests"
+   in `checks.md` says, each in a run of its own:
 
    ```
    kt:audit <base>...HEAD lines plan: <plans folder>/<slug>-plan.md focus: code
@@ -190,21 +189,20 @@ Then, issue by issue in landing order:
    merge.
 
    Steps 3 to 9 check the comments after the last code commit. They follow
-   `checks.md` of `kt:standards` with the commands below. Run each
-   step as written, through the command or the skill it names, and save its
-   output where the step says. The call to `kt:read` holds the range
-   and the part number and no other word. Reading your own work against the
-   guide's text stands in for none of these steps: it leaves no saved file,
-   and a step without its saved file counts as not run. The issue reaches the push
+   `checks.md` of `kt:standards` with the commands below. Run each step as
+   written, through the command or the skill it names, and save its output
+   where the step says. The call to `kt:read` holds the range and the part
+   number and no other word. Reading your own work against the guide's text
+   stands in for none of these steps: it leaves no saved file, and a step
+   without its saved file counts as not run. The issue reaches the push
    only when every step has run. Where `owner: shared`, the checks judge
    only the lines the change adds or changes; where `owner: own`, they judge
    whole files.
 
    You write every comment and document of the issue, from evidence you can
-   name. `kt:read` runs in a fork of its own on the agent
-   `kt:cold-reader`, and `kt:audit` on the agent `kt:auditor`. Neither
-   agent has a tool that writes. They
-   report, and you decide what changes.
+   name. `kt:read` runs in a fork of its own on the agent `kt:cold-reader`,
+   and `kt:audit` on the agent `kt:auditor`. Neither agent has a tool that
+   writes. They report, and you decide what changes.
 
    The commits of steps 3 to 9 take two forms. A rename or a restructuring
    is a `refactor` commit of its own. Comments and documents land in one
@@ -313,8 +311,9 @@ Then, issue by issue in landing order:
     supplies how the step is done.
 
     The skill gets, in words, the branch, the base branch, the PR title and
-    the reviewer that the plan's header lines name, and an empty body. In
-    `kt:github` the step is its "Create".
+    the reviewer that the plan's header lines name, and the body that
+    `kt:workflow`, "Branches and commits", gives. In `kt:github` the step
+    is its "Create".
 
     For a stacked issue, the base branch is the parent's branch, so the pull
     request's diff shows only its own commits.

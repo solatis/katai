@@ -16,8 +16,7 @@ to you.
 
 The instruction files are the files Claude Code loaded in this session,
 such as `CLAUDE.md` and `AGENTS.md`, and the local note, which the stage
-printed. The repository's instruction file is the one of them that katai
-writes answers into; "Own and shared" says which one it is. The
+printed. "Where a fact goes" says which of them katai writes into. The
 owner's own configuration is the user-level instruction files, rules and
 skills of the owner's Claude Code, which hold for the owner in every
 repository. The owner's instructions are all of these.
@@ -86,20 +85,24 @@ Their forms come from the repository. Read them from the `recent:` lines,
 which show the head branch and the title of the last merged pull requests,
 from the owner's instructions, and from the skill that covers the tracker
 where one does. A form the owner's instructions name wins over history. A
-form that neither shows takes the default below. Where the owner invoked a
-skill for the unit, its forms win over all of these, also for commits, and
-the seed loads it to read them.
+form that neither shows takes the default below. History does not change
+the commit form, because the `recent:` lines show no commit of a branch:
+the commit form is the one the owner's instructions name, else the
+default. Where the owner invoked a skill for the unit, its forms win over
+all of these, also for commits, and the seed loads it to read them.
 
-| Name       | Default form                                          | Example                                  |
-| ---------- | ----------------------------------------------------- | ---------------------------------------- |
-| Unit slug  | kebab-case, 2 to 5 words                              | `upload-retries`                         |
-| Issue slug | kebab-case, 2 to 5 words, unique among the branches   | `upload-retries`                         |
-| Item title | imperative or noun phrase, capitalized, no period     | `Retry failed uploads`                   |
-| Branch     | the issue's slug, no prefix                           | `upload-retries`                         |
-| PR title   | `type(scope): subject`, one line                      | `feat(uploader): retry failed uploads`   |
-| Commit     | `type(scope): subject`, one line, in every repository | `feat(uploader): add a backoff schedule` |
+| Name       | Default form                                        | Example                                  |
+| ---------- | --------------------------------------------------- | ---------------------------------------- |
+| Unit slug  | kebab-case, 2 to 5 words                            | `upload-retries`                         |
+| Issue slug | kebab-case, 2 to 5 words, unique among the branches | `upload-retries`                         |
+| Item title | imperative or noun phrase, capitalized, no period   | `Retry failed uploads`                   |
+| Branch     | the issue's slug, no prefix                         | `upload-retries`                         |
+| PR title   | `type(scope): subject`, one line                    | `feat(uploader): retry failed uploads`   |
+| Commit     | `type(scope): subject`, one line, no body           | `feat(uploader): add a backoff schedule` |
 
 - A unit of one issue takes the issue's slug as its own.
+- Where a stage names a commit by its type, such as a `docs` commit, it
+  means a commit of that kind, written in the unit's commit form.
 - Where a form carries the item's key, such as a branch `ab-<n>/<slug>` and
   a title `AB-<n> - <title>`, and the item does not exist yet, the seed
   report leaves the key's place open, as `ab-<n>/upload-retries`. The plan
@@ -136,19 +139,37 @@ because those are the defaults.
   stacked issue, from the branch of the issue it stacks on. The plan's
   `Base:` line names it. Starting from origin makes a stale local base
   harmless.
-- Commits are small and each does one thing. A commit message is one line,
+- Commits are small and each does one thing. A commit message takes the
+  commit form of "Names". katai's default is one line,
   `type(scope): subject`: the type is one of feat, fix, chore, refactor,
   docs, test, perf, build and ci, the subject is imperative and lowercase,
   and there is no body.
-- What a commit must pass depends on how the base takes the branch, which
-  the `merge:` line shows. Under a fast-forward, each commit builds and
-  passes lint and tests on its own, because every commit lands on the base
-  as it is. Under a squash, each commit runs what the instruction files name
-  for a commit, which may be nothing, and the head of the pull request must
-  be green in CI, because only one new commit reaches the base. The commands
-  are the ones the instruction files name; where they name none, the seed
-  asks the owner once.
-- A pull request's body stays empty.
+- The merge style is how the base takes a pull request: squash,
+  fast-forward or merge commit. It is the style that a skill the owner
+  invoked names, else the one the owner's instructions name, else the one
+  the `merge style:` line prints. katai picks no style by itself. Where the
+  line reads `unknown` and nothing names a style, the seed asks the owner
+  once, in its challenge round, because the checks of each commit depend on
+  the style, and writes the answer into the local note ("Where a fact
+  goes"). A later stage that still finds no style asks the same question
+  and writes the answer the same way, before the step that needs it.
+- What a commit must pass depends on the merge style. Under a fast-forward
+  or a merge commit, each commit builds and passes lint and tests on its
+  own, because every commit lands on the base as it is. Under a squash, each
+  commit runs what the instruction files name for a commit, which may be
+  nothing, and the head of the pull request must be green in CI, because
+  only one new commit reaches the base. The commands are the ones the
+  instruction files name; where they name none, the seed asks the owner
+  once.
+- A pull request's body is empty, unless the first of these that names a
+  body gives it: a skill the owner invoked, by its own rule; the
+  repository's tracked instruction files or the local note; the
+  repository's pull-request template, such as
+  `.github/pull_request_template.md`, filled in from the plan and the
+  change, with a checklist item checked only where the change does what it
+  says; the owner's own configuration. The body of the commit that a squash
+  lands is empty unless a source of that list other than the template
+  names another.
 - Never force-push a base or a release line. Shared history is reported,
   never rewritten. A feature branch is rebased and pushed with
   `--force-with-lease` only where a stage skill says so, and the owner's
@@ -197,18 +218,45 @@ an origin on GitHub).
 
 `owner: own` means that the origin's owner is the account of this session's
 `gh` login, so the repository is the owner's. `owner: shared` means that it
-belongs to someone else, and other people keep its files. This decides, for
-everything that follows:
+belongs to someone else, and other people keep its files. This decides
+what the comment checks judge: where own, whole files, and where shared,
+only the lines the owner's change adds or rewrites.
 
-- The repository's instruction file. Where own, it is the tracked
-  `AGENTS.md` files, the root one first, and an answer reaches them through
-  a commit the owner reviews. Where shared, it is the local note, and
-  nothing of the workflow is written into a file other people keep. A
-  lesson goes into neither, as "Lessons and rule changes" says.
-- The comment checks. Where own, they judge whole files. Where shared, they
-  judge only the lines the owner's change adds or rewrites.
-- The first unit. Where shared and the local note is `none`, the seed writes
-  the orientation it gathered into the local note.
+### Where a fact goes
+
+What a stage learns goes to one place by its kind, the same where own and
+where shared:
+
+- A workflow fact goes into the local note: the tracker and how items are
+  made, the milestones, where candidates come from, the base, the merge
+  style, the release lines and the merges each takes, the reviewer, the
+  checks each commit runs, and a departure from a default of the workflow,
+  such as another commit form. Every answer of the owner to a value asked
+  once is a workflow fact, except the answer to a conflict with a rule of
+  `kt:standards`, which goes where the owner rules. The stage that gets the
+  answer writes it at once, as one plain sentence, a "no" included, so
+  that the next unit's seed reads it, also while this unit is in plan or
+  build. A stage writes no workflow fact into a tracked file, so nothing of
+  the workflow reaches a file other people keep.
+- Code orientation goes into the root instruction file: the tracked root
+  `AGENTS.md`, or the tracked root `CLAUDE.md` where the repository has
+  that and no `AGENTS.md`. It is what any person or coding assistant needs
+  to work in the code: the layout, the build, lint and test commands, and
+  the conventions of the code. The seed gathers what the file lacks from
+  the tree, and the unit's first plan lands it in a `docs` commit of its
+  pull request, which the owner and the repository's other reviewers see.
+  Where the repository has no such file, the commit proposes a root
+  `AGENTS.md`. The owner may drop the commit at the plan review, and the
+  drop is a workflow fact, so no later unit proposes it again. Orientation
+  names nothing of katai: no stage, plan or local note, no workflow fact,
+  and no sentence that asks anyone to use katai or a coding assistant, or
+  to keep items or milestones through one. A seed that runs before the
+  commit lands reads the code from the tree, as every seed does, and finds
+  the commit in the plan in flight, so it gathers nothing twice.
+- A lesson goes into the lessons folder only ("Lessons and rule changes").
+- Which skill takes a step, and a rule of a skill the owner invoked, stay
+  in the seed report and the plans, because the next unit may run without
+  that skill.
 
 ### The local note
 
@@ -219,13 +267,19 @@ checkout is the path the `checkout:` line names. The line
 linked worktree has no `.git/info` of its own, so the line always goes into
 the main checkout's file.
 
-Claude Code does not load the note beside a `CLAUDE.md` or in a linked
-worktree, so the script prints it in every stage, and the printed text is
-what you read. `local note: none` means that the file does not exist yet.
-`excluded no` means that its exclude line is missing, and the next stage
-that writes the note adds it. A stage writes the local note only where
-`owner: shared`. Each sentence in it records an answer of the owner, except
-its orientation section, which the first seed wrote from the tree.
+Whether Claude Code loads the note itself depends on the session. By
+default it reads `AGENTS.md` and `.claude/AGENTS.md` only where no
+`CLAUDE.md` is in the working directory or above it, a setting can make it
+read both, and a linked worktree has no copy of the untracked note. So the
+script prints the note in every stage, and the printed text is what you
+read. `local note: none` means that the file does not exist yet.
+`excluded no` means that its exclude line is missing.
+
+The note is small: each sentence in it is a workflow fact ("Where a fact
+goes"), which a stage wrote down from the owner's answer or the owner wrote
+in. A stage that writes it appends one sentence per answer, creates the
+file where it is missing, and adds the exclude line where the script
+printed `local note: none` or `excluded no`.
 
 ### In flight and leftovers
 
@@ -467,8 +521,8 @@ stage either.
 
 | Stage    | Opened by                                            | You produce                                                                                                                                                                                                                                                                                                                                                                              | You never                                                                                                                         | Ends with                                            |
 | -------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| 1. Seed  | `/kt:start <description or items>`, `/kt:start-next` | the seed report in the plans folder and in the conversation; on the first unit in a shared repository, the orientation in the local note; in `/kt:start-next`, the close of a met milestone where `milestones.md` allows it                                                                                                                                                              | write plans, create tracker items, branch, commit, or write any other file                                                        | a wait for `/kt:plan`                                |
-| 2. Plan  | `/kt:plan`                                           | the tracker items that do not exist yet, one plan per issue that passes the step check, the values asked once in the local note or, where own, in the first plan's Knowledge section, the review of all plans, and on approval `Status: approved` in each and the seed report deleted                                                                                                    | touch code, tests, config or any tracked file; branch; commit                                                                     | the plan-stage message, then a wait for `/kt:build`  |
+| 1. Seed  | `/kt:start <description or items>`, `/kt:start-next` | the seed report in the plans folder and in the conversation; the owner's answers to the values asked once, in the local note; in `/kt:start-next`, the close of a met milestone where `milestones.md` allows it                                                                                                                                                                          | write plans, create tracker items, branch, commit, or write any other file                                                        | a wait for `/kt:plan`                                |
+| 2. Plan  | `/kt:plan`                                           | the tracker items that do not exist yet, one plan per issue that passes the step check, the owner's answers of this stage in the local note, the review of all plans, and on approval `Status: approved` in each and the seed report deleted                                                                                                                                             | touch code, tests, config or any tracked file; branch; commit                                                                     | the plan-stage message, then a wait for `/kt:build`  |
 | 3. Build | `/kt:build [item ...]`                               | per issue: the branch, the plan's commits, the comment checks, the push, the pull request, its CI, the other reviewers' comments put to the owner, and one review per pull request                                                                                                                                                                                                       | merge; deviate from a plan without saying so; invent a reason for a comment                                                       | the build-stage message, then a wait for `/kt:merge` |
 | 4. Merge | `/kt:merge [item ...]`                               | per pull request, bottom of a stack first: the landing in the repository's merge style, the release lines of `Lands on:`, the item closed or left as "Units and issues" says, the plan deleted, the milestone closed where the pull request completed it; after the last pull request of a unit, the lessons the owner picked and the record of the approved draft in the lessons folder | merge a head that is not the reviewed head, or one that GitHub would not accept; merge without the owner having typed `/kt:merge` | one line per merged pull request                     |
 

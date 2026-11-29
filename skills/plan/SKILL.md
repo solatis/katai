@@ -12,8 +12,8 @@ allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py")
 
 Load `kt:workflow` through the Skill tool first. This stage opens on this
 invocation and only this invocation. It creates tracker items, writes plans
-in the plans folder and writes down the values asked once. It changes no
-tracked file, creates no branch and makes no commit.
+in the plans folder and writes down the values the owner answers here. It
+changes no tracked file, creates no branch and makes no commit.
 
 The argument, when the owner gave one, names the unit:
 
@@ -82,7 +82,8 @@ the stage only through that print.
      the instruction files or the seed report's Where say items are made
      here, a value asked once. Where neither says, or where the tracker
      evidence reads `unknown`, ask the owner how the item is made, because
-     a GitHub issue there is a stray item.
+     a GitHub issue there is a stray item, and write the answer as step 4
+     says.
    - No tracker at all, which is no open milestone, no issue in 90 days and
      no item keys: make no item. The plan is the item.
 
@@ -114,28 +115,28 @@ the stage only through that print.
    - `Invoked:` and `Steps:` the seed report's `invoked:` and `steps:`
      lines, without their sources.
 
-4. Write down each value the seed report asked once, with the owner's
-   answer, as one plain sentence, a "no" included, such as "`release-2.x`
-   takes no merges." The sentence keeps the same question from being asked
-   again. An answer on the `steps:` line holds for this unit only and gets
-   no sentence.
-   - `owner: shared`: append the sentence to the local note,
-     `<main checkout>/.claude/AGENTS.md`, with the main checkout from the
-     `checkout:` line. Where the script printed `local note: none` or
-     `excluded no`, also add the line `.claude/AGENTS.md` to
-     `<main checkout>/.git/info/exclude`, so that `git status` stays clean
-     in the checkout and its worktrees.
-   - `owner: own`: write the sentence into the Knowledge section of the
-     unit's first plan, as a row that lands in the root `AGENTS.md` with a
-     `docs` commit of the build.
+4. Write each answer the owner gives in this stage to a value asked once,
+   such as how items are made, into the local note at once, as
+   `kt:workflow`, "Where a fact goes", says, as one plain sentence, a "no"
+   included, such as "`release-2.x` takes no merges." The seed wrote the
+   answers of its challenge round already. An answer to a conflict with a
+   rule of the standards that the owner put in a tracked file is a
+   Knowledge row of the unit's first plan, and a `docs` commit of the build
+   lands it.
+
+   Where the seed report has an Orientation section, the unit's first plan
+   lands it in the root instruction file: a `docs` commit before its other
+   commits, one Knowledge row per fact, and a Rationale row marked
+   `proposal`, so that the owner can drop the commit at the review.
 
    In the owner's own repository with no documentation structure, which is
    no root `AGENTS.md` or one whose headings on the `root AGENTS.md:` line
-   hold no "Documentation strategy", the unit's first plan proposes the base
-   structure: a root `AGENTS.md` with its "Documentation strategy", as the
-   first `docs` commit of its Commits and a Rationale row marked
-   `proposal`. The owner approves it with the plan, and the sentences of
-   this step land in that file.
+   hold no "Documentation strategy", and where no plan in the plans folder
+   proposes one yet, the unit's first plan proposes the base structure: a
+   root `AGENTS.md` with its "Documentation strategy", as the first `docs`
+   commit of its Commits and a Rationale row marked `proposal`. The owner
+   approves it with the plan, and the orientation lands in that file, in
+   the same commit.
 
 5. Check the plans. A why you cannot verify, or a function you cannot place
    under the comment rules, is a question to the owner, asked now; the
@@ -179,11 +180,10 @@ the stage only through that print.
    Fix every finding in the sketches and in the Tests part, and run the
    check again until its last line reports 0 findings. Keep that last line
    of each plan for step 6. Then read every sketch whose style line says
-   `bare`. Its `because:`
-   line says why none of the function's lines makes the reader stop. When a
-   sketch lacks that reason, write it if it holds for every line of the
-   function. Otherwise sketch the notes or the walkthrough the function
-   needs and change its style line.
+   `bare`. Its `because:` line says why none of the function's lines makes
+   the reader stop. When a sketch lacks that reason, write it if it holds
+   for every line of the function. Otherwise sketch the notes or the
+   walkthrough the function needs and change its style line.
 
    Then audit each plan against the standards for code and tests, one run
    per subject, before any code exists:
@@ -208,8 +208,9 @@ the stage only through that print.
    delivers, one line with the last line of the plan's step check from step
    5, one line per finding of the plan's attack with how it was closed, one
    line per row of the plan's two audits that was declined, with the rule
-   and the reason, then three labeled lists. "Settled by you:" and "Proposed here:" are
-   built from the plan's Rationale rows, every row in exactly one of them.
+   and the reason, then three labeled lists. "Settled by you:" and
+   "Proposed here:" are built from the plan's Rationale rows, every row in
+   exactly one of them.
    - "Settled by you:" one line per owner row, the decision and the date,
      nothing else.
    - "Proposed here:" one line per proposal row, the decision, the
@@ -219,8 +220,8 @@ the stage only through that print.
      building one and reading a value from it in the language of the code,
      or a drawing of its bytes for a layout.
    - "Where:" one line each for `Item:`, `Lands on:`, `Reviewer:`, `Steps:`
-     and the merge style of the `merge:` line, each with its source: a
-     script line, an instruction file's `path:line`, or the covering skill.
+     and the merge style, each with its source: a script line, an
+     instruction file's `path:line`, or the covering skill.
      A wrong value meets the owner here, before any code. Below them, each
      sentence step 4 wrote, with where it went.
 
@@ -235,18 +236,19 @@ the stage only through that print.
      as `plan-shape.md`, Design, says, and the step check of step 5 runs
      again on the plans it changed. A remark that corrects a value which
      holds beyond this unit, such as the reviewer or a release line, also
-     becomes a sentence as step 4 writes one. The plans count as approved
-     without a second review. Change each plan's `Status:` line from
-     `draft` to `approved`, so that a cleared session reads them as
-     approved, and delete the seed report. Then post the plan-stage message
-     and wait. The build stage opens when the owner invokes `/kt:build`.
+     becomes a sentence as step 4 writes one, and so does a drop of the
+     orientation commit, such as "The root `AGENTS.md` takes no
+     orientation." The plans count as approved without a second review.
+     Change each plan's `Status:` line from `draft` to `approved`, so that
+     a cleared session reads them as approved, and delete the seed report.
+     Then post the plan-stage message and wait. The build stage opens when
+     the owner invokes `/kt:build`.
    - A reply that does not approve is a redirect, also when it only asks
      something back. Answer what it asks, and fold every point of it into
      the plans it concerns. An issue it adds gets its item by step 1 and its
-     plan by step 3. Run the
-     step check of step 5 again on the plans it changed, and show all of
-     the unit's plans for review again from step 6. Never start code on a
-     plan the owner redirected.
+     plan by step 3. Run the step check of step 5 again on the plans it
+     changed, and show all of the unit's plans for review again from step 6.
+     Never start code on a plan the owner redirected.
 
 The plan-stage message, posted on approval, goes to the conversation and is
 exactly: one line per issue in landing order with its item (or "no item"),

@@ -35,9 +35,9 @@ than one does, ask the owner which skill is meant. The seed records it
 ## This turn
 
 Read and report. The seed writes two things and nothing else: the seed
-report, and on the first unit in a shared repository the orientation in the
-local note. You write no code, documents or plans, create no tracker items
-or branches, make no commits and delete nothing. This stage asks for no
+report, and the owner's answers to the values asked once in the local note.
+You write no code, documents or plans, create no tracker items or branches,
+make no commits and delete nothing. This stage asks for no
 approval: the owner's answers to its questions are answers, and the seed
 report waits for `/kt:plan`.
 

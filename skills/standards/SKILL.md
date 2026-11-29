@@ -65,13 +65,14 @@ subject. The stage's `owner:` line decides where a change may write.
 - `owner: own`: every rung that the "Documentation strategy" lays out, such
   as the code comments, the Why entries of a component `AGENTS.md` and the
   decision records.
-- `owner: shared`: a comment on the lines the change adds or rewrites, a file
-  in the repository that the owner already keeps there, such as a decision
-  record the owner wrote, changed in the change's pull request, or the local
-  note. `git log --diff-filter=A -- <file>` shows who added a file. Nothing is
+- `owner: shared`: a comment on the lines the change adds or rewrites, or a
+  file in the repository that the owner already keeps there, such as a
+  decision record the owner wrote, changed in the change's pull request.
+  `git log --diff-filter=A -- <file>` shows who added a file. Nothing is
   written into a document or an instruction file that another person keeps,
-  such as a root `AGENTS.md` that others maintain, and in code the change
-  comments only its own lines.
+  such as a root `AGENTS.md` that others maintain, except the code
+  orientation that a `docs` commit adds to it (`kt:workflow`, "Where a fact
+  goes"), and in code the change comments only its own lines.
 
 Where the repository has no "Documentation strategy":
 
@@ -286,7 +287,7 @@ its caller names a plan:
 1. Collect every promise the plan makes about prose: each claim in the
    sketches of its design section, and each row of its rationale table with
    the landing place its knowledge section gives it (a decision record, an
-   `AGENTS.md` row, a code comment, the local note, or `plan only`).
+   `AGENTS.md` row, a code comment, or `plan only`).
 2. Skip the `plan only` rows. The plan drops them on purpose.
 3. Hold every other promise to the cut pass in `narrative.md` before
    looking for it. A promise that fails the cut pass is not written, even

@@ -89,13 +89,13 @@ change costs before the owner approves it.
    one unit has been built under it. The owner's own words lift the pause.
 
 No stage asks the owner for a rule change. The postmortem drafts the
-unit's lessons and the owner picks and reviews them, as "Lessons" says, and a rule
-changes only when the owner asks for it. During a review the build fixes the
-places the owner remarked on and asks for no rule change. When the owner
-writes that a rule changes now, it changes in that build, in a commit of its
-own, except a rule of katai, which changes only from a session in katai's
-own clone. What the owner wants of the work becomes a rule only through
-this section, as a fact or an instruction. A lesson stays in the lessons
+unit's lessons and the owner picks and reviews them, as "Lessons" says, and
+a rule changes only when the owner asks for it. During a review the build
+fixes the places the owner remarked on and asks for no rule change. When
+the owner writes that a rule changes now, it changes in that build, in a
+commit of its own, except a rule of katai, which changes only from a
+session in katai's own clone. What the owner wants of the work becomes a
+rule only through this section, as a fact or an instruction. A lesson stays in the lessons
 folder. A memory note may point at the rule, and it holds no lesson of its
 own.
 
@@ -114,15 +114,16 @@ How a rule change lands, once the owner asks for it:
 - katai. A stage in another repository never edits katai. Where the owner
   asks there for a katai rule to change, add the owner's words, dated, to
   `<unit>-asked.md` in the lessons folder, and say so in the stage's
-  message. The postmortem carries them into the unit's record. The change itself is made in a session in katai's
-  clone, as the clone's `AGENTS.md` says, and is stated in general words
-  that quote nothing from the repositories the records came from: no file
-  name, no code and no other person's remark, because katai is public and
-  those repositories may be private.
+  message. The postmortem carries them into the unit's record. The change
+  itself is made in a session in katai's clone, as the clone's `AGENTS.md`
+  says, and is stated in general words that quote nothing from the
+  repositories the records came from: no file name, no code and no other
+  person's remark, because katai is public and those repositories may be
+  private.
 - The owner's own repository. A commit to its tracked instruction files and
   its decision records, on the branch of the build where the owner asked
-  during a build, else on a branch `rules-<name>` with a pull request with
-  an empty body and its own review, landed by the repository's merge style.
+  during a build, else on a branch `rules-<name>` with its own pull request
+  and review, landed by the repository's merge style.
 - A shared repository. Write the accepted sentence into the local note and
   show it in the closing message, with no commit and no record.
 - The owner's own configuration. Edit the accepted sentence into its file

@@ -11,9 +11,9 @@ owner named, or the ones the owner chose in `/kt:start-next`, and the skill
 the owner invoked for it, where the command named a way of working. This
 skill turns them into the seed report and stops. It works from the lines the
 stage printed. It reads and reports, and it writes two things only: the
-seed report in the plans folder, and on the first unit in a shared
-repository the orientation in the local note. It writes no code, documents
-or plans, creates no tracker items or branches and makes no commits.
+seed report in the plans folder, and the owner's answers to the values
+asked once in the local note. It writes no code, documents or plans,
+creates no tracker items or branches and makes no commits.
 
 ## What the sources are
 
@@ -25,16 +25,14 @@ as a decision. Classify every claim the unit rests on by its provenance,
 and carry the class through the steps and into the report:
 
 - `owner`: the owner stated it. The owner's words in this session; a
-  sentence of the local note that records an answer of the owner; and the
-  documents and marks that the repository's instruction file
-  (`kt:workflow`, "Own and shared") names as the owner's sources, such as
-  the heading of a principle, the goals of an open milestone, a decision
-  record that carries an owner's mark, or a row marked "owner, <date>".
-  Where that file names no such source, only the first two count.
+  sentence of the local note; and the documents and marks that the
+  instruction files name as the owner's sources, such as the heading of a
+  principle, the goals of an open milestone, a decision record that carries
+  an owner's mark, or a row marked "owner, <date>". Where they name no such
+  source, only the first two count.
 - `tree`: the code, a test, a fixture, a dependency or a running tool shows
   it, at a `path:line` or in a command's output. The lines the stage
-  printed are `tree`, and so is the orientation section of the local note,
-  at the paths it cites.
+  printed are `tree`.
 - `agent`: everything else. A mechanism, type, shape, config key, endpoint,
   number or sequence written into a design document, an item body, or a
   plan for work that has not started is `agent` until the owner confirms it

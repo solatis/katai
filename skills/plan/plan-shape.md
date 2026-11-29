@@ -22,8 +22,9 @@ placement ladder the build stage is held to, so the plan's comment
 specifications and homes name that shape from the start rather than
 repaired after. The guide's vocabulary names the shapes; the plan is still
 read by someone who has not loaded it, so every shape and reason is said in
-plain words. "The comment rules" below are the rules that guide applies. Step 2 has also
-read `code.md` and `tests.md`, which the Design and its tests are held to.
+plain words. "The comment rules" below are the rules that guide applies.
+Step 2 has also read `code.md` and `tests.md`, which the Design and its
+tests are held to.
 
 ## Header
 
@@ -145,11 +146,11 @@ it is never dropped.
    reaches no mark of who decided or when.
 
    In a repository the owner shares with others, a reason lands in a code
-   comment on the owner's lines, in a file there that is already the
-   owner's, or in the local note, and nothing of the workflow goes into a
-   file a colleague keeps. In the owner's own repository, a value the plan
-   stage wrote down as asked once is a row here that lands in the root
-   `AGENTS.md` with a `docs` commit.
+   comment on the owner's lines or in a file there that is already the
+   owner's, and nothing of the workflow goes into a file a colleague keeps.
+   In every repository, each fact of the seed report's Orientation section
+   is a row here that lands in the root instruction file with a `docs`
+   commit (`kt:workflow`, "Where a fact goes").
 
 6. How the knowledge lands. One line: the build stage is `/kt:build`,
    which writes every comment and document row from sections 4 and 5 in
@@ -163,14 +164,14 @@ it is never dropped.
    `kt:workflow`, "Names", in landing order: the build commits, then the
    comment checks the build stage makes after the last of them (the step
    check, the `kt:read` rounds and the `kt:audit` run, whose commits depend
-   on their findings), then the Verify step, last. In the owner's own repository, when the issue changes
-   a file whose comments do not pass the step check, the list holds one
-   `docs` commit that brings that file's comments into the shape of the
-   comment rules, before the first commit that changes the file. There the
-   step check reads the whole of each file a branch changed, so the build
-   cannot reach the push without that commit. In a shared repository the
-   step check reads only the lines the change adds or changes, and the list
-   holds no such commit.
+   on their findings), then the Verify step, last. In the owner's own
+   repository, when the issue changes a file whose comments do not pass the
+   step check, the list holds one `docs` commit that brings that file's
+   comments into the shape of the comment rules, before the first commit
+   that changes the file. There the step check reads the whole of each file
+   a branch changed, so the build cannot reach the push without that
+   commit. In a shared repository the step check reads only the lines the
+   change adds or changes, and the list holds no such commit.
 8. Open questions and recommendations. Every question the owner has not
    answered, with your recommendation, one line each. The gate's approval
    settles them.
