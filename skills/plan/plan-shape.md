@@ -17,10 +17,10 @@ document row from the plan alone, without guessing and without asking, and
 who could defend each choice to the owner the way you can now.
 
 Step 2 of the plan stage has loaded `kt:standards` and read the rule files
-it names for the plan stage. `comments.md` and `placement.md` give the
-comment shape and the placement ladder the build stage is held to, so the
-plan's comment specifications and homes name that shape from the start
-rather than repaired after. The guide's vocabulary names the shapes; the
+it names for the plan stage. `comments.md`, `narrative.md` and
+`placement.md` give the comment shape and the placement ladder the build
+stage is held to, so the plan's comment specifications and homes name that
+shape from the start rather than repaired after. The guide's vocabulary names the shapes; the
 plan is still read by someone who has not loaded it, so every shape and
 reason is said in plain words. "The comment rules" below are the rules of
 `comments.md`. `code.md`, `names.md` and `tests.md` are what the Design,

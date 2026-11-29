@@ -66,7 +66,8 @@ rewrite is declined as outside the change.
    such as `doc/adr/`, and outside a stage the folder of the repository's
    decision records. Where the repository has no such folder, leave its
    `--deny` out. `--lines` is there where the checks are held to the
-   owner's lines. Keep each line `skipped <path>: <reason>` for the review.
+   owner's lines. Fix every finding, and run the check again until its last
+   line reports 0 findings. Keep each line `skipped <path>: <reason>` for the review.
    The step check cannot read the file such a line names, and the readers
    of step 2 read it. A line for a directory, such as
    `skipped vendor/: 312 changed files in a skipped directory`, counts

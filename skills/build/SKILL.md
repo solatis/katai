@@ -52,7 +52,9 @@ Read the script's lines as `kt:workflow`, "What the stage printed", says.
 - The merge style is the one `kt:workflow`, "Branches and commits", gives.
   Where the plan's `Invoked:` line names a skill, load it to read the style
   it names. Where the style is still unknown, ask the owner as that
-  section says, before the first commit.
+  section says, before the first commit, and write the answer as
+  `${CLAUDE_SKILL_DIR}/../workflow/names-and-facts.md` says, which you read
+  first.
 
 Per issue, the script's `branch:` line that names the plan's branch decides
 where the build starts:
@@ -110,12 +112,16 @@ the build stage. Then, issue by issue in landing order:
    is not written; it is reported in the build-stage message with both
    versions. Where a commit changes code that already has comments, the
    blocks it touches are rewritten whole from the code as it then is, as
-   rule 13 of `comments.md` says, and never patched with another clause. A
-   block another author wrote keeps its wording, as "What a change is held
-   to" in `kt:standards` says. The sentences the plan's Knowledge section
-   lands in the root instruction file go in a `docs` commit of their own.
-   Where `owner: shared`, that commit adds sentences and changes none that
-   another author wrote.
+   rule 13 of `comments.md` says, and never patched with another clause.
+   Where `owner: shared`, that holds for the owner's own blocks: a block
+   another author wrote, as `git blame` shows, keeps its wording, and a
+   finding in it is listed in the review's "Checks" and left. The sentences
+   the plan's Knowledge section lands in the root instruction file go in a
+   `docs` commit of their own; before it, read
+   `${CLAUDE_SKILL_DIR}/../workflow/names-and-facts.md`, whose "Where a fact
+   goes" says what that orientation holds and that no workflow fact goes
+   into a tracked file. Where `owner: shared`, that commit adds sentences
+   and changes none that another author wrote.
 
    The plan's claims are the least the code carries. A line that turns out
    to make the reader stop, and that the plan did not foresee, gets its note
@@ -145,7 +151,8 @@ the build stage. Then, issue by issue in landing order:
      of code and tests as `<slug>-audit-code.md` and
      `<slug>-audit-tests.md`, the answers of the first and the second
      reader round, in the order of the parts, as `<slug>-read-1.md` and
-     `<slug>-read-2.md`, and the audit of step 5 as `<slug>-audit.md`. An
+     `<slug>-read-2.md`, and the audit of step 5 of `checks.md` as
+     `<slug>-audit.md`. An
      audit with nothing to read, such as the tests audit of a change that
      adds no test, is skipped, and the review says so.
    - Below each answer, without changing it, one line per finding says how
@@ -161,8 +168,9 @@ the build stage. Then, issue by issue in landing order:
    - A fix of the attack carries the test that pins it. A rename or a
      restructuring is a `refactor` commit of its own, and comments and
      documents land in one `docs` commit per file. The findings of the last
-     step check, step 6, are fixed in one more commit. Each commit of the
-     checks passes what step 2 asks of a commit.
+     step check, step 6 of `checks.md`, are fixed in one more commit. Each
+     commit of the checks passes what step 2 of "The commits" asks of a
+     commit.
    - A finding of the attack that only a design change answers is a
      deviation from the plan and is asked of the owner. There is no second
      attack.
@@ -171,18 +179,20 @@ the build stage. Then, issue by issue in landing order:
      answers the question without copying its words. A statement a reader
      believed false is fixed, or it stays with the line that shows it true
      as the reason.
-   - In the audit of step 5, a proposal to cut a note that closed a reader's
-     stop is declined, with that stop as the reason. An "Unlanded from the
-     plan" finding lands in a commit, or it is declined with the reason it
-     was dropped; the merge stage deletes the plan only when each of these
-     has its line. A "Rationale unknown" finding is a question to the owner.
-     "Dropped on purpose" and "Needs a human" findings get no commit.
+   - In the audit of step 5 of `checks.md`, a proposal to cut a note that
+     closed a reader's stop is declined, with that stop as the reason. An
+     "Unlanded from the plan" finding lands in a commit, or it is declined
+     with the reason it was dropped; the merge stage deletes the plan only
+     when each of these has its line. A "Rationale unknown" finding is a
+     question to the owner. "Dropped on purpose" and "Needs a human"
+     findings get no commit.
    - Ask the questions of the reader rounds and of the audit together,
      before step 6 of `checks.md`, in one message for the issue, one
      question per question, and end your turn until the answers come. Each
      answer lands in the `docs` commit of the file it concerns.
-   - The issue reaches the push only when every check has its saved
-     answer.
+   - The issue reaches the push only when all of this step has run: the
+     attack, both audits of code and tests, steps 1 to 6 of `checks.md`,
+     and the questions above.
 
 4. Push the branch and open its pull request. This is the pull requests
    step of `kt:workflow`, "Handing a step to a skill".
@@ -236,8 +246,8 @@ Restack: when a branch gets further commits and other branches of the unit
 stack on it, rebase each of them onto its parent's head
 (`git rebase --onto <parent branch> <old parent head> <child branch>`), push
 it with `git push --force-with-lease origin <child branch>`, and start CI
-for each child head as step 5 does. Their reviews have not run yet,
-because reviews run bottom-up, so no review is lost. A rebase that
+for each child head as step 5 of "The commits" does. Their reviews have not
+run yet, because reviews run bottom-up, so no review is lost. A rebase that
 conflicts is stopped and reported; the owner decides.
 
 A CI watch that ends says what comes next:
@@ -296,8 +306,9 @@ For each pull request:
      then each comment of another reviewer with the owner's answer and the
      commit that applied it.
    - Last in the body, a section "Checks". It shows what "What the reviewer
-     sees" in `checks.md` lists, from the six files of step 3 and from a run
-     of the step check of `checks.md`, step 1, at the pushed head. It adds
+     sees" in `checks.md` lists, from the six files of step 3 of "The
+     commits" and from a run of the step check of `checks.md`, step 1, at
+     the pushed head. It adds
      the case of each finding of the attack and the number of claims the
      attack lists under "Held", the first line of each of the three
      audits, which repeats the call, the line that an audit was skipped,
@@ -320,21 +331,21 @@ For each pull request:
    - A reply that does not approve: the owner's change requests. Address
      every point of it with further small commits on this branch, and run
      the step check of `checks.md`, step 1, until it reports 0 findings.
-     Then push, start
-     CI for the head, restack, and show the head for review again as the
-     first step says. The watch of the superseded head is reported as
-     superseded, not waited for. The review of the head names, for each kind
-     of mark in the reply, the rule sentence you had followed at the marked
-     places, or it says that no rule covers them. The postmortem reads these
-     lines.
+     Then push, start CI for the head, restack, and show the head for review
+     again as the first step of this list says. The watch of the superseded
+     head is reported as superseded, not waited for. The review of the head
+     names, for each kind of mark in the reply, the rule sentence you had
+     followed at the marked places, or it says that no rule covers them. The
+     postmortem reads these lines.
 
    A commit that answers no remark of the owner, such as a fix for red CI,
    gets a review of its own, because the owner has not seen it.
 
 When the owner writes that a rule changes now, read
-`${CLAUDE_SKILL_DIR}/../workflow/rule-changes.md` whole. The rule changes
-in this build, in a commit and a review chapter of its own, as its
-"Changing a rule" says: a tracked rule file of this repository on this
+`${CLAUDE_SKILL_DIR}/../workflow/rule-changes.md` whole, and before an edit
+of the local note `${CLAUDE_SKILL_DIR}/../workflow/names-and-facts.md`. The
+rule changes in this build, in a commit and a review chapter of its own, as
+its "Changing a rule" says: a tracked rule file of this repository on this
 branch; a sentence of the local note by an edit, shown in that chapter; a
 rule of the owner's own configuration by an edit, shown as a diff. A rule
 of katai is not edited from here: the owner's words go into the lessons

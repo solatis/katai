@@ -29,12 +29,7 @@ all of these, also for commits, and the seed loads it to read them.
 | PR title   | `type(scope): subject`, one line                    | `feat(uploader): retry failed uploads`   |
 | Commit     | `type(scope): subject`, one line, no body           | `feat(uploader): add a backoff schedule` |
 
-- In katai's default commit form, the type is one of feat, fix, chore,
-  refactor, docs, test, perf, build and ci, and the subject is imperative
-  and lowercase.
 - A unit of one issue takes the issue's slug as its own.
-- Where a stage names a commit by its type, such as a `docs` commit, it
-  means a commit of that kind, written in the unit's commit form.
 - Where a form carries the item's key, such as a branch `ab-<n>/<slug>` and
   a title `AB-<n> - <title>`, and the item does not exist yet, the seed
   report leaves the key's place open, as `ab-<n>/upload-retries`. The plan

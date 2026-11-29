@@ -35,9 +35,10 @@ that change katai itself.
 - `skills/standards/` holds the frame every standard shares in `SKILL.md`,
   and one rule file per subject beside it: `comments.md`, `prose.md`,
   `names.md`, `code.md` and `tests.md`. Its "What a stage reads" is the
-  one read list of the stages. `repair.md` beside it holds the repair of
-  existing code and documents, and `skills/audit/reconcile.md` how an audit
-  reconciles a change against its plan.
+  one read list of the stages. Beside it, `narrative-languages.md` holds
+  the examples of `narrative.md` in languages and `repair.md` the repair
+  of existing code and documents. `skills/audit/reconcile.md` holds how an
+  audit reconciles a change against its plan.
 - `scripts/repo_state.py` runs at the start of every stage and prints what
   the stage needs to know about the repository. `scripts/step_check_prs.py`
   runs at the start of the merge stage. Their tests are beside them:

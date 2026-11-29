@@ -61,8 +61,12 @@ instructions are all of these.
   independent issue can merge alone. Stacking works with every tracker.
 - An existing tracker item that the owner names, or picks in
   `/kt:start-next`, is the unit's issue. The seed report and the plan
-  mark it `existing`, and the plan creates nothing for it. The merge stage
-  closes it or leaves it, as its step 4 says.
+  mark it `existing`, and the plan creates nothing for it. At the merge, a
+  GitHub issue is closed by the pull request that lands it, whoever made
+  it, because one issue is one pull request. An item of another tracker may
+  hold more work than this unit, so it is closed only through the skill that
+  covers the tracker: the stage tells that skill whether the unit made the
+  item, and the skill closes it or leaves it by its own rule.
 - Where the repository uses GitHub milestones, a milestone holds goals and
   never a plan. `/kt:start-next` cuts issues from what the active
   milestone's goals still need, as its `milestones.md` says. An issue

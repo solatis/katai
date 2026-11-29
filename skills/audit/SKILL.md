@@ -68,8 +68,9 @@ file in scope.
    `AGENTS.md`, and the `AGENTS.md` of the documentation folder that the
    section names, where they exist.
 2. `${CLAUDE_SKILL_DIR}/../standards/SKILL.md`, whole.
-3. `${CLAUDE_SKILL_DIR}/../standards/narrative.md` when the scope holds
-   code or tests. You apply it to each function in scope.
+3. `${CLAUDE_SKILL_DIR}/../standards/narrative.md` and
+   `${CLAUDE_SKILL_DIR}/../standards/narrative-languages.md` when the scope
+   holds code or tests. You apply it to each function in scope.
 4. `${CLAUDE_SKILL_DIR}/../standards/placement.md` when the scope holds
    Markdown. You apply it, and the rules of the documentation folder's
    `AGENTS.md`, to each document in scope.

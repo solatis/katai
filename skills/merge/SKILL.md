@@ -97,7 +97,9 @@ rows are not all settled, and the owner decides; then the postmortem.
 The merge style is the one `kt:workflow`, "Branches and commits", gives.
 Where the plan's `Invoked:` line names a skill, load it to read the style
 it names. Where the style is still unknown, ask the owner as that section
-says, before the first pull request lands. Read the style file for it,
+says, before the first pull request lands, and write the answer as
+`${CLAUDE_SKILL_DIR}/../workflow/names-and-facts.md` says, which you read
+first. Read the style file for it,
 `${CLAUDE_SKILL_DIR}/squash.md`, `${CLAUDE_SKILL_DIR}/fast-forward.md` or
 `${CLAUDE_SKILL_DIR}/merge-commit.md`, and read nothing about the other
 styles: the style file decides how the base takes a change.

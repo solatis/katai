@@ -13,7 +13,12 @@ stages read them.
   base's merges. The plan's `Lands on:` line names the release lines its
   change is carried to.
 - Commits are small and each does one thing. A commit message takes the
-  commit form of "Names".
+  commit form of "Names". katai's default is one line,
+  `type(scope): subject`: the type is one of feat, fix, chore, refactor,
+  docs, test, perf, build and ci, the subject is imperative and lowercase,
+  and there is no body.
+- Where a stage names a commit by its type, such as a `docs` commit, it
+  means a commit of that kind, written in the unit's commit form.
 - The merge style is how the base takes a pull request: squash,
   fast-forward or merge commit. It is the style that a skill the owner
   invoked names, else the one the owner's instructions name, else the one

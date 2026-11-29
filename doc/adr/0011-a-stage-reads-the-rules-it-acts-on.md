@@ -61,27 +61,30 @@ work of that subject, and no file more. "What a stage reads" in
 it:
 
 - The plan stage, before it writes the first plan: `comments.md`,
-  `prose.md`, `names.md`, `code.md`, `tests.md` and `placement.md`. Its
-  audits hold the Design to `code.md` and `names.md` and the Tests part to
-  `tests.md`, its step check holds the sketches to the numbering of
-  `comments.md`, and the build's audit later holds the plan's claims to the
-  cut pass, whose items are rules of `comments.md` and the table of
-  `prose.md`. The plan does not read `narrative.md`: its examples show how
-  the rules apply to written code, and the build writes the code.
-- The build stage, before the first commit of the session: all seven rule
-  files, because its commits carry code, tests, comments and documents and
-  its audits hold them to each file. It reads `checks.md` after the last
-  code commit of its first issue.
+  `prose.md`, `narrative.md`, `names.md`, `code.md`, `tests.md` and
+  `placement.md`. Its audits hold the Design to `code.md` and `names.md`
+  and the Tests part to `tests.md`, its step check holds the sketches to
+  the numbering of `comments.md`, and the build's audit later holds the
+  plan's claims to the cut pass of `narrative.md`. `narrative.md` also
+  holds the levels, the plan table, the sizes and the examples in
+  pseudocode, which are what a sketch is.
+- The build stage, before the first commit of the session: every rule
+  file, `narrative-languages.md` included, because its commits carry code,
+  tests, comments and documents and its audits hold them to each file. It
+  reads `checks.md` after the last code commit of its first issue.
 - A fork reads what its own skill names.
 
 `checks.md` holds the one procedure of the checks after a change, with the
 one numbering. The build stage reads it and adds only what is its own:
 where each answer is saved, the line that records how each finding was
 closed, the forms of the commits of the checks, how the sections of the
-audit are closed, when the owner is asked, and that the push waits for
-every saved answer.
+audit are closed, when the owner is asked, and that the push waits until
+every check has run.
 
-The repair of existing code and documents moved into
+The examples of `narrative.md` in languages moved into
+`skills/standards/narrative-languages.md`, which the build and the audit
+read and the plan does not, because the plan sketches in pseudocode. The
+repair of existing code and documents moved into
 `skills/standards/repair.md`, and the reconciling of a change against its
 plan into `skills/audit/reconcile.md`, because no stage repairs and only
 the audit reconciles.
@@ -97,13 +100,17 @@ the audit reconciles.
   Record 0003 rejected a rule in each stage skill, because the copies say
   the same in each, and a change to one of them becomes an edit in many
   files.
-- The plan stage reads `narrative.md` as before. Its examples are of code
-  that the plan does not write, and the rules they apply are in
-  `comments.md`, which the plan now reads.
+- The plan stage reads the whole of `narrative.md` as before. Its examples
+  in languages are of code that the build writes, and the plan sketches in
+  pseudocode.
+- The plan stage reads no part of `narrative.md`. A plan would then lose
+  the rule that a bare function gets a doc comment only where the
+  language's convention wants one, the plan table that Hard limit 2 of the
+  guide names, and the examples of the shapes it sketches.
 - Every stage reads every rule file. Record 0005 rejected an audit run that
   reads every rule file, because its rows would be harder to close. The
-  build reads all seven as the author of all that its audits judge, and the
-  plan, whose work is judged against fewer, reads fewer.
+  build reads every rule file as the author of all that its audits judge,
+  and the plan, whose work is judged against fewer, reads fewer.
 - Cutting the examples of the rule files to save lines. An example carries
   a distinction that the rule's sentence does not.
 - Splitting `kt:github` into side files. It is loaded outside the stages by
@@ -112,17 +119,18 @@ the audit reconciles.
 ## Consequences
 
 Measured as the lines of katai text a stage is told to read in a normal
-run, at the commit of this record: `/kt:start` with no argument 704 to 496,
-`/kt:plan` 2350 to 1964, `/kt:build` with `checks.md` 2757 to 2652,
-`/kt:merge` about 1375 to 1250, and a postmortem pass 1026 to 778. In
+run, at the commit of this record: `/kt:start` with no argument 704 to 500,
+`/kt:plan` 2350 to 2294, `/kt:build` with `checks.md` 2757 to 2685,
+`/kt:merge` about 1375 to 1260, and a postmortem pass 1026 to 782. In
 bytes, which is closer to what a session pays, `kt:workflow` as every stage
-reads it fell from 43 to 18 kilobytes, the plan stage by 15 percent and the
-build stage by 9 percent.
+reads it fell from 43 to 18 kilobytes, the plan stage by 5 percent and the
+build stage by 8 percent.
 
-The build reads more rule files than before, `comments.md`, `prose.md` and
-`names.md`, 224 lines, and that cost is the reason its total fell little.
-The seed reads all of `kt:workflow` but `in-flight.md` for its own work, and
-its total stayed near the same in lines.
+The plan and the build read more rule files than before: `comments.md`,
+`prose.md` and `names.md`, 224 lines, which their work is held to. That
+cost is the reason their totals fell little. The seed reads all of
+`kt:workflow` but `in-flight.md` for its own work, and its total stayed
+near the same in lines.
 
 A stage that skips a side file its text names misses the rules in it. The
 first paragraph of each stage names the files, and the list at the top of

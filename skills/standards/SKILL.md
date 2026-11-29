@@ -99,7 +99,8 @@ Where the repository has no "Documentation strategy":
 | ------------------------- | ------------------------------------------------------------------------------------------- |
 | `comments.md`             | before you write or change code or a sketch: the rules for comments                         |
 | `prose.md`                | before you write a sentence of a comment or a document                                      |
-| `narrative.md`            | before you write or change code                                                             |
+| `narrative.md`            | before you write or change code, or the sketches of a plan                                  |
+| `narrative-languages.md`  | before you write or change code: the examples of `narrative.md` in languages                |
 | `placement.md`            | before you write or move a document, or a comment that holds knowledge                      |
 | `names.md`                | before you name a type, an interface, a function, a field, a module or a file               |
 | `code.md`                 | before you sketch or write a function, a type or a module                                   |
@@ -115,17 +116,19 @@ An author reads each rule file its work is held to, before the first work
 of that subject, and no file more. Each katai stage reads at these points:
 
 - The plan stage, before it writes the first plan: `comments.md`,
-  `prose.md`, `names.md`, `code.md`, `tests.md` and `placement.md`. Its
-  sketches, the claims and names of its Rationale and Design, its Tests
-  part and the homes of its reasons are of these subjects. Its audits hold
-  the Design to `code.md` and `names.md` and the Tests part to `tests.md`,
-  and its step check holds the sketches to the numbering of `comments.md`.
-  The build writes each comment from the plan's claims, so the plan does
-  not read `narrative.md`, which shows how the rules apply to written code.
+  `prose.md`, `narrative.md`, `names.md`, `code.md`, `tests.md` and
+  `placement.md`. Its sketches, the claims and names of its Rationale and
+  Design, its Tests part and the homes of its reasons are of these
+  subjects. Its audits hold the Design to `code.md` and `names.md` and the
+  Tests part to `tests.md`, its step check holds the sketches to the
+  numbering of `comments.md`, and the build's audit holds its claims to the
+  cut pass of `narrative.md`. The plan does not read
+  `narrative-languages.md`, whose examples are of code in languages, which
+  the build writes.
 - The build stage, before the first commit of the session: `comments.md`,
-  `prose.md`, `narrative.md`, `placement.md`, `names.md`, `code.md` and
-  `tests.md`. Its commits carry code, tests, comments and documents, and
-  its audits hold them to each of these files. It reads `checks.md` after
+  `prose.md`, `narrative.md`, `narrative-languages.md`, `placement.md`,
+  `names.md`, `code.md` and `tests.md`. Its commits carry code, tests,
+  comments and documents, and its audits hold them to each of these files. It reads `checks.md` after
   the last code commit of its first issue, before the first check.
 - A fork reads what its own skill names. `kt:read`, `kt:attack-plan` and
   `kt:attack-build` read no rule file, and `kt:audit` reads the files of
