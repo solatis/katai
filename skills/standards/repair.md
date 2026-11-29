@@ -14,10 +14,11 @@ under the rules works as follows:
    row names, or from evidence you find yourself. Ask the owner for each
    reason that has no evidence, and write that comment after the answer
    arrives. A row you do not apply is declined with its reason.
-4. Verify. After editing Markdown, run `npx prettier --write` on the touched
-   files. Do not run a code formatter. Review `git diff` hunk by hunk: every
-   changed line in a source file must be a comment line. Revert any hunk that
-   changes a non-comment token and redo it by hand. Run the step check over
+4. Verify. After editing Markdown, run the repository's formatter for
+   Markdown on the touched files, where it has one. Do not run a code
+   formatter. Review `git diff` hunk by hunk: every changed line in a
+   source file must be a comment line. Revert any hunk that changes a
+   non-comment token and redo it by hand. Run the step check over
    the changed files, with the deny patterns that step 1 of `checks.md`
    names, and fix each finding until it reports none. Run the build or
    tests when that is cheap.

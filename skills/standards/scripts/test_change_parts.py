@@ -27,7 +27,7 @@ def diff_of(path, *headers):
 class HunkHeaders(unittest.TestCase):
 
     def test_with_count(self):
-        self.assertEqual(cp.new_side("@@ -10,2 +12,3 @@ fn f()"), (12, 3))
+        self.assertEqual(cp.new_side("@@ -10,2 +12,3 @@ the line git shows as context"), (12, 3))
 
     def test_without_count(self):
         self.assertEqual(cp.new_side("@@ -10 +12 @@"), (12, 1))

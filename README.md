@@ -32,8 +32,10 @@ katai keeps everything of a repository in one folder,
 `~/.local/state/katai/<host>/<owner>/<repo>`, such as
 `~/.local/state/katai/github.com/<owner>/<repo>`, outside every checkout, so
 that a cleared session and a linked worktree find it: the plans in `plans/`,
-the lessons records in `lessons/`. After a unit of work merges, katai lists
-the lessons your reviews' remarks suggest and asks you which to capture. It
+the lessons records in `lessons/`, and in `worktrees/` the temporary
+worktree where a merged change is picked onto a release branch. After a
+unit of work merges, katai lists the lessons your reviews' remarks suggest
+and asks you which to capture. It
 then drafts those with their evidence and a before and after from the work,
 and once you approve the draft, writes it to the repository's `lessons/` and
 changes no rule. You read the records of several units together and decide

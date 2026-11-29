@@ -125,8 +125,8 @@ walkthrough, and notes at single lines.
     opens with the word owner. The decision record says how the decision was
     made, and it may carry that trace.
 
-This is the primary path: new code is written this way. "The two checks
-that run in a subagent" and "Who writes" in `SKILL.md` say how a change is
+This is the primary path: new code is written this way. "The checks that
+run in a subagent" and "Who writes" in `SKILL.md` say how a change is
 checked against these rules and who writes its comments.
 
 The step check, `scripts/check_steps.py`, enforces the numbering of
