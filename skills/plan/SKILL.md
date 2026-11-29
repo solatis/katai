@@ -58,13 +58,14 @@ the stage only through that print.
 1. Create the tracker item of every issue that has none, one at a time, in
    landing order.
 
-   If a skill in this session covers this repository's tracker, use it for
-   this step. The stage keeps the order of the steps and the gates; the
-   skill supplies how the step is done.
+   If a skill covers this repository's tracker, use it for this step. The
+   stage keeps the order of the steps and the gates; the skill supplies how
+   the step is done.
 
-   The skill gets the issue's title word for word from the seed report, the
-   issue's paragraph, and the item of the issue it stacks on. Where no skill
-   covers the tracker, the script's tracker evidence decides:
+   The skill gets, in words, the issue's title word for word from the seed
+   report, its slug, the issue's paragraph, and the item of the issue it
+   stacks on. Where no skill covers the tracker, the script's tracker
+   evidence decides:
    - GitHub issues in use, which is one or more open milestones or one or
      more issues in 90 days: create the issue.
 
@@ -110,11 +111,14 @@ the stage only through that print.
      else the seed report's answer, else the login the `approvals:` line
      counts most often. With none of these, or with the answer "nobody",
      the line is absent.
+   - `Invoked:` and `Steps:` the seed report's `invoked:` and `steps:`
+     lines, without their sources.
 
 4. Write down each value the seed report asked once, with the owner's
    answer, as one plain sentence, a "no" included, such as "`release-2.x`
    takes no merges." The sentence keeps the same question from being asked
-   again.
+   again. An answer on the `steps:` line holds for this unit only and gets
+   no sentence.
    - `owner: shared`: append the sentence to the local note,
      `<main checkout>/.claude/AGENTS.md`, with the main checkout from the
      `checkout:` line. Where the script printed `local note: none` or
@@ -214,11 +218,11 @@ the stage only through that print.
      layout also gets, under its line, a fenced block that shows a caller
      building one and reading a value from it in the language of the code,
      or a drawing of its bytes for a layout.
-   - "Where:" one line each for `Item:`, `Lands on:`, `Reviewer:` and the
-     merge style of the `merge:` line, each with its source: a script line,
-     an instruction file's `path:line`, or the covering skill. A wrong value
-     meets the owner here, before any code. Below them, each sentence step 4
-     wrote, with where it went.
+   - "Where:" one line each for `Item:`, `Lands on:`, `Reviewer:`, `Steps:`
+     and the merge style of the `merge:` line, each with its source: a
+     script line, an instruction file's `path:line`, or the covering skill.
+     A wrong value meets the owner here, before any code. Below them, each
+     sentence step 4 wrote, with where it went.
 
    A label with no rows is left out. One decision per line, the decision
    before its reason. The approval settles the proposals as it settles the

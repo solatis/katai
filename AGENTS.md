@@ -53,6 +53,10 @@ repository could use it unchanged.
 - No product for asking the user or showing a review. katai says "ask the
   owner" and "show this for review". How that happens is the user's own
   configuration.
+- No outside skill by name. A stage hands a step to the skill the owner
+  invoked or the one whose description covers the step, and gives it the
+  values in words, so that the skill needs to know no katai file, header
+  line or command.
 
 A standard for comments, code or tests belongs in katai when each of its
 sentences names a kind of thing and no product, language or repository. A

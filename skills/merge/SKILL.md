@@ -115,22 +115,20 @@ request its base branch belongs to):
 1. Land it as the style file says. The style file also says which commits
    landed and how a stacked child follows its parent.
 
-   If a skill in this session covers this repository's merge, use it for
-   this step. The stage keeps the order of the steps and the gates; the
-   skill supplies how the step is done.
+   If a skill covers this repository's merge, use it for this step. The
+   stage keeps the order of the steps and the gates; the skill supplies how
+   the step is done.
 
    The skill supplies the mechanics of the style the style file names, and
-   only those. Without a skill the owner invoked for this task, the skill is
-   `kt:github`, which you load through the Skill tool before the first pull
-   request lands.
+   only those. It gets the pull request's number and title in words.
 
 2. Carry it to its release lines: each line of the plan's `Lands on:` after
-   the base. A skill the owner invoked for this task that covers the merge
+   the base, by the skill that takes the merge, which gets the line and the
+   commits that step 1 landed in words. A skill other than `kt:github`
    supplies the conflict rules and the check a line needs before its push.
-   Otherwise, carry it to each line by `kt:github`, "Cherry-pick after
-   merge", with the commits that step 1 landed, and with the check the
-   instruction files name for a commit as the check before the push. That
-   section holds the path of the temporary worktree and its removal.
+   `kt:github` carries it by its "Cherry-pick after merge", with the check
+   the instruction files name for a commit as the check before the push.
+   That section holds the path of the temporary worktree and its removal.
 
    Resolve only trivial conflicts: generated or vendored files, lock files,
    whitespace, adjacent additions. A conflict in hand-written code is
@@ -140,9 +138,9 @@ request its base branch belongs to):
 
 3. Make sure the builds of the base and of each release line run.
 
-   If a skill in this session covers this repository's CI, use it for this
-   step. The stage keeps the order of the steps and the gates; the skill
-   supplies how the step is done.
+   If a skill covers this repository's CI, use it for this step. The stage
+   keeps the order of the steps and the gates; the skill supplies how the
+   step is done.
 
    The skill gets the base and each release line with the commit pushed to
    it. Without such a skill, the pushes start what the repository's CI runs
@@ -150,14 +148,14 @@ request its base branch belongs to):
 
 4. Close the tracker item.
 
-   If a skill in this session covers this repository's tracker, use it for
-   this step. The stage keeps the order of the steps and the gates; the
-   skill supplies how the step is done.
+   If a skill covers this repository's tracker, use it for this step. The
+   stage keeps the order of the steps and the gates; the skill supplies how
+   the step is done.
 
    The plan's `Item:` decides. Tell a covering skill the item and whether
-   the plan marks it `existing`: an item that was there before the unit may
-   hold more work than this unit, so the skill closes it or leaves it by its
-   own rule, and you report which. Without a covering skill, a GitHub issue
+   this unit made it: an item that was there before the unit may hold more
+   work than this unit, so the skill closes it or leaves it by its own
+   rule, and you report which. Without a covering skill, a GitHub issue
    is closed with `gh issue close <n> -c "Landed in #<pr>"`, whoever made
    it, because one issue is one pull request, and an item of another tracker
    is reported and left. With `Item: none` there is nothing to close.

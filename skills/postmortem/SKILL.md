@@ -52,9 +52,10 @@ into a commit.
 
 Four words have a fixed meaning here:
 
-- A mark is something the owner wrote about the unit's work: an annotation
-  on a plan, on a review's diff or on a message, the words of a reply, and a
-  remark that an approval carries. An answer to a question is not a mark.
+- A mark is something the owner wrote about the unit's work, in whatever
+  form the owner's review channel takes it: a remark on a plan, on a line of
+  a review's diff or on a message, the words of a reply, and a remark that
+  an approval carries. An answer to a question is not a mark.
   An approval without remarks and a remark that only praises the work are
   no marks either. They show what went right.
 - A review is one message of the agent that the owner marked: the plan
@@ -150,8 +151,8 @@ and they come from the work, never from you.
   the head that answered the reply, found with
   `git diff <head the reply marked>..<head of the next review> -- <file>`.
 - A plan or a message: the before is the text the owner's mark quotes or was
-  made on, as the owner's review channel keeps it, and the after is the
-  same passage in the next version the channel keeps.
+  made on, and the after is the same passage in the next version shown for
+  review, both from where the owner's review channel keeps them.
 - Quote the smallest excerpt that shows the difference, as it is. Where
   the remark was answered by removing the text, the after says
   `(removed)`. Where the channel or git no longer keeps one side, say so in

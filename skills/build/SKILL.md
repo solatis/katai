@@ -99,8 +99,9 @@ Then, issue by issue in landing order:
    `git switch --no-track -c <branch> origin/<base branch>`. For a stacked
    issue, cut it at the parent branch's current head:
    `git switch -c <branch> <parent branch>`.
-2. Land the plan's Commits section in order, one small commit each, in the
-   form of `kt:workflow`, "Branches and commits". What a commit must pass
+2. Land the plan's Commits section in order, one small commit each, with
+   the plan's subjects. Every other commit of the build takes the form that
+   those subjects show. What a commit must pass
    depends on the merge style:
    - Fast-forward: each commit builds and passes lint and tests with the
      commands the instruction files name, because every commit lands on the
@@ -307,13 +308,13 @@ Then, issue by issue in landing order:
    and repeat until its last line reports 0 findings.
 10. Push the branch and open its pull request.
 
-    If a skill in this session covers this repository's pull requests, use
-    it for this step. The stage keeps the order of the steps and the gates;
-    the skill supplies how the step is done.
+    If a skill covers this repository's pull requests, use it for this
+    step. The stage keeps the order of the steps and the gates; the skill
+    supplies how the step is done.
 
-    The skill gets the branch, the base branch of `Base:`, the plan's
-    `PR title:` and `Reviewer:`, and an empty body. Without a skill the
-    owner invoked for this task, the skill is `kt:github`, "Create".
+    The skill gets, in words, the branch, the base branch, the PR title and
+    the reviewer that the plan's header lines name, and an empty body. In
+    `kt:github` the step is its "Create".
 
     For a stacked issue, the base branch is the parent's branch, so the pull
     request's diff shows only its own commits.
@@ -321,9 +322,9 @@ Then, issue by issue in landing order:
 11. Start CI for the pushed head and watch it, in the background, and go on
     to the next issue without waiting.
 
-    If a skill in this session covers this repository's CI, use it for this
-    step. The stage keeps the order of the steps and the gates; the skill
-    supplies how the step is done.
+    If a skill covers this repository's CI, use it for this step. The stage
+    keeps the order of the steps and the gates; the skill supplies how the
+    step is done. The skill gets the branch and the pushed head's SHA.
 
     Where no skill covers CI and the `ci:` line names one, watch the pull
     request's checks with `gh pr checks <n> --watch` in the background.
@@ -510,7 +511,7 @@ names them in its report.
 
 Correct: `cache-expiry` and `cache-metrics` are built and pushed, metrics
 stacked on expiry, two CI watches running. You show the expiry review; the
-owner replies with two annotations. You fix them in two commits, push,
+owner replies with two remarks. You fix them in two commits, push,
 start CI, rebase metrics onto the expiry head, push it with lease, start its
 CI, and show the expiry head again; the owner approves it with one remark.
 You apply the remark in one commit, push, restack, and show the metrics

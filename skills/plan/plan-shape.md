@@ -39,6 +39,8 @@ Base: cache-expiry
 PR title: feat(cache): count hits and misses per region
 Lands on: main
 Reviewer: octocat
+Invoked: none
+Steps: tracker none, pull requests kt:github, CI none, merge kt:github
 ```
 
 ## Sections
@@ -158,11 +160,10 @@ it is never dropped.
    cite it, a reason the executor must ask the owner for if the code turns
    out a certain way.
 7. Commits. The numbered list, one subject each in the commit form of
-   `kt:workflow`, "Branches and commits", in landing order: the build
-   commits, then the comment checks the build stage makes after the last of
-   them (the step check, the `kt:read` rounds and the
-   `kt:audit` run, whose commits depend on their findings), then the
-   Verify step, last. In the owner's own repository, when the issue changes
+   `kt:workflow`, "Names", in landing order: the build commits, then the
+   comment checks the build stage makes after the last of them (the step
+   check, the `kt:read` rounds and the `kt:audit` run, whose commits depend
+   on their findings), then the Verify step, last. In the owner's own repository, when the issue changes
    a file whose comments do not pass the step check, the list holds one
    `docs` commit that brings that file's comments into the shape of the
    comment rules, before the first commit that changes the file. There the

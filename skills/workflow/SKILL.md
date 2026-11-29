@@ -51,10 +51,10 @@ repository. The owner's instructions are all of these.
   without a milestone is free-form work and is equally valid.
 
 The tracker item of an issue is made by the plan stage, and only there. If a
-skill in this session covers this repository's tracker, use it for this
-step. The stage keeps the order of the steps and the gates; the skill
-supplies how the step is done. Where no skill covers it, the tracker
-evidence that the stage printed decides, in this order:
+skill covers this repository's tracker, use it for this step. The stage
+keeps the order of the steps and the gates; the skill supplies how the
+step is done. Where no skill covers it, the tracker evidence that the stage
+printed decides, in this order:
 
 1. Another tracker: `item keys:` shows keys such as `AB-<n>` in the branch
    names or titles of merged pull requests. Make no item yourself. How
@@ -86,7 +86,9 @@ Their forms come from the repository. Read them from the `recent:` lines,
 which show the head branch and the title of the last merged pull requests,
 from the owner's instructions, and from the skill that covers the tracker
 where one does. A form the owner's instructions name wins over history. A
-form that neither shows takes the default below.
+form that neither shows takes the default below. Where the owner invoked a
+skill for the unit, its forms win over all of these, also for commits, and
+the seed loads it to read them.
 
 | Name       | Default form                                          | Example                                  |
 | ---------- | ----------------------------------------------------- | ---------------------------------------- |
@@ -305,13 +307,16 @@ channel ("Asking and reviews").
   PR title: <PR title>
   Lands on: <base>, <release line>, ...
   Reviewer: <login>
+  Invoked: <skill> | none
+  Steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <skill>
   ```
 
   `Item:` carries the word `existing` where the unit did not make the item,
   and says `none` where the repository uses no tracker. `Lands on:` names
   the base and each release line the change is carried to. `Reviewer:` is
   the person who is asked to review, and the line is absent where nobody
-  is.
+  is. `Invoked:` names the skill the owner invoked for the unit, and
+  `Steps:` the skill that takes each step ("Handing a step to a skill").
 
 - The plan is the only memory of its issue across sessions, with the seed
   report before it. It exists on this machine only, so another machine
@@ -349,31 +354,45 @@ A stage says what has to happen, and a skill may say how it happens. Four
 steps can be handed over: the tracker, the pull requests, CI and the merge.
 At each one the stage says:
 
-"If a skill in this session covers this repository's <tracker | pull
-requests | CI | merge>, use it for this step. The stage keeps the order of
-the steps and the gates; the skill supplies how the step is done."
+"If a skill covers this repository's <tracker | pull requests | CI |
+merge>, use it for this step. The stage keeps the order of the steps and
+the gates; the skill supplies how the step is done."
 
-A skill covers a step when its description says that it does that kind of
-step for what this repository uses, as the printed lines show it: the
-tracker of the tracker evidence, or the CI of the `ci:` line. katai's own
-`kt:github` covers the pull requests and the commands of the merge in every
-repository, and a stage loads it through the Skill tool before the first of
-these steps.
+A skill covers a step when the unit's steps line names it for that step:
+the `steps:` line of the seed report, and after it the `Steps:` line of
+each plan. A later stage reads that line and decides nothing again from
+the skill descriptions. A skill the line names that this session does not
+list is a stop; the owner decides.
 
-Where two skills cover the same step, one of them takes it, in this order:
+Before that line exists, `/kt:start`, `/kt:start-next` and the seed decide
+it once for the unit, and the seed report records it. One skill takes each
+step, in this order:
 
-1. A skill the owner invoked for this task. It takes each step that its
-   description covers, also a step that `kt:github` covers, because a skill
-   the owner chose overrules a default of katai.
-2. `kt:github`, for the pull requests and the merge, before any other skill
-   whose description covers them.
-3. For the tracker and CI, the skill that covers it. Where two skills cover
-   it, ask the owner which one takes the step.
+1. A skill the owner invoked for the unit, by naming a way of working with
+   the command that started it, as `/kt:start` reads the argument. The
+   seed report's `invoked:` line and the plan's `Invoked:` line name it. It
+   takes each step that its description covers, also a step that
+   `kt:github` covers, because a skill the owner chose overrules a default
+   of katai.
+2. `kt:github`, katai's own skill, for the pull requests and the merge in
+   every repository.
+3. For the tracker and CI, the skill whose description says that it does
+   that kind of step for what this repository uses, as the printed lines
+   show it: the tracker of the tracker evidence, or the CI of the `ci:`
+   line. Where two skills do, the seed asks the owner which one takes the
+   step, once for the unit.
 
-Give the skill that takes a step the names the seed report fixed, such as
-the item, the branch, the PR title and the reviewer, so that it uses them
-and makes none of its own. Where no skill covers a step, the stage does it
-itself:
+A stage loads the skill that takes a step through the Skill tool before the
+first of its steps. It says which step it hands, and gives in words the
+values that the seed report and the plan fixed for it, such as the item and
+whether the unit made it, the title, the slug, the branch, the base, the
+reviewer, the pull request and the lines the change lands on. The skill
+uses them and makes none of its own. It needs to know no katai file,
+header line or command, so the stage names none: it says "the branch
+`upload-retries` onto `main`", not "the plan's `Branch:` and `Base:`".
+
+`none` on the steps line means that no skill takes the step, and the stage
+does it itself:
 
 - The tracker, as "Units and issues" says.
 - CI, with `gh pr checks <n> --watch` in the background, where `ci:` names

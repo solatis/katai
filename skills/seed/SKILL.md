@@ -7,8 +7,9 @@ user-invocable: false
 # Seed a unit
 
 The caller has fixed the unit: the work the owner described, the items the
-owner named, or the ones the owner chose in `/kt:start-next`. This skill
-turns them into the seed report and stops. It works from the lines the
+owner named, or the ones the owner chose in `/kt:start-next`, and the skill
+the owner invoked for it, where the command named a way of working. This
+skill turns them into the seed report and stops. It works from the lines the
 stage printed. It reads and reports, and it writes two things only: the
 seed report in the plans folder, and on the first unit in a shared
 repository the orientation in the local note. It writes no code, documents

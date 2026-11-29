@@ -67,7 +67,11 @@ where it is in three steps:
    Without such a skill katai uses GitHub issues and milestones where the
    repository's history shows them, and makes no tracker item where it shows
    no tracker. A skill you invoke for the task takes each step it covers,
-   also a step that `kt:github` covers.
+   also a step that `kt:github` covers. You invoke it by name with the
+   command that starts the work, such as
+   `/kt:start fix the retry bug. use the X workflow`. The seed writes down
+   which skill takes each step, and the later stages read it there, so you
+   name it once.
 
 What none of the three says, katai asks you once and writes down as a plain
 sentence in the repository's instruction file.

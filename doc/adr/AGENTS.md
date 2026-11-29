@@ -12,12 +12,13 @@ alternatives and Consequences. A part with nothing recorded says so.
 A change to a rule of weight in a skill writes or rewrites its record in the
 same commit, as "Changing a rule" in `skills/workflow/rule-changes.md` asks.
 
-| Record                                          | Decision                                                                     |
-| ----------------------------------------------- | ---------------------------------------------------------------------------- |
-| [0001](0001-postmortem-records-lessons.md)      | The postmortem records lessons and changes no rule                           |
-| [0002](0002-comments-say-what-the-code-does.md) | Comments say what the code does, in the words a colleague would use          |
-| [0003](0003-output-is-bounded-by-kind.md)       | A stage's output is bounded by kind, and messages for the owner stand alone  |
-| [0004](0004-one-frame-for-every-standard.md)    | One skill holds the frame of every standard, and one agent per stance reads  |
-| [0005](0005-standards-for-code-and-tests.md)    | Code and tests have standards, and a test's kind is what it touches          |
-| [0006](0006-an-attacker-for-plan-and-build.md)  | An attacker tries to break the claims of each plan and each built change     |
-| [0007](0007-katai-holds-its-github-skill.md)    | katai holds its own github skill, and a skill the owner invoked overrules it |
+| Record                                                       | Decision                                                                               |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| [0001](0001-postmortem-records-lessons.md)                   | The postmortem records lessons and changes no rule                                     |
+| [0002](0002-comments-say-what-the-code-does.md)              | Comments say what the code does, in the words a colleague would use                    |
+| [0003](0003-output-is-bounded-by-kind.md)                    | A stage's output is bounded by kind, and messages for the owner stand alone            |
+| [0004](0004-one-frame-for-every-standard.md)                 | One skill holds the frame of every standard, and one agent per stance reads            |
+| [0005](0005-standards-for-code-and-tests.md)                 | Code and tests have standards, and a test's kind is what it touches                    |
+| [0006](0006-an-attacker-for-plan-and-build.md)               | An attacker tries to break the claims of each plan and each built change               |
+| [0007](0007-katai-holds-its-github-skill.md)                 | katai holds its own github skill, and a skill the owner invoked overrules it           |
+| [0008](0008-the-seed-records-which-skill-takes-each-step.md) | The owner names a skill at the start, and the seed records which skill takes each step |
