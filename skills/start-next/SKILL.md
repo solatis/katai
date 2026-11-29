@@ -1,6 +1,6 @@
 ---
 name: start-next
-description: Start the next unit of work -- find the candidates, from the active milestone's gap where the repository has open milestones and else from the work in flight, a work list the instruction files name and the owner's unstarted items, ask the owner which of them form the unit, then load their context, put their design choices to the owner and write the seed report without starting the work.
+description: Start the next unit of work -- find the candidates, from the active milestone's gap where the repository has open milestones and else from a work list the instruction files name and the owner's unstarted items, ask the owner which of them form the unit, then load their context, put their design choices to the owner and write the seed report without starting the work.
 disable-model-invocation: true
 argument-hint: "[a way of working, such as: use the X workflow]"
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py")
@@ -40,16 +40,18 @@ make no commits and delete nothing.
    `kt:workflow`, "In flight and leftovers", defines and reports them.
 2. Find the candidates. A sentence of the instruction files or of the local
    note that says where this repository's candidates come from, or which
-   items are never offered, decides before the two cases below.
+   items are never offered, decides before the two cases below. Work in
+   flight is no candidate in either case, because `/kt:start` with no
+   argument reports where it stands.
    - Where `milestones:` shows one open milestone or more, read
      `${CLAUDE_SKILL_DIR}/milestones.md` whole and follow it. Its
      candidates are cut from the milestone's goals.
-   - Otherwise the candidates are existing items: the work in flight here,
-     then the next items of a work list the instruction files name, then
-     the owner's unstarted items that name this repository. This is the
-     tracker step of `kt:workflow`, "Handing a step to a skill". Where no
-     skill takes it, the tracker evidence decides, as `kt:workflow`, "The
-     tracker", reads it. With GitHub issues, the owner's unstarted items
+   - Otherwise the candidates are existing items: the next items of a work
+     list the instruction files name, then the owner's unstarted items that
+     name this repository. This is the tracker step of `kt:workflow`,
+     "Handing a step to a skill". Where no skill takes it, the tracker
+     evidence decides, as `kt:workflow`, "The tracker", reads it. With
+     GitHub issues, the owner's unstarted items
      are the open issues assigned to the owner
      (`gh issue list --state open --assignee @me --json number,title,milestone`)
      that no plan and no open pull request names. With another tracker's
@@ -57,22 +59,17 @@ make no commits and delete nothing.
      With no tracker, there are none.
 3. Prepare the candidates for the question.
    - Candidates cut from goals: load `kt:seed` with the Skill tool, with
-     the candidates that are not in flight as the unit, and run its context
-     step only. Return here before shaping anything. Then Check and cut,
-     below.
+     the candidates as the unit, and run its context step only. Return
+     here before shaping anything. Then Check and cut, below.
    - Existing items: Triage, below. Do not load `kt:seed`, and read no
      code, before the owner has picked.
 4. Ask, below. The owner's pick is the unit.
-5. For picked work in flight: one line per issue with its stage and the
-   next command, from the table in `kt:workflow`, "In flight and
-   leftovers", before anything else in the reply. Where the pick holds
-   nothing else, that is the whole reply, and nothing opens a stage. For
-   the rest of the pick, where step 3 ran the context step: the rest of
-   `kt:seed`, that is the shape, the challenge round, the report and the
-   wait for `/kt:plan`. Where step 3 did not: load `kt:seed` with the
-   Skill tool, with the pick as the unit, and run all of it, as
-   `/kt:start` does for the items or the work the owner names. The
-   report's Candidates section is present, because steps 2 and 4 ran.
+5. Where step 3 ran the context step: the rest of `kt:seed`, that is the
+   shape, the challenge round, the report and the wait for `/kt:plan`.
+   Where step 3 did not: load `kt:seed` with the Skill tool, with the pick
+   as the unit, and run all of it, as `/kt:start` does for the items or
+   the work the owner names. The report's Candidates section is present,
+   because steps 2 and 4 ran.
 
 With no candidate at all, ask the owner what to work on. The answer is a
 description, and you seed it as `/kt:start` seeds one.
@@ -136,13 +133,13 @@ found, or a set whose titles share a subject, with that as the reason.
 ## Ask
 
 Ask the owner one question in which the owner may pick several choices, at
-most four: work in flight first, then the candidates in the order they were
-found. Each choice has a label and a description, as Check and cut or
-Triage says. A choice for work in flight names its stage and its next
-command instead. After the choices, a line of its own names the set you
-recommend doing together, with its reason. Candidates beyond the four
-choices are named in one line before the question, each by its key and
-title, so that the owner can pick one in words.
+most four: the candidates in the order they were found. Each choice has a
+label and a description, as Check and cut or Triage says. After the
+choices, a line of its own names the set you recommend doing together, with
+its reason. Candidates beyond the four choices are named in one line before
+the question, each by its key and title, so that the owner can pick one in
+words. Where work is in flight, one more line before the question names its
+items and says that `/kt:start` reports where they stand.
 
 The owner's pick is the unit. The candidates the pick leaves are listed in
 the report's Candidates section, and no item is made for them.
