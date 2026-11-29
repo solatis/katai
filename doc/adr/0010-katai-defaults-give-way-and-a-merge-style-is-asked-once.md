@@ -30,8 +30,8 @@ nothing else. `skills/workflow/SKILL.md` holds each rule, in "Names" and in
   requests and no commit of a branch.
 - A pull request's body is the first that names one of: a skill the owner
   invoked, the repository's tracked instruction files or the local note,
-  the repository's pull-request template, and the owner's own
-  configuration. Else it is empty. A template is filled in from the plan
+  the owner's own configuration, and the repository's pull-request
+  template. Else it is empty. A template is filled in from the plan
   and the change, and a checklist item is checked only where the change
   does what it says. The body of a squash commit follows the same list
   without the template.
@@ -54,10 +54,11 @@ nothing else. `skills/workflow/SKILL.md` holds each rule, in "Names" and in
   authors shows many forms, and the lines the stage prints carry none.
 - Ignoring a pull-request template. The repository's reviewers would get a
   pull request without the parts they ask for.
-- Letting the owner's own configuration outrank the template. The template
-  is a rule of the repository, and a rule of the repository outranks the
-  owner's configuration, as [0004](0004-one-frame-for-every-standard.md)
-  says for the standards.
+- Letting the template outrank the owner's own configuration. A template
+  is a convention that the repository shows, as its history is, and a form
+  the owner's instructions name wins over what the repository shows. An
+  owner who wants the template in one repository says so in its local
+  note.
 - Holding each commit to the fast-forward rule where the style is unknown.
   That picks a style for the repository.
 - Asking for the style at the merge only. The build would have to guess

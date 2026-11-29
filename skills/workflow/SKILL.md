@@ -163,13 +163,14 @@ because those are the defaults.
   once.
 - A pull request's body is empty, unless the first of these that names a
   body gives it: a skill the owner invoked, by its own rule; the
-  repository's tracked instruction files or the local note; the
-  repository's pull-request template, such as
+  repository's tracked instruction files or the local note; the owner's
+  own configuration; the repository's pull-request template, such as
   `.github/pull_request_template.md`, filled in from the plan and the
   change, with a checklist item checked only where the change does what it
-  says; the owner's own configuration. The body of the commit that a squash
-  lands is empty unless a source of that list other than the template
-  names another.
+  says. An owner whose configuration names a body and who wants the
+  template in one repository says so in its local note. The body of the
+  commit that a squash lands is empty unless a source of that list other
+  than the template names another.
 - Never force-push a base or a release line. Shared history is reported,
   never rewritten. A feature branch is rebased and pushed with
   `--force-with-lease` only where a stage skill says so, and the owner's
