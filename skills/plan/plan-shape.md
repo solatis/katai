@@ -220,10 +220,11 @@ step check reads only a fenced block whose language it knows. The style
 line names the level of the comment rules: `bare`, `notes` or
 `walkthrough`. Any of them may add `+ Note: on <ownership | allocation |
 I/O>`. The planner tests the levels in the order the comment rules give. A
-function at the level `bare` has a sketch with the doc comment, the
-signature and the two lines `style:` and `because:`. Its `because:` line
-says why none of its lines makes the reader stop, such as "it copies the
-request's fields one to one". A claim of a walkthrough ends with a period
+function at the level `bare` has a sketch with the signature and the two
+lines `style:` and `because:`, and a doc comment only where the language's
+convention for public items wants one. Its `because:` line says why none of
+its lines makes the reader stop, such as "it copies the request's fields
+one to one". A claim of a walkthrough ends with a period
 after its evidence bracket, because the step check reads a number as a new
 item only after a line that ends a sentence. A back-reference in a sketch is
 one line. The line below it is code, an empty line or a note whose text
