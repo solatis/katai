@@ -11,6 +11,8 @@ and only your own command opens the next one:
 | `/kt:build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests |
 | `/kt:merge`                | lands each approved pull request and records lessons from your reviews                  |
 
+`/kt:codebase-analysis` maps a codebase, or one part of it, in a stage or outside one.
+
 The name is kata plus AI. katai is also a Japanese word for firm, rigid and
 stubborn, which describes an opinionated workflow well.
 

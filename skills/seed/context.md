@@ -44,6 +44,10 @@ covered:
 7. Memory: any recalled note about this repository that bears on the unit,
    verified against the tree before you rely on it.
 
+A stage runs `kt:codebase-analysis` only when the owner asks for it, and even
+then the seed reads in the order above, because that skill's summary is a map,
+as step 4 says.
+
 When sources disagree, the tree wins over any document for what exists
 today, and an `owner` claim wins over an `agent` claim for what should
 exist. Between two `agent` claims, or between an `agent` claim and the

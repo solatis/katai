@@ -37,6 +37,9 @@ that change katai itself.
   runs at the start of the merge stage.
 - `skills/standards/scripts/` holds the step check and the part list
   with their tests: `python3 -m unittest` in that folder.
+- `skills/codebase-analysis/` runs when the owner types it or asks for it,
+  also outside the stages. Its `scripts/` holds the step script and its
+  tests: `python3 -m unittest` in that folder.
 - `doc/adr/` holds katai's decision records.
 
 ## What may go into katai
