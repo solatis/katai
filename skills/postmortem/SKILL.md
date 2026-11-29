@@ -1,11 +1,12 @@
 ---
 name: postmortem
-description: Reads the owner's remarks on the reviews of a merged katai unit and returns the candidate lessons or the draft of the lessons record. Changes no rule. Loaded by the merge stage with the unit's slug and `candidates` or `draft`; never invoked by the owner.
+description: Reads the owner's remarks on the reviews of one merged katai unit and returns its candidate lessons or the draft of its lessons record. Changes no file. Loaded by the merge stage with the unit's slug and `candidates` or `draft`; never invoked by the owner.
 user-invocable: false
 context: fork
+agent: general-purpose
 background: false
 argument-hint: "<unit> <candidates | draft>"
-allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py")
+allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py"), Bash(git log:*), Bash(git show:*), Bash(git diff:*), Read(~/.local/state/katai/github.com/*/*/lessons/*)
 ---
 
 !`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py"`
@@ -18,8 +19,9 @@ The `owner:` line says whether the repository is the owner's own or shared
 with other people, and the `checkout:` line names its main checkout.
 
 You read what the owner remarked while this unit was planned, built and
-reviewed. The merge stage loads you twice, as "Lessons" says, which you
-read below:
+reviewed, and you sum it up: what went right, what went wrong and which
+lessons follow. The merge stage loads you twice, as "Lessons" says, which
+you read below:
 
 1. `candidates`: you sort every mark and return the candidate lessons, one
    short entry each. The merge session asks the owner which to capture, and
@@ -31,24 +33,30 @@ read below:
    review, and writes the record once the owner approves it.
 
 You change no file, you send no message, and you propose no rule text.
+Your fork has every tool of the merge session, because katai cannot name
+the tools of the owner's review channel. Only this text keeps you from
+writing a file.
 
 The owner picks, because the owner can tell a lesson that matters for the
 units to come from one that does not, and a record that keeps both buries
 the first. So each candidate states its assessment plainly enough to be
 judged on its own, and leaves the weighing to the owner.
 
-A rule changes later, when the owner reads the records of several units
-together. One unit's marks are few, and a rule rewritten after each unit
-swings from one unit's complaint to the next one's opposite. So the record
-holds the evidence and the diagnosis, and the sentence is written when the
-records are read together.
+A rule changes later, in a separate improvement session that reads the
+records of many units together. katai does not hold that session yet. One
+unit's marks are few, and a rule rewritten after each unit swings from one
+unit's complaint to the next one's opposite. So the record holds this
+unit's evidence and a short diagnosis, and the sentence is written in that
+later session. The record stays in the lessons folder, and no lesson goes
+into a commit.
 
 Four words have a fixed meaning here:
 
 - A mark is something the owner wrote about the unit's work: an annotation
   on a plan, on a review's diff or on a message, the words of a reply, and a
-  remark that an approval carries. An answer to a question is not a mark,
-  and neither is an approval without remarks.
+  remark that an approval carries. An answer to a question is not a mark.
+  An approval without remarks and a remark that only praises the work are
+  no marks either. They show what went right.
 - A review is one message of the agent that the owner marked: the plan
   review, or the review of one pull request head.
 - A class is a kind of defect that recurs.
@@ -57,6 +65,9 @@ Four words have a fixed meaning here:
 - A record is the file of one unit in the lessons folder.
 
 ## What you read
+
+You read the list below, and no record or remark of another unit or another
+repository:
 
 1. `kt:workflow`, which you load through the Skill tool, and
    `${CLAUDE_SKILL_DIR}/../workflow/rule-changes.md`, whole. Its sections
@@ -68,22 +79,22 @@ Four words have a fixed meaning here:
    An entry there is a mark whose sort is a class, because the owner asked
    for the rule to change. Where neither keeps a remark, say that there is
    nothing to record.
-3. Each review of the unit. A pull request's review names the pull request
-   and the head, and after a reply it names the rule sentence the build had
-   followed at the marked places.
+3. Each review of the unit, and whether the owner approved it without
+   remarks. A pull request's review names the pull request and the head,
+   and after a reply it names the rule sentence the build had followed at
+   the marked places.
 4. The commits that answered each reply, with
    `git log --oneline <head the reply marked>..<head of the next review>`.
-5. The records of earlier units, in the `lessons/` folder of every
-   repository under `~/.local/state/katai/github.com/`.
-6. The rule files of the three layers that "Changing a rule" lists, and the
-   decision records:
-   - this repository's instruction files: its tracked `AGENTS.md` and
-     `CLAUDE.md` files, its record folder, and where the repository is
-     shared, the local note, whose text ends the lines above
-   - katai's files: the skills under `${CLAUDE_SKILL_DIR}/..`, and katai's
-     records in `doc/adr/` of the katai clone, `${CLAUDE_SKILL_DIR}/../..`
-   - the owner's own configuration: `~/.claude/CLAUDE.md`, and the rules and
-     skills under `~/.claude`
+5. The file of each rule sentence a review named, at that sentence, to
+   quote it as it stands. Where the reviews of a class named none, read
+   this repository's instruction files: its tracked `AGENTS.md` and
+   `CLAUDE.md` files, and where the repository is shared, the local note,
+   whose text ends the lines above.
+
+Your look at why a class happened ends there. You read no other rule file
+to find a sentence that might cover a class, no record of an earlier unit,
+and no remark made in another repository. That deeper search belongs to
+the later improvement session.
 
 ## Sort the marks
 
@@ -93,37 +104,39 @@ Give every mark one of three sorts:
   decision record holds it, and you leave it alone.
 - A place: one defect at one spot, fixed in the build, with no sign that it
   recurs.
-- A class: marks of the same kind appear in two reviews or more, or the
-  owner's words say that it recurs, such as "again", "always" or "you
-  keep". The reviews of earlier units count. Find them in the records of
-  earlier units and through the owner's review channel in every project,
-  with two or three wordings of the same complaint.
+- A class: marks of the same kind appear in two reviews or more of this
+  unit, or the owner's words say that it recurs, such as "again", "always"
+  or "you keep". A class shows in this unit's marks, as the owner left
+  them.
 
 Many marks in one review count as one review. They show how large the
 defect is, and they do not show that it recurs.
 
 Then say for each class which of four things failed. Quote the rule sentence
-that covers the class, or say that none does.
+its reviews named, or say that none covers the class.
 
-| What failed                              | How you can tell                                                           |
-| ---------------------------------------- | -------------------------------------------------------------------------- |
-| No rule covers it                        | no sentence in a rule file speaks to it                                    |
-| A rule covers it, but it is unclear      | the build quoted the sentence and read it another way than the owner       |
-| A rule covers it, and it was not applied | the sentence is clear, and the build skipped it                            |
-| The rule asks for the wrong thing        | the build applied the sentence as written, and the owner marked the result |
+| What failed                              | How you can tell                                                                       |
+| ---------------------------------------- | -------------------------------------------------------------------------------------- |
+| No rule covers it                        | the reviews named no sentence, and no instruction file of this repository speaks to it |
+| A rule covers it, but it is unclear      | the build quoted the sentence and read it another way than the owner                   |
+| A rule covers it, and it was not applied | the sentence is clear, and the build skipped it                                        |
+| The rule asks for the wrong thing        | the build applied the sentence as written, and the owner marked the result             |
 
-Then search the owner's earlier remarks for the opposite complaint, as
-requirement 5 of "Changing a rule" says, and quote up to three of them. A
-class that open rule work already covers says so. Open rule work is an open
-pull request on a `rules-` branch, in this repository or in katai.
+Where another mark of this unit asks for the opposite of a class, quote it
+as an opposite mark. The search of earlier remarks for the opposite
+complaint is part of a rule change, as requirement 5 of "Changing a rule"
+says, and you do not run it. A class that open rule work already covers
+says so. Open rule work is an open pull request on a `rules-` branch of
+this repository, which the `pull request:` lines above show.
 
-Name a home for each class. A lesson has one of three homes. A lesson that
-holds unchanged for any repository, such as code standards, planning style
-or the workflow, is a change to katai. A lesson about this repository's
-code, build, layout or people is a sentence in this repository's
-instruction file. A lesson about how the owner works across repositories
-goes to the owner's own configuration. A class takes the home of the
-sentence that covers it; with none, name the home that fits.
+Name a home for each class: the place where a later change that the lesson
+leads to would land. A lesson that holds unchanged for any repository, such
+as code standards, planning style or the workflow, leads to a change to
+katai. A lesson about this repository's code, build, layout or people leads
+to a change in this repository. A lesson about how the owner works across
+repositories leads to a change to the owner's own configuration. A class
+takes the home of the sentence that covers it; with none, name the home
+that fits. The lesson itself stays in the record.
 
 ## Before and after
 
@@ -161,20 +174,27 @@ requirement 1 of "Changing a rule" lists. An assessment states what you
 found, in plain words, so that the owner can agree with it or not from that
 sentence; it is no rule text, and it does not argue for its own weight.
 
+`Went right` and `Went wrong` are one sentence each, in plain words, about
+this unit alone. `Went right` draws on the reviews the owner approved
+without remarks and on the owner's words of praise. `Went wrong` sums up
+the places and the classes.
+
 ### The `candidates` pass
 
-Sort the marks, name what failed, search for opposite complaints and name
-the homes, as above. Take no before and after yet. Number the lessons `L1`,
+Sort the marks, name what failed and the homes, and write the two summary
+lines, as above. Take no before and after yet. Number the lessons `L1`,
 `L2` and on, classes first and then places, because the owner picks them
 by number and the `draft` pass keeps the numbers:
 
 ```
 Unit: <unit>
 Marks: <n> in <m> reviews: <k> decisions, <p> places, <c> in classes
+Went right: <one sentence>
+Went wrong: <one sentence>
 
 - L<n>. Class: <the kind of defect, in a few words>
   Assessment: <one sentence: what the work kept doing and why that is a defect>
-  Marks: "<the owner's words>" (<review>); ... and <k> earlier units
+  Marks: "<the owner's words>" (<review>); ...
   What failed: <one of the four>; home: <katai | this repository | the owner's configuration>
   Asked: yes, where an entry of `<unit>-asked.md` is among its marks
 - L<n>. Place: <what was wrong, in a few words>
@@ -193,9 +213,11 @@ Read `<unit>-candidates.md` in the lessons folder: your candidates, then
 Where the file or its answer is missing, answer `no draft: no answer of the
 owner in <unit>-candidates.md` and nothing else.
 
-Sort the marks again as above, and keep the numbers of the candidates. For
-each picked lesson, take its before and after and work it out in full. Where
-the owner's words correct an assessment, the owner's version stands, and
+Take the sort, the numbers and the two summary lines from your candidates,
+and sort nothing again. Read again only what the draft needs: the marks,
+for their dates, and for each picked lesson its before and after and the
+sentence that covers it. Work each picked lesson out in full. Where the
+owner's words correct an assessment, the owner's version stands, and
 yours follows it as `Earlier assessment:`. Answer in this form:
 
 ````
@@ -205,17 +227,18 @@ Date: <YYYY-MM-DD>
 Pull requests: #<n> at <head sha>, ...
 Marks: <n> in <m> reviews: <k> decisions, <p> places, <c> in classes
 Picked: <L1, L3, ...> of <n> lessons
+Went right: <one sentence>
+Went wrong: <one sentence>
 
 ## L<n>. Class: <the kind of defect, in a few words>
 
 - Assessment: <one sentence>
 - Owner: "<the owner's words on this lesson>"
 - Marks: "<the owner's words>" (<date>, <review>, <kind of place>); ...
-- Earlier units: "<the owner's words>" (<date>, <record or project>); ...
 - Covering rule: "<the sentence>" (<file>, <section>), or none
 - What failed: <one of the four>, because <how you can tell>
-- Opposite complaints: "<the owner's words>" (<date>, <project>); ...
-- Home: <katai | this repository's instruction file | the owner's own configuration>, because <reason>
+- Opposite marks: "<the owner's words>" (<date>, <review>); ...
+- Home: <katai | this repository | the owner's own configuration>, because <reason>
 - Open rule work: <the pull request>
 - Asked: "<the owner's words>" (<date>)
 
@@ -253,25 +276,28 @@ Before (...) and After (...), as for a class.
 The lessons the owner did not pick keep one line each under "Not picked",
 with no before and after, so that a later reading can see the same place
 recur. The record quotes the owner's words and the repository's names as
-they are, because it stays on this machine; whoever later turns it into a
-change to katai states the change in general words.
+they are, because it stays on this machine. It quotes nothing of another
+unit or another repository. Whoever later turns it into a change to katai
+states the change in general words.
 
 You are done with the `candidates` pass when every mark has a sort and
 every lesson its assessment, and with the `draft` pass when every picked
 lesson has its before and after, and every picked class its covering rule,
-what failed, its search for opposite complaints and its home.
+what failed and its home.
 
 ## Examples
 
-Correct: the owner marks a missing step number in two pull request reviews
-and one plan review. The rule says that step numbers "match the overview",
-and the build read that as allowing a step without a comment. The
-candidates list it as L1, a class whose rule is unclear and whose home is
-katai, beside L2, a misnamed test in one review. The owner picks L1. The
-draft quotes the sentence and the earlier "the numbering is getting heavy"
-as an opposite complaint, and under it stand the unnumbered step from each
-review and the numbered step the answering commit wrote. L2 is one line
-under "Not picked". Neither pass proposes new wording.
+Correct: the owner marks a missing step number in two pull request reviews,
+and wrote "the numbering is getting heavy" in the plan review. Both reviews
+name the sentence the build followed, that step numbers "match the
+overview", and the build read that as allowing a step without a comment.
+The candidates list it as L1, a class whose rule is unclear and whose home
+is katai, beside two places: L2, the plan review's remark, and L3, a
+misnamed test in one review. The owner picks L1. The draft quotes the
+sentence and L2's words as an opposite mark, and under it stand the
+unnumbered step from each review and the numbered step the answering commit
+wrote. L2 and L3 are one line each under "Not picked". Neither pass
+proposes new wording.
 
 Incorrect: the owner writes "too much prose" at three doc comments in one
 review, and the candidates list a class with a proposed cap of two lines per
@@ -281,4 +307,8 @@ class came of them, and the owner never gets to pick the one that matters.
 Or: the candidates call a lesson minor, and the owner's weighing starts from
 yours. Or: the draft works out a lesson the owner did not pick. Or: the
 after is a comment you wrote to show how it should read, and not the one
-the answering commit holds.
+the answering commit holds. Or: to see whether a class recurs, you read the
+records of earlier units or search the owner's remarks in other
+repositories, and the record quotes another repository. Or: a review named
+no sentence, and you read katai's skills and the owner's whole
+configuration to find one.

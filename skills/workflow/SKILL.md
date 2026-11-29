@@ -17,7 +17,7 @@ to you.
 The instruction files are the files Claude Code loaded in this session,
 such as `CLAUDE.md` and `AGENTS.md`, and the local note, which the stage
 printed. The repository's instruction file is the one of them that katai
-writes answers and lessons into; "Own and shared" says which one it is. The
+writes answers into; "Own and shared" says which one it is. The
 owner's own configuration is the user-level instruction files, rules and
 skills of the owner's Claude Code, which hold for the owner in every
 repository. The owner's instructions are all of these.
@@ -199,10 +199,10 @@ belongs to someone else, and other people keep its files. This decides, for
 everything that follows:
 
 - The repository's instruction file. Where own, it is the tracked
-  `AGENTS.md` files, the root one first, and an answer or a lesson reaches
-  them through a commit the owner reviews. Where shared, it is the local
-  note, and nothing of the workflow is written into a file other people
-  keep.
+  `AGENTS.md` files, the root one first, and an answer reaches them through
+  a commit the owner reviews. Where shared, it is the local note, and
+  nothing of the workflow is written into a file other people keep. A
+  lesson goes into neither, as "Lessons and rule changes" says.
 - The comment checks. Where own, they judge whole files. Where shared, they
   judge only the lines the owner's change adds or rewrites.
 - The first unit. Where shared and the local note is `none`, the seed writes
@@ -337,9 +337,11 @@ Three things hold in every stage, also without that read:
 - No stage asks the owner for a rule change. During a review the build
   fixes the places the owner remarked on.
 - A stage in another repository never edits katai.
-- A lesson about how the owner wants the work done goes into a rule file
-  through "Changing a rule". A memory note may point at the rule, and it
-  holds no lesson of its own.
+- A lesson stays in the lessons folder and is never committed into a
+  repository. It is input for a later change of documentation, code or
+  structure. A change to a rule file goes through "Changing a rule" and
+  states a fact or an instruction. A memory note may point at that rule,
+  and it holds no lesson of its own.
 
 ## Handing a step to a skill
 
