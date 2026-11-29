@@ -36,8 +36,9 @@ the lessons records in `lessons/`, and in `worktrees/` the temporary
 worktree where a merged change is picked onto a release branch. After a
 unit of work merges, katai lists the lessons your reviews' remarks suggest
 and asks you which to capture. It
-then drafts those with their evidence and a before and after from the work,
-and once you approve the draft, writes it to the repository's `lessons/` and
+then drafts those with their evidence, a before and after from the work
+and, where a clear one exists, a direction for the fix. Once you approve the
+draft, it writes it to the repository's `lessons/` and
 changes no rule. You read the records of several units together and decide
 which rules change, so that no rule swings
 on the remarks of a single unit. In the default

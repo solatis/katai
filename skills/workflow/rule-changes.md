@@ -25,6 +25,12 @@ before it reads or writes the lessons folder.
   from the work, and for a class also the rule that covers it, what failed
   and its home; the others as one line each. The owner reviews the draft,
   and the approved draft is the record. It proposes no rule text.
+- A picked lesson also carries a direction where a clear one exists: one
+  sentence that says what the work would do instead, so that the defect
+  does not come back. A direction names no file and no sentence to change.
+  It is one unit's view, which the owner approved with the draft, and a
+  later change that starts from it still meets every requirement of
+  "Changing a rule".
 - The owner curates, because the owner can tell what matters for the units
   to come, and a record that carries every mark at the same weight buries
   the lessons that do.
@@ -140,8 +146,9 @@ rule change that lands as a commit gets its own review.
 Correct: the owner remarks on a missing step number in two reviews. After
 the merge, the postmortem drafts the class, the sentence that the build had
 read another way, and the unnumbered and numbered steps, after the owner
-picked it. Nobody asks about the rule, and the record stays in the lessons
-folder. Some units later, an improvement session in katai's clone reads
+picked it. Its direction says that a step carries its number whether or not
+it has a comment. Nobody asks about the rule, and the record stays in the
+lessons folder. Some units later, an improvement session in katai's clone reads
 the records together, finds the same class in two other repositories, and
 rewords the one sentence, with its decision record.
 
