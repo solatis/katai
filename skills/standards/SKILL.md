@@ -103,17 +103,18 @@ Where the repository has no "Documentation strategy":
 
 ## The scripts
 
-The scripts are in `scripts/` under this skill's base directory, which the
-first line of this guide names when it loads ("Base directory for this
-skill"). Run them by that absolute path, so that they work in any checkout and
-any directory. The step check runs in one of five forms:
+The scripts are in `${CLAUDE_SKILL_DIR}/scripts/`. `${CLAUDE_SKILL_DIR}` is
+the absolute path of this skill's directory, and Claude Code writes it in
+when it loads this guide. The other files of this skill and the stages run
+the scripts by the path that the loaded guide shows here, so that they work
+in any checkout and any directory. The step check runs in one of five forms:
 
 ```
-python3 <base directory>/scripts/check_steps.py --plan <plan.md>
-python3 <base directory>/scripts/check_steps.py [--deny REGEX]... [--warn] <path>...
-python3 <base directory>/scripts/check_steps.py [--deny REGEX]... --git-range <base>...<rev> [--markdown-too] [--lines <base>...<rev>]
-python3 <base directory>/scripts/check_steps.py --markdown <file.md>
-python3 <base directory>/scripts/check_steps.py --words <any words>
+python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" --plan <plan.md>
+python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" [--deny REGEX]... [--warn] <path>...
+python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" [--deny REGEX]... --git-range <base>...<rev> [--markdown-too] [--lines <base>...<rev>]
+python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" --markdown <file.md>
+python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" --words <any words>
 ```
 
 `--plan` checks the sketches of a plan as `--markdown` does, and also its
@@ -175,6 +176,11 @@ without quotes or spaces.
   `kt:attack-build <base>...HEAD` the range of a built change, and nothing
   else. Each returns one row per finding, then what held and what it could
   not read.
+
+A call that cannot run, such as one with a range that git does not know,
+gets one line that starts with `error:` from each of the four skills, as its
+whole answer. That answer is no check that ran, and the caller corrects the
+call and runs the check again.
 
 The caller of an attack passes the plan or the range alone, for the same
 reason as the caller of `kt:read`. The caller of `kt:read` passes the range or the paths and the part
@@ -257,8 +263,9 @@ works as follows:
    files. Do not run a code formatter. Review `git diff` hunk by hunk: every
    changed line in a source file must be a comment line. Revert any hunk that
    changes a non-comment token and redo it by hand. Run the step check over
-   the changed files and fix each finding until it reports none. Run the
-   build or tests when that is cheap.
+   the changed files, with the deny patterns that step 1 of `checks.md`
+   names, and fix each finding until it reports none. Run the build or
+   tests when that is cheap.
 5. Follow `checks.md` over the commits of the repair, with one difference in
    the first reader round, which is step 2 of `checks.md`. Where that step
    lists the parts of the range of the change, a repair lists the parts of the

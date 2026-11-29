@@ -49,13 +49,14 @@ Rule 10 of `comments.md` gives the size of each kind of comment. A comment
 above its size usually holds a second fact. Split it, and move each fact to
 the step or the line it concerns.
 
-The step check is `scripts/check_steps.py` under the base directory of this
-skill. Run it over the source files in scope, with the deny patterns that
-step 1 of `checks.md` names:
+The step check is `<scripts>/check_steps.py`, where `<scripts>` is the
+absolute path of the scripts folder, as the loaded `kt:standards` shows it
+in "The scripts". Run it over the source files in scope, with the deny
+patterns that step 1 of `checks.md` names:
 
 ```
-python3 <base directory>/scripts/check_steps.py [--deny REGEX]... <path>...
-python3 <base directory>/scripts/check_steps.py --markdown <file.md>
+python3 <scripts>/check_steps.py [--deny REGEX]... <path>...
+python3 <scripts>/check_steps.py --markdown <file.md>
 ```
 
 The second form checks the fenced code blocks of a Markdown file whose fence

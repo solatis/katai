@@ -24,8 +24,8 @@ counts as changed. These are the spans of lines that the part covers:
 !`python3 "${CLAUDE_SKILL_DIR}/../standards/scripts/change_parts.py" $0 $1 2>&1 || true`
 
 Each line names a file and a span of lines in it, as the file is on disk now,
-in the form `<path>:<start>-<end>`. A line that starts with `change_parts:` is
-an error of the call, and you report that line as your whole answer.
+in the form `<path>:<start>-<end>`. A line that starts with `change_parts:`
+is an error of the call, and "Your answer" says what you answer then.
 
 ## What you open
 
@@ -91,7 +91,10 @@ each item of `rest` hold?".
 
 ## Your answer
 
-Answer in this form and add nothing before or after it:
+When the spans above hold a line that starts with `change_parts:`, you read
+nothing, and your whole answer is one line: `error: ` followed by that line.
+
+Otherwise answer in this form and add nothing before or after it:
 
 ```
 read $0 part $1: <files> files, <functions> functions, <sections> sections, <rows> rows, last lines <path>:<line> ...

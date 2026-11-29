@@ -211,11 +211,11 @@ Then, issue by issue in landing order:
    a commit.
 
 3. Run the step check over every file the branch changed, code and
-   Markdown, with the base directory that the loaded `kt:standards`
-   shows:
+   Markdown, from the scripts folder whose absolute path the loaded
+   `kt:standards` shows:
 
    ```
-   python3 <standards base directory>/scripts/check_steps.py --deny '<record folder>' --deny '\(owner,' --git-range <base>...HEAD --markdown-too 2>&1
+   python3 <standards scripts>/check_steps.py --deny '<record folder>' --deny '\(owner,' --git-range <base>...HEAD --markdown-too 2>&1
    ```
 
    `<record folder>` is the folder the `records:` line names, such as
@@ -231,7 +231,7 @@ Then, issue by issue in landing order:
 4. Reader round 1. List the parts of the change:
 
    ```
-   python3 <standards base directory>/scripts/change_parts.py <base>...HEAD
+   python3 <standards scripts>/change_parts.py <base>...HEAD
    ```
 
    Then run `kt:read` through the Skill tool with the arguments

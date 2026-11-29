@@ -19,8 +19,8 @@ The change is the range `$0`. You attack the result as it is on disk.
 
 Each `+++ b/<path>` line names a changed file, and each
 `@@ ... +<start>,<count> @@` line below it names changed lines in that file
-as it is on disk now. No lines here means the range is wrong, and you
-report that as your whole answer.
+as it is on disk now. No lines here means that the range is wrong or
+changes nothing, and "What you report" says what you answer then.
 
 ## What you open
 
@@ -57,7 +57,10 @@ code is right, and you are useful only while you look for where it is not.
 
 ## What you report
 
-The first line repeats your arguments. Then one row per finding:
+When "The changed lines" above holds no line, you attack nothing, and your
+whole answer is one line: `error: no changed lines in $0`.
+
+Otherwise the first line repeats your arguments. Then one row per finding:
 
 ```
 <path>:<line> | <the claim, in a few words> | <the case, exact enough to try>
