@@ -3,8 +3,8 @@
 
 A walkthrough is a comment block at the top of a function body that lists the
 steps of the function as "1. ...", "2. ...", each a sentence. Each step
-has a one-line back-reference such as "// 2. run the query" at the first line
-of its code. A note may follow the back-reference on the lines below it. The
+has a one-line back-reference such as "// 2. run the query" or
+"# 2. run the query" at the first line of its code. A note may follow the back-reference on the lines below it. The
 check reads line comments, knows how each language writes strings and
 comments, and finds the scope of a walkthrough from the indentation of
 formatted code. It knows no grammar.
@@ -46,6 +46,8 @@ import re
 import subprocess
 import sys
 from collections import Counter, namedtuple
+
+from skipped_dirs import SKIP_DIRS
 
 # ---------------------------------------------------------------------------
 # Languages
@@ -208,9 +210,6 @@ FENCE_LANGS = {
     "lua": "lua", "sql": "sql",
     "yaml": "config", "yml": "config", "toml": "config",
 }
-
-SKIP_DIRS = {".git", "target", "node_modules", "vendor", "thirdparty",
-             "third_party", "build", "dist", ".env", "venv"}
 
 
 def language_of(path):
