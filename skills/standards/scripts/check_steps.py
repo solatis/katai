@@ -4,10 +4,10 @@
 A walkthrough is a comment block at the top of a function body that lists the
 steps of the function as "1. ...", "2. ...", each a sentence. Each step
 has a one-line back-reference such as "// 2. run the query" or
-"# 2. run the query" at the first line of its code. A note may follow the back-reference on the lines below it. The
-check reads line comments, knows how each language writes strings and
-comments, and finds the scope of a walkthrough from the indentation of
-formatted code. It knows no grammar.
+"# 2. run the query" at the first line of its code. A note may follow the
+back-reference on the lines below it. The check reads line comments, knows
+how each language writes strings and comments, and finds the scope of a
+walkthrough from the indentation of formatted code. It knows no grammar.
 
 With --plan the check also reads the Tests part of a plan, where each test
 sketch names its kind, what it pins, why it has its level and its fakes.
