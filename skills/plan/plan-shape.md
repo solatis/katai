@@ -74,8 +74,8 @@ it is never dropped.
    executor neither re-verifies nor trusts what was never verified.
 4. Design. Every function, type and constant the issue adds or changes, in
    the file order they will have. Each entry is a sketch: one fenced block
-   in the language of the code, holding the doc comment above the
-   signature, the signature, and a body made of comments where the real
+   in the language of the code, holding the doc comment where the language
+   puts it, the signature, and a body made of comments where the real
    comments will sit. The first body comment names the shape as a `style:`
    line from the vocabulary the example below fixes, followed by a
    `because:` line giving the reason for it in plain words a reader without
@@ -97,7 +97,7 @@ it is never dropped.
    such as a closure, a pattern, a combinator chain or arithmetic on
    indexes. A rejected alternative appears at a line only when a reader of
    that line would propose it. A pseudo-code statement may anchor a step
-   (`let expired = entries_older_than(&region, ttl)?;`) and is
+   (`expired = entries_older_than(region, ttl)`) and is
    illustrative: the code commit follows the signature and the claims, not
    the sketch's statements. A claim is one sentence, and two claims never
    share a bullet.
@@ -177,48 +177,51 @@ it is never dropped.
 ## The sketch
 
 Correct: each Design entry is a sketch in this form, with its style named
-on the first body line:
+in the first comment of the body:
 
-```rust
-/// <contract claim> [evidence]
-/// <contract claim> [evidence]
-pub fn <name>(<params>) -> <result> {
-    // style: walkthrough
-    // because: <reason for this style in plain words>
-    //
-    // <what the function does and how> [evidence].
-    //
-    // 1. <what step 1 does> [evidence].
-    //    <why step 1 exists or comes at its place> [evidence].
-    // 2. <what step 2 does> [evidence].
-    // 3. <what step 3 does> [evidence].
-    //    <why step 3 exists or comes at its place> [evidence].
+```python
+def <name>(<params>) -> <result>:
+    """<contract claim> [evidence]
+    <contract claim> [evidence]
+    """
+    # style: walkthrough
+    # because: <reason for this style in plain words>
+    #
+    # <what the function does and how> [evidence].
+    #
+    # 1. <what step 1 does> [evidence].
+    #    <why step 1 exists or comes at its place> [evidence].
+    # 2. <what step 2 does> [evidence].
+    # 3. <what step 3 does> [evidence].
+    #    <why step 3 exists or comes at its place> [evidence].
 
-    // 1. <a few words from step 1>
+    # 1. <a few words from step 1>
     <pseudo-code anchor, illustrative>
 
-    // 2. <a few words from step 2>
+    # 2. <a few words from step 2>
     <pseudo-code anchor, illustrative>
-    // at <line or construct>: <reason or what the line achieves> [evidence]
+    # at <line or construct>: <reason or what the line achieves> [evidence]
     <pseudo-code anchor, illustrative>
 
-    // 3. <a few words from step 3>
+    # 3. <a few words from step 3>
     <pseudo-code anchor, illustrative>
-}
 ```
 
-```rust
-/// <contract claim> [evidence]
-fn <name>(<params>) -> <result> {
+```go
+// <Name> <contract claim> [evidence]
+func <Name>(<params>) (<result>, error) {
     // style: notes
-    // because: <reason, e.g. one match over the message kinds>
+    // because: <reason, e.g. one switch over the message kinds>
     //
     // at <line or construct>: <reason or what the line achieves> [evidence]
 }
 ```
 
-Code in another language uses its own doc-comment syntax in the same form.
-The style line names the level of the comment rules: `bare`, `notes` or
+The sketches of this file are examples in Python, Go and Clojure. A plan
+writes each sketch in the language of the code, with that language's
+comment and doc-comment syntax. Its fence names that language, because the
+step check reads only a fenced block whose language it knows. The style
+line names the level of the comment rules: `bare`, `notes` or
 `walkthrough`. Any of them may add `+ Note: on <ownership | allocation |
 I/O>`. The planner tests the levels in the order the comment rules give. A
 function at the level `bare` has a sketch with the doc comment, the
@@ -257,15 +260,13 @@ holds one fenced block per test, or per group of tests that share a
 fixture and a kind. Each block is the test's sketch, in the form of "The
 sketch" above, and carries four lines:
 
-```rust
-// kind: integration
-// pins: a record stored through the router is read back unchanged
-// level: the route needs the real store, and no unit holds this logic
-// fake: none
-#[test]
-fn <name>() {
-    <pseudo-code anchor, illustrative>
-}
+```clojure
+;; kind: integration
+;; pins: a record stored through the router is read back unchanged
+;; level: the route needs the real store, and no unit holds this logic
+;; fake: none
+(deftest <name>
+  <pseudo-code anchor, illustrative>)
 ```
 
 - `kind:` is `unit`, `integration` or `end-to-end`, by what the test
@@ -290,7 +291,7 @@ each block, and that each fake names a Rationale row. Whether the kind is
 the right one is for the audit of the plan and for the owner.
 
 Incorrect: the plan says "tests: cover the new route", so the build
-decides the kind, and the owner meets a test that starts the binary only
+decides the kind, and the owner meets a test that starts the program only
 in the pull request. Or: every handler gets a unit test against a fake
 store, and no Rationale row names the fake. Or: the `level:` line says
 "integration tests are more realistic", which is true of every test and

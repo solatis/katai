@@ -1,7 +1,7 @@
 # Names
 
-Read this before you name a type, a trait, a function, a field, a module or a
-file, in code or in a plan.
+Read this before you name a type, an interface, a function, a field, a module
+or a file, in code or in a plan.
 
 A name says what sets its thing apart from the things beside it: what it
 holds, how its contents are arranged, or what it does. A word that fits any
@@ -16,7 +16,7 @@ pairs show the difference:
 | `Values`, for samples taken at a fixed rate | `FixedRateSamples`      |
 | `Info`, for the display settings of a user  | `DisplayPreferences`    |
 | `Manager`, for what retries failed uploads  | `UploadRetrier`         |
-| `handle()`, for what records a paid invoice | `record_payment()`      |
+| `handle()`, for what records a paid invoice | `recordPayment()`       |
 
 A concept has one name in a repository. Where the tree calls a thing
 `account`, a change does not call it `user` or `customer`, in a type, a
@@ -30,6 +30,6 @@ input, is named for that, as `parse_port` and not `validate_port` for a
 function that returns the port.
 
 A local name may be one letter where the function's name gives its role:
-in `store_user(u)` the reader reads "the user". Two parameters of the same
+in `(store-user u)` the reader reads "the user". Two parameters of the same
 type whose roles the function's name does not tell apart are spelled out,
 as `transfer(source, target, amount)` and not `transfer(a, b, x)`.

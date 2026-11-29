@@ -94,7 +94,7 @@ Where the repository has no "Documentation strategy":
 | `prose.md`                | before you write a sentence of a comment or a document                                      |
 | `narrative.md`            | before you write or change code, or the sketches of a plan                                  |
 | `placement.md`            | before you write or move a document, or a comment that holds knowledge                      |
-| `names.md`                | before you name a type, a trait, a function, a field, a module or a file                    |
+| `names.md`                | before you name a type, an interface, a function, a field, a module or a file               |
 | `code.md`                 | before you sketch or write a function, a type or a module                                   |
 | `tests.md`                | before you sketch or write a test                                                           |
 | `checks.md`               | after a change is complete, before it leaves the session                                    |

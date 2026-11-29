@@ -51,8 +51,8 @@ In code, report a stop at each of these:
 
 Readers often stop at a closure, a pattern that takes apart a value another
 function built, a chain of calls, arithmetic on indexes, a guard, a
-constant, an order between two statements, and a match arm whose place in
-the match matters. At each of these constructs, say to yourself in one
+constant, an order between two statements, and a branch whose place in a
+match or a switch matters. At each of these constructs, say to yourself in one
 sentence what it achieves for the function. When neither a name nor a
 comment gives you that sentence, report a stop there.
 

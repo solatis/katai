@@ -21,9 +21,9 @@ are stale and deletes them. Split it where the decision meets the store."
 
 Incorrect: "A mock would make this test faster."
 
-Correct: "`tests.md` rule 3: `test_route_stores_record` builds the binary
-and starts it, so it is end-to-end, and its plan entry says integration.
-The router reaches the route in the test process."
+Correct: "`tests.md` rule 3: `test_route_stores_record` starts the program,
+so it is end-to-end, and its plan entry says integration. The router
+reaches the route in the test process."
 
 Each row names a file, a line and one change or one question. A reason that
 the code, a test, a document or a commit does not support is a question,

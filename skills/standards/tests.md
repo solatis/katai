@@ -89,10 +89,10 @@ real router and reads it back from the real database, with the kind
 `integration`, which does not repeat the decoder's cases.
 
 Incorrect: a change adds a route, and the plan sketches tests of the kind
-`integration` that build the binary and start it from the test framework to
-call the route. The router reaches the route in the test process. A test
-that starts the program is end-to-end, the repository has no such tests,
-and nothing the change adds is shown by the process alone. Or: the plan
+`integration` that start the program from the test framework to call the
+route. The router reaches the route in the test process. A test that
+starts the program is end-to-end, the repository has no such tests, and
+nothing the change adds is shown by the process alone. Or: the plan
 sketches a unit test against a fake store for each handler that copies a
 request into a store call. The handlers are glue, and no Rationale row
 names the fake. Or: a test compares an error's text with a string, so a
