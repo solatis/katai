@@ -12,16 +12,13 @@ allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py"), Bash
 
 # /kt:merge -- the merge stage
 
-Load `kt:workflow` through the Skill tool first. An argument, when the
-owner gave one, is:
+Load `kt:workflow` through the Skill tool first, and read its
+`${CLAUDE_SKILL_DIR}/../workflow/branches-and-steps.md`. An argument, when
+the owner gave one, is:
 
 <issues>
 $ARGUMENTS
 </issues>
-
-Ask the owner the way the owner's instructions say, and end your turn until
-the answer comes; where they say nothing, ask in this conversation. The same
-holds for every review this stage shows.
 
 The pull requests to merge are those of the issues the argument names, by
 item, pull request number or branch, else those the build-stage message of
@@ -43,8 +40,6 @@ repository is shared.
 - `base vs origin:` that says the fetch failed is a stop. In the main
   checkout, a local base ahead of origin is a stop, because a fast-forward
   of it would publish commits nobody reviewed; the owner decides.
-- `owner: unknown` is read as shared. "The instruction files" below are
-  those Claude Code loaded and the local note as the script printed it.
 
 For each pull request to merge, all of these hold:
 
@@ -102,7 +97,9 @@ rows are not all settled, and the owner decides; then the postmortem.
 The merge style is the one `kt:workflow`, "Branches and commits", gives.
 Where the plan's `Invoked:` line names a skill, load it to read the style
 it names. Where the style is still unknown, ask the owner as that section
-says, before the first pull request lands. Read the style file for it,
+says, before the first pull request lands, and write the answer as
+`${CLAUDE_SKILL_DIR}/../workflow/names-and-facts.md` says, which you read
+first. Read the style file for it,
 `${CLAUDE_SKILL_DIR}/squash.md`, `${CLAUDE_SKILL_DIR}/fast-forward.md` or
 `${CLAUDE_SKILL_DIR}/merge-commit.md`, and read nothing about the other
 styles: the style file decides how the base takes a change.
@@ -115,12 +112,10 @@ request its base branch belongs to):
 1. Land it as the style file says. The style file also says which commits
    landed and how a stacked child follows its parent.
 
-   If a skill covers this repository's merge, use it for this step. The
-   stage keeps the order of the steps and the gates; the skill supplies how
-   the step is done.
-
-   The skill supplies the mechanics of the style the style file names, and
-   only those. It gets the pull request's number and title in words.
+   This is the merge step of `kt:workflow`, "Handing a step to a skill".
+   The skill that takes it supplies the mechanics of the style the style
+   file names, and only those. It gets the pull request's number and title
+   in words.
 
 2. Carry it to its release lines: each line of the plan's `Lands on:` after
    the base, by the skill that takes the merge, which gets the line and the
@@ -138,19 +133,13 @@ request its base branch belongs to):
 
 3. Make sure the builds of the base and of each release line run.
 
-   If a skill covers this repository's CI, use it for this step. The stage
-   keeps the order of the steps and the gates; the skill supplies how the
-   step is done.
-
-   The skill gets the base and each release line with the commit pushed to
+   This is the CI step of `kt:workflow`, "Handing a step to a skill", and
+   the skill gets the base and each release line with the commit pushed to
    it. Without such a skill, the pushes start what the repository's CI runs
    on a push, and this step starts nothing.
 
-4. Close the tracker item.
-
-   If a skill covers this repository's tracker, use it for this step. The
-   stage keeps the order of the steps and the gates; the skill supplies how
-   the step is done.
+4. Close the tracker item. This is the tracker step of `kt:workflow`,
+   "Handing a step to a skill".
 
    The plan's `Item:` decides. Tell a covering skill the item and whether
    this unit made it: an item that was there before the unit may hold more

@@ -19,9 +19,12 @@ that change katai itself.
   and its watchers of checks and reviews in `scripts/`. The model also
   loads it when pull-request work comes up outside a stage, and another
   skill may refer to it as "the github skill".
-- `skills/workflow/SKILL.md` holds what every stage shares. The "Changing a
-  rule" section of `skills/workflow/rule-changes.md` beside it holds for
-  every change to a skill here.
+- `skills/workflow/SKILL.md` holds what every stage reads. Its side files
+  `in-flight.md`, `branches-and-steps.md` and `names-and-facts.md` hold
+  what only some stages act on, and the list at the top of `SKILL.md` says
+  which stage reads each. The "Changing a rule" section of
+  `skills/workflow/rule-changes.md` beside it holds for every change to a
+  skill here.
 - `agents/` holds one read-only agent per stance. `read` runs on
   `cold-reader.md`, which knows no rule and reports where it stops. `audit`
   runs on `auditor.md`, which holds each line against a rule. `attack-plan`
@@ -31,7 +34,11 @@ that change katai itself.
   the answer is formed.
 - `skills/standards/` holds the frame every standard shares in `SKILL.md`,
   and one rule file per subject beside it: `comments.md`, `prose.md`,
-  `names.md`, `code.md` and `tests.md`.
+  `names.md`, `code.md` and `tests.md`. Its "What a stage reads" is the
+  one read list of the stages. Beside it, `narrative-languages.md` holds
+  the examples of `narrative.md` in languages and `repair.md` the repair
+  of existing code and documents. `skills/audit/reconcile.md` holds how an
+  audit reconciles a change against its plan.
 - `scripts/repo_state.py` runs at the start of every stage and prints what
   the stage needs to know about the repository. `scripts/step_check_prs.py`
   runs at the start of the merge stage. Their tests are beside them:

@@ -123,8 +123,9 @@ How a rule change lands, once the owner asks for it:
   its decision records, on the branch of the build where the owner asked
   during a build, else on a branch `rules-<name>` with its own pull request
   and review, landed by the repository's merge style.
-- A shared repository. Write the accepted sentence into the local note and
-  show it in the closing message, with no commit and no record.
+- A shared repository. Write the accepted sentence into the local note, as
+  `kt:workflow`, "The local note", says, and show it in the closing
+  message, with no commit and no record.
 - The owner's own configuration. Edit the accepted sentence into its file
   and show the diff in the closing message.
 

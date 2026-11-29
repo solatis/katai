@@ -99,37 +99,31 @@ and is not asked again.
 
 ## How to ask
 
-Ask the owner the way the owner's instructions say, and end your turn until
-the answer comes; where they say nothing, ask in this conversation.
+Ask the owner every open question, one question per choice. Group the
+questions by subject, one round per subject: the questions of a subject go
+out together, and the next round and the report wait for their answers.
+The values asked once are a subject of their own.
 
-Ask every open question, one question per choice. Group the questions by
-subject, one round per subject: the questions of a subject go out together,
-and the next round and the report wait for their answers. The values asked
-once are a subject of their own.
-
-The owner reads the question cold: the context you loaded is not in front
-of them, and a name from the code means nothing until the question says
-what it is. So the question text carries the context, in this order, before
-it asks anything: what the thing is and what it does today, in plain words
-("a client reads the feed one page at a time, and each answer carries a
-cursor the client sends back for the next page"); what the issue changes
-about it and why that raises a choice ("this issue adds the first cursor,
-and every client stores it, so its form is fixed now"); then the question.
-An identifier appears only after the sentence that explains it, in
-parentheses, so that the owner can find it in the code. The question runs
-three to six sentences; a one-line question is a sign that the context was
-left out.
+The context you loaded is not in front of the owner. So the question text
+carries the context in the order of `kt:workflow`, "Asking and reviews",
+before it asks anything: what the thing is and what it does today, in
+plain words ("a client reads the feed one page at a time, and each answer
+carries a cursor the client sends back for the next page"); what the issue
+changes about it and why that raises a choice ("this issue adds the first
+cursor, and every client stores it, so its form is fixed now"); then the
+question. An identifier appears only after the sentence that explains it,
+in parentheses, so that the owner can find it in the code. The question
+runs three to six sentences; a one-line question is a sign that the
+context was left out.
 
 The choices follow the same rule. Each choice is a label in plain words,
 not in identifiers ("the last item's id", not "next_cursor() -> u64"),
 followed by what it does, what it costs and what it keeps open, naming an
 identifier only after saying what it is. The choices are: the approach the
 sources record, named by its path; the simplest alternative; a third where
-a real one exists. Keep them in that order. After them, on a line of its
-own, name the choice you would take and say why in one clause; never list
-it first and never put the recommendation into its label. The owner can
-always answer in words of their own. An answer is the decision; it is not
-argued with.
+a real one exists. Keep them in that order, with your recommendation after
+them as "Asking and reviews" places it. The owner can always answer in
+words of their own.
 
 ## Where the answers go
 
@@ -148,8 +142,8 @@ recommendation. An answer that gives an issue a new direction reshapes it
 before the report is written: run Shape each issue again for what the
 answer touches, and ask what the new shape raises.
 
-A question the owner defers goes under Open questions. The plan records your
-recommendation for it, and the approval of the plan review settles it.
+A question the owner defers goes under Open questions, and "Lifecycle" in
+`kt:workflow` says how the plan review settles it.
 
 Correct: `doc/architecture.md` says the feed is "paged by a cursor", no
 document says what the cursor holds, and the unit adds the first paged

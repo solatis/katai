@@ -17,9 +17,8 @@ Then read, in this order, skipping what the caller's survey already
 covered:
 
 1. The items: each existing item's title and body, and the description of
-   its milestone where it has one. If a skill covers this repository's
-   tracker, use it for this step. The stage keeps the order of the steps
-   and the gates; the skill supplies how the step is done. Where none does,
+   its milestone where it has one. This is the tracker step of
+   `kt:workflow`, "Handing a step to a skill". Where no skill takes it,
    read a GitHub issue with
    `gh issue view <n> --json number,title,body,state,milestone,comments`.
    An item that neither can read is a question to the owner: its title and
@@ -82,7 +81,7 @@ time. Gather them now:
   the instruction files, and the skill that covers the tracker
   (`kt:workflow`, "Names").
 - The tracker and how items are made: the skill that covers it, or the
-  tracker evidence (`kt:workflow`, "Units and issues").
+  tracker evidence (`kt:workflow`, "The tracker").
 - CI: the `ci:` line, or the skill that covers CI.
 - The checks each commit runs (`kt:workflow`, "Branches and commits").
   Under a fast-forward they are the build, lint and test commands the

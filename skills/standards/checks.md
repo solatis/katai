@@ -18,17 +18,16 @@ folder, as the loaded `kt:standards` shows it in "The scripts".
 
 Where the stage printed `owner: shared`, the checks judge only the lines that
 the change adds or rewrites, because the rest of the code belongs to other
-people. An `owner:` line that reads `unknown`, or none, counts as shared.
-Where the stage printed `owner: own`, every check covers whole files.
+people. Where the stage printed `owner: own`, every check covers whole
+files. "What a change is held to" in `SKILL.md` says when an `owner:` line
+counts as shared.
 
 - The step check runs with `--lines <base>...HEAD`, in steps 1 and 6.
 - A reader's stop on a line that the change does not touch is declined with
   the reason "outside the change", in step 3.
 - `kt:audit` gets the token `lines` after the range, in step 5.
-- A comment block that another author wrote, as `git blame` shows, is not
-  rewritten whole. A finding in it is listed under "Checks" in the
-  review and left as it is. Rule 13 of `comments.md`, which
-  rewrites a touched block whole, holds for the owner's own blocks.
+- A comment block that another author wrote stays as "What a change is
+  held to" in `SKILL.md` says, and its finding is listed under "Checks".
 
 ## The attack
 
@@ -67,7 +66,8 @@ rewrite is declined as outside the change.
    such as `doc/adr/`, and outside a stage the folder of the repository's
    decision records. Where the repository has no such folder, leave its
    `--deny` out. `--lines` is there where the checks are held to the
-   owner's lines. Keep each line `skipped <path>: <reason>` for the review.
+   owner's lines. Fix every finding, and run the check again until its last
+   line reports 0 findings. Keep each line `skipped <path>: <reason>` for the review.
    The step check cannot read the file such a line names, and the readers
    of step 2 read it. A line for a directory, such as
    `skipped vendor/: 312 changed files in a skipped directory`, counts
@@ -113,9 +113,8 @@ rewrite is declined as outside the change.
    reports 0 findings.
 
 A question to the owner from steps 3 to 5 is asked before the commit that
-needs the answer. Ask the owner the way the owner's instructions say, and end
-your turn until the answer comes; where they say nothing, ask in this
-conversation. A comment that waits for an answer is written after it arrives.
+needs the answer, as "Who writes" in `SKILL.md` says. A comment that waits
+for an answer is written after it arrives.
 
 ## What the reviewer sees
 

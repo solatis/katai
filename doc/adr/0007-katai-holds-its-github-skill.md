@@ -31,8 +31,8 @@ Where two skills cover the same step, one of them takes it in this order: a
 skill the owner invoked for this task, then `kt:github` for the pull
 requests and the merge, then for the tracker and CI the skill whose
 description covers what the repository uses. Where two skills tie at the
-last place, the seed asks the owner. `skills/workflow/SKILL.md`, "Handing a
-step to a skill", holds the rule, and
+last place, the seed asks the owner. `skills/workflow/branches-and-steps.md`,
+"Handing a step to a skill", holds the rule, and
 [0008](0008-the-seed-records-which-skill-takes-each-step.md) records where
 the pick is kept.
 
