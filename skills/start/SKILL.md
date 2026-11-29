@@ -12,8 +12,8 @@ allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py")
 
 Load `kt:workflow` with the Skill tool before anything else. The lines
 above are what the stage printed; read them as its "What the stage printed"
-says. Where they hold `no repository of its own`, `no main checkout (bare)`
-or `no GitHub origin`, say so and stop.
+says. Where they are one of the stop lines that section lists, say so and
+stop.
 
 The owner's argument:
 
@@ -108,9 +108,12 @@ sections, each a `# Name` heading:
 
 - `# Workflow` -- one line acknowledging the workflow.
 - `# Position` -- per issue, at most three lines: the plan's file and its
-  `Status:`; the branch and its commit count over its base
-  (`git rev-list --count origin/<base>..<branch>`); the pull request, its
-  state and the stage from the table. Then one line per kind of leftover.
+  `Status:`; the branch and its commit count over the plan's `Base:`
+  (`git rev-list --count origin/<base>..<branch>` where `Base:` is the
+  base, and `git rev-list --count <parent>..<branch>` with the local
+  branch `<parent>` where `Base:` names the branch of the issue it stacks
+  on, which may not be pushed); the pull request, its state and the stage
+  from the table. Then one line per kind of leftover.
 - `# Next` -- one line per issue: the command the owner types next, with
   its argument.
 

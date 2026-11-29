@@ -6,7 +6,7 @@ context: fork
 agent: general-purpose
 background: false
 argument-hint: "<unit> <candidates | draft>"
-allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py"), Bash(git log:*), Bash(git show:*), Bash(git diff:*), Read(~/.local/state/katai/github.com/*/*/lessons/*)
+allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py"), Bash(git log:*), Bash(git show:*), Bash(git diff:*), Read(~/.local/state/katai/*/*/*/lessons/*)
 ---
 
 !`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py"`
@@ -16,7 +16,8 @@ allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py"), Bash
 The unit is `$0`, and the pass is `$1`. The lines above are what `repo_state.py` printed for this
 repository; read them as `kt:workflow`, "What the stage printed", says.
 The `owner:` line says whether the repository is the owner's own or shared
-with other people, and the `checkout:` line names its main checkout.
+with other people, the `checkout:` line names its main checkout, and the
+`lessons:` line names its lessons folder.
 
 You read what the owner remarked while this unit was planned, built and
 reviewed, and you sum it up: what went right, what went wrong and which
@@ -223,7 +224,7 @@ yours follows it as `Earlier assessment:`. Answer in this form:
 
 ````
 Unit: <unit>
-Repository: github.com/<owner>/<repo>, <own | shared>
+Repository: <host>/<owner>/<repo>, <own | shared>
 Date: <YYYY-MM-DD>
 Pull requests: #<n> at <head sha>, ...
 Marks: <n> in <m> reviews: <k> decisions, <p> places, <c> in classes

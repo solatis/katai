@@ -58,7 +58,7 @@ the commit that answered it. A picked class also holds the rule sentence
 that covers it, what failed, the opposite marks of the same unit and its
 home. A lesson not picked is one line. The draft holds no proposed rule
 text. The merge stage shows it for review, and writes the approved draft to
-`~/.local/state/katai/github.com/<owner>/<repo>/lessons/<unit>.md`. It asks
+`~/.local/state/katai/<host>/<owner>/<repo>/lessons/<unit>.md`. It asks
 nothing about rules.
 
 A lesson stays in the lessons folder and is never committed into a

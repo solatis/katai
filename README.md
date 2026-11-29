@@ -29,6 +29,7 @@ Claude Code then loads katai from that clone. An edit in the clone is what
 the next session runs, and a running session takes it after `/reload-plugins`.
 
 katai keeps everything of a repository in one folder,
+`~/.local/state/katai/<host>/<owner>/<repo>`, such as
 `~/.local/state/katai/github.com/<owner>/<repo>`, outside every checkout, so
 that a cleared session and a linked worktree find it: the plans in `plans/`,
 the lessons records in `lessons/`. After a unit of work merges, katai lists

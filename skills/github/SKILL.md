@@ -6,7 +6,9 @@ user-invocable: false
 
 # GitHub via `gh`
 
-`gh` is authenticated for github.com; `gh auth status` confirms. Repos are
+`gh` is authenticated for the GitHub host of origin; `gh auth status`
+confirms. On a host other than github.com, each `gh` command and each
+script below runs with `GH_HOST=<host>` in its environment. Repos are
 addressed as `<owner>/<repo>`; inside a clone the current repo is implied.
 
 ## Create
@@ -221,12 +223,14 @@ The pick runs in a detached temporary worktree of the release line, so it
 touches no checkout and no worktree that holds the line. The same commands
 serve the main checkout and a linked worktree. katai keeps one folder per
 repository, as `kt:workflow`, "Plans", says, and the temporary worktree
-lies in its `worktrees/` folder. `<owner>/<repo>` is the repository on
-GitHub. The worktree is named after the pull request's number and the
-line, with each `/` in the line's name turned into `-`.
+lies in its `worktrees/` folder. `<host>/<owner>/<repo>` is origin's
+address on GitHub in lower case, such as `github.com/<owner>/<repo>`, and
+in a katai stage the folder is the one its `worktrees:` line names. The
+worktree is named after the pull request's number and the line, with each
+`/` in the line's name turned into `-`.
 
 ```
-W=~/.local/state/katai/github.com/<owner>/<repo>/worktrees/<n>-<release>
+W=~/.local/state/katai/<host>/<owner>/<repo>/worktrees/<n>-<release>
 git fetch origin <release>
 git worktree add --detach "$W" origin/<release>
 git -C "$W" submodule update --init      # only where .gitmodules exists

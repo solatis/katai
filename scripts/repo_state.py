@@ -4,18 +4,22 @@
 A stage runs this script when it loads, with no argument, and reads one
 `label: value` line per value. The values come from git, from GitHub through
 `gh`, from the repository's plans folder and from the local note. The script
-writes nothing, and it prints the text that GitHub returns, such as titles and
-branch names, as data that it never runs.
+changes no file of the checkout and writes nothing into katai's folders. Its
+one write is the `git fetch` of origin, which brings origin's commits and moves
+the remote-tracking branches. It prints the text that GitHub returns, such as
+titles and branch names, as data that it never runs.
 
 The script runs `git fetch` and each `gh` call side by side, gives each of them
 20 seconds and ends within 60, because Claude Code aborts a skill whose
 load-time command runs for two minutes. It always exits 0. A value that it
 cannot read prints as `<label>: unknown (<reason>)`.
 
-Three cases print one line and nothing else, because a stage stops on them.
-The first is no repository, or one whose top level is the home directory. The
-second is a main checkout that is a bare repository. The third is an origin
-that is not on GitHub.
+Four lines are printed alone, because a stage stops on them, and every other
+run prints every line. `no repository of its own` is for no repository, or one
+whose top level is the home directory. `no main checkout (bare)` is for a main
+checkout that is a bare repository. `no GitHub origin` is for an origin on no
+GitHub host. `repo_state: unknown (<reason>)` is for a failure of the script
+itself, such as git that cannot run.
 """
 
 import concurrent.futures
@@ -34,6 +38,8 @@ from collections import Counter, namedtuple
 NO_REPOSITORY = "no repository of its own"
 BARE_MAIN = "no main checkout (bare)"
 NO_GITHUB = "no GitHub origin"
+# The label of the line a stage stops on when the script itself fails.
+FAILURE = "repo_state"
 
 # A network call that takes longer is cut off and its value is unknown.
 CALL_SECONDS = 20
@@ -53,7 +59,14 @@ QUIET_ENV = {
     "GH_NO_UPDATE_NOTIFIER": "1",
 }
 
-GITHUB_PREFIXES = ("git@github.com:", "https://github.com/", "ssh://git@github.com/")
+GITHUB_COM = "github.com"
+# The SSH, HTTPS and ssh:// forms of an address on a GitHub host, the last
+# with an optional port. Each captures the host and the path.
+ORIGIN_FORMS = (re.compile(r"git@([^:/]+):(.+)"),
+                re.compile(r"https://([^:/@]+)/(.+)"),
+                re.compile(r"ssh://git@([^:/]+)(?::[0-9]+)?/(.+)"))
+# A host name as DNS writes it, which can name a folder and never "." or "..".
+HOST_NAME = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*")
 # GitHub's character sets for an account name and for a repository name.
 GITHUB_OWNER = re.compile(r"[a-z0-9-]+")
 GITHUB_NAME = re.compile(r"[a-z0-9._-]+")
@@ -99,21 +112,28 @@ def unknown(label, reason):
     return "%s: unknown (%s)" % (label, reason)
 
 
-def github_repo(url):
-    """Return "owner/repo" of a GitHub address, lowercased, or None for any other address.
+def failure(reason):
+    """Return the one line a stage stops on when the script itself fails."""
+    return unknown(FAILURE, printable(reason)[:REASON_CHARS])
+
+
+def origin_address(url):
+    """Return (host, "owner/repo") of an address in a GitHub form, lowercased, or None.
 
     The SSH, HTTPS and ssh:// forms of one repository give the same value, so
-    every clone and worktree of it finds the same plans folder.
+    every clone and worktree of it finds the same state folder. Whether the
+    host is a GitHub host is a question for `gh`, which read_github asks.
     """
     lowered = url.strip().lower()
-    for prefix in GITHUB_PREFIXES:
-        if lowered.startswith(prefix):
-            rest = lowered[len(prefix):].rstrip("/")
+    for form in ORIGIN_FORMS:
+        m = form.fullmatch(lowered)
+        if m and HOST_NAME.fullmatch(m.group(1)):
+            rest = m.group(2).rstrip("/")
             rest = rest[:-len(".git")] if rest.endswith(".git") else rest
             owner, _, name = rest.partition("/")
             if GITHUB_OWNER.fullmatch(owner) and GITHUB_NAME.fullmatch(name) \
                     and name not in (".", ".."):
-                return owner + "/" + name
+                return m.group(1), owner + "/" + name
     return None
 
 
@@ -122,15 +142,25 @@ def is_own(login, repo):
     return login.lower() == repo.split("/")[0]
 
 
-def state_dir(home, repo):
-    """Return katai's folder for a repository, which lives outside every checkout of it."""
+def state_dir(home, host, repo):
+    """Return katai's folder for a repository, which lives outside every checkout of it.
+
+    The host is part of the path, so that two GitHub hosts that both hold an
+    "owner/repo" keep apart.
+    """
     owner, name = repo.split("/")
-    return os.path.join(home, ".local", "state", "katai", "github.com", owner, name)
+    return os.path.join(home, ".local", "state", "katai", host, owner, name)
 
 
-def plans_dir(home, repo):
+def plans_dir(home, host, repo):
     """Return the plans folder of a repository, inside the repository's katai folder."""
-    return os.path.join(state_dir(home, repo), "plans")
+    return os.path.join(state_dir(home, host, repo), "plans")
+
+
+def state_lines(home, host, repo):
+    """Return the lines of the three folders of the repository's katai folder."""
+    return ["%s: %s" % (name, os.path.join(state_dir(home, host, repo), name))
+            for name in ("plans", "lessons", "worktrees")]
 
 
 def same_path(a, b):
@@ -195,11 +225,27 @@ def merge_style(pr):
     return "squash"
 
 
+def styles_of(prs):
+    """Return the merge style of each pull request that GitHub names a merge commit for."""
+    return [s for s in map(merge_style, prs) if s]
+
+
 def format_merge(prs):
-    styles = [s for s in map(merge_style, prs) if s]
+    styles = styles_of(prs)
     c = Counter(styles)
     return "merge: squash %d, fast-forward %d, merge commit %d (of %d)" % (
         c["squash"], c["fast-forward"], c["merge commit"], len(styles))
+
+
+def format_merge_style(prs):
+    """Return the merge style line: the style of more than half of the counted pull requests."""
+    styles = styles_of(prs)
+    if not styles:
+        return unknown("merge style", "no merged pull request counted")
+    style, n = Counter(styles).most_common(1)[0]
+    if 2 * n > len(styles):
+        return "merge style: " + style
+    return unknown("merge style", "no style in more than half of %d" % len(styles))
 
 
 def recent_lines(prs):
@@ -229,10 +275,29 @@ def format_item_keys(prs):
         common_key_form([printable(p.get("title") or "") for p in prs]))
 
 
-def format_ci(workflows, buildkite):
+def has_checks(pr):
+    """Return True when the head commit of a pull request carries checks or commit statuses."""
+    return dig(pr, "commits", "nodes", 0, "commit", "statusCheckRollup") is not None
+
+
+def format_ci(workflows, buildkite, merged):
+    """Return the CI line: each CI the files show, else the checks of the merged pull requests.
+
+    merged is (the last merged pull requests, reason). A CI that keeps no file
+    in the repository shows only as checks on the pull requests, and it counts
+    where more than half of them carry checks.
+    """
     parts = ["github-actions (%s)" % ", ".join(sorted(workflows))] if workflows else []
     parts += ["buildkite"] if buildkite else []
-    return "ci: " + (", ".join(parts) or "none")
+    if parts:
+        return "ci: " + ", ".join(parts)
+    prs, reason = merged
+    if prs is None:
+        return unknown("ci", reason)
+    checked = sum(1 for pr in prs if has_checks(pr))
+    if 2 * checked > len(prs):
+        return "ci: pull request checks (%d of %d merged)" % (checked, len(prs))
+    return "ci: none"
 
 
 def issue_count(opened, closed, both):
@@ -487,15 +552,20 @@ def kill_group(p):
         pass
 
 
-def run(args, cwd, seconds):
+def run(args, cwd, seconds, env=None):
     """Return (exit status, stdout, stderr) of a command, as text.
 
-    The status is None when the command cannot start or runs out of time, and
-    stderr then holds the reason. The command gets its own session, so that a
-    timeout also kills a helper such as ssh, which would keep the pipes open.
+    The command runs with this process's environment, QUIET_ENV and env on
+    top, in that order. The status is None when the command cannot start or
+    runs out of time, and stderr then holds the reason. The command gets its
+    own session, so that a timeout also kills a helper such as ssh, which
+    would keep the pipes open.
     """
+    full_env = dict(os.environ)
+    full_env.update(QUIET_ENV)
+    full_env.update(env or {})
     try:
-        p = subprocess.Popen(args, cwd=cwd, env=dict(os.environ, **QUIET_ENV),
+        p = subprocess.Popen(args, cwd=cwd, env=full_env,
                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, start_new_session=True)
     except FileNotFoundError:
@@ -510,10 +580,18 @@ def run(args, cwd, seconds):
     return p.returncode, decode(out), decode(err)
 
 
-def runner(cwd, deadline):
-    """Return a function that runs one command in cwd, within CALL_SECONDS and the deadline."""
+def runner(cwd, deadline, host=None, execute=run):
+    """Return a function that runs one command in cwd, within CALL_SECONDS and the deadline.
+
+    With a host, each command runs with GH_HOST set to it, so that every `gh`
+    call reaches the GitHub host of origin and none follows a GH_HOST of the
+    session. execute runs the command, as run does; a test passes its own.
+    """
+    env = {"GH_HOST": host} if host else {}
+
     def call(*args):
-        return run(list(args), cwd, max(0.5, min(CALL_SECONDS, deadline - time.monotonic())))
+        return execute(list(args), cwd,
+                       max(0.5, min(CALL_SECONDS, deadline - time.monotonic())), env)
     return call
 
 
@@ -585,7 +663,7 @@ def read_checkout(call, home):
         bare, _ = git_out(call, "rev-parse", "--is-bare-repository")
         if bare is not None and bare.strip() == "true":
             return None, BARE_MAIN
-        return None, NO_REPOSITORY if reason.startswith("git:") else unknown("checkout", reason)
+        return None, NO_REPOSITORY if reason.startswith("git:") else failure(reason)
     top = top.strip()
     if same_path(top, home):
         return None, NO_REPOSITORY
@@ -593,17 +671,29 @@ def read_checkout(call, home):
     common, common_reason = git_out(call, "rev-parse", "--path-format=absolute",
                                     "--git-common-dir")
     if listing is None or common is None:
-        return None, unknown("checkout", reason or common_reason)
+        return None, failure(reason or common_reason)
     trees = parse_worktrees(listing)
     if not trees or trees[0].bare:
         return None, BARE_MAIN
     return Checkout(top, trees[0].path, common.strip(), trees), None
 
 
-def read_origin(call):
-    """Return the "owner/repo" of origin, or None when origin is missing or not on GitHub."""
+def is_github_host(call, host):
+    """Return True for github.com and for each host that gh has a login for.
+
+    gh reads its login from its own configuration, without a network call.
+    """
+    if host == GITHUB_COM:
+        return True
+    out, _ = gh_out(call, "config", "get", "-h", host, "user")
+    return bool(out and out.strip())
+
+
+def read_github(call):
+    """Return (host, "owner/repo") of origin, or None when origin is missing or on no GitHub host."""
     url, _ = git_out(call, "remote", "get-url", "origin")
-    return github_repo(url) if url else None
+    address = origin_address(url) if url else None
+    return address if address and is_github_host(call, address[0]) else None
 
 
 def read_login(call):
@@ -680,7 +770,8 @@ query($owner: String!, $name: String!, $base: String!) {
   repository(owner: $owner, name: $name) {
     pullRequests(states: MERGED, baseRefName: $base, first: %d,
                  orderBy: {field: CREATED_AT, direction: DESC}) {
-      nodes { number title headRefName headRefOid mergeCommit { oid parents { totalCount } } }
+      nodes { number title headRefName headRefOid mergeCommit { oid parents { totalCount } }
+              commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
     }
   }
 }""" % MERGED_SAMPLE
@@ -810,13 +901,14 @@ def read_release_candidates(call, pool, base, heads, since):
     return format_release_candidates(release_candidates(logs, set(subjects.splitlines())))
 
 
-def read_ci(top):
+def read_ci(top, merged):
+    """Return the CI line, from the files of the checkout and (merged pull requests, reason)."""
     folder = os.path.join(top, ".github", "workflows")
     try:
         workflows = [n for n in os.listdir(folder) if n.endswith((".yml", ".yaml"))]
     except OSError:
         workflows = []
-    return format_ci(workflows, os.path.isdir(os.path.join(top, ".buildkite")))
+    return format_ci(workflows, os.path.isdir(os.path.join(top, ".buildkite")), merged)
 
 
 def read_record_folder(call):
@@ -881,11 +973,12 @@ def owner_line(login, repo):
 
 
 def history_lines(merged):
-    """Return the merge style line and the recent lines from (merged pull requests, reason)."""
+    """Return the merge lines and the recent lines from (merged pull requests, reason)."""
     prs, reason = merged
     if prs is None:
-        return [unknown("merge", reason), unknown("recent", reason)]
-    return [format_merge(prs)] + recent_lines(prs)
+        return [unknown("merge", reason), unknown("merge style", reason),
+                unknown("recent", reason)]
+    return [format_merge(prs), format_merge_style(prs)] + recent_lines(prs)
 
 
 def item_keys_line(merged):
@@ -910,13 +1003,15 @@ def mine_lines(mine):
     return lines
 
 
-def report_lines(call, pool, checkout, repo, home, since):
+def report_lines(call, pool, checkout, github, home, since):
     """Return every line after the stopping cases, in the order a stage reads them.
 
-    The network calls start first and run side by side, and the local reads run
-    while they wait. The base is read before the call that needs it: from
-    origin's HEAD at once, or from GitHub, which costs one call in turn.
+    github is (host, "owner/repo") of origin. The network calls start first and
+    run side by side, and the local reads run while they wait. The base is read
+    before the call that needs it: from origin's HEAD at once, or from GitHub,
+    which costs one call in turn.
     """
+    host, repo = github
     fetch = pool.submit(call, "git", "fetch", "--quiet", "origin")
     login = pool.submit(read_login, call)
     tracker = pool.submit(read_tracker, call, repo, since)
@@ -926,45 +1021,54 @@ def report_lines(call, pool, checkout, repo, home, since):
     base, base_reason = read_base(call, repo)
     merged = pool.submit(read_merged, call, repo, base)
     tree = read_tree(call)
-    ci = read_ci(checkout.top)
     local_branches = read_local_branches(call, base)
-    plans = read_plans(plans_dir(home, repo))
+    plans = read_plans(plans_dir(home, host, repo))
     docs = read_docs(call, checkout.top)
     note = read_note(checkout)
     fetched = fetch.result()
-    return ([format_checkout(checkout.top, checkout.main), "github: " + repo,
-             "plans: " + plans_dir(home, repo), owner_line(login.result(), repo),
-             "base: " + base if base else unknown("base", base_reason),
-             read_sync(call, base, fetched)]
-            + tree + history_lines(merged.result()) + [ci] + tracker.result()
+    return ([format_checkout(checkout.top, checkout.main), "github: " + repo, "host: " + host]
+            + state_lines(home, host, repo)
+            + [owner_line(login.result(), repo),
+               "base: " + base if base else unknown("base", base_reason),
+               read_sync(call, base, fetched)]
+            + tree + history_lines(merged.result()) + [read_ci(checkout.top, merged.result())]
+            + tracker.result()
             + [item_keys_line(merged.result()),
                read_release_candidates(call, pool, base, heads.result(), since)]
             + branch_section(local_branches, checkout.worktrees, my_prs.result())
             + mine_lines(mine.result()) + plans + docs + note)
 
 
-def report(cwd, home, today, deadline):
-    """Return the output lines for a stage started in cwd, or the one line it stops on."""
-    call = runner(cwd, deadline)
-    checkout, stop = read_checkout(call, home)
+def report(cwd, home, today, deadline, execute=run):
+    """Return the output lines for a stage started in cwd, or the one line it stops on.
+
+    The calls after the origin is known run with its host, as runner says.
+    """
+    checkout, stop = read_checkout(runner(cwd, deadline, execute=execute), home)
     if stop:
         return [stop]
-    repo = read_origin(call)
-    if repo is None:
+    github = read_github(runner(cwd, deadline, execute=execute))
+    if github is None:
         return [NO_GITHUB]
+    call = runner(cwd, deadline, host=github[0], execute=execute)
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        return report_lines(call, pool, checkout, repo, home, since_date(today))
+        return report_lines(call, pool, checkout, github, home, since_date(today))
+
+
+def report_or_failure(cwd, home, today, deadline, execute=run):
+    """Return the lines of report, or the one failure line, whatever went wrong on the way."""
+    try:
+        return report(cwd, home, today, deadline, execute)
+    except Exception as e:  # the stage reads this line instead of a traceback
+        return [failure("%s: %s" % (type(e).__name__, e))]
 
 
 def main():
-    """Print the report and exit 0, whatever went wrong on the way."""
+    """Print the report and exit 0."""
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     deadline = time.monotonic() + SCRIPT_SECONDS
-    try:
-        lines = report(os.getcwd(), os.path.expanduser("~"), datetime.date.today(), deadline)
-    except Exception as e:  # the stage reads this line instead of a traceback
-        lines = [unknown("repo_state", "%s: %s" % (type(e).__name__, e))]
-    sys.stdout.write(render(lines))
+    sys.stdout.write(render(report_or_failure(os.getcwd(), os.path.expanduser("~"),
+                                              datetime.date.today(), deadline)))
     return 0
 
 

@@ -34,7 +34,8 @@ that change katai itself.
   `names.md`, `code.md` and `tests.md`.
 - `scripts/repo_state.py` runs at the start of every stage and prints what
   the stage needs to know about the repository. `scripts/step_check_prs.py`
-  runs at the start of the merge stage.
+  runs at the start of the merge stage. Their tests are beside them:
+  `python3 -m unittest` in that folder.
 - `skills/standards/scripts/` holds the step check and the part list
   with their tests: `python3 -m unittest` in that folder.
 - `skills/codebase-analysis/` runs when the owner types it or asks for it,

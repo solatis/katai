@@ -12,8 +12,8 @@ allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py")
 
 Load `kt:workflow` with the Skill tool before anything else. The lines
 above are what the stage printed; read them as its "What the stage printed"
-says. Where they hold `no repository of its own`, `no main checkout (bare)`
-or `no GitHub origin`, say so and stop.
+says. Where they are one of the stop lines that section lists, say so and
+stop.
 
 You find the candidates, let the owner choose which of them form the unit,
 and then seed that unit exactly as `/kt:start` would have, had the owner

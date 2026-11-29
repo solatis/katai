@@ -7,9 +7,8 @@ before it reads or writes the lessons folder.
 
 ## Lessons
 
-- The lessons folder of a repository is
-  `~/.local/state/katai/github.com/<owner>/<repo>/lessons/`, next to the
-  plans folder. Like the plans folder, it
+- The lessons folder of a repository is the folder the `lessons:` line
+  names, next to the plans folder. Like the plans folder, it
   lies outside every checkout, and nothing in it is committed or pushed.
   The first stage that writes a file there creates the folder.
 - It holds one record per unit, `<unit>.md`. Until the record is written
