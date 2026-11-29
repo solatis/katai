@@ -72,4 +72,5 @@ Every stage that named `kt:doc-discipline`, `kt:doc-read`, `kt:doc-audit` or
 `kt:cold-reader` or `kt:auditor`. A repository's instruction file that names
 the old skills by name needs the new names.
 
-Record 0006 adds a third stance, the attacker.
+Record 0006 adds a third stance, the attacker. Record 0012 adds the three
+scouts of the seed, which read the tree before any change is made.

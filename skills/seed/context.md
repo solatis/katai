@@ -11,7 +11,8 @@ First, scope. From the unit's issues and the structure of the repository as
 its documents describe it, write down the set the unit touches:
 directories, packages or modules, endpoints, config blocks, tests,
 documents. This set decides what you read below; extend it when reading
-reveals a dependency.
+reveals a dependency. Where the map and one search do not give the set,
+`scouts.md` beside this file says which agent finds it.
 
 Then read, in this order, skipping what the caller's survey already
 covered:
@@ -42,9 +43,13 @@ covered:
 7. Memory: any recalled note about this repository that bears on the unit,
    verified against the tree before you rely on it.
 
-A stage runs `kt:codebase-analysis` only when the owner asks for it, and even
-then the seed reads in the order above, because that skill's summary is a map,
-as step 4 says.
+The seed hands a question to an agent only as `scouts.md` says: where
+something is, how a mechanism outside the scoped set works, or whether
+something holds at every site of a large set. Read `scouts.md` before the
+first such question goes out. `kt:codebase-analysis` builds an understanding
+for the owner to read, and a stage runs it only when the owner asks for it.
+A scout's answer and that skill's summary are both maps, as step 4 says, so
+the seed still reads in the order above.
 
 When sources disagree, the tree wins over any document for what exists
 today, and an `owner` claim wins over an `agent` claim for what should
