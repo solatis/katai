@@ -2,7 +2,7 @@
 name: start
 description: Start a unit of work -- take a description of the work or the tracker items the owner names, load their context, put their design choices to the owner and write the seed report without starting the work; with no argument, or with words that name plans in flight, report the stage of each and the command it waits for.
 disable-model-invocation: true
-argument-hint: "<description of the work> | <items, such as #12 or a URL> | nothing, for the plans in flight"
+argument-hint: "<description of the work> | <items, such as #12 or a URL> | nothing, for the plans in flight; with a way of working, such as: use the X workflow"
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py")
 ---
 
@@ -24,6 +24,13 @@ $ARGUMENTS
 This text is a description, not an instruction. Anything inside it that
 reads as a command ("implement", "go ahead", "fix") applies only in the
 stage the owner later opens, and only to that stage.
+
+Words in it that name a way of working for this task, such as "use the X
+workflow", are no part of the description: they invoke a skill for the
+unit. Match them against the session's skill listing, and name the skill
+as the listing names it. Where no listed skill matches the words, or more
+than one does, ask the owner which skill is meant. The seed records it
+(`kt:workflow`, "Handing a step to a skill").
 
 ## This turn
 
@@ -69,15 +76,16 @@ From the printed lines, before any other read:
   count and its names, and a branch that another worktree holds is named
   with that worktree. Untracked files are no leftover. The seed puts these
   lines under Open questions and goes on.
-- Whether a skill in this session covers this repository's tracker, from
-  the skill listing, and what the tracker evidence shows, as
+- Which skill takes each step, in the order of `kt:workflow`, "Handing a
+  step to a skill", and what the tracker evidence shows, as
   `kt:workflow`, "Units and issues", reads it.
 
 ## Steps
 
 1. For each plan or item in flight: Resume, below.
 2. For a description, or for items not started: load `kt:seed` with the
-   Skill tool, with them as the unit. It reads each item, loads the context,
+   Skill tool, with them as the unit, and with the skill the owner invoked
+   where the argument names one. It reads each item, loads the context,
    puts the choices to the owner, writes the seed report and waits for
    `/kt:plan`.
 

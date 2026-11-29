@@ -72,10 +72,13 @@ value they give is not asked.
   The recommendation is the most frequent approver, and "nobody" is a
   choice. Where the line shows no approver, there is no reviewer and nothing
   is asked.
+- Which skill takes the tracker or CI, where the descriptions of two skills
+  cover it and the owner invoked neither (`kt:workflow`, "Handing a step to
+  a skill"). The choices are the skills, by their names in the skill
+  listing. The `steps:` line carries the answer for this unit.
 - How items are made, where `item keys:` shows another tracker's keys and
-  no skill in this session covers that tracker. The choices are "the owner
-  makes each item and gives its key at the plan stage" and "no item, the
-  plan is the item", and the recommendation follows the counts on the
+  no skill covers that tracker. The choices are "the owner makes each item
+  and gives its key at the plan stage" and "no item, the plan is the item", and the recommendation follows the counts on the
   `item keys:` line.
 - A conflict between a rule of the instruction files and a rule file of
   katai's standards (the `standards` folder beside this skill's base

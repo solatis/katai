@@ -2,6 +2,7 @@
 name: start-next
 description: Start the next unit of work -- find the candidates, from the active milestone's gap where the repository has open milestones and else from the work in flight, a work list the instruction files name and the owner's unstarted items, ask the owner which of them form the unit, then load their context, put their design choices to the owner and write the seed report without starting the work.
 disable-model-invocation: true
+argument-hint: "[a way of working, such as: use the X workflow]"
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py")
 ---
 
@@ -14,10 +15,15 @@ above are what the stage printed; read them as its "What the stage printed"
 says. Where they hold `no repository of its own`, `no main checkout (bare)`
 or `no GitHub origin`, say so and stop.
 
-This skill takes no argument. You find the candidates, let the owner choose
-which of them form the unit, and then seed that unit exactly as
-`/kt:start` would have, had the owner named those items or described
-that work.
+You find the candidates, let the owner choose which of them form the unit,
+and then seed that unit exactly as `/kt:start` would have, had the owner
+named those items or described that work. The argument, when the owner gave
+one, names a way of working, which invokes a skill for the unit as
+`/kt:start` reads such words, and nothing else:
+
+<workflow>
+$ARGUMENTS
+</workflow>
 
 ## This turn
 
@@ -42,8 +48,8 @@ branches, make no commits and delete nothing.
    - Otherwise the candidates are existing items: the work in flight here,
      then the next items of a work list the instruction files name, then
      the owner's unstarted items that name this repository, through the
-     skill that covers the tracker. If a skill in this session covers this
-     repository's tracker, use it for this step. The stage keeps the order
+     skill that covers the tracker. If a skill covers this repository's
+     tracker, use it for this step. The stage keeps the order
      of the steps and the gates; the skill supplies how the step is done.
      Where no skill covers it, the tracker evidence decides, as
      `kt:workflow`, "Units and issues", reads it. With GitHub issues, the
@@ -73,8 +79,6 @@ branches, make no commits and delete nothing.
 
 With no candidate at all, ask the owner what to work on. The answer is a
 description, and you seed it as `/kt:start` seeds one.
-
-Name in the report's Where which skill read the tracker, or that none did.
 
 ## Check and cut
 

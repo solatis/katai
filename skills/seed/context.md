@@ -18,10 +18,10 @@ Then read, in this order, skipping what the caller's survey already
 covered:
 
 1. The items: each existing item's title and body, and the description of
-   its milestone where it has one. If a skill in this session covers this
-   repository's tracker, use it for this step. The stage keeps the order of
-   the steps and the gates; the skill supplies how the step is done. Where
-   none does, read a GitHub issue with
+   its milestone where it has one. If a skill covers this repository's
+   tracker, use it for this step. The stage keeps the order of the steps
+   and the gates; the skill supplies how the step is done. Where none does,
+   read a GitHub issue with
    `gh issue view <n> --json number,title,body,state,milestone,comments`.
    An item that neither can read is a question to the owner: its title and
    what it asks for.
@@ -66,15 +66,21 @@ unit's description that contradicts a settled decision.
 
 Every later stage rests on a few values of the repository. The report's
 Where section shows each with its source, so that a wrong reading meets the
-owner before any plan is written. Gather them now:
+owner before any plan is written. Where the owner invoked a skill for the
+unit, load it through the Skill tool first and read what it says of each
+value below. Run none of its steps, because the stages hand them one at a
+time. Gather them now:
 
+- The skill the owner invoked, or none, and which skill takes each step,
+  in the order of `kt:workflow`, "Handing a step to a skill".
 - The checkout, main or linked, and `owner:` own or shared, which decides
   the repository's instruction file (`kt:workflow`, "Own and shared").
 - The base: the `base:` line, or a base the instruction files name for
   this work.
 - The merge style: the `merge:` line.
-- The forms of the names: the `recent:` lines, the instruction files, and
-  the skill that covers the tracker (`kt:workflow`, "Names").
+- The forms of the names: the skill the owner invoked, the `recent:` lines,
+  the instruction files, and the skill that covers the tracker
+  (`kt:workflow`, "Names").
 - The tracker and how items are made: the skill that covers it, or the
   tracker evidence (`kt:workflow`, "Units and issues").
 - CI: the `ci:` line, or the skill that covers CI.
@@ -116,4 +122,6 @@ well what a later stage needs to find its way here: the layout in a few
 lines; the build, lint and test commands, with the file that names each;
 and the conventions you found, such as the base, the merge style, the forms
 of the names and the CI. `report.md` writes this orientation into the local
-note.
+note. A rule of a skill the owner invoked, such as its forms of names, is no
+convention of the repository and stays out of the orientation, because the
+next unit may run without that skill.

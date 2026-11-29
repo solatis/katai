@@ -15,12 +15,15 @@ Candidates section belongs to `/kt:start-next` only; when its step did
 not run in this seed, it is omitted, not written as "none".
 
 - `# Where` -- first, one line naming the unit's slug, which names this
-  report and fills the plans' `Unit:` line. Then one line per value the unit
-  rests on (`context.md`, "The values the unit rests on"), with its source:
-  a printed line, an instruction file at `path:line`, the skill that
-  supplied it, or `settled by owner, <date>` for a value asked once. The
-  milestone this seed closed, if any, is a line here with its evidence. A
-  line names which skill took each step so far, or says that none did.
+  report and fills the plans' `Unit:` line. Then the `invoked:` line, the
+  skill the owner invoked or `none`, with the owner's words as its source,
+  and the `steps:` line, the skill that takes each step or `none`, in the
+  form of the plans' `Steps:` line (`kt:workflow`, "Plans"). Then one line
+  per value the unit rests on (`context.md`, "The values the unit rests
+  on"), with its source: a printed line, an instruction file at
+  `path:line`, the skill that supplied it, or `settled by owner, <date>` for
+  a value asked once. The milestone this seed closed, if any, is a line here
+  with its evidence.
 - `# Candidates` (`/kt:start-next` only) -- a table, one row per
   candidate, in the order they were offered:
   `| candidate | source (path or item) | tree check (landed / blocked / ready / not read) | verdict |`
@@ -66,8 +69,9 @@ not run in this seed, it is omitted, not written as "none".
   count and its names. Ask; do not resolve by assumption. Write "none" if
   there are none.
 - `# Proposed commits` -- per issue, under its slug, numbered one-line
-  commit subjects in `type(scope): subject` form, in the order you would
-  land them: the outline the plan will refine, so that the owner can
+  commit subjects in the commit form of `kt:workflow`, "Names", in the
+  order you would land them: the outline the plan will refine, so that the
+  owner can
   redirect before the plans are written. Each list closes with its Verify
   step, which is not counted as a commit.
 
@@ -75,6 +79,8 @@ A Where section, for example:
 
 ```
 unit: upload-retries
+invoked: none -- /kt:start names no way of working
+steps: tracker none, pull requests kt:github, CI none, merge kt:github
 checkout: linked worktree, main checkout /src/widget -- checkout:
 instruction file: the local note, owner shared -- owner:
 base: main -- base:

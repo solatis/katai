@@ -31,8 +31,10 @@ Where two skills cover the same step, one of them takes it in this order: a
 skill the owner invoked for this task, then `kt:github` for the pull
 requests and the merge, then for the tracker and CI the skill whose
 description covers what the repository uses. Where two skills tie at the
-last place, the stage asks the owner. `skills/workflow/SKILL.md`, "Handing a
-step to a skill", holds the rule.
+last place, the seed asks the owner. `skills/workflow/SKILL.md`, "Handing a
+step to a skill", holds the rule, and
+[0008](0008-the-seed-records-which-skill-takes-each-step.md) records where
+the pick is kept.
 
 Each command has one home. `kt:github` holds the squash command and the
 commands of a pick onto a release line, with the worktree's path in
@@ -58,5 +60,6 @@ An outside workflow skill that covers pull requests takes them only when
 the owner invoked it for the task. It may refer to `kt:github` for the
 commands, by its name "the github skill".
 
-A tie between two skills for the tracker or CI is asked in each stage that
-meets it, because no stage records the answer yet.
+A tie between two skills for the tracker or CI is asked once per unit, at
+the seed, and the unit's steps line keeps the answer, as
+[0008](0008-the-seed-records-which-skill-takes-each-step.md) decides.
