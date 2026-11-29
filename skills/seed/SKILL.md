@@ -72,6 +72,10 @@ beside this file, in this order, each read whole before its step begins:
 3. `${CLAUDE_SKILL_DIR}/report.md`: the report, the two writes, then the
    wait.
 
+A fourth reference, `${CLAUDE_SKILL_DIR}/scouts.md`, holds the agents that
+find places in a tree that the map does not describe. Read it only where
+`context.md` sends you there, before the first question goes to an agent.
+
 `/kt:start` runs the three in a row. So does `/kt:start-next` for
 existing items, after the owner has chosen. Where it cuts its candidates
 from a milestone's goals, it runs step 1 for the candidates before the

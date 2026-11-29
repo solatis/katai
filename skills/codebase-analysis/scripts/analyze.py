@@ -80,7 +80,10 @@ PARALLEL EXECUTION (MANDATORY):
 
 For EACH agent below, dispatch a subagent with:
   - Agent: exploration (file search, code reading, pattern matching)
-  - Model: fast, lightweight model suitable for codebase exploration
+  - Model: chosen per agent, by what its focus area asks
+      WHERE things are (find files, list components) -> the smallest model
+      HOW something works (trace a flow or a mechanism) -> a mid-size model
+      WHETHER something holds across many places -> the session's own model
   - Prompt: Shared context + agent's unique task + MANDATORY INVOKE BLOCK (copy exactly)
 
 PROMPT CONSTRUCTION RULES:

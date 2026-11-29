@@ -29,7 +29,11 @@ that change katai itself.
   `cold-reader.md`, which knows no rule and reports where it stops. `audit`
   runs on `auditor.md`, which holds each line against a rule. `attack-plan`
   and `attack-build` run on `attacker.md`, which assumes each claim is
-  false and builds the case that shows it. An agent
+  false and builds the case that shows it. The seed's scouts are
+  `locator.md`, `tracer.md` and `sweeper.md`, which answer where something
+  is, how it works and whether something holds at every site of a set.
+  Each names its model on its `model:` line, and `skills/seed/scouts.md`
+  says when the seed sends one. An agent
   file says how its reader thinks, and a skill says what is read and how
   the answer is formed.
 - `skills/standards/` holds the frame every standard shares in `SKILL.md`,

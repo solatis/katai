@@ -25,3 +25,4 @@ same commit, as "Changing a rule" in `skills/workflow/rule-changes.md` asks.
 | [0009](0009-what-a-stage-learns-goes-by-its-kind.md)                    | What a stage learns goes by its kind: workflow facts to the local note, code orientation to the root `AGENTS.md` |
 | [0010](0010-katai-defaults-give-way-and-a-merge-style-is-asked-once.md) | katai's defaults give way to the repository and the owner, and an unknown merge style is asked once              |
 | [0011](0011-a-stage-reads-the-rules-it-acts-on.md)                      | A stage reads the rules it acts on, and each rule has one home                                                   |
+| [0012](0012-scouts-find-places-for-the-seed.md)                         | Scouts find places for the seed, and the kind of question picks the scout and its model                          |
