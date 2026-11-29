@@ -18,7 +18,7 @@ enough to try.
 
 Incorrect: "The error handling looks fragile."
 
-Correct: "`store.rs:88`: `put` returns `Ok` when the write is cut short,
+Correct: "`store.c:88`: `put` reports success when the write is cut short,
 because it ignores the count that `write` returns. A record of 5000 bytes
 on a pipe that takes 4096 is stored without its end, and no test writes
 more than 100 bytes."

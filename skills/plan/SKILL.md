@@ -210,7 +210,7 @@ the stage only through that print.
      nothing else.
    - "Proposed here:" one line per proposal row, the decision, the
      alternative that lost and why, so the owner rules on it here and not
-     at the code. A proposal row that adds a type, a trait or a memory
+     at the code. A proposal row that adds a type, an interface or a memory
      layout also gets, under its line, a fenced block that shows a caller
      building one and reading a value from it in the language of the code,
      or a drawing of its bytes for a layout.

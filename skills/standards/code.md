@@ -58,9 +58,9 @@ wins.
     second way to do what the tree already does one way, such as a second
     way to report an error or to read configuration, is a Rationale row of
     the plan.
-11. An interface, a trait or a generic parameter exists for implementations
-    that the tree has. One that only a test implements is a fake, and rule
-    14 of `tests.md` holds for it.
+11. An interface or a generic parameter exists for implementations that
+    the tree has. One that only a test implements is a fake, and rule 14 of
+    `tests.md` holds for it.
 12. A dependency between two modules points one way. A module that holds
     the logic of the problem does not depend on a module that does input
     or output for it.
@@ -90,5 +90,5 @@ passes the result to the store it was given.
 Incorrect: a function reads the clock, decides whether an entry is stale
 and deletes it, so that no test reaches the decision without a store and a
 real clock. Or: a second module checks the same field again, with a second
-copy of the limit. Or: a trait with one implementation is added so that a
-test can implement the other.
+copy of the limit. Or: an interface with one implementation is added so
+that a test can implement the other.

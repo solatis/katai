@@ -13,7 +13,7 @@ sentences. The rules:
 2. One idea per sentence. A colon introduces one example or one list of
    nouns, never a chain of clauses, and a semicolon joins nothing.
 3. No ellipsis: a sentence does not drop its verb, and a possessive does not
-   stand in for a clause ("the handlers' routes_test.py").
+   stand in for a clause ("the handlers' route tests").
 4. No rhetoric: no "X, not Y" contrasts except to record a rejected
    alternative, no aphorisms, no mirrored clauses, no "the one", "and
    nothing else", "exactly" or "never" added for emphasis rather than

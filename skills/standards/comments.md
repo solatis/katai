@@ -60,7 +60,7 @@ walkthrough, and notes at single lines.
    number of the walkthrough appears once as a back-reference, in ascending
    order, and every back-reference has its number in the walkthrough. A
    back-reference states no fact of its own, and a bare number such as
-   `// 3.` is not a back-reference. A step may begin inside the block of the
+   `# 3.` is not a back-reference. A step may begin inside the block of the
    step before it. Code before step 1, such as an early return, carries no
    number. A note about the first line of a step sits directly below the
    back-reference, as a comment line of its own that is not indented under
@@ -70,10 +70,10 @@ walkthrough, and notes at single lines.
    would stop there to work out what the line does or to ask why it is
    there. Readers often stop at a closure, a pattern that takes apart a value
    another function built, a chain of combinators, arithmetic on indexes, a
-   guard, a chain of calls on an optional value, and a match arm whose place
-   in the match matters. Such a construct gets a note when the reader would
-   stop at it. The writer already knows what each line does and cannot see
-   where a reader stops. It writes a note at each such construct whose
+   guard, a chain of calls on an optional value, and a branch whose place in
+   a match or a switch matters. Such a construct gets a note when the reader
+   would stop at it. The writer already knows what each line does and cannot
+   see where a reader stops. It writes a note at each such construct whose
    effect neither a name nor the line itself states, and the cold reader of
    `kt:read` finds the lines that the writer missed. The note says
    what the line achieves in the terms of the problem, or why the line is
@@ -81,9 +81,10 @@ walkthrough, and notes at single lines.
    note that explains what a language feature does in general.
 8. A comment gives one concrete case where it states a rule about values,
    such as which inputs match or how two types combine, and where the effect
-   of a line is hard to see without one, as at a grammar rule or a match arm
-   whose case is not obvious. A comment gives no case where its line already
-   shows one. A byte offset appears only where the code computes a range.
+   of a line is hard to see without one, as at a grammar rule or a branch of
+   a match or a switch whose pattern is not obvious. A comment gives no case
+   where its line already shows one. A byte offset appears only where the
+   code computes a range.
 9. Numbers appear only in a walkthrough and its back-references. A list
    inside a note uses bullets.
 10. Each kind of comment has a normal size. A walkthrough item is one
