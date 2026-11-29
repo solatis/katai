@@ -120,38 +120,23 @@ request its base branch belongs to):
    skill supplies how the step is done.
 
    The skill supplies the mechanics of the style the style file names, and
-   only those.
+   only those. Without a skill the owner invoked for this task, the skill is
+   `kt:github`, which you load through the Skill tool before the first pull
+   request lands.
 
 2. Carry it to its release lines: each line of the plan's `Lands on:` after
-   the base. The skill that covers this repository's merge, where one does,
+   the base. A skill the owner invoked for this task that covers the merge
    supplies the conflict rules and the check a line needs before its push.
-   Without one, for each line:
-
-   ```
-   git fetch origin <line>
-   git worktree add --detach <root>/worktrees/<n>-<line> origin/<line>
-   git -C <worktree> submodule update --init
-   git -C <worktree> cherry-pick <landed commits>
-   git -C <worktree> push origin HEAD:<line>
-   git worktree remove <worktree>
-   ```
-
-   `<root>` is the folder of the `plans:` line without its last part,
-   `plans`; a `/` in the line's name becomes `-` in the
-   folder's name. The `submodule` line runs only where the `submodules:`
-   line counts one or more. Before the push, run in the worktree the check
-   the instruction files name for a commit. The pick runs in a detached
-   temporary worktree, so no checkout and no worktree that holds the line is
-   touched. The pick takes no `-x`, so the subject stays the same on every
-   line.
+   Otherwise, carry it to each line by `kt:github`, "Cherry-pick after
+   merge", with the commits that step 1 landed, and with the check the
+   instruction files name for a commit as the check before the push. That
+   section holds the path of the temporary worktree and its removal.
 
    Resolve only trivial conflicts: generated or vendored files, lock files,
    whitespace, adjacent additions. A conflict in hand-written code is
-   aborted with `git -C <worktree> cherry-pick --abort` and reported with
-   its files. A failing check or a rejected push is reported the same way.
-   In each of these cases the line stays as it is, and the owner decides;
-   never force a release line. The temporary worktree is removed in every
-   case.
+   aborted and reported with its files. A failing check or a rejected push
+   is reported the same way. In each of these cases the line stays as it
+   is, and the owner decides; never force a release line.
 
 3. Make sure the builds of the base and of each release line run.
 

@@ -58,11 +58,14 @@ where it is in three steps:
    requests are merged, its CI, its release branches, its open work.
 2. It reads the instruction files Claude Code loads there, such as
    `AGENTS.md`.
-3. It hands a step to your own skills where one covers it. A stage says "create
-   the tracker item the way this project does it", and a skill of yours whose
-   description covers that tracker takes the step. Without such a skill katai
-   uses GitHub issues and milestones where the repository's history shows
-   them, and makes no tracker item where it shows no tracker.
+3. It hands a step to a skill where one covers it. katai's own github skill,
+   `kt:github`, gives the commands for the pull requests and the merge. A
+   stage says "create the tracker item the way this project does it", and a
+   skill of yours whose description covers that tracker takes the step.
+   Without such a skill katai uses GitHub issues and milestones where the
+   repository's history shows them, and makes no tracker item where it shows
+   no tracker. A skill you invoke for the task takes each step it covers,
+   also a step that `kt:github` covers.
 
 What none of the three says, katai asks you once and writes down as a plain
 sentence in the repository's instruction file.

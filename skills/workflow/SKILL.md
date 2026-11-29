@@ -343,30 +343,46 @@ Three things hold in every stage, also without that read:
 
 ## Handing a step to a skill
 
-A stage says what has to happen, and the owner's own skills may say how it
-happens. Four steps can be handed over: the tracker, the pull requests, CI
-and the merge. At each one the stage says:
+A stage says what has to happen, and a skill may say how it happens. Four
+steps can be handed over: the tracker, the pull requests, CI and the merge.
+At each one the stage says:
 
 "If a skill in this session covers this repository's <tracker | pull
 requests | CI | merge>, use it for this step. The stage keeps the order of
 the steps and the gates; the skill supplies how the step is done."
 
 A skill covers a step when its description says that it does that kind of
-step in this repository. Give it the names the seed report fixed, such as
+step for what this repository uses, as the printed lines show it: the
+tracker of the tracker evidence, or the CI of the `ci:` line. katai's own
+`kt:github` covers the pull requests and the commands of the merge in every
+repository, and a stage loads it through the Skill tool before the first of
+these steps.
+
+Where two skills cover the same step, one of them takes it, in this order:
+
+1. A skill the owner invoked for this task. It takes each step that its
+   description covers, also a step that `kt:github` covers, because a skill
+   the owner chose overrules a default of katai.
+2. `kt:github`, for the pull requests and the merge, before any other skill
+   whose description covers them.
+3. For the tracker and CI, the skill that covers it. Where two skills cover
+   it, ask the owner which one takes the step.
+
+Give the skill that takes a step the names the seed report fixed, such as
 the item, the branch, the PR title and the reviewer, so that it uses them
 and makes none of its own. Where no skill covers a step, the stage does it
 itself:
 
 - The tracker, as "Units and issues" says.
-- The pull request, with `gh pr create -B <base> -t "<PR title>" -b ""`,
-  and `-r <reviewer>` where the plan names a reviewer.
 - CI, with `gh pr checks <n> --watch` in the background, where `ci:` names
   a CI.
-- The merge, by the merge stage's style file alone.
+
+The merge follows the merge stage's style file, and the skill that takes it
+supplies the commands of that style.
 
 Each stage names in its output which skill took each step, such as
-`tracker: <skill>` or `pull requests: no skill, gh pr create`, so that a
-missed hand-off shows.
+`tracker: <skill>`, `pull requests: kt:github` or
+`CI: no skill, gh pr checks`, so that a missed hand-off shows.
 
 ## Asking and reviews
 

@@ -312,15 +312,10 @@ Then, issue by issue in landing order:
     the skill supplies how the step is done.
 
     The skill gets the branch, the base branch of `Base:`, the plan's
-    `PR title:` and `Reviewer:`, and an empty body. Where no skill covers
-    pull requests:
+    `PR title:` and `Reviewer:`, and an empty body. Without a skill the
+    owner invoked for this task, the skill is `kt:github`, "Create".
 
-    ```
-    git push -u origin <branch>
-    gh pr create -B <base branch> -t "<PR title>" -b "" [-r <Reviewer>]
-    ```
-
-    For a stacked issue, `-B` names the parent's branch, so the pull
+    For a stacked issue, the base branch is the parent's branch, so the pull
     request's diff shows only its own commits.
 
 11. Start CI for the pushed head and watch it, in the background, and go on
