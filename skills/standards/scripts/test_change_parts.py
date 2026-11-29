@@ -13,6 +13,7 @@ from contextlib import redirect_stderr, redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import change_parts as cp  # noqa: E402
+import check_steps as cs  # noqa: E402
 
 Span = cp.Span
 
@@ -65,6 +66,18 @@ class DiffSpans(unittest.TestCase):
         text = "diff --git a/i.png b/i.png\nindex 1..2 100644\n" \
                "Binary files a/i.png and b/i.png differ\n"
         self.assertEqual(cp.diff_spans(text), ([], 0))
+
+
+class SkippedDirectories(unittest.TestCase):
+
+    def test_no_reader_gets_a_file_that_the_step_check_reports_as_skipped(self):
+        # The directories come from the sets of both scripts, so that a
+        # directory that one script skips and the other reads fails the test.
+        for d in sorted(cp.SKIP_DIRS | cs.SKIP_DIRS):
+            with self.subTest(d):
+                path = "lib/%s/x.py" % d
+                self.assertEqual((cp.is_skipped(path), cs.skipped_directory(path)),
+                                 (True, "lib/%s/" % d))
 
 
 class Joining(unittest.TestCase):

@@ -165,11 +165,11 @@ the stage only through that print.
    again after a redirect only when the redirect changes the Design, the
    Rationale or the Tests part.
 
-   Run the step check on each plan, with the base directory that the loaded
-   `kt:standards` shows:
+   Run the step check on each plan, from the scripts folder whose absolute
+   path the loaded `kt:standards` shows:
 
    ```
-   python3 <standards base directory>/scripts/check_steps.py --plan <plans folder>/<slug>-plan.md
+   python3 <standards scripts>/check_steps.py --plan <plans folder>/<slug>-plan.md
    ```
 
    Fix every finding in the sketches and in the Tests part, and run the

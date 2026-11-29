@@ -7,9 +7,12 @@ what the code does. The audits of code and tests follow, because a row of
 theirs changes code. The checks of comments follow, because they
 read the code as it then is. Each check is a script's output or
 another agent's answer, and the session saves each answer where the stage
-says. `<base>` is the revision the change started from. `<base directory>` is
-the absolute path of this skill's directory, which the first line of the
-loaded guide names.
+says. Outside a stage, the session makes a folder for the change outside the
+checkout, such as with `mktemp -d`, and saves each answer there as a file of
+its own. Because the folder lies outside the checkout, no answer reaches a
+commit, and the session's report names the folder. `<base>` is the revision
+the change started from. `<scripts>` is the absolute path of the scripts
+folder, as the loaded `kt:standards` shows it in "The scripts".
 
 ## Held to the owner's lines
 
@@ -55,28 +58,29 @@ rewrite is declined as outside the change.
    finding:
 
    ```
-   python3 <base directory>/scripts/check_steps.py \
+   python3 <scripts>/check_steps.py \
      --deny '<record folder>' --deny '\(owner,' \
      --git-range <base>...HEAD --markdown-too [--lines <base>...HEAD] 2>&1
    ```
 
    `<record folder>` is the folder that the stage's `records:` line names,
-   such as `doc/adr/`. Where that line names no folder, leave its `--deny`
-   out. `--lines` is there where the checks are held to the owner's lines.
-   Keep each line `skipped <path>: <reason>` for the review. The step check
-   cannot read the file such a line names, and the readers of step 2 read
-   it. A line for a directory, such as
+   such as `doc/adr/`, and outside a stage the folder of the repository's
+   decision records. Where the repository has no such folder, leave its
+   `--deny` out. `--lines` is there where the checks are held to the
+   owner's lines. Keep each line `skipped <path>: <reason>` for the review.
+   The step check cannot read the file such a line names, and the readers
+   of step 2 read it. A line for a directory, such as
    `skipped vendor/: 312 changed files in a skipped directory`, counts
    changed files of vendored or built code, which the readers leave out as
    well.
 
-2. Run `scripts/change_parts.py` under the base directory with `python3`
-   over `<base>...HEAD`. It prints the parts of the change, about 300 changed
-   lines each. Then call `kt:read <base>...HEAD <part>` once for each
-   part, with the range and the part number and no other word. The calls may
-   run side by side. Save the answers verbatim in the order of the parts. A
-   reader that gets a large change whole spreads its attention thin and
-   reports little toward its end.
+2. Run `python3 <scripts>/change_parts.py <base>...HEAD`. It prints the
+   parts of the change, about 300 changed lines each. Then call
+   `kt:read <base>...HEAD <part>` once for each part, with the range and
+   the part number and no other word. The calls may run side by side. Save
+   the answers verbatim in the order of the parts. A reader that gets a
+   large change whole spreads its attention thin and reports little toward
+   its end.
 3. Note the head with `git rev-parse HEAD` before you close the first stop.
    Close every stop of the answers. Test the four ways in this order, and use
    the first that answers the question:
@@ -128,8 +132,9 @@ applied or declined. Each stop gets one of these lines:
 <path>:<line> | decline: <reason>
 ```
 
-A check counts as run only when its saved answer exists. A session that
-reports a check without the saved answer reports a check that did not run.
+A check counts as run only when its saved answer exists and does not start
+with `error:`. A session that reports a check without the saved answer
+reports a check that did not run.
 
 ## Examples
 

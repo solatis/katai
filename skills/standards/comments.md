@@ -130,12 +130,15 @@ that run in a subagent" and "Who writes" in `SKILL.md` say how a change is
 checked against these rules and who writes its comments.
 
 The step check, `scripts/check_steps.py`, enforces the numbering of
-walkthroughs and back-references. It also reports the two forms that the last
-rule forbids: a comment that names the path of the repository's folder of
-decision records, and a comment that holds an opening bracket followed by the
-word owner and a comma. It reads the whole of each file it is given, prints
-one line per finding and ends with a line that counts them. It does not read
-block comments. It does not check whether a back-reference sits at the right
-line, whether a function that needs a walkthrough has one, or whether a
-comment is true. `kt:read`, `kt:audit` and the read-back cover
+walkthroughs and back-references. Given the deny patterns that step 1 of
+`checks.md` names, it also reports the two forms that the last rule forbids:
+a comment that names the path of the repository's folder of decision
+records, and a comment that holds an opening bracket followed by the word
+owner and a comma. The caller passes those patterns, because the folder of
+decision records differs between repositories. Without them the check does
+not look for the two forms. It reads the whole of each file it is given,
+prints one line per finding and ends with a line that counts them. It does
+not read block comments. It does not check whether a back-reference sits at
+the right line, whether a function that needs a walkthrough has one, or
+whether a comment is true. `kt:read`, `kt:audit` and the read-back cover
 those.

@@ -54,7 +54,10 @@ case that it does not cover is a finding.
 
 ## What you report
 
-The first line repeats your arguments. Then one row per finding:
+When no plan can be read at `$0`, you attack nothing, and your whole answer
+is one line: `error: no plan at $0`.
+
+Otherwise the first line repeats your arguments. Then one row per finding:
 
 ```
 <plan line> | <the claim, in a few words> | <the case, exact enough to try> | <path:line in the tree, where the case rests on one>

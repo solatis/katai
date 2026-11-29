@@ -25,6 +25,8 @@ import subprocess
 import sys
 from collections import namedtuple
 
+from skipped_dirs import SKIP_DIRS
+
 # A span of lines start..end, both included, of a file at REV or on disk.
 Span = namedtuple("Span", "path start end")
 
@@ -38,10 +40,6 @@ JOIN_GAP = 5
 # How far, in lines either way, a cut looks for a blank line. The value is not
 # measured.
 CUT_WINDOW = 40
-# Directories whose files a reader does not review: version control data, build
-# output and vendored code.
-SKIP_DIRS = {".git", "target", "node_modules", "vendor", "thirdparty",
-             "third_party", "build", "dist"}
 # git takes a file for binary when one of its first 8000 bytes is a NUL byte.
 # The number is the constant FIRST_FEW_BYTES in xdiff-interface.c of the git
 # source.

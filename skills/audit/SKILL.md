@@ -100,7 +100,7 @@ and the checks below, and you read:
    the plan.
 
 For `code`, hold each added or rewritten function, type and module against
-each rule of `code.md`, and each new name against `names.md`.
+each rule of `code.md`, and each new name against each rule of `names.md`.
 
 For `tests`, hold each added or rewritten test against each rule of
 `tests.md`. Say for each test what it touches, and from that which kind it
@@ -112,9 +112,10 @@ Rationale row names, and a case enumerated at two levels. With a plan, also
 report each entry of the Tests part that no test carries, under "Unlanded
 from the plan".
 
-Your answer is the Run line and then the section `Code` or `Tests` of the
-guide's "Report", one row per finding, and "Unlanded from the plan" where a
-plan was named. A scope with no finding gets the one line `no rows`.
+Apart from the error that "Your answer" below names, your answer is the Run
+line and then the section `Code` or `Tests` of the guide's "Report", one row
+per finding, and "Unlanded from the plan" where a plan was named. A scope
+with no finding gets the one line `no rows`.
 
 ## The checks
 
@@ -134,10 +135,15 @@ unknown".
 
 ## Your answer
 
-Your answer starts with the Run line of the guide's "Report" section, which
-repeats the caller's words verbatim. The plan tables of `narrative.md` and
-`placement.md` follow, and then the other sections of the report. Add nothing
-before the Run line or after the report.
+When the step check above prints the line
+`check_steps: no range and no path in the words`, the scope is no range that
+git knows and no path on disk. You audit nothing, whatever the focus, and
+your whole answer is one line: `error: no range and no path in $0`.
+
+Otherwise your answer starts with the Run line of the guide's "Report"
+section, which repeats the caller's words verbatim. The plan tables of
+`narrative.md` and `placement.md` follow, and then the other sections of the
+report. Add nothing before the Run line or after the report.
 
 You are done when you have run each check of the focus over every file in
 scope and written one row for each finding.
