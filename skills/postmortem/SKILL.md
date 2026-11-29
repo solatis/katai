@@ -45,7 +45,7 @@ that "Lessons" names, so the record holds this unit's evidence and a short
 diagnosis, and the sentence is written in that later session. The record
 stays in the lessons folder, and no lesson goes into a commit.
 
-Four words have a fixed meaning here:
+Five words have a fixed meaning here:
 
 - A mark is something the owner wrote about the unit's work, in whatever
   form the owner's review channel takes it: a remark on a plan, on a line of
@@ -84,8 +84,7 @@ repository:
 5. The file of each rule sentence a review named, at that sentence, to
    quote it as it stands. Where the reviews of a class named none, read
    this repository's instruction files: its tracked `AGENTS.md` and
-   `CLAUDE.md` files, and where the repository is shared, the local note,
-   whose text ends the lines above.
+   `CLAUDE.md` files, and the local note, whose text ends the lines above.
 
 Your look at why a class happened ends there. You read no other rule file
 to find a sentence that might cover a class, no record of an earlier unit,

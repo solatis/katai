@@ -58,6 +58,11 @@ goes", holds the rule.
   [0008](0008-the-seed-records-which-skill-takes-each-step.md) decides.
 - The answer to a conflict with a rule of `kt:standards` goes where the
   owner rules, as [0004](0004-one-frame-for-every-standard.md) decides.
+- A rule change that the owner asks for goes by the same kinds. In a shared
+  repository a sentence about the code reaches the tracked instruction file
+  through a commit in a pull request that the other reviewers see, and a
+  sentence about the owner's workflow goes into the local note.
+  `skills/workflow/rule-changes.md`, "Changing a rule", holds it.
 
 The script prints the note in every stage, because whether Claude Code
 loads it depends on the session, and the printed text is what a stage
@@ -71,6 +76,9 @@ reads.
 - Keeping the orientation in the local note. Only katai reads the note, so
   the other people of a shared repository gain nothing, and the note grows
   beyond the owner's workflow.
+- Writing every accepted rule sentence of a shared repository into the
+  local note. A sentence about the code would reach no other person or
+  coding assistant there, for the reason the orientation does not go there.
 - Writing the orientation into a tracked file outside a commit. Nobody
   reviews it, and in a shared repository it changes a file other people
   keep.
@@ -87,7 +95,8 @@ exclude line keeps it out of `git status` there as well. The seed writes
 the note, which it did only for the orientation before.
 
 A shared repository may get a `docs` commit to its root `AGENTS.md` in the
-owner's pull request, which its other reviewers see.
+owner's pull request, which its other reviewers see. A rule change about
+its code reaches its instruction file the same way.
 
 A unit seeded before the orientation commit of an earlier unit lands reads
 the code from the tree and finds that commit in the plan in flight, so it
