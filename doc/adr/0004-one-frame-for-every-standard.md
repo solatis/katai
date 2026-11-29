@@ -32,7 +32,9 @@ outranks the owner's own configuration, and both outrank a rule file. A
 departure is one dated sentence that names the rule it departs from. What a
 repository's code already does is never a rule. katai fixes no place for a
 departure: the seed finds where the repository keeps its rules for the
-subject and proposes that place for each case.
+subject, and the plan stage, which has read the rule files, asks the owner
+once about each conflict that a commit of the unit would meet and proposes
+that place.
 
 Comments and documents are held to whole files in the owner's own repository
 and to the changed lines in a shared one. Code and tests are held to what a
@@ -55,6 +57,9 @@ a line that breaks a rule it can cite, and takes one subject per run.
 - A fixed home for departures, such as one section of the root `AGENTS.md`.
   Repositories keep their rules in different places, and a shared repository
   may not take a sentence there at all.
+- The seed asks about a conflict in its challenge round. The seed reads no
+  rule file, so it cannot see the conflict, and a read of the rule files for
+  this alone would add to every seed what the plan stage reads anyway.
 - One agent for both readers. The cold reader is useful only while it knows
   no rule, and the auditor only while it cites one.
 - A repair of existing code and tests to the standard as part of a change.

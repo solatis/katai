@@ -81,7 +81,16 @@ session, from any checkout and from a linked worktree.
    placeholder gets the key now, as `kt:workflow`, "Names", says.
 
 2. Load `kt:standards` through the Skill tool, and read the rule files
-   that its "What a stage reads" names for the plan stage.
+   that its "What a stage reads" names for the plan stage. Then read the
+   repository's rules for comments, code and tests at the places the seed
+   report's Where names, and hold them against those files. A sentence
+   there that conflicts with a rule file and does not name the rule, where
+   a commit of the unit would meet the conflict, is a question to the
+   owner, asked once, now: which rule wins there, and where the answer is
+   kept. Propose the place where the repository already keeps its rules
+   for the subject, and a sentence in the form of "Where a repository
+   departs from a rule" in `kt:standards`. katai fixes no place, so the
+   owner rules on the place in each case. Step 4 writes the answer.
 3. Read `${CLAUDE_SKILL_DIR}/plan-shape.md`, and write one plan per
    issue, `<slug>-plan.md` in the folder of the `plans:` line, in that
    shape, with `Status: draft`. Create the folder when it is missing. The
@@ -106,9 +115,10 @@ session, from any checkout and from a linked worktree.
    such as how items are made, into the local note as `kt:workflow`, "Where
    a fact goes", says, such as "`release-2.x` takes no merges." The seed
    wrote the answers of its challenge round already. An answer to a
-   conflict with a rule of the standards that the owner put in a tracked
-   file is a Knowledge row of the unit's first plan, and a `docs` commit of
-   the build lands it.
+   conflict with a rule of the standards, from step 2, goes where the owner
+   ruled: into the local note at once, or, for a tracked file, as a
+   Knowledge row of the unit's first plan, which a `docs` commit of the
+   build lands.
 
    Where the seed report has an Orientation section, the unit's first plan
    lands it in the root instruction file: a `docs` commit before its other
