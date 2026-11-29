@@ -33,6 +33,11 @@ unit whose marks fit on a page. Yet the owner's remarks already show what
 recurs, and the review of each pull request head names the rule sentence
 the build had followed.
 
+A record of evidence and diagnosis alone says what went wrong and not what
+would keep it from coming back. The owner knows that at the end of the
+unit, as the owner knows which remark mattered. The later session would
+have to work it out again from excerpts.
+
 ## Decision
 
 The postmortem reads one unit and keeps its look at why short. It sums up
@@ -56,8 +61,15 @@ the owner's pick. Each picked lesson holds its evidence and a before and
 after: the marked excerpt at the reviewed head and the same excerpt after
 the commit that answered it. A picked class also holds the rule sentence
 that covers it, what failed, the opposite marks of the same unit and its
-home. A lesson not picked is one line. The draft holds no proposed rule
-text. The merge stage shows it for review, and writes the approved draft to
+home. A lesson not picked is one line.
+
+A picked lesson also holds a direction where a clear one exists: one
+sentence that says what the work would do instead, taken from the owner's
+words and the after. A direction names no file, quotes no sentence to
+replace and sets no number, so the draft holds no proposed rule text. A
+lesson gets no direction where its marks could be answered by two changes
+that pull apart, or where an opposite mark of the unit stands against the
+change. The merge stage shows the draft for review, and writes the approved draft to
 `~/.local/state/katai/<host>/<owner>/<repo>/lessons/<unit>.md`. It asks
 nothing about rules.
 
@@ -79,7 +91,17 @@ folder and the postmortem carries it into the record.
   the owner's configuration at merge time. Rejected: the over-correction does
   not depend on where the sentence lives.
 - Record proposed sentences beside the evidence. Rejected: a sentence written
-  from one unit anchors the later batch reading on that unit's view.
+  from one unit anchors the later batch reading on that unit's view. A
+  direction is weaker than such a sentence and still anchors that reading.
+  The decision takes that trade, because the owner approves each direction
+  with the draft and the later session weighs the directions of many
+  records against each other.
+- Give a direction with each candidate. Rejected: the owner would weigh a
+  lesson by how easy its fix looks, and the work is spent on lessons the
+  owner does not pick.
+- Give every picked lesson a direction. Rejected: where the evidence does
+  not point at one change, the direction is a guess, and the later session
+  starts from it.
 - A stage that reads the records and proposes a batch. Not built yet. It is
   the later improvement session.
 - Write the record uncurated and let the batch reading weigh it. Rejected:
@@ -118,6 +140,9 @@ folder and the postmortem carries it into the record.
   changes.
 - A class whose reviews named the wrong sentence keeps that sentence in its
   record, because the postmortem searches no further.
+- A record carries one unit's view of the fix. The later session starts
+  from it, so a direction the owner approved in passing weighs more there
+  than the evidence beside it.
 - A record quotes the owner's words and its own repository's names. It
   stays on the machine and quotes no other repository, and a katai change
   written from it is stated in general words.

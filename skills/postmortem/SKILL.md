@@ -29,9 +29,10 @@ you read below:
    writes the owner's answer below your candidates in
    `<unit>-candidates.md` in the lessons folder.
 2. `draft`: you read that file and return the draft of the record, with the
-   lessons the owner picked worked out in full, evidence and before and
-   after included. The merge session shows the draft to the owner for
-   review, and writes the record once the owner approves it.
+   lessons the owner picked worked out in full: the evidence, a before
+   and after, and a direction where a clear one exists. The merge session
+   shows the draft to the owner for review, and writes the record once the
+   owner approves it.
 
 You change no file, you send no message, and you propose no rule text.
 Your fork has every tool of the merge session, because katai cannot name
@@ -41,11 +42,12 @@ writing a file.
 The owner picks, for the reason "Lessons" gives, so each candidate states
 its assessment plainly enough to be judged on its own, and leaves the
 weighing to the owner. A rule changes later, in the improvement session
-that "Lessons" names, so the record holds this unit's evidence and a short
-diagnosis, and the sentence is written in that later session. The record
-stays in the lessons folder, and no lesson goes into a commit.
+that "Lessons" names, so the record holds this unit's evidence, a short
+diagnosis and a direction where a clear one exists, and the sentence is
+written in that later session. The record stays in the lessons folder, and
+no lesson goes into a commit.
 
-Five words have a fixed meaning here:
+Six words have a fixed meaning here:
 
 - A mark is something the owner wrote about the unit's work, in whatever
   form the owner's review channel takes it: a remark on a plan, on a line of
@@ -58,6 +60,9 @@ Five words have a fixed meaning here:
 - A class is a kind of defect that recurs.
 - A lesson is one class, or one place: what the owner picks to capture or
   leaves out.
+- A direction is one sentence that says what the work would do instead, so
+  that a lesson's defect does not come back. It is no rule text, because it
+  names no file and no sentence to change.
 - A record is the file of one unit in the lessons folder.
 
 ## What you read
@@ -150,6 +155,33 @@ and they come from the work, never from you.
 - A class carries one before and after per review it was marked in, from
   the mark that shows the kind most clearly. A place carries its own.
 
+## The direction
+
+In the `draft` pass, a picked lesson carries a direction where a clear one
+exists. The owner reads it as the way out of the lesson, and the later
+improvement session starts its change from it.
+
+- A direction comes from this unit's evidence. The owner's words say what
+  the owner wanted, and the after shows it done. A direction is clear when
+  both point at the same change. Where the owner's words name the change,
+  as an entry of `<unit>-asked.md` does, the direction follows those words.
+- It says what the work does, for the kind of place the marks were about,
+  such as "a message to the owner says what a rule asks for wherever it
+  cites the rule". It names no file, quotes no sentence to replace and sets
+  no number, because the later session chooses the wording and the file and
+  runs the replay.
+- It follows what failed. Where a rule covers the class and was not applied,
+  the direction says what a check would have to catch, because requirement
+  3 of "Changing a rule" gives such a class a check and no further rule
+  text.
+- A place takes a direction as a class does, and it stays a place. Its
+  direction leads to no rule while the place shows in one review.
+- Leave the line out where no clear direction exists: the marks could be
+  answered by two changes that pull apart, an opposite mark of this unit
+  stands against the change, or you would have to guess what the owner
+  wanted. A direction that only fills the line misleads, because the later
+  session starts from it.
+
 ## Your answer
 
 When neither the owner's review channel nor `<unit>-asked.md` keeps a
@@ -232,6 +264,7 @@ Went wrong: <one sentence>
 - Home: <katai | this repository | the owner's own configuration>, because <reason>
 - Open rule work: <the pull request>
 - Asked: "<the owner's words>" (<date>)
+- Direction: <one sentence: what the work would do instead>
 
 Before (<review>, <file or passage>):
 
@@ -252,6 +285,7 @@ After (<sha or next review>):
 - Mark: "<the owner's words>" (<date>, <review>, <kind of place>)
 - Followed: "<rule sentence>", or no rule
 - Fixed in: <sha>
+- Direction: <one sentence: what the work would do instead>
 
 Before (...) and After (...), as for a class.
 
@@ -273,8 +307,8 @@ states the change in general words.
 
 You are done with the `candidates` pass when every mark has a sort and
 every lesson its assessment, and with the `draft` pass when every picked
-lesson has its before and after, and every picked class its covering rule,
-what failed and its home.
+lesson has its before and after and its direction where a clear one exists,
+and every picked class its covering rule, what failed and its home.
 
 ## Examples
 
@@ -287,8 +321,9 @@ is katai, beside two places: L2, the plan review's remark, and L3, a
 misnamed test in one review. The owner picks L1. The draft quotes the
 sentence and L2's words as an opposite mark, and under it stand the
 unnumbered step from each review and the numbered step the answering commit
-wrote. L2 and L3 are one line each under "Not picked". Neither pass
-proposes new wording.
+wrote. Its direction says that a step carries its number whether or not it
+has a comment. L2 and L3 are one line each under "Not picked". Neither pass
+proposes new wording for the sentence.
 
 Incorrect: the owner writes "too much prose" at three doc comments in one
 review, and the candidates list a class with a proposed cap of two lines per
@@ -296,7 +331,12 @@ comment. One review is a place, so the marks are one place lesson, and no
 pass proposes rule text. Or: the candidates leave out the places because no
 class came of them, and the owner never gets to pick the one that matters.
 Or: the candidates call a lesson minor, and the owner's weighing starts from
-yours. Or: the draft works out a lesson the owner did not pick. Or: the
+yours. Or: the candidates carry a direction, and the owner weighs a lesson by how
+easy its fix looks. Or: the draft works out a lesson the owner did not
+pick. Or: a direction reads "reword the sentence on step numbers to say
+every step", which is rule text for the later session to write. Or: the
+owner asked for shorter doc comments in one review and for more context in
+the next, and the draft still gives the class a direction. Or: the
 after is a comment you wrote to show how it should read, and not the one
 the answering commit holds. Or: to see whether a class recurs, you read the
 records of earlier units or search the owner's remarks in other
