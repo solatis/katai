@@ -212,7 +212,7 @@ pull request of this run, do this for each unit that this run completed:
 2. On `no record`, add that line to the closing lines below, and stop here
    for this unit.
 3. Write the candidates as they came into `<lessons>/<unit>-candidates.md`,
-   where `<lessons>` is the lessons folder that "Lessons" names.
+   where `<lessons>` is the folder the `lessons:` line names.
    Create the folder where it does not exist. The file is how a cleared
    session finds where the postmortem stands.
 4. Ask the owner which lessons to capture, in one question where the owner
