@@ -13,8 +13,12 @@ that change katai itself.
   clone and loads it from there.
 - `skills/` holds one folder per skill. `start`, `start-next`, `plan`, `build`
   and `merge` are the commands the owner types. `workflow`, `seed`,
-  `postmortem`, `standards`, `read`, `audit`, `attack-plan` and
-  `attack-build` are loaded by those and never typed.
+  `postmortem`, `standards`, `read`, `audit`, `attack-plan`,
+  `attack-build` and `github` are loaded by those and never typed.
+- `skills/github/` holds the commands of the pull-request and merge steps,
+  and its watchers of checks and reviews in `scripts/`. The model also
+  loads it when pull-request work comes up outside a stage, and another
+  skill may refer to it as "the github skill".
 - `skills/workflow/SKILL.md` holds what every stage shares. The "Changing a
   rule" section of `skills/workflow/rule-changes.md` beside it holds for
   every change to a skill here.

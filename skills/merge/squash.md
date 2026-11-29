@@ -7,18 +7,13 @@ change. Never force a push of the base or of a release line.
 For each pull request, in landing order:
 
 1. Note the head SHA of the `pull request:` line as `<old head>`, then
-   squash it, with the plan's `PR title:`:
-
-   ```
-   gh pr merge <n> --squash --subject "<PR title> (#<n>)" --body ""
-   ```
-
-   `--subject` is passed because GitHub's default subject depends on the
-   repository's settings. `--body ""` overrides the default body, which in
-   many repositories joins the commit messages. The command takes no
-   `--delete-branch`, because that option deletes the branch before its
-   stacked children are retargeted, and it checks out the base in the
-   current checkout, which a linked worktree must not do.
+   squash it with the plan's `PR title:` as the title, by the command of the
+   skill that takes the merge: `kt:github`, "Squash-merge", or a skill the
+   owner invoked for this task (`kt:workflow`, "Handing a step to a
+   skill"). That skill holds the command, and this file holds the order of
+   the steps around it. With any skill's command, the branch goes in step 5,
+   after step 3 has retargeted its children, so the squash takes no option
+   that deletes the branch, such as `--delete-branch`.
 
 2. Verify instead of assuming:
 
@@ -81,7 +76,9 @@ rebase `cache-metrics` onto the base with `--onto`, push it with lease,
 wait for its CI and its merge state, and squash it the same way.
 
 Incorrect: you squash with `--delete-branch` from a linked worktree, and the
-command tries to check out the base there. Or: you squash the child without
+command tries to check out the base there. Or: you squash #20 from the main
+checkout with a skill's command that carries `--delete-branch`, and GitHub
+closes #21 before step 3 retargets it. Or: you squash the child without
 the `--onto` rebase, and its squash commit carries the parent's changes a
 second time. Or: the subject on the base came out wrong, and you amend and
 force-push the base.
