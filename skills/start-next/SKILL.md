@@ -10,10 +10,11 @@ allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py")
 
 # /kt:start-next -- seed the next unit, chosen with the owner
 
-Load `kt:workflow` with the Skill tool before anything else. The lines
-above are what the stage printed; read them as its "What the stage printed"
-says. Where they are one of the stop lines that section lists, say so and
-stop.
+Load `kt:workflow` with the Skill tool before anything else, and read its
+`${CLAUDE_SKILL_DIR}/../workflow/in-flight.md` and
+`${CLAUDE_SKILL_DIR}/../workflow/branches-and-steps.md`. The lines above are
+what the stage printed; read them as its "What the stage printed" says.
+Where they are one of the stop lines that section lists, say so and stop.
 
 You find the candidates, let the owner choose which of them form the unit,
 and then seed that unit exactly as `/kt:start` would have, had the owner
@@ -36,9 +37,7 @@ make no commits and delete nothing.
 ## Steps
 
 1. Detect, from the printed lines: what is in flight and the leftovers, as
-   `kt:workflow`, "In flight and leftovers", defines them. Each kind of
-   leftover is one line with its count and its names, for the report's
-   Open questions.
+   `kt:workflow`, "In flight and leftovers", defines and reports them.
 2. Find the candidates. A sentence of the instruction files or of the local
    note that says where this repository's candidates come from, or which
    items are never offered, decides before the two cases below.
@@ -47,13 +46,11 @@ make no commits and delete nothing.
      candidates are cut from the milestone's goals.
    - Otherwise the candidates are existing items: the work in flight here,
      then the next items of a work list the instruction files name, then
-     the owner's unstarted items that name this repository, through the
-     skill that covers the tracker. If a skill covers this repository's
-     tracker, use it for this step. The stage keeps the order
-     of the steps and the gates; the skill supplies how the step is done.
-     Where no skill covers it, the tracker evidence decides, as
-     `kt:workflow`, "Units and issues", reads it. With GitHub issues, the
-     owner's unstarted items are the open issues assigned to the owner
+     the owner's unstarted items that name this repository. This is the
+     tracker step of `kt:workflow`, "Handing a step to a skill". Where no
+     skill takes it, the tracker evidence decides, as `kt:workflow`, "The
+     tracker", reads it. With GitHub issues, the owner's unstarted items
+     are the open issues assigned to the owner
      (`gh issue list --state open --assignee @me --json number,title,milestone`)
      that no plan and no open pull request names. With another tracker's
      keys and no skill, those items cannot be read: say so in the question.
@@ -138,16 +135,14 @@ found, or a set whose titles share a subject, with that as the reason.
 
 ## Ask
 
-Ask the owner the way the owner's instructions say, and end your turn until
-the answer comes; where they say nothing, ask in this conversation. Ask one
-question in which the owner may pick several choices, at most four: work in
-flight first, then the candidates in the order they were found. Each choice
-has a label and a description, as Check and cut or Triage says. A choice
-for work in flight names its stage and its next command instead. After the
-choices, a line of its own names the set you recommend doing together, with
-its reason. Candidates beyond the four choices are named in one line before
-the question, each by its key and title, so that the owner can pick one in
-words.
+Ask the owner one question in which the owner may pick several choices, at
+most four: work in flight first, then the candidates in the order they were
+found. Each choice has a label and a description, as Check and cut or
+Triage says. A choice for work in flight names its stage and its next
+command instead. After the choices, a line of its own names the set you
+recommend doing together, with its reason. Candidates beyond the four
+choices are named in one line before the question, each by its key and
+title, so that the owner can pick one in words.
 
 The owner's pick is the unit. The candidates the pick leaves are listed in
 the report's Candidates section, and no item is made for them.

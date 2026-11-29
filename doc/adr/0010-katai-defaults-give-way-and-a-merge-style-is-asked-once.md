@@ -21,8 +21,9 @@ which it uses.
 ## Decision
 
 A default of katai holds only where the repository and the owner name
-nothing else. `skills/workflow/SKILL.md` holds each rule, in "Names" and in
-"Branches and commits".
+nothing else. The side files of `skills/workflow/` hold each rule, in
+"Names" (`names-and-facts.md`) and in "Branches and commits"
+(`branches-and-steps.md`).
 
 - The commit form is the one a skill the owner invoked names, else the one
   the owner's instructions name, else katai's default. History does not

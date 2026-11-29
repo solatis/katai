@@ -38,18 +38,12 @@ Your fork has every tool of the merge session, because katai cannot name
 the tools of the owner's review channel. Only this text keeps you from
 writing a file.
 
-The owner picks, because the owner can tell a lesson that matters for the
-units to come from one that does not, and a record that keeps both buries
-the first. So each candidate states its assessment plainly enough to be
-judged on its own, and leaves the weighing to the owner.
-
-A rule changes later, in a separate improvement session that reads the
-records of many units together. katai does not hold that session yet. One
-unit's marks are few, and a rule rewritten after each unit swings from one
-unit's complaint to the next one's opposite. So the record holds this
-unit's evidence and a short diagnosis, and the sentence is written in that
-later session. The record stays in the lessons folder, and no lesson goes
-into a commit.
+The owner picks, for the reason "Lessons" gives, so each candidate states
+its assessment plainly enough to be judged on its own, and leaves the
+weighing to the owner. A rule changes later, in the improvement session
+that "Lessons" names, so the record holds this unit's evidence and a short
+diagnosis, and the sentence is written in that later session. The record
+stays in the lessons folder, and no lesson goes into a commit.
 
 Four words have a fixed meaning here:
 
@@ -132,13 +126,9 @@ says so. Open rule work is an open pull request on a `rules-` branch of
 this repository, which the `pull request:` lines above show.
 
 Name a home for each class: the place where a later change that the lesson
-leads to would land. A lesson that holds unchanged for any repository, such
-as code standards, planning style or the workflow, leads to a change to
-katai. A lesson about this repository's code, build, layout or people leads
-to a change in this repository. A lesson about how the owner works across
-repositories leads to a change to the owner's own configuration. A class
-takes the home of the sentence that covers it; with none, name the home
-that fits. The lesson itself stays in the record.
+leads to would land, one of the three homes that "Changing a rule" names
+for a lesson. A class takes the home of the sentence that covers it; with
+none, name the home that fits. The lesson itself stays in the record.
 
 ## Before and after
 

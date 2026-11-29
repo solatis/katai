@@ -59,8 +59,11 @@ open question instead.
 
 ## The steps
 
-Work through the three references beside this file, in this order, each
-read whole before its step begins:
+The steps rest on the side files of `kt:workflow` that hold the work of the
+seed. Read `${CLAUDE_SKILL_DIR}/../workflow/branches-and-steps.md` and
+`${CLAUDE_SKILL_DIR}/../workflow/names-and-facts.md` before step 1, where
+this session has not read them yet. Then work through the three references
+beside this file, in this order, each read whole before its step begins:
 
 1. `${CLAUDE_SKILL_DIR}/context.md`: how to load the unit's context from
    the sources above, and the values the unit rests on.

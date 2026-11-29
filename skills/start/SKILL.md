@@ -10,10 +10,10 @@ allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py")
 
 # /kt:start -- seed a unit
 
-Load `kt:workflow` with the Skill tool before anything else. The lines
-above are what the stage printed; read them as its "What the stage printed"
-says. Where they are one of the stop lines that section lists, say so and
-stop.
+Load `kt:workflow` with the Skill tool before anything else, and read its
+`${CLAUDE_SKILL_DIR}/../workflow/in-flight.md`. The lines above are what the
+stage printed; read them as its "What the stage printed" says. Where they
+are one of the stop lines that section lists, say so and stop.
 
 The owner's argument:
 
@@ -69,16 +69,9 @@ for the first and the seed for the rest.
 
 ## Detect
 
-From the printed lines, before any other read:
-
-- What is in flight, and the leftovers, as `kt:workflow`, "In flight and
-  leftovers", defines them. Each kind of leftover is one line with its
-  count and its names, and a branch that another worktree holds is named
-  with that worktree. Untracked files are no leftover. The seed puts these
-  lines under Open questions and goes on.
-- Which skill takes each step, in the order of `kt:workflow`, "Handing a
-  step to a skill", and what the tracker evidence shows, as
-  `kt:workflow`, "Units and issues", reads it.
+From the printed lines, before any other read: what is in flight, and the
+leftovers, as `kt:workflow`, "In flight and leftovers", defines and reports
+them.
 
 ## Steps
 
@@ -88,13 +81,6 @@ From the printed lines, before any other read:
    where the argument names one. It reads each item, loads the context,
    puts the choices to the owner, writes the seed report and waits for
    `/kt:plan`.
-
-An existing item named in the argument is the unit's issue. The seed reads
-it through the skill that covers the tracker, or with `gh issue view` for a
-GitHub issue. The seed report marks it `existing`, it keeps its own title,
-and the plan creates nothing for it. Its branch takes the issue's slug in
-the branch form that history shows, and the seed checks that the name is
-free in this clone and on origin, as `kt:workflow`, "Names", says.
 
 ## Resume
 
@@ -124,10 +110,7 @@ Then wait. Nothing in this turn opens a stage.
 The inputs are the same from a cleared session and from any checkout or
 linked worktree of the repository: the printed lines, the plans folder,
 GitHub and the skills that cover a step. Nothing comes from an earlier
-conversation. In a linked worktree Claude Code loads the worktree's own
-tracked instruction files and not the local note. The note's text is in the
-printed lines, and its file lives in the main checkout that the `checkout:`
-line names, which is where the seed writes it.
+conversation.
 
 Correct: the argument is `#12`, the line for `retry-uploads-plan.md` says
 `Item: #12` and `Status: approved`, and no `branch:` line shows

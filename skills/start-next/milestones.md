@@ -4,11 +4,10 @@ Read this where `milestones:` shows one open milestone or more. The
 repository plans its work in GitHub milestones, and the candidates are what
 the active milestone's goals still need.
 
-A milestone holds goals, never a plan. Its description states its goals,
-and where the repository keeps one, a list of what is true when it is done.
-Issues are cut from what the active milestone's goals still need, at the
-time of the cut, one unit at a time. An issue without a milestone is
-free-form work and is equally valid.
+A milestone's description states its goals, and where the repository keeps
+one, a list of what is true when it is done. Issues are cut from what the
+active milestone's goals still need, at the time of the cut, one unit at a
+time.
 
 ## What the instruction files decide
 
