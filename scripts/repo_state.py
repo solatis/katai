@@ -8,7 +8,8 @@ path and whether git ignores it. Only the stages that run the seed,
 `/kt:start` and `/kt:start-next`, pass `--note`, because the seed alone reads
 the note and carries what the unit needs into its report. With `--note` the
 output ends with the note's text, or with the `project seed:` line where the
-repository has no note, which sends the stage to the seed's project seed. The
+main checkout has no note, at the current path or the earlier one, which
+sends the stage to the seed's project seed. The
 script changes no file of the checkout and writes nothing into katai's
 folders. Its one write is the `git fetch` of origin, which brings origin's commits and moves
 the remote-tracking branches. It prints the text that GitHub returns, such as
@@ -24,8 +25,9 @@ run prints every line. `no repository of its own` is for no repository, or one
 whose top level is the home directory. `no main checkout (bare)` is for a main
 checkout that is a bare repository. `no GitHub origin` is for an origin on no
 GitHub host. `repo_state: unknown (<reason>)` is for a failure of the script
-itself, such as git that cannot run. The `project seed:` line is no stop line,
-because every other line comes before it.
+itself, such as git that cannot run. The `project seed:` line is not printed
+alone: every other line comes before it, and the stage reads them all before
+it turns to the project seed.
 """
 
 import concurrent.futures
@@ -107,8 +109,8 @@ NOTE_ARGUMENT = "--note"
 # repository has no note yet.
 PROJECT_SEED_LINE = ("project seed: required -- this repository has no local note. Load "
                      "kt:seed with the Skill tool and run only its project seed, project.md, "
-                     "this turn; the stage text below waits until the owner types the "
-                     "command again.")
+                     "this turn; the stage's own instructions wait until the owner "
+                     "types the command again.")
 RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
 
 Checkout = namedtuple("Checkout", "top main worktrees")
@@ -560,10 +562,10 @@ def note_line(note):
 
 
 def seed_input_lines(note):
-    """Return what the stages that run the seed get after the note's line, last, so no value follows it.
+    """Return the lines that end the output of a stage that runs the seed, after the note's line.
 
-    That is the note's text where a note exists, else the earlier note's text,
-    else the line that sends the stage to the project seed.
+    They are the note's text where a note exists, else the earlier note's
+    text, else the line that sends the stage to the project seed.
     """
     case = note_case(note)
     if case == "current":
@@ -720,6 +722,8 @@ def read_checkout(call, home):
     if listing is None:
         return None, failure(reason)
     trees = parse_worktrees(listing)
+    # git lists the main checkout first, and marks it bare in a bare clone. A
+    # listing without an entry has no main checkout either.
     if not trees or trees[0].bare:
         return None, BARE_MAIN
     return Checkout(top, trees[0].path, trees), None
@@ -1001,8 +1005,10 @@ def read_plans(folder):
 
 
 def exclude_state(result):
-    """Return "yes" or "no" for whether `git check-ignore -q` found its path ignored, from the
-    call's (status, stdout, stderr), or `unknown (<reason>)` for a call that failed.
+    """Return "yes" where `git check-ignore -q` found its path ignored and "no" where it did not.
+
+    result is the call's (status, stdout, stderr), as `run` returns it. A call
+    that failed gives `unknown (<reason>)`.
     """
     # check-ignore exits 0 for an ignored path and 1 for a path it does not
     # ignore. Any other status, or none after a timeout, is a failure.
