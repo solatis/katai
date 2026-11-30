@@ -26,8 +26,8 @@ stages could not read them there.
 
 - The note is `<main checkout>/.katai/AGENTS.md`, kept out of `git status`
   by the line `.katai/` in `<main checkout>/.git/info/exclude`, which the
-  project seed of [0015](0015-the-project-seed-runs-before-the-first-unit.md) writes first. Claude Code loads no file in
-  `.katai/`.
+  project seed of [0015](0015-the-project-seed-runs-before-the-first-unit.md) writes before the note.
+  Claude Code loads no file in `.katai/`.
 - `repo_state.py` prints the line `local note:` with the note's path and
   whether git ignores it in every stage, and its text only with `--note`. Only
   `/kt:start` and `/kt:start-next`, which run the seed, pass it.
