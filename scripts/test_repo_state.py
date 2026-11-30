@@ -378,7 +378,7 @@ class LocalNote(Scratch):
         with open(os.path.join(checkout or self.work, ".git", "info", "exclude"), "a") as f:
             f.write(line + "\n")
 
-    def test_no_note(self):
+    def test_only_the_seed_gets_the_project_seed_line_where_no_note_exists(self):
         lines = self.report(self.work, FakeGh())
         self.assertEqual(lines[-1], "local note: none", "\n".join(lines))
         lines = self.report(self.work, FakeGh(), with_note=True)
