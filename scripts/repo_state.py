@@ -4,12 +4,13 @@
 A stage runs this script when it loads and reads one `label: value` line per
 value. The values come from git, from GitHub through `gh`, from the
 repository's plans folder and from the local note. Every stage gets the note's
-path and state. Only the stages that run the seed, `/kt:start` and
-`/kt:start-next`, pass `--note`, which adds the note's text last, because the
-seed alone reads the note and carries what the unit needs into its report. The
-script
-changes no file of the checkout and writes nothing into katai's folders. Its
-one write is the `git fetch` of origin, which brings origin's commits and moves
+path and whether git ignores it. Only the stages that run the seed,
+`/kt:start` and `/kt:start-next`, pass `--note`, because the seed alone reads
+the note and carries what the unit needs into its report. With `--note` the
+output ends with the note's text, or with the `project seed:` line where the
+repository has no note, which sends the stage to the seed's project seed. The
+script changes no file of the checkout and writes nothing into katai's
+folders. Its one write is the `git fetch` of origin, which brings origin's commits and moves
 the remote-tracking branches. It prints the text that GitHub returns, such as
 titles and branch names, as data that it never runs.
 
@@ -23,7 +24,8 @@ run prints every line. `no repository of its own` is for no repository, or one
 whose top level is the home directory. `no main checkout (bare)` is for a main
 checkout that is a bare repository. `no GitHub origin` is for an origin on no
 GitHub host. `repo_state: unknown (<reason>)` is for a failure of the script
-itself, such as git that cannot run.
+itself, such as git that cannot run. The `project seed:` line is no stop line,
+because every other line comes before it.
 """
 
 import concurrent.futures
@@ -95,17 +97,25 @@ CHECK_FILE_SUFFIXES = ("-read-1.md", "-read-2.md", "-audit.md", "-audit-code.md"
                        "-audit-tests.md", "-plan-attack.md", "-build-attack.md")
 
 NOTE_PATH = os.path.join(".katai", "AGENTS.md")
-NOTE_EXCLUDE_LINE = ".katai/AGENTS.md"
 # Where an earlier version of katai kept the note. The seed moves a note it
 # finds there to NOTE_PATH.
 EARLIER_NOTE_PATH = os.path.join(".claude", "AGENTS.md")
-# The argument of the stages that run the seed, which also get the note's text.
+# The argument of the stages that run the seed. Their output ends with the
+# note's text, or with PROJECT_SEED_LINE where the repository has no note.
 NOTE_ARGUMENT = "--note"
+# The line that ends the output of a stage that runs the seed, where the
+# repository has no note yet.
+PROJECT_SEED_LINE = ("project seed: required -- this repository has no local note. Load "
+                     "kt:seed with the Skill tool and run only its project seed, project.md, "
+                     "this turn; the stage text below waits until the owner types the "
+                     "command again.")
 RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
 
 Checkout = namedtuple("Checkout", "top main common worktrees")
 # The local note of the main checkout. Its text is None where the file does not
 # exist, and so is earlier_text where no note is left at EARLIER_NOTE_PATH.
+# excluded is "yes" or "no" for whether git ignores the note, or
+# `unknown (<reason>)` where git could not tell.
 Note = namedtuple("Note", "path text excluded earlier_path earlier_text")
 # One entry of `git worktree list`. Its branch is None for a detached head.
 Worktree = namedtuple("Worktree", "path branch bare")
@@ -526,28 +536,39 @@ def submodule_count(text):
     return sum(1 for line in text.splitlines() if line.strip().startswith("[submodule "))
 
 
-def is_excluded(exclude_text):
-    """Return True when an exclude file lists the local note, so git status stays clean."""
-    return any(line.strip() == NOTE_EXCLUDE_LINE for line in exclude_text.splitlines())
+def note_case(note):
+    """Return which note exists: "current", "earlier" or "none"."""
+    if note.text is not None:
+        return "current"
+    if note.earlier_text is not None:
+        return "earlier"
+    return "none"
 
 
 def note_line(note):
-    """Return the local note's line: where it is and whether git status shows it, without its text."""
-    if note.text is not None:
-        return "local note: %s (excluded %s)" % (note.path, "yes" if note.excluded else "no")
-    if note.earlier_text is not None:
+    """Return the local note's line: where it is and whether git ignores it, without its text."""
+    case = note_case(note)
+    if case == "current":
+        return "local note: %s (excluded %s)" % (note.path, note.excluded)
+    if case == "earlier":
         return "local note: none (earlier note at %s)" % note.earlier_path
     return "local note: none"
 
 
-def note_text_lines(note):
-    """Return the note's text for the seed, whole and last, so no value follows it.
+def seed_input_lines(note):
+    """Return what the stages that run the seed get after the note's line, last, so no value follows it.
 
-    Where only an earlier note exists, its text stands in, because the seed
-    moves that note to the current path.
+    That is the note's text where a note exists, else the earlier note's text,
+    else the line that sends the stage to the project seed.
     """
-    text = note.text if note.text is not None else note.earlier_text
-    return [] if text is None else ["local note text:", text]
+    case = note_case(note)
+    if case == "current":
+        return ["local note text:", note.text]
+    # The seed moves an earlier note to NOTE_PATH and keeps the answers it
+    # holds, so the stage gets that text and no project seed.
+    if case == "earlier":
+        return ["local note text:", note.earlier_text]
+    return [PROJECT_SEED_LINE]
 
 
 def render(lines):
@@ -977,12 +998,28 @@ def read_plans(folder):
                         else "" for n in names})
 
 
-def read_note(checkout):
+def is_excluded(call, main):
+    """Return "yes" or "no" for whether git ignores the local note in the main checkout,
+    or `unknown (<reason>)` where git cannot tell.
+
+    The exclude file, a `.gitignore` line and the global excludes all count.
+    """
+    # The main checkout's `.gitignore` decides, also when the stage runs in a
+    # linked worktree whose branch has another one.
+    result = call("git", "-C", main, "check-ignore", "-q", NOTE_PATH)
+    # check-ignore exits 0 for an ignored path and 1 for a path it does not
+    # ignore. Any other status is a failure, and its reason is shown.
+    if result[0] in (0, 1):
+        return "yes" if result[0] == 0 else "no"
+    return "unknown (%s)" % stdout_or_reason(result, "git")[1]
+
+
+def read_note(call, checkout):
     """Return the local note of the main checkout, which every worktree shares."""
     path = os.path.join(checkout.main, NOTE_PATH)
     earlier = os.path.join(checkout.main, EARLIER_NOTE_PATH)
-    exclude = read_file(os.path.join(checkout.common, "info", "exclude")) or ""
-    return Note(path, read_file(path), is_excluded(exclude), earlier, read_file(earlier))
+    return Note(path, read_file(path), is_excluded(call, checkout.main), earlier,
+                read_file(earlier))
 
 
 # ---------------------------------------------------------------------------
@@ -1031,7 +1068,8 @@ def mine_lines(mine):
 def report_lines(call, pool, checkout, github, home, since, with_note):
     """Return every line after the stopping cases, in the order a stage reads them.
 
-    The note's text follows the last line only with_note.
+    with_note adds the note's text last, or the project seed line where no note
+    exists.
     github is (host, "owner/repo") of origin. The network calls start first and
     run side by side, and the local reads run while they wait. The base is read
     before the call that needs it: from origin's HEAD at once, or from GitHub,
@@ -1050,7 +1088,7 @@ def report_lines(call, pool, checkout, github, home, since, with_note):
     local_branches = read_local_branches(call, base)
     plans = read_plans(plans_dir(home, host, repo))
     docs = read_docs(call, checkout.top)
-    note = read_note(checkout)
+    note = read_note(call, checkout)
     fetched = fetch.result()
     return ([format_checkout(checkout.top, checkout.main), "github: " + repo, "host: " + host]
             + state_lines(home, host, repo)
@@ -1063,14 +1101,15 @@ def report_lines(call, pool, checkout, github, home, since, with_note):
                read_release_candidates(call, pool, base, heads.result(), since)]
             + branch_section(local_branches, checkout.worktrees, my_prs.result())
             + mine_lines(mine.result()) + plans + docs + [note_line(note)]
-            + (note_text_lines(note) if with_note else []))
+            + (seed_input_lines(note) if with_note else []))
 
 
 def report(cwd, home, today, deadline, execute=run, with_note=False):
     """Return the output lines for a stage started in cwd, or the one line it stops on.
 
     The calls after the origin is known run with its host, as runner says.
-    with_note adds the note's text, for the stages that run the seed.
+    with_note adds the note's text last, or the project seed line where no note
+    exists, for the stages that run the seed.
     """
     checkout, stop = read_checkout(runner(cwd, deadline, execute=execute), home)
     if stop:
@@ -1092,7 +1131,11 @@ def report_or_failure(cwd, home, today, deadline, execute=run, with_note=False):
 
 
 def main():
-    """Print the report, with the note's text where the one argument is --note, and exit 0."""
+    """Print the report and exit 0.
+
+    Where the one argument is --note, the output ends with the note's text, or
+    with the project seed line where no note exists.
+    """
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     deadline = time.monotonic() + SCRIPT_SECONDS
     sys.stdout.write(render(report_or_failure(os.getcwd(), os.path.expanduser("~"),
