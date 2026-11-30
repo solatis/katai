@@ -132,7 +132,7 @@ session, from any checkout and from a linked worktree.
 
    Where the seed report has an Orientation section, the unit's first plan
    lands it in the root instruction file: a `docs` commit before its other
-   commits, one Knowledge row per fact, and a Rationale row marked
+   commits, after the `.gitignore` commit where the plan has one, one Knowledge row per fact, and a Rationale row marked
    `proposal`, so that the owner can drop the commit at the review.
 
    In the owner's own repository with no documentation structure, which is
