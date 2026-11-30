@@ -4,14 +4,15 @@ The project seed runs once in a repository, before its first unit. It asks
 the owner how the repository is worked and writes the answers into the
 local note, so that every unit seeded later finds them there.
 
-`repo_state.py --note` ends its output with the line
-`project seed: required` where the main checkout has no `.katai/AGENTS.md`
-and no `.claude/AGENTS.md`, where an earlier version of katai kept the
-note. On that line the stage loads `kt:seed`, and the seed reads this file
-and runs it alone this turn. It seeds no unit, writes no seed report and
-follows none of the instructions of the stage's own skill. A skill that the owner's argument
-names is invoked for the unit that the next run seeds, so the project seed
-does not load it and asks each value as if the owner had invoked no skill.
+`repo_state.py --note` ends its output with the line `project seed:
+required` where the main checkout has no `.katai/AGENTS.md` and no
+`.claude/AGENTS.md`, where an earlier version of katai kept the note. On
+that line the stage loads `kt:seed`, and the seed reads this file and runs
+it alone this turn. It seeds no unit, writes no seed report and follows none
+of the instructions of the stage's own skill. A skill that the owner's
+argument names is invoked for the unit that the next run seeds, so the
+project seed does not load it and asks each value as if the owner had
+invoked no skill.
 
 The project seed writes two things. First it adds the line `.katai/` to
 `<main checkout>/.git/info/exclude`, and then it writes the note,
@@ -31,8 +32,8 @@ the repository uses its code, and a step skill of a unit that differs from
 the note's. The source of a value decides how it is put:
 
 - An instruction file or the owner's own configuration states the value.
-  The value is the owner's already, so the project seed does not ask it,
-  and the note gets no sentence for it.
+  The owner has settled the value already, so the project seed does not
+  ask it, and the note gets no sentence for it.
 - A printed line of history suggests the value, such as the `merge:`,
   `approvals:`, `recent:`, `ci:` and `release candidates:` lines, or the
   `milestones:`, `issues:` and `item keys:` lines of the tracker.
