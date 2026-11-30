@@ -28,9 +28,10 @@ its steps.
 
 The seed decides once for the unit which skill takes each of the four
 steps, in the order that [0007](0007-katai-holds-its-github-skill.md)
-fixes, with a skill that the local note records for a step after the
-invoked skill and before katai's defaults, as [0015](0015-the-project-seed-runs-before-the-first-unit.md) decides. The seed report's `invoked:` and `steps:` lines record the invoked
-skill and the decision, and each plan copies them as its `Invoked:` and
+fixes. In that order, a skill that the local note records for a step
+gives way to the skill the owner invoked and wins over katai's defaults,
+as [0015](0015-the-project-seed-runs-before-the-first-unit.md) decides. The seed report's `invoked:` and `steps:` lines record
+the invoked skill and the decision, and each plan copies them as its `Invoked:` and
 `Steps:` header lines. A later stage reads the line and decides nothing
 again from the descriptions. A tie is asked once, at the seed, and its
 answer goes into the local note.
