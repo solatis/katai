@@ -5,8 +5,8 @@ Date: 2026-11-30
 ## Context
 
 The seed of each unit asked the values of the repository that nothing
-settled, such as the merge style or how items are made, inside its
-challenge round, and wrote the answers into the local note
+settled, such as the merge style or how items are made, in its challenge
+round, the round of questions it puts to the owner before its report, and wrote the answers into the local note
 ([0009](0009-what-a-stage-learns-goes-by-its-kind.md)). A value that the
 history of the repository suggested, such as the merge style of the last
 merged pull requests or the forms of their names, was taken without a
@@ -37,23 +37,24 @@ owner's own tools.
   the note, seeds no unit and ends with the command to type again.
 - `skills/seed/challenge.md`, "The values asked once", is the one list of
   the values of a repository. The project seed asks each of them, and a
-  unit's seed asks each that the note lacks, so a repository with an
+  unit's seed asks each that the note lacks and nothing else settles, so a repository with an
   earlier note, a note from before this change or a project seed cut short
   still gets every value asked.
 - The project seed confirms each value that history suggests, asks each
   value that nothing settles, and does not ask a value an instruction file
   states (owner, 2026-11-30).
-- The note records which of the owner's skills takes each step here. It
-  comes after a skill the owner invoked and before katai's defaults. A unit
-  that uses another skill for a step says so and asks whether the note
-  changes (owner, 2026-11-30). A skill whose description runs a whole way
-  of working end to end is offered for no step, because the owner invokes
-  it by words for one unit.
+- The note records which of the owner's skills takes each step here. The
+  recorded skill gives way to a skill the owner invoked and wins over
+  katai's defaults. A unit that uses another skill for a step says so and
+  asks whether the note changes (owner, 2026-11-30).
+- A skill whose description runs a whole way of working end to end, such
+  as one that takes an item from its creation to its merge, is offered for
+  no step, because the owner invokes such a skill by words for one unit.
 - The exclude line is `.katai/`, written in every repository. The project
-  seed asks whether `.katai/` also goes into the tracked `.gitignore`, and
-  a yes lands as the first commit of the next unit's first pull request
-  (owner, 2026-11-30), where the tracked file lacks the line and no plan in
-  flight adds it.
+  seed asks whether `.katai/` also goes into the tracked `.gitignore`. A
+  yes lands as a `chore` commit, the first of the next unit's first pull
+  request (owner, 2026-11-30). The seed adds that commit only where the
+  tracked `.gitignore` lacks the line and no plan in flight adds it.
 - The script asks git with `git check-ignore` whether it ignores the note
   in the main checkout, so the exclude file, a `.gitignore` line and the
   global excludes all count.
@@ -94,5 +95,6 @@ gets the values its note lacks from its next unit's seed. A plan made
 before this change still builds, because the plan, build and merge stages
 do not pass `--note`.
 
-A recorded step skill that leaves the owner's configuration stops the unit
-at its seed until the owner answers whether the note changes.
+A recorded step skill that the session's skill listing no longer holds
+stops the unit at its seed until the owner answers whether the note
+changes.
