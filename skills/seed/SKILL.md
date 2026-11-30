@@ -13,8 +13,15 @@ skill turns them into the seed report and stops. It works from the lines the
 stage printed. It reads and reports, and it writes two things only: the
 seed report in the plans folder, and the owner's answers to the values
 asked once in the local note, which it first moves where an earlier
-version of katai left it (`kt:workflow`, "The local note"). It writes no code, documents or plans,
-creates no tracker items or branches and makes no commits.
+version of katai left it (`kt:workflow`, "The local note"). It writes no
+code, documents or plans, creates no tracker items or branches and makes no
+commits.
+
+Where the stage's output ends with the line `project seed: required`, the
+repository has no local note yet, and the caller has fixed no unit. Read
+`${CLAUDE_SKILL_DIR}/project.md` and run it alone this turn. It writes the
+note and its exclude line, as that file says, and nothing below applies
+this turn.
 
 ## What the sources are
 

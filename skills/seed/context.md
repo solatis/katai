@@ -77,7 +77,8 @@ value below. Run none of its steps, because the stages hand them one at a
 time. Gather them now:
 
 - The skill the owner invoked, or none, and which skill takes each step,
-  in the order of `kt:workflow`, "Handing a step to a skill".
+  in the order of `kt:workflow`, "Handing a step to a skill", with the
+  local note's step skills before katai's defaults.
 - The checkout, main or linked, and `owner:` own or shared (`kt:workflow`,
   "Own and shared").
 - The base: the `base:` line, or a base the instruction files name for
@@ -85,8 +86,10 @@ time. Gather them now:
 - The merge style: the skill the owner invoked or the instruction files,
   else the `merge style:` line (`kt:workflow`, "Branches and commits").
 - The forms of the names: the skill the owner invoked, the `recent:` lines,
-  the instruction files, and the skill that covers the tracker
-  (`kt:workflow`, "Names").
+  the instruction files, the local note, and the skill that covers the
+  tracker (`kt:workflow`, "Names").
+- The folder: whether the local note says that `.katai/` goes into the
+  tracked `.gitignore`, for the Proposed commits of `report.md`.
 - The tracker and how items are made: the skill that covers it, or the
   tracker evidence (`kt:workflow`, "The tracker").
 - CI: the `ci:` line, or the skill that covers CI.

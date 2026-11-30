@@ -38,9 +38,12 @@ nothing else. The side files of `skills/workflow/` hold each rule, in
   without the template.
 - The merge style is the one a skill the owner invoked names, else the one
   the owner's instructions name, else the one the `merge style:` line
-  prints. Where that line reads `unknown`, the seed asks the owner once, in
-  its challenge round, and writes the answer into the local note as a
-  workflow fact ([0009](0009-what-a-stage-learns-goes-by-its-kind.md)). A
+  prints. The seed asks the owner once: in the project seed of
+  [0015](0015-the-project-seed-runs-before-the-first-unit.md), with that line's style as the
+  recommendation, or in a unit's challenge round, where the note lacks the
+  style and the line reads `unknown`. It writes the answer into the local
+  note as a workflow fact
+  ([0009](0009-what-a-stage-learns-goes-by-its-kind.md)). A
   later stage that still finds no style asks the same question and writes
   the answer the same way. katai picks no style.
 - A repository that merges with merge commits has its own style file,

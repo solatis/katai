@@ -81,8 +81,12 @@ What none of the three says, such as how pull requests are merged or which
 release branches take a change, katai asks you once and writes down as a
 plain sentence in `.katai/AGENTS.md` of your checkout, a note of yours that
 git does not track and that only the start of a piece of work reads, so that
-the next piece of work does not ask again. What
-it learns about the code, such as the layout and the build and test
+the next piece of work does not ask again. The first `/kt:start` or
+`/kt:start-next` in a repository asks these questions before anything else.
+It confirms what the history of the repository suggests, asks which of your
+skills takes the tracker, the pull requests, CI and the merge there, and
+asks whether `.katai/` also goes into the repository's `.gitignore`. Then
+you type the command again, and the work starts. What it learns about the code, such as the layout and the build and test
 commands, it proposes for the repository's root `AGENTS.md`, in a commit of
 the pull request that you and the repository's reviewers see. It writes
 nothing about katai there.

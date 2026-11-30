@@ -28,11 +28,12 @@ its steps.
 
 The seed decides once for the unit which skill takes each of the four
 steps, in the order that [0007](0007-katai-holds-its-github-skill.md)
-fixes. The seed report's `invoked:` and `steps:` lines record the invoked
+fixes, with a skill that the local note records for a step after the
+invoked skill and before katai's defaults, as [0015](0015-the-project-seed-runs-before-the-first-unit.md) decides. The seed report's `invoked:` and `steps:` lines record the invoked
 skill and the decision, and each plan copies them as its `Invoked:` and
 `Steps:` header lines. A later stage reads the line and decides nothing
 again from the descriptions. A tie is asked once, at the seed, and its
-answer holds for the unit.
+answer goes into the local note.
 
 A stage hands a step with its values in words: the item, the branch, the
 base, the title, the lines it lands on, the reviewer. The skill needs no
@@ -43,8 +44,11 @@ run without that skill.
 ## Rejected alternatives
 
 - Binding a skill to a repository by its origin in the owner's
-  configuration. It invokes the skill for every task there, also where the
-  owner did not name it.
+  configuration. It invokes the whole skill for every task there, also
+  where the owner did not name it. The step skills of the local note are
+  the owner's answers per step, and a unit whose skill for a step differs
+  from the note's says so and asks whether the note changes, as
+  [0015](0015-the-project-seed-runs-before-the-first-unit.md) decides.
 - Asking for the way of working in each stage. The owner names it once, at
   the start, and a cleared session would ask again.
 - Recording only the invoked skill, and letting each stage pick the steps
@@ -63,4 +67,5 @@ list that skill.
 An outside skill that takes steps from a stage needs a way to run one step
 with values it is given, and needs to know nothing of katai.
 
-The answer to a tie holds for one unit, so the next unit asks it again.
+The answer to a tie goes into the local note, so the next unit does not
+ask it again.

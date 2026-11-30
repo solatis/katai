@@ -125,6 +125,11 @@ session, from any checkout and from a linked worktree.
    Knowledge row of the unit's first plan, which a `docs` commit of the
    build lands.
 
+   Where the seed report's first list of Proposed commits opens with the
+   `chore` commit that adds `.katai/` to `.gitignore`, the unit's first plan
+   carries it as its first commit, with one Knowledge row that says the
+   line comes from the owner's answer in the local note.
+
    Where the seed report has an Orientation section, the unit's first plan
    lands it in the root instruction file: a `docs` commit before its other
    commits, one Knowledge row per fact, and a Rationale row marked

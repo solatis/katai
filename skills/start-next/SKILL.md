@@ -28,7 +28,12 @@ $ARGUMENTS
 
 ## This turn
 
-Read and report. The seed writes two things: the seed report, and the
+Where the printed lines end with `project seed: required`, this turn
+belongs to the seed's project seed, as `kt:workflow`, "What the stage
+printed", says. It writes the local note and its exclude line, and nothing
+below applies.
+
+Otherwise, read and report. The seed writes two things: the seed report, and the
 owner's answers to the values asked once in the local note. The one other
 write is closing a met milestone, where `milestones.md` allows it. You
 write no code, documents or plans, create no tracker items or branches,

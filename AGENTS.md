@@ -15,6 +15,8 @@ that change katai itself.
   and `merge` are the stage commands the owner types. `workflow`, `seed`,
   `postmortem`, `standards`, `read`, `audit`, `attack-plan`,
   `attack-build` and `github` are loaded by those and never typed.
+  `skills/seed/project.md` is the project seed, which runs once before a
+  repository's first unit and writes its local note.
 - `skills/github/` holds the commands of the pull-request and merge steps,
   and its watchers of checks and reviews in `scripts/`. The model also
   loads it when pull-request work comes up outside a stage, and another
@@ -47,8 +49,9 @@ that change katai itself.
   how an audit reconciles a change against its plan.
 - `scripts/repo_state.py` runs at the start of every stage and prints what
   the stage needs to know about the repository. With `--note`, which only
-  `start` and `start-next` pass, it also prints the text of the local note. `scripts/step_check_prs.py`
-  runs at the start of the merge stage. Their tests are beside them:
+  `start` and `start-next` pass, it also prints the text of the local note,
+  or, where the repository has none, the line that sends the stage to the
+  project seed. `scripts/step_check_prs.py` runs at the start of the merge stage. Their tests are beside them:
   `python3 -m unittest` in that folder.
 - `skills/standards/scripts/` holds the step check and the part list
   with their tests: `python3 -m unittest` in that folder.

@@ -34,7 +34,12 @@ than one does, ask the owner which skill is meant. The seed records it
 
 ## This turn
 
-Read and report. The seed writes two things and nothing else: the seed
+Where the printed lines end with `project seed: required`, this turn
+belongs to the seed's project seed, as `kt:workflow`, "What the stage
+printed", says. It writes the local note and its exclude line, and nothing
+below applies.
+
+Otherwise, read and report. The seed writes two things and nothing else: the seed
 report, and the owner's answers to the values asked once in the local note.
 You write no code, documents or plans, create no tracker items or branches,
 make no commits and delete nothing. This stage asks for no
