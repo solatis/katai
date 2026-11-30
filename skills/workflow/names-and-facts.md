@@ -64,13 +64,14 @@ where shared:
   style, the release lines and the merges each takes, the reviewer, the
   checks each commit runs, the forms of names, which of the owner's skills
   takes each step here, whether `.katai/` goes into `.gitignore`, and a
-  departure from a default of the workflow, such as another commit form. Every answer of the owner to a value asked
-  once is a workflow fact, except the answer to a conflict with a rule of
-  `kt:standards`, which goes where the owner rules. The stage that gets the
-  answer writes it at once, as one plain sentence, a "no" included, so
-  that the next unit's seed reads it, also while this unit is in plan or
-  build. A stage writes no workflow fact into a tracked file, so nothing of
-  the workflow reaches a file other people keep.
+  departure from a default of the workflow, such as another commit form.
+  Every answer of the owner to a value asked once is a workflow fact, except
+  the answer to a conflict with a rule of `kt:standards`, which goes where
+  the owner rules. The stage that gets the answer writes it at once, as one
+  plain sentence, a "no" included, so that the next unit's seed reads it,
+  also while this unit is in plan or build. A stage writes no workflow fact
+  into a tracked file, so nothing of the workflow reaches a file other
+  people keep.
 - Code orientation goes into the root instruction file: the tracked root
   `AGENTS.md`, or the tracked root `CLAUDE.md` where the repository has
   that and no `AGENTS.md`. It is what any person or coding assistant needs
