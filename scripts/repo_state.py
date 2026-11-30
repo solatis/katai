@@ -1000,20 +1000,25 @@ def read_plans(folder):
                         else "" for n in names})
 
 
+def exclude_state(result):
+    """Return "yes" or "no" for whether `git check-ignore -q` found its path ignored, from the
+    call's (status, stdout, stderr), or `unknown (<reason>)` for a call that failed.
+    """
+    # check-ignore exits 0 for an ignored path and 1 for a path it does not
+    # ignore. Any other status, or none after a timeout, is a failure.
+    if result[0] in (0, 1):
+        return "yes" if result[0] == 0 else "no"
+    return unknown_value(stdout_or_reason(result, "git")[1])
+
+
 def is_excluded(call, main):
-    """Return "yes" or "no" for whether git ignores the local note in the main checkout,
-    or `unknown (<reason>)` where git cannot tell.
+    """Return whether git ignores the local note in the main checkout, as exclude_state gives it.
 
     The exclude file, a `.gitignore` line and the global excludes all count.
     """
     # The main checkout's `.gitignore` decides, also when the stage runs in a
     # linked worktree whose branch has another one.
-    result = call("git", "-C", main, "check-ignore", "-q", NOTE_PATH)
-    # check-ignore exits 0 for an ignored path and 1 for a path it does not
-    # ignore. Any other status is a failure, and its reason is shown.
-    if result[0] in (0, 1):
-        return "yes" if result[0] == 0 else "no"
-    return unknown_value(stdout_or_reason(result, "git")[1])
+    return exclude_state(call("git", "-C", main, "check-ignore", "-q", NOTE_PATH))
 
 
 def read_note(call, checkout):

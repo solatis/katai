@@ -221,6 +221,22 @@ class CiLine(unittest.TestCase):
         self.assertEqual(rs.format_ci([], False, (None, "gh: down")), "ci: unknown (gh: down)")
 
 
+class ExcludeState(unittest.TestCase):
+    def test_the_exit_status_of_check_ignore_decides(self):
+        rows = {"ignored": ((0, "", ""), "yes"),
+                "not ignored": ((1, "", ""), "no")}
+        for name, (result, state) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(rs.exclude_state(result), state)
+
+    def test_a_failed_call_is_unknown(self):
+        rows = {"git error": (128, "", "fatal: not a git repository\n"),
+                "timeout": (None, "", "git timed out after 20 s")}
+        for name, result in rows.items():
+            with self.subTest(name):
+                self.assertTrue(rs.exclude_state(result).startswith("unknown ("))
+
+
 class Failure(unittest.TestCase):
     def test_the_reason_is_one_short_line(self):
         line = rs.failure("KeyError: 'a'\nsecond line" + "x" * 300)
