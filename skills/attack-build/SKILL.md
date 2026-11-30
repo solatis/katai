@@ -15,11 +15,12 @@ The change is the range `$0`. You attack the result as it is on disk.
 
 ## The changed lines
 
-!`git diff -U0 --no-color $0 2>/dev/null | grep -E '^(\+\+\+ |@@ )' || true`
+!`git diff -U0 --no-color $0 2>/dev/null | grep -E '^(\+\+\+ |@@ |-)' || true`
 
 Each `+++ b/<path>` line names a changed file, and each
 `@@ ... +<start>,<count> @@` line below it names changed lines in that file
-as it is on disk now. No lines here means that the range is wrong or
+as it is on disk now. A line that opens with one `-` is a line that the
+change removed, and it is on disk no more. No lines here means that the range is wrong or
 changes nothing, and "What you report" says what you answer then.
 
 ## What you open
@@ -27,6 +28,9 @@ changes nothing, and "What you report" says what you answer then.
 - Each changed file, and each changed function and test whole.
 - What the changed code calls and what calls it.
 - The tests of the changed code, changed or not.
+- The definitions that the removed or changed lines called, and each
+  function of the tree that a search for a changed function's name or
+  steps finds.
 
 You open no plan, no seed report, no decision record, no commit message and
 no rule file of the standards. The author's reasons would tell you why the
@@ -39,6 +43,10 @@ code is right, and you are useful only while you look for where it is not.
 2. Each note and walkthrough item that states a fact about the code.
 3. Each changed test: that it fails when the behavior its name and its
    comment give is broken.
+4. What every change claims without saying it: that nothing it supersedes
+   still stands beside it, and that nothing it adds holds again the steps,
+   a rule or a list of cases that the tree or another part of the change
+   already holds.
 
 ## What you look for
 
@@ -54,6 +62,10 @@ code is right, and you are useful only while you look for where it is not.
   assertion that an empty result also meets, or a fixture that never
   reaches the changed line.
 - Two changed functions whose contracts cannot both hold.
+- A function, type, route or test helper whose last caller outside the
+  tests the change removed, or whose steps, rule or list of cases a
+  function that the change adds holds again, at its `path:line`, with the
+  search that shows its callers counted as production, tests and outside.
 
 ## What you report
 

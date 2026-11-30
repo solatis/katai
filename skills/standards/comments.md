@@ -110,7 +110,10 @@ walkthrough, and notes at single lines.
     Write the new block before rereading the old one, then carry over only
     the facts the code cannot show. A comment never mentions an earlier
     version, a plan, a review, an issue, a unit of work or the conversation
-    that shaped it.
+    that shaped it. A note at a piece that waits for its replacement opens
+    with "Temporary:" and names what replaces the piece and the condition
+    in the code that ends the wait. It describes the code as it is, and it
+    stays until the piece goes.
 14. Only state what is known. When the owner is in the session, an unknown
     reason, or a function you cannot place under the rules above, is a
     question to the owner, asked before the commit that needs it. Never

@@ -36,7 +36,9 @@ range and no other word. The attacker reads the changed code and tests and
 what they say about themselves, and no plan. Save its answer verbatim. Close
 each finding in one of three ways: a fix with the test that pins it, a
 question to the owner, or a decline with the line of code or the test that
-refutes the case. The attack runs once.
+refutes the case. A finding that the change leaves a piece it supersedes or
+repeats beside the new code is declined as rule 15 of `code.md` says. The
+attack runs once.
 
 ## Code and tests
 

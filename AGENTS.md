@@ -91,6 +91,10 @@ instruction file.
   from. An edit is live in every new session, and in a running one after
   `/reload-plugins`. Work on a branch in a separate worktree, so that the
   installed clone stays on `main`.
+- A change to katai, also one that adds a skill, an agent or a file, opens
+  its design with the end state and the table of
+  `skills/standards/code.md`, "The pieces a change meets", for each skill,
+  agent, rule file and record that it meets, before any option is written.
 - Commit messages are one line: `type(scope): subject`, imperative and
   lowercase, with no body.
 - A change reaches `main` through a pull request, which is squash-merged

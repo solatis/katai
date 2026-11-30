@@ -222,8 +222,18 @@ states a rule the code follows.
 
 Three things hold in every stage, also without that read:
 
-- No stage asks the owner for a rule change. During a review the build
-  fixes the places the owner remarked on.
+- No stage asks the owner for a rule change. During a review the work
+  fixes what each remark reaches. A remark that names a frame, such as "as
+  if it had been so from the start", reopens the shape. The stage writes
+  the end state and the table of `code.md` of `kt:standards` again from
+  the requirement, as if no plan existed, for each issue the remark
+  concerns, and the owner reviews the rows that changed before the work
+  goes on. A remark
+  that names a pattern, such as "every" or "always", is a search over the
+  lines and sketches the unit adds or rewrites and the pieces of its
+  tables. The stage
+  fixes each hit there and names each other hit in its next message. The
+  owner's words beyond the choice that an answer picks are a remark too.
 - A stage in another repository never edits katai.
 - A lesson stays in the lessons folder and is never committed into a
   repository. It is input for a later change of documentation, code or

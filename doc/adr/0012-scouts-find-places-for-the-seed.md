@@ -102,7 +102,3 @@ The count of twenty, the three forms and the three agent files rest on no
 unit built with them. The first seeds in a repository without a map show
 whether a locator on the smallest model names the right places, and the
 examples in the agent files are the place to correct that.
-
-By "Changing a rule", the sentences of `scouts.md` and the sentence of
-`context.md` that names them stay as they are until one unit has been built
-under them.

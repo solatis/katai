@@ -34,7 +34,8 @@ for a set of inputs gets a property test. Glue gets no unit test.
 its arguments, input and output sit at the edges, a value is checked once
 where it enters, and an interface exists for implementations the tree has. A
 rule that a linter can check belongs in the repository's lint and not in a
-sentence.
+sentence. Its rules 13 to 15 say what a change ends and on what ground a
+piece stays beside new code, as record 0013 decides.
 
 `names.md` holds what a name owes its reader: one name for a concept, a verb
 that says what the function does, and a short local name where the
@@ -51,7 +52,7 @@ Three checks carry the two standards:
 
 1. The plan has a Tests part. Each test sketch names its kind, what it pins,
    why it has its level and its fakes, and `check_steps.py --plan` checks
-   that form.
+   that form, and the form of the table of pieces that opens the Design.
 2. The plan stage audits each plan against `code.md` and `tests.md` before
    any code exists.
 3. The build stage audits the built change against both, before the checks

@@ -39,7 +39,8 @@ that place.
 Comments and documents are held to whole files in the owner's own repository
 and to the changed lines in a shared one. Code and tests are held to what a
 change adds or rewrites, in every repository, because bringing existing code
-under a rule changes what it does.
+under a rule changes what it does. A piece that a change supersedes is part
+of that change (record 0013), and ending it is no such repair.
 
 An agent says who reads, and a skill says what is read and how the answer is
 formed. `kt:read` runs on `kt:cold-reader`, which knows no rule and reports
@@ -57,9 +58,11 @@ a line that breaks a rule it can cite, and takes one subject per run.
 - A fixed home for departures, such as one section of the root `AGENTS.md`.
   Repositories keep their rules in different places, and a shared repository
   may not take a sentence there at all.
-- The seed asks about a conflict in its challenge round. The seed reads no
-  rule file, so it cannot see the conflict, and a read of the rule files for
-  this alone would add to every seed what the plan stage reads anyway.
+- The seed asks about a conflict in its challenge round. The seed reads
+  only rules 13 to 18 of `code.md` and its section on pieces, for the table
+  of record 0013, so it cannot see most conflicts, and a read of every rule
+  file for this alone would add to every seed what the plan stage reads
+  anyway.
 - One agent for both readers. The cold reader is useful only while it knows
   no rule, and the auditor only while it cites one.
 - A repair of existing code and tests to the standard as part of a change.

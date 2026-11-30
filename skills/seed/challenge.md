@@ -3,10 +3,13 @@
 The report explains the unit to the owner before it lists anything, so
 settle its shape before writing. From what you read, decide for each issue:
 
-1. The outcome: what is true in the tree when the issue is merged, and what
-   it leaves for later.
-2. The approach: the shape of the change, where it lives, what it reuses,
-   what it introduces.
+1. The outcome: what a caller, a user or a maintainer can do or rely on
+   when the issue is merged, and which features wait for a later issue.
+2. The end state: what each piece that the issue reaches would be had this
+   requirement been known when the piece was written, in plain sentences,
+   one per piece that it ends, merges or leaves beside the new code. Write
+   them first. Then the table of `code.md`, "The pieces a change meets",
+   with a verdict in each row.
 3. Its base: the repository's base, or the issue whose code it needs, which
    makes it a stacked branch on that issue's branch. Stack only when the
    code needs the other issue's commits, or when the owner would never merge
@@ -22,7 +25,9 @@ settle its shape before writing. From what you read, decide for each issue:
    different work, is not yours to make; it goes under Open questions.
 5. Each constraint it must honor: a settled decision, a rule of the
    instruction files, or a gotcha of the tree, with its path and its
-   provenance. The report folds each into a decision.
+   provenance. A constraint binds a piece only where its condition holds
+   for that piece, and the row of that piece cites it in its "because".
+   The report folds each other constraint into a decision.
 
 A choice two issues share, such as one error type for two commands, is
 settled once, for the unit, and both issues carry it.
@@ -39,14 +44,18 @@ What gets a question. A choice an issue's code rests on that is:
 1. `agent` by provenance, including every detail of a design document that
    the unit would be the first to implement;
 2. drift between sources, or between a source and the tree;
-3. expensive to reverse once code exists: a wire shape, a public signature,
-   a config key, a storage layout, a dependency, a package boundary;
-4. one where a simpler alternative exists and no source records why it
-   lost.
+3. expensive to reverse once code exists: a wire shape, a name or a
+   signature that a consumer outside the repository uses, a config key, a
+   storage layout, a dependency, a package boundary;
+4. one where an end state with fewer concepts exists and no source records
+   why it lost;
+5. a row of the table that rule 15 of `code.md` makes a question.
 
-What gets no question: a choice marked `owner`; a choice the tree settles;
-a choice that belongs to a later issue; a choice between wordings. A
-question whose answer would not change a commit of this unit is not asked.
+What gets no question: a choice marked `owner`, in the owner's words that
+it quotes; a choice that a fact of the tree settles, though the existence
+of a piece today settles no verdict; a choice that belongs to a later
+issue; a choice between wordings. A question whose answer would not change
+a commit of this unit is not asked.
 
 ## The values asked once
 
@@ -83,6 +92,10 @@ go" says where each answer is written, so that no later unit asks it again.
   no skill covers that tracker. The choices are "the owner makes each item
   and gives its key at the plan stage" and "no item, the plan is the item",
   and the recommendation follows the counts on the `item keys:` line.
+- Who outside the repository uses its code, where a row would end or keep
+  a public piece and neither the instruction files nor the tree say. The
+  choices are "nothing outside uses it", "these surfaces", each named, and
+  "every public name".
 - Any other value a later step needs that nothing gives.
 
 In `/kt:start-next`, `milestones.md` may have asked the order of the
@@ -112,22 +125,26 @@ The choices follow the same rule. Each choice is a label in plain words,
 not in identifiers ("the last item's id", not "next_cursor() -> u64"),
 followed by what it does, what it costs and what it keeps open, naming an
 identifier only after saying what it is. The choices are: the approach the
-sources record, named by its path; the simplest alternative; a third where
-a real one exists. Keep them in that order, with your recommendation after
-them as "Asking and reviews" places it. The owner can always answer in
-words of their own.
+sources record, named by its path; the end state of Shape each issue,
+where it differs; a third where a real one exists. Each choice names the
+pieces it ends and those it leaves beside the new code. What rule 15 of
+`code.md` says keeps nothing is no cost of a choice and no reason of a
+recommendation. Keep them in that
+order, with your recommendation after them as "Asking and reviews" places
+it. The owner can always answer in words of their own.
 
 ## Where the answers go
 
 Each answer is the owner's decision as of today's date, and the report
 carries it as `settled by owner, <date>`: a design answer in its Decisions
-entry, and a value in its Where line. The plan's Rationale repeats a design
-answer under "settled by" in the same words, so that the build can land it
-marked the same way. A value is a workflow fact (`kt:workflow`, "Where a
-fact goes"): write it into the local note as its answer comes, as "The
-local note" there says, so that a unit seeded next reads it. One answer
-goes elsewhere: which skill takes a step stays on the `steps:` line of this
-unit. A choice the owner left to you is `proposal` and keeps your
+entry, an answer about an existing piece in that piece's row, and a value
+in its Where line. The plan's Rationale repeats a design answer under
+"settled by" in the same words, so that the build can land it marked the
+same way. A value is a workflow fact (`kt:workflow`, "Where a fact goes"):
+write it into the local note as its answer comes, as "The local note" there
+says, so that a unit seeded next reads it. One answer goes elsewhere: which
+skill takes a step stays on the `steps:` line of this unit. A
+choice the owner left to you is `proposal` and keeps your
 recommendation. An answer that gives an issue a new direction reshapes it
 before the report is written: run Shape each issue again for what the
 answer touches, and ask what the new shape raises.

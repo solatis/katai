@@ -133,7 +133,8 @@ session did not read, and the question carries the count, the searches and
 the `may miss` line.
 
 Incorrect: the session asks one scout to "analyze the storage layer" and
-copies its summary into Code involved. Or: the root file names the two files
+copies its summary into Existing pieces. Or: the root file names the two
+files
 the unit changes, and the session sends a locator anyway. Or: the session
 asks the tracer which of two designs fits the code better. Or: the sweeper
 reports `no` at every site, and the report states "no caller relies on the

@@ -101,8 +101,12 @@ the build stage. Then, issue by issue in landing order:
    commits", asks of a commit under the merge style, with the commands the
    instruction files name.
 
-   The plan is followed to the letter; a deviation the code forces is said
-   in the build-stage message, never made silently.
+   The build lands the plan's table of pieces and its sketches, and the
+   Commits section is the way there. A deviation the code forces is said
+   in the build-stage message, never made silently. A piece that the new
+   code would take over or repeat, and that the table has no row for, is a
+   deviation too. Ask the owner before the commit that would copy or bypass
+   it, with the row you would add.
 
    Every commit carries its comments and document rows as the plan's Design
    and Knowledge sections specify them: the executor composes the wording,

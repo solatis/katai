@@ -23,16 +23,26 @@ Two skills run on it, because the claims of a plan and of a built change
 differ, and so does what the attacker may open:
 
 - `kt:attack-plan` attacks decisions: the Outcome, the Rationale rows, the
-  contracts of the sketches and the entries of the Tests part. It reads the
-  plan and the tree of today.
+  table of pieces, the contracts of the sketches and the entries of the
+  Tests part. Its prompt holds the plan's Outcome alone. It searches the
+  tree for the pieces that the Outcome's work meets and writes what the end
+  state does with each before it opens the plan, so that the author's
+  reasons do not shape that list. Then it reads the plan and the tree of
+  today.
 - `kt:attack-build` attacks the result: the doc comments and the tests of
-  the changed code. It reads no plan, because the author's reasons would
+  the changed code, and the claim that every change makes without saying
+  it, that nothing it supersedes stands beside it and nothing it adds
+  repeats the tree. It reads no plan, because the author's reasons would
   tell it why the code is right.
 
-Neither reads a rule file. Each runs once and first among the checks of its
-stage, because its findings change the most. A finding is closed by a change,
-a question to the owner, or a decline that names the line that refutes the
-case. The answers are saved as `<slug>-plan-attack.md` and
+`kt:attack-build` reads no rule file. `kt:attack-plan` reads rule 15 of
+`code.md` and its section on pieces, because the plan's table states its
+claims in their terms, and no other rule. Each runs first among the checks
+of its stage that read the design, because its findings change the most. A
+finding is closed by a change, a question to the owner, or a decline that
+names the line that refutes the case. A row of the plan refutes no finding,
+except an owner row in the owner's words that it quotes. The answers are
+saved as `<slug>-plan-attack.md` and
 `<slug>-build-attack.md`, and the reviews show each finding with how it was
 closed.
 
@@ -52,6 +62,14 @@ closed.
   and 0005, so that one change is judged at a time. The owner chose to land
   the whole design at once, so the first units judge the three readers
   together.
+- A designer agent at the seed that writes the end state from a brief
+  without code. Its isolation rests on its prompt, it would outrank the
+  session that read the code without a ground, and it adds a run to every
+  seed. The plan attack's list before it opens the plan gives a second end
+  state from a context that the author's reasons have not reached.
+- An attacker that knows no term of the rules. The plan's table claims that
+  a piece stays on a ground of rule 15, and a claim whose terms the
+  attacker cannot read cannot be attacked.
 
 ## Consequences
 
@@ -62,3 +80,7 @@ of them.
 The prompts of the attacker rest on no unit built with them. The first
 units show whether its findings are cases or opinions, and the examples in
 `agents/attacker.md` are the place to correct that.
+
+The plan attack's Outcome is printed into its prompt by a one-line `awk`
+call, because a fork that reads the plan whole has the Design in its
+context before it searches.

@@ -1802,7 +1802,8 @@ class PlanTestsPart(unittest.TestCase):
         """Return the lines of a plan with one fenced block per sketch."""
         out = ["# Plan", "", "## Rationale", "", "| decision | why |", "| --- | --- |"]
         out += ["| %s | it cannot run here |" % r for r in rows]
-        out += ["", "## Design", "", "### Tests", ""]
+        out += ["", "## Design", "", "Searched: none, the change meets no existing piece",
+                "", "### Tests", ""]
         for lines in sketches:
             out += ["```text"] + lines + ["```", ""]
         return out + ["## Knowledge", "", "none"]
@@ -1857,6 +1858,65 @@ class PlanTestsPart(unittest.TestCase):
         self.assertEqual(out[0], "%s:%d: T3: the sketch has no `level:` line that says something"
                          % (p, lines.index("```text") + 1))
         self.assertEqual(out[-1], "check_steps: 1 finding in 1 file")
+
+
+class PlanPiecesTable(unittest.TestCase):
+    """The P rules of --plan: the Searched line and the table of pieces."""
+
+    HEAD = ["# Plan", "", "## Design", "",
+            "| piece | after the change | verdict | because |",
+            "| --- | --- | --- | --- |"]
+    TAIL = ["", "Called on their contract: none", "Searched: `grep -rn job`",
+            "", "## Knowledge", "", "none"]
+
+    def rules(self, rows):
+        return sorted(f.rule for f in cs.check_pieces("plan.md", self.HEAD + rows + self.TAIL))
+
+    def row(self, after, verdict, because="its callers move to `b`"):
+        return "| `a` (a.py:1) | %s | %s | %s |" % (after, verdict, because)
+
+    def test_each_verdict_fits_its_cell_and_no_other(self):
+        for after, fit, other in (("nothing else", cs.ALONE, cs.SERVED),
+                                  ("`b` returns the same value", cs.SERVED, cs.ALONE)):
+            for v in fit:
+                because = "outside: release 2.3 carries it" if v == "kept beside" else "x"
+                self.assertEqual(self.rules([self.row(after, "`%s`" % v, because)]), [], v)
+            for v in other:
+                self.assertEqual(self.rules([self.row(after, v)]), ["P3"], v)
+
+    def test_words_that_are_no_verdict(self):
+        for v in ("unchanged", "as it is", "stays", "untouched"):
+            self.assertEqual(self.rules([self.row("nothing else", v)]), ["P2"], v)
+
+    def test_a_kept_piece_needs_a_ground(self):
+        kept = self.row("`b` does it", "kept beside", "kept for the tests")
+        self.assertEqual(self.rules([kept]), ["P4"])
+        for g in cs.GROUNDS:
+            self.assertEqual(self.rules([self.row("`b` does it", "kept beside", g + " x")]),
+                             [], g)
+
+    def test_nothing_else_names_no_other_piece(self):
+        for after in ("nothing else; it stays beside `b`", "nothing else: `b` differs"):
+            self.assertEqual(self.rules([self.row(after, "changed")]), ["P3"], after)
+        self.assertEqual(self.rules([self.row("Nothing else.", "changed")]), [])
+
+    def test_a_short_row_and_an_escaped_pipe(self):
+        self.assertEqual(self.rules(["| `a` | nothing else | changed |"]), ["P2"])
+        self.assertEqual(self.rules([self.row("nothing else", "changed", r"grep a\|b")]), [])
+
+    def test_a_design_needs_its_searched_line(self):
+        bare = ["# Plan", "", "## Design", "", "text", "", "## Knowledge", ""]
+        self.assertEqual(sorted(f.rule for f in cs.check_pieces("plan.md", bare)), ["P1"])
+        searched = bare[:4] + ["Searched: `grep -rn upload`, no piece"] + bare[4:]
+        self.assertEqual(sorted(f.rule for f in cs.check_pieces("plan.md", searched)), [])
+
+    def test_the_grounds_are_the_forms_of_rule_15(self):
+        # Rule 9 of code.md: the second copy of a list is pinned to its home.
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "..", "code.md")) as f:
+            rule = f.read()
+        for g in cs.GROUNDS:
+            self.assertIn("`%s`" % g, rule, g)
 
 
 if __name__ == "__main__":

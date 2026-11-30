@@ -52,9 +52,10 @@ Six words have a fixed meaning here:
 - A mark is something the owner wrote about the unit's work, in whatever
   form the owner's review channel takes it: a remark on a plan, on a line of
   a review's diff or on a message, the words of a reply, and a remark that
-  an approval carries. An answer to a question is not a mark.
+  an approval carries. The choice that an answer picks is a decision, and
+  the owner's words beyond that choice are a mark.
   An approval without remarks and a remark that only praises the work are
-  no marks either. They show what went right.
+  no marks. They show what went right.
 - A review is one message of the agent that the owner marked: the plan
   review, or the review of one pull request head.
 - A class is a kind of defect that recurs.

@@ -51,7 +51,9 @@ there.
 - Code and tests: what the change adds or rewrites, in every repository.
   Rule 18 of `code.md` and rule 17 of `tests.md` say so. Bringing existing
   code or tests under the rules changes what the code does or what is
-  verified, so it is work of its own and never part of another change.
+  verified, so it is work of its own and never part of another change. A
+  piece that rule 15 of `code.md` ends is part of the change that
+  supersedes it, and that is no such repair.
 - Names: the names the change introduces.
 
 How the language spells a rule, such as the library that draws test inputs
@@ -115,6 +117,9 @@ Where the repository has no "Documentation strategy":
 An author reads each rule file its work is held to, before the first work
 of that subject, and no file more. Each katai stage reads at these points:
 
+- The seed, before it shapes the first issue: rules 13 to 18 and the
+  section "The pieces a change meets" of `code.md`, because its report
+  holds that table.
 - The plan stage, before it writes the first plan: `comments.md`,
   `prose.md`, `narrative.md`, `names.md`, `code.md`, `tests.md` and
   `placement.md`. Its sketches, the claims and names of its Rationale and
@@ -130,9 +135,10 @@ of that subject, and no file more. Each katai stage reads at these points:
   `names.md`, `code.md` and `tests.md`. Its commits carry code, tests,
   comments and documents, and its audits hold them to each of these files. It reads `checks.md` after
   the last code commit of its first issue, before the first check.
-- A fork reads what its own skill names. `kt:read`, `kt:attack-plan` and
-  `kt:attack-build` read no rule file, and `kt:audit` reads the files of
-  its focus.
+- A fork reads what its own skill names. `kt:read` and `kt:attack-build`
+  read no rule file. `kt:attack-plan` reads rules 13 to 18 and the section "The
+  pieces a change meets" of `code.md`, because the plan's table states its
+  claims in their terms. `kt:audit` reads the files of its focus.
 - A session outside the stages reads by the table above.
 
 ## The scripts
@@ -153,7 +159,10 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" --words <any words>
 
 `--plan` checks the sketches of a plan as `--markdown` does, and also its
 Tests part: each test sketch names its kind, what it pins, why it has its
-level and its fakes. Step 1 of `checks.md` names the deny patterns.
+level and its fakes. It also checks that the Design holds its `Searched:`
+line and that its table of pieces has the form of `code.md`, a ground
+included for each `kept beside` row. Step 1 of `checks.md` names the deny
+patterns.
 `--lines <range>` keeps only the findings on the lines that
 `git diff -U0 <range>` adds or changes. For a git range, the check prints
 one line `skipped <path>: <reason>` on stderr, before the findings, for
@@ -171,8 +180,9 @@ agent `kt:cold-reader`, `kt:audit` on the agent `kt:auditor`, and
 `kt:attack-plan` and `kt:attack-build` on the agent `kt:attacker`. The
 cold reader knows no rule and no plan and reports where it stops. The
 auditor knows the rules and reports each line that breaks one. The
-attacker knows the claims and no rule, and reports each claim it broke
-with the case that breaks it. An agent file says how its reader thinks, and
+attacker knows the claims, and of the rules only the terms that its task
+names, and reports each claim it broke with the case that breaks it. An
+agent file says how its reader thinks, and
 the skill says what it reads and how it answers. Call each through the
 Skill tool, with the words after its name as its arguments. The subagent
 sees none of the conversation, and its last message comes back to the
@@ -203,7 +213,7 @@ one plain word without quotes or spaces.
 - `kt:attack-plan <plan>` takes the path of one plan, and
   `kt:attack-build <base>...HEAD` the range of a built change, and nothing
   else. Each returns one row per finding, then what held and what it could
-  not read.
+  not read. The plan attack lists its own pieces between the two.
 
 A call that cannot run, such as one with a range that git does not know,
 gets one line that starts with `error:` from each of the four skills, as its

@@ -49,24 +49,32 @@ Steps: tracker none, pull requests kt:github, CI none, merge kt:github
 These sections, in this order. A section with nothing to say says "none";
 it is never dropped.
 
-1. Outcome. What is true in the tree when the issue is merged, and what it
-   leaves for later issues, each named.
+1. Outcome. What a caller, a user or a maintainer can do or rely on when
+   the issue is merged, in the words of the issue, and which features wait
+   for later issues, each named. It names no function, type or file,
+   because the Design names the pieces.
 2. Rationale. One row per decision the issue rests on:
-   `| decision | why | rejected, and why | gained | given up | settled by |`.
-   It comes before the Design because the owner reads the plan top to
-   bottom, and a choice they have not seen cannot be ruled on. "Settled by"
-   is a path, "owner, <date>", or `proposal`. An owner row needs the
-   decision and the date; its "why" is the owner's reason when they gave
-   one and "owner's call" otherwise. A proposal row is a choice the owner
+   `| decision | why | rejected, and why | cost | settled by |`. A verdict
+   about an existing piece is its row in the Design's table, and no
+   Rationale row. The Rationale comes before the Design because the owner
+   reads the plan top to bottom, and a choice they have not seen cannot be
+   ruled on. "Settled by" is a path, "owner, <date>", or `proposal`. An
+   owner row needs the decision, the owner's words or the label of the
+   choice the owner picked, quoted, and the date; its "why" is the owner's
+   reason when they gave one and "owner's call" otherwise. A proposal row
+   is a choice the owner
    has not ruled on, so it carries the reason and the alternative that
    lost, or it is a question asked before the gate. Every new type, route,
    table, column or module the owner did not name is a row marked
    `proposal`, so no choice hides in a sketch. The row of a new name says
    what sets the named thing apart, as `names.md` of `kt:standards`
    asks. "Rejected, and why" names the alternative that lost and what sank
-   it, so no later agent re-litigates it. "Gained" and "given up" are the
-   trade: what the issue buys, and the cost it accepts (a limitation, a
-   slower path, a rule the code must now keep). Put here everything the
+   it, so that a later change that reopens it knows what it must answer.
+   "Cost" is what the end state lacks or must now keep, such as a
+   limitation, a slower path or a rule the code must keep, and a risk of
+   the path that no test pins, such as a replacement that may answer
+   differently. What rule 15 of `code.md` says keeps nothing is no reason and
+   no cost. Put here everything the
    conversation established that the code will not show: a dependency's
    defect, an owner preference, a reversal of an earlier rule. A decision
    another plan of the unit also rests on is a row here too, worded the
@@ -75,8 +83,14 @@ it is never dropped.
    documentation, a running tool or the documents, each with its evidence
    (`path:line`, a commit, a command's output, a dated session), so the
    executor neither re-verifies nor trusts what was never verified.
-4. Design. Every function, type and constant the issue adds or changes, in
-   the file order they will have. Each entry is a sketch: one fenced block
+4. Design. It opens with the table of `code.md`, "The pieces a change
+   meets", from the seed report's Existing pieces, and a row that the plan
+   adds or changes says why in its "because". A commit of the Commits
+   section names the piece of each `ended`, `merged into`, `renamed to` and
+   `moved to` row. Then every function, type and constant the issue adds,
+   changes or ends, in the file order they will have. Shared steps are
+   sketched once, where they will live, and no sketch takes another piece
+   as its model. Each entry is a sketch: one fenced block
    in the language of the code, holding the doc comment where the language
    puts it, the signature, and a body made of comments where the real
    comments will sit. The first body comment names the shape as a `style:`
@@ -128,8 +142,10 @@ it is never dropped.
    fact with no home yet, with the home it gets and the commit that gives
    it. When the issue creates a component directory and the repository's
    "Documentation strategy" moves knowledge into it, that move is listed
-   here, in the same commit. Every Rationale row names its landing place
-   here, which is one of five. A decision that shapes more than one
+   here, in the same commit. Every Rationale row, and every row of the
+   Design's table that keeps a piece on an `owner:` ground, names its
+   landing place here, which is one of five. A decision that shapes more
+   than one
    component lands in a decision record in the repository's record folder.
    One that shapes a component lands in that component's `AGENTS.md`. A
    reason about a whole step of a function lands in that step's

@@ -7,8 +7,9 @@ is deleted once its work lands. `kt:audit` follows these steps when
 its caller names a plan:
 
 1. Collect every promise the plan makes about prose: each claim in the
-   sketches of its design section, and each row of its rationale table with
-   the landing place its knowledge section gives it (a decision record, an
+   sketches of its design section, and each row of its rationale table and
+   each row of its table of pieces kept on an `owner:` ground, with the
+   landing place its knowledge section gives it (a decision record, an
    `AGENTS.md` row, a code comment, or `plan only`).
 2. Skip the `plan only` rows. The plan drops them on purpose.
 3. Hold every other promise to the cut pass in `narrative.md` before

@@ -27,8 +27,11 @@ Incorrect: "This design is complex and could be simpler."
 
 Correct: "The Outcome is one count per region. The existing `Region`
 already holds its entries, so the count is their length, and the new
-`Counter` type and its lock are not needed. No Rationale row rejects
-this."
+`Counter` type and its lock are not needed."
+
+Correct: "`cache.py:40`: after the change only `test_cache.py:8` calls
+`evict_oldest`, and the new `evict_by_cost` evicts the same entry when
+every cost is equal."
 
 ## Before you report a case
 
@@ -44,11 +47,13 @@ passes over.
 
 ## What you leave alone
 
-- Style, names and comments, and every rule. Other readers hold the change
-  against the rules. You hold it against its own claims.
-- A limit the author accepted in writing, such as a cost the plan says it
-  gives up or a decision a record states. A case the accepted limit does
-  not cover is a finding.
+- Style, names and comments, and every rule but the terms that your task
+  names. Other readers hold the change against the rules. You hold it
+  against its own claims.
+- A limit the owner set, in words that the plan quotes with their date. A
+  row of the plan, a record without the owner's mark, and a sentence that
+  protects a name, the plan or the scope are claims like any other. A case
+  that the owner's words do not cover is a finding.
 - The fix. You name the case, and the author decides what changes.
 - What you could not read. Where a case depends on code or a system you
   have no way to open, say so in the row and do not guess.
