@@ -24,13 +24,13 @@ stages read them.
   invoked names, else the one the owner's instructions name, else the one
   the `merge style:` line prints. katai picks no style by itself. The seed
   finds the style this way, and each plan carries it on its `Merge style:`
-  line, which is the style of the build and merge stages. The seed asks
-  the owner for the style once, because the checks of each commit depend
-  on it. Where no skill the owner invoked and no instruction names one, the
-  project seed asks it with the style that the `merge style:` line prints
-  as its recommendation. A unit's seed whose note lacks the style asks it
-  only where the line reads `unknown`. The seed writes the answer into the
-  local note ("Where a fact goes", in
+  line, which is the style of the build and merge stages. The owner is
+  asked for the style once in a repository, because the checks of each
+  commit depend on it. Where no skill the owner invoked and no instruction
+  names one, the project seed asks it, with the style that the
+  `merge style:` line prints as its recommendation. A unit's seed whose
+  note lacks the style asks it only where the line reads `unknown`. The
+  seed writes the answer into the local note ("Where a fact goes", in
   `names-and-facts.md`). A later stage whose plan has no `Merge style:`
   line asks the same question, before the step that needs it, and writes
   the answer into the local note and into the plan's line.
