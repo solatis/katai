@@ -40,10 +40,10 @@ printed", says. It writes the local note and its exclude line, and nothing
 below applies. The argument, with any way of working it names, waits for
 the run after it.
 
-Otherwise, read and report. The seed writes two files and nothing else: the
-seed report, and the local note with the owner's answers to the values
-asked once. Where an earlier version of katai left the note elsewhere, the
-seed first moves it.
+Otherwise, read and report. The seed writes the seed report, the local note
+with the owner's answers to the values asked once, and the note's line in
+the exclude file, and nothing else. Where an earlier version of katai left
+the note elsewhere, the seed first moves it.
 You write no code, documents or plans, create no tracker items or branches,
 make no commits and delete nothing. This stage asks for no
 approval: the owner's answers to its questions are answers, and the seed
