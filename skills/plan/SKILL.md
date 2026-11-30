@@ -108,6 +108,11 @@ session, from any checkout and from a linked worktree.
      else the seed report's answer, else the login the `approvals:` line
      counts most often. With none of these, or with the answer "nobody",
      the line is absent.
+   - `Merge style:`, `Commit checks:` and `PR body:` the seed report's
+     lines for the merge style, the checks each commit runs and the pull
+     request body, without their sources. `PR body:` is absent where the
+     body is empty. These lines are how the build and merge stages learn
+     the facts of the local note, which only the seed reads.
    - `Invoked:` and `Steps:` the seed report's `invoked:` and `steps:`
      lines, without their sources.
 

@@ -90,7 +90,8 @@ repository:
 5. The file of each rule sentence a review named, at that sentence, to
    quote it as it stands. Where the reviews of a class named none, read
    this repository's instruction files: its tracked `AGENTS.md` and
-   `CLAUDE.md` files, and the local note, whose text ends the lines above.
+   `CLAUDE.md` files. The local note is the seed's alone, and its facts
+   are workflow facts, which no review remark is about.
 
 Your look at why a class happened ends there. You read no other rule file
 to find a sentence that might cover a class, no record of an earlier unit,

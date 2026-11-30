@@ -12,7 +12,8 @@ the owner invoked for it, where the command named a way of working. This
 skill turns them into the seed report and stops. It works from the lines the
 stage printed. It reads and reports, and it writes two things only: the
 seed report in the plans folder, and the owner's answers to the values
-asked once in the local note. It writes no code, documents or plans,
+asked once in the local note, which it first moves where an earlier
+version of katai left it (`kt:workflow`, "The local note"). It writes no code, documents or plans,
 creates no tracker items or branches and makes no commits.
 
 ## What the sources are
