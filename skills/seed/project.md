@@ -6,9 +6,12 @@ local note, so that every unit seeded later finds them there.
 
 `repo_state.py --note` ends its output with the line
 `project seed: required` where the main checkout has no `.katai/AGENTS.md`
-and no earlier note. On that line the stage loads `kt:seed`, and the seed
-reads this file and runs it alone this turn. It seeds no unit, writes no
-seed report and acts on none of the stage's own text.
+and no `.claude/AGENTS.md`, where an earlier version of katai kept the
+note. On that line the stage loads `kt:seed`, and the seed reads this file
+and runs it alone this turn. It seeds no unit, writes no seed report and
+acts on none of the stage's own text. A skill that the owner's argument
+names is invoked for the unit that the next run seeds, so the project seed
+does not load it and asks each value as if the owner had invoked no skill.
 
 The project seed writes two things. First it adds the line `.katai/` to
 `<main checkout>/.git/info/exclude`, and then it writes the note,
@@ -17,8 +20,8 @@ says. It makes no commit and changes no tracked file. Its inputs are the
 printed lines, the instruction files, the owner's own configuration and
 the session's skill listing, and the files that a value's recommendation
 names, such as the CI files of the `ci:` line and the pull-request
-template. It reads no code, because the seed of each
-unit reads the code that the unit touches.
+template. It reads no code, because the seed of each unit reads the code
+that the unit touches.
 
 ## The values
 
@@ -34,13 +37,15 @@ the note's. The source of a value decides how it is put:
   `approvals:`, `recent:`, `ci:`, `release candidates:` or tracker lines.
   The question names that reading and recommends it, and the owner
   confirms or corrects it.
-- Nothing gives the value. The project seed asks it as the list says.
+- Nothing gives the value. The project seed asks it with the choices that
+  `challenge.md` gives it.
 
 ## How to ask
 
-Ask as `challenge.md`, "How to ask", says, in two rounds. The first round
-asks how the repository is worked: the values and the folder. The second
-round asks which skill takes each step.
+Ask as `challenge.md`, "How to ask", says, one round per subject. The
+values make two subjects here, so the project seed asks in two rounds. The
+first round asks how the repository is worked, the folder included. The
+second round asks which of the owner's skills takes each step.
 
 ## The note
 
@@ -55,8 +60,9 @@ file.
 The turn ends with one message: the note's path, one line per sentence
 written, and the command for the owner to type again, `/kt:start
 <argument>` or `/kt:start-next <argument>`, with the owner's argument word
-for word. That run seeds the unit, and the unit's seed asks only what the
-note still lacks.
+for word, or with none where the owner gave none. That run does what the
+command does in a repository with a note: it seeds the unit, whose seed
+asks only what the note still lacks, or it reports the plans in flight.
 
 Correct: the merged pull requests carry checks, and the description of one
 of the owner's skills says that it runs that CI. The project seed
