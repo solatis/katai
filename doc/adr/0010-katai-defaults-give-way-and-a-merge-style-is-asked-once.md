@@ -38,15 +38,15 @@ nothing else. The side files of `skills/workflow/` hold each rule, in
   without the template.
 - The merge style is the one a skill the owner invoked names, else the one
   the owner's instructions name, else the one the `merge style:` line
-  prints. The owner is asked for the style once in a repository. The
-  project seed of [0015](0015-the-project-seed-runs-before-the-first-unit.md) asks it, with
-  that line's style as the recommendation. A unit's seed whose note lacks
-  the style takes the line's style where the line prints one, and asks in
-  its challenge round only where the line reads `unknown`. Each answer goes
-  into the local note as a workflow fact
-  ([0009](0009-what-a-stage-learns-goes-by-its-kind.md)). A
-  later stage that still finds no style asks the same question and writes
-  the answer the same way. katai picks no style.
+  prints. The owner is asked for the style once in a repository. The project
+  seed of [0015](0015-the-project-seed-runs-before-the-first-unit.md) asks
+  it, with that line's style as the recommendation. A unit's seed whose note
+  lacks the style takes the line's style where the line prints one, and asks
+  in its challenge round only where the line reads `unknown`. Each answer
+  goes into the local note as a workflow fact
+  ([0009](0009-what-a-stage-learns-goes-by-its-kind.md)). A later stage that
+  still finds no style asks the same question and writes the answer the same
+  way. katai picks no style.
 - A repository that merges with merge commits has its own style file,
   `skills/merge/merge-commit.md`, and `kt:github` has the command for it.
   The merge commit takes the message the repository's settings give, a
