@@ -15,7 +15,9 @@ The project seed writes two things. First it adds the line `.katai/` to
 `<main checkout>/.katai/AGENTS.md`, as `kt:workflow`, "The local note",
 says. It makes no commit and changes no tracked file. Its inputs are the
 printed lines, the instruction files, the owner's own configuration and
-the session's skill listing. It reads no code, because the seed of each
+the session's skill listing, and the files that a value's recommendation
+names, such as the CI files of the `ci:` line and the pull-request
+template. It reads no code, because the seed of each
 unit reads the code that the unit touches.
 
 ## The values
