@@ -69,7 +69,9 @@ file, sentence of the local note, skill whose description covers the
 value's step, or plan in flight gives, and that the printed lines do not
 settle on their own. A `release candidates:` line, for example, names a
 branch but does not say whether it takes merges. Where the printed lines
-show history's answer, it is the recommendation. "Where the answers go"
+show history's answer, it is the recommendation. The step skills are the
+exception to the covering skill: their item below says when they are
+asked. "Where the answers go"
 says where each answer is written, so that no later unit asks it again.
 
 - The base, where the instruction files name none. The recommendation is
@@ -106,7 +108,8 @@ says where each answer is written, so that no later unit asks it again.
   not say it. The choices are katai's default, which is the goals of the
   open milestone or else the open items of the tracker, and a source the
   owner names, such as a file.
-- The folder, where the local note does not say it. The local exclude line
+- Whether `.katai/` goes into the tracked `.gitignore`, where the local
+  note does not say it. The local exclude line
   hides `.katai/` from git in this clone only, and a line in the tracked
   `.gitignore` hides it in every clone. The choices are "keep the local
   exclude line" and "add `.katai/` to `.gitignore` in the next unit's first
