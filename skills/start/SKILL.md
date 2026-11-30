@@ -37,10 +37,13 @@ than one does, ask the owner which skill is meant. The seed records it
 Where the printed lines end with `project seed: required`, this turn
 belongs to the seed's project seed, as `kt:workflow`, "What the stage
 printed", says. It writes the local note and its exclude line, and nothing
-below applies.
+below applies. The argument, with any way of working it names, waits for
+the run after it.
 
-Otherwise, read and report. The seed writes two things and nothing else: the seed
-report, and the owner's answers to the values asked once in the local note.
+Otherwise, read and report. The seed writes two files and nothing else: the
+seed report, and the local note with the owner's answers to the values
+asked once, which it first moves where an earlier version of katai left
+it.
 You write no code, documents or plans, create no tracker items or branches,
 make no commits and delete nothing. This stage asks for no
 approval: the owner's answers to its questions are answers, and the seed
