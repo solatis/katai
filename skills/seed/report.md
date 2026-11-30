@@ -82,7 +82,7 @@ Orientation section is omitted the same way where the seed gathered none.
   redirect before the plans are written. Where the local note says that
   `.katai/` goes into `.gitignore`, the tracked `.gitignore` lacks that
   line and no plan in flight adds it, the first issue's list opens with a
-  `chore` commit that adds it. Without the last test, two units seeded
+  `chore` commit that adds it. Without the last condition, two units seeded
   before the first one merges would both add the line. Where the
   Orientation section exists, the first issue's list goes on with the
   `docs` commit that lands the orientation.
