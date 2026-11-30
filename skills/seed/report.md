@@ -79,8 +79,13 @@ Orientation section is omitted the same way where the seed gathered none.
 - `# Proposed commits` -- per issue, under its slug, numbered commit
   subjects in the commit form of `kt:workflow`, "Names", in the order you
   would land them: the outline the plan will refine, so that the owner can
-  redirect before the plans are written. Where the Orientation section
-  exists, the first issue's list opens with the `docs` commit that adds it.
+  redirect before the plans are written. Where the local note says that
+  `.katai/` goes into `.gitignore`, the tracked `.gitignore` lacks that
+  line and no plan in flight adds it, the first issue's list opens with a
+  `chore` commit that adds it. Without the last condition, two units seeded
+  before the first one merges would both add the line. Where the
+  Orientation section exists, the first issue's list goes on with the
+  `docs` commit that lands the orientation.
   Each list closes with its Verify step, which is not counted as a commit.
 
 A Where section, for example:

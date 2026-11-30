@@ -62,14 +62,16 @@ where shared:
 - A workflow fact goes into the local note: the tracker and how items are
   made, the milestones, where candidates come from, the base, the merge
   style, the release lines and the merges each takes, the reviewer, the
-  checks each commit runs, and a departure from a default of the workflow,
-  such as another commit form. Every answer of the owner to a value asked
-  once is a workflow fact, except the answer to a conflict with a rule of
-  `kt:standards`, which goes where the owner rules. The stage that gets the
-  answer writes it at once, as one plain sentence, a "no" included, so
-  that the next unit's seed reads it, also while this unit is in plan or
-  build. A stage writes no workflow fact into a tracked file, so nothing of
-  the workflow reaches a file other people keep.
+  checks each commit runs, the forms of names, which of the owner's skills
+  takes each step here, whether `.katai/` goes into `.gitignore`, and a
+  departure from a default of the workflow, such as another commit form.
+  Every answer of the owner to a value asked once is a workflow fact, except
+  the answer to a conflict with a rule of `kt:standards`, which goes where
+  the owner rules. The stage that gets the answer writes it at once, as one
+  plain sentence, a "no" included, so that the next unit's seed reads it,
+  also while this unit is in plan or build. A stage writes no workflow fact
+  into a tracked file, so nothing of the workflow reaches a file other
+  people keep.
 - Code orientation goes into the root instruction file: the tracked root
   `AGENTS.md`, or the tracked root `CLAUDE.md` where the repository has
   that and no `AGENTS.md`. It is what any person or coding assistant needs
@@ -87,18 +89,31 @@ where shared:
   commit lands reads the code from the tree, as every seed does, and finds
   the commit in the plan in flight, so it gathers nothing twice.
 - A lesson goes into the lessons folder only ("Lessons and rule changes").
-- Which skill takes a step, and a rule of a skill the owner invoked, stay
-  in the seed report and the plans, because the next unit may run without
-  that skill.
+- A rule of a skill the owner invoked stays in the seed report and the
+  plans, because the next unit may run without that skill. So does the
+  skill that takes a step for one unit, on its `steps:` line.
 
 ## The local note
 
 The local note is `<main checkout>/.katai/AGENTS.md`, where the main
-checkout is the path the `checkout:` line names. The line
-`.katai/AGENTS.md` in `<main checkout>/.git/info/exclude` keeps it out of
-`git status` in the main checkout and in each of its linked worktrees. A
-linked worktree has no `.git/info` of its own, so the line always goes into
-the main checkout's file.
+checkout is the path the `checkout:` line names. The line `.katai/` in
+`<main checkout>/.git/info/exclude` keeps the folder out of `git status` in
+the main checkout and in each of its linked worktrees. A linked worktree
+has no `.git/info` of its own, so the line always goes into the main
+checkout's file. The script asks git whether it ignores the note, so a line
+in the tracked `.gitignore`, the global excludes and the line
+`.katai/AGENTS.md` count too.
+
+Where the repository has no note, the seed's project seed writes the first
+one. There `repo_state.py --note` ends with the line
+`project seed: required`, and the first `/kt:start` or `/kt:start-next`
+seeds the project and nothing else (`kt:workflow`, "What the stage
+printed"). The project seed adds the exclude line before it writes the
+note. It also asks
+whether `.katai/` goes into the tracked `.gitignore` as well, and writes
+the answer as a sentence of the note. Where the note says that it does, the
+next unit's first pull request adds the line in a commit of its own, as
+`report.md` of `kt:seed` says.
 
 The note is small: each sentence in it is a workflow fact ("Where a fact
 goes"), which a stage wrote down from the owner's answer or the owner wrote
@@ -119,5 +134,7 @@ Where the line reads `local note: none (earlier note at <path>)`, the note
 is still at `<main checkout>/.claude/AGENTS.md`, where an earlier version
 of katai kept it. The seed reads the printed text as the note, moves the
 file to `.katai/AGENTS.md` before it writes anything else, and in the
-exclude file replaces the line `.claude/AGENTS.md` with `.katai/AGENTS.md`,
-or adds that line where the old one is missing.
+exclude file replaces the line `.claude/AGENTS.md` with `.katai/`, or
+adds that line where the old one is missing. The seed then asks what the
+moved note lacks in the unit's own challenge round, from "The values asked
+once", and runs no project seed.

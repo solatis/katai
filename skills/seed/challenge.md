@@ -59,19 +59,29 @@ a commit of this unit is not asked.
 
 ## The values asked once
 
-A value the unit rests on (`context.md`, "The values the unit rests on")
-that no printed line, instruction file or covering skill settles is asked
-once, here, with history's answer as the recommendation. A
-`release candidates:` line, for example, names a branch but does not say
-whether it takes merges. Read the instruction files, the local note and the
-plans in flight first: a value they give is not asked. "Where the answers
-go" says where each answer is written, so that no later unit asks it again.
+The values of a repository that every unit rests on (`context.md`, "The
+values the unit rests on") are asked once and written into the local note.
+The project seed (`project.md`) puts them to the owner before the
+repository's first unit, all but who outside the repository uses its code
+and a unit's step skill that differs from the note's, which only a unit
+raises. A unit's seed asks each value of the list that no instruction
+file, sentence of the local note, skill whose description covers the
+value's step, or plan in flight gives, and that the printed lines do not
+settle on their own. A `release candidates:` line, for example, names a
+branch but does not say whether it takes merges. Where the printed lines
+show history's answer, it is the recommendation. The step skills are the
+exception to the covering skill: their item below says when they are
+asked. "Where the answers go"
+says where each answer is written, so that no later unit asks it again.
 
-- The merge style, where the `merge style:` line reads `unknown` and
-  neither the instruction files nor the skill the owner invoked name one.
-  The choices are squash, fast-forward and merge commit, in that order. The
-  recommendation is the style the `merge:` line counts most, and there is
-  none where it counts no pull request.
+- The base, where the instruction files name none. The recommendation is
+  the branch the `base:` line names.
+- The merge style, where neither the instruction files nor the skill the
+  owner invoked name one. The choices are squash, fast-forward and merge
+  commit, in that order. The recommendation is the style the `merge:` line
+  counts most, and there is none where it counts no pull request. A unit's
+  seed asks it only where the `merge style:` line, which names the style
+  that more than half of those pull requests show, reads `unknown`.
 - Each release candidate that the instruction files and the covering skills
   do not name. One question per candidate, with three choices in this
   order: "takes every merge", "only when named at the plan review" and
@@ -84,14 +94,39 @@ go" says where each answer is written, so that no later unit asks it again.
   The recommendation is the most frequent approver, and "nobody" is a
   choice. Where the line shows no approver, there is no reviewer and nothing
   is asked.
-- Which skill takes the tracker or CI, where the descriptions of two skills
-  cover it and the owner invoked neither (`kt:workflow`, "Handing a step to
-  a skill"). The choices are the skills, by their names in the skill
-  listing. The `steps:` line carries the answer for this unit.
 - How items are made, where `item keys:` shows another tracker's keys and
   no skill covers that tracker. The choices are "the owner makes each item
   and gives its key at the plan stage" and "no item, the plan is the item",
   and the recommendation follows the counts on the `item keys:` line.
+- The forms of names, where only the `recent:` lines give them
+  (`kt:workflow`, "Names"). The choices are the form that history shows and
+  the default form.
+- The pull request body, where no source of the list in `kt:workflow`,
+  "Branches and commits", names one. The choices are an empty body and,
+  where the repository has one, its pull-request template.
+- Where `/kt:start-next` finds candidates, where the instruction files do
+  not say it. The choices are katai's default, which is the goals of the
+  open milestone or else the open items of the tracker, and a source the
+  owner names, such as a file.
+- Whether `.katai/` goes into the tracked `.gitignore`, where the local
+  note does not say it. The local exclude line
+  hides `.katai/` from git in this clone only, and a line in the tracked
+  `.gitignore` hides it in every clone. The choices are "keep the local
+  exclude line" and "add `.katai/` to `.gitignore` in the next unit's first
+  pull request".
+- Which skill takes each step, one question per step whose candidates go
+  beyond katai's default (`kt:workflow`, "Handing a step to a skill"). A
+  candidate is a skill whose description covers that step for what the
+  repository uses, as the printed lines show it. A skill whose description
+  runs a whole way of working end to end is offered for no step, because
+  the owner invokes such a skill by words for one unit. The question names
+  each candidate as the skill listing names it, and "no skill" is a choice.
+- A step skill of the unit that differs from the note's, because the owner
+  invoked a skill that covers the step, or because the session's listing
+  does not hold the note's skill. The question says what the note records,
+  what this unit uses and why, and asks whether the note changes. The
+  choices are "keep the note" and "record `<skill>` for this step". The
+  unit's `steps:` line carries this unit's skill either way.
 - Who outside the repository uses its code, where a row would end or keep
   a public piece and neither the instruction files nor the tree say. The
   choices are "nothing outside uses it", "these surfaces", each named, and
@@ -142,9 +177,11 @@ in its Where line. The plan's Rationale repeats a design answer under
 "settled by" in the same words, so that the build can land it marked the
 same way. A value is a workflow fact (`kt:workflow`, "Where a fact goes"):
 write it into the local note as its answer comes, as "The local note" there
-says, so that a unit seeded next reads it. One answer goes elsewhere: which
-skill takes a step stays on the `steps:` line of this unit. A
-choice the owner left to you is `proposal` and keeps your
+says, so that a unit seeded next reads it. The answer about which skill
+takes a step goes into the note too. Where a unit uses another skill for a
+step than the note records, its `steps:` line carries the unit's skill, and
+the note changes only where the owner answers so when the seed asks about
+that difference. A choice the owner left to you is `proposal` and keeps your
 recommendation. An answer that gives an issue a new direction reshapes it
 before the report is written: run Shape each issue again for what the
 answer touches, and ask what the new shape raises.

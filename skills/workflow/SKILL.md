@@ -33,7 +33,8 @@ to you.
 
 The instruction files are the files Claude Code loaded in this session,
 such as `CLAUDE.md` and `AGENTS.md`, and, in the seed only, the local note,
-`<main checkout>/.katai/AGENTS.md`. Claude Code loads no file in `.katai/`,
+`<main checkout>/.katai/AGENTS.md`, which the seed's project seed writes
+where none exists. Claude Code loads no file in `.katai/`,
 and only `/kt:start` and `/kt:start-next`, which run the seed, print the
 note's text. The seed carries each fact of the note that the unit rests on
 into its report, and the plans carry them to the later stages ("The local
@@ -95,6 +96,12 @@ github.com and each host that `gh` is logged in to), and
 `repo_state: unknown (<reason>)` (the script itself failed, such as git
 that could not run).
 
+With `--note`, where the main checkout has no note and no earlier note, the
+output ends with the line `project seed: required -- ...` after
+`local note: none`. It is no stop line, because every other line comes
+before it. The stage loads `kt:seed` with the Skill tool, and the seed runs
+only its project seed this turn and acts on none of the stage's text.
+
 - `checkout:` -- this checkout's path, with `(main)` or
   `(linked, main <path>)`; the main checkout holds the local note.
 - `github:`, `host:` -- the repository as `<owner>/<repo>`, and the GitHub
@@ -145,12 +152,16 @@ that could not run).
 - `records:`, `root AGENTS.md:`, `submodules:` -- the decision record folder
   and who added its records, the headings of the root `AGENTS.md`, and the
   number of submodules.
-- `local note:` -- the local note's path, with `(excluded no)` where its
-  exclude line is missing. `local note: none` means that the file does not
-  exist yet, and `none (earlier note at <path>)` that only the note of an
-  earlier version of katai exists. In `/kt:start` and `/kt:start-next`, the
-  line `local note text:` and the note's text, verbatim, follow it to the
-  end of the output. No other stage prints the text.
+- `local note:` -- the local note's path, with `(excluded yes)` where git
+  ignores the note, `(excluded no)` where it does not, and
+  `(excluded unknown (<reason>))` where git could not tell.
+  `local note: none` means that the file does not exist yet, and
+  `none (earlier note at <path>)` that only the note of an earlier version
+  of katai exists. In `/kt:start` and `/kt:start-next`, the line
+  `local note text:` and the note's text, verbatim, follow it to the end of
+  the output, and the earlier note's text where only that exists. Where
+  neither exists, the `project seed:` line ends the output instead. No
+  other stage prints the text.
 
 ### Own and shared
 
@@ -308,20 +319,23 @@ that invocation is the gate. A chat message ("go", "ok", "yes", "proceed",
 "ship it", a thumbs up) opens no stage, whatever its wording: it answers a
 question inside the current stage, or it is a remark on what the current
 stage produced. An approval of a review approves that review and opens no
-stage either.
+stage either. The first `/kt:start` or `/kt:start-next` in a repository
+without a local note seeds the project instead of a unit, and ends by
+naming the command to type again.
 
-| Stage    | Opened by                                            | You never                                                                                                                         | Ends with                                            |
-| -------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| 1. Seed  | `/kt:start <description or items>`, `/kt:start-next` | write plans, create tracker items, branch, commit, or write any other file                                                        | the seed report, then a wait for `/kt:plan`          |
-| 2. Plan  | `/kt:plan`                                           | touch code, tests, config or any tracked file; branch; commit                                                                     | the plan-stage message, then a wait for `/kt:build`  |
-| 3. Build | `/kt:build [item ...]`                               | merge; deviate from a plan without saying so; invent a reason for a comment                                                       | the build-stage message, then a wait for `/kt:merge` |
-| 4. Merge | `/kt:merge [item ...]`                               | merge a head that is not the reviewed head, or one that GitHub would not accept; merge without the owner having typed `/kt:merge` | one line per merged pull request                     |
+| Stage    | Opened by                                            | You never                                                                                                                          | Ends with                                                                                          |
+| -------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 1. Seed  | `/kt:start <description or items>`, `/kt:start-next` | write plans, create tracker items, branch, commit, or write a file other than the seed report, the local note and its exclude line | the seed report, then a wait for `/kt:plan`; on the project seed's turn, the command to type again |
+| 2. Plan  | `/kt:plan`                                           | touch code, tests, config or any tracked file; branch; commit                                                                      | the plan-stage message, then a wait for `/kt:build`                                                |
+| 3. Build | `/kt:build [item ...]`                               | merge; deviate from a plan without saying so; invent a reason for a comment                                                        | the build-stage message, then a wait for `/kt:merge`                                               |
+| 4. Merge | `/kt:merge [item ...]`                               | merge a head that is not the reviewed head, or one that GitHub would not accept; merge without the owner having typed `/kt:merge`  | one line per merged pull request                                                                   |
 
-What each stage produces, its skill says. A session may begin at any
-stage, from the plans folder, the tree and GitHub. `/kt:start` with no
-argument reports where each plan stands and names the next command; it
-opens nothing. `/kt:build` and `/kt:merge` take the plans and GitHub as
-their whole input and need no seed or plan conversation.
+What each stage produces, its skill says. A session may begin at any stage,
+from the plans folder, the tree and GitHub. `/kt:start` with no argument
+reports where each plan stands and names the next command; it opens nothing.
+Where the repository has no local note, that run seeds the project first,
+and the run after it reports. `/kt:build` and `/kt:merge` take the plans and
+GitHub as their whole input and need no seed or plan conversation.
 
 Stages apply per issue. The owner may open `/kt:merge #12` while `#13` is
 still in review; a stage never waits for the rest of its unit.

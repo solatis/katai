@@ -1,6 +1,6 @@
 ---
 name: seed
-description: Seeds one unit of katai work -- loads its context, puts its design choices to the owner and writes the seed report. Loaded by kt:start and kt:start-next after they have fixed the unit; never invoked by the owner.
+description: Seeds one unit of katai work -- loads its context, puts its design choices to the owner and writes the seed report. Loaded by kt:start and kt:start-next after they have fixed the unit, or before any unit where the repository has no local note yet, to seed the project; never invoked by the owner.
 user-invocable: false
 ---
 
@@ -10,11 +10,18 @@ The caller has fixed the unit: the work the owner described, the items the
 owner named, or the ones the owner chose in `/kt:start-next`, and the skill
 the owner invoked for it, where the command named a way of working. This
 skill turns them into the seed report and stops. It works from the lines the
-stage printed. It reads and reports, and it writes two things only: the
-seed report in the plans folder, and the owner's answers to the values
-asked once in the local note, which it first moves where an earlier
-version of katai left it (`kt:workflow`, "The local note"). It writes no code, documents or plans,
+stage printed. It reads and reports, and it writes the seed report in the
+plans folder and the local note, with the owner's answers to the values
+asked once. Where an earlier version of katai left the note elsewhere, the
+seed first moves it and changes its line in the exclude file
+(`kt:workflow`, "The local note"). It writes no code, documents or plans,
 creates no tracker items or branches and makes no commits.
+
+Where the stage's output ends with the line `project seed: required`, the
+repository has no local note yet, and the caller has fixed no unit. Read
+`${CLAUDE_SKILL_DIR}/project.md` and run it alone this turn. It writes the
+note and its exclude line, as that file says, and nothing below applies
+this turn.
 
 ## What the sources are
 

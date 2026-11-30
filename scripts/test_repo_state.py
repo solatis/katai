@@ -16,8 +16,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import repo_state as rs  # noqa: E402
 
 # The environment of every git command of a test, so that the user's own git
-# configuration, such as a rewrite of github.com addresses, changes nothing.
+# configuration and global ignore file change nothing, such as a rewrite of
+# github.com addresses or a line that ignores `.katai/`. git reads that ignore
+# file under XDG_CONFIG_HOME, and no file lies under the null device.
 ISOLATED = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+            "XDG_CONFIG_HOME": os.devnull,
             "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
 # Any fixed date: the window of history counts back from it.
@@ -218,6 +221,22 @@ class CiLine(unittest.TestCase):
         self.assertEqual(rs.format_ci([], False, (None, "gh: down")), "ci: unknown (gh: down)")
 
 
+class ExcludeState(unittest.TestCase):
+    def test_the_exit_status_of_check_ignore_decides(self):
+        rows = {"ignored": ((0, "", ""), "yes"),
+                "not ignored": ((1, "", ""), "no")}
+        for name, (result, state) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(rs.exclude_state(result), state)
+
+    def test_a_failed_call_is_unknown(self):
+        rows = {"git error": (128, "", "fatal: not a git repository\n"),
+                "timeout": (None, "", "git timed out after 20 s")}
+        for name, result in rows.items():
+            with self.subTest(name):
+                self.assertTrue(rs.exclude_state(result).startswith("unknown ("))
+
+
 class Failure(unittest.TestCase):
     def test_the_reason_is_one_short_line(self):
         line = rs.failure("KeyError: 'a'\nsecond line" + "x" * 300)
@@ -345,23 +364,48 @@ class LocalNote(Scratch):
 
     def setUp(self):
         super().setUp()
-        self.work = Served(self.root, "git@github.com:owner/repo.git").clone("work")
+        self.served = Served(self.root, "git@github.com:owner/repo.git")
+        self.work = self.served.clone("work")
 
-    def write(self, relative, text):
-        path = os.path.join(self.work, relative)
+    def write(self, relative, text, checkout=None):
+        path = os.path.join(checkout or self.work, relative)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
             f.write(text)
         return path
 
-    def exclude(self, line):
-        with open(os.path.join(self.work, ".git", "info", "exclude"), "a") as f:
+    def exclude(self, line, checkout=None):
+        with open(os.path.join(checkout or self.work, ".git", "info", "exclude"), "a") as f:
             f.write(line + "\n")
 
-    def test_no_note(self):
-        for with_note in (False, True):
-            lines = self.report(self.work, FakeGh(), with_note=with_note)
-            self.assertEqual(lines[-1], "local note: none", "\n".join(lines))
+    def test_only_the_seed_gets_the_project_seed_line_where_no_note_exists(self):
+        lines = self.report(self.work, FakeGh())
+        self.assertEqual(lines[-1], "local note: none", "\n".join(lines))
+        lines = self.report(self.work, FakeGh(), with_note=True)
+        self.assertEqual(lines[-2:], ["local note: none", rs.PROJECT_SEED_LINE], "\n".join(lines))
+
+    def test_git_decides_whether_the_note_is_excluded(self):
+        rows = {"folder line in the exclude file": (self.exclude, "yes"),
+                "folder line in .gitignore": (
+                    lambda line, c: self.write(".gitignore", line + "\n", c), "yes"),
+                "no ignore line": (lambda line, c: None, "no")}
+        for n, (name, (ignore, excluded)) in enumerate(rows.items()):
+            with self.subTest(name):
+                checkout = self.served.clone("row-%d" % n)
+                path = self.write(os.path.join(".katai", "AGENTS.md"), self.TEXT, checkout)
+                ignore(".katai/", checkout)
+                lines = self.report(checkout, FakeGh())
+                self.assertEqual(lines[-1], "local note: %s (excluded %s)" % (path, excluded))
+
+    def test_a_linked_worktree_reads_the_ignore_lines_of_the_main_checkout(self):
+        path = self.write(os.path.join(".katai", "AGENTS.md"), self.TEXT)
+        # The `.gitignore` is untracked, so the branch of the linked worktree
+        # has none, and only the main checkout's file can ignore the note.
+        self.write(".gitignore", ".katai/\n")
+        linked = os.path.join(self.root, "linked")
+        git_in(self.work, "worktree", "add", "-q", "-b", "other", linked)
+        lines = self.report(linked, FakeGh())
+        self.assertEqual(lines[-1], "local note: %s (excluded yes)" % path)
 
     def test_a_stage_gets_the_state_and_not_the_text(self):
         path = self.write(os.path.join(".katai", "AGENTS.md"), self.TEXT)

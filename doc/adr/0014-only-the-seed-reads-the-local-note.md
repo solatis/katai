@@ -25,10 +25,12 @@ stages could not read them there.
 ## Decision
 
 - The note is `<main checkout>/.katai/AGENTS.md`, kept out of `git status`
-  by the line `.katai/AGENTS.md` in `<main checkout>/.git/info/exclude`.
-  Claude Code loads no file in `.katai/`.
+  by the line `.katai/` in `<main checkout>/.git/info/exclude`. The project
+  seed of [0015](0015-the-project-seed-runs-before-the-first-unit.md) writes
+  that line before the note, and so does a unit's seed that moves an earlier
+  note. Claude Code loads no file in `.katai/`.
 - `repo_state.py` prints the line `local note:` with the note's path and
-  exclude state in every stage, and its text only with `--note`. Only
+  whether git ignores it in every stage, and its text only with `--note`. Only
   `/kt:start` and `/kt:start-next`, which run the seed, pass it.
 - The seed carries each fact of the note that the unit rests on into the
   Where section of its report, as before. A plan carries the three facts

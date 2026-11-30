@@ -53,9 +53,11 @@ goes", holds the rule.
   the drop is a workflow fact.
 - A lesson goes into the lessons folder only, as
   [0001](0001-postmortem-records-lessons.md) decides.
-- Which skill takes a step, and a rule of a skill the owner invoked, stay
-  in the seed report and the plans, as
-  [0008](0008-the-seed-records-which-skill-takes-each-step.md) decides.
+- A rule of a skill the owner invoked stays in the seed report and the
+  plans, as [0008](0008-the-seed-records-which-skill-takes-each-step.md)
+  decides. Which of the owner's skills takes each step in the repository is
+  a workflow fact, as
+  [0015](0015-the-project-seed-runs-before-the-first-unit.md) decides.
 - The answer to a conflict with a rule of `kt:standards` goes where the
   owner rules, as [0004](0004-one-frame-for-every-standard.md) decides.
 - A rule change that the owner asks for goes by the same kinds. In a shared
