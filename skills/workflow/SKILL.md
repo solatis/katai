@@ -321,17 +321,18 @@ stage either. The first `/kt:start` or `/kt:start-next` in a repository
 without a local note seeds the project instead of a unit, and ends by
 naming the command to type again.
 
-| Stage    | Opened by                                            | You never                                                                                                                         | Ends with                                                                                          |
-| -------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| 1. Seed  | `/kt:start <description or items>`, `/kt:start-next` | write plans, create tracker items, branch, commit, or write any other file                                                        | the seed report, then a wait for `/kt:plan`; on the project seed's turn, the command to type again |
-| 2. Plan  | `/kt:plan`                                           | touch code, tests, config or any tracked file; branch; commit                                                                     | the plan-stage message, then a wait for `/kt:build`                                                |
-| 3. Build | `/kt:build [item ...]`                               | merge; deviate from a plan without saying so; invent a reason for a comment                                                       | the build-stage message, then a wait for `/kt:merge`                                               |
-| 4. Merge | `/kt:merge [item ...]`                               | merge a head that is not the reviewed head, or one that GitHub would not accept; merge without the owner having typed `/kt:merge` | one line per merged pull request                                                                   |
+| Stage    | Opened by                                            | You never                                                                                                                          | Ends with                                                                                          |
+| -------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 1. Seed  | `/kt:start <description or items>`, `/kt:start-next` | write plans, create tracker items, branch, commit, or write a file other than the seed report, the local note and its exclude line | the seed report, then a wait for `/kt:plan`; on the project seed's turn, the command to type again |
+| 2. Plan  | `/kt:plan`                                           | touch code, tests, config or any tracked file; branch; commit                                                                      | the plan-stage message, then a wait for `/kt:build`                                                |
+| 3. Build | `/kt:build [item ...]`                               | merge; deviate from a plan without saying so; invent a reason for a comment                                                        | the build-stage message, then a wait for `/kt:merge`                                               |
+| 4. Merge | `/kt:merge [item ...]`                               | merge a head that is not the reviewed head, or one that GitHub would not accept; merge without the owner having typed `/kt:merge`  | one line per merged pull request                                                                   |
 
 What each stage produces, its skill says. A session may begin at any
 stage, from the plans folder, the tree and GitHub. `/kt:start` with no
 argument reports where each plan stands and names the next command; it
-opens nothing. `/kt:build` and `/kt:merge` take the plans and GitHub as
+opens nothing. Where the repository has no local note, that run seeds the
+project first, and the run after it reports. `/kt:build` and `/kt:merge` take the plans and GitHub as
 their whole input and need no seed or plan conversation.
 
 Stages apply per issue. The owner may open `/kt:merge #12` while `#13` is
