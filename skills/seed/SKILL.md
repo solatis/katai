@@ -1,6 +1,6 @@
 ---
 name: seed
-description: Seeds one unit of katai work -- loads its context, puts its design choices to the owner and writes the seed report. Loaded by kt:start and kt:start-next after they have fixed the unit; never invoked by the owner.
+description: Seeds one unit of katai work -- loads its context, puts its design choices to the owner and writes the seed report. Loaded by kt:start and kt:start-next after they have fixed the unit, or before any unit where the repository has no local note yet, to seed the project; never invoked by the owner.
 user-invocable: false
 ---
 
