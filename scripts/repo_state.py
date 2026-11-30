@@ -7,12 +7,12 @@ repository's plans folder and from the local note. Every stage gets the note's
 path and whether git ignores it. Only the stages that run the seed,
 `/kt:start` and `/kt:start-next`, pass `--note`, because the seed alone reads
 the note and carries what the unit needs into its report. With `--note` the
-output ends with the note's text, or with the `project seed:` line where the
-main checkout has no note, at the current path or the earlier one, which
-sends the stage to the seed's project seed. The
-script changes no file of the checkout and writes nothing into katai's
-folders. Its one write is the `git fetch` of origin, which brings origin's commits and moves
-the remote-tracking branches. It prints the text that GitHub returns, such as
+output ends with the note's text. Where the main checkout has no note, at
+the current path or the earlier one, it ends with the `project seed:` line
+instead, which sends the stage to the seed's project seed. The script
+changes no file of the checkout and writes nothing into katai's folders. Its
+one write is the `git fetch` of origin, which brings origin's commits and
+moves the remote-tracking branches. It prints the text that GitHub returns, such as
 titles and branch names, as data that it never runs.
 
 The script runs `git fetch` and each `gh` call side by side, gives each of them
