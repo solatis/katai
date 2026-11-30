@@ -152,13 +152,14 @@ only its project seed this turn and acts on none of the stage's text.
 - `records:`, `root AGENTS.md:`, `submodules:` -- the decision record folder
   and who added its records, the headings of the root `AGENTS.md`, and the
   number of submodules.
-- `local note:` -- the local note's path, with `(excluded no)` where git
-  does not ignore the note, and `(excluded unknown (<reason>))` where git
-  could not tell. `local note: none` means that the file does not exist
+- `local note:` -- the local note's path, with `(excluded yes)` where git
+  ignores the note, `(excluded no)` where it does not, and
+  `(excluded unknown (<reason>))` where git could not tell. `local note: none` means that the file does not exist
   yet, and `none (earlier note at <path>)` that only the note of an earlier
   version of katai exists. In `/kt:start` and `/kt:start-next`, the line
   `local note text:` and the note's text, verbatim, follow it to the end of
-  the output, or the `project seed:` line where no note exists. No other
+  the output, or the `project seed:` line where neither the note nor an
+  earlier note exists. No other
   stage prints the text.
 
 ### Own and shared
