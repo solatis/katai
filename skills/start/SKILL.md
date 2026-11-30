@@ -42,8 +42,8 @@ the run after it.
 
 Otherwise, read and report. The seed writes two files and nothing else: the
 seed report, and the local note with the owner's answers to the values
-asked once, which it first moves where an earlier version of katai left
-it.
+asked once. Where an earlier version of katai left the note elsewhere, the
+seed first moves it.
 You write no code, documents or plans, create no tracker items or branches,
 make no commits and delete nothing. This stage asks for no
 approval: the owner's answers to its questions are answers, and the seed
