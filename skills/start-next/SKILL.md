@@ -34,13 +34,12 @@ printed", says. It writes the local note and its exclude line, and nothing
 below applies. The argument, with any way of working it names, waits for
 the run after it.
 
-Otherwise, read and report. The seed writes two files: the seed report, and
-the local note with the owner's answers to the values asked once. Where an
-earlier version of katai left the note elsewhere, the seed first moves it.
-The one other
-write is closing a met milestone, where `milestones.md` allows it. You
-write no code, documents or plans, create no tracker items or branches,
-make no commits and delete nothing.
+Otherwise, read and report. The seed writes the seed report, the local note
+with the owner's answers to the values asked once, and the note's line in
+the exclude file. Where an earlier version of katai left the note elsewhere,
+the seed first moves it. The one other write is closing a met milestone,
+where `milestones.md` allows it. You write no code, documents or plans,
+create no tracker items or branches, make no commits and delete nothing.
 
 ## Steps
 
