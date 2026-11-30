@@ -130,8 +130,12 @@ def printable(text):
     return "".join(c if c.isprintable() else " " for c in text)
 
 
+def unknown_value(reason):
+    return "unknown (%s)" % reason
+
+
 def unknown(label, reason):
-    return "%s: unknown (%s)" % (label, reason)
+    return "%s: %s" % (label, unknown_value(reason))
 
 
 def failure(reason):
@@ -1009,7 +1013,7 @@ def is_excluded(call, main):
     # ignore. Any other status is a failure, and its reason is shown.
     if result[0] in (0, 1):
         return "yes" if result[0] == 0 else "no"
-    return "unknown (%s)" % stdout_or_reason(result, "git")[1]
+    return unknown_value(stdout_or_reason(result, "git")[1])
 
 
 def read_note(call, checkout):
