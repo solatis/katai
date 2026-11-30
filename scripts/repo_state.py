@@ -111,7 +111,7 @@ PROJECT_SEED_LINE = ("project seed: required -- this repository has no local not
                      "command again.")
 RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
 
-Checkout = namedtuple("Checkout", "top main common worktrees")
+Checkout = namedtuple("Checkout", "top main worktrees")
 # The local note of the main checkout. Its text is None where the file does not
 # exist, and so is earlier_text where no note is left at EARLIER_NOTE_PATH.
 # excluded is "yes" or "no" for whether git ignores the note, or
@@ -713,14 +713,12 @@ def read_checkout(call, home):
     if same_path(top, home):
         return None, NO_REPOSITORY
     listing, reason = git_out(call, "worktree", "list", "--porcelain")
-    common, common_reason = git_out(call, "rev-parse", "--path-format=absolute",
-                                    "--git-common-dir")
-    if listing is None or common is None:
-        return None, failure(reason or common_reason)
+    if listing is None:
+        return None, failure(reason)
     trees = parse_worktrees(listing)
     if not trees or trees[0].bare:
         return None, BARE_MAIN
-    return Checkout(top, trees[0].path, common.strip(), trees), None
+    return Checkout(top, trees[0].path, trees), None
 
 
 def is_github_host(call, host):
