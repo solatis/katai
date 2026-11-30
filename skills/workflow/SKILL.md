@@ -330,12 +330,12 @@ naming the command to type again.
 | 3. Build | `/kt:build [item ...]`                               | merge; deviate from a plan without saying so; invent a reason for a comment                                                        | the build-stage message, then a wait for `/kt:merge`                                               |
 | 4. Merge | `/kt:merge [item ...]`                               | merge a head that is not the reviewed head, or one that GitHub would not accept; merge without the owner having typed `/kt:merge`  | one line per merged pull request                                                                   |
 
-What each stage produces, its skill says. A session may begin at any
-stage, from the plans folder, the tree and GitHub. `/kt:start` with no
-argument reports where each plan stands and names the next command; it
-opens nothing. Where the repository has no local note, that run seeds the
-project first, and the run after it reports. `/kt:build` and `/kt:merge` take the plans and GitHub as
-their whole input and need no seed or plan conversation.
+What each stage produces, its skill says. A session may begin at any stage,
+from the plans folder, the tree and GitHub. `/kt:start` with no argument
+reports where each plan stands and names the next command; it opens nothing.
+Where the repository has no local note, that run seeds the project first,
+and the run after it reports. `/kt:build` and `/kt:merge` take the plans and
+GitHub as their whole input and need no seed or plan conversation.
 
 Stages apply per issue. The owner may open `/kt:merge #12` while `#13` is
 still in review; a stage never waits for the rest of its unit.
