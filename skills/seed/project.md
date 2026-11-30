@@ -9,7 +9,7 @@ local note, so that every unit seeded later finds them there.
 and no `.claude/AGENTS.md`, where an earlier version of katai kept the
 note. On that line the stage loads `kt:seed`, and the seed reads this file
 and runs it alone this turn. It seeds no unit, writes no seed report and
-acts on none of the stage's own text. A skill that the owner's argument
+follows none of the instructions of the stage's own skill. A skill that the owner's argument
 names is invoked for the unit that the next run seeds, so the project seed
 does not load it and asks each value as if the owner had invoked no skill.
 
@@ -34,7 +34,8 @@ the note's. The source of a value decides how it is put:
   The value is the owner's already, so the project seed does not ask it,
   and the note gets no sentence for it.
 - A printed line of history suggests the value, such as the `merge:`,
-  `approvals:`, `recent:`, `ci:`, `release candidates:` or tracker lines.
+  `approvals:`, `recent:`, `ci:` and `release candidates:` lines, or the
+  `milestones:`, `issues:` and `item keys:` lines of the tracker.
   The question names that reading and recommends it, and the owner
   confirms or corrects it.
 - Nothing gives the value. The project seed asks it with the choices that
@@ -61,8 +62,9 @@ The turn ends with one message: the note's path, one line per sentence
 written, and the command for the owner to type again, `/kt:start
 <argument>` or `/kt:start-next <argument>`, with the owner's argument word
 for word, or with none where the owner gave none. That run does what the
-command does in a repository with a note: it seeds the unit, whose seed
-asks only what the note still lacks, or it reports the plans in flight.
+command does in a repository with a note. Where the argument is empty or
+names plans in flight, it reports where those plans stand. Otherwise it
+seeds the unit, whose seed asks only what the note still lacks.
 
 Correct: the merged pull requests carry checks, and the description of one
 of the owner's skills says that it runs that CI. The project seed
