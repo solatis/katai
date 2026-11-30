@@ -3,17 +3,18 @@
 
 A stage runs this script when it loads and reads one `label: value` line per
 value. The values come from git, from GitHub through `gh`, from the
-repository's plans folder and from the local note. Every stage gets the note's
-path and whether git ignores it. Only the stages that run the seed,
-`/kt:start` and `/kt:start-next`, pass `--note`, because the seed alone reads
-the note and carries what the unit needs into its report. With `--note` the
-output ends with the note's text. Where the main checkout has no note, at
-the current path or the earlier one, it ends with the `project seed:` line
-instead, which sends the stage to the seed's project seed. The script
-changes no file of the checkout and writes nothing into katai's folders. Its
-one write is the `git fetch` of origin, which brings origin's commits and
-moves the remote-tracking branches. It prints the text that GitHub returns, such as
-titles and branch names, as data that it never runs.
+repository's plans folder and from the local note. Every stage gets the
+note's path and whether git ignores it. Only the stages that run the seed,
+`/kt:start` and `/kt:start-next`, pass `--note`, because the seed alone
+reads the note and carries what the unit needs into its report. With
+`--note` the output ends with the note's text. Where the main checkout has
+no note, at the current path or the earlier one, it ends with the
+`project seed:` line instead, which sends the stage to the seed's project
+seed. The script changes no file of the checkout and writes nothing into
+katai's folders. Its one write is the `git fetch` of origin, which brings
+origin's commits and moves the remote-tracking branches. It prints the text
+that GitHub returns, such as titles and branch names, as data that it never
+runs.
 
 The script runs `git fetch` and each `gh` call side by side, gives each of them
 20 seconds and ends within 60, because Claude Code aborts a skill whose
@@ -102,8 +103,7 @@ NOTE_PATH = os.path.join(".katai", "AGENTS.md")
 # Where an earlier version of katai kept the note. The seed moves a note it
 # finds there to NOTE_PATH.
 EARLIER_NOTE_PATH = os.path.join(".claude", "AGENTS.md")
-# The argument of the stages that run the seed. Their output ends with the
-# note's text, or with PROJECT_SEED_LINE where the repository has no note.
+# The argument of the stages that run the seed.
 NOTE_ARGUMENT = "--note"
 # The line that ends the output of a stage that runs the seed, where the
 # repository has no note yet.
