@@ -24,12 +24,13 @@ stages read them.
   invoked names, else the one the owner's instructions name, else the one
   the `merge style:` line prints. katai picks no style by itself. The seed
   finds the style this way, and each plan carries it on its `Merge style:`
-  line, which is the style of the build and merge stages. Where nothing
-  names a style, the seed asks the owner once, because the checks of each
-  commit depend on the style: in the project seed, with the `merge style:`
-  line as the recommendation, or in a unit's challenge round, where the
-  local note lacks the style and the line reads `unknown`. It writes the
-  answer into the local note ("Where a fact goes", in
+  line, which is the style of the build and merge stages. The seed asks
+  the owner for the style once, because the checks of each commit depend
+  on it. Where no skill the owner invoked and no instruction names one, the
+  project seed asks it with the style that the `merge style:` line prints
+  as its recommendation. A unit's seed whose note lacks the style asks it
+  only where the line reads `unknown`. The seed writes the answer into the
+  local note ("Where a fact goes", in
   `names-and-facts.md`). A later stage whose plan has no `Merge style:`
   line asks the same question, before the step that needs it, and writes
   the answer into the local note and into the plan's line.
@@ -40,8 +41,9 @@ stages read them.
   nothing, and the head of the pull request must be green in CI, because
   only one new commit reaches the base. The commands are the ones the
   instruction files name; where they name none, the seed asks the owner
-  once, in the project seed or where the local note lacks them. Each plan carries them on its `Commit checks:` line, which the
-  build and merge stages run.
+  once, in the project seed or where the local note lacks them. Each plan
+  carries them on its `Commit checks:` line, which the build and merge
+  stages run.
 - A pull request's body is empty, unless the first of these that names a
   body gives it: a skill the owner invoked, by its own rule; the
   repository's tracked instruction files or the local note; the owner's
@@ -118,8 +120,9 @@ step, in this order:
 4. For the tracker and CI, the skill whose description says that it does
    that kind of step for what this repository uses, as the printed lines
    show it: the tracker of the tracker evidence, or the CI of the `ci:`
-   line. Where two skills do, the seed asks the owner which one takes the
-   step, and writes the answer into the local note.
+   line. The seed puts the choice of that skill to the owner, also where
+   one skill covers the step, as `challenge.md` of `kt:seed`, "The values
+   asked once", says, and writes the answer into the local note.
 
 Where the unit's skill for a step differs from the one the note records,
 because the owner invoked a skill that covers the step or because the
