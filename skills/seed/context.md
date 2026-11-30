@@ -35,8 +35,8 @@ covered:
    report only after you have read it in the tree at a `path:line`.
 5. The history of the scoped paths: `git log --oneline -- <paths>`, and the
    diffs of the commits that introduced or last changed the functions the
-   unit will touch, so that the unit continues the existing direction
-   instead of restarting it.
+   unit will touch, so that you know why each piece the unit meets has its
+   shape.
 6. Plans in flight: every plan in the plans folder whose item is still
    open, as the `plan:` lines name them, for work the unit would collide
    with or build on.
@@ -62,8 +62,10 @@ document.
 Look actively for: settled decisions the unit must honor; a document whose
 content moves next to the code the unit creates, where the instruction
 files have such a rule; known gaps in the dependencies the unit will call;
-what the existing tests and fixtures already pin; and anything in the
-unit's description that contradicts a settled decision.
+what the existing tests and fixtures already pin; each note in the tree
+that opens with "Temporary:", with whether the condition it names now
+holds; and anything in the unit's description that contradicts a settled
+decision.
 
 ## The values the unit rests on
 
@@ -112,6 +114,9 @@ time. Gather them now:
   instruction file, the document or the decision records that hold them,
   each at `path:line`. The plan stage, which reads the rule files of
   `kt:standards`, holds these rules against them.
+- Who outside the repository uses its code: what the instruction files, a
+  release or a package manifest show. It is asked only where a row of the
+  report's table would end or keep a public piece.
 - For each existing item: the item, and the skill that read it.
 
 Each value has a source: a printed line, an instruction file at
@@ -121,10 +126,12 @@ is asked once, in the challenge round (`challenge.md`).
 ## The orientation the root file lacks
 
 Read the root instruction file (`kt:workflow`, "Where a fact goes") for the
-layout, the build, lint and test commands, and the conventions of the code
-in the scoped set. For each of these that the file says nothing about,
-gather it from the tree: the layout in a few lines, each command with the
-file that names it, each convention with a path that shows it. Gather
+layout, the build, lint and test commands, the conventions of the code in
+the scoped set, and who outside the repository uses its code. For each of
+these that the file says nothing about, gather it from the tree: the layout
+in a few lines, each command with the file that names it, each convention
+with a path that shows it, and each outside consumer with the tag, the
+manifest or the document that shows it. Gather
 nothing where the local note says that the root file takes no orientation,
 and nothing that a plan in flight already adds. `report.md` lists the
 orientation, and the plan stage lands it. The orientation holds nothing of

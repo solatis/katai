@@ -57,5 +57,3 @@ reason.
   That repetition is wanted.
 - The rule has no check. Whether it holds shows in the owner's remarks on
   later units.
-- By "Changing a rule", the sentences of the section stay as they are until
-  one unit has been built under them.

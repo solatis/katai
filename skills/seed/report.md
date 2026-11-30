@@ -33,11 +33,11 @@ Orientation section is omitted the same way where the seed gathered none.
 - `# Brief` -- prose for the owner to read, at most 200 words, no tables,
   no paths: the one section whose claims the sections below evidence
   instead of carrying paths themselves. Three paragraphs: what the unit is
-  and what is true when its issues are merged; how it will be done, the
-  approach and the shape of the change in plain words; how it fits the
-  milestone's goals where there is one and what is in flight, why it comes
-  now, and what it leaves for later. Written for a reader who has not
-  opened the sources.
+  and what is true when its issues are merged; how it will be done, the end
+  state in plain words, naming each piece it ends or merges and each piece
+  it leaves beside the new code; how it fits the milestone's goals where
+  there is one and what is in flight, why it comes now, and which features
+  it leaves for later. Written for a reader who has not opened the sources.
 - `# Issues` -- one block per issue, in landing order:
 
   ```
@@ -52,17 +52,20 @@ Orientation section is omitted the same way where the seed gathered none.
   that does not exist yet, the key's place stays open.
 
 - `# Decisions` -- a numbered list, one entry per design choice and per
-  constraint from Shape each issue, one to three lines each: the issues it
+  constraint of Shape each issue that binds no piece, one to three lines each: the issues it
   applies to, the choice or the constraint, the alternative it beats where
   there is one, the reason, its provenance (owner, tree or agent), and
   `settled by <path>` (an `owner` or `tree` source),
-  `settled by owner, <date>` (the challenge round) or `proposal`. Write
-  "none" if the unit leaves no choice to make.
-- `# Code involved` -- one line per file, package or directory in the
-  scoped set: the path, with `path:line` for each function the unit
-  changes, then what it does and how the unit touches it. A plan stage in a
-  cleared session reads this in place of the context load, so it names every
-  file a plan will name.
+  `settled by owner, <date>` (the challenge round) or `proposal`. A verdict
+  about an existing piece is its row in Existing pieces and no entry here.
+  Write "none" if the unit leaves no choice to make.
+- `# Existing pieces` -- per issue, under its slug: the end state in plain
+  sentences, then the table of `code.md`, "The pieces a change meets", with
+  its "Called on their contract:" and "Searched:" lines. Below them, one
+  line per other file, package or directory in the scoped set, with what
+  the unit does there. A plan stage in a cleared session reads this in
+  place of the context load, so it names every piece and every file a plan
+  will name.
 - `# Orientation` -- what `context.md`, "The orientation the root file
   lacks", gathered: the file it goes into, or a new root `AGENTS.md`, then
   one fact per line, in the words it will have there, each with the path it
@@ -70,9 +73,9 @@ Orientation section is omitted the same way where the seed gathered none.
 - `# Open questions` -- a numbered list of everything the unit's items or
   sources contradict or leave open, every stale entry or gap the survey
   found, every choice Shape each issue found was not yours to make, every
-  question the owner deferred, and one line per kind of leftover, with its
-  count and its names. Ask; do not resolve by assumption. Write "none" if
-  there are none.
+  question the owner deferred, each "Temporary:" note whose condition now
+  holds, and one line per kind of leftover, with its count and its names.
+  Ask; do not resolve by assumption. Write "none" if there are none.
 - `# Proposed commits` -- per issue, under its slug, numbered commit
   subjects in the commit form of `kt:workflow`, "Names", in the order you
   would land them: the outline the plan will refine, so that the owner can

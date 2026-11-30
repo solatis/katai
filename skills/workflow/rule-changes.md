@@ -70,8 +70,10 @@ change costs before the owner approves it.
    asks for the wrong thing. A rule that was not applied gets a check that
    cannot be skipped: a script, a line that the harness runs, or a question
    of the cold reader. It gets no further rule text.
-4. The sentence. The change quotes the sentence before and after, with its
-   file and section. It changes one or two sentences.
+4. The sentences. The change quotes each sentence before and after, with
+   its file and section. It rewrites or removes each sentence that the new
+   rule makes redundant or contradicts, so that the files read as if the
+   rule had always been there, and it changes no other sentence.
 5. The replay. For each remark, the change says what the new sentence would
    have produced at that place. Then it searches the owner's earlier
    remarks in this repository for the opposite complaint, in its lessons
@@ -90,13 +92,12 @@ change costs before the owner approves it.
    such a rule rewrites its record in the same commit. katai's rules have
    their records in katai's `doc/adr/`. A repository without records, and
    the owner's own configuration, have none, and the proposal says so.
-8. A pause. A sentence that a rule change changed changes again only after
-   one unit has been built under it. The owner's own words lift the pause.
 
 No stage asks the owner for a rule change. The postmortem drafts the
 unit's lessons and the owner picks and reviews them, as "Lessons" says, and
-a rule changes only when the owner asks for it. During a review the build
-fixes the places the owner remarked on and asks for no rule change. When
+a rule changes only when the owner asks for it. During a review the work
+fixes what each remark reaches, as the first of the three things in
+`SKILL.md` says, and asks for no rule change. When
 the owner writes that a rule changes now, it changes in that build, in a
 commit of its own, except a rule of katai, which changes only from a
 session in katai's own clone. What the owner wants of the work becomes a

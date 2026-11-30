@@ -62,8 +62,11 @@ open question instead.
 The steps rest on the side files of `kt:workflow` that hold the work of the
 seed. Read `${CLAUDE_SKILL_DIR}/../workflow/branches-and-steps.md` and
 `${CLAUDE_SKILL_DIR}/../workflow/names-and-facts.md` before step 1, where
-this session has not read them yet. Then work through the three references
-beside this file, in this order, each read whole before its step begins:
+this session has not read them yet. Before step 2, read rules 13 to 18 and
+the section "The pieces a change meets" of
+`${CLAUDE_SKILL_DIR}/../standards/code.md`, because Shape each issue writes
+that table. Then work through the three references beside this file, in
+this order, each read whole before its step begins:
 
 1. `${CLAUDE_SKILL_DIR}/context.md`: how to load the unit's context from
    the sources above, and the values the unit rests on.

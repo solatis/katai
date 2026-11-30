@@ -10,7 +10,9 @@ how each language writes strings and comments, and finds the scope of a
 walkthrough from the indentation of formatted code. It knows no grammar.
 
 With --plan the check also reads the Tests part of a plan, where each test
-sketch names its kind, what it pins, why it has its level and its fakes.
+sketch names its kind, what it pins, why it has its level and its fakes,
+and its Design, which holds a Searched line and whose table of pieces gives
+each piece a verdict and each kept piece a ground.
 
 The check takes files and directories, the files that a git range changed, or
 with --words the words of a person passed on unchanged. The words before the
@@ -684,6 +686,10 @@ RULES = {
     "T2": "a test sketch names its kind: unit, integration or end-to-end",
     "T3": "a test sketch says what it pins and why it has its level",
     "T4": "a test sketch names each fake by its Rationale row, or says none",
+    "P1": "a plan's Design holds its Searched line",
+    "P2": "a row of the table of pieces has four cells and a verdict of code.md",
+    "P3": "a row's verdict fits what its after-the-change cell says",
+    "P4": "a kept beside row opens its because with a ground of rule 15 of code.md",
 }
 
 Finding = namedtuple("Finding", "path line rule message")
@@ -1071,6 +1077,82 @@ def check_test_part(path, raw_lines):
             for f in check_sketch(path, i + 1, raw_lines[i + 1:j], decisions)]
 
 
+# ---------------------------------------------------------------------------
+# The table of pieces that opens a plan's Design
+# ---------------------------------------------------------------------------
+
+# The verdicts of code.md, "The pieces a change meets": those of a piece
+# that no other code serves after the change, and those of a piece that
+# other code serves.
+ALONE = ("changed", "renamed to", "moved to")
+SERVED = ("ended", "merged into", "kept beside")
+# The forms that a ground of rule 15 of code.md opens with. A test pins them
+# to code.md, as rule 9 there asks of a second copy.
+GROUNDS = ("outside:", "owner:", "other author:", "rule:")
+# A cell ends at a pipe that no backslash escapes.
+CELL = re.compile(r"(?<!\\)\|")
+
+
+def cells_of(row):
+    """Return the cells of a table row, without backticks and asterisks."""
+    parts = CELL.split(row.strip())
+    parts = parts[1:] if parts and not parts[0].strip() else parts
+    parts = parts[:-1] if parts and not parts[-1].strip() else parts
+    return [p.strip().replace("`", "").replace("*", "") for p in parts]
+
+
+def pieces_rows(raw_lines, blocks, part):
+    """Return (line, cells) for each row of the first table in `part` whose
+    first header cell is "piece", or None where `part` holds no such table."""
+    fenced = {k for i, j in blocks for k in range(i, j + 1)}
+    lines = [(k, raw_lines[k].strip()) for k in range(part.first, part.end) if k not in fenced]
+    for n, (_, ln) in enumerate(lines):
+        head = cells_of(ln) if ln.startswith("|") else []
+        if head and normalized(head[0]) == "piece":
+            rows = []
+            # The line after the header is its separator.
+            for k, row in lines[n + 2:]:
+                if not row.startswith("|"):
+                    break
+                rows.append((k + 1, cells_of(row)))
+            return rows
+    return None
+
+
+def check_pieces(path, raw_lines):
+    """Return the P findings of a plan: its Searched line and its table of pieces."""
+    blocks = fences(raw_lines)
+    part = section_of(raw_lines, "design", blocks)
+    if part is None or not any("searched:" in ln.lower()
+                               for ln in raw_lines[part.first:part.end]):
+        return [Finding(path, part.first if part else 1, "P1",
+                        "the Design has no `Searched:` line")]
+    out = []
+    for line, cells in pieces_rows(raw_lines, blocks, part) or []:
+        if len(cells) != 4:
+            out.append(Finding(path, line, "P2", "the row has %d cells, not 4" % len(cells)))
+            continue
+        after, verdict = normalized(cells[1]), normalized(cells[2])
+        alone = after.startswith("nothing else")
+        fits = ALONE if alone else SERVED
+        if not verdict.startswith(ALONE + SERVED):
+            out.append(Finding(path, line, "P2", "%r is no verdict of code.md" % cells[2]))
+        elif alone and after != "nothing else":
+            out.append(Finding(path, line, "P3",
+                               "a \"nothing else\" cell holds no other word: %r" % cells[1]))
+        elif not verdict.startswith(fits):
+            out.append(Finding(path, line, "P3", "%r does not fit %r" % (cells[2], cells[1])))
+        elif verdict.startswith("kept beside") and not cells[3].lower().startswith(GROUNDS):
+            out.append(Finding(path, line, "P4",
+                               "the kept beside row names no ground of rule 15 of code.md"))
+    return out
+
+
+def check_plan(path, raw_lines):
+    """Return the T and P findings of a plan."""
+    return check_test_part(path, raw_lines) + check_pieces(path, raw_lines)
+
+
 def check_source(src, opts):
     """Return the findings of one Source."""
     raw_lines = src.text.splitlines()
@@ -1227,7 +1309,7 @@ EPILOG = """\
 rules:
 %s
 
-N1 to N8, D1 and T1 to T4 are findings. W1 to W3 are warnings, which are off by default
+N1 to N8, D1, T1 to T4 and P1 to P4 are findings. W1 to W3 are warnings, which are off by default
 and never change the exit status.
 
 R0, which separates an item from a wrapped sentence: a comment line that
@@ -1266,6 +1348,12 @@ per test or group of tests, or the word "none". Each block has a line
 repeats the first cell of a row of the table below the heading "Rationale".
 The four lines may stand behind a comment marker. A T finding names the line
 of the block's opening fence.
+
+The Design is the text below the heading "Design". It holds a line with
+"Searched:", and its table of pieces is the first table there whose first
+header cell is "piece". The rows hold the four cells and the verdicts that
+code.md, "The pieces a change meets", gives them. A P finding names the
+line of the row, or the first line of the Design.
 
 words: --words takes the rest of the command line, so it comes after every
 other option. The scope is the words before the first word that ends with a
@@ -1333,7 +1421,8 @@ def parse_args(argv):
                    help="check the fenced code blocks of a Markdown document (repeatable)")
     p.add_argument("--plan", action="append", default=[], metavar="FILE",
                    help="check a plan: its fenced code blocks as --markdown does, "
-                        "and its Tests part, see \"plan\" below (repeatable)")
+                        "its Tests part and its Design, see \"plan\" below "
+                        "(repeatable)")
     p.add_argument("--markdown-too", action="store_true",
                    help="with --git-range, also check the changed .md files")
     p.add_argument("--warn", action="store_true",
@@ -1537,7 +1626,7 @@ def main(argv=None):
     # findings when a caller joins stderr to stdout.
     for path, reason in inputs.skipped:
         print("skipped %s: %s" % (path, reason), file=sys.stderr)
-    plans = {f for p in args.plan for f in check_test_part(p, read_text(p).splitlines())}
+    plans = {f for p in args.plan for f in check_plan(p, read_text(p).splitlines())}
     found = sorted({f for s in inputs.sources for f in findings_of(s, opts, changed)} | plans)
     for f in found:
         print("%s:%d: %s: %s" % f)

@@ -77,10 +77,13 @@ of `comments.md` says how it is commented.
     show. Where the tree shows none, the plan proposes one in a Rationale
     row.
 17. A change holds the tests it adds or rewrites to these rules and leaves
-    the others as they are. A new case in an existing structure, such as a
-    table of cases behind one fixture, continues that structure, and the
-    plan names the structure. No change rewrites existing tests only to
-    bring them under these rules. That is work of its own.
+    the others as they are. A test of a piece that the change ends or
+    merges goes with the piece. It moves to the piece that replaces it only
+    where it pins a behavior that no test of that piece pins. A new case in
+    an existing structure, such as a table of cases behind one fixture,
+    continues that structure, and the plan names the structure. No change
+    rewrites existing tests only to bring them under these rules. That is
+    work of its own.
 
 Correct: a change adds a decoder and a route that stores what it decodes.
 The plan sketches a property test that decodes drawn values after encoding

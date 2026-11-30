@@ -35,8 +35,8 @@ session, from any checkout and from a linked worktree.
   With more than one unit at this stage, the argument names it; without an
   argument, ask the owner which.
 - The seed report, `<unit>-seed.md` in the plans folder, is read whole. Its
-  sections are the inputs here, and its Code involved section stands in for
-  the seed conversation this session may not have had.
+  sections are the inputs here, and its Existing pieces section stands in
+  for the seed conversation this session may not have had.
 - Draft plans of the unit (`plan:` lines with its `Unit:` and
   `Status: draft`): the plans are written, and the stage resumes at the
   review. Read the owner's answer from the owner's review channel. An answer
@@ -148,8 +148,21 @@ session, from any checkout and from a linked worktree.
    other plan's branch, and its commits assume only what the other plan's
    commits deliver.
 
-   Then attack each plan, before the other checks, because a finding of
-   the attacker changes the design that they would check:
+   Run the step check on each plan, from the scripts folder whose absolute
+   path the loaded `kt:standards` shows:
+
+   ```
+   python3 <standards scripts>/check_steps.py --plan <plans folder>/<slug>-plan.md
+   ```
+
+   Fix every finding in the sketches, the table of pieces and the Tests
+   part, and run the check again until its last line reports 0 findings. A
+   finding on a `kept beside` row is fixed by its ground or by another
+   verdict.
+
+   Then attack each plan, before the audits, because a finding of the
+   attacker changes the design that they would check. The step check runs
+   first, so that the attacker reads every ground the plan gives:
 
    ```
    kt:attack-plan <plans folder>/<slug>-plan.md
@@ -158,24 +171,20 @@ session, from any checkout and from a linked worktree.
    The call holds the plan's path and no other word. Save the answer
    verbatim as `<slug>-plan-attack.md` in the plans folder. Close each
    finding in one of three ways: a change to the plan, a question to the
-   owner, or a decline with the `path:line` or the Rationale row that
-   refutes the case. Append one line per finding to the file,
+   owner, or a decline with the `path:line` in the tree that refutes the
+   case. A row of the plan refutes no finding, because the plan's author
+   wrote it, except an owner row in the owner's words that it quotes. A
+   finding about an existing piece closes as rule 15 and the section "The
+   pieces a change meets" of `code.md` say, and a piece that the plan keeps
+   beside the new code after a finding goes to step 6 with the attacker's
+   case. Append one line per finding to the file,
    `<plan line> | changed`, `<plan line> | question` or
    `<plan line> | declined: <reason>`. A decline without a line that
    refutes the case is no decline. The attack runs once per plan, and
    again after a redirect only when the redirect changes the Design, the
-   Rationale or the Tests part.
-
-   Run the step check on each plan, from the scripts folder whose absolute
-   path the loaded `kt:standards` shows:
-
-   ```
-   python3 <standards scripts>/check_steps.py --plan <plans folder>/<slug>-plan.md
-   ```
-
-   Fix every finding in the sketches and in the Tests part, and run the
-   check again until its last line reports 0 findings. Keep that last line
-   of each plan for step 6. Then read every sketch whose style line says
+   Rationale or the Tests part. Run the step check again on each plan that
+   the closures changed, and keep its last line of each plan for step 6.
+   Then read every sketch whose style line says
    `bare`. Its `because:` line says why none of the function's lines makes
    the reader stop. When a sketch lacks that reason, write it if it holds
    for every line of the function. Otherwise sketch the notes or the
@@ -192,7 +201,8 @@ session, from any checkout and from a linked worktree.
    Each row is closed in one of three ways: a change to the plan, a
    Rationale row marked `proposal` that names the rule the plan departs
    from and why, so that the owner rules on it in step 6, or a decline with
-   its reason. Keep the rows and how each was closed for step 6. The audits
+   its reason. A row that a piece is left beside the new code is declined
+   as rule 15 of `code.md` says. Keep the rows and how each was closed for step 6. The audits
    run once per plan and not again after a redirect, unless the redirect
    changes the Design or the Tests part.
 
@@ -202,11 +212,22 @@ session, from any checkout and from a linked worktree.
 
    The body, per plan in landing order: one line saying what the issue
    delivers, one line with the last line of the plan's step check from step
-   5, one line per finding of the plan's attack with how it was closed, one
-   line per row of the plan's two audits that was declined, with the rule
-   and the reason, then three labeled lists. "Settled by you:" and
-   "Proposed here:" are built from the plan's Rationale rows, every row in
+   5, one line per finding of the plan's attack with how it was closed,
+   except a finding that "Left beside the new code:" shows, one line per
+   row of the plan's two audits that was declined, with the rule and the
+   reason, then five labeled lists. "Left beside the new code:" and "Ends:"
+   are built from the table that opens the plan's Design, and "Settled by
+   you:" and "Proposed here:" from the plan's Rationale rows, every row in
    exactly one of them.
+   - "Left beside the new code:" first. One line per `kept beside` row with
+     its ground, per sharing put to the owner, per piece kept after a
+     finding of the attack, with the attacker's case, and per rule, list
+     of cases or order of calls that a sketch of the Design holds and that
+     the tree or another sketch holds too. With none, it says
+     "nothing" and gives the "Searched:" line and the number of pieces
+     that the attacker listed.
+   - "Ends:" one line per `ended`, `merged into`, `renamed to` or
+     `moved to` row, with where its callers and tests go.
    - "Settled by you:" one line per owner row, the decision and the date,
      nothing else.
    - "Proposed here:" one line per proposal row, the decision, the
@@ -221,15 +242,19 @@ session, from any checkout and from a linked worktree.
      A wrong value meets the owner here, before any code. Below them, each
      sentence step 4 wrote, with where it went.
 
-   A label with no rows is left out. One decision per line, the decision
-   before its reason. The approval settles the proposals as it settles the
+   A label with no rows is left out, except "Left beside the new code:".
+   One decision per line, the decision before its reason. The approval
+   settles the proposals as it settles the
    open questions.
 
 7. The owner's answer is one of two.
    - An approval, also one that carries remarks ("Asking and reviews").
-     Fold each remark into the plan it concerns. A remark about comments
-     rewrites every sketch it concerns, as `plan-shape.md`, Design, says,
-     and the step check of step 5 runs again on the plans it changed. A
+     Fold each remark into the plans it reaches, as the first of the three
+     things in `kt:workflow`, "Lessons and rule changes", says. A remark
+     that reopens the shape makes the answer a redirect, because the owner
+     has not seen the tables that it changes. A remark about comments rewrites every sketch it
+     concerns, as `plan-shape.md`, Design, says, and the step check of step
+     5 runs again on the plans it changed. A
      remark that corrects a value which holds beyond this unit, such as the
      reviewer or a release line, also becomes a sentence as step 4 writes
      one, and so does a drop of the orientation commit, such as "The root
@@ -241,7 +266,8 @@ session, from any checkout and from a linked worktree.
      the owner invokes `/kt:build`.
    - A reply that does not approve is a redirect, also when it only asks
      something back. Answer what it asks, and fold every point of it into
-     the plans it concerns. An issue it adds gets its item by step 1 and its
+     the plans it reaches, as the remarks of an approval are folded. An
+     issue it adds gets its item by step 1 and its
      plan by step 3. Run the step check of step 5 again on the plans it
      changed, and show all of the unit's plans for review again from step 6.
      Never start code on a plan the owner redirected.
@@ -251,7 +277,8 @@ exactly: one line per issue in landing order with its item (or "no item"),
 its branch and its plan's path; one line naming who took the tracker step,
 such as "tracker: <skill> <step>", "tracker: gh issue create" or "tracker:
 none"; the owner's remarks quoted, if any, with how the plans now honor
-them; the sentences step 4 wrote, with where; the open questions the plans
+them and the hits of each remark's search that the plans do not fix; the
+sentences step 4 wrote, with where; the open questions the plans
 recorded, each with the recommendation the approval has now settled; one
 line saying the build waits for `/kt:build`.
 

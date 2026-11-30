@@ -77,5 +77,3 @@ any comment explains it.
   it.
 - A reader round returns more rows, because it now reports terms in code
   comments.
-- By "Changing a rule", the changed sentences stay as they are until one
-  unit has been built under them.

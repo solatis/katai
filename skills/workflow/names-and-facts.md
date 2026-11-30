@@ -73,8 +73,9 @@ where shared:
 - Code orientation goes into the root instruction file: the tracked root
   `AGENTS.md`, or the tracked root `CLAUDE.md` where the repository has
   that and no `AGENTS.md`. It is what any person or coding assistant needs
-  to work in the code: the layout, the build, lint and test commands, and
-  the conventions of the code. The seed gathers what the file lacks from
+  to work in the code: the layout, the build, lint and test commands, the
+  conventions of the code, and what code outside the repository uses of
+  it. The seed gathers what the file lacks from
   the tree, and the unit's first plan lands it in a `docs` commit of its
   pull request, which the owner and the repository's other reviewers see.
   Where the repository has no such file, the commit proposes a root

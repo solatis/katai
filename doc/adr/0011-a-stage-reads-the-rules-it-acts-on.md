@@ -72,7 +72,12 @@ it:
   file, `narrative-languages.md` included, because its commits carry code,
   tests, comments and documents and its audits hold them to each file. It
   reads `checks.md` after the last code commit of its first issue.
-- A fork reads what its own skill names.
+- The seed, before it shapes the first issue: rules 13 to 18 and the
+  section on pieces of `code.md`, whose table its Existing pieces section
+  holds (record 0013).
+- A fork reads what its own skill names. `kt:attack-plan` reads rule 15
+  and the section on pieces of `code.md`, whose terms the plan's table
+  uses.
 
 `checks.md` holds the one procedure of the checks after a change, with the
 one numbering. The build stage reads it and adds only what is its own:
@@ -135,6 +140,3 @@ near the same in lines.
 A stage that skips a side file its text names misses the rules in it. The
 first paragraph of each stage names the files, and the list at the top of
 `kt:workflow` names who reads each.
-
-By "Changing a rule", the read lists stay as they are until one unit has
-been built under them.
