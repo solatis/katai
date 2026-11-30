@@ -62,13 +62,15 @@ a commit of this unit is not asked.
 The values of a repository that every unit rests on (`context.md`, "The
 values the unit rests on") are asked once and written into the local note.
 The project seed (`project.md`) puts them to the owner before the
-repository's first unit, all but the two that only a unit raises. A unit's
-seed asks each value of the list that no instruction file, sentence of the
-local note, covering skill or plan in flight gives, and that the printed
-lines do not settle on their own. A `release candidates:` line, for
-example, names a branch but does not say whether it takes merges. Where
-the printed lines show history's answer, it is the recommendation. "Where the answers go" says where each answer is
-written, so that no later unit asks it again.
+repository's first unit, all but who outside the repository uses its code
+and a unit's step skill that differs from the note's, which only a unit
+raises. A unit's seed asks each value of the list that no instruction
+file, sentence of the local note, skill whose description covers the
+value's step, or plan in flight gives, and that the printed lines do not
+settle on their own. A `release candidates:` line, for example, names a
+branch but does not say whether it takes merges. Where the printed lines
+show history's answer, it is the recommendation. "Where the answers go"
+says where each answer is written, so that no later unit asks it again.
 
 - The base, where the instruction files name none. The recommendation is
   the branch the `base:` line names.
@@ -76,7 +78,8 @@ written, so that no later unit asks it again.
   owner invoked name one. The choices are squash, fast-forward and merge
   commit, in that order. The recommendation is the style the `merge:` line
   counts most, and there is none where it counts no pull request. A unit's
-  seed asks it only where the `merge style:` line reads `unknown`.
+  seed asks it only where the `merge style:` line, which names the style
+  that more than half of those pull requests show, reads `unknown`.
 - Each release candidate that the instruction files and the covering skills
   do not name. One question per candidate, with three choices in this
   order: "takes every merge", "only when named at the plan review" and
