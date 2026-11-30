@@ -61,13 +61,13 @@ a commit of this unit is not asked.
 
 The values of a repository that every unit rests on (`context.md`, "The
 values the unit rests on") are asked once and written into the local note.
-The project seed (`project.md`) puts each of them to the owner before the
-repository's first unit. A unit's seed asks each value of the list that no
-printed line, instruction file or covering skill settles, with history's
-answer as the recommendation. A `release candidates:` line, for example,
-names a branch but does not say whether it takes merges. Read the
-instruction files, the local note and the plans in flight first: a value
-they give is not asked. "Where the answers go" says where each answer is
+The project seed (`project.md`) puts them to the owner before the
+repository's first unit, all but the two that only a unit raises. A unit's
+seed asks each value of the list that no instruction file, sentence of the
+local note, covering skill or plan in flight gives, and that the printed
+lines do not settle on their own. A `release candidates:` line, for
+example, names a branch but does not say whether it takes merges. Where
+the printed lines show history's answer, it is the recommendation. "Where the answers go" says where each answer is
 written, so that no later unit asks it again.
 
 - The base, where the instruction files name none. The recommendation is
@@ -171,10 +171,11 @@ in its Where line. The plan's Rationale repeats a design answer under
 "settled by" in the same words, so that the build can land it marked the
 same way. A value is a workflow fact (`kt:workflow`, "Where a fact goes"):
 write it into the local note as its answer comes, as "The local note" there
-says, so that a unit seeded next reads it. Which skill takes a step for
-this unit stays on its `steps:` line, and the note's skill for a step
-changes only on the owner's answer to the question about a step skill that
-differs from the note's. A choice the owner left to you is `proposal` and keeps your
+says, so that a unit seeded next reads it. The answer about which skill
+takes a step goes into the note too. Where a unit uses another skill for a
+step than the note records, its `steps:` line carries the unit's skill, and
+the note changes only where the owner answers so when the seed asks about
+that difference. A choice the owner left to you is `proposal` and keeps your
 recommendation. An answer that gives an issue a new direction reshapes it
 before the report is written: run Shape each issue again for what the
 answer touches, and ask what the new shape raises.
