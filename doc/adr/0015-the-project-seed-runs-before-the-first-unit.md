@@ -4,10 +4,11 @@ Date: 2026-11-30
 
 ## Context
 
-The seed of each unit asked the values of the repository that nothing
-settled, such as the merge style or how items are made, in its challenge
-round, the round of questions it puts to the owner before its report, and wrote the answers into the local note
-([0009](0009-what-a-stage-learns-goes-by-its-kind.md)). A value that the
+Before this change, the seed of each unit asked the owner each value of
+the repository that nothing settled, such as the merge style or how items
+are made. It asked them in its challenge round, the round of questions it
+puts to the owner before its report, and wrote the answers into the local
+note ([0009](0009-what-a-stage-learns-goes-by-its-kind.md)). A value that the
 history of the repository suggested, such as the merge style of the last
 merged pull requests or the forms of their names, was taken without a
 question, so the owner never saw a wrong reading.
@@ -54,7 +55,8 @@ owner's own tools.
   seed asks whether `.katai/` also goes into the tracked `.gitignore`. A
   yes lands as a `chore` commit, the first of the next unit's first pull
   request (owner, 2026-11-30). The seed adds that commit only where the
-  tracked `.gitignore` lacks the line and no plan in flight adds it.
+  tracked `.gitignore` lacks the line and no plan of a unit that has not
+  merged yet adds it.
 - The script asks git with `git check-ignore` whether it ignores the note
   in the main checkout, so the exclude file, a `.gitignore` line and the
   global excludes all count.
@@ -91,10 +93,13 @@ owner's own tools.
 
 The first start in a repository needs the command a second time. A
 repository with an earlier note, or with a note from before this change,
-gets the values its note lacks from its next unit's seed. A plan made
+gets the values its note lacks from its next unit's seed. It runs no
+project seed, so its units confirm no guess from history: they ask only
+what nothing settles. A plan made
 before this change still builds, because the plan, build and merge stages
 do not pass `--note`.
 
 A recorded step skill that the session's skill listing no longer holds
 stops the unit at its seed until the owner answers whether the note
-changes.
+changes. Where the owner keeps the note, the unit's `steps:` line names
+the skill that the order gives without the note's.
