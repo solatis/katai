@@ -31,16 +31,20 @@ owner's own tools.
 - `repo_state.py --note` ends its output with the line
   `project seed: required` where the main checkout has no note and no
   earlier note. The marker is the file `.katai/AGENTS.md`, because an
-  empty folder records no fact. The choice is the script's, so no stage
-  judges when a project seed runs (owner, 2026-11-30).
+  empty folder records no fact. The script decides when a project seed
+  runs, so no stage judges it (owner, 2026-11-30). The line comes only with
+  `--note`, after every other line, so the plan, build and merge stages
+  never see it.
 - On that line the stage loads `kt:seed`, and the seed runs
   `skills/seed/project.md` alone that turn. It writes the exclude line and
   the note, seeds no unit and ends with the command to type again.
 - `skills/seed/challenge.md`, "The values asked once", is the one list of
-  the values of a repository. The project seed asks each of them, and a
-  unit's seed asks each that the note lacks and nothing else settles, so a repository with an
-  earlier note, a note from before this change or a project seed cut short
-  still gets every value asked.
+  the values of a repository. The project seed asks each of them except
+  the two that only a unit raises: who outside the repository uses its
+  code, and a unit's step skill that differs from the note's. A unit's
+  seed asks each value that the note lacks and nothing else settles, so a
+  repository with an earlier note, a note from before this change or a
+  project seed cut short still gets every value asked.
 - The project seed confirms each value that history suggests, asks each
   value that nothing settles, and does not ask a value an instruction file
   states (owner, 2026-11-30).
@@ -70,6 +74,10 @@ owner's own tools.
 - A pull request of its own for the `.gitignore` line, at once. It runs
   outside the stages and their checks.
 - A push of the line onto the base. It skips review.
+- A stop line in every stage where no note exists. It would stop
+  `/kt:build` of a plan made before this change.
+- Parsing `.gitignore` in the script. It repeats the pattern rules of git,
+  which `git check-ignore` applies.
 - Asking only the values that nothing settles. A guess from history would
   still reach every unit unseen.
 - Confirming every value. It asks what the owner's own files already say.
@@ -93,11 +101,10 @@ owner's own tools.
 
 The first start in a repository needs the command a second time. A
 repository with an earlier note, or with a note from before this change,
-gets the values its note lacks from its next unit's seed. It runs no
-project seed, so its units confirm no guess from history: they ask only
-what nothing settles. A plan made
-before this change still builds, because the plan, build and merge stages
-do not pass `--note`.
+gets the values its note lacks from its next unit's seed. It runs no project
+seed, so its units confirm no guess from history and ask only what nothing
+settles. A plan made before this change still builds, because the plan,
+build and merge stages do not pass `--note`.
 
 A recorded step skill that the session's skill listing no longer holds
 stops the unit at its seed until the owner answers whether the note
