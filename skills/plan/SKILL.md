@@ -127,13 +127,16 @@ session, from any checkout and from a linked worktree.
 
    Where the seed report's first list of Proposed commits opens with the
    `chore` commit that adds `.katai/` to `.gitignore`, the unit's first plan
-   carries it as its first commit, with one Knowledge row that says the
-   line comes from the owner's answer in the local note.
+   carries it as its first commit. Its Knowledge row names the owner's
+   answer in the local note as its evidence. The commit adds the line
+   alone, so no sentence of the workflow reaches the tracked file.
 
    Where the seed report has an Orientation section, the unit's first plan
-   lands it in the root instruction file: a `docs` commit before its other
-   commits, after the `.gitignore` commit where the plan has one, one Knowledge row per fact, and a Rationale row marked
-   `proposal`, so that the owner can drop the commit at the review.
+   lands it in the root instruction file through a `docs` commit, with one
+   Knowledge row per fact and a Rationale row marked `proposal`, so that
+   the owner can drop the commit at the review. The `docs` commit comes
+   before the plan's other commits, and after the `.gitignore` commit where
+   the plan has one.
 
    In the owner's own repository with no documentation structure, which is
    no root `AGENTS.md` or one whose headings on the `root AGENTS.md:` line
