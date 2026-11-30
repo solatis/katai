@@ -61,6 +61,7 @@ the owner invoked it for the task. It may refer to `kt:github` for the
 commands, by its name "the github skill".
 
 A tie between two skills for the tracker or CI is asked once in a
-repository, at the seed, and the local note keeps the answer, as
+repository, by the project seed or by the seed of the first unit that
+meets it, and the local note keeps the answer, as
 [0008](0008-the-seed-records-which-skill-takes-each-step.md) and
 [0015](0015-the-project-seed-runs-before-the-first-unit.md) decide.
