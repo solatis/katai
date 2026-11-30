@@ -98,6 +98,9 @@ time. Gather them now:
   files name no command, under either style, this value has no source.
 - The release lines: each `release candidates:` line, and what the
   instruction files or a covering skill say about it.
+- The pull request body: what `kt:workflow`, "Branches and commits", says
+  it holds, from the first source of its list that names one. Where none
+  does, the body is empty.
 - The reviewer: the one the instruction files name, else the one the skill
   that covers pull requests names. Where neither names one, the `approvals:`
   line is history's answer, for the challenge round.

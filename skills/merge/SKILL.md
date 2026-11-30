@@ -101,10 +101,9 @@ rows are not all settled, and the owner decides; then the postmortem.
 
 ## The merge style
 
-The merge style is the one `kt:workflow`, "Branches and commits", gives.
-Where the plan's `Invoked:` line names a skill, load it to read the style
-it names. Where the style is still unknown, ask the owner as that section
-says, before the first pull request lands, and write the answer as
+The merge style is the plan's `Merge style:` line (`kt:workflow`,
+"Branches and commits"). Where the plan has no such line, ask the owner as
+that section says, before the first pull request lands, and write the answer as
 `${CLAUDE_SKILL_DIR}/../workflow/names-and-facts.md` says, which you read
 first. Read the style file for it,
 `${CLAUDE_SKILL_DIR}/squash.md`, `${CLAUDE_SKILL_DIR}/fast-forward.md` or
@@ -128,8 +127,9 @@ request its base branch belongs to):
    the base, by the skill that takes the merge, which gets the line and the
    commits that step 1 landed in words. A skill other than `kt:github`
    supplies the conflict rules and the check a line needs before its push.
-   `kt:github` carries it by its "Cherry-pick after merge", with the check
-   the instruction files name for a commit as the check before the push.
+   `kt:github` carries it by its "Cherry-pick after merge", with the
+   commands of the plan's `Commit checks:` line as the check before the
+   push.
    That section holds the path of the temporary worktree and its removal.
 
    Resolve only trivial conflicts: generated or vendored files, lock files,

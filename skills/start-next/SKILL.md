@@ -3,10 +3,10 @@ name: start-next
 description: Start the next unit of work -- find the candidates, from the active milestone's gap where the repository has open milestones and else from a work list the instruction files name and the owner's unstarted items, ask the owner which of them form the unit, then load their context, put their design choices to the owner and write the seed report without starting the work.
 disable-model-invocation: true
 argument-hint: "[a way of working, such as: use the X workflow]"
-allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py")
+allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py" --note)
 ---
 
-!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py"`
+!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py" --note`
 
 # /kt:start-next -- seed the next unit, chosen with the owner
 

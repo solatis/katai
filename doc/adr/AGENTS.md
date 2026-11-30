@@ -27,3 +27,4 @@ same commit, as "Changing a rule" in `skills/workflow/rule-changes.md` asks.
 | [0011](0011-a-stage-reads-the-rules-it-acts-on.md)                      | A stage reads the rules it acts on, and each rule has one home                                                   |
 | [0012](0012-scouts-find-places-for-the-seed.md)                         | Scouts find places for the seed, and the kind of question picks the scout and its model                          |
 | [0013](0013-a-change-ends-what-its-requirement-supersedes.md)           | A change ends what its requirement supersedes, and a piece stays beside new code only on a named ground          |
+| [0014](0014-only-the-seed-reads-the-local-note.md)                      | Only the seed reads the local note, which lives in `.katai/`, and the plans carry its facts to the later stages  |

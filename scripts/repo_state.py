@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Print what a katai stage needs to know about the repository it runs in.
 
-A stage runs this script when it loads, with no argument, and reads one
-`label: value` line per value. The values come from git, from GitHub through
-`gh`, from the repository's plans folder and from the local note. The script
+A stage runs this script when it loads and reads one `label: value` line per
+value. The values come from git, from GitHub through `gh`, from the
+repository's plans folder and from the local note. Every stage gets the note's
+path and state. Only the stages that run the seed, `/kt:start` and
+`/kt:start-next`, pass `--note`, which adds the note's text last, because the
+seed alone reads the note and carries what the unit needs into its report. The
+script
 changes no file of the checkout and writes nothing into katai's folders. Its
 one write is the `git fetch` of origin, which brings origin's commits and moves
 the remote-tracking branches. It prints the text that GitHub returns, such as
@@ -90,11 +94,19 @@ PLAN_HEADER_LINES = 20
 CHECK_FILE_SUFFIXES = ("-read-1.md", "-read-2.md", "-audit.md", "-audit-code.md",
                        "-audit-tests.md", "-plan-attack.md", "-build-attack.md")
 
-NOTE_PATH = os.path.join(".claude", "AGENTS.md")
-NOTE_EXCLUDE_LINE = ".claude/AGENTS.md"
+NOTE_PATH = os.path.join(".katai", "AGENTS.md")
+NOTE_EXCLUDE_LINE = ".katai/AGENTS.md"
+# Where an earlier version of katai kept the note. The seed moves a note it
+# finds there to NOTE_PATH.
+EARLIER_NOTE_PATH = os.path.join(".claude", "AGENTS.md")
+# The argument of the stages that run the seed, which also get the note's text.
+NOTE_ARGUMENT = "--note"
 RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
 
 Checkout = namedtuple("Checkout", "top main common worktrees")
+# The local note of the main checkout. Its text is None where the file does not
+# exist, and so is earlier_text where no note is left at EARLIER_NOTE_PATH.
+Note = namedtuple("Note", "path text excluded earlier_path earlier_text")
 # One entry of `git worktree list`. Its branch is None for a detached head.
 Worktree = namedtuple("Worktree", "path branch bare")
 
@@ -519,11 +531,23 @@ def is_excluded(exclude_text):
     return any(line.strip() == NOTE_EXCLUDE_LINE for line in exclude_text.splitlines())
 
 
-def note_lines(path, text, excluded):
-    """Return the local note's lines, its text whole and last, so no value follows it."""
-    if text is None:
-        return ["local note: none"]
-    return ["local note (%s, excluded %s):" % (path, "yes" if excluded else "no"), text]
+def note_line(note):
+    """Return the local note's line: where it is and whether git status shows it, without its text."""
+    if note.text is not None:
+        return "local note: %s (excluded %s)" % (note.path, "yes" if note.excluded else "no")
+    if note.earlier_text is not None:
+        return "local note: none (earlier note at %s)" % note.earlier_path
+    return "local note: none"
+
+
+def note_text_lines(note):
+    """Return the note's text for the seed, whole and last, so no value follows it.
+
+    Where only an earlier note exists, its text stands in, because the seed
+    moves that note to the current path.
+    """
+    text = note.text if note.text is not None else note.earlier_text
+    return [] if text is None else ["local note text:", text]
 
 
 def render(lines):
@@ -954,10 +978,11 @@ def read_plans(folder):
 
 
 def read_note(checkout):
-    """Return the local note's lines, from the main checkout, which every worktree shares."""
+    """Return the local note of the main checkout, which every worktree shares."""
     path = os.path.join(checkout.main, NOTE_PATH)
+    earlier = os.path.join(checkout.main, EARLIER_NOTE_PATH)
     exclude = read_file(os.path.join(checkout.common, "info", "exclude")) or ""
-    return note_lines(path, read_file(path), is_excluded(exclude))
+    return Note(path, read_file(path), is_excluded(exclude), earlier, read_file(earlier))
 
 
 # ---------------------------------------------------------------------------
@@ -1003,9 +1028,10 @@ def mine_lines(mine):
     return lines
 
 
-def report_lines(call, pool, checkout, github, home, since):
+def report_lines(call, pool, checkout, github, home, since, with_note):
     """Return every line after the stopping cases, in the order a stage reads them.
 
+    The note's text follows the last line only with_note.
     github is (host, "owner/repo") of origin. The network calls start first and
     run side by side, and the local reads run while they wait. The base is read
     before the call that needs it: from origin's HEAD at once, or from GitHub,
@@ -1036,13 +1062,15 @@ def report_lines(call, pool, checkout, github, home, since):
             + [item_keys_line(merged.result()),
                read_release_candidates(call, pool, base, heads.result(), since)]
             + branch_section(local_branches, checkout.worktrees, my_prs.result())
-            + mine_lines(mine.result()) + plans + docs + note)
+            + mine_lines(mine.result()) + plans + docs + [note_line(note)]
+            + (note_text_lines(note) if with_note else []))
 
 
-def report(cwd, home, today, deadline, execute=run):
+def report(cwd, home, today, deadline, execute=run, with_note=False):
     """Return the output lines for a stage started in cwd, or the one line it stops on.
 
     The calls after the origin is known run with its host, as runner says.
+    with_note adds the note's text, for the stages that run the seed.
     """
     checkout, stop = read_checkout(runner(cwd, deadline, execute=execute), home)
     if stop:
@@ -1052,23 +1080,24 @@ def report(cwd, home, today, deadline, execute=run):
         return [NO_GITHUB]
     call = runner(cwd, deadline, host=github[0], execute=execute)
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        return report_lines(call, pool, checkout, github, home, since_date(today))
+        return report_lines(call, pool, checkout, github, home, since_date(today), with_note)
 
 
-def report_or_failure(cwd, home, today, deadline, execute=run):
+def report_or_failure(cwd, home, today, deadline, execute=run, with_note=False):
     """Return the lines of report, or the one failure line, whatever went wrong on the way."""
     try:
-        return report(cwd, home, today, deadline, execute)
+        return report(cwd, home, today, deadline, execute, with_note)
     except Exception as e:  # the stage reads this line instead of a traceback
         return [failure("%s: %s" % (type(e).__name__, e))]
 
 
 def main():
-    """Print the report and exit 0."""
+    """Print the report, with the note's text where the one argument is --note, and exit 0."""
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     deadline = time.monotonic() + SCRIPT_SECONDS
     sys.stdout.write(render(report_or_failure(os.getcwd(), os.path.expanduser("~"),
-                                              datetime.date.today(), deadline)))
+                                              datetime.date.today(), deadline,
+                                              with_note=sys.argv[1:] == [NOTE_ARGUMENT])))
     return 0
 
 

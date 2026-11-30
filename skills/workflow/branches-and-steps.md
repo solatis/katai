@@ -22,13 +22,15 @@ stages read them.
 - The merge style is how the base takes a pull request: squash,
   fast-forward or merge commit. It is the style that a skill the owner
   invoked names, else the one the owner's instructions name, else the one
-  the `merge style:` line prints. katai picks no style by itself. Where the
-  line reads `unknown` and nothing names a style, the seed asks the owner
-  once, in its challenge round, because the checks of each commit depend on
-  the style, and writes the answer into the local note ("Where a fact
-  goes", in `names-and-facts.md`). A later stage that still finds no style
-  asks the same question and writes the answer the same way, before the
-  step that needs it.
+  the `merge style:` line prints. katai picks no style by itself. The seed
+  finds the style this way, and each plan carries it on its `Merge style:`
+  line, which is the style of the build and merge stages. Where the line
+  reads `unknown` and nothing names a style, the seed asks the owner once,
+  in its challenge round, because the checks of each commit depend on the
+  style, and writes the answer into the local note ("Where a fact goes", in
+  `names-and-facts.md`). A later stage whose plan has no `Merge style:`
+  line asks the same question, before the step that needs it, and writes
+  the answer into the local note and into the plan's line.
 - What a commit must pass depends on the merge style. Under a fast-forward
   or a merge commit, each commit builds and passes lint and tests on its
   own, because every commit lands on the base as it is. Under a squash, each
@@ -36,7 +38,8 @@ stages read them.
   nothing, and the head of the pull request must be green in CI, because
   only one new commit reaches the base. The commands are the ones the
   instruction files name; where they name none, the seed asks the owner
-  once.
+  once. Each plan carries them on its `Commit checks:` line, which the
+  build and merge stages run.
 - A pull request's body is empty, unless the first of these that names a
   body gives it: a skill the owner invoked, by its own rule; the
   repository's tracked instruction files or the local note; the owner's
@@ -44,9 +47,11 @@ stages read them.
   `.github/pull_request_template.md`, filled in from the plan and the
   change, with a checklist item checked only where the change does what it
   says. An owner whose configuration names a body and who wants the
-  template in one repository says so in its local note. The body of the
-  commit that a squash lands is empty unless a source of that list other
-  than the template names another.
+  template in one repository says so in its local note. The seed finds the
+  body by this list, and each plan carries it on its `PR body:` line, which
+  the build fills in. The body of the commit that a squash lands is empty
+  unless the plan's `PR body:` line names a source other than the
+  template.
 - Never force-push a base or a release line. Shared history is reported,
   never rewritten. A feature branch is rebased and pushed with
   `--force-with-lease` only where a stage skill says so, and the owner's

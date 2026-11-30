@@ -64,9 +64,8 @@ goes", holds the rule.
   sentence about the owner's workflow goes into the local note.
   `skills/workflow/rule-changes.md`, "Changing a rule", holds it.
 
-The script prints the note in every stage, because whether Claude Code
-loads it depends on the session, and the printed text is what a stage
-reads.
+Only the seed reads the note, and the plans carry its facts to the later
+stages, as [0014](0014-only-the-seed-reads-the-local-note.md) decides.
 
 ## Rejected alternatives
 

@@ -109,7 +109,8 @@ reviewer: none, settled by owner, 2026-03-02
    where it does not exist yet.
 2. The answers to the values asked once, which `challenge.md` wrote into
    the local note as they came, at the path of `kt:workflow`, "The local
-   note", also when this session runs in a linked worktree.
+   note", also when this session runs in a linked worktree. Where the
+   script named an earlier note, its move to that path comes first.
 
 Nothing else is written. The orientation waits in the report for the plan
 stage, which lands it through a commit.
@@ -123,7 +124,7 @@ with what settles it.
 Incorrect: the brief says "add event ingestion, 2 issues, 11 commits", and
 the owner learns what ingestion does from the commit subjects. Or: the
 session runs in a linked worktree, and the answer about a release line goes
-to the worktree's own `.claude/AGENTS.md`, where no later stage reads it.
+to the worktree's own `.katai/AGENTS.md`, where no later seed reads it.
 Or: the orientation names the plans folder and the local note, so the root
 `AGENTS.md` that other people read tells them about katai.
 

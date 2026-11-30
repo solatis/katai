@@ -238,9 +238,9 @@ class Scratch(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def report(self, cwd, gh, execute=None):
+    def report(self, cwd, gh, execute=None, with_note=False):
         return rs.report_or_failure(cwd, self.home, TODAY, time.monotonic() + rs.SCRIPT_SECONDS,
-                                    execute or gh.execute)
+                                    execute or gh.execute, with_note)
 
 
 @unittest.skipUnless(shutil.which("git"), "git is not on PATH")
@@ -335,6 +335,70 @@ class FullReport(Scratch):
         # other gh call runs with GH_HOST set to it.
         self.assertEqual(gh.calls[0], (["config", "get", "-h", "ghe.example.com", "user"], None))
         self.assertEqual({host for _, host in gh.calls[1:]}, {"ghe.example.com"})
+
+
+@unittest.skipUnless(shutil.which("git") and shutil.which("sh"), "git or sh is not on PATH")
+class LocalNote(Scratch):
+    """Every stage gets the note's state, and only the seed's stages get its text."""
+
+    TEXT = "The merge style is squash.\n`release-2.x` takes no merges.\n"
+
+    def setUp(self):
+        super().setUp()
+        self.work = Served(self.root, "git@github.com:owner/repo.git").clone("work")
+
+    def write(self, relative, text):
+        path = os.path.join(self.work, relative)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+        return path
+
+    def exclude(self, line):
+        with open(os.path.join(self.work, ".git", "info", "exclude"), "a") as f:
+            f.write(line + "\n")
+
+    def test_no_note(self):
+        for with_note in (False, True):
+            lines = self.report(self.work, FakeGh(), with_note=with_note)
+            self.assertEqual(lines[-1], "local note: none", "\n".join(lines))
+
+    def test_a_stage_gets_the_state_and_not_the_text(self):
+        path = self.write(os.path.join(".katai", "AGENTS.md"), self.TEXT)
+        self.exclude(".katai/AGENTS.md")
+        lines = self.report(self.work, FakeGh())
+        self.assertEqual(lines[-1], "local note: %s (excluded yes)" % path)
+        self.assertFalse([line for line in lines if "release-2.x" in line], "\n".join(lines))
+
+    def test_the_seed_gets_the_text_last(self):
+        path = self.write(os.path.join(".katai", "AGENTS.md"), self.TEXT)
+        lines = self.report(self.work, FakeGh(), with_note=True)
+        self.assertEqual(lines[-3:], ["local note: %s (excluded no)" % path,
+                                      "local note text:", self.TEXT])
+
+    def test_a_linked_worktree_reads_the_note_of_the_main_checkout(self):
+        path = self.write(os.path.join(".katai", "AGENTS.md"), self.TEXT)
+        self.exclude(".katai/AGENTS.md")
+        linked = os.path.join(self.root, "linked")
+        git_in(self.work, "worktree", "add", "-q", "-b", "other", linked)
+        lines = self.report(linked, FakeGh(), with_note=True)
+        self.assertEqual(lines[-3:], ["local note: %s (excluded yes)" % path,
+                                      "local note text:", self.TEXT])
+
+    def test_an_earlier_note_is_named_for_the_seed_to_move(self):
+        earlier = self.write(os.path.join(".claude", "AGENTS.md"), self.TEXT)
+        self.exclude(".claude/AGENTS.md")
+        state = "local note: none (earlier note at %s)" % earlier
+        self.assertEqual(self.report(self.work, FakeGh())[-1], state)
+        self.assertEqual(self.report(self.work, FakeGh(), with_note=True)[-3:],
+                         [state, "local note text:", self.TEXT])
+
+    def test_the_current_note_wins_over_an_earlier_one(self):
+        self.write(os.path.join(".claude", "AGENTS.md"), "old\n")
+        path = self.write(os.path.join(".katai", "AGENTS.md"), self.TEXT)
+        lines = self.report(self.work, FakeGh(), with_note=True)
+        self.assertEqual(lines[-3:], ["local note: %s (excluded no)" % path,
+                                      "local note text:", self.TEXT])
 
 
 if __name__ == "__main__":

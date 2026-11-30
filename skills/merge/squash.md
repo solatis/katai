@@ -2,7 +2,7 @@
 
 The base takes each pull request as one commit, with the subject
 `<PR title> (#<n>)` and the body that `kt:workflow`, "Branches and
-commits", gives, empty by default, so the base holds one commit per change.
+commits", gives from the plan's `PR body:` line, empty by default, so the base holds one commit per change.
 Never force a push of the base or of a release line.
 
 For each pull request, in landing order:

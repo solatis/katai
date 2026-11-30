@@ -52,10 +52,9 @@ Read the script's lines as `kt:workflow`, "What the stage printed", says.
   else. Untracked files do not matter.
 - `base vs origin:` that says the fetch failed is a stop, because the
   branches are cut from what the fetch brought.
-- The merge style is the one `kt:workflow`, "Branches and commits", gives.
-  Where the plan's `Invoked:` line names a skill, load it to read the style
-  it names. Where the style is still unknown, ask the owner as that
-  section says, before the first commit, and write the answer as
+- The merge style is the plan's `Merge style:` line (`kt:workflow`,
+  "Branches and commits"). Where the plan has no such line, ask the owner
+  as that section says, before the first commit, and write the answer as
   `${CLAUDE_SKILL_DIR}/../workflow/names-and-facts.md` says, which you read
   first.
 
@@ -98,8 +97,8 @@ the build stage. Then, issue by issue in landing order:
 2. Land the plan's Commits section in order, one small commit each, with
    the plan's subjects. Every other commit of the build takes the form that
    those subjects show. Each commit passes what `kt:workflow`, "Branches and
-   commits", asks of a commit under the merge style, with the commands the
-   instruction files name.
+   commits", asks of a commit under the merge style, with the commands of
+   the plan's `Commit checks:` line.
 
    The build lands the plan's table of pieces and its sketches, and the
    Commits section is the way there. A deviation the code forces is said
@@ -205,9 +204,10 @@ the build stage. Then, issue by issue in landing order:
    step of `kt:workflow`, "Handing a step to a skill".
 
    The skill gets, in words, the branch, the base branch, the PR title and
-   the reviewer that the plan's header lines name, and the body that
-   `kt:workflow`, "Branches and commits", gives. In `kt:github` the step
-   is its "Create".
+   the reviewer that the plan's header lines name, and the body that its
+   `PR body:` line says, filled in from the plan and the change, or an
+   empty body where the line is absent. In `kt:github` the step is its
+   "Create".
 
    For a stacked issue, the base branch is the parent's branch, so the pull
    request's diff shows only its own commits.

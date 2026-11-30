@@ -93,9 +93,9 @@ where shared:
 
 ## The local note
 
-The local note is `<main checkout>/.claude/AGENTS.md`, where the main
+The local note is `<main checkout>/.katai/AGENTS.md`, where the main
 checkout is the path the `checkout:` line names. The line
-`.claude/AGENTS.md` in `<main checkout>/.git/info/exclude` keeps it out of
+`.katai/AGENTS.md` in `<main checkout>/.git/info/exclude` keeps it out of
 `git status` in the main checkout and in each of its linked worktrees. A
 linked worktree has no `.git/info` of its own, so the line always goes into
 the main checkout's file.
@@ -103,5 +103,21 @@ the main checkout's file.
 The note is small: each sentence in it is a workflow fact ("Where a fact
 goes"), which a stage wrote down from the owner's answer or the owner wrote
 in. A stage that writes it appends one sentence per answer, creates the
-file where it is missing, and adds the exclude line where the script
-printed `local note: none` or `excluded no`.
+file and its folder where they are missing, and adds the exclude line where
+the script printed `local note: none` or `excluded no`.
+
+Only the seed reads the note. `/kt:start` and `/kt:start-next` print its
+text after the `local note:` line, and every other stage prints that line
+alone. The seed carries each fact of the note that the unit rests on into
+the Where section of its report, with `local note` as its source, and the
+plan stage carries them into the plans' header lines (`kt:workflow`,
+"Plans"). Claude Code loads no file in `.katai/`, so the note reaches no
+other stage. A later stage that writes the note reads the file to append
+to it, and takes no value from it.
+
+Where the line reads `local note: none (earlier note at <path>)`, the note
+is still at `<main checkout>/.claude/AGENTS.md`, where an earlier version
+of katai kept it. The seed reads the printed text as the note, moves the
+file to `.katai/AGENTS.md` before it writes anything else, and in the
+exclude file replaces the line `.claude/AGENTS.md` with `.katai/AGENTS.md`,
+or adds that line where the old one is missing.

@@ -3,10 +3,10 @@ name: start
 description: Start a unit of work -- take a description of the work or the tracker items the owner names, load their context, put their design choices to the owner and write the seed report without starting the work; with no argument, or with words that name plans in flight, report the stage of each and the command it waits for.
 disable-model-invocation: true
 argument-hint: "<description of the work> | <items, such as #12 or a URL> | nothing, for the plans in flight; with a way of working, such as: use the X workflow"
-allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py")
+allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py" --note)
 ---
 
-!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py"`
+!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/repo_state.py" --note`
 
 # /kt:start -- seed a unit
 

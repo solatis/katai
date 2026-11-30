@@ -46,7 +46,8 @@ that change katai itself.
   repair of existing code and documents. `skills/audit/reconcile.md` holds
   how an audit reconciles a change against its plan.
 - `scripts/repo_state.py` runs at the start of every stage and prints what
-  the stage needs to know about the repository. `scripts/step_check_prs.py`
+  the stage needs to know about the repository. With `--note`, which only
+  `start` and `start-next` pass, it also prints the text of the local note. `scripts/step_check_prs.py`
   runs at the start of the merge stage. Their tests are beside them:
   `python3 -m unittest` in that folder.
 - `skills/standards/scripts/` holds the step check and the part list
