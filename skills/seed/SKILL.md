@@ -10,12 +10,12 @@ The caller has fixed the unit: the work the owner described, the items the
 owner named, or the ones the owner chose in `/kt:start-next`, and the skill
 the owner invoked for it, where the command named a way of working. This
 skill turns them into the seed report and stops. It works from the lines the
-stage printed. It reads and reports, and it writes two files: the seed
-report in the plans folder, and the local note, with the owner's answers to
-the values asked once. Where an earlier version of katai left the note
-elsewhere, the seed first moves it and its exclude line (`kt:workflow`,
-"The local note"). It writes no code, documents or plans, creates no tracker items or branches and makes no
-commits.
+stage printed. It reads and reports, and it writes the seed report in the
+plans folder and the local note, with the owner's answers to the values
+asked once. Where an earlier version of katai left the note elsewhere, the
+seed first moves it and changes its line in the exclude file
+(`kt:workflow`, "The local note"). It writes no code, documents or plans,
+creates no tracker items or branches and makes no commits.
 
 Where the stage's output ends with the line `project seed: required`, the
 repository has no local note yet, and the caller has fixed no unit. Read
