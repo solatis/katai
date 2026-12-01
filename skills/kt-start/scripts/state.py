@@ -374,7 +374,7 @@ def branch_entries(branches, held, prs):
     for b in branches:
         state, number = branch_state(b, prs) if prs is not None else ("unknown", None)
         entries.append({"name": b, "state": state, "number": number,
-                        "worktree": held.get(b), "commits": None})
+                        "worktree": held.get(b), "commits": None, "local": True})
     return entries
 
 
@@ -1090,7 +1090,14 @@ def read_state(call, pool, checkout, github, home, since):
     pulls_and_approvals, mine_reason = mine.result()
     pulls, approvals = pulls_and_approvals or ([], unknown("approvals", mine_reason))
     held = {t.branch: t.path for t in checkout.worktrees if t.branch}
-    branches = branch_entries(local_branches or [], held, my_prs.result()[0])
+    prs = my_prs.result()[0]
+    branches = branch_entries(local_branches or [], held, prs)
+    # A plan's branch that is gone from this clone, as after its merge,
+    # still has its pull request, so that its stage shows. It is no local
+    # branch, and so no leftover.
+    gone = [p["Branch"] for p in plans
+            if p.get("Branch") and p["Branch"] not in (local_branches or [])]
+    branches += [{**b, "local": False} for b in branch_entries(gone, {}, prs)]
     # The counts run after the plans and the branches are read, each against
     # the ref that `count_base` gives for the plan's base.
     branches = with_counts(call, branches, plans, base)

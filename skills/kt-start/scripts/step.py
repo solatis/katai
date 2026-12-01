@@ -42,15 +42,13 @@ RUNS = STATE_FOLDER + ("runs",)
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
-# A branch whose name starts with this belongs to a rule change and is no
-# leftover while its pull request is open.
-RULES_BRANCH = "rules-"
 # The steps that print without the frame, because neither seeds a unit nor
 # reports on one.
 FRAMELESS = ("stop", "project")
 # The facts that have a fixed set of cases, which `parse_args` holds a call
 # to.
-FACT_CASES = {"unit_kind": ("description", "items", "candidates"), "next": ("yes",)}
+FACT_CASES = {"unit_kind": ("description", "items", "candidates"), "next": ("yes",),
+              "source": ("items",)}
 
 
 class StepError(Exception):
@@ -155,7 +153,7 @@ def leftovers(state):
     for kind in ("merged", "closed"):
         group = ["%s%s%s" % (b["name"], " #%s" % b["number"] if b["number"] else "",
                              " [worktree %s]" % b["worktree"] if b["worktree"] else "")
-                 for b in state.branches if b["state"] == kind]
+                 for b in state.branches if b["state"] == kind and b.get("local", True)]
         if group:
             lines.append("branch %s: %d (%s)" % (kind, len(group), ", ".join(group)))
     # Whether a plan's item is closed is not read here, and the step's text
@@ -181,12 +179,16 @@ def first_step(state, facts):
     return "argument"
 
 
-def with_note_move(parts, state):
+def with_note_move(parts, state, facts):
     """Return parts with the move of an earlier note before them, where the
-    note still lies at the earlier place."""
+    note lay at the earlier place when the run opened and no step of the run
+    has printed the move yet."""
     # Only a step that reads or writes the note takes this, so that a start
-    # that only reports writes nothing.
-    if state.note.text is None and state.note.earlier_text is not None:
+    # that only reports writes nothing. The State keeps the note as `open`
+    # read it, so the fact `note_moved`, which `main` records, says that the
+    # move was printed.
+    if (state.note.text is None and state.note.earlier_text is not None
+            and not facts.get("note_moved")):
         return ["move-note"] + parts
     return parts
 
@@ -197,14 +199,17 @@ def project_parts(state, facts):
     # The part on the exclude line is left out where git already ignores the
     # note.
     exclude = [] if state.note.excluded == "yes" else ["project-exclude"]
-    return ["project"] + exclude + ["asked-once", "how-to-ask"]
+    # "The values asked once" cites the defaults of names, of branches and
+    # commits and of the tracker, so the project seed prints those parts too.
+    return (["project"] + exclude
+            + ["asked-once", "how-to-ask", "names", "branches-and-commits", "tracker"])
 
 
 def context_parts(state, facts):
     """Return the parts of the context step: the read of the items only where
     the session reported items, and the rules of the tracker."""
     items = ["context-items"] if facts.get("unit_kind") == "items" else []
-    return with_note_move(items + ["context", "tracker"], state)
+    return with_note_move(items + ["context", "tracker"], state, facts)
 
 
 def has_open_milestone(state):
@@ -216,15 +221,17 @@ def candidates_parts(state, facts):
     """Return the parts of the step that finds candidates: the goals of an
     open milestone, or existing items."""
     # One open milestone or more means that the candidates are cut from its
-    # goals.
-    source = "candidates-milestones" if has_open_milestone(state) else "candidates-items"
-    return with_note_move(["candidates", source, "tracker"], state)
+    # goals, unless the session reported that they are existing items, as
+    # after the last open milestone closed or after the owner named a list.
+    goals = has_open_milestone(state) and facts.get("source") != "items"
+    source = "candidates-milestones" if goals else "candidates-items"
+    return with_note_move(["candidates", source, "tracker"], state, facts)
 
 
 def triage_parts(state, facts):
-    """Return "Check and cut" for candidates cut from goals, and "Triage" for
-    existing items."""
-    return ["check-and-cut"] if has_open_milestone(state) else ["triage"]
+    """Return "Check and cut" for candidates cut from goals, whose context
+    the session loaded, and "Triage" for existing items."""
+    return ["check-and-cut"] if facts.get("unit_kind") == "candidates" else ["triage"]
 
 
 def fixed_parts(*names):
@@ -274,8 +281,11 @@ def position(plan, state):
     branch with its commits, and its pull request."""
     branch = next((b for b in state.branches if b["name"] == plan.get("Branch")), None)
     pull = next((p for p in state.pulls if p["head"] == plan.get("Branch")), None)
-    where = ("branch %s, %s commits over %s" % (branch["name"], branch["commits"], plan.get("Base"))
-             if branch else "no branch %s yet" % plan.get("Branch"))
+    if branch and branch.get("local", True):
+        commits = "unknown" if branch["commits"] is None else branch["commits"]
+        where = "branch %s, %s commits over %s" % (branch["name"], commits, plan.get("Base"))
+    else:
+        where = "no local branch %s" % plan.get("Branch")
     pr = ("pull request #%s open, checks %s, review %s" % (pull["number"], pull["checks"],
                                                              pull["review"])
           if pull else "no open pull request")
@@ -306,7 +316,7 @@ def project_values(state, facts):
     """Return the values of history that the project seed recommends from,
     the exclude file, and the command to type again."""
     history = ["%s: %s" % (label, v)
-               for label in ("merge style", "merge", "recent", "ci", "milestones", "issues",
+               for label in ("base", "merge style", "merge", "recent", "ci", "milestones", "issues",
                              "item keys", "release candidates", "approvals")
                for v in state.by_label.get(label, [])]
     # The command is `kt-start-next` where the run was opened with `next`, so
@@ -350,6 +360,8 @@ STEPS = {
         Outcome("the candidates are cut from a milestone's goals", "context",
                 kind("candidates")),
         Outcome("the candidates are existing items", "triage", ()),
+        Outcome("the last open milestone closed, so the candidates are existing items",
+                "candidates", (Option("source", "items", False),)),
         Outcome("there is no candidate, and the owner said what to work on", "context",
                 kind("description")),
     )),
@@ -369,7 +381,8 @@ STEPS = {
     "ask": Step("ask the owner which work is next", fixed_parts("ask"), in_flight_values, (
         Outcome("the owner picked candidates cut from goals", "shape", ()),
         Outcome("the owner picked existing items", "context", kind("items")),
-        Outcome("the answer corrects where the candidates come from", "candidates", ()),
+        Outcome("the answer corrects where the candidates come from", "candidates",
+                (Option("source", "items", True),)),
     )),
     "shape": Step("shape each issue", fixed_parts("shape", "names"), paths_values, (
         Outcome("each issue is shaped, and the unit has its slug", "challenge", (UNIT,)),
@@ -472,17 +485,23 @@ def read_run(path):
             data = json.load(f)
     except FileNotFoundError:
         raise StepError("no run of %s in this checkout; run `open` first" % STAGE)
-    return from_json(data["state"]), data["facts"]
+    try:
+        return from_json(data["state"]), data["facts"]
+    # A run file of another version of this script holds other fields.
+    except (KeyError, TypeError, AttributeError) as e:
+        raise StepError("the run file %s cannot be read (%s); run `open` again" % (path, e))
 
 
-def checked_unit(facts, unit):
+def checked_unit(facts, unit, step):
     """Refuse a call that names another unit than the facts of the run file hold.
 
     Raises StepError that names `open`, because the run file then belongs to
     another run of the stage in this checkout. A call or a run file that
-    names no unit passes.
+    names no unit passes, and so does the challenge round after a reshape,
+    which may give the unit another slug.
     """
-    if unit and facts.get("unit") and unit != facts["unit"]:
+    reshaped = step == "challenge" and facts.get("last_step") == "shape"
+    if unit and facts.get("unit") and unit != facts["unit"] and not reshaped:
         raise StepError("the run in this checkout is for the unit %s, not %s; run `open` "
                         "to start again" % (facts["unit"], unit))
 
@@ -525,8 +544,9 @@ def parse_args(argv):
     if not argv:
         raise StepError("name a step, such as `open`")
     step, rest = argv[0], argv[1:]
-    if step != "open" and step not in STEPS:
-        raise StepError("no step %s" % step)
+    # A step that no outcome leads to, such as `stop`, only `open` prints.
+    if step != "open" and step not in {o.step for s in STEPS.values() for o in s.outcomes}:
+        raise StepError("no step %s that a call names" % step)
     # The options are read from the outcomes in `STEPS` that lead to the
     # step, so that a step takes a new fact by a change to its row alone.
     allowed = allowed_options(step)
@@ -558,10 +578,12 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     # 1. We get the state: from the repository for `open`, and from the run
     #    file for every other call.
     # 2. We add the facts of this call to the ones recorded, and the sum is
-    #    what the run file and the printed step both get. The file is written
-    #    before anything is printed, so that a step the session never finishes
-    #    still leaves what it reported.
-    # 3. We print what `printed` returns for the call.
+    #    what the printed step gets.
+    # 3. We put the step together, and record in the run file that it moved
+    #    the note where it did, and which step it was. The file is written
+    #    before anything is printed, so that a step the session never
+    #    finishes still leaves what it reported.
+    # 4. We print the step.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
     today = today or datetime.date.today()
@@ -577,17 +599,22 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
             state, facts = read(cwd, home, today), {}
         else:
             state, facts = read_run(path)
-            checked_unit(facts, call_facts.get("unit"))
+            checked_unit(facts, call_facts.get("unit"), step)
 
-        # 2. record the facts
+        # 2. add the facts
         facts = {**facts, **call_facts}
+
+        # 3. put the step together and record it
+        text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         # A Stop writes no run file, because there may be no checkout whose
         # path names it.
         if isinstance(state, State):
-            write_run(path, state, facts)
+            name = first_step(state, facts) if step == "open" else step
+            moved = "move-note" in STEPS[name].parts(state, facts)
+            write_run(path, state, {**facts, "last_step": name,
+                                    **({"note_moved": "yes"} if moved else {})})
 
-        # 3. print
-        text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
+        # 4. print
     # A folder that cannot be written, as under a sandbox that lets a command
     # write in the workspace only, is reported in one line and not as a
     # traceback.

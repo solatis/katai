@@ -44,9 +44,8 @@ Work through these steps in order; each one feeds the next.
    goal, it is met: close it as above, and record it with its evidence for the
    report's Where. Then take the next open milestone as the active one and
    start again from this step. With no open milestone left, the candidates are
-   existing items: the next items of a work list the instruction files name,
-   then the owner's unstarted items that name this repository, as the tracker
-   step of "Handing a step to a skill" below finds them.
+   existing items, and the command of "the last open milestone closed" in
+   "Next" below prints the step that finds them.
 2. Its goals. Read the milestone's description whole
    (`gh api repos/{owner}/{repo}/milestones/<n>`). The goals are `owner` by
    provenance where the instruction files name milestone goals among the

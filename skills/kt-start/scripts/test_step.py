@@ -51,6 +51,11 @@ SITUATIONS = {
     "items reported": (a_state(), {"unit_kind": "items"}),
     "a description reported": (a_state(), {"unit_kind": "description"}),
     "an open milestone": (a_state(milestones="1 open"), {}),
+    "an open milestone, and existing items reported": (
+        a_state(milestones="1 open"), {"source": "items"}),
+    "candidates cut from goals": (a_state(milestones="1 open"), {"unit_kind": "candidates"}),
+    "a note at the earlier place, moved already": (
+        a_state(note=NOTE._replace(text=None, earlier_text="old\n")), {"note_moved": "yes"}),
     "no open milestone": (a_state(), {}),
 }
 
@@ -78,9 +83,11 @@ class StepsTest(unittest.TestCase):
     def test_each_parts_function_returns_the_parts_of_its_situation(self):
         cases = {
             ("project_parts", "a note that git ignores"):
-                ["project", "asked-once", "how-to-ask"],
+                ["project", "asked-once", "how-to-ask", "names", "branches-and-commits",
+                 "tracker"],
             ("project_parts", "a note that git does not ignore"):
-                ["project", "project-exclude", "asked-once", "how-to-ask"],
+                ["project", "project-exclude", "asked-once", "how-to-ask", "names",
+                 "branches-and-commits", "tracker"],
             ("context_parts", "items reported"): ["context-items", "context", "tracker"],
             ("context_parts", "a description reported"): ["context", "tracker"],
             ("context_parts", "a note at the earlier place"):
@@ -90,8 +97,12 @@ class StepsTest(unittest.TestCase):
             ("candidates_parts", "no open milestone"): ["candidates", "candidates-items", "tracker"],
             ("candidates_parts", "a note at the earlier place"):
                 ["move-note", "candidates", "candidates-items", "tracker"],
-            ("triage_parts", "an open milestone"): ["check-and-cut"],
-            ("triage_parts", "no open milestone"): ["triage"],
+            ("triage_parts", "candidates cut from goals"): ["check-and-cut"],
+            ("triage_parts", "an open milestone"): ["triage"],
+            ("candidates_parts", "an open milestone, and existing items reported"):
+                ["candidates", "candidates-items", "tracker"],
+            ("context_parts", "a note at the earlier place, moved already"):
+                ["context", "tracker"],
         }
         for (function, situation), expected in cases.items():
             with self.subTest(function=function, situation=situation):
@@ -109,6 +120,7 @@ class StepsTest(unittest.TestCase):
             "an option that no outcome leading to the step carries": ["shape", "--unit", "x"],
             "a kind of unit outside its cases": ["context", "--unit-kind", "bugs"],
             "an option without a value": ["challenge", "--unit"],
+            "a step that only open prints": ["stop"],
         }
         for name, argv in cases.items():
             with self.subTest(name):
@@ -148,6 +160,9 @@ class StageOfTest(unittest.TestCase):
                 "build, checks and review"),
             "a merged pull request and the plan still present": (
                 plan("a"), [branch("a", "merged", 5, 2)], [], "merged outside the stages"),
+            "a merged pull request whose branch is gone from the clone": (
+                plan("a"), [{**branch("a", "merged", 5, None), "local": False}], [],
+                "merged outside the stages"),
         }
         for name, (p, branches, pulls, expected) in cases.items():
             with self.subTest(name):
@@ -317,6 +332,32 @@ class MainTest(unittest.TestCase):
         _, out, _ = self.call("open")
         self.assertNotIn("# The seed stage of katai", out)
         self.assertIn("seed the project", out)
+
+    def test_the_move_of_the_note_prints_once_in_a_run(self):
+        self.state = SITUATIONS["a note at the earlier place"][0]
+        _, out, _ = self.call("open", "--next", "yes")
+        self.assertIn("## Move the note first", out)
+        for argv in (["triage"], ["ask"], ["context", "--unit-kind", "items"]):
+            _, out, _ = self.call(*argv)
+            self.assertNotIn("## Move the note first", out)
+
+    def test_the_challenge_after_a_reshape_takes_a_new_slug(self):
+        self.call("open")
+        self.call("challenge", "--unit", "a")
+        self.call("shape")
+        status, out, _ = self.call("challenge", "--unit", "b")
+        self.assertEqual(status, 0)
+        _, out, _ = self.call("report")
+        self.assertIn("/h/plans/b-seed.md", out)
+
+    def test_a_run_file_of_another_version_is_one_line(self):
+        self.call("open")
+        path = step.run_path(self.root, self.home)
+        with open(path, "w") as f:
+            f.write('{"state": {"by_label": {}}}')
+        status, _, err = self.call("shape")
+        self.assertEqual(status, 2)
+        self.assertEqual(len(err.splitlines()), 1)
 
     def test_an_unwritable_run_file_is_one_line(self):
         # The home folder is a file, so the folder of the run files cannot
