@@ -42,6 +42,7 @@ RUNS = STATE_FOLDER + ("runs",)
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
+# The steps that print without the frame, because the stage merges nothing.
 FRAMELESS = ("stop",)
 # The steps that judge a pull request, and so read GitHub and the local
 # branches again before they print: a squash rebases each child and pushes
@@ -57,6 +58,7 @@ STYLE_PARTS = {SQUASH: "land-squash", FAST_FORWARD: "land-fast-forward",
 # Why a pull request may not merge: the condition that failed, which a test
 # compares, and the words that the step shows the owner.
 Stopped = namedtuple("Stopped", "condition detail")
+# The conditions are distinct tags, and their values have no order.
 (NO_PLAN, HEAD_DIFFERS, CHECKS, REVIEW, MERGE_STATE, STEP_CHECK, BASE,
  PARENT_STOPPED) = range(8)
 # The skills that a plan's `Steps:` line names for the merge and for the
@@ -127,7 +129,8 @@ def listed(facts, key):
 # ---------------------------------------------------------------------------
 
 def item_of(plan):
-    """Return the plan's item without the word `existing`, or None."""
+    """Return the plan's item without the word `existing`, which marks an
+    item the unit did not make, or None."""
     item = (plan.get("Item") or "none").replace(" existing", "")
     return None if item == "none" else item
 
@@ -235,8 +238,8 @@ def ready_or_reason(plan, state, landing, style=None):
 
 def judged(state, facts):
     """Return each plan of the run in landing order with None where it may
-    merge, or the Stopped that stops it, a stop reaching every plan stacked on
-    a stopped one."""
+    merge, "outside" where it merged outside the stages, or the Stopped that
+    stops it, a stop reaching every plan stacked on a stopped one."""
     ordered = landing_order(run_plans(state, facts))
     answers, landing, stopped = [], [], set()
     for plan in ordered:
@@ -346,8 +349,8 @@ def same_call(state, facts):
 
 
 def first_issue(state, facts):
-    """Return (pick of the first issue that lands, pick of the first that
-    merged outside), whichever comes first."""
+    """Return (kind, slug) of the first plan of the run that lands or that
+    merged outside, or None where no plan does."""
     entries = order_of(state, facts)
     return next(((k, s) for s, k in entries if k in ("ready", "outside")), None)
 
@@ -595,6 +598,8 @@ def closing_values(state, facts):
 UNIT = Option("unit", value=None, optional=False)
 ISSUE = Option("issue", value=None, optional=False)
 MERGE_STYLE = Option("merge-style", value=None, optional=False)
+# The owner's earlier pick of pull requests, which the command carries where
+# the call gave one, so that naming the unit does not drop it.
 KEEP_ISSUES = Option("issues", value=None, optional=True)
 # The owner's pick of the pull requests to merge, which `open` narrows the
 # run to.
@@ -956,7 +961,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
     # 2. A step that judges a pull request replaces the pull requests and the
     #    local heads by a fresh read. A read that fails prints one line, and
     #    the run file stays as it was, so the same command runs it again.
-    # 3. We add the facts of this call and record them.
+    # 3. We add the facts of this call and record them, or remove the run file
+    #    where the step stops the run.
     # 4. We print the step only after the run file is written.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
