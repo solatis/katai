@@ -19,13 +19,13 @@ This file is for agents that change katai itself.
   it.
 - A stage skill is one folder, `skills/kt-<stage>/`, and shares nothing with
   another stage, by the owner's decision in record 0011, so a sentence that
-  several stages follow stands in the frame of each. Its `SKILL.md` holds the gate, where the owner's argument
-  is, and one command. `scripts/state.py` reads what the stage acts on, and
-  `scripts/step.py` holds the table of steps and prints one step per call,
-  each with the command of each way it can end. `steps/frame.md` is the
-  frame, printed once per run, and each other file of `steps/` is one part
-  of a step's text. `subagents/` holds the subagents whose work is the
-  stage's.
+  several stages follow stands in the frame of each. Its `SKILL.md` holds the
+  gate, where the owner's argument is, and one command. `scripts/state.py`
+  reads what the stage acts on, and `scripts/step.py` holds the table of steps
+  and prints one step per call, each with the command of each way it can end.
+  `steps/frame.md` is the frame, printed once per run, and each other file of
+  `steps/` is one part of a step's text. `subagents/` holds the subagents
+  whose work is the stage's.
 - `skills/kt-start/` is the seed stage in that form, which `kt-start` runs.
   `skills/kt-start-next/` holds only the second command of the seed, which
   runs the step script of `kt-start` with `--next yes`. The step `project` of
@@ -98,9 +98,9 @@ repository could use it unchanged.
   owner" and "show this for review". How that happens is the user's own
   configuration.
 - No coding agent by name outside `install.py`, this file, the decision
-  records and the README, because a stage text speaks only of the four things that every
-  agent has: a skill the owner types, a shell command whose output is read,
-  a skill by its name, and a subagent by its name.
+  records and the README, because a stage text speaks only of the four things
+  that every agent has: a skill the owner types, a shell command whose output
+  is read, a skill by its name, and a subagent by its name.
 - No outside skill by name. A stage hands a step to the skill the owner
   invoked or the one whose description covers the step, and gives it the
   values in words, so that the skill needs to know no katai file, header
