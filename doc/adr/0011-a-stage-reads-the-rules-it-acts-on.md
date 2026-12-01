@@ -2,10 +2,11 @@
 
 Date: 2026-12-01
 
-Temporary: the seed stage, `kt-start` and `kt-start-next`, runs as steps.
-The plan, build and merge stages still run from katai's Claude Code plugin
-as one text each, with the side files of `skills/workflow/`. This note goes
-when the plan, build and merge stages are converted.
+Temporary: the seed stage, `kt-start` and `kt-start-next`, and the plan
+stage, `kt-plan`, run as steps. The build and merge stages still run from
+katai's Claude Code plugin as one text each, with the side files of
+`skills/workflow/`. This note goes when the build and merge stages are
+converted.
 
 ## Context
 
@@ -46,6 +47,11 @@ or that the session reported, makes the part apply, by a plain condition.
 A step's text then says what applies in this situation and nothing about
 the situations it is not in, and a text that two steps need, such as the
 values asked once, is one part that both take.
+
+A step that a whole run has no use for, such as the step of the plan stage
+that creates tracker items in a repository without a tracker, carries a
+condition, and the command of an outcome names the next step that applies.
+Text that a situation leaves out of a step stays a part.
 
 The script reads the state once, when the stage opens, and keeps it with
 what the session reported in a run file,
