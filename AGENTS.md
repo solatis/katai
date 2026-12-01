@@ -17,12 +17,11 @@ This file is for agents that change katai itself.
 - `e2e/` holds the one test that starts `install.py` as a program:
   `python3 -m unittest discover -s e2e`. The run at the root does not enter
   it.
-- Temporary: a folder of `skills/` without `kt-` is installed by nothing.
-  The build and merge stages run in Claude Code from katai's Claude
-  Code plugin at commit `d4a658a`, installed as the README of that commit
-  says, so an edit to them on a branch reaches no agent. Each waits for the
-  change that moves it into a `kt-` folder. This note goes when no such
-  folder is left.
+- Temporary: a folder of `skills/` without `kt-` is installed by nothing. The
+  merge stage runs in Claude Code from katai's Claude Code plugin at commit
+  `d4a658a`, installed as the README of that commit says, so an edit to them
+  on a branch reaches no agent. Each waits for the change that moves it into a
+  `kt-` folder. This note goes when no such folder is left.
 - A stage skill is one folder, `skills/kt-<stage>/`, and shares nothing with
   another stage. Its `SKILL.md` holds the gate, where the owner's argument
   is, and one command. `scripts/state.py` reads what the stage acts on, and
@@ -46,9 +45,12 @@ This file is for agents that change katai itself.
   writes into a file. `kt-plan` runs the audits of a plan through
   `reader_task.py` of `kt-standards`, so it needs that skill beside it. Its
   tests are in its `scripts/`: `python3 -m unittest` in that folder.
-- `skills/` holds the plugin's `build` and `merge`, the stage commands the
-  owner types as `/kt:<name>` in Claude Code. `workflow` and `postmortem` are
-  loaded by those and never typed.
+- `skills/kt-build/` is the build stage in that form. Its step `review` and
+  its message read the owner's pull requests again before they print. Its
+  tests are in its `scripts/`: `python3 -m unittest` in that folder.
+- `skills/` holds the plugin's `merge`, the stage command the owner types as
+  `/kt:merge` in Claude Code. `workflow` and `postmortem` are loaded by it
+  and never typed.
 - `skills/kt-github/` holds the commands of the pull-request and merge
   steps, and its watchers of checks and reviews in `scripts/`. The model also
   loads it when pull-request work comes up outside a stage, and another
@@ -81,8 +83,7 @@ This file is for agents that change katai itself.
 - `scripts/repo_state.py` runs at the start of each stage of the plugin and
   prints what the stage needs to know about the repository. Temporary: the
   reader of each stage skill, such as `skills/kt-start/scripts/state.py`,
-  replaces it, and it goes when the build and merge stages have their own
-  readers, the merge stage last.
+  replaces it, and it goes when the merge stage has its own reader.
   `scripts/step_check_prs.py` runs at the start of the merge stage. Their
   tests are beside them: `python3 -m unittest` in that folder.
 - `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
