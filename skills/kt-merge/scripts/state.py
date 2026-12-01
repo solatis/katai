@@ -915,13 +915,13 @@ def read_state(call, pool, checkout, github, home):
     if local_branches is not None:
         prs, prs_reason = my_prs.result()
         # Where the owner's pull requests or the heads could not be read, each
-        # branch's state or head is unknown, and the reason shows under the
+        # branch's state or head is unknown, and each reason shows under the
         # label `branch`.
-        if prs is None:
-            branches_reason = "the states of the branches: %s" % prs_reason
         heads, heads_reason = read_heads(call)
-        if heads is None:
-            branches_reason = "the heads of the branches: %s" % heads_reason
+        failed = [("the states of the branches", prs is None, prs_reason),
+                  ("the heads of the branches", heads is None, heads_reason)]
+        branches_reason = "; ".join("%s: %s" % (what, why)
+                                    for what, unread, why in failed if unread) or branches_reason
         held, gone = held_and_gone(plans, local_branches, checkout.worktrees)
         # A plan's branch that is no local branch gets the state of its pull
         # request in every state, because a branch that merged and was
@@ -934,8 +934,9 @@ def read_state(call, pool, checkout, github, home):
     owner = owner_line(login.result(), repo)
     # Where the read of the record folder fails, the step check would run
     # without its deny pattern of the folder's paths, so its line could count
-    # no finding where one is, and no pull request is checked. A repository
-    # without a record folder has no path to deny.
+    # no finding where one is, and no pull request is checked. `found` is None
+    # only then: a repository without a record folder gives `(None, [])`, and
+    # has no path to deny.
     found, folder_reason = read_record_folder(call)
     step_checks = (run_step_checks(call, pool, open_pulls or [], found[0], owner != "owner: own")
                    if found else {str(p["number"]): unknown("step check", folder_reason)
