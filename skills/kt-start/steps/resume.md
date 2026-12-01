@@ -14,8 +14,9 @@ The leftovers:
 
 {{leftovers}}
 
-Where the position shows no branch for a plan, its pull request may have
-merged and its branch gone. Read it with
+Where the position shows no branch for a plan, and the stage is not "merged
+outside the stages", the pull request may be older than the owner's last 200
+that the step script read. Read it with
 `gh pr list --head <branch> --state all --json number,state,headRefOid`: a
 merged one means "merged outside the stages", and the owner types
 `kt-merge <item>`, which runs what is left.
