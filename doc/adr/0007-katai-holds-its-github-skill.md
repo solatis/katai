@@ -27,13 +27,13 @@ requests and the commands of the merge in every repository. The stages load
 it for those steps, and the model loads it when pull-request work comes up
 outside a stage.
 
-A watch of checks or reviews runs in the background where the agent can run
-a command there and is told when it ends. pi has no background command, and
-Codex wakes no session when a command ends, so there the watch runs in the
-foreground with a `CHECKPOINT` below the agent's limit for one command,
-and the session runs it again while it exits 3. The `CHECKPOINT` is the
-number of seconds after which a watch script exits 3. Both watch scripts
-already end with exit 3 and resume by the same argument.
+A watch of checks or reviews runs in the background where the agent can run a
+command there and is told when it ends. pi has no background command, and no
+wake of the session at a command's end was found in Codex's source, so there
+the watch runs in the foreground with a `CHECKPOINT` below the agent's limit
+for one command, and the session runs it again while it exits 3. The
+`CHECKPOINT` is the number of seconds after which a watch script exits 3. Both
+watch scripts already end with exit 3 and resume by the same argument.
 
 Where two skills cover the same step, one of them takes it in this order: a
 skill the owner invoked for this task, then `kt-github` for the pull

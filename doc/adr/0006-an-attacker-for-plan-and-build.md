@@ -36,16 +36,15 @@ differ, and so does what the attacker may open:
   repeats the tree. It reads no plan, because the author's reasons would
   tell it why the code is right.
 
-The attack on a built change reads no rule file. `kt:attack-plan` reads
-rules 13 to 18 of `code.md` and its section on pieces, because the plan's table states its
-claims in their terms, and no other rule. Each runs first among the checks
-of its stage that read the design, because its findings change the most. A
-finding is closed by a change, a question to the owner, or a decline that
-names the line that refutes the case. A row of the plan refutes no finding,
-except an owner row in the owner's words that it quotes. The answers are
-saved as `<slug>-plan-attack.md` and
-`<slug>-build-attack.md`, and the reviews show each finding with how it was
-closed.
+The attack on a built change reads no rule file. `kt:attack-plan` reads rules
+13 to 18 of `code.md` and its section on pieces, because the plan's table
+states its claims in their terms, and no other rule. Each runs first among the
+checks of its stage that read the design, because its findings change the
+most. A finding is closed by a change, a question to the owner, or a decline
+that names the line that refutes the case. A row of the plan refutes no
+finding, except an owner row in the owner's words that it quotes. The answers
+are saved as `<slug>-plan-attack.md` and `<slug>-build-attack.md`, and the
+reviews show each finding with how it was closed.
 
 ## Rejected alternatives
 

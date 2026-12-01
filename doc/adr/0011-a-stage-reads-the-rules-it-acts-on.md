@@ -90,9 +90,9 @@ The examples of `narrative.md` in languages moved into
 `skills/kt-standards/narrative-languages.md`, which the build and the audit
 read and the plan does not, because the plan sketches in pseudocode. The
 repair of existing code and documents moved into
-`skills/kt-standards/repair.md`, and the reconciling of a change against
-its plan into `skills/kt-standards/tasks/audit-reconcile.md`, because no stage repairs and only
-the audit reconciles.
+`skills/kt-standards/repair.md`, and the reconciling of a change against its
+plan into `skills/kt-standards/tasks/audit-reconcile.md`, because no stage
+repairs and only the audit reconciles.
 
 ## Rejected alternatives
 
