@@ -80,8 +80,8 @@ runs that skill only when the owner asks.
 - The sweeper pinned to the strongest model by name. The session may run on
   a stronger or a weaker one, and the sweeper stands in for the session's
   own reading.
-- One fork skill per scout, as `kt:read` and `kt:audit` are. Their fixed
-  arguments keep the author's hints out of a check. A scout's question is
+- One task script per scout, as the cold read and the audit have. Their
+  fixed arguments keep the author's hints out of a check. A scout's question is
   free text, and `scouts.md` says what the prompt leaves out.
 - A threshold by the size of the repository. A large tree with a map needs
   no scout, and a small one whose code uses other words than the owner may

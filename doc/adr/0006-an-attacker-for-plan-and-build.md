@@ -13,13 +13,13 @@ and its audits and still build a type the tree already has.
 
 ## Decision
 
-A third agent, `kt:attacker`, assumes each claim is false and looks for the
+A third agent, `kt-attacker`, assumes each claim is false and looks for the
 case that shows it. A finding is a case the author can check without the
 attacker: an input, a state, an order of events, a change to the code or a
 simpler design. For each claim it could not break it says what it tried, so
 that a claim that held can be told from one that was not attacked.
 
-Two skills run on it, because the claims of a plan and of a built change
+Two checks run on it, because the claims of a plan and of a built change
 differ, and so does what the attacker may open:
 
 - `kt:attack-plan` attacks decisions: the Outcome, the Rationale rows, the
@@ -29,13 +29,14 @@ differ, and so does what the attacker may open:
   state does with each before it opens the plan, so that the author's
   reasons do not shape that list. Then it reads the plan and the tree of
   today.
-- `kt:attack-build` attacks the result: the doc comments and the tests of
+- The attack on a built change attacks the result: the doc comments and the tests of
   the changed code, and the claim that every change makes without saying
   it, that nothing it supersedes stands beside it and nothing it adds
   repeats the tree. It reads no plan, because the author's reasons would
   tell it why the code is right.
 
-`kt:attack-build` reads no rule file. `kt:attack-plan` reads rule 15 of
+The attack on a built change reads no rule file. `kt:attack-plan` reads
+rule 15 of
 `code.md` and its section on pieces, because the plan's table states its
 claims in their terms, and no other rule. Each runs first among the checks
 of its stage that read the design, because its findings change the most. A
@@ -79,7 +80,8 @@ of them.
 
 The prompts of the attacker rest on no unit built with them. The first
 units show whether its findings are cases or opinions, and the examples in
-`agents/attacker.md` are the place to correct that.
+`skills/kt-standards/subagents/kt-attacker.md` are the place to correct
+that.
 
 The plan attack's Outcome is printed into its prompt by a one-line `awk`
 call, because a fork that reads the plan whole has the Design in its
