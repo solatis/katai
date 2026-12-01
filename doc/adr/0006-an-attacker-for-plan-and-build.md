@@ -83,8 +83,8 @@ units show whether its findings are cases or opinions, and the examples in
 `skills/kt-standards/subagents/kt-attacker.md` are the place to correct
 that.
 
-The script cuts the plan's Outcome into the attacker's task, because an
-attacker that reads the plan whole has the Design in its context before it
-searches. The attack on a plan is the plan stage's own check, so its task
-lives in `kt-plan`, and the audits of a plan run through `reader_task.py`
-of the standards beside `kt-plan`.
+`attack_task.py` of `kt-plan` cuts the plan's Outcome into the attacker's
+task, because an attacker that reads the plan whole has the Design in its
+context before it searches. The attack on a plan is the plan stage's own
+check, so its task lives in `kt-plan`. The audits of a plan run through
+`reader_task.py` of the standards beside `kt-plan`.
