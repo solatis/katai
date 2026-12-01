@@ -496,9 +496,9 @@ class InstallRoundTripTest(unittest.TestCase):
     def test_an_install_prints_the_settings_of_each_profile(self):
         state = os.path.join(self.home, ".local", "state", "katai")
         # Each row holds the settings file that the printed settings name, and
-        # a path that they hold, or None where nothing is printed. The lines
-        # of the changes open with the agent's name, and the settings follow
-        # them, so the first other line is the header of the settings.
+        # a word that they hold: a folder katai keeps, or the setting of pi.
+        # The lines of the changes open with the agent's name, and the
+        # settings follow them, so the first other line is their header.
         cases = {
             "claude": (os.path.join(self.home, ".claude", "settings.json"), state),
             "codex": (os.path.join(self.home, ".codex", "config.toml"),
@@ -510,11 +510,8 @@ class InstallRoundTripTest(unittest.TestCase):
             with self.subTest(agent):
                 _, out, _ = self.run_installer("install", agent)
                 settings = [l for l in out.splitlines() if not l.startswith(agent + ": ")]
-                if expected is None:
-                    self.assertEqual(settings, [])
-                else:
-                    self.assertIn(expected[0], settings[0])
-                    self.assertIn(expected[1], "\n".join(settings))
+                self.assertIn(expected[0], settings[0])
+                self.assertIn(expected[1], "\n".join(settings))
 
     def test_an_uninstall_prints_no_settings(self):
         self.run_installer("install", "claude", "codex")
