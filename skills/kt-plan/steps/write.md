@@ -35,11 +35,12 @@ Steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <
   the seed report's answer, else the login that `approvals: {{approvals}}`
   counts most often. With none of these, or with the answer "nobody", the
   line is absent.
-- `Merge style:`, `Commit checks:` and `PR body:` the seed report's lines
-  for the merge style, the checks each commit runs and the pull request
-  body, without their sources. `PR body:` is absent where the body is
-  empty. These lines are how the build and merge stages learn the facts of
-  the local note, which they do not read.
+- `Merge style:`, `Commit checks:` and `PR body:` the seed report's lines for
+  the merge style, the checks each commit runs and the pull request body,
+  without the source after `--` that the seed report gives each value. What
+  the body holds keeps its own source, such as the pull-request template.
+  `PR body:` is absent where the body is empty. These lines are how the build and
+  merge stages learn the facts of the local note, which they do not read.
 - `Invoked:` and `Steps:` the seed report's `invoked:` and `steps:` lines,
   without their sources.
 

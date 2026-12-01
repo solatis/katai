@@ -28,7 +28,7 @@ its names and its tests are held to.
 
 ## Header
 
-The plan starts with the header lines above,
+The plan starts with the header lines that this step lists before its shape,
 then a blank line, then the sections:
 
 ```
