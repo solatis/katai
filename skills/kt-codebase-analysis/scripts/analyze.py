@@ -2,7 +2,7 @@
 """Print one step of the codebase-analysis workflow per run.
 
 The lead workflow has four steps: scope, survey, deepen and synthesize. In the
-survey the lead sends exploration agents out, and each agent runs the explore
+survey the lead sends subagents out, and each subagent runs the explore
 workflow on one focus area: orient, map, extract and report. Each printed step
 ends with the command of the next step. That command names this script by its
 absolute path, so it runs from any working directory.
@@ -62,41 +62,39 @@ SURVEY_FOCUS_AREAS = (
     "[Focus area N: based on scope and codebase structure]",
 )
 
+# Every agent of the survey is the subagent `kt-explorer`, named once,
+# because pi starts a subagent only by the name of its file. It runs on the
+# session's model, because the coding agents that katai serves do not pick a
+# model per call in one way.
 SURVEY_DISPATCH = """\
-DISPATCH {count} PARALLEL AGENTS
-================================
+START {count} SUBAGENTS IN PARALLEL
+=================================
 
 PARALLEL EXECUTION (MANDATORY):
-    You MUST dispatch ALL {count} agents in ONE assistant message.
-    Send exactly {count} agent dispatch calls together.
+    Start ALL {count} subagents before you wait for any of them.
 
     CORRECT:
-        [ONE message with agent 1, agent 2, ... agent N dispatched together]
+        [start subagent 1, subagent 2, ... subagent N] -> [wait for all]
 
     WRONG:
-        [Dispatch agent 1] -> [wait] -> [Dispatch agent 2]
+        [start subagent 1] -> [wait] -> [start subagent 2]
 
-    FORBIDDEN: Waiting for any agent before dispatching the next.
+    FORBIDDEN: Waiting for any subagent before starting the next.
 
-For EACH agent below, dispatch a subagent with:
-  - Agent: exploration (file search, code reading, pattern matching)
-  - Model: chosen per agent, by what its focus area asks
-      WHERE things are (find files, list components) -> the smallest model
-      HOW something works (trace a flow or a mechanism) -> a mid-size model
-      WHETHER something holds across many places -> the session's own model
-  - Prompt: Shared context + agent's unique task + MANDATORY INVOKE BLOCK (copy exactly)
+For EACH agent below, start the subagent `kt-explorer` with:
+  - Task: Shared context + agent's unique task + MANDATORY INVOKE BLOCK (copy exactly)
 
-PROMPT CONSTRUCTION RULES:
-  - The MANDATORY INVOKE BLOCK must appear VERBATIM in each prompt
+TASK CONSTRUCTION RULES:
+  - The MANDATORY INVOKE BLOCK must appear VERBATIM in each task
   - DO NOT reduce it to just "Command: Y"
   - The subagent needs "FIRST ACTION REQUIRED" to execute the command
 
 NOTE: Determine 2-5 focus areas from SCOPE analysis. Each agent's unique task \
-is its focus area description. The focus area goes in the agent's prompt text, \
-NOT as a CLI arg. The subagent script refers to 'your focus area' -- the agent \
-knows it from prompt context.
+is its focus area description. The focus area goes in the subagent's task text, \
+NOT as a CLI arg. The subagent script refers to 'your focus area' -- the subagent \
+knows it from its task.
 
-SHARED CONTEXT (include in every agent's prompt):
+SHARED CONTEXT (include in every subagent's task):
 Analysis goals from SCOPE step:
 - User intent and what they want to understand
 - Identified focus areas (architecture, components, flows, etc.)
@@ -105,15 +103,15 @@ Analysis goals from SCOPE step:
 AGENTS:
 {agents}
 
-After ALL {count} agents return, continue with the next workflow step."""
+After ALL {count} subagents return, continue with the next workflow step."""
 
 SURVEY_AGENT = """\
 --- Agent {index} ---
 Unique Task: {task}
 
-MANDATORY INVOKE BLOCK - Copy VERBATIM into the agent's prompt:
+MANDATORY INVOKE BLOCK - Copy VERBATIM into the subagent's task:
 ================================================================================
-FIRST ACTION REQUIRED: Run this command via Bash tool before any other response.
+FIRST ACTION REQUIRED: Run this command in the shell before any other response.
 Do NOT skip. Do NOT produce analysis first. Execute this command IMMEDIATELY.
 
 Command: {cmd}
@@ -125,14 +123,14 @@ SURVEY_GUIDANCE = (
     "DISPATCH GUIDANCE:\n"
     "\n"
     "Single codebase, focused scope:\n"
-    "  - One Explore agent with specific focus\n"
+    "  - One subagent with specific focus\n"
     "\n"
     "Large/broad scope:\n"
-    "  - Multiple parallel Explore agents by boundary\n"
+    "  - Multiple parallel subagents by boundary\n"
     "  - Example: frontend agent + backend agent + data agent\n"
     "\n"
     "Multiple repositories:\n"
-    "  - One Explore agent per repository\n"
+    "  - One subagent per repository\n"
     "\n"
     "Generate focus areas based on:\n"
     "  1. User's stated understanding goals (from SCOPE)\n"
@@ -141,7 +139,7 @@ SURVEY_GUIDANCE = (
 )
 
 SURVEY_PROCESSING = (
-    "WAIT for Explore results.\n"
+    "WAIT for the subagents' reports.\n"
     "\n"
     "PROCESS findings:\n"
     "\n"
@@ -168,10 +166,12 @@ SURVEY_PROCESSING = (
     "ADVANCE: When exploration complete, proceed to DEEPEN."
 )
 
+# The step names no tool, because each coding agent calls its tools for
+# reading and searching by names of its own.
 DEEPEN = (
     "DEEPEN understanding through direct exploration.\n"
     "\n"
-    "DO NOT dispatch agents. Use Read, Glob, Grep tools directly.\n"
+    "DO NOT start subagents. Read and search the files yourself.\n"
     "\n"
     "IDENTIFY areas needing deep understanding:\n"
     "\n"
@@ -241,17 +241,19 @@ SYNTHESIZE = (
 # The steps of an exploration agent
 # ---------------------------------------------------------------------------
 
+# The step names no tool, because each coding agent calls its tool for
+# finding files by a name of its own.
 ORIENT = (
     "ORIENT - Identify entry points for your focus area.\n"
     "\n"
     "Your focus area was specified in your launching prompt.\n"
     "\n"
     "ACTIONS:\n"
-    "  1. Glob for patterns matching focus area keywords\n"
+    "  1. Search for files whose names match focus area keywords\n"
     "  2. Identify 3-8 candidate files as entry points\n"
     "  3. Note language/framework indicators\n"
     "\n"
-    "EDGE CASE: If glob returns 0 matches, output empty entry points and proceed.\n"
+    "EDGE CASE: If no file matches, output empty entry points and proceed.\n"
     "\n"
     "OUTPUT FORMAT:\n"
     "```\n"
@@ -361,7 +363,7 @@ def command(path, args):
 
 
 def survey_body(explore_cmd):
-    """Return the survey step, which sends one exploration agent per focus area
+    """Return the survey step, which sends one subagent per focus area
     with explore_cmd as its first command and then processes their reports."""
     agents = "\n\n".join(
         SURVEY_AGENT.format(index=i, task=task, cmd=explore_cmd)
@@ -418,7 +420,7 @@ def lead_step(step, iteration, confidence, path):
 
 def explore_step(step, path):
     """Return the title, body and next command of a step of an exploration
-    agent. The next command is empty after the last step."""
+    subagent. The next command is empty after the last step."""
     title, body = EXPLORE_STEPS[step - 1]
     if step == len(EXPLORE_STEPS):
         return title, body, ""
