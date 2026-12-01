@@ -1,12 +1,17 @@
 """Tests of the texts of `kt-plan` against the table of steps and against the
 texts of the clone that they rest on."""
 
+import contextlib
+import io
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import attack_task  # noqa: E402
 import step  # noqa: E402
 from test_step import SITUATIONS  # noqa: E402
 
@@ -53,6 +58,23 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 self.assertIn(heading, text)
         self.assertIn("`steps: tracker <skill | none>,", text)
         self.assertRegex(text, r"\nunit: [a-z-]+\n")
+
+    def test_the_attack_task_of_a_plan_fills(self):
+        root = tempfile.mkdtemp(prefix="attack-")
+        self.addCleanup(shutil.rmtree, root)
+        plan, out = os.path.join(root, "x-plan.md"), os.path.join(root, "task.md")
+        with open(plan, "w") as f:
+            f.write("Status: draft\n\n# 1. Outcome\n\nThe uploads retry.\n\n# 2. Rationale\n")
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.assertEqual(attack_task.main([plan, "--out", out]), 0)
+        with open(out) as f:
+            task = f.read()
+        self.assertIn(plan, task)
+        self.assertIn("The uploads retry.", task)
+        self.assertNotIn("Rationale\n", task.split("## The Outcome")[1].split("##")[0])
+        self.assertNotIn("{{", task)
+        self.assertIn("prompt: Read %s" % out, printed.getvalue())
 
 
 if __name__ == "__main__":
