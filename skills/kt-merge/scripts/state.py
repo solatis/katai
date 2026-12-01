@@ -380,27 +380,6 @@ def record_folder(paths):
     return folder, folders[folder]
 
 
-def adders(log):
-    """Return the email of whoever added each path, from `git log --format=%x00%ae --name-only`.
-
-    git lists the newest commit first, so a path added twice keeps its last addition.
-    """
-    added, email = {}, None
-    for line in log.splitlines():
-        if line.startswith("\0"):
-            email = line[1:].strip().lower()
-        elif line.strip():
-            added.setdefault(line.strip(), email)
-    return added
-
-
-def format_records(folder, records, added, email):
-    if folder is None:
-        return "records: none"
-    if not email:
-        return "records: %s/ %d (unknown by you: no user.email)" % (folder, len(records))
-    mine = sum(1 for r in records if added.get(r) == email.lower())
-    return "records: %s/ %d (%d by you)" % (folder, len(records), mine)
 
 
 # ---------------------------------------------------------------------------
@@ -644,9 +623,12 @@ def read_my_pull_requests(call, repo):
 
 
 def read_heads(call):
-    """Return {local branch: the commit of its head}, or {} where git cannot list them."""
-    out, _ = git_out(call, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads")
-    return dict(line.split(" ", 1) for line in (out or "").splitlines() if " " in line)
+    """Return ({local branch: the commit of its head}, None), or (None, reason)."""
+    out, reason = git_out(call, "for-each-ref", "--format=%(refname:short) %(objectname)",
+                          "refs/heads")
+    if out is None:
+        return None, reason
+    return dict(line.split(" ", 1) for line in out.splitlines() if " " in line), None
 
 
 def read_milestones(call, repo):
@@ -692,20 +674,6 @@ def read_record_folder(call):
         return None, reason
     return record_folder([p for p in paths.split("\0") if p]), None
 
-
-def read_records(call):
-    """Return the records line: the record folder, its records, and how many of them you added."""
-    found, reason = read_record_folder(call)
-    if found is None:
-        return unknown("records", reason)
-    folder, records = found
-    if folder is None:
-        return format_records(None, [], {}, None)
-    # Without --no-renames, a record that was renamed shows as a rename and not as an addition.
-    log, _ = git_out(call, "log", "--no-renames", "--diff-filter=A", "--format=%x00%ae",
-                     "--name-only", "--", ":/" + folder)
-    email, _ = git_out(call, "config", "user.email")
-    return format_records(folder, records, adders(log or ""), (email or "").strip())
 
 
 PULLS_QUERY = """
@@ -937,7 +905,6 @@ def read_state(call, pool, checkout, github, home):
     merged = pool.submit(read_merged, call, repo, base)
     tree = read_tree(call)
     plans, plans_reason = read_plans(plans_dir(home, host, repo))
-    records = read_records(call)
     milestones = pool.submit(read_milestones, call, repo)
     fetched = fetch.result()
     local_branches, branches_reason = read_local_branches(call, base)
@@ -953,21 +920,25 @@ def read_state(call, pool, checkout, github, home):
         # A plan's branch that is no local branch gets the state of its pull
         # request in every state, because a branch that merged and was
         # deleted must not be built again.
-        heads = read_heads(call)
+        heads = read_heads(call)[0] or {}
         branches = (branch_entries(local_branches, held, prs)
                     + [{**b, "local": False} for b in branch_entries(gone, {}, prs)])
         branches = [{**b, "head": heads.get(b["name"])} for b in branches]
     # An owner that could not be read counts as shared, so the step check
     # never judges other people's lines.
     owner = owner_line(login.result(), repo)
-    found, _ = read_record_folder(call)
-    step_checks = run_step_checks(call, pool, open_pulls or [], found[0] if found else None,
-                                  owner != "owner: own")
+    # Without the record folder the step check would run without its deny
+    # pattern of the folder's paths, so its line could count no finding where
+    # one is, and no pull request is checked.
+    found, folder_reason = read_record_folder(call)
+    step_checks = (run_step_checks(call, pool, open_pulls or [], found[0], owner != "owner: own")
+                   if found else {str(p["number"]): unknown("step check", folder_reason)
+                                  for p in open_pulls or []})
     lines = ([format_checkout(checkout.top, checkout.main), "github: " + repo, "host: " + host]
              + state_lines(home, host, repo)
              + [owner, "base: " + base if base else unknown("base", base_reason),
                 read_sync(call, base, fetched)]
-             + tree + [read_ci(checkout.top, merged.result()), records, milestones.result(),
+             + tree + [read_ci(checkout.top, merged.result()), milestones.result(),
                        note_line(call, checkout.main)]
              + [unknown(label, reason) for label, reason in
                 (("branch", branches_reason), ("plan", plans_reason),
@@ -1009,7 +980,10 @@ def read_fresh(cwd, home, execute=run):
             return None, NO_GITHUB
         call = runner(cwd, host=github[0], execute=execute)
         pulls, reason = read_pulls(call, github[1])
-        return (None, reason) if pulls is None else ((pulls, read_heads(call)), None)
+        if pulls is None:
+            return None, reason
+        heads, reason = read_heads(call)
+        return (None, reason) if heads is None else ((pulls, heads), None)
     except Exception as e:
         return None, printable("%s: %s" % (type(e).__name__, e))[:REASON_CHARS]
 
