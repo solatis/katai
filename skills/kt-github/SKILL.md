@@ -239,8 +239,8 @@ the remote unless a rebase is requested, then `git rebase origin/<base>` and
 The pick runs in a detached temporary worktree of the release line, so it
 touches no checkout and no worktree that holds the line. The same commands
 serve the main checkout and a linked worktree. katai keeps one folder per
-repository, as `kt:workflow`, "Plans", says, and the temporary worktree
-lies in its `worktrees/` folder. `<host>/<owner>/<repo>` is origin's
+repository, `~/.local/state/katai/<host>/<owner>/<repo>/`, and the temporary
+worktree lies in its `worktrees/` folder. `<host>/<owner>/<repo>` is origin's
 address on GitHub in lower case, such as `github.com/<owner>/<repo>`, and
 in a katai stage the folder is the one its `worktrees:` line names. The
 worktree is named after the pull request's number and the line, with each

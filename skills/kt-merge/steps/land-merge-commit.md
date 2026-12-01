@@ -1,24 +1,30 @@
-# Merge commit
+The pull request of {{issue}} as GitHub shows it now: {{pull}}. The entry
+check, read again from that state and from the local branches: {{ready}}.
+Where it is stopped, land nothing. Report the reason to the owner. The pull
+requests stacked on it stop too. Go on with the command of the way the fresh
+read stopped it.
 
-The base takes each pull request as a merge commit whose second parent is
-the pull request's head, so every commit of the branch lands on the base
-with its SHA, and the merge commit records the pull request. Each commit
-therefore passes what a fast-forward asks of it (`kt:workflow`, "Branches
-and commits"). The merge commit takes the message that the repository's
-settings give. Never force a push of the base or of a release line.
+The branch is {{branch}}, the base {{base}}, and the checkout {{checkout}}.
+The skill that takes the merge is {{merge_skill}}.
+
+The base takes each pull request as a merge commit whose second parent is the
+pull request's head, so every commit of the branch lands on the base with its
+SHA, and the merge commit records the pull request. The build stage therefore
+made each commit build and pass lint and tests on its own. The merge commit
+takes the message that the repository's settings give. Never force a push of
+the base or of a release line.
 
 For each pull request, in landing order:
 
-1. Note the head SHA of the `pull request:` line as `<head sha>`, then
-   merge it by the command of the skill that the plan's `Steps:` line names
-   for the merge, such as `kt:github`, "Merge commit" (`kt:workflow`,
-   "Handing a step to a skill"). That skill holds the command, and this
-   file holds the order of the steps around it. With any skill's command,
-   the branch goes in step 5, after step 3 has retargeted its children, so
-   the merge takes no option that deletes the branch, such as
-   `--delete-branch`. Tell a skill other than `kt:github` that this stage
-   retargets the children and deletes the branch, so that it runs the
-   merge and its check only.
+1. Note the head SHA of the pull request above as `<head sha>`, then merge it
+   by the command of the skill that the plan's `Steps:` line names for the
+   merge, such as {{merge_skill}}, "Merge commit" ("Handing a step to a skill"
+   below). That skill holds the command, and this file holds the order of the
+   steps around it. With any skill's command, the branch goes in step 5, after
+   step 3 has retargeted its children, so the merge takes no option that
+   deletes the branch, such as `--delete-branch`. Tell a skill other than
+   `kt-github` that this stage retargets the children and deletes the branch,
+   so that it runs the merge and its check only.
 
 2. Verify instead of assuming:
 
@@ -41,8 +47,8 @@ For each pull request, in landing order:
    their SHAs, so the child's diff against the base shows only its own
    commits. Its merge state and review decision are read again before it
    lands by step 1, because its base changed.
-5. Clean up. In the main checkout (`checkout:` says `main`), first switch
-   to the base and bring it to origin, so that the checkout ends on a
+5. Clean up. In the main checkout (the checkout above ends in `(main)`), first
+   switch to the base and bring it to origin, so that the checkout ends on a
    current base; it skips this where another worktree holds the base:
 
    ```

@@ -63,8 +63,10 @@ GATE_KEY = "disable-model-invocation"
 # The file and the text that tell Codex the same.
 POLICY_FILE = os.path.join("agents", "openai.yaml")
 POLICY_TEXT = "policy:\n  allow_implicit_invocation: false\n"
-# The access of a subagent: it only reads files, or it also runs commands.
-READ, RUN = "read", "run"
+# The access of a subagent: it only reads files, it also runs commands, or it
+# has every tool of the session, such as the tools of the owner's review
+# channel, which katai cannot name.
+READ, RUN, ALL = "read", "run", "all"
 # A subagent's name becomes a file name in the agent's folder, so it holds
 # only lowercase letters, digits and hyphens, as pi's names of skills do.
 SUBAGENT_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
@@ -324,7 +326,7 @@ def parse_subagent(path, text):
 
     Raises InstallError that names path when a key is missing, the name
     holds more than lowercase letters, digits and hyphens, or `access` is
-    neither `read` nor `run`.
+    none of `read`, `run` and `all`.
     """
     keys, body = front_matter(path, text)
     missing = [k for k in ("name", "description", "access") if not keys.get(k)]
@@ -332,8 +334,8 @@ def parse_subagent(path, text):
         raise InstallError("%s: the front matter lacks %s" % (path, ", ".join(missing)))
     if not SUBAGENT_NAME.fullmatch(keys["name"]):
         raise InstallError("%s: the name %r is no name of a file" % (path, keys["name"]))
-    if keys["access"] not in (READ, RUN):
-        raise InstallError("%s: access %r is neither read nor run" % (path, keys["access"]))
+    if keys["access"] not in (READ, RUN, ALL):
+        raise InstallError("%s: access %r is none of read, run and all" % (path, keys["access"]))
     return Subagent(keys["name"], keys["description"], keys["access"], body)
 
 
@@ -372,9 +374,11 @@ def markdown_subagent(s, tools, model):
     # string, so that a description such as "Reads code: it changes nothing"
     # is no mapping inside a value.
     model_line = "model: %s\n" % json.dumps(model) if model is not None else ""
-    return "---\nname: %s\ndescription: %s\ntools: %s\n%s---\n\n%s" % (
-        json.dumps(s.name), json.dumps(s.description), json.dumps(tools[s.access]),
-        model_line, s.body,
+    # `access: all` has no entry in tools, and its file has no tools line,
+    # which every agent reads as every tool it gives a subagent.
+    tools_line = "tools: %s\n" % json.dumps(tools[s.access]) if s.access in tools else ""
+    return "---\nname: %s\ndescription: %s\n%s%s---\n\n%s" % (
+        json.dumps(s.name), json.dumps(s.description), tools_line, model_line, s.body,
     )
 
 

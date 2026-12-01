@@ -19,7 +19,7 @@ said earlier in it fails in the same way as a question without context.
 
 ## Decision
 
-`skills/workflow/SKILL.md` has an "Output" section that every stage reads.
+The frame of each stage skill has an "Output" section.
 It names two kinds of text and treats them differently.
 
 Text between tool calls is nothing, or one line that says what was found or

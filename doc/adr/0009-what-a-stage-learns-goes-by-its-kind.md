@@ -33,8 +33,8 @@ linked worktree has no copy of the untracked note.
 ## Decision
 
 What a stage learns goes to one place by its kind, the same in an own and
-in a shared repository. `skills/workflow/names-and-facts.md`, "Where a fact
-goes", holds the rule.
+in a shared repository. The part "Where a fact goes" of each stage that writes
+a fact holds the rule.
 
 - A workflow fact goes into the local note: the tracker and how items are
   made, the milestones, where candidates come from, the base, the merge

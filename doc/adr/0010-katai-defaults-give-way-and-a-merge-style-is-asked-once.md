@@ -21,9 +21,8 @@ which it uses.
 ## Decision
 
 A default of katai holds only where the repository and the owner name
-nothing else. The side files of `skills/workflow/` hold each rule, in
-"Names" (`names-and-facts.md`) and in "Branches and commits"
-(`branches-and-steps.md`).
+nothing else. The parts "Names" and "Branches and commits" of the seed stage,
+and the frames of the stages after it, hold each rule.
 
 - The commit form is the one a skill the owner invoked names, else the one
   the owner's instructions name, else katai's default. History does not
@@ -48,7 +47,8 @@ nothing else. The side files of `skills/workflow/` hold each rule, in
   still finds no style asks the same question and writes the answer the same
   way. katai picks no style.
 - A repository that merges with merge commits has its own style file,
-  `skills/merge/merge-commit.md`, and `kt:github` has the command for it.
+  the part `land-merge-commit.md` of `kt-merge`, and `kt-github` has the
+  command for it.
   The merge commit takes the message the repository's settings give, a
   stacked child needs no rebase, and each commit passes what a fast-forward
   asks, because every commit lands on the base as it is.

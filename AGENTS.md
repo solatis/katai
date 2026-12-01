@@ -17,21 +17,15 @@ This file is for agents that change katai itself.
 - `e2e/` holds the one test that starts `install.py` as a program:
   `python3 -m unittest discover -s e2e`. The run at the root does not enter
   it.
-- Temporary: a folder of `skills/` without `kt-` is installed by nothing. The
-  merge stage runs in Claude Code from katai's Claude Code plugin at commit
-  `d4a658a`, installed as the README of that commit says, so an edit to it, or
-  to the `workflow` and `postmortem` skills it loads, on a branch reaches no
-  agent. The merge stage, `workflow` and `postmortem` wait for the change that
-  moves the merge stage into a `kt-` folder. This note goes when no such
-  folder is left.
 - A stage skill is one folder, `skills/kt-<stage>/`, and shares nothing with
-  another stage. Its `SKILL.md` holds the gate, where the owner's argument
-  is, and one command. `scripts/state.py` reads what the stage acts on, and
-  `scripts/step.py` holds the table of steps and prints one step per call,
-  each with the command of each way it can end. `steps/frame.md` is the
-  frame, printed once per run, and each other file of `steps/` is one part
-  of a step's text. `subagents/` holds the subagents whose work is the
-  stage's.
+  another stage, by the owner's decision in record 0011, so a sentence that
+  several stages follow stands in the frame of each. Its `SKILL.md` holds the
+  gate, where the owner's argument is, and one command. `scripts/state.py`
+  reads what the stage acts on, and `scripts/step.py` holds the table of steps
+  and prints one step per call, each with the command of each way it can end.
+  `steps/frame.md` is the frame, printed once per run, and each other file of
+  `steps/` is one part of a step's text. `subagents/` holds the subagents
+  whose work is the stage's.
 - `skills/kt-start/` is the seed stage in that form, which `kt-start` runs.
   `skills/kt-start-next/` holds only the second command of the seed, which
   runs the step script of `kt-start` with `--next yes`. The step `project` of
@@ -49,17 +43,16 @@ This file is for agents that change katai itself.
   tests are in its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-build/` is the build stage in that form. Its tests are in its
   `scripts/`: `python3 -m unittest` in that folder.
-- `skills/merge/` is the plugin's merge stage, the command the owner types as
-  `/kt:merge` in Claude Code. `workflow` and `postmortem` are loaded by it
-  and never typed.
+- `skills/kt-merge/` is the merge stage in that form. Its reader runs the step
+  check of each open pull request, its step `land` has one part per merge
+  style, and `tasks/` holds the task of the postmortem, which
+  `scripts/postmortem_task.py` writes into a file for the subagent
+  `subagents/kt-postmortem.md`. Its tests are in its `scripts/`:
+  `python3 -m unittest` in that folder.
 - `skills/kt-github/` holds the commands of the pull-request and merge
   steps, and its watchers of checks and reviews in `scripts/`. The model also
   loads it when pull-request work comes up outside a stage, and another
   skill may refer to it as "the github skill".
-- `skills/workflow/SKILL.md` holds what the plugin's merge stage reads. Its
-  side files `branches-and-steps.md` and `names-and-facts.md` hold what only
-  some steps act on, and the list at the top of `SKILL.md` says which reads
-  each.
 - `skills/kt-standards/subagents/` holds the three readers of the checks, one
   per way of reading, and none of them writes: `kt-cold-reader.md`, which
   knows no rule and reports where it stops, `kt-auditor.md`, which holds each
@@ -79,12 +72,6 @@ This file is for agents that change katai itself.
   change and `repair.md` the repair of existing code and documents.
   `tasks/audit-reconcile.md` holds how an audit reconciles a change against
   its plan.
-- `scripts/repo_state.py` runs at the start of each stage of the plugin and
-  prints what the stage needs to know about the repository. Temporary: the
-  reader of each stage skill, such as `skills/kt-start/scripts/state.py`,
-  replaces it, and it goes when the merge stage has its own reader.
-  `scripts/step_check_prs.py` runs at the start of the merge stage. Their
-  tests are beside them: `python3 -m unittest` in that folder.
 - `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
   part list `change_parts.py` and `reader_task.py`, with their tests:
   `python3 -m unittest` in that folder.
@@ -110,6 +97,10 @@ repository could use it unchanged.
 - No product for asking the user or showing a review. katai says "ask the
   owner" and "show this for review". How that happens is the user's own
   configuration.
+- No coding agent by name outside `install.py`, this file, the decision
+  records and the README, because a stage text speaks only of the four things
+  that every agent has: a skill the owner types, a shell command whose output
+  is read, a skill by its name, and a subagent by its name.
 - No outside skill by name. A stage hands a step to the skill the owner
   invoked or the one whose description covers the step, and gives it the
   values in words, so that the skill needs to know no katai file, header
@@ -128,9 +119,12 @@ that repository's instruction file.
 - The "Changing a rule" section of `skills/kt-standards/rule-changes.md`
   holds for every change to a skill here.
 - An edit in a `kt-` folder reaches an agent when
-  `python3 install.py install <agent>` runs again from the clone. Work on a
-  branch in a separate worktree, so that the main checkout stays on the
-  commit that the Temporary note of Layout names.
+  `python3 install.py install <agent>` runs again from the clone.
+- A sentence that several stages follow stands in the frame of each, and a
+  change to it changes each frame that holds it.
+- What the overhaul to stage skills left for later is listed in the
+  Consequences of record 0011, and an entry comes back only with a change
+  whose evidence shows the need for it.
 - A change to katai, also one that adds a skill, an agent or a file, opens
   its design with the end state and the table of
   `skills/kt-standards/code.md`, "The pieces a change meets", for each skill,

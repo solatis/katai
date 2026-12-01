@@ -1,0 +1,381 @@
+"""Tests of step.py, with States that the tests build."""
+
+import contextlib
+import io
+import itertools
+import os
+import shlex
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import step  # noqa: E402
+from state import State, Stop  # noqa: E402
+
+HEAD = "a" * 40
+
+
+def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestones="0 open",
+            tracked="0", sync="0 0"):
+    """Return a State with the values that the steps decide on, and others as
+    the read gives them. Where no branches are given, each plan gets a local
+    branch at HEAD."""
+    by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
+                "plans": ["/h/plans"], "lessons": ["/h/lessons"], "base": ["main"],
+                "base vs origin": [sync], "tracked changes": [tracked], "ci": [ci],
+                "milestones": [milestones]}
+    if branches is None:
+        branches = [branch(p["Branch"]) for p in plans]
+    checks = checks if checks is not None else {
+        str(p["number"]): "check_steps: 0 findings in 3 files at abc" for p in pulls}
+    return State(by_label, list(plans), list(branches), list(pulls), checks)
+
+
+def plan(name, base="main", unit="u", style="squash", item="none", lands="main",
+         steps="tracker none, pull requests kt-github, CI none, merge kt-github"):
+    p = {"file": name + "-plan.md", "Status": "approved", "Item": item, "Unit": unit,
+         "Branch": name, "Base": base, "PR title": "feat(x): " + name, "Lands on": lands,
+         "Steps": steps}
+    return {**p, "Merge style": style} if style else p
+
+
+def branch(name, state="open", number=None, head=HEAD, local=True):
+    return {"name": name, "state": state, "number": number, "worktree": None,
+            "local": local, "head": head}
+
+
+def pull(number, head, base="main", checks="SUCCESS", merge="CLEAN", review="APPROVED",
+         oid=HEAD):
+    return {"number": number, "head": head, "base": base, "sha": oid[:12], "oid": oid,
+            "checks": checks, "merge": merge, "review": review, "threads": 0, "comments": 0}
+
+
+def next_commands(text):
+    commands = {}
+    for line in text.split("## Next", 1)[-1].splitlines():
+        if line.startswith("- "):
+            words, _, command = line[2:].partition(": `")
+            commands[words] = command.rstrip("`")
+    return commands
+
+
+def argv_of(command):
+    return ["x" if w.startswith("<") else w for w in shlex.split(command)[2:]]
+
+
+# Each row holds a situation by name: its State and its facts.
+SITUATIONS = {
+    "a squash": (a_state([plan("a")], pulls=[pull(1, "a")]), {"issue": "a"}),
+    "a fast-forward": (a_state([plan("a", style="fast-forward")], pulls=[pull(1, "a")]),
+                       {"issue": "a"}),
+    "a merge commit": (a_state([plan("a", style="merge commit")], pulls=[pull(1, "a")]),
+                       {"issue": "a"}),
+    "no merge style": (a_state([plan("a", style=None)], pulls=[pull(1, "a")]), {"issue": "a"}),
+    "a style the owner answered": (a_state([plan("a", style=None)], pulls=[pull(1, "a")]),
+                                   {"issue": "a", "merge_style_a": "fast-forward"}),
+    "a skill for the tracker": (
+        a_state([plan("a", item="AB-1", steps="tracker ab-skill, merge kt-github")],
+                pulls=[pull(1, "a")]), {"issue": "a"}),
+    "a GitHub issue": (a_state([plan("a", item="#4")], pulls=[pull(1, "a")]), {"issue": "a"}),
+    "an item of another tracker": (a_state([plan("a", item="AB-1")], pulls=[pull(1, "a")]),
+                                   {"issue": "a"}),
+    "an unknown merge style": (a_state([plan("a", style="rebase")], pulls=[pull(1, "a")]),
+                               {"issue": "a"}),
+    "release lines and a milestone": (
+        a_state([plan("a", lands="main, release-1")], pulls=[pull(1, "a")],
+                milestones="1 open"), {"issue": "a"}),
+    "a completed unit": (a_state([plan("a")], pulls=[pull(1, "a")]),
+                         {"issue": "a", "unit": "u", "cleaned": "a"}),
+}
+
+
+class StepsTest(unittest.TestCase):
+    def test_every_outcome_names_a_step_and_its_command_is_taken(self):
+        for name, s in step.STEPS.items():
+            for o in s.outcomes:
+                with self.subTest(step=name, outcome=o.words):
+                    self.assertIn(o.step, list(step.STEPS) + ["open"])
+                    options = [opt._replace(value="x") for opt in o.options]
+                    argv = argv_of(step.command("s.py", o.step, options))
+                    if o.step != "open":
+                        self.assertEqual(step.parse_args(argv)[0], o.step)
+
+    def test_only_a_last_step_has_no_outcome(self):
+        last = {n for n, s in step.STEPS.items() if not s.outcomes}
+        self.assertEqual(last, {"stop", "closing"})
+
+    def test_each_parts_function_returns_the_parts_of_its_situation(self):
+        cases = {
+            "a squash": (step.land_parts, ["land-squash", "handing"]),
+            "a fast-forward": (step.land_parts, ["land-fast-forward", "handing"]),
+            "a merge commit": (step.land_parts, ["land-merge-commit", "handing"]),
+            "a style the owner answered": (step.land_parts, ["land-fast-forward", "handing"]),
+            "an unknown merge style": (step.land_parts, ["land-unknown", "handing"]),
+            "a skill for the tracker": (step.item_parts, ["item-skill"]),
+            "a GitHub issue": (step.item_parts, ["item-github"]),
+            "an item of another tracker": (step.item_parts, ["item-other"]),
+        }
+        for name, (parts, expected) in cases.items():
+            with self.subTest(name):
+                state, facts = SITUATIONS[name]
+                self.assertEqual(parts(state, facts), expected)
+
+
+class ReadyOrReasonTest(unittest.TestCase):
+    def test_each_condition_that_fails_stops_with_that_condition(self):
+        a = plan("a")
+        cases = {
+            "ready": (a_state([a], pulls=[pull(1, "a")]), None),
+            "a plan without an open pull request": (a_state([a]), step.NO_PLAN),
+            "a child whose head a squash moved, judged from the fresh read": (
+                a_state([plan("b", base="a")], branches=[branch("b", head="c" * 40)],
+                        pulls=[pull(2, "b", base="main", oid="c" * 40)]), None),
+            "a head that differs from the local branch": (
+                a_state([a], branches=[branch("a", head="b" * 40)], pulls=[pull(1, "a")]),
+                step.HEAD_DIFFERS),
+            "checks running": (a_state([a], pulls=[pull(1, "a", checks="PENDING")], ci="buildkite"),
+                               step.CHECKS),
+            "checks failed": (a_state([a], pulls=[pull(1, "a", checks="FAILURE")], ci="buildkite"),
+                              step.CHECKS),
+            "checks absent with CI": (a_state([a], pulls=[pull(1, "a", checks="none")],
+                                              ci="buildkite"), step.CHECKS),
+            "no CI": (a_state([a], pulls=[pull(1, "a", checks="none")]), None),
+            "a review that is required": (
+                a_state([a], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]), step.REVIEW),
+            "BEHIND under a squash": (a_state([a], pulls=[pull(1, "a", merge="BEHIND")]),
+                                      step.MERGE_STATE),
+            "BEHIND where no style is known yet": (
+                a_state([plan("a", style=None)], pulls=[pull(1, "a", merge="BEHIND")]), None),
+            "BEHIND under a fast-forward": (
+                a_state([plan("a", style="fast-forward")], pulls=[pull(1, "a", merge="BEHIND")]),
+                None),
+            "UNKNOWN": (a_state([a], pulls=[pull(1, "a", merge="UNKNOWN")]), step.MERGE_STATE),
+            "findings of the step check": (
+                a_state([a], pulls=[pull(1, "a")], checks={"1": "check_steps: 2 findings"}),
+                step.STEP_CHECK),
+            "no line of the step check": (a_state([a], pulls=[pull(1, "a")], checks={}),
+                                          step.STEP_CHECK),
+            "a base that lands nowhere before it": (
+                a_state([plan("b", base="x")], pulls=[pull(2, "b", base="x")]), step.BASE),
+        }
+        for name, (state, condition) in cases.items():
+            with self.subTest(name):
+                answer = step.ready_or_reason(state.plans[0], state, [])
+                self.assertEqual(answer.condition if answer else None, condition)
+
+    def test_a_child_of_a_landed_issue_whose_slug_is_not_its_branch_may_merge(self):
+        # The run records the slugs it landed, and a child's base names the
+        # parent's branch.
+        parent = {**plan("feature-a"), "file": "a-plan.md"}
+        state = a_state([parent, plan("b", base="feature-a")],
+                        pulls=[pull(2, "b", base="feature-a")])
+        values = step.issue_values(state, {"issue": "b", "landed": "a"})
+        self.assertEqual(values["ready"], "ready")
+
+    def test_a_stop_reaches_exactly_what_is_stacked_on_it(self):
+        # Every permutation of a chain of four and of a tree of four pull
+        # requests, with each stopped in turn: exactly the ones above the
+        # stopped one stop too.
+        chain = {"a": "main", "b": "a", "c": "b", "d": "c"}
+        tree = {"a": "main", "b": "a", "c": "a", "d": "b"}
+        expected = {id(chain): {"a": "abcd", "b": "bcd", "c": "cd", "d": "d"},
+                    id(tree): {"a": "abcd", "b": "bd", "c": "c", "d": "d"}}
+        for shape in (chain, tree):
+            for stopped in shape:
+                for order in itertools.permutations(shape):
+                    with self.subTest(shape=shape, stopped=stopped, order=order):
+                        plans = [plan(n, base=shape[n]) for n in order]
+                        pulls = [pull(i, n, base=shape[n],
+                                      checks="FAILURE" if n == stopped else "SUCCESS")
+                                 for i, n in enumerate(order, 1)]
+                        state = a_state(plans, pulls=pulls, ci="buildkite")
+                        out = {p["Branch"] for p, a in step.judged(state, {}) if a}
+                        self.assertEqual(out, set(expected[id(shape)][stopped]))
+
+    def test_a_stop_reaches_a_stack_of_three(self):
+        state = a_state([plan("a"), plan("b", "a"), plan("c", "b")],
+                        pulls=[pull(1, "a", checks="FAILURE"), pull(2, "b", base="a"),
+                               pull(3, "c", base="b")], ci="buildkite")
+        conditions = [a.condition for _, a in step.judged(state, {})]
+        self.assertEqual(conditions, [step.CHECKS, step.PARENT_STOPPED, step.PARENT_STOPPED])
+
+
+class NextStepTest(unittest.TestCase):
+    def test_a_step_is_left_out_where_its_plan_has_no_use_for_it(self):
+        bare, facts = SITUATIONS["a squash"]
+        self.assertEqual(step.next_step("release-lines", bare, facts), "builds")
+        self.assertEqual(step.next_step("item", bare, facts), "cleanup")
+        self.assertEqual(step.next_step("milestone", bare, facts), "after")
+        full, facts = SITUATIONS["release lines and a milestone"]
+        self.assertEqual(step.next_step("release-lines", full, facts), "release-lines")
+        self.assertEqual(step.next_step("milestone", full, facts), "milestone")
+
+    def test_each_stop_of_the_stage_gives_its_reason(self):
+        cases = {
+            "a Stop of the read": Stop("no GitHub origin"),
+            "tracked changes": a_state([plan("a")], pulls=[pull(1, "a")], tracked="2"),
+            "a failed fetch": a_state([plan("a")], pulls=[pull(1, "a")],
+                                      sync="0 0 (fetch failed: x)"),
+            "a local base ahead of origin": a_state([plan("a")], pulls=[pull(1, "a")],
+                                                    sync="2 0"),
+            "nothing to merge": a_state([plan("a")], branches=[]),
+        }
+        for name, state in cases.items():
+            with self.subTest(name):
+                self.assertTrue(step.stop_reason(state, {}))
+        self.assertIsNone(step.stop_reason(SITUATIONS["a squash"][0], {}))
+
+    def test_each_pull_request_follows_the_one_it_stacks_on(self):
+        for order in itertools.permutations(["a", "b", "c"]):
+            with self.subTest(order):
+                bases = {"a": "main", "b": "a", "c": "b"}
+                plans = [plan(n, base=bases[n]) for n in order]
+                self.assertEqual([p["Branch"] for p in step.landing_order(plans)],
+                                 ["a", "b", "c"])
+
+    def test_what_follows_the_last_issue(self):
+        state, facts = SITUATIONS["a completed unit"]
+        facts = {**facts, "order": "a:ready"}
+        self.assertEqual(step.to_unit(state, facts), {"unit": "u"})
+        self.assertIsNone(step.to_closing(state, facts))
+        done = {**facts, "postmortems": "u"}
+        self.assertIsNone(step.to_unit(state, done))
+        self.assertEqual(step.to_closing(state, done), {})
+        # Two units: the second follows the postmortem of the first.
+        two = a_state([plan("a"), plan("c", unit="w")], pulls=[pull(1, "a"), pull(3, "c")])
+        facts = {"order": "a:ready,c:ready", "issue": "c", "cleaned": "a,c", "unit": "u"}
+        self.assertEqual(step.to_next_unit(two, facts), {"unit": "w"})
+        # A run that landed nothing goes to the closing lines.
+        self.assertEqual(step.to_closing(state, {"order": "a:stopped", "issue": "a"}), {})
+
+    def test_a_pull_request_is_named_by_its_number(self):
+        state = a_state([plan("a"), plan("b", "a")], pulls=[pull(1, "a"), pull(2, "b", base="a")])
+        self.assertEqual(step.order_of(state, {"issues": "#1"}), [("a", "ready")])
+
+    def test_a_merged_plan_that_nobody_named_is_no_issue_of_the_run(self):
+        state = a_state([plan("a"), plan("m")],
+                        branches=[branch("a", number=1), branch("m", "merged", 5, None, False)],
+                        pulls=[pull(1, "a")])
+        self.assertEqual(step.order_of(state, {}), [("a", "ready")])
+
+    def test_an_answer_that_names_no_style_is_refused(self):
+        with self.assertRaises(step.StepError):
+            step.with_call_facts({}, {"issue": "a", "merge_style": "rebase"}, "land")
+
+
+class IssueFilesTest(unittest.TestCase):
+    def test_each_file_of_an_issue_is_taken_and_no_other(self):
+        names = ["a-plan.md", "a-read-1.md", "a-read-2.md", "a-audit.md", "a-audit-code.md",
+                 "a-audit-tests.md", "a-plan-attack.md", "a-build-attack.md",
+                 "a-plan-attack-task.md", "a-read-1-task-3.md",
+                 "ab-plan.md", "ab-read-1.md", "a-seed.md", "a.md"]
+        # The last four belong to another slug or to no check.
+        self.assertEqual(step.issue_files("a", names), sorted(names[:10]))
+
+    def test_the_files_of_an_issue_whose_slug_ends_in_plan_are_its_own(self):
+        names = ["retry-plan.md", "retry-plan-plan.md", "retry-plan-audit-code.md",
+                 "retry-plan-audit-tests.md"]
+        # The other three are the files of the issue `retry-plan`, whose plan
+        # is in the folder.
+        self.assertEqual(step.issue_files("retry", names), ["retry-plan.md"])
+
+
+class MainTest(unittest.TestCase):
+    # A State that the test built stands for the read of the repository, a
+    # pair that the test holds stands for the fresh read, and the run file
+    # lies in a home folder of the test.
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="kt-merge-")
+        self.addCleanup(shutil.rmtree, self.root)
+        self.home = os.path.join(self.root, "home")
+        os.makedirs(self.home)
+        self.state = a_state([plan("a"), plan("b", "a")],
+                             pulls=[pull(1, "a"), pull(2, "b", base="a")])
+        self.fresh = ((self.state.pulls, {"a": HEAD, "b": HEAD}), None)
+
+    def call(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = step.main(list(argv), cwd=self.root, home=self.home,
+                               read=lambda cwd, home: self.state,
+                               fresh=lambda cwd, home: self.fresh)
+        return status, out.getvalue(), err.getvalue()
+
+    def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
+        # Issues a and b of one unit land in order, and the postmortem of the
+        # unit runs with a pick of no lesson, before the closing lines.
+        path = ["the first pull request lands", "the pull request landed",
+                "the builds run", "the plan is deleted",
+                "the issue is done, and the next pull request lands",
+                "the pull request landed", "the builds run", "the plan is deleted",
+                "the issue is done, and the run completed a unit",
+                "the reader returned candidates", "the owner picked no lesson",
+                "the record is written", "no unit is left"]
+        status, out, _ = self.call("open")
+        for words in path:
+            self.assertEqual(status, 0, out)
+            status, out, _ = self.call(*argv_of(next_commands(out)[words]))
+        self.assertEqual(status, 0)
+        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["closing"].title), out)
+
+    def test_a_plan_that_cleanup_kept_completes_no_unit(self):
+        self.state = a_state([plan("a")], pulls=[pull(1, "a")])
+        self.call("open")
+        _, out, _ = self.call("cleanup", "--issue", "a")
+        command = next_commands(out)["the plan stays, with its rows listed to the owner"]
+        _, out, _ = self.call(*argv_of(command))
+        steps = [argv_of(c)[0] for c in next_commands(out).values()]
+        self.assertNotIn("candidates", steps)
+        self.assertIn("closing", steps)
+
+    def test_a_later_call_reads_what_an_earlier_one_reported(self):
+        self.call("open", "--issues", "b")
+        self.state = a_state()
+        status, _, _ = self.call("land", "--issue", "a")
+        self.assertEqual(status, 2)
+        status, out, _ = self.call("land", "--issue", "b")
+        self.assertEqual(status, 0)
+
+    def test_a_call_for_another_unit_is_refused(self):
+        self.call("open")
+        status, _, err = self.call("candidates", "--unit", "other")
+        self.assertEqual(status, 2)
+        self.assertIn("open", err)
+
+    def test_a_call_without_open_names_open(self):
+        status, out, err = self.call("land", "--issue", "a")
+        self.assertEqual(status, 2)
+        self.assertIn("open", err)
+        self.assertEqual(out, "")
+
+    def test_an_unwritable_run_file_gives_one_line(self):
+        shutil.rmtree(self.home)
+        open(self.home, "w").close()
+        status, out, err = self.call("open")
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(len(err.splitlines()), 1)
+
+    def test_the_frame_prints_above_the_first_step_and_not_above_a_stop(self):
+        frame = step.read_texts(step.STEPS_FOLDER)["frame"].splitlines()[0]
+        _, out, _ = self.call("open")
+        self.assertTrue(out.startswith(frame))
+        _, out, _ = self.call("land", "--issue", "a")
+        self.assertNotIn(frame, out)
+        self.state = Stop("no GitHub origin")
+        _, out, _ = self.call("open")
+        self.assertNotIn(frame, out)
+
+    def test_a_land_judges_the_pull_requests_of_the_fresh_read(self):
+        self.call("open")
+        self.fresh = (([pull(1, "a", checks="FAILURE")], {"a": HEAD}), None)
+        self.state = self.state._replace(by_label={**self.state.by_label, "ci": ["buildkite"]})
+        self.call("open")
+        _, out, _ = self.call("land", "--issue", "a")
+        self.assertIn("stopped: checks FAILURE", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

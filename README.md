@@ -10,11 +10,10 @@ opens the next one:
 | `kt-start-next`           | finds the next piece of work in the tracker and starts it                               |
 | `kt-plan`                 | writes one plan per issue and shows the plans for your review                           |
 | `kt-build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests |
-| `/kt:merge`               | lands each approved pull request and records lessons from your reviews                  |
+| `kt-merge`                | lands each approved pull request and records lessons from your reviews                  |
 
-`kt-start`, `kt-start-next`, `kt-plan` and `kt-build` are installed skills,
-which you type in each agent's own way, as Install says. The merge stage
-still runs in Claude Code from the plugin, typed as above. The skill
+Each command is an installed skill, which you type in each agent's own way,
+as Install says. The skill
 `kt-codebase-analysis` maps a codebase, or one part of it, in a stage or
 outside one.
 
@@ -32,17 +31,6 @@ git clone https://github.com/solatis/katai.git
 cd katai
 python3 install.py install claude codex pi
 ```
-
-Temporary: the installer installs the seed stage, `kt-start` and
-`kt-start-next`, the plan stage, `kt-plan`, the build stage, `kt-build`, the
-standards, the github skill and `kt-codebase-analysis` so far. The plugin at
-commit `d4a658a` holds its own `/kt:start`, `/kt:start-next`, `/kt:plan` and
-`/kt:build` too, which run the same stages from the plugin's own texts. The
-merge stage still runs in Claude Code from the plugin at commit `d4a658a`,
-installed as the README of that commit says, and the installer will take it
-over. While the plugin is installed, Claude Code shows its
-`/kt:codebase-analysis` beside the installed `kt-codebase-analysis`, and both
-run the same steps.
 
 Each agent starts an installed skill in its own way: Claude Code as
 `/kt-start`, Codex as `$kt-start`, and pi as `/skill:kt-start`. Only you
@@ -82,9 +70,8 @@ katai's skills in the other too, without their subagents, so install both
 where you use both. The skills stay in that folder until you uninstall the
 second of the two.
 
-To move from the plugin to the installer, wait until the stages run from
-the installer, because it does not install them yet. Then remove the plugin
-and install as above. In Claude Code:
+To move from katai's earlier Claude Code plugin to the installer, remove the
+plugin and install as above. In Claude Code:
 
 ```sh
 claude plugin uninstall kt@katai

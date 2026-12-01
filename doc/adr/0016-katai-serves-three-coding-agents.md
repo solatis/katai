@@ -36,7 +36,11 @@ an agent has, and of nothing else:
   `fork_turns: none`, which gives it none of the conversation. pi has no
   subagent of its own, and the extension `@mjakl/pi-subagent` reads one
   from `~/.pi/agent/agents/*.md` and starts it in `spawn` mode without the
-  parent's history.
+  parent's history. A subagent that needs every tool of the session gets no
+  tools line, and in pi it then has the four built-in tools and no tool of
+  the owner's review channel. The postmortem's reader is such a subagent,
+  and the owner accepted this, because pi matters less than the other two
+  agents.
 
 A text that names only these four needs no wording per agent. A text that
 tells the owner to type a skill names the skill, and each agent's form of

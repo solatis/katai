@@ -1,0 +1,12 @@
+Ask the owner which lessons of {{unit}} to capture, in one question where the
+owner picks several, one choice per lesson: its number and heading as the
+label, its assessment and marks as the description. Below the choices, say
+that the owner may correct an assessment in words. The question carries no
+recommendation and nothing is picked in advance, because the owner's weighing
+is what it collects; a lesson marked `Asked: yes` says so in its description.
+The two summary lines and the decisions are listed in the question's context
+and are not picked.
+
+Append the answer to {{candidates_file}} under `## Owner's answer`: the date,
+the numbers picked, and the owner's words as they came. Where the owner picked
+none, the record step writes the record of no pick.
