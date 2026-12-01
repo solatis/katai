@@ -9,8 +9,8 @@ The skill that takes the merge is {{merge_skill}}.
 
 The base takes each pull request as a merge commit whose second parent is
 the pull request's head, so every commit of the branch lands on the base
-with its SHA, and the merge commit records the pull request. Each commit
-therefore passes what a fast-forward asks of it ("Branches and commits" in the frame). The merge commit takes the message that the repository's
+with its SHA, and the merge commit records the pull request. The build
+stage therefore made each commit build and pass lint and tests on its own. The merge commit takes the message that the repository's
 settings give. Never force a push of the base or of a release line.
 
 For each pull request, in landing order:
