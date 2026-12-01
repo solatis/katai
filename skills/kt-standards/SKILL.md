@@ -9,8 +9,9 @@ This skill is a guide. A standard is a rule file in this skill's directory
 for one subject, one set for every repository. The guide says how the
 standards are applied, checked and departed from, and its references show
 examples. Read the rule file of a subject before you write anything of that
-subject: "Files" says when, and "What a stage reads" says which files each
-katai stage reads.
+subject, and no file more. "Files" says when, and a session outside the
+stages reads by it. A stage's step names the files that the stage reads, and
+a reader's task names those of the reader.
 
 Where documents live and what they hold is the repository's own policy. It is
 the "Documentation strategy" section of the root `AGENTS.md`, which the
@@ -113,24 +114,6 @@ Where the repository has no "Documentation strategy":
 | `scripts/change_parts.py` | the part list: it splits a change, or the files under given paths, into parts for the cold read |
 | `scripts/reader_task.py`  | writes the task of a reader into a file, as "The checks that run in a subagent" says            |
 | `tasks/`                  | the texts of the readers' tasks, which `reader_task.py` puts together                           |
-
-### What a stage reads
-
-An author reads each rule file its work is held to, before the first work
-of that subject, and no file more. Each stage of the plugin reads at these points:
-
-- The build stage, before the first commit of the session: `comments.md`,
-  `prose.md`, `narrative.md`, `narrative-languages.md`, `placement.md`,
-  `names.md`, `code.md` and `tests.md`. Its commits carry code, tests,
-  comments and documents, and its audits hold them to each of these files. It reads `checks.md` after
-  the last code commit of its first issue, before the first check.
-- A reader reads what its task names. The cold reader and the attacker of
-  a built change read no rule file. The attacker of a plan reads rules 13
-  to 18 and the section "The pieces a change meets" of `code.md`, because
-  the plan's table states its claims in their terms. The auditor reads the
-  rule files of its subject, which its task names: those of comments and
-  documents without `--focus`, and those of code or tests with it.
-- A session outside the stages reads by the table above.
 
 ## The scripts
 
