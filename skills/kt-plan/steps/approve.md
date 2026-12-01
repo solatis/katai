@@ -9,15 +9,15 @@ Then post the plan-stage message and wait. It goes to the conversation and
 is exactly:
 
 - one line per issue in landing order with its item (or "no item"), its
-  branch and its plan's path;
+  branch and its plan's path
 - one line naming who took the tracker step, such as
-  "tracker: <skill> <step>", "tracker: gh issue create" or "tracker: none";
+  "tracker: <skill> <step>", "tracker: gh issue create" or "tracker: none"
 - the owner's remarks quoted, if any, with how the plans now honor them and
-  the hits of each remark's search that the plans do not fix;
-- the sentences written into the local note, with where;
+  the hits of each remark's search that the plans do not fix
+- the sentences written into the local note, with where
 - the open questions the plans recorded, each with the recommendation the
-  approval has now settled;
-- one line saying the build waits for the owner to type `kt-build`.
+  approval has now settled
+- one line saying the build waits for the owner to type `kt-build`
 
 Correct: the seed report names two issues, `cache-expiry` and
 `cache-metrics`, which stacks on it. The repository's history shows GitHub
