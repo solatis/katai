@@ -8,12 +8,12 @@ allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *)
 
 # kt-build -- the build stage
 
-This stage opens on this command and only this command. The owner's
-argument, where the owner gave one, names the issues: an item, a branch, or a
-unit's slug for all of its issues, and words that name every plan, such as
-"all plans", take every plan of the plans folder, and the issue of a plan
-that is not approved stops while the others go on. Without an argument the issues are those of every approved
-plan.
+This stage opens on this command and only this command. The owner's argument,
+where the owner gave one, names the issues: an item, a branch, or a unit's
+slug for all of its issues. Words that name every plan, such as "all plans",
+take every plan of the plans folder. The issue of a plan that is not approved
+then stops, and the others go on. Without an argument the issues are those of
+every approved plan.
 
 Run this command. Where the argument names issues, add
 `--issues "<the item, branch or slug words>"` after `open`, and where it names
