@@ -85,8 +85,8 @@ PROPOSED_COMMITS = "Proposed commits"
 ORIENTATION = "Orientation"
 # A fence opens and closes a block whose lines are no headings.
 FENCES = ("```", "~~~")
-# A heading, whose number, as in `# 1. Outcome`, and a period after it, as in
-# `# 1. Outcome.`, are no part of its title.
+# The title of a heading leaves out a number before it, as in `# 1. Outcome`,
+# and a period at its end, as in `# 1. Outcome.`.
 HEADING = re.compile(r"(#+)\s+(?:[0-9]+\.\s*)?(.*?)\.?\s*$")
 NUMBERED_LINE = re.compile(r"\s*[0-9]+\.\s+(.*)")
 # The skill of the tracker on a seed report's `steps:` line.
