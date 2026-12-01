@@ -110,12 +110,12 @@ def stage_of(plan, branches, pulls):
     Which of the two it is shows in the owner's review channel, so both share
     one answer here, which names both commands.
     """
-    # The cases are the rows of the table of what is in flight, and the first
-    # that applies returns. A draft plan comes first, because no branch is
-    # cut before its plan is approved. A merged pull request comes before an
-    # open one, because a plan that outlived its merge has a branch and a
-    # closed pull request both.
+    # The cases are the stages of an issue in flight, and the first that
+    # applies returns. The draft plan and the merged pull request have their
+    # places for a reason.
     item = item_of(plan)
+    # A draft plan comes first, because no branch is cut before its plan is
+    # approved.
     if plan.get("Status") == "draft":
         return "plan, review not approved", "kt-plan, which resumes at the review"
     # A list that could not be read stands as None, so that an open pull
@@ -125,6 +125,8 @@ def stage_of(plan, branches, pulls):
                 "read the pull request with `gh pr list --head %s --state all`"
                 % plan.get("Branch"))
     branch, pull = branch_and_pull(plan, branches, pulls)
+    # A merged pull request comes before the commit count, because its
+    # branch still holds commits and would read as partly landed.
     if branch and branch["state"] == "merged":
         return "merged outside the stages", "kt-merge %s, which runs what is left" % item
     if pull:
@@ -157,41 +159,47 @@ def in_flight(state):
 
 
 def leftovers(state):
-    """Return one line per kind of leftover, with its count and its names."""
+    """Return one line per kind of leftover, with its count and its names.
+
+    Whether a plan's item is closed is not read here, and the step's text has
+    the session read it.
+    """
     lines = []
     tracked = labelled(state, "tracked changes")
     if tracked != "0":
         lines.append("tracked changes: %s" % tracked)
+    # `base vs origin` reads `<ahead> <behind>`, maybe followed by why the
+    # fetch failed.
     behind = labelled(state, "base vs origin").split()
     if len(behind) >= 2 and behind[1].isdigit() and behind[1] != "0":
         lines.append("base behind origin: %s commits" % behind[1])
-    # A branch whose pull request is open is in flight and no leftover, also
-    # the `rules-` branch of a rule change, and untracked files are never a
-    # leftover, so only merged and closed branches are listed.
+    # A branch whose pull request is open is in flight, and no leftover. That
+    # holds for the `rules-` branch of a rule change too. Untracked files are
+    # never a leftover. So only merged and closed branches are listed.
     for kind in ("merged", "closed"):
         group = ["%s%s%s" % (b["name"], " #%s" % b["number"] if b["number"] else "",
                              " [worktree %s]" % b["worktree"] if b["worktree"] else "")
                  for b in state.branches or [] if b["state"] == kind and b["local"]]
         if group:
             lines.append("branch %s: %d (%s)" % (kind, len(group), ", ".join(group)))
-    # Whether a plan's item is closed is not read here, and the step's text
-    # has the session read it.
     return lines
 
 
 def first_step(state, facts):
     """Return the name of the step that `open` prints, for the State of the
     repository or the Stop that the read returned."""
-    # The first case that applies returns. A Stop is tested first, by its
-    # type, because it holds no other value to test. A missing note comes
-    # before the owner's argument and the candidates, because the project is
-    # seeded before any unit. The fact `next`, which the command of
-    # `kt-start-next` passes, sends the run to the candidates, and every other
-    # run goes to the owner's argument.
+    # The first case that applies returns, and each case has its place for a
+    # reason.
+    #
+    # A Stop is tested first, by its type, because it holds no other value.
     if isinstance(state, Stop):
         return "stop"
+    # A missing note comes before the argument and the candidates, because
+    # the project is seeded before any unit.
     if note_case(state.note) == "none":
         return "project"
+    # The fact `next`, which the command of `kt-start-next` passes, sends the
+    # run to the candidates.
     if facts.get("next"):
         return "candidates"
     return "argument"
@@ -433,9 +441,6 @@ OPEN_OPTIONS = (Option("next", value="yes", optional=True), INVOKED)
 
 def command(script, step, options):
     """Return the shell line that prints a step."""
-    # The path is the one this call was run by, so that the approval that a
-    # skill gives its first command covers every next one, also where
-    # `kt-start-next` ran the script.
     words = ['python3 "%s" %s' % (script, step)]
     for o in options:
         word = "--%s %s" % (o.name, o.value or "<%s>" % o.name)
@@ -521,6 +526,8 @@ def run_path(top, home):
     """Return the run file of this stage for the checkout at top."""
     # Two worktrees of one repository run the same stage side by side, and
     # each gets a file of its own.
+    # Sixteen hex characters keep the file name short, and two checkouts of
+    # one machine meet the same name only by chance.
     digest = hashlib.sha256(os.path.realpath(top).encode()).hexdigest()[:16]
     return os.path.join(home, *RUNS, "%s-%s.json" % (STAGE, digest))
 
@@ -633,21 +640,20 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     read reads the repository, as `state_or_stop` does, and a test passes a
     function that returns a State of its own.
     """
-    # `open` reads the state from the repository, and every later call from
-    # the run file, whose path follows from the checkout's folder alone.
+    # `open` reads the state from the repository, and every later call reads
+    # it from the run file, whose path follows from the checkout's folder
+    # alone.
     #
     # 1. We get the state and the facts recorded so far. `open` starts a run
-    #    with no facts, and removes the run file of an earlier run where the
-    #    read stops the stage.
+    #    with no facts.
     # 2. We add the facts of this call to the ones recorded, and a fact of
     #    this call wins over a recorded one of the same name, such as the
     #    slug of a unit that a reshape renamed.
     # 3. We put the step together, and record in the run file that it moved
-    #    the note where it did, and which step it was. The file is written
-    #    before anything is printed, so that a step the session never
-    #    finishes still leaves what it reported.
-    # 4. We print the step only after the run file is written, and print
-    #    nothing where a call was refused.
+    #    the note where it did, and which step it was.
+    # 4. We print the step only after the run file is written, so that a
+    #    step the session never finishes still leaves what it reported, and
+    #    we print nothing where a call was refused.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
     today = today or datetime.date.today()
@@ -661,8 +667,8 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         # 1. get the state
         if step == "open":
             state, facts = read(cwd, home, today), {}
-            # A stop writes no run file, so the file of an earlier run goes,
-            # and no later call reads it as this run's.
+            # The file of an earlier run goes where the read stops the stage,
+            # so that no later call reads it as this run's.
             if not isinstance(state, State) and os.path.exists(path):
                 os.remove(path)
         else:
