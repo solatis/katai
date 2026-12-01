@@ -105,6 +105,9 @@ class SectionLinesTest(unittest.TestCase):
             "a fenced line that opens with #": (fenced, "Outcome",
                                                 ["```", "# not a heading", "```", "after"]),
             "a text without the heading": (text, "Design", None),
+            "a heading with a period": (["## 1. Outcome.", "o", "## 2. Rationale."], "Outcome",
+                                        ["o"]),
+            "a number without a space": (["# 1.Outcome", "o"], "Outcome", ["o"]),
         }
         for name, (lines, title, expected) in cases.items():
             with self.subTest(name):

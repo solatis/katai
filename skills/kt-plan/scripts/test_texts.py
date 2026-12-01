@@ -76,6 +76,17 @@ class TextsOfTheCloneTest(unittest.TestCase):
         self.assertNotIn("{{", task)
         self.assertIn("prompt: Read %s" % out, printed.getvalue())
 
+    def test_a_plan_that_is_no_utf8_is_one_line(self):
+        root = tempfile.mkdtemp(prefix="attack-")
+        self.addCleanup(shutil.rmtree, root)
+        plan = os.path.join(root, "x-plan.md")
+        with open(plan, "wb") as f:
+            f.write(b"# Outcome\n\xe9\n")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(attack_task.main([plan, "--out", os.path.join(root, "t.md")]), 2)
+        self.assertEqual(len(err.getvalue().splitlines()), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

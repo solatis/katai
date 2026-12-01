@@ -52,6 +52,8 @@ STRATEGY_HEADING = "Documentation strategy"
 # How the items of a repository are made: by the skill that takes the
 # tracker step, as GitHub issues, in another tracker, or not at all.
 BY_SKILL, AS_GITHUB_ISSUES, IN_ANOTHER_TRACKER, NO_ITEMS = "skill", "github", "other", "none"
+# The count of a key form in the `item keys` value, as in `AB-<n> 3/5`.
+KEY_COUNT = re.compile(r" ([0-9]+)/([0-9]+)")
 
 
 class StepError(Exception):
@@ -131,6 +133,10 @@ def stop_reason(state, facts):
     """Return why the stage stops for its unit, or None where it goes on."""
     if isinstance(state, Stop):
         return state.reason
+    # A plans folder that could not be read holds no unit that the stage can
+    # tell, so its reason is shown and not read as an empty folder.
+    if state.by_label.get("plan"):
+        return "the plans folder could not be read: plan: %s" % state.by_label["plan"][0]
     unit = the_unit(state, facts)
     plans, report = plans_of(state, unit), report_of(state, unit)
     if unit is None or (not plans and report is None):
@@ -156,11 +162,20 @@ def items_made_by(state, facts):
     # GitHub issue there is a stray item. Evidence that reads `unknown`
     # counts as another tracker, whose part asks the owner how the item is
     # made.
-    if keys != "branches none, titles none" or "unknown" in (keys + milestones + issues):
+    if keys_in_use(keys) or "unknown" in (keys + milestones + issues):
         return IN_ANOTHER_TRACKER
     if not milestones.startswith("0 ") or not issues.startswith("0 "):
         return AS_GITHUB_ISSUES
     return NO_ITEMS
+
+
+def keys_in_use(value):
+    """Return whether the `item keys` value shows a key form in at least half
+    of the branch names or the titles it counted."""
+    # One name in thirty that matches the pattern of a key, such as the
+    # branch `dependabot/npm_and_yarn/lodash-4.17.21` or the title "fix
+    # utf-8 decoding", is no tracker.
+    return any(2 * int(n) >= int(total) for n, total in KEY_COUNT.findall(value))
 
 
 def has_tracker(state, facts):
@@ -565,6 +580,10 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         else:
             state, facts = read_run(path)
             checked_unit(facts, call_facts.get("unit"))
+            # A run that stopped or asked which unit holds none, and every
+            # step after `open` acts on one.
+            if not (facts.get("unit") or call_facts.get("unit")):
+                raise StepError("the run in this checkout has no unit; run `open --unit <slug>`")
 
         # 2. add the facts
         facts = {**facts, **call_facts}

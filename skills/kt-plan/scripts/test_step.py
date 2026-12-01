@@ -151,6 +151,10 @@ class FirstAndNextStepTest(unittest.TestCase):
                 step.BY_SKILL, "items"),
             "a skill with no evidence": (a_state(seed_reports=[report(tracker="kt-tracker")]),
                                          step.BY_SKILL, "items"),
+            "one key-like name among many, beside GitHub issues": (
+                a_state(seed_reports=[report()], issues="40 in 90 days",
+                        item_keys="branches lodash-<n> 1/30, titles none"),
+                step.AS_GITHUB_ISSUES, "items"),
             "evidence that reads unknown": (
                 a_state(seed_reports=[report()], issues="unknown (gh: timeout)"),
                 step.IN_ANOTHER_TRACKER, "items"),
@@ -195,8 +199,49 @@ class MainTest(unittest.TestCase):
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.state = a_state(seed_reports=[report("a"), report("b")])
         self.call("open", "--unit", "b")
-        _, out, _ = self.call("approve", "--unit", "b")
+        # The repository changes after `open`, and the later call still
+        # prints the unit that `open` recorded.
+        self.state = a_state()
+        _, out, _ = self.call("approve")
         self.assertIn("/h/plans/b-seed.md", out)
+
+    def test_a_run_without_a_unit_refuses_a_later_step(self):
+        self.state = a_state(seed_reports=[report("a"), report("b")])
+        self.call("open")
+        status, out, err = self.call("rules")
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertIn("open --unit", err)
+
+    def test_a_stop_ends_the_run_of_an_earlier_open(self):
+        self.call("open")
+        self.state = Stop("no GitHub origin")
+        self.call("open")
+        status, _, err = self.call("write", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertIn("open", err)
+
+    def test_a_plans_folder_that_could_not_be_read_is_a_stop_with_its_reason(self):
+        self.state = self.state._replace(
+            by_label={**self.state.by_label, "plan": ["unknown (/h/plans: Permission denied)"]})
+        _, out, _ = self.call("open")
+        self.assertIn("Permission denied", out)
+
+    def test_each_command_names_the_next_step_that_applies(self):
+        # Without a tracker, the redirect that adds an issue goes on to the
+        # rules, because the run has no step that creates items.
+        self.state = a_state(seed_reports=[report()])
+        self.call("open")
+        _, out, _ = self.call("answer", "--unit", "u")
+        self.assertEqual(argv_of(next_commands(out)["a redirect adds an issue"])[0], "rules")
+
+    def test_a_review_after_a_redirect_reads_no_answer_first(self):
+        resume = step.read_texts(step.STEPS_FOLDER)["review-resume"].splitlines()[0]
+        self.state = a_state(plans=[plan("a")], seed_reports=[report()])
+        _, out, _ = self.call("open")
+        self.assertIn(resume.split("{{")[0], out)
+        _, out, _ = self.call("review", "--unit", "u")
+        self.assertNotIn(resume.split("{{")[0], out)
 
     def test_a_call_for_another_unit_is_refused(self):
         self.call("open")

@@ -53,7 +53,7 @@ def main(argv=None):
     """
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        with open(args.plan) as f:
+        with open(args.plan, encoding="utf-8") as f:
             plan = f.read()
         with open(TASK) as f:
             task = f.read()
@@ -63,7 +63,8 @@ def main(argv=None):
         # that cannot be read leaves no task.
         with open(args.out, "w") as f:
             f.write(text)
-    except (OSError, StepError) as e:
+    # A plan that is no UTF-8 raises a ValueError.
+    except (OSError, ValueError, StepError) as e:
         print("attack_task: %s" % e, file=sys.stderr)
         return 2
     sys.stdout.write("task: %s\nsubagent: %s\nprompt: %s\n"
