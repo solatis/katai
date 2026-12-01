@@ -97,8 +97,8 @@ repository could use it unchanged.
 - No product for asking the user or showing a review. katai says "ask the
   owner" and "show this for review". How that happens is the user's own
   configuration.
-- No coding agent by name outside `install.py`, the decision records and the
-  README, because a stage text speaks only of the four things that every
+- No coding agent by name outside `install.py`, this file, the decision
+  records and the README, because a stage text speaks only of the four things that every
   agent has: a skill the owner types, a shell command whose output is read,
   a skill by its name, and a subagent by its name.
 - No outside skill by name. A stage hands a step to the skill the owner
@@ -123,7 +123,7 @@ that repository's instruction file.
 - A sentence that several stages follow stands in the frame of each, and a
   change to it changes each frame that holds it.
 - What the overhaul to stage skills left for later is listed in the
-  Consequences of record 0011, each entry with what would bring it back.
+  Consequences of record 0011, which says what brings an entry back.
 - A change to katai, also one that adds a skill, an agent or a file, opens
   its design with the end state and the table of
   `skills/kt-standards/code.md`, "The pieces a change meets", for each skill,
