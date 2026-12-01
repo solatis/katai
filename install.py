@@ -11,7 +11,10 @@ subagent of the skill into the agent's folder for subagents. An uninstall is
 an install of nothing, so it removes what an install wrote.
 """
 
+import argparse
 import fnmatch
+import hashlib
+import json
 import os
 import re
 import sys
@@ -34,6 +37,10 @@ PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 # hidden files such as `.DS_Store`.
 LEFT_OUT = ("__pycache__",)
 LEFT_OUT_PATTERNS = ("test_*.py", ".*")
+# The manifest lies in katai's state folder, beside the state of each
+# repository, and outside every folder it describes, because Codex and pi
+# share one folder of skills.
+MANIFEST_PATH = (".local", "state", "katai", "install.json")
 # The first part of a root that lies in the agent's own folder.
 AGENT_FOLDER = "<agent folder>"
 READ, RUN = "read", "run"
@@ -87,6 +94,14 @@ class InstallError(Exception):
 
 
 Subagent = namedtuple("Subagent", "name description access body")
+# One file the installer wrote: the hash it wrote, and the agents it wrote
+# the file for.
+WrittenFile = namedtuple("WrittenFile", "sha256 agents")
+# One step of an install: what happens to one path. `rendered_bytes` holds
+# what the rendering gives the path, for a write and for an adoption, whose
+# hash the manifest records, and None for the other kinds.
+Change = namedtuple("Change", "kind path rendered_bytes")
+WRITE, ADOPT, REMOVE, RELEASE, CONFLICT = "write", "adopt", "remove", "release", "conflict"
 
 
 def front_matter(path, text):
@@ -266,3 +281,276 @@ def rendering(skills, profile, skills_root, subagents_root):
             file_name, text = subagent_file(profile, s)
             out[os.path.join(subagents_root, file_name)] = text.encode()
     return out
+
+
+def digest(data):
+    """Return the SHA-256 of data as hex, the form the manifest records."""
+    return hashlib.sha256(data).hexdigest()
+
+
+def decide_changes(rendered, recorded, on_disk, agent, force):
+    """Decide what an install of rendered does to each path, and return one
+    Change per path that changes.
+
+    recorded maps a path to its WrittenFile, and on_disk maps a path to the
+    hash of the file there, for every path of rendered and of recorded that
+    is a file. Nothing is read or written here.
+    """
+    # An install makes the disk hold rendered for this agent, and nothing else
+    # that katai wrote for it. A file that differs from the hash katai
+    # recorded for it, or that katai never recorded, is the person's, and
+    # only `force` lets an install write over it or remove it.
+    #
+    # 1. Each path of rendered is written, adopted or refused. A file that
+    #    already holds the rendered bytes is adopted before anything else is
+    #    asked, so that the second agent of a shared folder writes nothing. A
+    #    file that is gone is written again, because nothing of the person's
+    #    is there to lose.
+    # 2. Each path that this agent owns in recorded and that rendered no
+    #    longer holds is released, removed or refused. A path that another
+    #    agent still owns is released and stays on disk, and that is asked
+    #    before the file is compared, because the other agent's install still
+    #    answers for the file.
+    changes = []
+
+    # 1. judge each rendered path
+    for path, data in rendered.items():
+        have, written = on_disk.get(path), recorded.get(path)
+        if have == digest(data):
+            # The adoption carries the bytes, because the manifest has no
+            # hash yet for a file that katai did not write.
+            if not (written and written.sha256 == have and agent in written.agents):
+                changes.append(Change(ADOPT, path, data))
+        elif have is None or (written and have == written.sha256) or force:
+            changes.append(Change(WRITE, path, data))
+        else:
+            changes.append(Change(CONFLICT, path, None))
+
+    # 2. judge each path that went away
+    for path, written in recorded.items():
+        if agent not in written.agents or path in rendered:
+            continue
+        if set(written.agents) - {agent}:
+            changes.append(Change(RELEASE, path, None))
+        # A file that is already gone leaves the record without a conflict.
+        elif path not in on_disk or on_disk[path] == written.sha256 or force:
+            changes.append(Change(REMOVE, path, None))
+        else:
+            changes.append(Change(CONFLICT, path, None))
+    return changes
+
+
+def next_manifest(recorded, decided, agent):
+    """Return recorded as it is after the changes in decided were applied for agent."""
+    after = dict(recorded)
+    for c in decided:
+        written = after.get(c.path)
+        if c.kind in (WRITE, ADOPT):
+            # The file keeps the agents it had, because Codex and pi get the
+            # same bytes for a path of their shared folder.
+            agents = set(written.agents) if written else set()
+            after[c.path] = WrittenFile(digest(c.rendered_bytes), tuple(sorted(agents | {agent})))
+        elif c.kind == REMOVE:
+            after.pop(c.path, None)
+        elif c.kind == RELEASE:
+            left = tuple(a for a in written.agents if a != agent)
+            # A file with no agent left is dropped from the record, and stays
+            # on disk as the person's.
+            if left:
+                after[c.path] = written._replace(agents=left)
+            else:
+                del after[c.path]
+    return after
+
+
+def conflict_lines(found):
+    """Return one line per conflict, each naming the file and what the person can do."""
+    return [
+        "conflict: %s differs from what katai wrote; move it away, or pass --force "
+        "to overwrite or remove it" % c.path
+        for c in found
+    ]
+
+
+def read_skills(source):
+    """Read each skill of the clone at source: its files, and the texts of its
+    subagents by their paths.
+
+    Returns a mapping of a skill's name to a pair, its files and its
+    subagents' texts, each by relative path, as `with_parsed_subagents`
+    takes it.
+    """
+    folder = os.path.join(source, SKILLS_FOLDER)
+    skills = {}
+    for name in sorted(os.listdir(folder)):
+        top = os.path.join(folder, name)
+        if not os.path.isdir(top) or not is_skill(name, os.listdir(top)):
+            continue
+        files = {}
+        for dirpath, dirnames, filenames in os.walk(top):
+            # Changing dirnames in place keeps the walk out of a folder that
+            # stays in the clone.
+            dirnames[:] = [d for d in dirnames if not is_left_out(d)]
+            for f in filenames:
+                if not is_left_out(f):
+                    full = os.path.join(dirpath, f)
+                    with open(full, "rb") as fh:
+                        files[os.path.relpath(full, top)] = fh.read()
+        texts = {p: files.pop(p).decode() for p in sorted(files) if is_subagent(p)}
+        skills[name] = (files, texts)
+    return skills
+
+
+def read_manifest(path):
+    """Return the recorded files, or an empty mapping where no manifest exists.
+
+    Raises InstallError that names path when the file is no manifest.
+    """
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        return {p: WrittenFile(e["sha256"], tuple(e["agents"])) for p, e in data["files"].items()}
+    except FileNotFoundError:
+        return {}
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise InstallError("%s: not a manifest of katai (%s)" % (path, e)) from e
+
+
+def write_manifest(path, recorded):
+    """Write recorded as the manifest, and remove the file where nothing is recorded."""
+    if not recorded:
+        if os.path.exists(path):
+            os.remove(path)
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    files = {p: {"sha256": w.sha256, "agents": list(w.agents)} for p, w in sorted(recorded.items())}
+    temporary = path + ".tmp"
+    with open(temporary, "w") as f:
+        json.dump({"files": files}, f, indent=2)
+        f.write("\n")
+    # The manifest is written beside itself and renamed over the old one, so
+    # that a crash leaves the old manifest whole.
+    os.replace(temporary, path)
+
+
+def disk_hashes(paths):
+    """Return path -> hash for each path that is a file on disk."""
+    hashes = {}
+    for p in paths:
+        if os.path.isfile(p):
+            with open(p, "rb") as f:
+                hashes[p] = digest(f.read())
+    return hashes
+
+
+def remove_empty_folders(folder, roots):
+    """Remove folder and each folder above it that is left empty, up to the
+    nearest of roots, which stays."""
+    # A path below none of the roots, such as one that an agent's moved
+    # folder left in the manifest, has no root to stop at, so nothing above
+    # its file is removed.
+    while any(folder.startswith(r + os.sep) for r in roots):
+        if not os.path.isdir(folder) or os.listdir(folder):
+            return
+        os.rmdir(folder)
+        folder = os.path.dirname(folder)
+
+
+def apply(decided, roots):
+    """Write and remove the files of decided, and remove each folder below
+    roots that this leaves empty."""
+    for c in decided:
+        if c.kind == WRITE:
+            os.makedirs(os.path.dirname(c.path), exist_ok=True)
+            with open(c.path, "wb") as f:
+                f.write(c.rendered_bytes)
+        elif c.kind == REMOVE:
+            if os.path.exists(c.path):
+                os.remove(c.path)
+            remove_empty_folders(os.path.dirname(c.path), roots)
+
+
+def parse_args(argv):
+    """Parse `install | uninstall`, one or more agents, `--home`, `--dry-run` and `--force`."""
+    p = argparse.ArgumentParser(
+        prog="install.py", description="Install katai's skills into a coding agent."
+    )
+    p.add_argument("command", choices=("install", "uninstall"))
+    p.add_argument("agents", nargs="+", choices=sorted(PROFILES))
+    # A test and a trial install pass a scratch folder, and every path the
+    # installer touches then lies below it.
+    p.add_argument("--home", help="install below this folder, and read no agent's variable")
+    p.add_argument("--dry-run", action="store_true", help="print what would change, and change nothing")
+    p.add_argument("--force", action="store_true", help="overwrite or remove a file in conflict")
+    return p.parse_args(argv)
+
+
+def install_agents(args, source, default_home, env, out, err):
+    """Install or uninstall for each agent of args, print what happened on
+    out, and return the exit status.
+
+    Returns 1 when a path of an agent is in conflict: that agent gets nothing
+    written, and the agents handled before it stay as this run left them.
+    Returns 2 when an InstallError stops the run, with the one line
+    `install: <message>` on err.
+    """
+    # Each agent is handled alone, with the manifest as the agent before it
+    # left it, so that the second agent of a shared folder adopts what the
+    # first one wrote. The skills are read once, before the first agent. With
+    # `--home`, env counts as empty, so that no variable moves a root out of
+    # the scratch folder.
+    #
+    # 1. We compute what the agent gets, which is nothing for an uninstall.
+    # 2. We decide the changes from the manifest and the disk.
+    # 3. A conflict ends the run before any file of this agent is touched, so
+    #    that an agent's install is whole or absent.
+    # 4. We apply the changes and then record them. A crash between the two
+    #    leaves files that the next install adopts, and never a record of
+    #    files that are not there.
+    home = os.path.abspath(args.home) if args.home else default_home
+    env = {} if args.home else env
+    manifest = os.path.join(home, *MANIFEST_PATH)
+    try:
+        skills = with_parsed_subagents(read_skills(source)) if args.command == "install" else {}
+        for agent in args.agents:
+            profile = PROFILES[agent]
+            roots = (root(profile.skills_root, profile, home, env),
+                     root(profile.subagents_root, profile, home, env))
+            recorded = read_manifest(manifest)
+
+            # 1. render
+            rendered = rendering(skills, profile, *roots)
+
+            # 2. decide
+            on_disk = disk_hashes(set(rendered) | set(recorded))
+            decided = decide_changes(rendered, recorded, on_disk, agent, args.force)
+
+            # 3. stop on a conflict
+            found = [c for c in decided if c.kind == CONFLICT]
+            if found:
+                print("\n".join(conflict_lines(found)), file=err)
+                return 1
+
+            # 4. apply, then record
+            for c in decided:
+                print("%s: %s %s" % (agent, c.kind, c.path), file=out)
+            if args.dry_run:
+                continue
+            apply(decided, roots)
+            write_manifest(manifest, next_manifest(recorded, decided, agent))
+    except InstallError as e:
+        print("install: %s" % e, file=err)
+        return 2
+    return 0
+
+
+def main():
+    """Run the installer from the clone that holds this file, and exit with its status."""
+    args = parse_args(sys.argv[1:])
+    source = os.path.dirname(os.path.abspath(__file__))
+    home = os.path.expanduser("~")
+    sys.exit(install_agents(args, source, home, os.environ, sys.stdout, sys.stderr))
+
+
+if __name__ == "__main__":
+    main()

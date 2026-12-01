@@ -1,6 +1,10 @@
 """Tests of install.py, run by `python3 -m unittest` at the root of the clone."""
 
+import io
+import os
 import random
+import shutil
+import tempfile
 import tomllib
 import unittest
 
@@ -198,6 +202,168 @@ class RenderingTest(unittest.TestCase):
     def test_a_file_other_than_skill_md_keeps_its_braces(self):
         out = rendering_for("claude", "/h", {})
         self.assertEqual(out["/h/.claude/skills/kt-a/scripts/a.py"], b"print('{{x}}')\n")
+
+
+NEW, OLD, EDITED = b"new\n", b"old\n", b"edited\n"
+H_NEW, H_OLD, H_EDITED = (install.digest(b) for b in (NEW, OLD, EDITED))
+
+
+def written(sha256, *agents):
+    return install.WrittenFile(sha256, tuple(agents))
+
+
+class DecideChangesTest(unittest.TestCase):
+    def test_each_state_of_a_path_gets_its_change(self):
+        # Each row: rendered bytes or None for a path that went away, the
+        # record, the hash on disk, force, and the expected kind or None for
+        # no change. The agent is always codex.
+        cases = {
+            "a new path": (NEW, None, None, False, install.WRITE),
+            "the same bytes on disk": (NEW, None, H_NEW, False, install.ADOPT),
+            "the same bytes on disk where the other agent recorded the path": (
+                NEW, written(H_NEW, "pi"), H_NEW, False, install.ADOPT),
+            "the same bytes already recorded for this agent": (
+                NEW, written(H_NEW, "codex"), H_NEW, False, None),
+            "katai's own older file": (NEW, written(H_OLD, "codex"), H_OLD, False, install.WRITE),
+            "an edited file": (NEW, written(H_OLD, "codex"), H_EDITED, False, install.CONFLICT),
+            "an edited file with force": (NEW, written(H_OLD, "codex"), H_EDITED, True, install.WRITE),
+            "a foreign file": (NEW, None, H_EDITED, False, install.CONFLICT),
+            "a foreign file with force": (NEW, None, H_EDITED, True, install.WRITE),
+            "a recorded path whose file is gone": (NEW, written(H_OLD, "codex"), None, False, install.WRITE),
+            "a gone path this agent alone owns": (None, written(H_OLD, "codex"), H_OLD, False, install.REMOVE),
+            "a gone path another agent still owns": (
+                None, written(H_OLD, "codex", "pi"), H_OLD, False, install.RELEASE),
+            "a gone path that only another agent owns": (None, written(H_OLD, "pi"), H_OLD, False, None),
+            "a gone path whose file is gone": (None, written(H_OLD, "codex"), None, False, install.REMOVE),
+            "an edited gone path": (None, written(H_OLD, "codex"), H_EDITED, False, install.CONFLICT),
+            "an edited gone path with force": (None, written(H_OLD, "codex"), H_EDITED, True, install.REMOVE),
+            # The other agent's install still answers for the file, so the
+            # edit is no conflict of this agent.
+            "an edited gone path that another agent still owns": (
+                None, written(H_OLD, "codex", "pi"), H_EDITED, False, install.RELEASE),
+        }
+        for name, (data, record, on_disk, force, kind) in cases.items():
+            with self.subTest(name):
+                rendered = {"/p": data} if data is not None else {}
+                recorded = {"/p": record} if record else {}
+                hashes = {"/p": on_disk} if on_disk else {}
+                decided = install.decide_changes(rendered, recorded, hashes, "codex", force)
+                self.assertEqual([c.kind for c in decided], [kind] if kind else [])
+
+    def test_each_kind_of_change_is_recorded(self):
+        cases = {
+            "a write": (written(H_OLD, "pi"), install.Change(install.WRITE, "/p", NEW),
+                        written(H_NEW, "codex", "pi")),
+            "an adoption of a file katai did not write": (
+                None, install.Change(install.ADOPT, "/p", NEW), written(H_NEW, "codex")),
+            "a removal": (written(H_OLD, "codex"), install.Change(install.REMOVE, "/p", None), None),
+            "a release that leaves another agent": (
+                written(H_OLD, "codex", "pi"), install.Change(install.RELEASE, "/p", None),
+                written(H_OLD, "pi")),
+            "a release that leaves none": (
+                written(H_OLD, "codex"), install.Change(install.RELEASE, "/p", None), None),
+        }
+        for name, (before, change, after) in cases.items():
+            with self.subTest(name):
+                recorded = {"/p": before} if before else {}
+                result = install.next_manifest(recorded, [change], "codex")
+                self.assertEqual(result, {"/p": after} if after else {})
+
+
+EXPLORER = "---\nname: kt-y\ndescription: Explores.\naccess: run\n---\n\nExplore.\n"
+
+
+class InstallRoundTripTest(unittest.TestCase):
+    # The source is a tree the test writes into a temporary folder: one skill
+    # with SKILL.md, a script, a cache folder and one subagent. Each test calls
+    # `install_agents` with a temporary home.
+    def setUp(self):
+        self.source = self.folder("install-source-")
+        self.home = self.folder("install-home-")
+        skill = os.path.join(self.source, "skills", "kt-a")
+        self.write(os.path.join(skill, "SKILL.md"), SKILL_MD)
+        self.write(os.path.join(skill, "scripts", "a.py"), b"print(1)\n")
+        self.write(os.path.join(skill, "scripts", "__pycache__", "a.pyc"), b"\0")
+        self.write(os.path.join(skill, "subagents", "kt-y.md"), EXPLORER.encode())
+
+    def folder(self, prefix):
+        f = tempfile.mkdtemp(prefix=prefix)
+        self.addCleanup(shutil.rmtree, f)
+        return f
+
+    def write(self, path, data):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+
+    def run_installer(self, *argv, env=None):
+        """Run install_agents with --home and return the status, stdout and stderr."""
+        out, err = io.StringIO(), io.StringIO()
+        args = install.parse_args(list(argv) + ["--home", self.home])
+        status = install.install_agents(args, self.source, "/nonexistent", env or {}, out, err)
+        return status, out.getvalue(), err.getvalue()
+
+    def files_in(self, folder):
+        return sorted(os.path.relpath(os.path.join(d, f), folder)
+                      for d, _, fs in os.walk(folder) for f in fs)
+
+    def test_install_then_uninstall_leaves_no_file(self):
+        self.assertEqual(self.run_installer("install", "claude", "codex", "pi")[0], 0)
+        self.assertIn(".claude/agents/kt-y.md", self.files_in(self.home))
+        self.assertEqual(self.run_installer("uninstall", "claude", "codex", "pi")[0], 0)
+        self.assertEqual(self.files_in(self.home), [])
+
+    def test_a_shared_skill_stays_while_one_of_its_agents_is_installed(self):
+        self.run_installer("install", "codex", "pi")
+        self.assertEqual(self.run_installer("uninstall", "codex")[0], 0)
+        files = self.files_in(self.home)
+        self.assertIn(".agents/skills/kt-a/SKILL.md", files)
+        self.assertIn(".pi/agent/agents/kt-y.md", files)
+        self.assertNotIn(".codex/agents/kt-y.toml", files)
+        self.run_installer("uninstall", "pi")
+        self.assertEqual(self.files_in(self.home), [])
+
+    def test_a_conflict_writes_nothing_for_its_agent(self):
+        self.write(os.path.join(self.home, ".claude", "skills", "kt-a", "SKILL.md"), b"mine\n")
+        status, _, err = self.run_installer("install", "claude")
+        self.assertEqual(status, 1)
+        self.assertIn("SKILL.md", err)
+        self.assertEqual(self.files_in(self.home), [".claude/skills/kt-a/SKILL.md"])
+
+    def test_a_conflict_of_the_second_agent_keeps_the_first(self):
+        self.write(os.path.join(self.home, ".pi", "agent", "agents", "kt-y.md"), b"mine\n")
+        status, _, _ = self.run_installer("install", "claude", "pi")
+        self.assertEqual(status, 1)
+        files = self.files_in(self.home)
+        self.assertIn(".claude/skills/kt-a/SKILL.md", files)
+        self.assertNotIn(".agents/skills/kt-a/SKILL.md", files)
+
+    def test_a_dry_run_writes_nothing(self):
+        status, out, _ = self.run_installer("install", "claude", "--dry-run")
+        self.assertEqual(status, 0)
+        self.assertIn("write", out)
+        self.assertEqual(self.files_in(self.home), [])
+
+    def test_home_given_reads_no_variable(self):
+        elsewhere = self.folder("install-elsewhere-")
+        env = {v: elsewhere for v in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR")}
+        self.assertEqual(self.run_installer("install", "claude", "codex", "pi", env=env)[0], 0)
+        self.assertEqual(os.listdir(elsewhere), [])
+        self.assertIn(".claude/skills/kt-a/SKILL.md", self.files_in(self.home))
+
+    def test_a_source_that_cannot_be_installed_prints_one_line_and_returns_2(self):
+        self.write(os.path.join(self.source, "skills", "kt-a", "SKILL.md"), b"Run {{home}}\n")
+        status, _, err = self.run_installer("install", "claude")
+        self.assertEqual(status, 2)
+        self.assertEqual(len(err.splitlines()), 1)
+        self.assertTrue(err.startswith("install: "))
+        self.assertEqual(self.files_in(self.home), [])
+
+    def test_a_left_out_folder_is_not_entered(self):
+        self.run_installer("install", "claude")
+        files = self.files_in(self.home)
+        self.assertIn(".claude/skills/kt-a/scripts/a.py", files)
+        self.assertFalse([f for f in files if "__pycache__" in f])
 
 
 if __name__ == "__main__":
