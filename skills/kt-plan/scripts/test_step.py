@@ -77,6 +77,8 @@ SITUATIONS = {
                                       root_agents="Layout, Documentation strategy"), {}),
     "all three of the first plan": (
         a_state(seed_reports=[report(gitignore=True, orientation=True)]), {}),
+    "the documentation structure alone": (a_state(seed_reports=[report()]), {}),
+    "a run that opened at the seed report": (a_state(seed_reports=[report()]), {}),
     "none of the first plan": (a_state(seed_reports=[report()],
                                        root_agents="Layout, Documentation strategy"), {}),
     "a shared repository without a documentation structure": (
@@ -105,11 +107,13 @@ class StepsTest(unittest.TestCase):
             "the orientation alone": (step.answers_parts, ["answers", "orientation", "facts"]),
             "all three of the first plan": (
                 step.answers_parts, ["answers", "gitignore", "orientation", "structure", "facts"]),
+            "the documentation structure alone": (step.answers_parts,
+                                                  ["answers", "structure", "facts"]),
             "none of the first plan": (step.answers_parts, ["answers", "facts"]),
             "a shared repository without a documentation structure": (
                 step.answers_parts, ["answers", "facts"]),
             "a run that opened at draft plans": (step.review_parts, ["review-resume", "review"]),
-            "no tracker": (step.review_parts, ["review"]),
+            "a run that opened at the seed report": (step.review_parts, ["review"]),
         }
         for name, (parts, expected) in cases.items():
             with self.subTest(name):
@@ -130,12 +134,30 @@ class FirstAndNextStepTest(unittest.TestCase):
             "drafts of one unit beside the seed report of another": (
                 a_state(plans=[plan("x", unit="a")], seed_reports=[report("b")]), {}, "unit"),
             "plans all approved": (a_state(plans=[plan("x", "approved")]), {"unit": "u"}, "stop"),
+            "a plans folder that could not be read": (
+                a_state(seed_reports=[report()])._replace(by_label={
+                    **a_state().by_label, "plan": ["unknown (/h/plans: Permission denied)"]}),
+                {}, "stop"),
             "plans all approved with the seed report left": (
                 a_state(plans=[plan("x", "approved")], seed_reports=[report()]), {}, "stop"),
         }
         for name, (state, facts, expected) in cases.items():
             with self.subTest(name):
                 self.assertEqual(step.first_step(state, facts), expected)
+
+    def test_the_stop_of_an_unread_plans_folder_carries_its_reason(self):
+        state = a_state()._replace(by_label={
+            **a_state().by_label, "plan": ["unknown (/h/plans: Permission denied)"]})
+        self.assertIn("Permission denied", step.stop_reason(state, {}))
+
+    def test_each_command_names_the_next_step_that_applies(self):
+        state = a_state(seed_reports=[report()])
+        texts = step.read_texts(step.STEPS_FOLDER)
+        commands = next_commands(step.render_step("answer", state, {"unit": "u"}, texts, "s.py"))
+        for o in step.STEPS["answer"].outcomes:
+            with self.subTest(o.words):
+                self.assertEqual(argv_of(commands[o.words])[0],
+                                 step.next_step(o.step, state, {"unit": "u"}))
 
     def test_each_tracker_evidence_gives_how_items_are_made(self):
         cases = {
@@ -220,20 +242,6 @@ class MainTest(unittest.TestCase):
         status, _, err = self.call("write", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertIn("open", err)
-
-    def test_a_plans_folder_that_could_not_be_read_is_a_stop_with_its_reason(self):
-        self.state = self.state._replace(
-            by_label={**self.state.by_label, "plan": ["unknown (/h/plans: Permission denied)"]})
-        _, out, _ = self.call("open")
-        self.assertIn("Permission denied", out)
-
-    def test_each_command_names_the_next_step_that_applies(self):
-        # Without a tracker, the redirect that adds an issue goes on to the
-        # rules, because the run has no step that creates items.
-        self.state = a_state(seed_reports=[report()])
-        self.call("open")
-        _, out, _ = self.call("answer", "--unit", "u")
-        self.assertEqual(argv_of(next_commands(out)["a redirect adds an issue"])[0], "rules")
 
     def test_a_review_after_a_redirect_reads_no_answer_first(self):
         resume = step.read_texts(step.STEPS_FOLDER)["review-resume"].splitlines()[0]
