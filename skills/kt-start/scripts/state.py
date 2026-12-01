@@ -140,7 +140,7 @@ def unknown(label, reason):
 
 
 def failure(reason):
-    """Return the one line a stage stops on when the script itself fails."""
+    """Return the one line a stage stops on when the read cannot go on."""
     return unknown(FAILURE, printable(reason)[:REASON_CHARS])
 
 
@@ -1012,7 +1012,7 @@ def read_note(call, checkout):
 
 
 # ---------------------------------------------------------------------------
-# The report
+# The State
 # ---------------------------------------------------------------------------
 
 def owner_line(login, repo):
