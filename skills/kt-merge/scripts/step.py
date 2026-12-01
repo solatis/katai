@@ -42,7 +42,8 @@ RUNS = STATE_FOLDER + ("runs",)
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
-# The steps that print without the frame, because the stage merges nothing.
+# The steps that print without the frame, because their reason is the whole
+# output.
 FRAMELESS = ("stop",)
 # The steps that judge a pull request, and so read GitHub and the local
 # branches again before they print: a squash rebases each child and pushes
