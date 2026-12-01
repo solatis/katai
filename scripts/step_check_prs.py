@@ -38,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import repo_state as rs  # noqa: E402
 
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CHECK_STEPS = os.path.join(PLUGIN_ROOT, "skills", "standards", "scripts", "check_steps.py")
+CHECK_STEPS = os.path.join(PLUGIN_ROOT, "skills", "kt-standards", "scripts", "check_steps.py")
 OWNER_MARK = r"\(owner,"
 # A commit's full SHA-1 or SHA-256 name. A value from GitHub or from origin is
 # passed to git only in this form, so it can never read as an option.

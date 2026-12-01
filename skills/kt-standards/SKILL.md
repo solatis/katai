@@ -1,7 +1,6 @@
 ---
-name: standards
+name: kt-standards
 description: The standards of the katai stages -- one rule file per subject, how a repository departs from a rule, the checks after a change, and the repair of existing code and documents. Loaded before code, a plan or a document is written.
-user-invocable: false
 ---
 
 # Standards
@@ -143,18 +142,17 @@ of that subject, and no file more. Each katai stage reads at these points:
 
 ## The scripts
 
-The scripts are in `${CLAUDE_SKILL_DIR}/scripts/`. `${CLAUDE_SKILL_DIR}` is
-the absolute path of this skill's directory, and Claude Code writes it in
-when it loads this guide. The other files of this skill and the stages run
-the scripts by the path that the loaded guide shows here, so that they work
-in any checkout and any directory. The step check runs in one of five forms:
+The scripts are in `{{skill_dir}}/scripts/`, the absolute path that the
+installer wrote in. The other files of this skill and the stages run the
+scripts by the path that this guide shows here, so that they work in any
+checkout and any directory. The step check runs in one of five forms:
 
 ```
-python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" --plan <plan.md>
-python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" [--deny REGEX]... [--warn] <path>...
-python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" [--deny REGEX]... --git-range <base>...<rev> [--markdown-too] [--lines <base>...<rev>]
-python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" --markdown <file.md>
-python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" --words <any words>
+python3 "{{skill_dir}}/scripts/check_steps.py" --plan <plan.md>
+python3 "{{skill_dir}}/scripts/check_steps.py" [--deny REGEX]... [--warn] <path>...
+python3 "{{skill_dir}}/scripts/check_steps.py" [--deny REGEX]... --git-range <base>...<rev> [--markdown-too] [--lines <base>...<rev>]
+python3 "{{skill_dir}}/scripts/check_steps.py" --markdown <file.md>
+python3 "{{skill_dir}}/scripts/check_steps.py" --words <any words>
 ```
 
 `--plan` checks the sketches of a plan as `--markdown` does, and also its
