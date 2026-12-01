@@ -20,8 +20,8 @@ HEAD = "a" * 40
 def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestones="0 open",
             tracked="0", sync="0 0"):
     """Return a State with the values that the steps decide on, and others as
-    the read gives them. Each plan without a branch entry gets a local branch
-    at HEAD."""
+    the read gives them. Where no branches are given, each plan gets a local
+    branch at HEAD."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "plans": ["/h/plans"], "lessons": ["/h/lessons"], "base": ["main"],
                 "base vs origin": [sync], "tracked changes": [tracked], "ci": [ci],
