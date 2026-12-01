@@ -57,6 +57,12 @@ NOT_A_FILE = "not a file"
 # A profile names each folder as path parts. This first part stands for the
 # agent's own folder, such as `~/.claude`.
 AGENT_FOLDER = "<agent folder>"
+# The key that Claude Code and pi read in a skill's front matter, so that
+# only the owner opens the skill.
+GATE_KEY = "disable-model-invocation"
+# The file and the text that tell Codex the same.
+POLICY_FILE = os.path.join("agents", "openai.yaml")
+POLICY_TEXT = "policy:\n  allow_implicit_invocation: false\n"
 # The access of a subagent: it only reads files, or it also runs commands.
 READ, RUN = "read", "run"
 # A subagent's name becomes a file name in the agent's folder, so it holds
@@ -79,13 +85,15 @@ TomlForm = namedtuple("TomlForm", "")
 # it. A root is path parts below the home folder, or below the agent's own
 # folder where it opens with AGENT_FOLDER. `subagent_form` is a MarkdownForm
 # or a TomlForm. `settings` is a Settings, or None where katai needs no
-# setting of the agent. `models` maps a subagent's name to the model the
+# setting of the agent. `gates_by_policy_file` says whether a skill that only
+# the owner may open gets a policy file, which is the only gate that Codex
+# reads. `models` maps a subagent's name to the model the
 # agent runs it on, and a subagent without an entry runs on the session's
 # model, so that no file outside a profile names one vendor's model.
 Profile = namedtuple(
     "Profile",
     "agent_folder agent_folder_variable skills_root subagents_root subagent_form settings"
-    " models",
+    " gates_by_policy_file models",
 )
 # The settings that katai needs of one agent. `file` is the file in which the
 # agent keeps its settings, as parts that `root` takes. `lines` holds one line
@@ -116,6 +124,7 @@ PROFILES = {
         # mid-size model for how something works. The sweeper and every other
         # subagent run on the session's model, which Claude Code gives a
         # subagent without a model line.
+        gates_by_policy_file=False,
         models={"kt-locator": "haiku", "kt-tracer": "sonnet"},
     ),
     # Codex reads user skills from `~/.agents/skills/`, and subagents as TOML
@@ -134,6 +143,7 @@ PROFILES = {
             '"{{watch_cache}}": katai keeps its plans there, and the review watch its state',
             "`network_access = true` in `[sandbox_workspace_write]`: `gh` reaches GitHub",
         )),
+        gates_by_policy_file=True,
         models={},
     ),
     # pi reads user skills from `~/.agents/skills/` too. It has no subagents
@@ -148,8 +158,14 @@ PROFILES = {
         # The extension's `tools` line is a comma-separated list of pi's
         # built-in tools.
         subagent_form=MarkdownForm({READ: "read,grep,find,ls", RUN: "read,grep,find,ls,bash"}),
-        # pi asks for no permission and has no sandbox.
-        settings=None,
+        # pi asks for no permission and has no sandbox. It types a skill as
+        # `/skill:<name>` only while `enableSkillCommands` is on, which is its
+        # default.
+        settings=Settings((AGENT_FOLDER, "settings.json"), (
+            "`enableSkillCommands` stays true, its default: pi types a stage as "
+            "`/skill:kt-start` only while it is on",
+        )),
+        gates_by_policy_file=False,
         models={},
     ),
 }
@@ -259,14 +275,15 @@ def decoded(path, data):
         raise InstallError("%s: not UTF-8 (%s)" % (path, e)) from e
 
 
-def rendered_skill(files, skill_dir):
+def rendered_skill(files, skill_dir, gates_by_policy_file):
     """Return the files of one skill as they are installed, by relative path.
 
-    Only SKILL.md changes: its placeholder `{{skill_dir}}` takes skill_dir,
-    the absolute path of the install, so that the skill can name its own
-    scripts. Raises InstallError that names the SKILL.md of the clone when
-    SKILL.md is not UTF-8, or names it with the placeholder for any other
-    placeholder.
+    SKILL.md changes: its placeholder `{{skill_dir}}` takes skill_dir, the
+    absolute path of the install, so that the skill can name its own scripts.
+    Where gates_by_policy_file is set and the skill holds the gate key, the
+    skill also gets the policy file. Raises InstallError that names the
+    SKILL.md of the clone when SKILL.md is not UTF-8, or names it with the
+    placeholder for any other placeholder.
     """
     # The installed folder has the name of the skill's folder in the clone,
     # so its last part names the source.
@@ -276,7 +293,12 @@ def rendered_skill(files, skill_dir):
         text = fill(source, {"skill_dir": skill_dir})
     except InstallError as e:
         raise InstallError("%s: %s" % (path, e)) from e
-    return {**files, SKILL_FILE: text.encode()}
+    rendered = {**files, SKILL_FILE: text.encode()}
+    # Only a skill whose front matter holds the gate key gets the policy
+    # file, so that the standards stay a skill that a model may open.
+    if gates_by_policy_file and front_matter(path, source)[0].get(GATE_KEY) == "true":
+        rendered[POLICY_FILE] = POLICY_TEXT.encode()
+    return rendered
 
 
 def toml_string(text):
@@ -403,7 +425,7 @@ def rendering(skills, profile, skills_root, subagents_root):
     out = {}
     for name, (files, subagents) in skills.items():
         skill_dir = os.path.join(skills_root, name)
-        for path, data in rendered_skill(files, skill_dir).items():
+        for path, data in rendered_skill(files, skill_dir, profile.gates_by_policy_file).items():
             out[os.path.join(skill_dir, path)] = data
         # A subagent leaves its skill's folder for the agent's own folder for
         # subagents, where the agent finds it by its name.

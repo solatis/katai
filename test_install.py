@@ -263,6 +263,22 @@ class RenderingTest(unittest.TestCase):
         out = rendering_for("claude", "/h", {})
         self.assertEqual(out["/h/.claude/skills/kt-a/scripts/a.py"], b"print('{{x}}')\n")
 
+    def test_codex_gets_a_policy_file_for_a_gated_skill(self):
+        gated = SKILL_MD.replace(b"description: d\n", b"description: d\ndisable-model-invocation: true\n")
+        files = {"SKILL.md": gated}
+        cases = {"codex": True, "claude": False, "pi": False}
+        for agent, expected in cases.items():
+            with self.subTest(agent):
+                out = install.rendered_skill(files, "/s/kt-a",
+                                             install.PROFILES[agent].gates_by_policy_file)
+                self.assertEqual(install.POLICY_FILE in out, expected)
+        out = install.rendered_skill(files, "/s/kt-a", True)
+        self.assertEqual(out[install.POLICY_FILE], install.POLICY_TEXT.encode())
+
+    def test_an_ungated_skill_gets_none(self):
+        out = install.rendered_skill({"SKILL.md": SKILL_MD}, "/s/kt-a", True)
+        self.assertNotIn(install.POLICY_FILE, out)
+
 
 CLONE = os.path.dirname(os.path.abspath(__file__))
 
@@ -477,7 +493,8 @@ class InstallRoundTripTest(unittest.TestCase):
             "claude": (os.path.join(self.home, ".claude", "settings.json"), state),
             "codex": (os.path.join(self.home, ".codex", "config.toml"),
                       os.path.join(self.home, ".cache", "gh-pr-watch")),
-            "pi": None,
+            "pi": (os.path.join(self.home, ".pi", "agent", "settings.json"),
+                   "enableSkillCommands"),
         }
         for agent, expected in cases.items():
             with self.subTest(agent):
