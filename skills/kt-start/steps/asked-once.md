@@ -1,7 +1,6 @@
 ## The values asked once
 
-The values of a repository that every unit rests on ("The values the unit
-rests on", in the context step) are asked once and written into the local
+The values of a repository that every unit rests on are asked once and written into the local
 note. The project seed puts them to the owner before the repository's first
 unit, all but who outside the repository uses its code and a unit's step skill
 that differs from the note's, which only a unit raises. A unit's seed asks
@@ -38,11 +37,10 @@ answer is written, so that no later unit asks it again.
   no skill covers that tracker. The choices are "the owner makes each item
   and gives its key at the plan stage" and "no item, the plan is the item",
   and the recommendation follows the counts in the `item keys:` value.
-- The forms of names, where only the `recent:` values give them ("Names",
-  in the step `shape`). The choices are the form that history shows and
+- The forms of names, where only the `recent:` values give them ("Names"). The choices are the form that history shows and
   the default form.
 - The pull request body, where no source of the list in "Branches and
-  commits", in the step `challenge`, names one. The choices are an empty body
+  commits" names one. The choices are an empty body
   and, where the repository has one, its pull-request template.
 - Where `kt-start-next` finds candidates, where the instruction files do
   not say it. The choices are katai's default, which is the goals of the
@@ -55,7 +53,7 @@ answer is written, so that no later unit asks it again.
   exclude line" and "add `.katai/` to `.gitignore` in the next unit's first
   pull request".
 - Which skill takes each step, one question per step whose candidates go
-  beyond katai's default ("Handing a step to a skill", in the context step). A
+  beyond katai's default ("Handing a step to a skill"). A
   candidate is a skill whose description covers that step for what the
   repository uses, as the values the step script read show it. A skill whose
   description runs a whole way of working end to end is offered for no step,
