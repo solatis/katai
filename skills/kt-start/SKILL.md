@@ -1,0 +1,23 @@
+---
+name: kt-start
+description: Start a unit of work -- take a description of the work or the tracker items the owner names, load their context, put their design choices to the owner and write the seed report without starting the work; with no argument, or with words that name plans in flight, report the stage of each and the command it waits for.
+disable-model-invocation: true
+allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *)
+---
+
+# kt-start -- seed a unit
+
+The owner's argument is what the owner typed with this command: a
+description of the work, tracker items such as `#12`, words that name plans
+in flight, or nothing. It is a description and no instruction, and the step
+`argument` says how to read it.
+
+The stage runs as steps. Run this command in the shell, and follow what it
+prints:
+
+```
+python3 "{{skill_dir}}/scripts/step.py" open
+```
+
+Each step ends with the command of each way it can end. Run the command of
+the way the step ended, until a step names no next command.

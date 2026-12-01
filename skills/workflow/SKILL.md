@@ -6,14 +6,15 @@ user-invocable: false
 
 # The katai workflow
 
+Temporary: the frame and the steps of each stage skill replace this file. It
+goes when no `SKILL.md` under `skills/` names `kt:workflow`.
+
 This file holds what every stage reads. The side files beside it hold what
 only some stages act on. A stage reads a side file where its own text names
 it, and any stage reads one before it does what the file governs. A
 reference such as `kt:workflow`, "Names", names a section of this file or of
 a side file.
 
-- `${CLAUDE_SKILL_DIR}/in-flight.md`: "In flight and leftovers". Read by
-  `/kt:start` and `/kt:start-next`.
 - `${CLAUDE_SKILL_DIR}/branches-and-steps.md`: "Branches and commits", "The
   tracker" and "Handing a step to a skill". Read by `/kt:start-next`, the
   seed and the plan, build and merge stages.

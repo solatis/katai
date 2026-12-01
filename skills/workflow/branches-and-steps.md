@@ -1,5 +1,8 @@
 # Branches and steps
 
+Temporary: the frame and the steps of each stage skill replace this file. It
+goes when no `SKILL.md` under `skills/` names `kt:workflow`.
+
 `SKILL.md` beside this file is the katai workflow, and the three sections
 below belong to it. `/kt:start-next`, the seed and the plan, build and merge
 stages read them.

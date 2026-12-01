@@ -1,0 +1,152 @@
+"""Tests of state.py, with temporary repositories and a stand-in for gh."""
+
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import state  # noqa: E402
+
+# The environment of every git command of a test, so that the user's own git
+# configuration and global ignore file change nothing. git reads that ignore
+# file under XDG_CONFIG_HOME, and no file lies under the null device.
+ISOLATED = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+            "XDG_CONFIG_HOME": os.devnull,
+            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+# Any fixed date: the window of history counts back from it.
+TODAY = datetime.date(2026, 11, 29)
+ADDRESS = "git@github.com:owner/repo.git"
+
+
+def git_in(repo, *args):
+    """Run git in `repo` without the user's configuration and return its stripped stdout."""
+    return subprocess.run(["git"] + list(args), cwd=repo, env=dict(os.environ, **ISOLATED),
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def ssh_stand_in(served):
+    """Return an ssh command that runs git's command in `served` and ignores the host.
+
+    git calls it as `<command> <host> "git-upload-pack '<owner>/<repo>.git'"`,
+    so a bare repository at `served/<owner>/<repo>.git` answers the GitHub
+    address that names that path.
+    """
+    return "sh -c 'cd \"$0\" && eval \"git ${2#git-}\"' '%s'" % served
+
+
+class FakeGh:
+    """Answers the gh calls of the read from fixed data with nothing in flight.
+
+    Every other command runs for real, with the user's git configuration left
+    out.
+    """
+
+    def answer(self, args):
+        if args[:2] == ["api", "user"]:
+            return 0, "someone\n", ""
+        if args[:2] == ["api", "graphql"]:
+            query = next(a for a in args if a.startswith("query="))
+            if "viewer" in query:
+                data = {"viewer": {"login": "someone"}, "open": {"nodes": []},
+                        "merged": {"nodes": []}}
+            elif "states: MERGED" in query:
+                data = {"repository": {"pullRequests": {"nodes": []}}}
+            else:
+                data = {"repository": {"milestones": {"totalCount": 0}},
+                        "opened": {"issueCount": 0}, "closed": {"issueCount": 0},
+                        "both": {"issueCount": 0}}
+            return 0, json.dumps({"data": data}), ""
+        if args[:2] == ["pr", "list"]:
+            return 0, "[]", ""
+        return 1, "", "fake gh: no answer for %s\n" % " ".join(args)
+
+    def execute(self, args, cwd, seconds, env):
+        if args[0] == "gh":
+            return self.answer(args[1:])
+        return state.run(args, cwd, seconds, dict(env, **ISOLATED))
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not on PATH")
+class ReadStateTest(unittest.TestCase):
+    # git runs for real. Each test gets a bare repository that answers the
+    # GitHub address, a clone of it with one commit on `main`, and a home
+    # folder of its own.
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="state-")
+        self.addCleanup(shutil.rmtree, self.root)
+        self.home = os.path.join(self.root, "home")
+        os.makedirs(self.home)
+        self.served = os.path.join(self.root, "served")
+        bare = os.path.join(self.served, "owner", "repo.git")
+        os.makedirs(bare)
+        git_in(bare, "init", "-q", "--bare", "-b", "main")
+        self.work = self.clone("work")
+        git_in(self.work, "commit", "-q", "--allow-empty", "-m", "first")
+        git_in(self.work, "push", "-q", "origin", "HEAD:main")
+        git_in(self.work, "remote", "set-head", "origin", "main")
+
+    def clone(self, name):
+        ssh = ssh_stand_in(self.served)
+        git_in(self.root, "-c", "core.sshCommand=" + ssh, "-c", "ssh.variant=simple",
+               "clone", "-q", ADDRESS, name)
+        work = os.path.join(self.root, name)
+        git_in(work, "config", "core.sshCommand", ssh)
+        git_in(work, "config", "ssh.variant", "simple")
+        return work
+
+    def write(self, path, text):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+
+    def read(self, cwd):
+        return state.state_or_stop(cwd, self.home, TODAY, FakeGh().execute)
+
+    def test_the_note_of_a_linked_worktree_is_the_main_checkout_s(self):
+        self.write(os.path.join(self.work, ".katai", "AGENTS.md"), "a note\n")
+        linked = os.path.join(self.root, "linked")
+        git_in(self.work, "worktree", "add", "-q", "-b", "other", linked)
+        s = self.read(linked)
+        self.assertEqual(os.path.realpath(s.note.path),
+                         os.path.realpath(os.path.join(self.work, ".katai", "AGENTS.md")))
+        self.assertEqual(s.note.text, "a note\n")
+
+    def test_a_note_at_the_earlier_place_is_marked_earlier(self):
+        self.write(os.path.join(self.work, ".claude", "AGENTS.md"), "an old note\n")
+        s = self.read(self.work)
+        self.assertIsNone(s.note.text)
+        self.assertEqual(s.note.earlier_text, "an old note\n")
+
+    def test_a_stacked_branch_counts_against_its_parent(self):
+        git_in(self.work, "switch", "-q", "-c", "a")
+        git_in(self.work, "commit", "-q", "--allow-empty", "-m", "a")
+        git_in(self.work, "switch", "-q", "-c", "b")
+        git_in(self.work, "commit", "-q", "--allow-empty", "-m", "b")
+        plans = os.path.join(self.home, ".local", "state", "katai", "github.com", "owner",
+                             "repo", "plans")
+        self.write(os.path.join(plans, "a-plan.md"), "Status: approved\nBranch: a\nBase: main\n")
+        self.write(os.path.join(plans, "b-plan.md"), "Status: approved\nBranch: b\nBase: a\n")
+        s = self.read(self.work)
+        counts = {b["name"]: b["commits"] for b in s.branches if b["name"] in ("a", "b")}
+        # Over origin's base, b holds two commits, and over its parent one.
+        self.assertEqual(counts, {"a": 1, "b": 1})
+
+    def test_a_folder_that_is_no_repository_gives_a_stop(self):
+        s = self.read(self.home)
+        self.assertEqual(s, state.Stop(state.NO_REPOSITORY))
+
+
+class LabelValuesTest(unittest.TestCase):
+    def test_a_value_keeps_a_colon(self):
+        values = state.label_values(["recent: #3 fix \"feat(x): y\"", "recent: #2 a", "ci: none"])
+        self.assertEqual(values, {"recent": ["#3 fix \"feat(x): y\"", "#2 a"], "ci": ["none"]})
+
+
+if __name__ == "__main__":
+    unittest.main()

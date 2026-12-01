@@ -25,21 +25,24 @@ the work the agent was meant to save.
 
 ## Decision
 
-The seed has three scouts, one agent file each, and `skills/seed/scouts.md`
-says when one runs, how it is asked and what its answer is. A scout reads
-ahead and reports places. The session still reads everything the report
-names, and a scout's answer is a map, as `context.md` says of every
-summary.
+The seed has three scouts, one subagent file each in
+`skills/kt-start/subagents/`, and the step `scouts` of `kt-start` says when
+one runs, how it is asked and what its answer is. A scout reads ahead and
+reports places. The session still reads everything the report names, and a
+scout's answer is a map, as the context step says of every summary.
 
-The kind of question picks the scout, and the scout's file names its model:
+The kind of question picks the scout, and the installer's profile of each
+agent names its model, keyed by the subagent's name. The Claude Code profile
+names these, and `--model <subagent>=<model>` sets another for one install:
 
-- `kt:locator` answers where something is, with places, on the smallest
+- `kt-locator` answers where something is, with places, on the smallest
   model. A wrong place costs the session one read.
-- `kt:tracer` answers how something works, with a path at `path:line` per
+- `kt-tracer` answers how something works, with a path at `path:line` per
   hop, on a mid-size model. The session opens each hop.
-- `kt:sweeper` answers whether something holds at every site of a set, with
-  a verdict per site, on the session's own model. The session cannot check
-  a `no` without reading the site.
+- `kt-sweeper` answers whether something holds at every site of a set, with
+  a verdict per site, on the session's own model, which Claude Code gives a
+  subagent without a model line. The session cannot check a `no` without
+  reading the site.
 
 A question goes to a scout when the map and one search do not place a thing
 the unit names, when the unit relies on an undescribed mechanism outside
@@ -82,11 +85,11 @@ runs that skill only when the owner asks.
   own reading.
 - A fixed task per scout, as the cold read and the audit have. Their
   fixed arguments keep the author's hints out of a check. A scout's question is
-  free text, and `scouts.md` says what the prompt leaves out.
+  free text, and the step `scouts` says what the prompt leaves out.
 - A threshold by the size of the repository. A large tree with a map needs
   no scout, and a small one whose code uses other words than the owner may
   need one.
-- Scouts for the candidates of `/kt:start-next`. The owner picks one
+- Scouts for the candidates of `kt-start-next`. The owner picks one
   candidate, and the reading for the others would be thrown away.
 
 ## Consequences
@@ -99,7 +102,7 @@ Two mechanisms explore a tree: the scouts, and the subagent `kt-explorer`
 of `kt-codebase-analysis`, which runs that skill's script and needs a shell.
 They share nothing.
 
-The count of twenty, the three forms and the three agent files rest on no
-unit built with them. The first seeds in a repository without a map show
+The count of twenty, the three forms and the three subagent files rest on
+no unit built with them. The first seeds in a repository without a map show
 whether a locator on the smallest model names the right places, and the
-examples in the agent files are the place to correct that.
+examples in the subagent files are the place to correct that.

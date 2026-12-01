@@ -1,6 +1,6 @@
-# The milestone gap
+## The milestone gap
 
-Read this where `milestones:` shows one open milestone or more. The
+The repository has open milestones ({{milestones}}). The
 repository plans its work in GitHub milestones, and the candidates are what
 the active milestone's goals still need.
 
@@ -41,21 +41,23 @@ Work through these steps in order; each one feeds the next.
 1. The milestone. Read the open milestones with
    `gh api 'repos/{owner}/{repo}/milestones?state=open&per_page=100' --jq '.[] | "\(.number) \(.title) due=\(.due_on) open=\(.open_issues) closed=\(.closed_issues)"'`,
    and take the active one as above. When it has no open issue, run steps 2
-   and 3 on it first. When the tree meets every goal, it is met: close it
-   as above, and record it with its evidence for the report's Where. Then
-   take the next open milestone as the active one and start again from this
-   step. With no open milestone left, return to `SKILL.md` and go on as it
-   says for a repository without open milestones.
+   and 3 on it first. When the tree meets every goal, it is met: close it as
+   above, and record it with its evidence for the report's Where. Then take
+   the next open milestone as the active one and start again from this step.
+   With no open milestone left, the candidates are existing items, and the
+   command of "the last open milestone closed" in "Next" below prints the step
+   that finds them.
 2. Its goals. Read the milestone's description whole
    (`gh api repos/{owner}/{repo}/milestones/<n>`). The goals are `owner` by
    provenance where the instruction files name milestone goals among the
    owner's sources, and `agent` otherwise. Any mechanism the description
-   names beyond the goal is `agent`, as `kt:seed` classifies it.
+   names beyond the goal is `agent`, as "What the sources are" in the frame
+   classifies it.
 3. The tree against the goals. For each goal, check what the tree already
    delivers: the directories, the code, the tests, `git log`. A goal the
    tree meets is met; say so with the evidence.
 4. Candidates, in this order, leaving out work in flight, which a plan or
-   an open pull request names (`SKILL.md`, step 2):
+   an open pull request names:
    1. open issues of the milestone
       (`gh issue list --milestone "<title>" --state open --json number,title,body`);
    2. new issues, each a piece of what an unmet goal still needs that no
@@ -68,7 +70,7 @@ Work through these steps in order; each one feeds the next.
    gap you notice goes under Open questions. An open issue the unit picks
    is an existing item.
 
-5. Return to `SKILL.md`, step 3, with the candidates.
+5. Go on with the candidates as "Next" below says.
 
 A milestone that has no issues yet, such as one just reached, is cut from
 its goals alone. Every candidate is then a new issue, from step 4.2.

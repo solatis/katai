@@ -20,11 +20,11 @@ know katai's files.
 
 ## Decision
 
-Words in the argument of `/kt:start` or `/kt:start-next` that name a way of
+Words in the argument of `kt-start` or `kt-start-next` that name a way of
 working invoke a skill for the unit. The stage matches them against the
-skill listing and names the skill as the listing does. The seed loads that
-skill to read its forms of names and the values it gives, and runs none of
-its steps.
+skill listing, names the skill as the listing does, and reports it to the
+step script with `--invoked`. The seed opens that skill to read its forms of
+names and the values it gives, and runs none of its steps.
 
 The seed decides once for the unit which skill takes each of the four steps,
 in the order that [0007](0007-katai-holds-its-github-skill.md) fixes. That

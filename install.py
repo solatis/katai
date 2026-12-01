@@ -57,6 +57,12 @@ NOT_A_FILE = "not a file"
 # A profile names each folder as path parts. This first part stands for the
 # agent's own folder, such as `~/.claude`.
 AGENT_FOLDER = "<agent folder>"
+# The key that Claude Code and pi read in a skill's front matter, so that
+# only the owner opens the skill.
+GATE_KEY = "disable-model-invocation"
+# The file and the text that tell Codex the same.
+POLICY_FILE = os.path.join("agents", "openai.yaml")
+POLICY_TEXT = "policy:\n  allow_implicit_invocation: false\n"
 # The access of a subagent: it only reads files, or it also runs commands.
 READ, RUN = "read", "run"
 # A subagent's name becomes a file name in the agent's folder, so it holds
@@ -79,10 +85,15 @@ TomlForm = namedtuple("TomlForm", "")
 # it. A root is path parts below the home folder, or below the agent's own
 # folder where it opens with AGENT_FOLDER. `subagent_form` is a MarkdownForm
 # or a TomlForm. `settings` is a Settings, or None where katai needs no
-# setting of the agent.
+# setting of the agent. `gates_by_policy_file` says whether a skill that only
+# the owner may open gets a policy file, which is the only gate that Codex
+# reads. `models` maps a subagent's name to the model the agent runs it on,
+# so that no file outside a profile names one vendor's model. A subagent
+# without an entry runs on the session's model.
 Profile = namedtuple(
     "Profile",
-    "agent_folder agent_folder_variable skills_root subagents_root subagent_form settings",
+    "agent_folder agent_folder_variable skills_root subagents_root subagent_form settings"
+    " gates_by_policy_file models",
 )
 # The settings that katai needs of one agent. `file` is the file in which the
 # agent keeps its settings, as parts that `root` takes. `lines` holds one line
@@ -108,6 +119,12 @@ PROFILES = {
             '`permissions.additionalDirectories` lists "{{state_folder}}": katai keeps '
             "its plans and notes there, outside the project",
         )),
+        gates_by_policy_file=False,
+        # The smallest model locates where something is, and a mid-size
+        # model traces how something works. The sweeper and every other
+        # subagent run on the session's model, which Claude Code gives a
+        # subagent without a model line.
+        models={"kt-locator": "haiku", "kt-tracer": "sonnet"},
     ),
     # Codex reads user skills from `~/.agents/skills/`, and subagents as TOML
     # from `agents/` in its own folder, which `CODEX_HOME` moves.
@@ -125,6 +142,10 @@ PROFILES = {
             '"{{watch_cache}}": katai keeps its plans there, and the review watch its state',
             "`network_access = true` in `[sandbox_workspace_write]`: `gh` reaches GitHub",
         )),
+        gates_by_policy_file=True,
+        # The profile names no model, so each scout runs on the session's
+        # model, unless an install names one with `--model`.
+        models={},
     ),
     # pi reads user skills from `~/.agents/skills/` too. It has no subagents
     # of its own, and the extension `@mjakl/pi-subagent` reads them as
@@ -138,8 +159,15 @@ PROFILES = {
         # The extension's `tools` line is a comma-separated list of pi's
         # built-in tools.
         subagent_form=MarkdownForm({READ: "read,grep,find,ls", RUN: "read,grep,find,ls,bash"}),
-        # pi asks for no permission and has no sandbox.
-        settings=None,
+        # pi asks for no permission and has no sandbox. The person types a
+        # skill as `/skill:<name>` in pi only while `enableSkillCommands` is
+        # on, which is its default.
+        settings=Settings((AGENT_FOLDER, "settings.json"), (
+            "`enableSkillCommands` stays true, its default: a stage is typed in pi as "
+            "`/skill:kt-start` only while it is on",
+        )),
+        gates_by_policy_file=False,
+        models={},
     ),
 }
 
@@ -248,14 +276,16 @@ def decoded(path, data):
         raise InstallError("%s: not UTF-8 (%s)" % (path, e)) from e
 
 
-def rendered_skill(files, skill_dir):
+def rendered_skill(files, skill_dir, gates_by_policy_file):
     """Return the files of one skill as they are installed, by relative path.
 
-    Only SKILL.md changes: its placeholder `{{skill_dir}}` takes skill_dir,
-    the absolute path of the install, so that the skill can name its own
-    scripts. Raises InstallError that names the SKILL.md of the clone when
-    SKILL.md is not UTF-8, or names it with the placeholder for any other
-    placeholder.
+    SKILL.md changes: its placeholder `{{skill_dir}}` takes skill_dir, the
+    absolute path of the install, so that the skill can name its own scripts.
+    Where gates_by_policy_file is set and the skill holds the gate key, the
+    skill also gets the policy file. Raises InstallError that names the
+    SKILL.md of the clone when SKILL.md is not UTF-8, where
+    gates_by_policy_file is set and SKILL.md has no front matter, or names it
+    with the placeholder for any other placeholder.
     """
     # The installed folder has the name of the skill's folder in the clone,
     # so its last part names the source.
@@ -265,7 +295,12 @@ def rendered_skill(files, skill_dir):
         text = fill(source, {"skill_dir": skill_dir})
     except InstallError as e:
         raise InstallError("%s: %s" % (path, e)) from e
-    return {**files, SKILL_FILE: text.encode()}
+    rendered = {**files, SKILL_FILE: text.encode()}
+    # Only a skill whose front matter holds the gate key gets the policy
+    # file, so that the standards stay a skill that a model may open.
+    if gates_by_policy_file and front_matter(path, source)[0].get(GATE_KEY) == "true":
+        rendered[POLICY_FILE] = POLICY_TEXT.encode()
+    return rendered
 
 
 def toml_string(text):
@@ -329,30 +364,64 @@ def with_parsed_subagents(skills):
     return parsed
 
 
-def markdown_subagent(s, tools):
+def markdown_subagent(s, tools, model):
     """Return the subagent's file for an agent that reads markdown with front
-    matter, with the tools that tools names for the subagent's access."""
+    matter, with the tools that tools names for the subagent's access, and
+    with model where it is not None."""
     # Each value is a JSON string, which YAML reads as a double-quoted
     # string, so that a description such as "Reads code: it changes nothing"
     # is no mapping inside a value.
-    return "---\nname: %s\ndescription: %s\ntools: %s\n---\n\n%s" % (
-        json.dumps(s.name), json.dumps(s.description), json.dumps(tools[s.access]), s.body,
+    model_line = "model: %s\n" % json.dumps(model) if model is not None else ""
+    return "---\nname: %s\ndescription: %s\ntools: %s\n%s---\n\n%s" % (
+        json.dumps(s.name), json.dumps(s.description), json.dumps(tools[s.access]),
+        model_line, s.body,
     )
 
 
-def toml_subagent(s):
-    """Return the subagent's file for Codex: name, description and the body as
-    developer instructions."""
-    return "name = %s\ndescription = %s\ndeveloper_instructions = %s\n" % (
-        toml_string(s.name), toml_string(s.description), toml_string(s.body),
+def toml_subagent(s, model):
+    """Return the subagent's file for Codex: name, description, the body as
+    developer instructions, and model where it is not None."""
+    model_line = "model = %s\n" % toml_string(model) if model is not None else ""
+    return "name = %s\ndescription = %s\n%sdeveloper_instructions = %s\n" % (
+        toml_string(s.name), toml_string(s.description), model_line, toml_string(s.body),
     )
 
 
 def subagent_file(profile, s):
     """Return the file name and the text of subagent s in the form of profile."""
+    model = profile.models.get(s.name)
     if isinstance(profile.subagent_form, TomlForm):
-        return s.name + ".toml", toml_subagent(s)
-    return s.name + ".md", markdown_subagent(s, profile.subagent_form.tools)
+        return s.name + ".toml", toml_subagent(s, model)
+    return s.name + ".md", markdown_subagent(s, profile.subagent_form.tools, model)
+
+
+def model_option(text):
+    """Return the (subagent, model) pair of one `--model <subagent>=<model>`.
+
+    Raises argparse.ArgumentTypeError for a text of another form, which the
+    parser reports as a usage error.
+    """
+    name, equals, model = text.partition("=")
+    if not equals or not name or not model:
+        raise argparse.ArgumentTypeError("%s is no `<subagent>=<model>`" % text)
+    return name, model
+
+
+def with_models(profile, model_pairs, subagent_names):
+    """Return profile with the model of each (subagent, model) pair of
+    model_pairs in place of the profile's own model for that subagent.
+
+    Raises InstallError for a name that no subagent of the clone has, in
+    model_pairs or among the profile's own models.
+    """
+    models = {**profile.models, **dict(model_pairs)}
+    # A misspelled name on the command line would install with success and
+    # leave the subagent on its old model, and a name that the clone renamed
+    # would match no subagent and run it on the session's model.
+    unknown_names = sorted(set(models) - set(subagent_names))
+    if unknown_names:
+        raise InstallError("no subagent of the clone is named %s" % ", ".join(unknown_names))
+    return profile._replace(models=models)
 
 
 def rendering(skills, profile, skills_root, subagents_root):
@@ -365,7 +434,7 @@ def rendering(skills, profile, skills_root, subagents_root):
     out = {}
     for name, (files, subagents) in skills.items():
         skill_dir = os.path.join(skills_root, name)
-        for path, data in rendered_skill(files, skill_dir).items():
+        for path, data in rendered_skill(files, skill_dir, profile.gates_by_policy_file).items():
             out[os.path.join(skill_dir, path)] = data
         # A subagent leaves its skill's folder for the agent's own folder for
         # subagents, where the agent finds it by its name.
@@ -616,7 +685,8 @@ def settings_lines(profile, home, env):
 
 
 def parse_args(argv):
-    """Parse `install | uninstall`, one or more agents, `--home`, `--dry-run` and `--force`."""
+    """Parse `install | uninstall`, one or more agents, `--home`, `--dry-run`,
+    `--force` and `--model`."""
     p = argparse.ArgumentParser(
         prog="install.py", description="Install katai's skills into a coding agent."
     )
@@ -627,6 +697,9 @@ def parse_args(argv):
     p.add_argument("--home", help="install below this folder, and read no agent's variable")
     p.add_argument("--dry-run", action="store_true", help="print what each agent's install would change on the disk as it is now, and change nothing")
     p.add_argument("--force", action="store_true", help="overwrite or remove a file in conflict")
+    p.add_argument("--model", action="append", default=[], metavar="SUBAGENT=MODEL",
+                   type=model_option,
+                   help="run a subagent on this model, in place of the profile's")
     return p.parse_args(argv)
 
 
@@ -646,6 +719,7 @@ def install_agents(args, source, default_home, env, out, err):
     # first one wrote. The skills are read once, before the first agent.
     #
     # 1. We compute what the agent gets, which is nothing for an uninstall.
+    #    The models of the command line replace those of the profile.
     # 2. We decide each path's change from the manifest and the disk. Only the
     #    paths of the rendering and of the manifest are read from the disk.
     # 3. A conflict ends the run before any file of this agent is touched, so
@@ -661,13 +735,15 @@ def install_agents(args, source, default_home, env, out, err):
     manifest = os.path.join(home, *MANIFEST_PATH)
     try:
         skills = with_parsed_subagents(read_skills(source)) if args.command == "install" else {}
+        names = [s.name for _, subagents in skills.values() for s in subagents]
         for agent in args.agents:
-            profile = PROFILES[agent]
+            # 1. compute what the agent gets
+            # An uninstall writes no subagent, so its models do not matter.
+            profile = (with_models(PROFILES[agent], args.model, names)
+                       if args.command == "install" else PROFILES[agent])
             roots = (root(profile.skills_root, profile, home, env),
                      root(profile.subagents_root, profile, home, env))
             recorded = read_manifest(manifest)
-
-            # 1. compute what the agent gets
             rendered = rendering(skills, profile, *roots)
 
             # 2. decide

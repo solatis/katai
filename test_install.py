@@ -1,5 +1,6 @@
 """Tests of install.py, run by `python3 -m unittest` at the root of the clone."""
 
+import contextlib
 import io
 import json
 import os
@@ -180,6 +181,39 @@ class SubagentFileTest(unittest.TestCase):
              "developer_instructions": "Read the code.\n"},
         )
 
+    def test_the_command_line_overrides_a_profile_model(self):
+        names = ["kt-x", "kt-locator", "kt-tracer"]
+        cases = {
+            "claude": (install.with_models(install.PROFILES["claude"], [("kt-locator", "opus")], names),
+                       "opus"),
+            "codex": (install.with_models(install.PROFILES["codex"], [("kt-locator", "gpt-x")], names),
+                      "gpt-x"),
+        }
+        for agent, (profile, model) in cases.items():
+            with self.subTest(agent):
+                _, text = install.subagent_file(profile, SUBAGENT._replace(name="kt-locator"))
+                self.assertIn(model, text)
+
+    def test_a_profile_model_stays_where_the_command_line_names_another_subagent(self):
+        profile = install.with_models(install.PROFILES["claude"], [("kt-locator", "opus")],
+                                      ["kt-x", "kt-locator", "kt-tracer"])
+        _, text = install.subagent_file(profile, SUBAGENT._replace(name="kt-tracer"))
+        self.assertIn('model: "%s"' % install.PROFILES["claude"].models["kt-tracer"], text)
+
+    def test_a_model_option_of_another_form_is_a_usage_error(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            install.parse_args(["install", "claude", "--model", "kt-locator"])
+
+    def test_a_model_for_an_unknown_subagent_is_refused(self):
+        with self.assertRaises(install.InstallError):
+            install.with_models(install.PROFILES["pi"], [("kt-lokator", "small")], ["kt-locator"])
+
+    def test_a_profile_model_for_an_unknown_subagent_is_refused(self):
+        # The clone renamed the locator, so the profile's entry matches nothing.
+        with self.assertRaises(install.InstallError):
+            install.with_models(install.PROFILES["claude"], [], ["kt-finder", "kt-tracer"])
+
 
 SKILL_MD = b"---\nname: kt-a\ndescription: d\n---\n\nRun {{skill_dir}}/scripts/a.py\n"
 # The script holds braces, which the rendering leaves as they are, because
@@ -238,6 +272,22 @@ class RenderingTest(unittest.TestCase):
     def test_a_file_other_than_skill_md_keeps_its_braces(self):
         out = rendering_for("claude", "/h", {})
         self.assertEqual(out["/h/.claude/skills/kt-a/scripts/a.py"], b"print('{{x}}')\n")
+
+    def test_codex_gets_a_policy_file_for_a_gated_skill(self):
+        gated = SKILL_MD.replace(b"description: d\n", b"description: d\ndisable-model-invocation: true\n")
+        files = {"SKILL.md": gated}
+        cases = {"codex": True, "claude": False, "pi": False}
+        for agent, expected in cases.items():
+            with self.subTest(agent):
+                out = install.rendered_skill(files, "/s/kt-a",
+                                             install.PROFILES[agent].gates_by_policy_file)
+                self.assertEqual(install.POLICY_FILE in out, expected)
+        out = install.rendered_skill(files, "/s/kt-a", True)
+        self.assertEqual(out[install.POLICY_FILE], install.POLICY_TEXT.encode())
+
+    def test_an_ungated_skill_gets_none(self):
+        out = install.rendered_skill({"SKILL.md": SKILL_MD}, "/s/kt-a", True)
+        self.assertNotIn(install.POLICY_FILE, out)
 
 
 CLONE = os.path.dirname(os.path.abspath(__file__))
@@ -358,6 +408,11 @@ class InstallRoundTripTest(unittest.TestCase):
         self.write(os.path.join(skill, "scripts", "a.py"), b"print(1)\n")
         self.write(os.path.join(skill, "scripts", "__pycache__", "a.pyc"), b"\0")
         self.write(os.path.join(skill, "subagents", "kt-y.md"), EXPLORER.encode())
+        # The Claude Code profile names models for these two subagents, and an
+        # install refuses a model for a subagent that the clone lacks.
+        for name in ("kt-locator", "kt-tracer"):
+            self.write(os.path.join(skill, "subagents", name + ".md"),
+                       EXPLORER.replace("kt-y", name).encode())
 
     def folder(self, prefix):
         f = tempfile.mkdtemp(prefix=prefix)
@@ -441,24 +496,22 @@ class InstallRoundTripTest(unittest.TestCase):
     def test_an_install_prints_the_settings_of_each_profile(self):
         state = os.path.join(self.home, ".local", "state", "katai")
         # Each row holds the settings file that the printed settings name, and
-        # a path that they hold, or None where nothing is printed. The lines
-        # of the changes open with the agent's name, and the settings follow
-        # them, so the first other line is the header of the settings.
+        # a word that they hold: a folder katai keeps, or the setting of pi.
+        # The lines of the changes open with the agent's name, and the
+        # settings follow them, so the first other line is their header.
         cases = {
             "claude": (os.path.join(self.home, ".claude", "settings.json"), state),
             "codex": (os.path.join(self.home, ".codex", "config.toml"),
                       os.path.join(self.home, ".cache", "gh-pr-watch")),
-            "pi": None,
+            "pi": (os.path.join(self.home, ".pi", "agent", "settings.json"),
+                   "enableSkillCommands"),
         }
         for agent, expected in cases.items():
             with self.subTest(agent):
                 _, out, _ = self.run_installer("install", agent)
                 settings = [l for l in out.splitlines() if not l.startswith(agent + ": ")]
-                if expected is None:
-                    self.assertEqual(settings, [])
-                else:
-                    self.assertIn(expected[0], settings[0])
-                    self.assertIn(expected[1], "\n".join(settings))
+                self.assertIn(expected[0], settings[0])
+                self.assertIn(expected[1], "\n".join(settings))
 
     def test_an_uninstall_prints_no_settings(self):
         self.run_installer("install", "claude", "codex")

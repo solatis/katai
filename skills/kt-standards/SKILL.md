@@ -116,11 +116,8 @@ Where the repository has no "Documentation strategy":
 ### What a stage reads
 
 An author reads each rule file its work is held to, before the first work
-of that subject, and no file more. Each katai stage reads at these points:
+of that subject, and no file more. Each stage of the plugin reads at these points:
 
-- The seed, before it shapes the first issue: rules 13 to 18 and the
-  section "The pieces a change meets" of `code.md`, because its report
-  holds that table.
 - The plan stage, before it writes the first plan: `comments.md`,
   `prose.md`, `narrative.md`, `names.md`, `code.md`, `tests.md` and
   `placement.md`. Its sketches, the claims and names of its Rationale and

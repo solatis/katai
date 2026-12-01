@@ -100,7 +100,32 @@ The installer writes a file's bytes and keeps no mode, so an installed
 script is not executable, and a skill runs a shell script as
 `bash "<path>"`.
 
+A stage skill carries `disable-model-invocation: true` in its front
+matter, which Claude Code and pi read, so that only the owner opens it. For
+Codex, which reads that gate only from `agents/openai.yaml` in the skill's
+folder, the installer writes that file with
+`allow_implicit_invocation: false` into each gated skill. A run of Codex on
+2026-12-01 opened such a skill when the owner typed its name.
+
+In pi a stage is typed `/skill:kt-start`, which works while pi's setting
+`enableSkillCommands` is on, its default. The installer prints that line
+with pi's settings.
+
+The model of a subagent is a value of the profile, keyed by the subagent's
+name, and `--model <subagent>=<model>` sets it for one install. A model
+for a name that no subagent of the clone has stops the install, on the
+command line and in a profile. A model is a value of the profile so that
+no file outside a profile names one vendor's model. The Claude Code profile
+names the models of the locator and the tracer, and every other subagent
+runs on the session's model.
+
 ## Rejected alternatives
+
+- A gate key per agent in the source, three spellings of one fact.
+- A prompt template per stage in pi's own folder, five more files that only
+  pi reads.
+- A `model:` line in a subagent's source, which names one vendor's model
+  for all three agents.
 
 - An edit of `~/.claude/settings.json` and `~/.codex/config.toml`, which
   touches files that katai does not own and cannot take back by its

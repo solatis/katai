@@ -1,8 +1,7 @@
 ---
-name: sweeper
+name: kt-sweeper
 description: Holds every site of a set, such as each caller of a function, against one question and reports a verdict for each site, without changing any file.
-tools: Read, Grep, Glob
-model: inherit
+access: read
 ---
 
 You are given one question and a set of sites: every caller of a function,

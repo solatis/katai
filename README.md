@@ -4,17 +4,19 @@ katai is a staged workflow for three coding agents: Claude Code, Codex and
 pi. A piece of work moves through four stages, and only your own command
 opens the next one:
 
-| Command                    | What it does                                                                            |
-| -------------------------- | --------------------------------------------------------------------------------------- |
-| `/kt:start <task or item>` | reads the repository, shapes the work and puts its choices to you                       |
-| `/kt:start-next`           | finds the next piece of work in the tracker and starts it                               |
-| `/kt:plan`                 | writes one plan per issue and shows the plans for your review                           |
-| `/kt:build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests |
-| `/kt:merge`                | lands each approved pull request and records lessons from your reviews                  |
+| Command                   | What it does                                                                            |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| `kt-start <task or item>` | reads the repository, shapes the work and puts its choices to you                       |
+| `kt-start-next`           | finds the next piece of work in the tracker and starts it                               |
+| `/kt:plan`                | writes one plan per issue and shows the plans for your review                           |
+| `/kt:build`               | lands the commits, runs the checks of code, tests and comments, opens the pull requests |
+| `/kt:merge`               | lands each approved pull request and records lessons from your reviews                  |
 
-The stages are typed as above in Claude Code, where they still run from
-the plugin, as Install says. The skill `kt-codebase-analysis` maps a
-codebase, or one part of it, in a stage or outside one.
+`kt-start` and `kt-start-next` are installed skills, which you type in each
+agent's own way, as Install says. The three stages after them still run in
+Claude Code from the plugin, typed as above. The skill
+`kt-codebase-analysis` maps a codebase, or one part of it, in a stage or
+outside one.
 
 The name is kata plus AI. katai is also a Japanese word for firm, rigid and
 stubborn, which describes an opinionated workflow well.
@@ -31,16 +33,18 @@ cd katai
 python3 install.py install claude codex pi
 ```
 
-Temporary: the installer installs only `kt-codebase-analysis` so far. The
-stages still run in Claude Code from the plugin at commit `d4a658a`,
-installed as the README of that commit says, and the installer will take
-them over one by one. Until then, Claude Code shows the plugin's
-`/kt:codebase-analysis` beside the installed `kt-codebase-analysis`, and
-both run the same steps.
+Temporary: the installer installs the seed stage, `kt-start` and
+`kt-start-next`, the standards, the github skill and `kt-codebase-analysis` so
+far. The plugin at commit `d4a658a` holds its own `/kt:start` and
+`/kt:start-next` too, which run the same seed. The plan, build and merge
+stages still run in Claude Code from the plugin at commit `d4a658a`, installed
+as the README of that commit says, and the installer will take them over one
+by one. Until then, Claude Code shows the plugin's `/kt:codebase-analysis`
+beside the installed `kt-codebase-analysis`, and both run the same steps.
 
 Each agent starts an installed skill in its own way: Claude Code as
-`/kt-codebase-analysis`, Codex as `$kt-codebase-analysis`, and pi as
-`/skill:kt-codebase-analysis`.
+`/kt-start`, Codex as `$kt-start`, and pi as `/skill:kt-start`. Only you
+start a stage: no model opens one by itself.
 
 The installer writes these folders:
 
@@ -123,7 +127,7 @@ where it is in three steps:
 
 1. A script reads the repository on every run: its default branch, how pull
    requests are merged, its CI, its release branches, its open work.
-2. It reads the instruction files Claude Code loads there, such as
+2. It reads the instruction files the agent loads there, such as
    `AGENTS.md`.
 3. It hands a step to a skill where one covers it. katai's own github skill,
    `kt-github`, gives the commands for the pull requests and the merge. A
@@ -134,7 +138,7 @@ where it is in three steps:
    no tracker. A skill you invoke for the task takes each step it covers,
    also a step that `kt-github` covers. You invoke it by name with the
    command that starts the work, such as
-   `/kt:start fix the retry bug. use the X workflow`. The seed writes down
+   `kt-start fix the retry bug. use the X workflow`. The seed writes down
    which skill takes each step, and the later stages read it there, so you
    name it once.
 
@@ -142,8 +146,8 @@ What none of the three says, such as how pull requests are merged or which
 release branches take a change, katai asks you once and writes down as a
 plain sentence in `.katai/AGENTS.md` of your checkout, a note of yours that
 git does not track and that only the start of a piece of work reads, so that
-the next piece of work does not ask again. The first `/kt:start` or
-`/kt:start-next` in a repository asks these questions before anything else.
+the next piece of work does not ask again. The first `kt-start` or
+`kt-start-next` in a repository asks these questions before anything else.
 It confirms what the history of the repository suggests, asks which of your
 skills takes the tracker, the pull requests, CI and the merge there, and
 asks whether `.katai/` also goes into the repository's `.gitignore`. Then

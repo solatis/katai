@@ -1,18 +1,19 @@
-# Scouts
+## Scouts
 
-A scout is an agent that reads ahead of the seed and reports places in the
-tree. The session reads everything that the report will name, as step 4 of
-`context.md` says. A scout does the reading that only finds those places.
+A scout is a subagent that reads ahead of the seed and reports places in
+the tree. The session reads everything that the report will name, as step 3
+of the context step says. A scout does the reading that only finds those places.
 
 The seed has three scouts, one for each kind of question. Each runs on the
-model that its kind of answer needs, and the `model:` line of its agent file
-names that model. A user who wants another model changes that line.
+model that its kind of answer needs, which the installer's profile of the
+agent names. A user who wants another model installs with
+`--model <subagent>=<model>`.
 
 | The question asks                              | Scout        | The answer         | Model             |
 | ---------------------------------------------- | ------------ | ------------------ | ----------------- |
-| where something is                             | `kt:locator` | places             | the smallest      |
-| how something works                            | `kt:tracer`  | a path, hop by hop | a mid-size one    |
-| whether something holds at every site of a set | `kt:sweeper` | a verdict per site | the session's own |
+| where something is                             | `kt-locator` | places             | the smallest      |
+| how something works                            | `kt-tracer`  | a path, hop by hop | a mid-size one    |
+| whether something holds at every site of a set | `kt-sweeper` | a verdict per site | the session's own |
 
 The model follows what a wrong answer costs the session:
 
@@ -34,30 +35,30 @@ the plan stay with the session and the owner.
 
 ## When a question goes to a scout
 
-- Where. The map and one search with Grep and Glob do not place a thing
+- Where. The map and one search of the files do not place a thing
   that the unit names. That happens where the owner's words for the thing
   are not the words of the code, or where the hits lie in directories that
   no document describes.
 - How. The unit relies on a mechanism that it does not change, that no
   document describes, and that runs through files outside the scoped set.
 - Whether. The unit rests on what is true at every site of a set, such as
-  every caller of a function whose contract it changes, and the set has
-  about twenty sites or more. The session reads the sites of a smaller set
-  itself, as step 4 asks for callers. A larger set would fill the session
-  with code that the report does not name.
+  every caller of a function whose contract it changes, and the set has about
+  twenty sites or more. The session reads the sites of a smaller set itself,
+  as step 3 of the context step asks for callers. A larger set would fill the
+  session with code that the report does not name.
 
 Where the map places the unit and the first search gives the scoped set, no
 scout runs. A repository whose root file describes its layout, and a small
 one, pay nothing.
 
-Where `/kt:start-next` loads context for candidates before the owner has
+Where `kt-start-next` loads context for candidates before the owner has
 chosen, no scout runs. The questions of the chosen unit go out after the
 choice, before its issues are shaped.
 
 ## How to ask
 
-One question goes to one scout. Start the scout as a subagent of its type,
-such as `kt:locator`. Questions that are known at the same time go out in
+One question goes to one scout. Start the scout's subagent by its name, such
+as `kt-locator`. Questions that are known at the same time go out in
 one message, so that their scouts run side by side.
 
 A scout knows nothing of the session, so its prompt stands alone. The
@@ -74,7 +75,7 @@ The prompt leaves out the approach the session has in mind and the answer
 it hopes for, because a scout that knows the hoped-for answer tends to
 return it.
 
-The form for `kt:locator`:
+The form for `kt-locator`:
 
 ```
 searched: <each pattern or glob you ran>
@@ -82,14 +83,14 @@ searched: <each pattern or glob you ran>
 not found: <what you looked for and did not find>
 ```
 
-The form for `kt:tracer`:
+The form for `kt-tracer`:
 
 ```
 <n>. <path>:<line> | <what this hop does>
 stops at: <path>:<line> | <why the path could not be followed further>
 ```
 
-The form for `kt:sweeper`:
+The form for `kt-sweeper`:
 
 ```
 searched: <each pattern you ran>, <n> sites
@@ -99,8 +100,8 @@ may miss: <how a site could exist that the searches do not find>
 
 ## What an answer is
 
-A scout's answer is a map and not evidence, as step 4 of `context.md` says
-of every summary.
+A scout's answer is a map and not evidence, as step 3 of the context step
+says of every summary.
 
 - Open each place and each hop that the unit touches or that the report
   would name. The claim then has the `path:line` you read as its source,
@@ -108,7 +109,7 @@ of every summary.
 - Open each `yes` and each `unclear` site of a sweep, and compare its count
   of sites with a search of your own.
 - A `no` at every site that the unit's code would build on stays `agent`,
-  as "What the sources are" in `SKILL.md` classifies it, because the
+  as "What the sources are" in the frame classifies it, because the
   session did not read those sites. It goes to the challenge round as a
   question that carries the count of sites, the searches and the `may miss`
   line.
@@ -119,13 +120,13 @@ of every summary.
 
 Correct: the unit is "retry failed uploads". No document names uploads, and
 a search for "upload" returns sixty files under four directories. The
-session asks `kt:locator` where a file is sent to the store and where a
+session asks `kt-locator` where a file is sent to the store and where a
 failed send is reported. The locator names five places in `store/` and
 `sync/`. The session opens the five, writes both directories into the scoped
 set and reads the functions there whole.
 
 Correct: the unit changes `Rows` so that it returns the rows unsorted, and a
-search finds 48 calls. The session asks `kt:sweeper` whether each caller
+search finds 48 calls. The session asks `kt-sweeper` whether each caller
 relies on the order. The sweeper reports 3 `yes`, 41 `no` and 4 `unclear`.
 The session opens the seven and reads them as `tree`. The challenge round
 asks the owner whether the unit may rest on the 41 `no` verdicts, which the
@@ -134,8 +135,7 @@ the `may miss` line.
 
 Incorrect: the session asks one scout to "analyze the storage layer" and
 copies its summary into Existing pieces. Or: the root file names the two
-files
-the unit changes, and the session sends a locator anyway. Or: the session
+files the unit changes, and the session sends a locator anyway. Or: the session
 asks the tracer which of two designs fits the code better. Or: the sweeper
 reports `no` at every site, and the report states "no caller relies on the
 order" with `tree` as its provenance.
