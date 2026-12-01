@@ -87,9 +87,9 @@ TomlForm = namedtuple("TomlForm", "")
 # or a TomlForm. `settings` is a Settings, or None where katai needs no
 # setting of the agent. `gates_by_policy_file` says whether a skill that only
 # the owner may open gets a policy file, which is the only gate that Codex
-# reads. `models` maps a subagent's name to the model the
-# agent runs it on, and a subagent without an entry runs on the session's
-# model, so that no file outside a profile names one vendor's model.
+# reads. `models` maps a subagent's name to the model the agent runs it on,
+# so that no file outside a profile names one vendor's model. A subagent
+# without an entry runs on the session's model.
 Profile = namedtuple(
     "Profile",
     "agent_folder agent_folder_variable skills_root subagents_root subagent_form settings"
@@ -120,11 +120,10 @@ PROFILES = {
             "its plans and notes there, outside the project",
         )),
         gates_by_policy_file=False,
-        # The locator and the tracer keep the models that their agent files
-        # named in katai's Claude Code plugin: the smallest model for where
-        # something is, and a mid-size model for how something works. The
-        # sweeper and every other subagent run on the session's model, which
-        # Claude Code gives a subagent without a model line.
+        # The smallest model locates where something is, and a mid-size
+        # model traces how something works. The sweeper and every other
+        # subagent run on the session's model, which Claude Code gives a
+        # subagent without a model line.
         models={"kt-locator": "haiku", "kt-tracer": "sonnet"},
     ),
     # Codex reads user skills from `~/.agents/skills/`, and subagents as TOML
@@ -144,8 +143,8 @@ PROFILES = {
             "`network_access = true` in `[sandbox_workspace_write]`: `gh` reaches GitHub",
         )),
         gates_by_policy_file=True,
-        # No model of OpenAI's is chosen for a scout yet, so each runs on the
-        # session's model until an install names one with `--model`.
+        # The profile names no model, so each scout runs on the session's
+        # model, unless an install names one with `--model`.
         models={},
     ),
     # pi reads user skills from `~/.agents/skills/` too. It has no subagents
@@ -284,8 +283,9 @@ def rendered_skill(files, skill_dir, gates_by_policy_file):
     absolute path of the install, so that the skill can name its own scripts.
     Where gates_by_policy_file is set and the skill holds the gate key, the
     skill also gets the policy file. Raises InstallError that names the
-    SKILL.md of the clone when SKILL.md is not UTF-8, or names it with the
-    placeholder for any other placeholder.
+    SKILL.md of the clone when SKILL.md is not UTF-8, where
+    gates_by_policy_file is set and SKILL.md has no front matter, or names it
+    with the placeholder for any other placeholder.
     """
     # The installed folder has the name of the skill's folder in the clone,
     # so its last part names the source.
@@ -685,7 +685,8 @@ def settings_lines(profile, home, env):
 
 
 def parse_args(argv):
-    """Parse `install | uninstall`, one or more agents, `--home`, `--dry-run` and `--force`."""
+    """Parse `install | uninstall`, one or more agents, `--home`, `--dry-run`,
+    `--force` and `--model`."""
     p = argparse.ArgumentParser(
         prog="install.py", description="Install katai's skills into a coding agent."
     )
@@ -718,6 +719,7 @@ def install_agents(args, source, default_home, env, out, err):
     # first one wrote. The skills are read once, before the first agent.
     #
     # 1. We compute what the agent gets, which is nothing for an uninstall.
+    #    The models of the command line replace those of the profile.
     # 2. We decide each path's change from the manifest and the disk. Only the
     #    paths of the rendering and of the manifest are read from the disk.
     # 3. A conflict ends the run before any file of this agent is touched, so
@@ -735,14 +737,13 @@ def install_agents(args, source, default_home, env, out, err):
         skills = with_parsed_subagents(read_skills(source)) if args.command == "install" else {}
         names = [s.name for _, subagents in skills.values() for s in subagents]
         for agent in args.agents:
+            # 1. compute what the agent gets
             # An uninstall writes no subagent, so its models do not matter.
             profile = (with_models(PROFILES[agent], args.model, names)
                        if args.command == "install" else PROFILES[agent])
             roots = (root(profile.skills_root, profile, home, env),
                      root(profile.subagents_root, profile, home, env))
             recorded = read_manifest(manifest)
-
-            # 1. compute what the agent gets
             rendered = rendering(skills, profile, *roots)
 
             # 2. decide
