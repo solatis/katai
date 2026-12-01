@@ -140,7 +140,8 @@ of that subject, and no file more. Each katai stage reads at these points:
   a built change read no rule file. The attacker of a plan reads rules 13
   to 18 and the section "The pieces a change meets" of `code.md`, because
   the plan's table states its claims in their terms. The auditor reads the
-  files of its focus.
+  rule files of the subject that `--focus` names, as "The checks that run
+  in a subagent" says.
 - A session outside the stages reads by the table above.
 
 ## The scripts
@@ -176,8 +177,10 @@ finding.
 
 ## The checks that run in a subagent
 
-Three readers run as subagents that katai installs with this skill:
-`kt-cold-reader`, `kt-auditor` and `kt-attacker`. The cold reader knows no
+Three readers run as subagents: `kt-cold-reader`, `kt-auditor` and
+`kt-attacker`. Their files lie in `subagents/` of this skill, and the
+installer writes each into every agent's folder for subagents when it
+installs this skill. The cold reader knows no
 rule and no plan and reports where it stops. The auditor knows the rules and
 reports each line that breaks one. The attacker knows the claims, and of the
 rules only the terms that its task names, and reports each claim it broke
@@ -193,20 +196,23 @@ python3 "{{skill_dir}}/scripts/reader_task.py" audit <scope> [--lines] [--plan <
 python3 "{{skill_dir}}/scripts/reader_task.py" attack-build <base>...HEAD --out <file>
 ```
 
-The script prints three lines: `task:`, `subagent:` and `prompt:`. Then the
-session starts the subagent that the `subagent:` line names, and passes the
-text of the `prompt:` line as the subagent's whole task, with no other word.
+The script prints three lines. `task:` names the file it wrote, which the
+session keeps with the answer, `subagent:` names the reader, and `prompt:`
+holds the line for the reader. Then the session starts the subagent that
+the `subagent:` line names, and passes the text of the `prompt:` line as
+the subagent's whole task, with no other word.
 The subagent sees none of the conversation, and its last message comes back
 to the session. This guide calls the three checks the cold read, the audit
 and the attack.
 
 - `read` takes the range of a change, or one or more paths joined by commas,
   and the number of one part. For paths, the parts hold the tracked files
-  under them whole. The part list leaves out the files it also leaves out of
-  a range, such as lock files and binary files. It splits a range into parts
-  of about 300 changed lines, and paths into parts of about 300 lines. One
-  reader reads each part. A reader who has not seen the change reads the
-  files as they are on disk, every changed text file included. It returns
+  under them whole. The part list, `change_parts.py`, leaves out lock files,
+  binary files and the files of skipped folders, for paths as for a range.
+  It splits a range into parts of about 300 changed lines, and paths into
+  parts of about 300 lines. One reader reads each part. A reader who has not
+  seen the change reads the files of its part as they are on disk, every
+  text file of the part included. It returns
   one row for each place where it stopped, and each row names the kind of
   the stop.
 - `audit` takes a range or one path. `--lines` holds it to the lines the
@@ -220,16 +226,18 @@ and the attack.
   rule file. The scope of those two is a range held to `--lines`, or the
   path of a plan, whose Design and Tests part are then audited before any
   code exists.
-- `attack-build` takes the range of a built change. It returns one row per
-  finding, then what held and what it could not read.
+- `attack-build` takes the range of a change that is committed. It returns
+  one row per finding, then under "Held" each claim it could not break with
+  what it tried, and under "Not read" what it could not open.
 
 The attack on a plan and the postmortem are checks of their stages, and the
 stage that runs each says how it is called.
 
-`--out` names the file of the task. In a stage, it lies beside the answer
-that the stage saves, with `-task` before `.md`, and for a read with the
-number of its part after that, because the readers of one round run side by
-side. Outside a stage, it is any path that the session can write and the
+`--out` names the file of the task. In a stage, the task lies beside the
+answer that the stage saves, and its name is the answer's name with `-task`
+before `.md`. A read adds the number of its part after `-task`, because the
+readers of one round run side by side. An example is `fix-read-1-task-2.md`
+beside `fix-read-1.md`. Outside a stage, it is any path that the session can write and the
 reader can read, such as a file in the folder of the change's answers.
 
 A call that cannot work, such as one with a range that git does not know,
@@ -237,10 +245,11 @@ fails at the command. The script exits 2 with one line
 `reader_task: <reason>` on stderr, writes no file and prints no line that
 starts a reader. The session corrects the call and runs the command again.
 
-The caller of every check passes the line that the script printed alone,
+The caller of every check passes the `prompt:` line and adds no word,
 because the reader is useful only while it does not know what the author
-knows. The caller of the audit adds facts about the task, through its
-options, and never its view of the result.
+knows. The caller of the audit adds facts about the task only through the
+options of `reader_task.py audit`, such as `--plan` and `--also`, and never
+its view of the result.
 
 ## Who writes
 
@@ -249,9 +258,9 @@ each reason from evidence it can name: a line of code, a test, a document it
 moves or a commit. It asks the owner for a reason it has no evidence for. Ask
 the owner the way the owner's instructions say, and end your turn until the
 answer comes; where they say nothing, ask in this conversation. An agent that
-the session starts reports and writes nothing. A reader has no tool that
-writes where its agent can limit a subagent to reading, and in every agent
-its text says that it changes no file.
+the session starts reports and writes nothing. Where an agent can limit a
+subagent to reading, a reader gets no tool that writes. In every agent, the
+reader's text says that it changes no file.
 
 ## Hard limits
 
@@ -293,7 +302,8 @@ Keep the report short, and list its rows. The audit writes the Run
 line first, then its plan tables, then each other section as proposed
 changes. A session that repairs code writes each section as changes made.
 
-- Run: one line that repeats the caller's words verbatim, then the scope, the
+- Run: one line that repeats the caller's words verbatim, as the task
+  shows them, then the scope, the
   last line of the step check, and the number of functions at each level
   (bare, notes, walkthrough).
 - Moved: from -> to, one line each.

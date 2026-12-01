@@ -12,16 +12,18 @@ checkout, such as with `mktemp -d`, and saves each answer there as a file of
 its own. Because the folder lies outside the checkout, no answer reaches a
 commit, and the session's report names the folder. `<base>` is the revision
 the change started from. `<scripts>` is the absolute path of the scripts
-folder, as the loaded `kt-standards` shows it in "The scripts". A check that
-runs in a subagent is the command and the start of its reader that "The
-checks that run in a subagent" in `SKILL.md` gives.
+folder, as `SKILL.md` of this skill shows it in "The scripts". A check that
+runs in a subagent has two moves: the command of `reader_task.py`, and the
+start of the reader with the `prompt:` line that the command prints, as
+"The checks that run in a subagent" in `SKILL.md` says.
 
 ## Held to the owner's lines
 
 Where the stage printed `owner: shared`, the checks judge only the lines that
 the change adds or rewrites, because the rest of the code belongs to other
-people. Where the stage printed `owner: own`, every check covers whole
-files. "What a change is held to" in `SKILL.md` says when an `owner:` line
+people. Where the stage printed `owner: own`, the checks of comments and
+documents cover whole files, and the audits of code and tests still hold to
+the lines that the change adds or rewrites. "What a change is held to" in `SKILL.md` says when an `owner:` line
 counts as shared.
 
 - The step check runs with `--lines <base>...HEAD`, in steps 1 and 6.
@@ -34,8 +36,8 @@ counts as shared.
 ## The attack
 
 Before every other check, run the attack: `reader_task.py attack-build
-<base>...HEAD --out <file>`, and start its reader with the line the script
-prints. The attacker reads the changed code and tests and
+<base>...HEAD --out <file>`, and start its reader with the `prompt:` line
+that the script prints. The attacker reads the changed code and tests and
 what they say about themselves, and no plan. Save its answer verbatim. Close
 each finding in one of three ways: a fix with the test that pins it, a
 question to the owner, or a decline with the line of code or the test that
@@ -48,8 +50,8 @@ attack runs once.
 Before the steps below, when the change adds or rewrites code, run the
 audit `reader_task.py audit <base>...HEAD --lines --focus code`, and when it
 adds or rewrites tests, the audit
-`reader_task.py audit <base>...HEAD --lines --focus tests`, each with
-`--out <file>` and the start of its reader. A change with a plan adds
+`reader_task.py audit <base>...HEAD --lines --focus tests`. Each command
+takes `--out <file>`, and the session starts its reader as for the attack. A change with a plan adds
 `--plan <plan>`, and the tests audit then also holds each test against its
 entry in the plan's Tests part. Both carry `--lines` in every
 repository, because code and tests are held only to what a change adds or
@@ -84,8 +86,8 @@ rewrite is declined as outside the change.
 2. Run `python3 <scripts>/change_parts.py <base>...HEAD`. It prints the
    parts of the change, about 300 changed lines each. Then run the cold read
    of each part: `reader_task.py read <base>...HEAD <part> --out <file>`,
-   and start its reader with the line the script prints. The reads may run
-   side by side. Save
+   and start its reader with the `prompt:` line that the script prints. The
+   reads may run side by side. Save
    the answers verbatim in the order of the parts. A reader that gets a
    large change whole spreads its attention thin and reports little toward
    its end.
@@ -113,7 +115,7 @@ rewrite is declined as outside the change.
 5. Run the audit `reader_task.py audit <base>...HEAD --plan <plan>` when
    the change has a plan, and without `--plan` when it has none, with
    `--out <file>` and the start of its reader. Held to the owner's lines,
-   `--lines` follows the range. Where the plan names a document that the
+   the command also takes `--lines`. Where the plan names a document that the
    change did not change, `--also <path>` names it. Save
    the report verbatim. Apply each row, or decline it with its reason. A row
    that rewrites lines outside the change applies only to a block the owner
@@ -167,7 +169,7 @@ Incorrect: the session reads its own comments again and reports that it
 found no gaps. It already knows what each line does, so it cannot see where
 a reader stops. Or the session adds a hint to the line it passes to the
 reader, such as "the parser is the risky part". A hint tells the reader
-what the author knows, and the line that `reader_task.py` prints is passed
-alone. Or the session asks a subagent to write the
+what the author knows, and the `prompt:` line that `reader_task.py` prints
+is passed alone. Or the session asks a subagent to write the
 missing comments. The subagent does not know the reasons, so it writes
 paraphrases and guesses.

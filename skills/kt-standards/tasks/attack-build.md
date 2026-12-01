@@ -8,8 +8,10 @@ The change is the range `{{scope}}`. You attack the result as it is on disk.
 
 Each `+++ b/<path>` line names a changed file, and each
 `@@ ... +<start>,<count> @@` line below it names changed lines in that file
-as it is on disk now. A line that opens with one `-` is a line that the
-change removed, and it is on disk no more.
+as it is on disk now, where a missing `,<count>` means one line. A
+`--- a/<path>` line above the `+++` line names the file as it was before the
+change. Every other line that opens with `-` is a line that the change
+removed, with one `-` added before its text, and it is on disk no more.
 
 ## What you open
 

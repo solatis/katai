@@ -7,9 +7,10 @@ under the rules works as follows:
 1. Read `comments.md`, `prose.md` and the repository's policy files. If the root `AGENTS.md`
    has no "Documentation strategy" section, stop and say so; the repair runs
    only where the repository has one.
-2. Run the audit of `<path>`, as "The checks that run in a subagent" in
-   `SKILL.md` says, for one component directory at a time, leaf directories
-   first. The audits of independent components may run side by side. Keep each report as it came back.
+2. Run the audit of one component directory at a time, with the directory
+   as its scope, as "The checks that run in a subagent" in `SKILL.md` says,
+   leaf directories first. The audits of independent components may run
+   side by side. Keep each report as it came back.
 3. Apply each report row by row. Write a reason only from the evidence its
    row names, or from evidence you find yourself. Ask the owner for each
    reason that has no evidence, and write that comment after the answer
