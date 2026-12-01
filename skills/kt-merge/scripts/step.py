@@ -27,7 +27,7 @@ import shlex
 import sys
 from collections import namedtuple
 
-from state import (PLAN_SUFFIX, STANDARDS, STATE_FOLDER, State, Stop, from_json, git_out,
+from state import (NOTE_PATH, PLAN_SUFFIX, STANDARDS, STATE_FOLDER, Stop, from_json, git_out,
                    read_fresh, runner, state_or_stop, to_json)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
@@ -339,18 +339,10 @@ def no_unit_left(state, facts):
     return None if to_next_unit(state, facts) else {}
 
 
-def current(state, facts):
+def same_call(state, facts):
     """Return the issue and the unit of the call, for an outcome that stays
     with them."""
     return {"issue": facts.get("issue"), "unit": facts.get("unit")}
-
-
-def first_of(kind, step):
-    """Return a pick that names the first issue of the run of the kind."""
-    def pick(state, facts):
-        slug = next((s for s, k in order_of(state, facts) if k == kind), None)
-        return {"issue": slug} if slug else None
-    return pick
 
 
 def first_issue(state, facts):
@@ -541,13 +533,14 @@ def issue_values(state, facts):
     merge = MERGE_STEP.search(plan.get("Steps") or "")
     answer = ready_or_reason(plan, state, [labelled(state, "base")] + listed(facts, "landed"),
                              merge_style_of(state, facts))
+    # A plans folder that cannot be listed holds no file to delete, and the
+    # step `cleanup` then lists none, which leaves the plan where it is.
     try:
         names = os.listdir(folder)
     except OSError:
         names = []
     return {
         "issue": slug,
-        "unit": plan.get("Unit") or "none",
         "plan": os.path.join(folder, slug + PLAN_SUFFIX),
         "plans_folder": folder,
         "branch": plan.get("Branch") or "<branch>",
@@ -564,9 +557,9 @@ def issue_values(state, facts):
         "existing": "yes" if "existing" in (plan.get("Item") or "") else "no",
         "release_lines": ", ".join(release_lines(plan, state)) or "none",
         "commit_checks": plan.get("Commit checks") or "none",
-        "pr_body": plan.get("PR body") or "empty",
         "files": " ".join(os.path.join(folder, n) for n in issue_files(slug, names)) or "none",
-        "note_path": os.path.join(main_checkout(state), ".katai", "AGENTS.md"),
+        "note_path": os.path.join(main_checkout(state), NOTE_PATH),
+        "note_excluded": labelled(state, "local note").rpartition("(excluded ")[2].rstrip(")"),
         "github": labelled(state, "github"),
     }
 
@@ -622,9 +615,10 @@ def go_on(words="the issue is done"):
             Outcome(words + ", and nothing is left", "closing", (), to_closing))
 
 
-def asks_unit(state, facts):
-    return "-" if len({p.get("Unit") for p in run_plans(state, facts)}) > 1 and \
-        not facts.get("unit") else None
+def spans_units(state, facts):
+    """Return whether the plans of the run name more than one unit and the
+    call named none."""
+    return len({p.get("Unit") for p in run_plans(state, facts)}) > 1 and not facts.get("unit")
 
 
 # The rows stand in the order the stage runs them, which `next_step` follows
@@ -633,7 +627,7 @@ STEPS = {
     "stop": Step("the stage cannot run here", fixed_parts("stop"), stop_values, (), None),
     "pulls": Step("the pull requests of this run", fixed_parts("pulls"), pulls_values, (
         Outcome("the owner named the unit", "open", (UNIT, KEEP_ISSUES),
-                lambda s, f: {"unit": None} if asks_unit(s, f) else None),
+                lambda s, f: {"unit": None} if spans_units(s, f) else None),
         Outcome("the owner picked which pull requests to merge", "open", (PICKED,),
                 lambda s, f: {"issues": None}),
         Outcome("the first pull request lands", "merge-style", (ISSUE,), when_first("ready")),
@@ -643,49 +637,49 @@ STEPS = {
     ), None),
     "merge-style": Step("ask the merge style", fixed_parts("merge-style", "facts"),
                         issue_values, (
-        Outcome("the owner answered the merge style", "land", (ISSUE, MERGE_STYLE), current),
+        Outcome("the owner answered the merge style", "land", (ISSUE, MERGE_STYLE), same_call),
     ), lacks_merge_style),
     "land": Step("land the pull request", land_parts, issue_values, (
-        Outcome("the pull request landed", "release-lines", (ISSUE,), current),
+        Outcome("the pull request landed", "release-lines", (ISSUE,), same_call),
     ) + go_on("the fresh read stopped this pull request"), None),
     "release-lines": Step("carry it to its release lines", fixed_parts("release-lines"),
                           issue_values, (
-        Outcome("each release line took it or stopped", "builds", (ISSUE,), current),
+        Outcome("each release line took it or stopped", "builds", (ISSUE,), same_call),
     ), has_release_lines),
     "builds": Step("make sure the builds run", fixed_parts("builds"), issue_values, (
-        Outcome("the builds run", "item", (ISSUE,), current),
+        Outcome("the builds run", "item", (ISSUE,), same_call),
     ), None),
     "outside": Step("merged outside the stages", fixed_parts("outside"), issue_values, (
-        Outcome("what is left of it runs", "item", (ISSUE,), current),
+        Outcome("what is left of it runs", "item", (ISSUE,), same_call),
     ), None),
     "item": Step("close the tracker item", item_parts, issue_values, (
-        Outcome("the item is closed or left", "cleanup", (ISSUE,), current),
+        Outcome("the item is closed or left", "cleanup", (ISSUE,), same_call),
     ), has_item),
     "cleanup": Step("delete the plan and its check files", fixed_parts("cleanup"),
                     issue_values, (
-        Outcome("the plan is deleted", "milestone", (ISSUE,), current),
+        Outcome("the plan is deleted", "milestone", (ISSUE,), same_call),
         Outcome("the plan stays, with its rows listed to the owner", "milestone",
-                (ISSUE, KEPT), current),
+                (ISSUE, KEPT), same_call),
     ), None),
     "milestone": Step("close a completed milestone", fixed_parts("milestone"), issue_values,
                       go_on(), has_milestones),
     "after": Step("go on", fixed_parts("after"), issue_values, go_on(), None),
     "candidates": Step("the postmortem: candidates", fixed_parts("rules", "candidates"),
                        unit_values, (
-        Outcome("the reader returned candidates", "pick", (UNIT,), current),
-        Outcome("the reader answered `no record`", "after-unit", (UNIT,), current),
+        Outcome("the reader returned candidates", "pick", (UNIT,), same_call),
+        Outcome("the reader answered `no record`", "after-unit", (UNIT,), same_call),
     ), None),
     "pick": Step("the postmortem: the owner picks", fixed_parts("pick"), unit_values, (
-        Outcome("the owner picked lessons", "draft", (UNIT,), current),
-        Outcome("the owner picked no lesson", "record", (UNIT,), current),
+        Outcome("the owner picked lessons", "draft", (UNIT,), same_call),
+        Outcome("the owner picked no lesson", "record", (UNIT,), same_call),
     ), None),
     "draft": Step("the postmortem: the draft and its review", fixed_parts("draft"),
                   unit_values, (
-        Outcome("the owner approved the draft", "record", (UNIT,), current),
-        Outcome("a redirect changes which lessons are picked", "draft", (UNIT,), current),
+        Outcome("the owner approved the draft", "record", (UNIT,), same_call),
+        Outcome("a redirect changes which lessons are picked", "draft", (UNIT,), same_call),
     ), None),
     "record": Step("the postmortem: write the record", fixed_parts("record"), unit_values, (
-        Outcome("the record is written", "after-unit", (UNIT,), current),
+        Outcome("the record is written", "after-unit", (UNIT,), same_call),
     ), None),
     "after-unit": Step("go on after the postmortem", fixed_parts("after"), unit_values, (
         Outcome("the run completed another unit", "candidates", (UNIT,), to_next_unit),
@@ -693,8 +687,7 @@ STEPS = {
     ), None),
     "closing": Step("the closing lines", fixed_parts("closing"), closing_values, (), None),
 }
-OPEN_OPTIONS = (Option("issues", value=None, optional=True),
-                Option("unit", value=None, optional=True))
+OPEN_OPTIONS = (KEEP_ISSUES, Option("unit", value=None, optional=True))
 # The steps of the postmortem take the unit, and every other later step the
 # issue.
 UNIT_STEPS = ("candidates", "pick", "draft", "record", "after-unit")
@@ -940,6 +933,13 @@ def facts_to_record(name, facts):
     return {**facts, **added}
 
 
+def with_fresh(state, pulls, heads):
+    """Return the state with the pull requests and the heads of the local
+    branches of a fresh read."""
+    branches = [{**b, "head": heads.get(b["name"])} for b in state.branches or []]
+    return state._replace(pulls=pulls, branches=branches)
+
+
 def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
     """Print one step and return the exit status.
 
@@ -979,10 +979,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
             if found is None:
                 raise StepError("GitHub could not be read again (%s); run the same command "
                                 "again" % reason)
-            pulls, heads = found
-            branches = [{**b, "head": heads.get(b["name"], b.get("head"))}
-                        for b in state.branches or []]
-            state = state._replace(pulls=pulls, branches=branches)
+            state = with_fresh(state, *found)
 
         # 3. add the facts and record them
         facts = with_call_facts(facts, call_facts, step)
