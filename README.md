@@ -35,7 +35,8 @@ python3 install.py install claude codex pi
 
 Temporary: the installer installs the seed stage, `kt-start` and
 `kt-start-next`, the standards, the github skill and `kt-codebase-analysis`
-so far. The plan, build and merge stages still run in Claude Code from the
+so far. The plugin at commit `d4a658a` holds its own `/kt:start` and
+`/kt:start-next` too, which run the same seed. The plan, build and merge stages still run in Claude Code from the
 plugin at commit `d4a658a`, installed as the README of that commit says,
 and the installer will take them over one by one. Until then, Claude Code shows the plugin's
 `/kt:codebase-analysis` beside the installed `kt-codebase-analysis`, and
@@ -137,7 +138,7 @@ where it is in three steps:
    no tracker. A skill you invoke for the task takes each step it covers,
    also a step that `kt-github` covers. You invoke it by name with the
    command that starts the work, such as
-   `/kt:start fix the retry bug. use the X workflow`. The seed writes down
+   `kt-start fix the retry bug. use the X workflow`. The seed writes down
    which skill takes each step, and the later stages read it there, so you
    name it once.
 
@@ -145,8 +146,8 @@ What none of the three says, such as how pull requests are merged or which
 release branches take a change, katai asks you once and writes down as a
 plain sentence in `.katai/AGENTS.md` of your checkout, a note of yours that
 git does not track and that only the start of a piece of work reads, so that
-the next piece of work does not ask again. The first `/kt:start` or
-`/kt:start-next` in a repository asks these questions before anything else.
+the next piece of work does not ask again. The first `kt-start` or
+`kt-start-next` in a repository asks these questions before anything else.
 It confirms what the history of the repository suggests, asks which of your
 skills takes the tracker, the pull requests, CI and the merge there, and
 asks whether `.katai/` also goes into the repository's `.gitignore`. Then
