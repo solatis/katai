@@ -36,8 +36,9 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 # the clone and in an install, and its step check.
 STANDARDS = os.path.join(os.path.dirname(os.path.dirname(SCRIPTS)), "kt-standards")
 CHECK_STEPS = os.path.join(STANDARDS, "scripts", "check_steps.py")
-# The step check denies the `(owner, <date>)` mark, because a comment does not
-# say who decided something. It also denies the paths of the record folder
+# The step check denies the mark of an opening bracket, the word owner and a
+# comma, which carries a date of a decision, because a comment does not say
+# who decided something. It also denies the paths of the record folder
 # that `read_record_folder` finds, because a comment cites a record by its
 # number.
 OWNER_MARK = r"\(owner,"
@@ -54,8 +55,7 @@ NO_GITHUB = "no GitHub origin"
 # The label of the reason a stage stops on when the read itself fails.
 FAILURE = "state"
 # One call of git or GitHub may take this long, and a call that takes longer
-# is cut off and its value is unknown. No load-time limit of an agent bounds
-# the whole read, because the step script runs as a command of its own.
+# is cut off and its value is unknown.
 CALL_SECONDS = 20
 # katai's state folder below the home folder. `state_dir` and the run files of
 # the step script build on it, so that the path stands once in the skill.
@@ -924,8 +924,8 @@ def read_state(call, pool, checkout, github, home):
                                     for what, unread, why in failed if unread) or branches_reason
         held, gone = held_and_gone(plans, local_branches, checkout.worktrees)
         # A plan's branch that is no local branch gets the state of its pull
-        # request in every state, because a branch that merged and was
-        # deleted must not be built again.
+        # request in every state, so that a plan merged outside the stages is
+        # told from one never pushed.
         branches = (branch_entries(local_branches, held, prs)
                     + [{**b, "local": False} for b in branch_entries(gone, {}, prs)])
         branches = [{**b, "head": (heads or {}).get(b["name"])} for b in branches]
