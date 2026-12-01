@@ -54,7 +54,8 @@ The frame and the step `project` of `kt-start` hold the rule.
   once every plan is approved, and the plan is the only memory of an issue
   across sessions.
 - A second script that prints the note for the seed. It would find the main
-  checkout a second time, by the same code as `repo_state.py`.
+  checkout a second time, by the same code as the reader of the seed's
+  stage.
 - Reading both paths for good. The old path would stay in the script and
   the rules, and Claude Code could keep loading the old file.
 
