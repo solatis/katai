@@ -35,7 +35,8 @@ The state comes from GitHub, the plans folder and this checkout, never from
 the conversation: a build-stage message that says green is a claim, and
 GitHub is the evidence. The stage posts, replies to and resolves nothing on
 GitHub in the owner's name beyond the merge itself, with the retargets and
-branch deletions it needs, and the close of the pull request's item.
+branch deletions it needs, the close of the pull request's item and the
+close of a milestone it completes.
 
 A chat message ("go", "ok", "yes", "proceed") opens no stage, whatever its
 wording: it answers a question inside this stage, or it is a remark on what
