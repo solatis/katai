@@ -1,142 +1,113 @@
-# 0011. A stage reads the rules it acts on, and each rule has one home
+# 0011. A stage runs as steps, and each rule has one home
 
-Date: 2026-11-29
+Date: 2026-12-01
+
+Temporary: the seed stage, `kt-start` and `kt-start-next`, runs as steps.
+The plan, build and merge stages still run from katai's Claude Code plugin
+as one text each, with the side files of `skills/workflow/`. This note goes
+when the merge stage is converted.
 
 ## Context
 
-Every stage, the seed and both passes of the postmortem loaded
-`skills/workflow/SKILL.md` whole, 563 lines, although `/kt:start` with no
-argument and the postmortem act on a third of it. A plan stage read 2350
-lines of katai text before it read the repository, and a build stage 2591,
-or 2757 where it also read `checks.md`.
+katai ran in Claude Code alone. Each stage was one skill text that ran a
+script when it loaded, named its side files by a path that Claude Code
+wrote in, and loaded other skills by name partway. The text read a list of
+label lines that the script printed, and decided in prose what applied:
+"where the printed lines end with ...", "where the line reads ...". Those
+three mechanisms are Claude Code's alone, and the owner asked for katai to
+run in Codex and pi too (record 0016).
 
-The same sentence stood in several files. The sentence that hands a step to
-a skill stood in ten places, the sentence that says how to ask the owner in
-eight, and "`owner: unknown` reads as shared" in six. A stage that loads
-`kt:workflow` read each copy twice.
+The text of a stage held every situation it could meet. The first start in
+this repository loaded 8 files, 1223 lines and 69 kilobytes to ask the
+owner three questions, and the seed of a unit 11 files, 1777 lines and 101
+kilobytes before it read the repository. Most of it was about situations
+that the turn was not in. The owner found the prompts "way too large, too
+much prose tailored towards capturing all situations" (owner, 2026-11-30).
 
-The read list of the plan and build stages left out rule files that their
-work is audited against. The build wrote comments and names and read
-neither `comments.md` nor `names.md`, and its audit then cited rule numbers
-of those files. The guide's table told the plan stage to read
-`narrative.md` before it sketches, and the plan's work is audited against
-`code.md`, `names.md` and `tests.md`.
-
-The build stage restated the procedure of `checks.md` with its own step
-numbers, so "step 5" meant the audit in one file and the closing of the
-readers' stops in the other.
+Before this record, a stage read the rules it acted on from one workflow
+skill, `skills/workflow/SKILL.md`, and three side files beside it, and "What
+a stage reads" in the standards held the one read list of the stages.
 
 ## Decision
 
-`skills/workflow/SKILL.md` holds what every stage reads: the owner, units and
-issues, the printed lines, the plans, the three things that hold without a
-read of `rule-changes.md`, asking and reviews, the output and the
-lifecycle. Three side files beside it hold what only some stages act on, and
-the list at the top of `SKILL.md` says which stage reads each:
+Each stage is one skill in one folder, and nothing is shared between the
+stages: each holds its own step script, its own reader of the state and its
+own frame (owner, 2026-11-30: "One folder per stage, nothing shared").
 
-- `in-flight.md`, "In flight and leftovers": `/kt:start` and
-  `/kt:start-next`.
-- `branches-and-steps.md`, "Branches and commits", "The tracker" and
-  "Handing a step to a skill": `/kt:start-next`, the seed and the plan,
-  build and merge stages.
-- `names-and-facts.md`, "Names", "Where a fact goes" and "The local note":
-  the seed and the plan stage, and any stage before it writes a workflow
-  fact.
+A stage runs as steps. Its `SKILL.md` holds one command, and each call of
+`scripts/step.py` prints one step. A step ends with the command of each way
+it can end, so the script decides the next step and hands over its text,
+and a shell command is one of the four things that katai asks of an agent.
 
-Each stage names the side files it reads in its first paragraph, by a path
-that Claude Code writes in when it loads the stage.
+A step's text is put together from parts, one markdown file each in
+`steps/`, and the script fills their `{{name}}` places with the values it
+read. The script takes a part into a step only where a fact that it read,
+or that the session reported, makes the part apply, by a plain condition.
+A step's text then says what applies in this situation and nothing about
+the situations it is not in, and a text that two steps need, such as the
+values asked once, is one part that both take.
 
-A rule has one home. Where a stage loads the home, its text names the
-section instead of copying the rule, such as "This is the tracker step of
-`kt:workflow`, "Handing a step to a skill"." A copy stays only where its
-reader acts without having loaded the home: the sentence that says how to
-ask the owner stays in "Who writes" of `kt:standards`, which sessions
-outside the stages load without `kt:workflow`, and the three things of
-"Lessons and rule changes" stay in `kt:workflow`, because they hold in every
-stage without a read of `rule-changes.md`.
+The script reads the state once, when the stage opens, and keeps it with
+what the session reported in a run file,
+`~/.local/state/katai/runs/<stage>-<hash of the checkout's path>.json`. A
+later call reads the run file, whose path follows from the checkout's folder
+alone. The model says what it found through the command it runs next: the
+way a step ended is the name of the next step, and a value such as the
+unit's slug is an option of that command.
 
-An author reads each rule file that its work is held to, before the first
-work of that subject, and no file more. "What a stage reads" in
-`skills/kt-standards/SKILL.md` is the one read list, and the stage texts name
-it:
+The frame of a stage, which is who the owner is, how a question is asked
+and what the stage may write, is one text of that stage, printed once above
+the first step of a run that seeds or reports. A stop and the project seed
+print without it.
 
-- The plan stage, before it writes the first plan: `comments.md`,
-  `prose.md`, `narrative.md`, `names.md`, `code.md`, `tests.md` and
-  `placement.md`. Its audits hold the Design to `code.md` and `names.md`
-  and the Tests part to `tests.md`, its step check holds the sketches to
-  the numbering of `comments.md`, and the build's audit later holds the
-  plan's claims to the cut pass of `narrative.md`. `narrative.md` also
-  holds the levels, the plan table, the sizes and the examples in
-  pseudocode, which are what a sketch is.
-- The build stage, before the first commit of the session: every rule
-  file, `narrative-languages.md` included, because its commits carry code,
-  tests, comments and documents and its audits hold them to each file. It
-  reads `checks.md` after the last code commit of its first issue.
-- The seed, before it shapes the first issue: rules 13 to 18 and the
-  section on pieces of `code.md`, whose table its Existing pieces section
-  holds (record 0013).
-- A reader reads what its task names. `kt:attack-plan` reads rules 13 to
-  18 and the section on pieces of `code.md`, whose terms the plan's table
-  uses.
+`kt-start-next` is the second command of the seed stage. Its `SKILL.md` runs
+the step script of `kt-start` with `--next yes`, and finding the
+candidates, the triage and the question are steps of that script.
 
-`checks.md` holds the one procedure of the checks after a change, with the
-one numbering. The build stage reads it and adds only what is its own:
-where each answer is saved, the line that records how each finding was
-closed, the forms of the commits of the checks, how the sections of the
-audit are closed, when the owner is asked, and that the push waits until
-every check has run.
+The values that the old script printed as label lines reach the model only
+in the step that uses them: the context step holds the values the unit
+rests on, and no other step holds them.
 
-The examples of `narrative.md` in languages moved into
-`skills/kt-standards/narrative-languages.md`, which the build and the audit
-read and the plan does not, because the plan sketches in pseudocode. The
-repair of existing code and documents moved into
-`skills/kt-standards/repair.md`, and the reconciling of a change against its
-plan into `skills/kt-standards/tasks/audit-reconcile.md`, because no stage
-repairs and only the audit reconciles.
+A rule has one home, which is now a part of a step's text. Where two steps
+need a rule, both take the same part.
 
 ## Rejected alternatives
 
-- The build keeps the procedure, and `checks.md` refers to the build stage.
-  The repair of existing code and sessions outside the stages follow
-  `checks.md` without a stage, and they would have to read a stage's text.
-- One side file per section of `kt:workflow`. Each stage would open more
-  files for no fewer lines.
-- A copy of a shared rule in each stage that uses it, at the point of use.
-  Record 0003 rejected a rule in each stage skill, because the copies say
-  the same in each, and a change to one of them becomes an edit in many
-  files.
-- The plan stage reads the whole of `narrative.md` as before. Its examples
-  in languages are of code that the build writes, and the plan sketches in
-  pseudocode.
-- The plan stage reads no part of `narrative.md`. A plan would then lose
-  the rule that a bare function gets a doc comment only where the
-  language's convention wants one, the plan table that Hard limit 2 of the
-  guide names, and the examples of the shapes it sketches.
-- Every stage reads every rule file. Record 0005 rejected an audit run that
-  reads every rule file, because its rows would be harder to close. The
-  build reads every rule file as the author of all that its audits judge,
-  and the plan, whose work is judged against fewer, reads fewer.
-- Cutting the examples of the rule files to save lines. An example carries
-  a distinction that the rule's sentence does not.
-- Splitting `kt-github` into side files. It is loaded outside the stages by
-  its description, and its section names are cited outside katai.
+- One workflow folder that every stage reads, and copies that the installer
+  makes from one source. The owner picked neither.
+- A load-time command, with skills loaded by name partway, which only
+  Claude Code runs and which assembles the text while the stage runs.
+- The texts as strings in the script, as the codebase analysis holds them.
+  Prettier, the prose rules and a reviewer read a markdown file as they
+  read every other text of katai, and none of them reads a string.
+- One text with "where X, else Y" for the model to decide, and one whole
+  file per situation, which holds what the situations share once per file.
+- A read of the repository per step, which is slow and can change under a
+  stage, and every value on the command line, which the model would
+  retype.
+- The owner's argument passed to the script, which would then guess its
+  kind.
+- A step script of its own for `kt-start-next` that hands over at the pick.
+  It cannot run the context step for the candidates and come back, and it
+  needs a third reader of the state.
+- The read list in the standards, with side files named by a path variable,
+  which this record held before. Only Claude Code fills in that variable,
+  and the list held every situation for every stage.
 
 ## Consequences
 
-Measured as the lines of katai text a stage is told to read in a normal
-run, at the commit of this record: `/kt:start` with no argument 704 to 500,
-`/kt:plan` 2350 to 2294, `/kt:build` with `checks.md` 2757 to 2685,
-`/kt:merge` about 1375 to 1260, and a postmortem pass 1026 to 782. In
-bytes, which is closer to what a session pays, `kt:workflow` as every stage
-reads it fell from 43 to 18 kilobytes, the plan stage by 5 percent and the
-build stage by 8 percent.
+The reads of git and GitHub and the parse of a plan's header exist in
+several scripts, one per stage, and only a review keeps them in step.
 
-The plan and the build read more rule files than before: `comments.md`,
-`prose.md` and `names.md`, 224 lines, which their work is held to. That
-cost is the reason their totals fell little. The seed reads all of
-`kt:workflow` but `in-flight.md` for its own work, and its total stayed
-near the same in lines.
+A reader of a step's text opens several part files, and a step is spread
+over a row of the script's table and its parts.
 
-A stage that skips a side file its text names misses the rules in it. The
-first paragraph of each stage names the files, and the list at the top of
-`kt:workflow` names who reads each.
+A second session that runs the same stage in the same checkout overwrites
+the run file. A call that names another unit than the run file holds is
+refused and names `open`.
+
+The script trusts what the model reports as the way a step ended and as
+the kind of the owner's argument.
+
+Measured on this repository, the first `kt-start` with plans in flight
+printed 216 lines, where the plugin had loaded 1223.

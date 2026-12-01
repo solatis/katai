@@ -28,17 +28,15 @@ owner's own tools.
 
 ## Decision
 
-- `repo_state.py --note` ends its output with the line
-  `project seed: required` where the main checkout has no note and no
-  earlier note. The marker is the file `.katai/AGENTS.md`, because an
-  empty folder records no fact. The script decides when a project seed
-  runs, so no stage judges it (owner, 2026-11-30). The line comes only with
-  `--note`, after every other line, so the plan, build and merge stages
-  never see it.
-- On that line the stage loads `kt:seed`, and the seed runs
-  `skills/seed/project.md` alone that turn. It writes the exclude line and
-  the note, seeds no unit and ends with the command to type again.
-- `skills/seed/challenge.md`, "The values asked once", is the one list of
+- The step script of `kt-start` opens with the step `project` where the
+  main checkout has no note and no earlier note. The marker is the file
+  `.katai/AGENTS.md`, because an empty folder records no fact. The script
+  decides when a project seed runs, so no stage judges it (owner,
+  2026-11-30). The plan, build and merge stages never meet the step.
+- That step runs alone in its turn and prints without the stage's frame.
+  It writes the exclude line and the note, seeds no unit and ends with the
+  command to type again.
+- The part "The values asked once" of `kt-start` is the one list of
   the values of a repository. The project seed asks each of them except
   the two that only a unit raises: who outside the repository uses its
   code, and a unit's step skill that differs from the note's. A unit's

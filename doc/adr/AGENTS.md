@@ -24,7 +24,7 @@ same commit, as "Changing a rule" in `skills/workflow/rule-changes.md` asks.
 | [0008](0008-the-seed-records-which-skill-takes-each-step.md)            | The owner names a skill at the start, and the seed records which skill takes each step                           |
 | [0009](0009-what-a-stage-learns-goes-by-its-kind.md)                    | What a stage learns goes by its kind: workflow facts to the local note, code orientation to the root `AGENTS.md` |
 | [0010](0010-katai-defaults-give-way-and-a-merge-style-is-asked-once.md) | katai's defaults give way to the repository and the owner, and an unknown merge style is asked once              |
-| [0011](0011-a-stage-reads-the-rules-it-acts-on.md)                      | A stage reads the rules it acts on, and each rule has one home                                                   |
+| [0011](0011-a-stage-reads-the-rules-it-acts-on.md)                      | A stage runs as steps, and each rule has one home                                                                |
 | [0012](0012-scouts-find-places-for-the-seed.md)                         | Scouts find places for the seed, and the kind of question picks the scout and its model                          |
 | [0013](0013-a-change-ends-what-its-requirement-supersedes.md)           | A change ends what its requirement supersedes, and a piece stays beside new code only on a named ground          |
 | [0014](0014-only-the-seed-reads-the-local-note.md)                      | Only the seed reads the local note, which lives in `.katai/`, and the plans carry its facts to the later stages  |
