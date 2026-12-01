@@ -19,11 +19,11 @@ settle its shape before writing. From what you read, decide for each issue:
    code needs the other issue's commits, or when the owner would never merge
    one without the other; an independent issue can merge alone.
 4. Each design choice it requires: the option you take, the alternative it
-   beats, the reason, and what settles it. A choice an `owner` source
-   settles carries that path. A choice that only `agent` sources settle, or
-   that the sources leave open, goes to the owner in the challenge round,
-   the step after this one. What the owner answers is settled by the owner. What the owner
-   leaves to you is a proposal: you still pick, you say that the pick is
+   beats, the reason, and what settles it. A choice an `owner` source settles
+   carries that path. A choice that only `agent` sources settle, or that the
+   sources leave open, goes to the owner in the challenge round, the step
+   after this one. What the owner answers is settled by the owner. What the
+   owner leaves to you is a proposal: you still pick, you say that the pick is
    yours, and the approval of the plan review settles it. A choice that
    contradicts a settled decision, or that would make an issue materially
    different work, is not yours to make; it goes under Open questions.
