@@ -1,6 +1,6 @@
 ---
 name: kt-plan
-description: Open the plan stage of a unit -- create the tracker items that do not exist yet, write one plan per issue in the plans folder, write down the values asked once, and show all plans for one review. Typed by the owner after the seed report; the command is the gate.
+description: Open the plan stage of a unit -- create the tracker items that do not exist yet, write one plan per issue in the plans folder, write down the values asked once, and show all plans for one review. The owner types it after the seed report, and the command is the gate.
 disable-model-invocation: true
 argument-hint: "[unit slug, only when the plans folder holds more than one unit at this stage]"
 allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{skill_dir}}/scripts/attack_task.py" *)
