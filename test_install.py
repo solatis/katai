@@ -454,6 +454,13 @@ class InstallRoundTripTest(unittest.TestCase):
         _, out, _ = self.run_installer("uninstall", "claude", "codex")
         self.assertEqual([l for l in out.splitlines() if not l.startswith(("claude: ", "codex: "))], [])
 
+    def test_the_variables_move_the_settings_file_and_the_cache_folder(self):
+        env = {"CODEX_HOME": "/moved/codex", "XDG_CACHE_HOME": "/moved/cache"}
+        lines = install.settings_lines(install.PROFILES["codex"], "/h", env)
+        self.assertIn("/moved/codex/config.toml", lines)
+        self.assertIn("/moved/cache/gh-pr-watch", lines)
+        self.assertNotIn("/h/.cache", lines)
+
     def test_the_codex_settings_name_the_cache_folder_of_the_review_watch(self):
         script = os.path.join(CLONE, "skills", "kt-github", "scripts", "gh-pr-watch.sh")
         with open(script) as f:

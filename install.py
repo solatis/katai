@@ -602,9 +602,12 @@ def settings_lines(profile, home, env):
     # The settings file lies in the folder that `root` gives, so it follows
     # the agent's variable as an install does.
     settings_file = root(profile.settings_file, profile, home, env)
+    # The review watch keeps its state below `XDG_CACHE_HOME` where that
+    # variable is set, as `gh-pr-watch.sh` reads it.
+    cache = env.get("XDG_CACHE_HOME") or os.path.join(home, WATCH_CACHE[0])
     paths = {
         "state_folder": os.path.join(home, *STATE_FOLDER),
-        "watch_cache": os.path.join(home, *WATCH_CACHE),
+        "watch_cache": os.path.join(cache, *WATCH_CACHE[1:]),
     }
     lines = ["katai needs these settings in %s:" % settings_file]
     lines += ["- " + fill(s, paths) for s in profile.settings]

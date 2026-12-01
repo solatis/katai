@@ -44,6 +44,15 @@ class TaskError(Exception):
     """Says why a task cannot be written, in the one line the caller reads."""
 
 
+class Parser(argparse.ArgumentParser):
+    """An argument parser that reports a usage error as the script reports
+    every other error: one line `reader_task: <reason>` and the status 2."""
+
+    def error(self, message):
+        print("reader_task: " + message, file=sys.stderr)
+        sys.exit(2)
+
+
 def fill(text, placeholders):
     """Replace each `{{name}}` in text by the text that placeholders holds for that name.
 
@@ -125,14 +134,14 @@ def fragments_of_audit(request):
     # The changed lines stand between the head and the subject only for a
     # range, because a path has none.
     head = ["audit"] + (["audit-range"] if request.scope_is_range else [])
-    # Comments and documents take "What you read", "The checks" and, with a
-    # plan, the reconciliation. Code and tests take "Code and tests" alone,
-    # also with a plan, because that text says what of the plan they read.
+    # Code and tests take "Code and tests" alone, also with a plan, because
+    # that text says what of the plan they read and how they answer.
     if args.focus:
-        subject = ["audit-code"]
-    else:
-        subject = ["audit-comments", "audit-checks"] + (["audit-reconcile"] if args.plan else [])
-    return head + subject + ["audit-answer"]
+        return head + ["audit-code"]
+    # Comments and documents take "What you read", "The checks" and, with a
+    # plan, the reconciliation, and then the form of their answer.
+    reconcile = ["audit-reconcile"] if args.plan else []
+    return head + ["audit-comments", "audit-checks"] + reconcile + ["audit-answer"]
 
 
 def fragments_of_attack(request):
@@ -242,7 +251,7 @@ TASK_KINDS = {
 
 def parse_args(argv):
     """Parse the kind of task, its scope and options, and `--out`."""
-    p = argparse.ArgumentParser(prog="reader_task.py", description="Write the task of a reader.")
+    p = Parser(prog="reader_task.py", description="Write the task of a reader.")
     sub = p.add_subparsers(dest="kind", required=True)
     for kind, row in TASK_KINDS.items():
         k = sub.add_parser(kind)
@@ -266,7 +275,7 @@ def main(argv=None):
     return the exit status.
 
     Returns 2 with one line `reader_task: <reason>` on stderr when the task
-    cannot be written.
+    cannot be written. A usage error exits 2 the same way, from the parser.
     """
     args = parse_args(sys.argv[1:] if argv is None else argv)
     kind = TASK_KINDS[args.kind]
@@ -274,14 +283,14 @@ def main(argv=None):
     try:
         fragments = kind.fragments(request)
         text = task_text(fragments, kind.placeholders(request), read_fragments(fragments))
+        # The file is written only after every text of the task is computed,
+        # so that a wrong call leaves no task and prints no line that starts
+        # a reader.
+        with open(args.out, "w") as f:
+            f.write(text)
     except (TaskError, OSError) as e:
         print("reader_task: %s" % e, file=sys.stderr)
         return 2
-    # The file is written only after every text of the task is computed, so
-    # that a wrong call leaves no task and prints no line that starts a
-    # reader.
-    with open(args.out, "w") as f:
-        f.write(text)
     sys.stdout.write(dispatch_lines(kind.subagent, args.out))
     return 0
 

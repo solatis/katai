@@ -85,12 +85,12 @@ REQUESTS = {
         ["audit", "audit-range", "audit-comments", "audit-checks", "audit-reconcile",
          "audit-answer"]),
     "an audit of code": (["audit", "a...b", "--focus", "code"], True,
-                         ["audit", "audit-range", "audit-code", "audit-answer"]),
+                         ["audit", "audit-range", "audit-code"]),
     "an audit of tests": (["audit", "a...b", "--focus", "tests"], True,
-                          ["audit", "audit-range", "audit-code", "audit-answer"]),
+                          ["audit", "audit-range", "audit-code"]),
     "an audit of code with a plan": (
         ["audit", "a...b", "--focus", "code", "--plan", "p.md"], True,
-        ["audit", "audit-range", "audit-code", "audit-answer"]),
+        ["audit", "audit-range", "audit-code"]),
     "an attack": (["attack-build", "a...b"], True, ["attack-build"]),
 }
 
@@ -139,8 +139,9 @@ def git_in(repo, *args):
 @unittest.skipUnless(shutil.which("git"), "git is not on PATH")
 class TaskInARepositoryTest(unittest.TestCase):
     # Each test builds a repository in a temporary folder: a base commit with
-    # one Python file, and a branch commit that changes it and adds a text
-    # file, which the step check cannot read and names on a `skipped` line.
+    # one Python file, and a branch commit that changes it and adds two files.
+    # The step check finds a bare step number in `b.py`, so it exits 1, and
+    # it cannot read `notes.txt`, which it names on a `skipped` line.
     def setUp(self):
         self.repo = tempfile.mkdtemp(prefix="reader-task-")
         self.addCleanup(shutil.rmtree, self.repo)
@@ -151,6 +152,7 @@ class TaskInARepositoryTest(unittest.TestCase):
         self.base = git_in(self.repo, "rev-parse", "HEAD")
         self.write("a.py", "def f():\n    return 2\n")
         self.write("notes.txt", "a note\n")
+        self.write("b.py", "def g():\n    # 2.\n    x()\n")
         git_in(self.repo, "add", "-A")
         git_in(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "branch")
         self.range = self.base + "...HEAD"
@@ -227,9 +229,25 @@ class TaskInARepositoryTest(unittest.TestCase):
         self.assertEqual(self.run_main("read", self.range, "1")[0], 0)
         self.assertIn("a.py:2-2", self.task())
 
-    def test_an_audit_keeps_the_skipped_lines(self):
+    def test_an_audit_keeps_the_skipped_lines_before_the_findings(self):
         self.assertEqual(self.run_main("audit", self.range)[0], 0)
-        self.assertIn("skipped notes.txt", self.task())
+        task = self.task()
+        self.assertLess(task.index("skipped notes.txt"), task.index("b.py:2"))
+
+    def test_a_usage_error_prints_one_line(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as raised:
+            reader_task.parse_args(["audit", self.range, "--focus", "docs", "--out", self.out])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(len(err.getvalue().splitlines()), 1)
+        self.assertTrue(err.getvalue().startswith("reader_task: "))
+
+    def test_an_out_file_that_cannot_be_written_prints_one_line(self):
+        self.out = os.path.join(self.repo, "no", "such", "t.md")
+        status, out, err = self.run_main("read", self.range, "1")
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(len(err.splitlines()), 1)
 
 
 if __name__ == "__main__":
