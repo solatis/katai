@@ -38,8 +38,9 @@ This file is for agents that change katai itself.
   its first piece of work, and writes the repository's local note. `subagents/` of
   `kt-start` holds the seed's scouts, `kt-locator.md`, `kt-tracer.md` and
   `kt-sweeper.md`, which answer where something is, how it works and
-  whether something holds at every site of a set. The installer's profile
-  names the model of each, and the step `scouts` says when the seed sends
+  whether something holds at every site of a set. The Claude Code profile of
+  the installer names the models of the locator and the tracer, the sweeper
+  runs on the session's model, and the step `scouts` says when the seed sends
   one. The tests of `kt-start` are in its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/` holds the plugin's `plan`, `build` and `merge`, the stage
   commands the owner types as `/kt:<name>` in Claude Code. `workflow`,
@@ -76,7 +77,8 @@ This file is for agents that change katai itself.
 - `scripts/repo_state.py` runs at the start of each stage of the plugin and
   prints what the stage needs to know about the repository. Temporary: the
   reader of each stage skill, such as `skills/kt-start/scripts/state.py`,
-  replaces it, and it goes when the merge stage has its own reader.
+  replaces it, and it goes when the plan, build and merge stages have their
+  own readers, the merge stage last.
   `scripts/step_check_prs.py` runs at the start of the merge stage. Their
   tests are beside them: `python3 -m unittest` in that folder.
 - `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
