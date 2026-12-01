@@ -1,18 +1,31 @@
 # katai
 
-katai is a Claude Code plugin that carries a staged workflow into any
-repository. `README.md` says what it does for a user. This file is for agents
-that change katai itself.
+katai is a staged workflow for coding agents, which `install.py` installs
+into Claude Code, Codex and pi. `README.md` says what it does for a user.
+This file is for agents that change katai itself.
 
 ## Layout
 
-- `.claude-plugin/plugin.json` names the plugin. Its skills are typed
-  `/kt:<skill>`.
-- `.claude-plugin/marketplace.json` lists the plugin with `source: "./"`, so
-  that `claude plugin install kt --marketplace <clone>` installs it from a
-  clone and loads it from there.
+- `install.py` installs each folder `skills/kt-*` into a coding agent, and
+  records what it wrote in one manifest. Its profile of each agent says
+  where the agent reads skills and subagents, and in which form. A skill's
+  folder has the name the skill is installed and typed under, so that a
+  script that reaches another skill by `../kt-<name>/` finds it in the clone
+  and in an install. The installer fills the skill's installed path in for
+  `{{skill_dir}}` in each `SKILL.md`. The tests of `install.py` are in
+  `test_install.py` beside it: `python3 -m unittest` at the root.
+- `e2e/` holds the one test that starts `install.py` as a program:
+  `python3 -m unittest discover -s e2e`. The run at the root does not enter
+  it.
+- Temporary: a folder of `skills/` without `kt-`, and the folder `agents/`,
+  are installed by nothing. The stages run in Claude Code from katai's
+  Claude Code plugin at commit `d4a658a`, installed as the README of that
+  commit says, so an edit to them on a branch reaches no agent. Each waits
+  for the change that moves it into a `kt-` folder. This note goes when no such
+  folder is left.
 - `skills/` holds one folder per skill. `start`, `start-next`, `plan`, `build`
-  and `merge` are the stage commands the owner types. `workflow`, `seed`,
+  and `merge` are the stage commands the owner types, as `/kt:<name>` in
+  Claude Code, from the plugin. `workflow`, `seed`,
   `postmortem`, `standards`, `read`, `audit`, `attack-plan`,
   `attack-build` and `github` are loaded by those and never typed.
   `skills/seed/project.md` is the project seed, which runs once in a
@@ -57,9 +70,11 @@ that change katai itself.
   tests are beside them: `python3 -m unittest` in that folder.
 - `skills/standards/scripts/` holds the step check and the part list
   with their tests: `python3 -m unittest` in that folder.
-- `skills/codebase-analysis/` runs when the owner types it or asks for it,
-  also outside the stages. Its `scripts/` holds the step script and its
-  tests: `python3 -m unittest` in that folder.
+- `skills/kt-codebase-analysis/` runs when the owner types it or asks for
+  it, also outside the stages. Its `scripts/` holds the step script and its
+  tests: `python3 -m unittest` in that folder. Its subagent
+  `subagents/kt-explorer.md` explores one focus area, the part of the
+  codebase that the session running the skill assigns to it.
 - `doc/adr/` holds katai's decision records.
 
 ## What may go into katai
@@ -69,9 +84,8 @@ author. A sentence belongs in katai only if a stranger with a GitHub
 repository could use it unchanged.
 
 - No company, no person, no private repository. katai's author and its
-  repository are named only where a file needs them: the manifests in
-  `.claude-plugin/`, the copyright line of `LICENSE`, and the clone command
-  of `README.md`.
+  repository are named only where a file needs them: the copyright line of
+  `LICENSE` and the clone command of `README.md`.
 - No tracker product other than GitHub, and no id of a real item. An
   example may invent a key, such as `AB-123`, to show a form that carries
   one.
@@ -87,16 +101,16 @@ A standard for comments, code or tests belongs in katai when each of its
 sentences names a kind of thing and no product, language or repository. A
 repository departs from it by a sentence in its own instruction file.
 
-What holds for one user in every repository belongs in that user's own Claude
-Code configuration. What holds in one repository belongs in that repository's
-instruction file.
+What holds for one user in every repository belongs in that user's own
+configuration of the coding agent. What holds in one repository belongs in
+that repository's instruction file.
 
 ## Changing katai
 
-- Claude Code loads katai from the working tree of the clone it was installed
-  from. An edit is live in every new session, and in a running one after
-  `/reload-plugins`. Work on a branch in a separate worktree, so that the
-  installed clone stays on `main`.
+- An edit in a `kt-` folder reaches an agent when
+  `python3 install.py install <agent>` runs again from the clone. Work on a
+  branch in a separate worktree, so that the main checkout stays on the
+  commit that the Temporary note of Layout names.
 - A change to katai, also one that adds a skill, an agent or a file, opens
   its design with the end state and the table of
   `skills/standards/code.md`, "The pieces a change meets", for each skill,
@@ -105,5 +119,5 @@ instruction file.
   lowercase, with no body.
 - A change reaches `main` through a pull request, which is squash-merged
   with the subject `<PR title> (#<n>)`.
-- To try an install without touching a real configuration, run the install
-  command with `CLAUDE_CONFIG_DIR` set to a scratch directory.
+- To try an install without touching a real configuration, pass
+  `--home <scratch folder>` to `install.py`.

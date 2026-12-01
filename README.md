@@ -1,7 +1,8 @@
 # katai
 
-A staged workflow for Claude Code. A piece of work moves through four stages,
-and only your own command opens the next one:
+katai is a staged workflow for three coding agents: Claude Code, Codex and
+pi. A piece of work moves through four stages, and only your own command
+opens the next one:
 
 | Command                    | What it does                                                                            |
 | -------------------------- | --------------------------------------------------------------------------------------- |
@@ -11,22 +12,82 @@ and only your own command opens the next one:
 | `/kt:build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests |
 | `/kt:merge`                | lands each approved pull request and records lessons from your reviews                  |
 
-`/kt:codebase-analysis` maps a codebase, or one part of it, in a stage or outside one.
+The stages are typed as above in Claude Code, where they still run from
+the plugin, as Install says. The skill `kt-codebase-analysis` maps a
+codebase, or one part of it, in a stage or outside one.
 
 The name is kata plus AI. katai is also a Japanese word for firm, rigid and
 stubborn, which describes an opinionated workflow well.
 
 ## Install
 
-katai needs `git`, `gh` and `python3` on the `PATH`.
+katai needs `git`, `gh` and `python3` on the `PATH`. Clone it, and run the
+installer for each coding agent you use. One command takes one agent or
+several:
 
 ```sh
 git clone https://github.com/solatis/katai.git
-claude plugin install kt --marketplace "$PWD/katai"
+cd katai
+python3 install.py install claude codex pi
 ```
 
-Claude Code then loads katai from that clone. An edit in the clone is what
-the next session runs, and a running session takes it after `/reload-plugins`.
+Temporary: the installer installs only `kt-codebase-analysis` so far. The
+stages still run in Claude Code from the plugin at commit `d4a658a`,
+installed as the README of that commit says, and the installer will take
+them over one by one. Until then, Claude Code shows the plugin's
+`/kt:codebase-analysis` beside the installed `kt-codebase-analysis`, and
+both run the same steps.
+
+Each agent starts an installed skill in its own way: Claude Code as
+`/kt-codebase-analysis`, Codex as `$kt-codebase-analysis`, and pi as
+`/skill:kt-codebase-analysis`.
+
+The installer writes these folders:
+
+| Agent       | Skills              | Subagents             | Variable that moves the agent's folder        |
+| ----------- | ------------------- | --------------------- | --------------------------------------------- |
+| Claude Code | `~/.claude/skills/` | `~/.claude/agents/`   | `CLAUDE_CONFIG_DIR`, for both folders         |
+| Codex       | `~/.agents/skills/` | `~/.codex/agents/`    | `CODEX_HOME`, for the subagents only          |
+| pi          | `~/.agents/skills/` | `~/.pi/agent/agents/` | `PI_CODING_AGENT_DIR`, for the subagents only |
+
+It records every file it wrote in `~/.local/state/katai/install.json`.
+
+- Run the same command again after `git pull` to bring an install up to
+  date. It writes what changed and removes what the clone no longer holds.
+- `--dry-run` prints what each agent's install would change on the disk as
+  it is now, and changes nothing. A dry run records nothing, so with two
+  agents that share a folder, the second one lists the same files as writes.
+- `python3 install.py uninstall <agent>` removes what the installer wrote
+  for that agent.
+- A file that you edited after the install, or that katai did not write, is
+  a conflict. The installer names it and writes nothing for that agent.
+  `--force` overwrites or removes it, and keeps no copy. A folder or a link
+  where katai's file goes stays a conflict, also with `--force`.
+- `--home <folder>` installs below a scratch folder, the manifest included,
+  and reads none of the three variables, so that you can try an install
+  without touching your configuration.
+
+pi has no subagents of its own. katai's subagents need the extension
+`@mjakl/pi-subagent`, which you install first, with
+`pi install npm:@mjakl/pi-subagent`. The installer does not check for it.
+
+Codex and pi both read `~/.agents/skills/`. An install for one of them shows
+katai's skills in the other too, without their subagents, so install both
+where you use both. The skills stay in that folder until you uninstall the
+second of the two.
+
+To move from the plugin to the installer, wait until the stages run from
+the installer, because it does not install them yet. Then remove the plugin
+and install as above. In Claude Code:
+
+```sh
+claude plugin uninstall kt@katai
+claude plugin marketplace remove katai
+```
+
+If you added katai to Codex as a plugin too, remove it there with
+`codex plugin remove kt@katai` and `codex plugin marketplace remove katai`.
+Your plans, lessons, local notes and the clone stay where they are.
 
 katai keeps everything of a repository in one folder,
 `~/.local/state/katai/<host>/<owner>/<repo>`, such as
@@ -45,15 +106,6 @@ on the remarks of a single unit. In the default
 permission mode Claude Code asks before each read outside the working
 directory. To stop that, list `~/.local/state/katai` under
 `permissions.additionalDirectories` in your user settings.
-
-To remove katai:
-
-```sh
-claude plugin uninstall kt@katai
-claude plugin marketplace remove katai
-```
-
-Your plans and the clone stay.
 
 ## How katai fits a repository
 

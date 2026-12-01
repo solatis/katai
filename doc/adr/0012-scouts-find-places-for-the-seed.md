@@ -10,7 +10,7 @@ documents, and then reads that set itself. Where a repository has no
 a large tree that search opens many files that the report never names, and
 they stay in the session for the rest of the seed.
 
-`kt:codebase-analysis` sends exploration agents out, and the seed did not
+`kt-codebase-analysis` sends exploration agents out, and the seed did not
 use them. Its text said that a stage runs that skill only when the owner
 asks. The skill fits the seed badly as it is. Its deepen step repeats the
 seed's own reading. Its summary has five sections that the seed would read
@@ -52,17 +52,18 @@ A `no` at every site of a sweep that the unit would build on stays `agent`
 by provenance, and the challenge round puts it to the owner with the count
 of sites and what the searches may miss.
 
-The survey of `kt:codebase-analysis` picks the model of each exploration
-agent by the same three kinds. The skill itself stays as it is, and a stage
-still runs it only when the owner asks.
+The survey step of `kt-codebase-analysis`, which explores the codebase in
+parallel, sends its subagent `kt-explorer` on the session's model. A stage
+runs that skill only when the owner asks.
 
 ## Rejected alternatives
 
-- The seed runs `kt:codebase-analysis` whole. Its deepen rounds and its
+- The seed runs `kt-codebase-analysis` whole. Its deepen rounds and its
   summary repeat what the seed does under a stricter rule, and the session
   would pay for both.
 - The seed runs only the exploration steps of that skill's script. An agent
-  needs a shell to run them, and katai's agents have no tool that writes.
+  needs a shell to run them, and katai's scouts have no shell, because a
+  shell can write.
   The steps ask for reasons and report no `path:line`.
 - One scout, with the model chosen at each dispatch. The three kinds differ
   in what they report and in what they must not do, which is a stance. A
@@ -94,9 +95,9 @@ A seed in a repository without a map starts agents, which cost tokens in a
 burst. Record 0009 has the plan stage land the orientation that the root
 file lacks, so a later unit finds a map and asks fewer "where" questions.
 
-Two mechanisms explore a tree: the scouts, and the exploration agents of
-`kt:codebase-analysis`, which run that skill's script and need a shell. They
-share the rule that picks a model and nothing else.
+Two mechanisms explore a tree: the scouts, and the subagent `kt-explorer`
+of `kt-codebase-analysis`, which runs that skill's script and needs a shell.
+They share nothing.
 
 The count of twenty, the three forms and the three agent files rest on no
 unit built with them. The first seeds in a repository without a map show
