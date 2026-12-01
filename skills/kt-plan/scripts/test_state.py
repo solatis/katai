@@ -1,0 +1,182 @@
+"""Tests of state.py: the parse of a seed report and of a markdown section,
+and the read, with temporary repositories and a stand-in for gh."""
+
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import state  # noqa: E402
+
+# The environment of every git command of a test, so that the user's own git
+# configuration and global ignore file change nothing. git reads that ignore
+# file under XDG_CONFIG_HOME, and no file lies under the null device.
+ISOLATED = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+            "XDG_CONFIG_HOME": os.devnull,
+            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+# Any fixed date: the window of history counts back from it.
+TODAY = datetime.date(2026, 11, 29)
+ADDRESS = "git@github.com:owner/repo.git"
+
+# A seed report in the form that the report text of `kt-start` gives it.
+REPORT = """# Where
+
+unit: upload-retries
+invoked: none -- kt-start names no way of working
+steps: tracker kt-tracker-skill, pull requests kt-github, CI none, merge kt-github
+
+# Brief
+
+Retries.
+
+# Orientation
+
+- the uploads live in `src/upload/`
+
+# Proposed commits
+
+upload-retries:
+
+1. chore(git): ignore .katai/ in .gitignore
+2. feat(upload): retry a failed upload
+"""
+
+
+def git_in(repo, *args):
+    """Run git in `repo` without the user's configuration and return its stripped stdout."""
+    return subprocess.run(["git"] + list(args), cwd=repo, env=dict(os.environ, **ISOLATED),
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def ssh_stand_in(served):
+    """Return an ssh command that runs git's command in `served` and ignores the host.
+
+    git calls it as `<command> <host> "git-upload-pack '<owner>/<repo>.git'"`,
+    so a bare repository at `served/<owner>/<repo>.git` answers the GitHub
+    address that names that path.
+    """
+    return "sh -c 'cd \"$0\" && eval \"git ${2#git-}\"' '%s'" % served
+
+
+class FakeGh:
+    """Answers the gh calls of the read from fixed data: a login, no
+    milestone, no issue and no merged pull request.
+
+    Every other command runs for real, with the user's git configuration left
+    out.
+    """
+
+    def answer(self, args):
+        if args[:2] == ["api", "user"]:
+            return 0, "someone\n", ""
+        if args[:2] == ["api", "graphql"]:
+            query = next(a for a in args if a.startswith("query="))
+            if "states: APPROVED" in query:
+                data = {"merged": {"nodes": []}}
+            elif "states: MERGED" in query:
+                data = {"repository": {"pullRequests": {"nodes": []}}}
+            else:
+                data = {"repository": {"milestones": {"totalCount": 0}},
+                        "opened": {"issueCount": 0}, "closed": {"issueCount": 0},
+                        "both": {"issueCount": 0}}
+            return 0, json.dumps({"data": data}), ""
+        return 1, "", "fake gh: no answer for %s\n" % " ".join(args)
+
+    def execute(self, args, cwd, seconds, env):
+        if args[0] == "gh":
+            return self.answer(args[1:])
+        return state.run(args, cwd, seconds, dict(env, **ISOLATED))
+
+
+class SectionLinesTest(unittest.TestCase):
+    def test_each_form_of_heading_gives_its_section(self):
+        text = ["# 1. Outcome", "the outcome", "## a part", "of it", "# 2. Rationale", "r"]
+        fenced = ["# Outcome", "```", "# not a heading", "```", "after", "# Next"]
+        cases = {
+            "a numbered heading, with its subsections": (text, "Outcome",
+                                                         ["the outcome", "## a part", "of it"]),
+            "a plain heading at the end": (text, "Rationale", ["r"]),
+            "a fenced line that opens with #": (fenced, "Outcome",
+                                                ["```", "# not a heading", "```", "after"]),
+            "a text without the heading": (text, "Design", None),
+        }
+        for name, (lines, title, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(state.section_lines(lines, title), expected)
+
+
+class SeedFeaturesTest(unittest.TestCase):
+    def test_each_form_of_seed_report_gives_its_features(self):
+        no_orientation = REPORT.replace("# Orientation\n\n- the uploads live in `src/upload/`\n\n",
+                                        "")
+        cases = {
+            "both": (REPORT, {"orientation": True, "gitignore": True}),
+            "a subject that opens with no type": (
+                REPORT.replace("chore(git): ignore", "Ignore"),
+                {"orientation": True, "gitignore": True}),
+            "a first commit that names .gitignore for another folder": (
+                REPORT.replace(".katai/", "build/"), {"orientation": True, "gitignore": False}),
+            "a first commit of other work": (
+                REPORT.replace("1. chore(git): ignore .katai/ in .gitignore\n2.", "1."),
+                {"orientation": True, "gitignore": False}),
+            "no orientation": (no_orientation, {"orientation": False, "gitignore": True}),
+        }
+        for name, (text, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(state.seed_features(text), expected)
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not on PATH")
+class ReadStateTest(unittest.TestCase):
+    # git runs for real in repositories that the test creates and removes,
+    # behind an origin that a local bare repository serves. Each test gets a
+    # clone with one commit on `main`, and a home folder of its own.
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="state-")
+        self.addCleanup(shutil.rmtree, self.root)
+        self.home = os.path.join(self.root, "home")
+        os.makedirs(self.home)
+        self.served = os.path.join(self.root, "served")
+        bare = os.path.join(self.served, "owner", "repo.git")
+        os.makedirs(bare)
+        git_in(bare, "init", "-q", "--bare", "-b", "main")
+        ssh = ssh_stand_in(self.served)
+        git_in(self.root, "-c", "core.sshCommand=" + ssh, "-c", "ssh.variant=simple",
+               "clone", "-q", ADDRESS, "work")
+        self.work = os.path.join(self.root, "work")
+        git_in(self.work, "config", "core.sshCommand", ssh)
+        git_in(self.work, "config", "ssh.variant", "simple")
+        git_in(self.work, "commit", "-q", "--allow-empty", "-m", "first")
+        git_in(self.work, "push", "-q", "origin", "HEAD:main")
+        git_in(self.work, "remote", "set-head", "origin", "main")
+
+    def write(self, path, text):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+
+    def read(self):
+        return state.state_or_stop(self.work, self.home, TODAY, FakeGh().execute)
+
+    def test_a_seed_report_gives_its_unit_its_tracker_skill_and_its_features(self):
+        plans = state.plans_dir(self.home, "github.com", "owner/repo")
+        self.write(os.path.join(plans, "upload-retries-seed.md"), REPORT)
+        s = self.read()
+        self.assertEqual(s.seed_reports, [{
+            "file": "upload-retries-seed.md", "unit": "upload-retries",
+            "tracker_skill": "kt-tracker-skill", "orientation": True, "gitignore": True}])
+
+    def test_the_note_line_says_whether_git_ignores_the_note(self):
+        self.assertEqual(self.read().note.excluded, "no")
+        self.write(os.path.join(self.work, ".git", "info", "exclude"), ".katai/\n")
+        self.assertEqual(self.read().note.excluded, "yes")
+
+
+if __name__ == "__main__":
+    unittest.main()
