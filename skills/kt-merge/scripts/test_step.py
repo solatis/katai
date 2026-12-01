@@ -140,6 +140,8 @@ class ReadyOrReasonTest(unittest.TestCase):
                 a_state([a], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]), step.REVIEW),
             "BEHIND under a squash": (a_state([a], pulls=[pull(1, "a", merge="BEHIND")]),
                                       step.MERGE_STATE),
+            "BEHIND where no style is known yet": (
+                a_state([plan("a", style=None)], pulls=[pull(1, "a", merge="BEHIND")]), None),
             "BEHIND under a fast-forward": (
                 a_state([plan("a", style="fast-forward")], pulls=[pull(1, "a", merge="BEHIND")]),
                 None),
@@ -248,6 +250,11 @@ class IssueFilesTest(unittest.TestCase):
                  "ab-plan.md", "ab-read-1.md", "a-seed.md", "a.md"]
         self.assertEqual(step.issue_files("a", names), sorted(names[:10]))
 
+    def test_the_files_of_an_issue_whose_slug_ends_in_plan_are_its_own(self):
+        names = ["retry-plan.md", "retry-plan-plan.md", "retry-plan-audit-code.md",
+                 "retry-plan-audit-tests.md"]
+        self.assertEqual(step.issue_files("retry", names), ["retry-plan.md"])
+
 
 class MainTest(unittest.TestCase):
     # A State that the test built stands for the read of the repository, a
@@ -274,10 +281,9 @@ class MainTest(unittest.TestCase):
         # Issues a and b of one unit land in order, and the postmortem of the
         # unit runs with a pick of no lesson, before the closing lines.
         path = ["the first pull request lands", "the pull request landed",
-                "the builds run", "the plan is deleted, or it stays with its rows",
+                "the builds run", "the plan is deleted",
                 "the issue is done, and the next pull request lands",
-                "the pull request landed", "the builds run",
-                "the plan is deleted, or it stays with its rows",
+                "the pull request landed", "the builds run", "the plan is deleted",
                 "the issue is done, and the run completed a unit",
                 "the reader returned candidates", "the owner picked no lesson",
                 "the record is written", "no unit is left"]
@@ -287,6 +293,38 @@ class MainTest(unittest.TestCase):
             status, out, _ = self.call(*argv_of(next_commands(out)[words]))
         self.assertEqual(status, 0)
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["closing"].title), out)
+
+    def test_a_plan_that_cleanup_kept_completes_no_unit(self):
+        self.state = a_state([plan("a")], pulls=[pull(1, "a")])
+        self.call("open")
+        _, out, _ = self.call("cleanup", "--issue", "a")
+        command = next_commands(out)["the plan stays, with its rows listed to the owner"]
+        _, out, _ = self.call(*argv_of(command))
+        self.assertNotIn("the run completed a unit", out)
+        self.assertIn("nothing is left", out)
+
+    def test_the_owner_names_a_pull_request_by_its_number(self):
+        _, out, _ = self.call("open", "--issues", "#1")
+        self.assertIn("land --issue a", next_commands(out)["the first pull request lands"])
+        self.assertNotIn("b: branch b", out)
+
+    def test_a_merged_plan_that_nobody_named_is_reported_and_left(self):
+        self.state = a_state([plan("a"), plan("m")],
+                             branches=[{"name": "a", "state": "open", "number": 1,
+                                        "worktree": None, "local": True, "head": HEAD},
+                                       {"name": "m", "state": "merged", "number": 5,
+                                        "worktree": None, "local": False, "head": None}],
+                             pulls=[pull(1, "a")])
+        _, out, _ = self.call("open")
+        self.assertIn("m: merged outside the stages; name it", out)
+        self.assertNotIn("the first plan merged outside the stages", out)
+
+    def test_an_answer_that_names_no_style_is_refused(self):
+        self.state = a_state([plan("a", style=None)], pulls=[pull(1, "a")])
+        self.call("open")
+        status, _, err = self.call("land", "--issue", "a", "--merge-style", "rebase")
+        self.assertEqual(status, 2)
+        self.assertIn("--merge-style", err)
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.call("open", "--issues", "b")

@@ -132,10 +132,14 @@ def item_of(plan):
     return None if item == "none" else item
 
 
-def named_by(plan, words):
+def named_by(plan, words, state):
     """Return whether one of the owner's words names the plan: its item, its
     branch, its slug, its unit or the number of its pull request."""
-    names = {item_of(plan), plan.get("Branch"), slug_of(plan), plan.get("Unit")} - {None}
+    pull = pull_of(plan, state)
+    branch = branch_of(plan, state)
+    number = pull["number"] if pull else branch["number"] if branch else None
+    names = {item_of(plan), plan.get("Branch"), slug_of(plan), plan.get("Unit"),
+             str(number) if number else None} - {None}
     return any(w.lstrip("#") in {n.lstrip("#") for n in names} for w in words)
 
 
@@ -158,12 +162,14 @@ def merged_outside(plan, state):
 
 def run_plans(state, facts):
     """Return the plans of the run: those the owner's words name, or every
-    plan with an open or a merged pull request, and of these the ones of the
-    named unit."""
+    plan with an open pull request, and of these the ones of the named unit.
+    A plan whose pull request merged outside the stages is of the run only
+    where the owner's words name it, because what is left of it closes its
+    item and deletes its plan."""
     words = [w for w in re.split(r"[\s,]+", facts.get("issues", "")) if w]
     plans = [p for p in state.plans
-             if (named_by(p, words) if words and "all" not in words
-                 else pull_of(p, state) or merged_outside(p, state))]
+             if (named_by(p, words, state) if words and "all" not in words
+                 else pull_of(p, state))]
     unit = facts.get("unit")
     return [p for p in plans if not unit or p.get("Unit") == unit]
 
@@ -184,12 +190,13 @@ def landing_order(plans):
     return ordered
 
 
-def ready_or_reason(plan, state, landing):
+def ready_or_reason(plan, state, landing, style=None):
     """Return None where the plan's pull request may merge, or the Stopped
     that says which condition failed.
 
     landing holds the branches of the pull requests that land before this one
-    in the run.
+    in the run, and style the merge style the owner answered in this run,
+    where the plan names none.
     """
     # Every condition must hold, and the first that fails is the reason. The
     # plan and the head have their places for a reason.
@@ -210,7 +217,11 @@ def ready_or_reason(plan, state, landing):
         return Stopped(CHECKS, "checks %s on the head" % pull["checks"])
     if pull["review"] not in ("APPROVED", "none"):
         return Stopped(REVIEW, "review %s" % pull["review"])
-    behind_ok = plan.get("Merge style") == FAST_FORWARD and pull["merge"] == "BEHIND"
+    # BEHIND passes under a fast-forward, which rebases, and where no style
+    # is known yet, because the step that lands it asks the style first and
+    # judges again.
+    style = valid_style(plan.get("Merge style")) or style
+    behind_ok = style in (FAST_FORWARD, None) and pull["merge"] == "BEHIND"
     if pull["merge"] not in MERGEABLE and not behind_ok:
         return Stopped(MERGE_STATE, "merge state %s" % pull["merge"])
     check = (state.step_checks or {}).get(str(pull["number"]), "no line of the step check")
@@ -374,16 +385,23 @@ def merge_style_key(issue):
     return "merge_style_" + issue
 
 
+def valid_style(text):
+    """Return the merge style that text names, in any case, or None."""
+    style = (text or "").strip().lower()
+    return style if style in STYLE_PARTS else None
+
+
 def merge_style_of(state, facts):
-    """Return the merge style of the issue: its plan's line, or the owner's
-    answer in this run, or None."""
+    """Return the merge style of the issue: its plan's line where it names
+    one of the three, else the owner's answer in this run, or None."""
     plan = plan_of_issue(state, facts) or {}
-    return plan.get("Merge style") or facts.get(merge_style_key(facts.get("issue") or ""))
+    return (valid_style(plan.get("Merge style"))
+            or valid_style(facts.get(merge_style_key(facts.get("issue") or ""))))
 
 
 def lacks_merge_style(state, facts):
-    """Return whether the issue's plan has no `Merge style:` line and the
-    owner has not answered it in this run."""
+    """Return whether neither the issue's plan nor the owner's answer in
+    this run names one of the three merge styles."""
     return not merge_style_of(state, facts)
 
 
@@ -429,15 +447,26 @@ def has_milestones(state, facts):
     return not labelled(state, "milestones").startswith("0 ")
 
 
+def issue_pattern(slug):
+    """Return the pattern of the names of an issue's files: the slug, one of
+    the stems of a check file, and an optional `-task` with a part's
+    number."""
+    return re.compile(r"%s-(%s)(-task(-[0-9]+)?)?\.md" % (
+        re.escape(slug), "|".join(re.escape(s) for s in ISSUE_FILE_STEMS)))
+
+
 def issue_files(slug, names):
     """Return the files of the plans folder that belong to the issue: its
     plan, its check files and their task files."""
-    # A name is the slug, one of the stems of a check file, and an optional
-    # `-task` with a part's number, because `<slug>-*` would also take the
-    # files of an issue whose slug opens with this one.
-    pattern = re.compile(r"%s-(%s)(-task(-[0-9]+)?)?\.md" % (
-        re.escape(slug), "|".join(re.escape(s) for s in ISSUE_FILE_STEMS)))
-    return sorted(n for n in names if pattern.fullmatch(n))
+    # `<slug>-*` would also take the files of an issue whose slug opens with
+    # this one, and a stem such as `plan-audit-code` can still read as the
+    # `audit-code` of the issue `<slug>-plan`. So a name that the pattern of
+    # such an issue, whose plan is in the folder, also takes is no file of
+    # this one.
+    others = [n[: -len(PLAN_SUFFIX)] for n in names
+              if n.endswith(PLAN_SUFFIX) and n.startswith(slug + "-") and n != slug + PLAN_SUFFIX]
+    return sorted(n for n in names if issue_pattern(slug).fullmatch(n)
+                  and not any(issue_pattern(o).fullmatch(n) for o in others))
 
 
 def stop_reason(state, facts):
@@ -488,7 +517,12 @@ def pull_line(plan, answer, state):
 
 
 def pulls_values(state, facts):
+    """Return a line per pull request of the run, and a line per plan whose
+    pull request merged outside the stages and that the run leaves alone."""
     lines = [pull_line(p, a, state) for p, a in judged(state, facts)]
+    run = run_plans(state, facts)
+    lines += ["%s: merged outside the stages; name it to run what is left of it" % slug_of(p)
+              for p in state.plans if merged_outside(p, state) and p not in run]
     return {"pulls": bullets(lines)}
 
 
@@ -505,7 +539,8 @@ def issue_values(state, facts):
     pull = pull_of(plan, state)
     folder = labelled(state, "plans")
     merge = MERGE_STEP.search(plan.get("Steps") or "")
-    answer = ready_or_reason(plan, state, [labelled(state, "base")] + listed(facts, "landed"))
+    answer = ready_or_reason(plan, state, [labelled(state, "base")] + listed(facts, "landed"),
+                             merge_style_of(state, facts))
     try:
         names = os.listdir(folder)
     except OSError:
@@ -568,6 +603,12 @@ UNIT = Option("unit", value=None, optional=False)
 ISSUE = Option("issue", value=None, optional=False)
 MERGE_STYLE = Option("merge-style", value=None, optional=False)
 KEEP_ISSUES = Option("issues", value=None, optional=True)
+# The owner's pick of the pull requests to merge, which `open` narrows the
+# run to.
+PICKED = Option("issues", value=None, optional=False)
+# A plan that `cleanup` kept, because a row of its audit is not settled, so
+# that its unit is not complete.
+KEPT = Option("kept", value="yes", optional=False)
 
 
 def go_on(words="the issue is done"):
@@ -593,6 +634,8 @@ STEPS = {
     "pulls": Step("the pull requests of this run", fixed_parts("pulls"), pulls_values, (
         Outcome("the owner named the unit", "open", (UNIT, KEEP_ISSUES),
                 lambda s, f: {"unit": None} if asks_unit(s, f) else None),
+        Outcome("the owner picked which pull requests to merge", "open", (PICKED,),
+                lambda s, f: {"issues": None}),
         Outcome("the first pull request lands", "merge-style", (ISSUE,), when_first("ready")),
         Outcome("the first plan merged outside the stages", "outside", (ISSUE,),
                 when_first("outside")),
@@ -620,8 +663,9 @@ STEPS = {
     ), has_item),
     "cleanup": Step("delete the plan and its check files", fixed_parts("cleanup"),
                     issue_values, (
-        Outcome("the plan is deleted, or it stays with its rows", "milestone", (ISSUE,),
-                current),
+        Outcome("the plan is deleted", "milestone", (ISSUE,), current),
+        Outcome("the plan stays, with its rows listed to the owner", "milestone",
+                (ISSUE, KEPT), current),
     ), None),
     "milestone": Step("close a completed milestone", fixed_parts("milestone"), issue_values,
                       go_on(), has_milestones),
@@ -827,7 +871,10 @@ def allowed_options(step):
     """Return the names of the options that a call of step may carry."""
     if step == "open":
         return {o.name for o in OPEN_OPTIONS}
-    return {"unit" if step in UNIT_STEPS else "issue"} | {
+    # The kept plan's option reaches `after` too, where no milestone step
+    # applies.
+    kept = {"kept"} if step in ("milestone", "after") else set()
+    return {"unit" if step in UNIT_STEPS else "issue"} | kept | {
         o.name for s in STEPS.values() for out in s.outcomes if out.step == step
         for o in out.options if o.name != "issues"}
 
@@ -866,10 +913,14 @@ def with_call_facts(facts, call_facts, step):
     added to the issues done."""
     facts = {**facts, **call_facts}
     if "merge_style" in facts:
-        facts[merge_style_key(facts["issue"])] = facts.pop("merge_style")
+        if not valid_style(facts["merge_style"]):
+            raise StepError("--merge-style is one of %s" % ", ".join(sorted(STYLE_PARTS)))
+        facts[merge_style_key(facts["issue"])] = valid_style(facts.pop("merge_style"))
     # The steps after `cleanup` count its issue as done, so that their
-    # outcomes see the unit it completed.
-    if step in ("milestone", "after") and facts["issue"] not in listed(facts, "cleaned"):
+    # outcomes see the unit it completed, unless `cleanup` kept the plan.
+    kept = facts.pop("kept", None)
+    if step in ("milestone", "after") and not kept \
+            and facts["issue"] not in listed(facts, "cleaned"):
         facts["cleaned"] = ",".join(listed(facts, "cleaned") + [facts["issue"]])
     return facts
 

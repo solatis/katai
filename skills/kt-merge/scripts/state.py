@@ -917,14 +917,14 @@ def held_and_gone(plans, local_branches, worktrees):
 
 
 def read_state(call, pool, checkout, github, home):
-    """Read what the build acts on and return it as a State.
+    """Read what the merge acts on and return it as a State.
 
     github is (host, "owner/repo") of origin. The network calls start first
     and run side by side, and the local reads run while they wait.
     """
     host, repo = github
     # The fetch starts first and is waited for before the branches are read,
-    # because the build cuts a branch from what the fetch brought.
+    # so that the base against origin and the heads are those of now.
     fetch = pool.submit(call, "git", "fetch", "--quiet", "origin")
     login = pool.submit(read_login, call)
     # `read_pulls` fills `pulls`, here and for the fresh read, so that one
