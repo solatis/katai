@@ -35,7 +35,7 @@ class StepTextsTest(unittest.TestCase):
 
     def test_every_file_of_steps_is_a_part_of_some_step(self):
         # The frame prints above the first step and is no part of a step.
-        used = {"frame", "land-unknown"}
+        used = {"frame"}
         for state, facts in SITUATIONS.values():
             for name, s in step.STEPS.items():
                 if step.next_step(name, state, facts) == name:
@@ -67,7 +67,6 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 text = f.read()
             for m in re.finditer(r"(?:<slug>|\{\{issue\}\})-([a-z0-9-]+)\.md", text):
                 names.add("x-%s.md" % m.group(1))
-        names = {n for n in names if not n.endswith("-task.md") or "attack" in n or "audit" in n}
         self.assertTrue(names)
         self.assertEqual(set(step.issue_files("x", sorted(names))), names)
 

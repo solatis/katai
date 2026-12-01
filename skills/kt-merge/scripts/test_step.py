@@ -81,6 +81,8 @@ SITUATIONS = {
     "a GitHub issue": (a_state([plan("a", item="#4")], pulls=[pull(1, "a")]), {"issue": "a"}),
     "an item of another tracker": (a_state([plan("a", item="AB-1")], pulls=[pull(1, "a")]),
                                    {"issue": "a"}),
+    "an unknown merge style": (a_state([plan("a", style="rebase")], pulls=[pull(1, "a")]),
+                               {"issue": "a"}),
     "release lines and a milestone": (
         a_state([plan("a", lands="main, release-1")], pulls=[pull(1, "a")],
                 milestones="1 open"), {"issue": "a"}),
@@ -110,6 +112,7 @@ class StepsTest(unittest.TestCase):
             "a fast-forward": (step.land_parts, ["land-fast-forward", "handing"]),
             "a merge commit": (step.land_parts, ["land-merge-commit", "handing"]),
             "a style the owner answered": (step.land_parts, ["land-fast-forward", "handing"]),
+            "an unknown merge style": (step.land_parts, ["land-unknown", "handing"]),
             "a skill for the tracker": (step.item_parts, ["item-skill"]),
             "a GitHub issue": (step.item_parts, ["item-github"]),
             "an item of another tracker": (step.item_parts, ["item-other"]),
@@ -125,7 +128,10 @@ class ReadyOrReasonTest(unittest.TestCase):
         a = plan("a")
         cases = {
             "ready": (a_state([a], pulls=[pull(1, "a")]), None),
-            "no plan": (a_state([a]), step.NO_PLAN),
+            "a plan without an open pull request": (a_state([a]), step.NO_PLAN),
+            "a child whose head a squash moved, judged from the fresh read": (
+                a_state([plan("b", base="a")], branches=[branch("b", head="c" * 40)],
+                        pulls=[pull(2, "b", base="main", oid="c" * 40)]), None),
             "a head that differs from the local branch": (
                 a_state([a], branches=[branch("a", head="b" * 40)], pulls=[pull(1, "a")]),
                 step.HEAD_DIFFERS),
@@ -159,20 +165,14 @@ class ReadyOrReasonTest(unittest.TestCase):
                 answer = step.ready_or_reason(state.plans[0], state, [])
                 self.assertEqual(answer.condition if answer else None, condition)
 
-    def test_a_child_judged_from_the_fresh_read_after_its_parent_landed(self):
-        # A squash rebased the child and pushed it, so its head on GitHub and
-        # in the local branch moved together, and the fresh read sees both.
-        moved = "c" * 40
-        state = a_state([plan("b", base="a")], branches=[branch("b", head=moved)],
-                        pulls=[pull(2, "b", base="main", oid=moved)])
-        self.assertIsNone(step.ready_or_reason(state.plans[0], state, []))
-
     def test_a_stop_reaches_exactly_what_is_stacked_on_it(self):
         # Every permutation of a chain of four and of a tree of four pull
         # requests, with each stopped in turn: exactly the ones above the
         # stopped one stop too.
         chain = {"a": "main", "b": "a", "c": "b", "d": "c"}
         tree = {"a": "main", "b": "a", "c": "a", "d": "b"}
+        expected = {id(chain): {"a": "abcd", "b": "bcd", "c": "cd", "d": "d"},
+                    id(tree): {"a": "abcd", "b": "bd", "c": "c", "d": "d"}}
         for shape in (chain, tree):
             for stopped in shape:
                 for order in itertools.permutations(shape):
@@ -183,13 +183,7 @@ class ReadyOrReasonTest(unittest.TestCase):
                                  for i, n in enumerate(order, 1)]
                         state = a_state(plans, pulls=pulls, ci="buildkite")
                         out = {p["Branch"] for p, a in step.judged(state, {}) if a}
-                        above = {stopped}
-                        while True:
-                            more = {n for n, b in shape.items() if b in above} - above
-                            if not more:
-                                break
-                            above |= more
-                        self.assertEqual(out, above)
+                        self.assertEqual(out, set(expected[id(shape)][stopped]))
 
     def test_a_stop_reaches_a_stack_of_three(self):
         state = a_state([plan("a"), plan("b", "a"), plan("c", "b")],
@@ -240,6 +234,26 @@ class NextStepTest(unittest.TestCase):
         done = {**facts, "postmortems": "u"}
         self.assertIsNone(step.to_unit(state, done))
         self.assertEqual(step.to_closing(state, done), {})
+        # Two units: the second follows the postmortem of the first.
+        two = a_state([plan("a"), plan("c", unit="w")], pulls=[pull(1, "a"), pull(3, "c")])
+        facts = {"order": "a:ready,c:ready", "issue": "c", "cleaned": "a,c", "unit": "u"}
+        self.assertEqual(step.to_next_unit(two, facts), {"unit": "w"})
+        # A run that landed nothing goes to the closing lines.
+        self.assertEqual(step.to_closing(state, {"order": "a:stopped", "issue": "a"}), {})
+
+    def test_a_pull_request_is_named_by_its_number(self):
+        state = a_state([plan("a"), plan("b", "a")], pulls=[pull(1, "a"), pull(2, "b", base="a")])
+        self.assertEqual(step.order_of(state, {"issues": "#1"}), [("a", "ready")])
+
+    def test_a_merged_plan_that_nobody_named_is_no_issue_of_the_run(self):
+        state = a_state([plan("a"), plan("m")],
+                        branches=[branch("a", number=1), branch("m", "merged", 5, None, False)],
+                        pulls=[pull(1, "a")])
+        self.assertEqual(step.order_of(state, {}), [("a", "ready")])
+
+    def test_an_answer_that_names_no_style_is_refused(self):
+        with self.assertRaises(step.StepError):
+            step.with_call_facts({}, {"issue": "a", "merge_style": "rebase"}, "land")
 
 
 class IssueFilesTest(unittest.TestCase):
@@ -300,31 +314,9 @@ class MainTest(unittest.TestCase):
         _, out, _ = self.call("cleanup", "--issue", "a")
         command = next_commands(out)["the plan stays, with its rows listed to the owner"]
         _, out, _ = self.call(*argv_of(command))
-        self.assertNotIn("the run completed a unit", out)
-        self.assertIn("nothing is left", out)
-
-    def test_the_owner_names_a_pull_request_by_its_number(self):
-        _, out, _ = self.call("open", "--issues", "#1")
-        self.assertIn("land --issue a", next_commands(out)["the first pull request lands"])
-        self.assertNotIn("b: branch b", out)
-
-    def test_a_merged_plan_that_nobody_named_is_reported_and_left(self):
-        self.state = a_state([plan("a"), plan("m")],
-                             branches=[{"name": "a", "state": "open", "number": 1,
-                                        "worktree": None, "local": True, "head": HEAD},
-                                       {"name": "m", "state": "merged", "number": 5,
-                                        "worktree": None, "local": False, "head": None}],
-                             pulls=[pull(1, "a")])
-        _, out, _ = self.call("open")
-        self.assertIn("m: merged outside the stages; name it", out)
-        self.assertNotIn("the first plan merged outside the stages", out)
-
-    def test_an_answer_that_names_no_style_is_refused(self):
-        self.state = a_state([plan("a", style=None)], pulls=[pull(1, "a")])
-        self.call("open")
-        status, _, err = self.call("land", "--issue", "a", "--merge-style", "rebase")
-        self.assertEqual(status, 2)
-        self.assertIn("--merge-style", err)
+        steps = [argv_of(c)[0] for c in next_commands(out).values()]
+        self.assertNotIn("candidates", steps)
+        self.assertIn("closing", steps)
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.call("open", "--issues", "b")

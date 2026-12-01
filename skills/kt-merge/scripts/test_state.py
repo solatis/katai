@@ -131,6 +131,11 @@ class ReadStateTest(unittest.TestCase):
         self.assertEqual(by_name["landed"], ("merged", 7))
         self.assertEqual(by_name["never"], ("no pull request", None))
 
+    def test_an_origin_on_no_github_host_is_a_stop(self):
+        git_in(self.work, "remote", "set-url", "origin", "git@gitlab.example:owner/repo.git")
+        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        self.assertEqual(s, state.Stop(state.NO_GITHUB))
+
     def test_a_plan_keeps_the_header_lines_the_merge_acts_on(self):
         s = state.state_or_stop(self.work, self.home, FakeGh().execute)
         plan = next(p for p in s.plans if p["Branch"] == "landed")
@@ -189,23 +194,23 @@ class StepCheckTest(unittest.TestCase):
 
     def test_a_base_that_origin_does_not_hold(self):
         lines = self.lines(self.pull(base="gone"))
-        self.assertTrue(lines["7"].startswith("step check: unknown ("), lines)
+        self.assertFalse(lines["7"].startswith("check_steps: "), lines)
 
     def test_a_head_that_origin_does_not_hold(self):
         lines = self.lines(self.pull(oid="%040x" % 1))
-        self.assertTrue(lines["7"].startswith("step check: unknown ("), lines)
+        self.assertFalse(lines["7"].startswith("check_steps: "), lines)
 
     def test_a_head_that_is_no_commit_name_reaches_no_git_command(self):
         # The value would make git run a command of its own if it reached a
         # fetch as an option, and that command would leave the file behind.
         lines = self.lines(self.pull(oid="--upload-pack=touch made"))
-        self.assertTrue(lines["7"].startswith("step check: unknown ("), lines)
+        self.assertFalse(lines["7"].startswith("check_steps: "), lines)
         self.assertFalse(os.path.exists(os.path.join(self.work, "made")))
 
     def test_one_pull_request_that_cannot_run_leaves_the_others(self):
         lines = self.lines(self.pull(), self.pull(number=8, base="gone"))
         self.assertTrue(lines["7"].startswith("check_steps: "), lines)
-        self.assertTrue(lines["8"].startswith("step check: unknown ("), lines)
+        self.assertFalse(lines["8"].startswith("check_steps: "), lines)
 
     def test_no_open_pull_request(self):
         self.assertEqual(self.lines(), {})

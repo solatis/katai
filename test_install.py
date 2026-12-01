@@ -158,7 +158,8 @@ class SubagentFileTest(unittest.TestCase):
             "pi": ("read,grep,find,ls", "read,grep,find,ls,bash"),
         }
         for agent, tools in cases.items():
-            for access, expected in zip((install.READ, install.RUN), tools):
+            for access, expected in zip((install.READ, install.RUN, install.ALL),
+                                        tools + (None,)):
                 with self.subTest(agent=agent, access=access):
                     s = SUBAGENT._replace(access=access)
                     file_name, text = install.subagent_file(install.PROFILES[agent], s)
@@ -168,17 +169,10 @@ class SubagentFileTest(unittest.TestCase):
                     # as the same text, colon included.
                     self.assertEqual(
                         {k: json.loads(v) for k, v in keys.items()},
-                        {"name": "kt-x", "description": s.description, "tools": expected},
+                        dict({"name": "kt-x", "description": s.description},
+                             **({"tools": expected} if expected else {})),
                     )
                     self.assertEqual(body, s.body)
-
-    def test_access_all_gets_no_tools_line(self):
-        for agent in ("claude", "pi"):
-            with self.subTest(agent):
-                _, text = install.subagent_file(install.PROFILES[agent],
-                                                SUBAGENT._replace(access=install.ALL))
-                keys, _ = install.front_matter("kt-x.md", text)
-                self.assertNotIn("tools", keys)
 
     def test_codex_parses_as_toml_with_the_body_as_instructions(self):
         file_name, text = install.subagent_file(install.PROFILES["codex"], SUBAGENT)
