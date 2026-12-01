@@ -40,15 +40,16 @@ This file is for agents that change katai itself.
   which stage reads each. The "Changing a rule" section of
   `skills/workflow/rule-changes.md` beside it holds for every change to a
   skill here.
-- `skills/kt-standards/subagents/` holds the three readers of the checks,
-  one per way of reading, and none of them writes: `kt-cold-reader.md`,
-  which knows no rule and reports where it stops, `kt-auditor.md`, which
-  holds each line against a rule, and `kt-attacker.md`, which assumes each
-  claim is false and builds the case that shows it.
+- `skills/kt-standards/subagents/` holds the three readers of the checks, one
+  per way of reading, and none of them writes: `kt-cold-reader.md`, which
+  knows no rule and reports where it stops, `kt-auditor.md`, which holds each
+  line against a rule, and `kt-attacker.md`, which assumes each claim is false
+  and builds the case that shows it.
   `skills/kt-standards/scripts/reader_task.py` writes a reader's task into a
   file from the fragments in `skills/kt-standards/tasks/`, and the session
-  starts the reader with the `prompt:` line that the script prints. A subagent's file says how
-  its reader thinks, and its task says what it reads and how it answers.
+  starts the reader with the `prompt:` line that the script prints. A
+  subagent's file says how its reader thinks, and its task says what it reads
+  and how it answers.
 - `agents/` holds the seed's scouts, `locator.md`, `tracer.md` and
   `sweeper.md`, which answer where something is, how it works and whether
   something holds at every site of a set. Each names its model on its
