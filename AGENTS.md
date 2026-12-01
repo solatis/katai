@@ -21,8 +21,9 @@ This file is for agents that change katai itself.
   merge stage runs in Claude Code from katai's Claude Code plugin at commit
   `d4a658a`, installed as the README of that commit says, so an edit to it, or
   to the `workflow` and `postmortem` skills it loads, on a branch reaches no
-  agent. The three wait for the change that moves the merge stage into a
-  `kt-` folder. This note goes when no such folder is left.
+  agent. The merge stage, `workflow` and `postmortem` wait for the change that
+  moves the merge stage into a `kt-` folder. This note goes when no such
+  folder is left.
 - A stage skill is one folder, `skills/kt-<stage>/`, and shares nothing with
   another stage. Its `SKILL.md` holds the gate, where the owner's argument
   is, and one command. `scripts/state.py` reads what the stage acts on, and
@@ -46,9 +47,8 @@ This file is for agents that change katai itself.
   writes into a file. `kt-plan` runs the audits of a plan through
   `reader_task.py` of `kt-standards`, so it needs that skill beside it. Its
   tests are in its `scripts/`: `python3 -m unittest` in that folder.
-- `skills/kt-build/` is the build stage in that form. Its step `review` and
-  its message read the owner's pull requests again before they print. Its
-  tests are in its `scripts/`: `python3 -m unittest` in that folder.
+- `skills/kt-build/` is the build stage in that form. Its tests are in its
+  `scripts/`: `python3 -m unittest` in that folder.
 - `skills/merge/` is the plugin's merge stage, the command the owner types as
   `/kt:merge` in Claude Code. `workflow` and `postmortem` are loaded by it
   and never typed.
@@ -56,12 +56,10 @@ This file is for agents that change katai itself.
   steps, and its watchers of checks and reviews in `scripts/`. The model also
   loads it when pull-request work comes up outside a stage, and another
   skill may refer to it as "the github skill".
-- `skills/workflow/SKILL.md` holds what the plugin's stages read. Its side
-  files `branches-and-steps.md` and `names-and-facts.md` hold what only some
-  of them act on, and the list at the top of `SKILL.md` says
-  which stage reads each. The "Changing a rule" section of
-  `skills/kt-standards/rule-changes.md` holds for every change to a skill
-  here.
+- `skills/workflow/SKILL.md` holds what the plugin's merge stage reads. Its
+  side files `branches-and-steps.md` and `names-and-facts.md` hold what only
+  some steps act on, and the list at the top of `SKILL.md` says which reads
+  each.
 - `skills/kt-standards/subagents/` holds the three readers of the checks, one
   per way of reading, and none of them writes: `kt-cold-reader.md`, which
   knows no rule and reports where it stops, `kt-auditor.md`, which holds each
@@ -127,6 +125,8 @@ that repository's instruction file.
 
 ## Changing katai
 
+- The "Changing a rule" section of `skills/kt-standards/rule-changes.md`
+  holds for every change to a skill here.
 - An edit in a `kt-` folder reaches an agent when
   `python3 install.py install <agent>` runs again from the clone. Work on a
   branch in a separate worktree, so that the main checkout stays on the
