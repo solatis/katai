@@ -53,7 +53,8 @@ def main(argv=None):
     what starts the reader, and return the exit status.
 
     What it prints is the task's file, the subagent's name and the one line to
-    pass. Returns 2 with one line on stderr when the task cannot be written.
+    pass. Returns 2 with one line on stderr when the plan or the task cannot
+    be read, filled or written.
     """
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
