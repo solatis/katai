@@ -109,9 +109,8 @@ that repository's instruction file.
 
 - An edit in a `kt-` folder reaches an agent when
   `python3 install.py install <agent>` runs again from the clone. Work on a
-  branch in a separate worktree, so that the main checkout, the clone that
-  the plugin was installed from, stays on `d4a658a`, the commit that the
-  plugin runs the stages from.
+  branch in a separate worktree, so that the main checkout stays on the
+  commit that the Temporary note of Layout names.
 - A change to katai, also one that adds a skill, an agent or a file, opens
   its design with the end state and the table of
   `skills/standards/code.md`, "The pieces a change meets", for each skill,
