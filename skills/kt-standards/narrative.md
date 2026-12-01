@@ -313,7 +313,7 @@ More examples, in languages, are in `narrative-languages.md`.
       - a sentence that reads like one of the "Written" sentences in the
         table of `prose.md`
    3. Gaps. The session that wrote the code does not judge its own gaps,
-      because it already knows what each line does. It runs `kt:read`
+      because it already knows what each line does. It runs the cold read
       as `checks.md` says and closes each stop the reader lists. An audit
       lists each line where the reader would stop, and each function that
       qualifies for a walkthrough and has none, as a question under

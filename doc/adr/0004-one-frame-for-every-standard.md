@@ -19,7 +19,8 @@ subject in it.
 Both reader skills ran on one agent whose prompt was four sentences. The way
 each reader thinks was written in its skill, so the cold reader and the
 auditor shared a prompt although one must know no rule and the other must
-cite one.
+cite one. Each reader was a skill that Claude Code forked, and the skill ran
+the part list, the step check and `git diff` when it loaded.
 
 ## Decision
 
@@ -42,12 +43,28 @@ change adds or rewrites, in every repository, because bringing existing code
 under a rule changes what it does. A piece that a change supersedes is part
 of that change (record 0013), and ending it is no such repair.
 
-An agent says who reads, and a skill says what is read and how the answer is
-formed. `kt:read` runs on `kt:cold-reader`, which knows no rule and reports
-where it stops. `kt:audit` runs on `kt:auditor`, which writes a row only for
-a line that breaks a rule it can cite, and takes one subject per run.
+A subagent's file says who reads, and a task, the file that the reader is
+given, says what is read and how the answer is formed. The cold read runs on
+`kt-cold-reader`, which knows no rule and reports where it stops. The audit
+runs on `kt-auditor`, which writes a row only for a line that breaks a rule it
+can cite, and takes one subject per run.
+
+A script of the standards, `reader_task.py`, writes a reader's task into a
+file. It puts the task together from fragments in `tasks/`, each taken
+where its condition holds, such as the changed lines for a range, and fills
+in what the reader is to see, such as the spans of a part or the output of
+the step check. The session then starts the reader with the one line that
+the script prints and adds no word to it. A wrong call of the script, such
+as one with a range that git does not know, fails there, before a reader
+starts. Only Claude Code runs a command when it loads a skill, so the
+script runs the part list, the step check and `git diff` itself, and the
+reader needs no tool that runs a command.
 
 ## Rejected alternatives
+
+- The session writes the reader's whole prompt from spans it gathered
+  itself. That puts the reader's text in the caller's hands, where the
+  script leaves the caller one fixed line.
 
 - A sibling skill for code and tests beside `doc-discipline`. It would have
   written the frame twice, and the two copies would have drifted.
@@ -71,8 +88,9 @@ a line that breaks a rule it can cite, and takes one subject per run.
 ## Consequences
 
 Every stage that named `kt:doc-discipline`, `kt:doc-read`, `kt:doc-audit` or
-`kt:doc-reader` names `kt:standards`, `kt:read`, `kt:audit`, and
-`kt:cold-reader` or `kt:auditor`. A repository's instruction file that names
+`kt:doc-reader` names the standards, the cold read, the audit, and
+`kt-cold-reader` or `kt-auditor`, each stage once it is converted to the
+installer. A repository's instruction file that names
 the old skills by name needs the new names.
 
 Record 0006 adds a third stance, the attacker. Record 0012 adds the three

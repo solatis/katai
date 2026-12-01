@@ -1,14 +1,3 @@
----
-name: read
-description: Reads a change as someone who has not seen it and returns the places where that reader stops. The checks of `kt:standards` run it, and it changes no file.
-context: fork
-agent: kt:cold-reader
-background: false
-user-invocable: false
-argument-hint: "<base>...HEAD <part> | <path>[,<path>]... <part>"
-allowed-tools: Bash(python3 "${CLAUDE_SKILL_DIR}/../standards/scripts/change_parts.py" *), Bash(true)
----
-
 # Read a change cold
 
 You read one part of a change cold and report every place where you had to
@@ -16,16 +5,15 @@ stop.
 
 ## The change
 
-The change is part $1 of $0, and $0 is a git range or one or more paths joined
-by commas. For paths, each span below is a whole file, or a piece of a long
-file that the script cut into several parts, and every line of such a span
-counts as changed. These are the spans of lines that the part covers:
+The change is part {{part}} of {{scope}}, which is a git range or one or more
+paths joined by commas. For paths, each span below is a whole file, or a piece
+of a long file that the script cut into several parts, and every line of such
+a span counts as changed. These are the spans of lines that the part covers:
 
-!`python3 "${CLAUDE_SKILL_DIR}/../standards/scripts/change_parts.py" $0 $1 2>&1 || true`
+{{spans}}
 
 Each line names a file and a span of lines in it, as the file is on disk now,
-in the form `<path>:<start>-<end>`. A line that starts with `change_parts:`
-is an error of the call, and "Your answer" says what you answer then.
+in the form `<path>:<start>-<end>`.
 
 ## What you open
 
@@ -91,13 +79,10 @@ each item of `rest` hold?".
 
 ## Your answer
 
-When the spans above hold a line that starts with `change_parts:`, you read
-nothing, and your whole answer is one line: `error: ` followed by that line.
-
-Otherwise answer in this form and add nothing before or after it:
+Answer in this form and add nothing before or after it:
 
 ```
-read $0 part $1: <files> files, <functions> functions, <sections> sections, <rows> rows, last lines <path>:<line> ...
+read {{scope}} part {{part}}: <files> files, <functions> functions, <sections> sections, <rows> rows, last lines <path>:<line> ...
 <path>:<line> | stop | <the question>
 <path>:<line> | plan | <the question the function's top should have answered>
 <path>:<line> | empty | <the first words of the comment>

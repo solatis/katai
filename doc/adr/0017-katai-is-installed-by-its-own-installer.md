@@ -87,7 +87,25 @@ command that the skill's script prints for its next step. pi's
 documentation lists the key among the fields of a skill, and Codex does not
 read it.
 
+After an install, the installer prints the settings that the agent needs
+so that katai can keep its files outside the project and reach GitHub:
+`permissions.additionalDirectories` in Claude Code, and the sandbox's
+`writable_roots` and `network_access` in Codex. It changes no settings
+file, because a settings file is the person's and a wrong edit there breaks
+the agent. A run of Codex 0.172.0 on 2026-12-01 showed both sides: without
+the settings, a command in the sandbox could neither write the state
+folder nor reach GitHub, and with them it could.
+
+The installer writes a file's bytes and keeps no mode, so an installed
+script is not executable, and a skill runs a shell script as
+`bash "<path>"`.
+
 ## Rejected alternatives
+
+- An edit of `~/.claude/settings.json` and `~/.codex/config.toml`, which
+  touches files that katai does not own and cannot take back by its
+  manifest.
+- A mode bit per file in the manifest, for two shell scripts.
 
 - Claude Code's plugin and marketplace. Only Claude Code and Codex read it,
   and it cannot rewrite a file per agent.

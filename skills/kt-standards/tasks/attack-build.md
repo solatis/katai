@@ -1,27 +1,17 @@
----
-name: attack-build
-description: Attacks what a built change says about itself, in its doc comments and its tests, and returns each claim it broke with the case that breaks it. The build stage runs it, and it changes no file.
-context: fork
-agent: kt:attacker
-background: false
-user-invocable: false
-argument-hint: "<base>...HEAD"
-allowed-tools: Bash(git diff:*), Bash(grep:*), Bash(true)
----
-
 # Attack a built change
 
-The change is the range `$0`. You attack the result as it is on disk.
+The change is the range `{{scope}}`. You attack the result as it is on disk.
 
 ## The changed lines
 
-!`git diff -U0 --no-color $0 2>/dev/null | grep -E '^(\+\+\+ |@@ |-)' || true`
+{{diff_outline}}
 
 Each `+++ b/<path>` line names a changed file, and each
 `@@ ... +<start>,<count> @@` line below it names changed lines in that file
-as it is on disk now. A line that opens with one `-` is a line that the
-change removed, and it is on disk no more. No lines here means that the range is wrong or
-changes nothing, and "What you report" says what you answer then.
+as it is on disk now, where a missing `,<count>` means one line. A
+`--- a/<path>` line above the `+++` line names the file as it was before the
+change. Every other line that opens with `-` is a line that the change
+removed, with one `-` added before its text, and it is on disk no more.
 
 ## What you open
 
@@ -69,10 +59,7 @@ code is right, and you are useful only while you look for where it is not.
 
 ## What you report
 
-When "The changed lines" above holds no line, you attack nothing, and your
-whole answer is one line: `error: no changed lines in $0`.
-
-Otherwise the first line repeats your arguments. Then one row per finding:
+The first line repeats the range. Then one row per finding:
 
 ```
 <path>:<line> | <the claim, in a few words> | <the case, exact enough to try>

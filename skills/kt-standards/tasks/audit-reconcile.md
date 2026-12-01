@@ -1,10 +1,10 @@
-# Reconciling against a plan document
+## Reconciling against a plan document
 
 A plan document says what the comments and documents were going to be,
-written while the reasons were still in context; the code says what they
+written while the reasons were still in context. The code says what they
 became. The gap between the two is where reasons get lost, because the plan
-is deleted once its work lands. `kt:audit` follows these steps when
-its caller names a plan:
+is deleted once its work lands. You follow these steps when the caller
+names a plan:
 
 1. Collect every promise the plan makes about prose: each claim in the
    sketches of its design section, and each row of its rationale table and

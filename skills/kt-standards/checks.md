@@ -12,27 +12,32 @@ checkout, such as with `mktemp -d`, and saves each answer there as a file of
 its own. Because the folder lies outside the checkout, no answer reaches a
 commit, and the session's report names the folder. `<base>` is the revision
 the change started from. `<scripts>` is the absolute path of the scripts
-folder, as the loaded `kt:standards` shows it in "The scripts".
+folder, as `SKILL.md` of this skill shows it in "The scripts". A check that
+runs in a subagent has two moves: the command of `reader_task.py`, and the
+start of the reader with the `prompt:` line that the command prints, as
+"The checks that run in a subagent" in `SKILL.md` says.
 
 ## Held to the owner's lines
 
 Where the stage printed `owner: shared`, the checks judge only the lines that
 the change adds or rewrites, because the rest of the code belongs to other
-people. Where the stage printed `owner: own`, every check covers whole
-files. "What a change is held to" in `SKILL.md` says when an `owner:` line
-counts as shared.
+people. Where the stage printed `owner: own`, the checks of comments and
+documents cover whole files, and the audits of code and tests still hold to
+the lines that the change adds or rewrites. "What a change is held to" in
+`SKILL.md` says when an `owner:` line counts as shared.
 
 - The step check runs with `--lines <base>...HEAD`, in steps 1 and 6.
 - A reader's stop on a line that the change does not touch is declined with
   the reason "outside the change", in step 3.
-- `kt:audit` gets the token `lines` after the range, in step 5.
+- The audit gets `--lines`, in step 5.
 - A comment block that another author wrote stays as "What a change is
   held to" in `SKILL.md` says, and its finding is listed under "Checks".
 
 ## The attack
 
-Before every other check, run `kt:attack-build <base>...HEAD`, with the
-range and no other word. The attacker reads the changed code and tests and
+Before every other check, run the attack: `reader_task.py attack-build
+<base>...HEAD --out <file>`, and start its reader with the `prompt:` line
+that the script prints. The attacker reads the changed code and tests and
 what they say about themselves, and no plan. Save its answer verbatim. Close
 each finding in one of three ways: a fix with the test that pins it, a
 question to the owner, or a decline with the line of code or the test that
@@ -42,16 +47,17 @@ attack runs once.
 
 ## Code and tests
 
-Before the steps below, when the change adds or rewrites code, run
-`kt:audit <base>...HEAD lines focus: code`, and when it adds or rewrites
-tests, run `kt:audit <base>...HEAD lines focus: tests`. A change with a
-plan adds `plan: <plan>`, and the tests audit then also holds each test
-against its entry in the plan's Tests part. Both carry `lines` in every
-repository, because code and tests are held only to what a change adds or
-rewrites. Save each report verbatim. Close each row in one of three ways: a
-commit that changes the code or the test, a question to the owner, or a
-decline with its reason. A row about a line the change did not add or
-rewrite is declined as outside the change.
+Before the steps below, when the change adds or rewrites code, run the audit
+`reader_task.py audit <base>...HEAD --lines --focus code`, and when it adds or
+rewrites tests, the audit `reader_task.py audit <base>...HEAD --lines --focus
+tests`. Each command takes `--out <file>`, and the session starts its reader
+as for the attack. A change with a plan adds `--plan <plan>`, and the tests
+audit then also holds each test against its entry in the plan's Tests part.
+Both carry `--lines` in every repository, because code and tests are held only
+to what a change adds or rewrites. Save each report verbatim. Close each row
+in one of three ways: a commit that changes the code or the test, a question
+to the owner, or a decline with its reason. A row about a line the change did
+not add or rewrite is declined as outside the change.
 
 ## The steps
 
@@ -77,9 +83,10 @@ rewrite is declined as outside the change.
    well.
 
 2. Run `python3 <scripts>/change_parts.py <base>...HEAD`. It prints the
-   parts of the change, about 300 changed lines each. Then call
-   `kt:read <base>...HEAD <part>` once for each part, with the range and
-   the part number and no other word. The calls may run side by side. Save
+   parts of the change, about 300 changed lines each. Then run the cold read
+   of each part: `reader_task.py read <base>...HEAD <part> --out <file>`,
+   and start its reader with the `prompt:` line that the script prints. The
+   reads may run side by side. Save
    the answers verbatim in the order of the parts. A reader that gets a
    large change whole spreads its attention thin and reports little toward
    its end.
@@ -101,13 +108,14 @@ rewrite is declined as outside the change.
 
 4. When step 3 changed a comment, a document or the code, run a second
    round. In it, list the parts of `<head>...HEAD` with the head you noted in
-   step 3, and call `kt:read <head>...HEAD <part>` for each part as in
+   step 3, and run the cold read of `<head>...HEAD` for each part as in
    step 2, so that the new readers read what step 3 changed. Save their
    answers and close their stops as in step 3. No third round follows.
-5. Run `kt:audit <base>...HEAD plan: <plan>` when the change has a
-   plan, and `kt:audit <base>...HEAD` when it has none. Held to the
-   owner's lines, the word `lines` follows the range. Where the plan names a
-   document that the change did not change, its path follows `also:`. Save
+5. Run the audit `reader_task.py audit <base>...HEAD --plan <plan>` when
+   the change has a plan, and without `--plan` when it has none, with
+   `--out <file>` and the start of its reader. Held to the owner's lines,
+   the command also takes `--lines`. Where the plan names a document that the
+   change did not change, `--also <path>` names it. Save
    the report verbatim. Apply each row, or decline it with its reason. A row
    that rewrites lines outside the change applies only to a block the owner
    wrote.
@@ -133,14 +141,13 @@ applied or declined. Each stop gets one of these lines:
 <path>:<line> | decline: <reason>
 ```
 
-A check counts as run only when its saved answer exists and does not start
-with `error:`. A session that reports a check without the saved answer
-reports a check that did not run.
+A check counts as run only when its saved answer exists. A session that
+reports a check without the saved answer reports a check that did not run.
 
 ## Examples
 
-Correct: the session lists two parts of `main...HEAD`, runs
-`kt:read main...HEAD 1` and `kt:read main...HEAD 2`, saves the
+Correct: the session lists two parts of `main...HEAD`, runs the cold reads
+of parts 1 and 2 side by side, saves the
 answers with twelve stops, renames one variable, writes nine notes from the
 code and the tests, asks the owner about a constant, and declines one stop
 because the standard library defines the term. The reader of the second round
@@ -159,9 +166,9 @@ row as a finding left in a block of another author.
 
 Incorrect: the session reads its own comments again and reports that it
 found no gaps. It already knows what each line does, so it cannot see where
-a reader stops. Or the session adds a hint to the call, such as
-`kt:read main...HEAD 1 the parser is the risky part`. A hint tells the
-reader what the author knows, and `kt:read` passes the range and the
-part number alone to the reader. Or the session asks a subagent to write the
+a reader stops. Or the session adds a hint to the line it passes to the
+reader, such as "the parser is the risky part". A hint tells the reader
+what the author knows, and the `prompt:` line that `reader_task.py` prints
+is passed alone. Or the session asks a subagent to write the
 missing comments. The subagent does not know the reasons, so it writes
 paraphrases and guesses.

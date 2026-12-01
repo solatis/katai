@@ -1,7 +1,6 @@
 ---
-name: standards
+name: kt-standards
 description: The standards of the katai stages -- one rule file per subject, how a repository departs from a rule, the checks after a change, and the repair of existing code and documents. Loaded before code, a plan or a document is written.
-user-invocable: false
 ---
 
 # Standards
@@ -97,20 +96,22 @@ Where the repository has no "Documentation strategy":
 
 ## Files
 
-| File                      | Read it                                                                                     |
-| ------------------------- | ------------------------------------------------------------------------------------------- |
-| `comments.md`             | before you write or change code or a sketch: the rules for comments                         |
-| `prose.md`                | before you write a sentence of a comment or a document                                      |
-| `narrative.md`            | before you write or change code, or the sketches of a plan                                  |
-| `narrative-languages.md`  | before you write or change code: the examples of `narrative.md` in languages                |
-| `placement.md`            | before you write or move a document, or a comment that holds knowledge                      |
-| `names.md`                | before you name a type, an interface, a function, a field, a module or a file               |
-| `code.md`                 | before you sketch or write a function, a type or a module                                   |
-| `tests.md`                | before you sketch or write a test                                                           |
-| `checks.md`               | after a change is complete, before it leaves the session                                    |
-| `repair.md`               | when you are asked to bring existing code and documents under the rules                     |
-| `scripts/check_steps.py`  | the step check: it checks walkthrough numbers, back-references and denied marks             |
-| `scripts/change_parts.py` | the part list: it splits a change, or the files under given paths, into parts for `kt:read` |
+| File                      | Read it                                                                                         |
+| ------------------------- | ----------------------------------------------------------------------------------------------- |
+| `comments.md`             | before you write or change code or a sketch: the rules for comments                             |
+| `prose.md`                | before you write a sentence of a comment or a document                                          |
+| `narrative.md`            | before you write or change code, or the sketches of a plan                                      |
+| `narrative-languages.md`  | before you write or change code: the examples of `narrative.md` in languages                    |
+| `placement.md`            | before you write or move a document, or a comment that holds knowledge                          |
+| `names.md`                | before you name a type, an interface, a function, a field, a module or a file                   |
+| `code.md`                 | before you sketch or write a function, a type or a module                                       |
+| `tests.md`                | before you sketch or write a test                                                               |
+| `checks.md`               | after a change is complete, before it leaves the session                                        |
+| `repair.md`               | when you are asked to bring existing code and documents under the rules                         |
+| `scripts/check_steps.py`  | the step check: it checks walkthrough numbers, back-references and denied marks                 |
+| `scripts/change_parts.py` | the part list: it splits a change, or the files under given paths, into parts for the cold read |
+| `scripts/reader_task.py`  | writes the task of a reader into a file, as "The checks that run in a subagent" says            |
+| `tasks/`                  | the texts of the readers' tasks, which `reader_task.py` puts together                           |
 
 ### What a stage reads
 
@@ -135,26 +136,27 @@ of that subject, and no file more. Each katai stage reads at these points:
   `names.md`, `code.md` and `tests.md`. Its commits carry code, tests,
   comments and documents, and its audits hold them to each of these files. It reads `checks.md` after
   the last code commit of its first issue, before the first check.
-- A fork reads what its own skill names. `kt:read` and `kt:attack-build`
-  read no rule file. `kt:attack-plan` reads rules 13 to 18 and the section "The
-  pieces a change meets" of `code.md`, because the plan's table states its
-  claims in their terms. `kt:audit` reads the files of its focus.
+- A reader reads what its task names. The cold reader and the attacker of
+  a built change read no rule file. The attacker of a plan reads rules 13
+  to 18 and the section "The pieces a change meets" of `code.md`, because
+  the plan's table states its claims in their terms. The auditor reads the
+  rule files of its subject, which its task names: those of comments and
+  documents without `--focus`, and those of code or tests with it.
 - A session outside the stages reads by the table above.
 
 ## The scripts
 
-The scripts are in `${CLAUDE_SKILL_DIR}/scripts/`. `${CLAUDE_SKILL_DIR}` is
-the absolute path of this skill's directory, and Claude Code writes it in
-when it loads this guide. The other files of this skill and the stages run
-the scripts by the path that the loaded guide shows here, so that they work
-in any checkout and any directory. The step check runs in one of five forms:
+The scripts are in `{{skill_dir}}/scripts/`, the absolute path that the
+installer wrote in. The other files of this skill and the stages run the
+scripts by the path that this guide shows here, so that they work in any
+checkout and any directory. The step check runs in one of five forms:
 
 ```
-python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" --plan <plan.md>
-python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" [--deny REGEX]... [--warn] <path>...
-python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" [--deny REGEX]... --git-range <base>...<rev> [--markdown-too] [--lines <base>...<rev>]
-python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" --markdown <file.md>
-python3 "${CLAUDE_SKILL_DIR}/scripts/check_steps.py" --words <any words>
+python3 "{{skill_dir}}/scripts/check_steps.py" --plan <plan.md>
+python3 "{{skill_dir}}/scripts/check_steps.py" [--deny REGEX]... [--warn] <path>...
+python3 "{{skill_dir}}/scripts/check_steps.py" [--deny REGEX]... --git-range <base>...<rev> [--markdown-too] [--lines <base>...<rev>]
+python3 "{{skill_dir}}/scripts/check_steps.py" --markdown <file.md>
+python3 "{{skill_dir}}/scripts/check_steps.py" --words <any words>
 ```
 
 `--plan` checks the sketches of a plan as `--markdown` does, and also its
@@ -175,56 +177,80 @@ finding.
 
 ## The checks that run in a subagent
 
-Four companion skills run in a subagent of their own: `kt:read` on the
-agent `kt:cold-reader`, `kt:audit` on the agent `kt:auditor`, and
-`kt:attack-plan` and `kt:attack-build` on the agent `kt:attacker`. The
-cold reader knows no rule and no plan and reports where it stops. The
-auditor knows the rules and reports each line that breaks one. The
+Three readers run as subagents: `kt-cold-reader`, `kt-auditor` and
+`kt-attacker`. Their files lie in `subagents/` of this skill, and the
+installer writes each into the folder for subagents of each agent that an
+install names. The cold reader knows no rule and no plan and reports where it
+stops. The auditor knows the rules and reports each line that breaks one. The
 attacker knows the claims, and of the rules only the terms that its task
-names, and reports each claim it broke with the case that breaks it. An
-agent file says how its reader thinks, and
-the skill says what it reads and how it answers. Call each through the
-Skill tool, with the words after its name as its arguments. The subagent
-sees none of the conversation, and its last message comes back to the
-caller. The skill passes its first words to a script, so each of them is
-one plain word without quotes or spaces.
+names, and reports each claim it broke with the case that breaks it. A
+subagent's file says how its reader thinks, and its task says what it reads
+and how it answers.
 
-- `kt:read` takes the range of a change, or one or more paths joined
-  by commas, and the number of one part, and nothing else. For paths, the
-  parts hold the tracked files under them whole. The script leaves out the
-  files it also leaves out of a range, such as lock files and binary files.
-  The script splits a range into parts of about 300 changed lines, and paths
-  into parts of about 300 lines. One reader reads each part. A reader who has
-  not seen the change reads the files as they are on disk, every changed text
-  file included. It returns one row for each place where it stopped, and
-  each row names the kind of the stop.
-- `kt:audit <scope> [lines] [plan: <plan>] [focus: ...] [also: ...]`
-  takes a range or one path. `lines` holds it to the lines the change adds or
-  rewrites. It may also take a plan to reconcile against, a focus that limits
-  the checks, and the paths of documents that belong to the task, which the
-  subagent reads itself. It returns the report of the "Report" section below,
-  with each change it proposes as a row. Without a focus it audits comments
-  and documents. With `focus: code` it holds the scope against `code.md` and
-  `names.md`, and with `focus: tests` against `tests.md`, each in a run of
-  its own, so that no run reads every rule file. The scope of those two is a
-  range held to `lines`, or the path of a plan, whose Design and Tests part
-  are then audited before any code exists.
+The session runs a check in two steps. First it runs `reader_task.py`,
+which writes the reader's task into a file:
 
-- `kt:attack-plan <plan>` takes the path of one plan, and
-  `kt:attack-build <base>...HEAD` the range of a built change, and nothing
-  else. Each returns one row per finding, then what held and what it could
-  not read. The plan attack lists its own pieces between the two.
+```
+python3 "{{skill_dir}}/scripts/reader_task.py" read <range or paths> <part> --out <file>
+python3 "{{skill_dir}}/scripts/reader_task.py" audit <scope> [--lines] [--plan <plan>] [--focus code|tests] [--also <path>]... --out <file>
+python3 "{{skill_dir}}/scripts/reader_task.py" attack-build <base>...HEAD --out <file>
+```
 
-A call that cannot run, such as one with a range that git does not know,
-gets one line that starts with `error:` from each of the four skills, as its
-whole answer. That answer is no check that ran, and the caller corrects the
-call and runs the check again.
+The script prints three lines. `task:` names the file it wrote, which the
+session keeps with the answer, `subagent:` names the reader, and `prompt:`
+holds the line for the reader. Then the session starts the subagent that
+the `subagent:` line names, and passes the text of the `prompt:` line as
+the subagent's whole task, with no other word.
+The subagent sees none of the conversation, and its last message comes back
+to the session. This guide calls the three checks the cold read, the audit
+and the attack.
 
-The caller of an attack passes the plan or the range alone, for the same
-reason as the caller of `kt:read`. The caller of `kt:read` passes the range
-or the paths and the part number alone, because the reader is useful only
-while it does not know what the author knows. The caller of `kt:audit` adds
-facts about the task, and never its view of the result.
+- `read` takes the range of a change, or one or more paths joined by commas,
+  and the number of one part. For paths, the parts hold the tracked files
+  under them whole. The part list, `change_parts.py`, leaves out lock files,
+  binary files and the files of skipped folders, for paths as for a range.
+  It splits a range into parts of about 300 changed lines, and paths into
+  parts of about 300 lines. One reader reads each part. A reader who has not
+  seen the change reads the files of its part as they are on disk, every
+  text file of the part included. It returns
+  one row for each place where it stopped, and each row names the kind of
+  the stop.
+- `audit` takes a range or one path. `--lines` holds it to the lines the
+  change adds or rewrites. It may also take a plan to reconcile against with
+  `--plan`, and with `--also` the paths of documents that belong to the
+  task, which the subagent reads itself. It returns the report of the
+  "Report" section below, with each change it proposes as a row. Without
+  `--focus` it audits comments and documents. With `--focus code` it holds
+  the scope against `code.md` and `names.md`, and with `--focus tests`
+  against `tests.md`, each in a run of its own, so that no run reads every
+  rule file. The scope of those two is a range held to `--lines`, or the
+  path of a plan, whose Design and Tests part are then audited before any
+  code exists.
+- `attack-build` takes the range of a change that is committed. It returns
+  one row per finding, then under "Held" each claim it could not break with
+  what it tried, and under "Not read" what it could not open.
+
+The attack on a plan and the postmortem are checks of their stages, and the
+stage that runs each says how it is called.
+
+`--out` names the file of the task. In a stage, the task lies beside the
+answer that the stage saves, and its name is the answer's name with `-task`
+before `.md`. A read adds the number of its part after `-task`, because the
+cold reads of the parts of one change run side by side. An example is
+`fix-read-1-task-2.md` beside `fix-read-1.md`. Outside a stage, it is any path
+that the session can write and the reader can read, such as a file in the
+folder of the change's answers.
+
+A call that cannot work, such as one with a range that git does not know,
+fails at the command. The script exits 2 with one line
+`reader_task: <reason>` on stderr, writes no file and prints no line that
+starts a reader. The session corrects the call and runs the command again.
+
+The caller of every check passes the `prompt:` line and adds no word,
+because the reader is useful only while it does not know what the author
+knows. The caller of the audit adds facts about the task only through the
+options of `reader_task.py audit`, such as `--plan` and `--also`, and never
+its view of the result.
 
 ## Who writes
 
@@ -232,9 +258,10 @@ The session that owns a change writes its comments and documents. It writes
 each reason from evidence it can name: a line of code, a test, a document it
 moves or a commit. It asks the owner for a reason it has no evidence for. Ask
 the owner the way the owner's instructions say, and end your turn until the
-answer comes; where they say nothing, ask in this conversation. An agent that
-the session starts reports and writes nothing. The companion skills run on
-agents that have no tool that writes, so they cannot change a file.
+answer comes. Where they say nothing, ask in this conversation. An agent that
+the session starts reports and writes nothing. Where an agent can limit a
+subagent to reading, a reader gets no tool that writes. In every agent, the
+reader's text says that it changes no file.
 
 ## Hard limits
 
@@ -248,11 +275,11 @@ repair.
 2. Never invent rationale. A comment may only state what you verified from the
    code, the tests, the docs you are moving, or git history. If the "why" is
    unknown, write the "what" and ask the owner for the reason.
-   `kt:audit` lists the gap under "Rationale unknown" as a question.
+   The audit lists the gap under "Rationale unknown" as a question.
    Every "why" you intend to write names its evidence in the plan table of
    `narrative.md` or `placement.md`: a `file:line`, a test, the passage being
-   moved, or a commit. The evidence stays in the plan; it does not go into
-   the comment.
+   moved, or a commit. The evidence stays in the plan and does not
+   go into the comment.
 3. A wrong comment is worse than none. Verify every existing comment you touch
    against the code. Fix or delete stale ones, and never leave one you know
    is wrong. A comment that reads as a patch on an earlier version, or that
@@ -272,11 +299,12 @@ repair.
 
 ## Report
 
-Keep the report short, and list its rows. `kt:audit` writes the Run
+Keep the report short, and list its rows. The audit writes the Run
 line first, then its plan tables, then each other section as proposed
 changes. A session that repairs code writes each section as changes made.
 
-- Run: one line that repeats the caller's words verbatim, then the scope, the
+- Run: one line that repeats the caller's words verbatim, as the task
+  shows them, then the scope, the
   last line of the step check, and the number of functions at each level
   (bare, notes, walkthrough).
 - Moved: from -> to, one line each.
@@ -288,7 +316,8 @@ changes. A session that repairs code writes each section as changes made.
 - Rationale unknown: places where the why could not be verified, each as a
   question for the owner.
 - Unlanded from the plan: reasons the plan document promised that no comment
-  or document states; "none" when a plan was given and all landed.
+  or document states. The section says "none" when a plan was given and all
+  landed.
 - Dropped on purpose: plan promises that failed the cut pass, one line each
   with the defect.
 - Code, Tests: with `focus: code` or `focus: tests`, one row per line that

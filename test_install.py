@@ -197,6 +197,15 @@ def rendering_for(agent, home, env):
     )
 
 
+class SettingsLinesTest(unittest.TestCase):
+    def test_the_variables_move_the_settings_file_and_the_cache_folder(self):
+        env = {"CODEX_HOME": "/moved/codex", "XDG_CACHE_HOME": "/moved/cache"}
+        text = install.settings_lines(install.PROFILES["codex"], "/h", env)
+        self.assertIn("/moved/codex/config.toml", text)
+        self.assertIn("/moved/cache/gh-pr-watch", text)
+        self.assertNotIn("/h/.cache", text)
+
+
 class RenderingTest(unittest.TestCase):
     def test_paths_per_profile(self):
         cases = {
@@ -428,6 +437,41 @@ class InstallRoundTripTest(unittest.TestCase):
         self.assertEqual(self.run_installer("install", "claude", "--force")[0], 1)
         with open(target, "rb") as f:
             self.assertEqual(f.read(), b"mine\n")
+
+    def test_an_install_prints_the_settings_of_each_profile(self):
+        state = os.path.join(self.home, ".local", "state", "katai")
+        # Each row holds the settings file that the printed settings name, and
+        # a path that they hold, or None where nothing is printed. The lines
+        # of the changes open with the agent's name, and the settings follow
+        # them, so the first other line is the header of the settings.
+        cases = {
+            "claude": (os.path.join(self.home, ".claude", "settings.json"), state),
+            "codex": (os.path.join(self.home, ".codex", "config.toml"),
+                      os.path.join(self.home, ".cache", "gh-pr-watch")),
+            "pi": None,
+        }
+        for agent, expected in cases.items():
+            with self.subTest(agent):
+                _, out, _ = self.run_installer("install", agent)
+                settings = [l for l in out.splitlines() if not l.startswith(agent + ": ")]
+                if expected is None:
+                    self.assertEqual(settings, [])
+                else:
+                    self.assertIn(expected[0], settings[0])
+                    self.assertIn(expected[1], "\n".join(settings))
+
+    def test_an_uninstall_prints_no_settings(self):
+        self.run_installer("install", "claude", "codex")
+        _, out, _ = self.run_installer("uninstall", "claude", "codex")
+        self.assertEqual([l for l in out.splitlines() if not l.startswith(("claude: ", "codex: "))], [])
+
+    # The settings of Codex name the cache folder of the review watch, so
+    # the installer's two names must be the ones the watch script uses.
+    def test_the_codex_settings_name_the_cache_folder_of_the_review_watch(self):
+        script = os.path.join(CLONE, "skills", "kt-github", "scripts", "gh-pr-watch.sh")
+        with open(script) as f:
+            self.assertIn("${XDG_CACHE_HOME:-$HOME/%s}/%s"
+                          % (install.CACHE_FOLDER, install.WATCH_FOLDER), f.read())
 
     def test_a_dry_run_writes_nothing(self):
         status, out, _ = self.run_installer("install", "claude", "--dry-run")

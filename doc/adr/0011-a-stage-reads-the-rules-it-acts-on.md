@@ -57,7 +57,7 @@ stage without a read of `rule-changes.md`.
 
 An author reads each rule file that its work is held to, before the first
 work of that subject, and no file more. "What a stage reads" in
-`skills/standards/SKILL.md` is the one read list, and the stage texts name
+`skills/kt-standards/SKILL.md` is the one read list, and the stage texts name
 it:
 
 - The plan stage, before it writes the first plan: `comments.md`,
@@ -75,8 +75,8 @@ it:
 - The seed, before it shapes the first issue: rules 13 to 18 and the
   section on pieces of `code.md`, whose table its Existing pieces section
   holds (record 0013).
-- A fork reads what its own skill names. `kt:attack-plan` reads rule 15
-  and the section on pieces of `code.md`, whose terms the plan's table
+- A reader reads what its task names. `kt:attack-plan` reads rules 13 to
+  18 and the section on pieces of `code.md`, whose terms the plan's table
   uses.
 
 `checks.md` holds the one procedure of the checks after a change, with the
@@ -87,12 +87,12 @@ audit are closed, when the owner is asked, and that the push waits until
 every check has run.
 
 The examples of `narrative.md` in languages moved into
-`skills/standards/narrative-languages.md`, which the build and the audit
+`skills/kt-standards/narrative-languages.md`, which the build and the audit
 read and the plan does not, because the plan sketches in pseudocode. The
 repair of existing code and documents moved into
-`skills/standards/repair.md`, and the reconciling of a change against its
-plan into `skills/audit/reconcile.md`, because no stage repairs and only
-the audit reconciles.
+`skills/kt-standards/repair.md`, and the reconciling of a change against its
+plan into `skills/kt-standards/tasks/audit-reconcile.md`, because no stage
+repairs and only the audit reconciles.
 
 ## Rejected alternatives
 
@@ -118,7 +118,7 @@ the audit reconciles.
   and the plan, whose work is judged against fewer, reads fewer.
 - Cutting the examples of the rule files to save lines. An example carries
   a distinction that the rule's sentence does not.
-- Splitting `kt:github` into side files. It is loaded outside the stages by
+- Splitting `kt-github` into side files. It is loaded outside the stages by
   its description, and its section names are cited outside katai.
 
 ## Consequences

@@ -25,14 +25,13 @@ This file is for agents that change katai itself.
   folder is left.
 - `skills/` holds one folder per skill. `start`, `start-next`, `plan`, `build`
   and `merge` are the stage commands the owner types, as `/kt:<name>` in
-  Claude Code, from the plugin. `workflow`, `seed`,
-  `postmortem`, `standards`, `read`, `audit`, `attack-plan`,
-  `attack-build` and `github` are loaded by those and never typed.
+  Claude Code, from the plugin. `workflow`, `seed`, `postmortem` and
+  `attack-plan` are loaded by those and never typed.
   `skills/seed/project.md` is the project seed, which runs once in a
   repository, before the seed of its first piece of work, and writes the
   repository's local note.
-- `skills/github/` holds the commands of the pull-request and merge steps,
-  and its watchers of checks and reviews in `scripts/`. The model also
+- `skills/kt-github/` holds the commands of the pull-request and merge
+  steps, and its watchers of checks and reviews in `scripts/`. The model also
   loads it when pull-request work comes up outside a stage, and another
   skill may refer to it as "the github skill".
 - `skills/workflow/SKILL.md` holds what every stage reads. Its side files
@@ -41,25 +40,28 @@ This file is for agents that change katai itself.
   which stage reads each. The "Changing a rule" section of
   `skills/workflow/rule-changes.md` beside it holds for every change to a
   skill here.
-- `agents/` holds one read-only agent per stance. `read` runs on
-  `cold-reader.md`, which knows no rule and reports where it stops. `audit`
-  runs on `auditor.md`, which holds each line against a rule. `attack-plan`
-  and `attack-build` run on `attacker.md`, which assumes each claim is
-  false and builds the case that shows it. The seed's scouts are
-  `locator.md`, `tracer.md` and `sweeper.md`, which answer where something
-  is, how it works and whether something holds at every site of a set.
-  Each names its model on its `model:` line, and `skills/seed/scouts.md`
-  says when the seed sends one. An agent
-  file says how its reader thinks, and a skill says what is read and how
-  the answer is formed.
-- `skills/standards/` holds the frame every standard shares in `SKILL.md`,
+- `skills/kt-standards/subagents/` holds the three readers of the checks, one
+  per way of reading, and none of them writes: `kt-cold-reader.md`, which
+  knows no rule and reports where it stops, `kt-auditor.md`, which holds each
+  line against a rule, and `kt-attacker.md`, which assumes each claim is false
+  and builds the case that shows it.
+  `skills/kt-standards/scripts/reader_task.py` writes a reader's task into a
+  file from the fragments in `skills/kt-standards/tasks/`, and the session
+  starts the reader with the `prompt:` line that the script prints. A
+  subagent's file says how its reader thinks, and its task says what it reads
+  and how it answers.
+- `agents/` holds the seed's scouts, `locator.md`, `tracer.md` and
+  `sweeper.md`, which answer where something is, how it works and whether
+  something holds at every site of a set. Each names its model on its
+  `model:` line, and `skills/seed/scouts.md` says when the seed sends one.
+- `skills/kt-standards/` holds the frame every standard shares in `SKILL.md`,
   and one rule file per subject beside it: `comments.md`, `prose.md`,
   `names.md`, `code.md` and `tests.md`, with `narrative.md` on comments
   inside functions and `placement.md` on where knowledge lives. Its "What
   a stage reads" is the one read list of the stages. Beside them,
   `narrative-languages.md` holds the examples of `narrative.md` in
   languages, `checks.md` the checks after a change and `repair.md` the
-  repair of existing code and documents. `skills/audit/reconcile.md` holds
+  repair of existing code and documents. `tasks/audit-reconcile.md` holds
   how an audit reconciles a change against its plan.
 - `scripts/repo_state.py` runs at the start of every stage and prints what
   the stage needs to know about the repository. With `--note`, which only
@@ -68,8 +70,9 @@ This file is for agents that change katai itself.
   one, the line that sends the stage to the project seed.
   `scripts/step_check_prs.py` runs at the start of the merge stage. Their
   tests are beside them: `python3 -m unittest` in that folder.
-- `skills/standards/scripts/` holds the step check and the part list
-  with their tests: `python3 -m unittest` in that folder.
+- `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
+  part list `change_parts.py` and `reader_task.py`, with their tests:
+  `python3 -m unittest` in that folder.
 - `skills/kt-codebase-analysis/` runs when the owner types it or asks for
   it, also outside the stages. Its `scripts/` holds the step script and its
   tests: `python3 -m unittest` in that folder. Its subagent
@@ -113,7 +116,7 @@ that repository's instruction file.
   commit that the Temporary note of Layout names.
 - A change to katai, also one that adds a skill, an agent or a file, opens
   its design with the end state and the table of
-  `skills/standards/code.md`, "The pieces a change meets", for each skill,
+  `skills/kt-standards/code.md`, "The pieces a change meets", for each skill,
   agent, rule file and record that it meets, before any option is written.
 - Commit messages are one line: `type(scope): subject`, imperative and
   lowercase, with no body.
