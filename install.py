@@ -44,10 +44,10 @@ LEFT_OUT_PATTERNS = ("test_*.py", ".*")
 # folder too.
 STATE_FOLDER = (".local", "state", "katai")
 MANIFEST_PATH = STATE_FOLDER + ("install.json",)
-# The review watch of `kt-github` keeps its state in WATCH_FOLDER below the
-# cache folder, which is `XDG_CACHE_HOME` where that variable is set, and
-# CACHE_FOLDER below the home folder otherwise. InstallRoundTripTest holds
-# both names to `gh-pr-watch.sh`.
+# The review watch of `kt-github` keeps its state in the folder WATCH_FOLDER
+# of a cache folder. The cache folder is `XDG_CACHE_HOME` where that
+# variable is set, and the folder CACHE_FOLDER of the home folder otherwise.
+# InstallRoundTripTest holds both names to `gh-pr-watch.sh`.
 CACHE_FOLDER = ".cache"
 WATCH_FOLDER = "gh-pr-watch"
 # What `disk_hashes` gives a path that holds a folder or a link. It matches
