@@ -40,8 +40,14 @@ LEFT_OUT_PATTERNS = ("test_*.py", ".*")
 # The manifest lies in katai's state folder, beside the folders where katai
 # keeps the plans of each repository. One file of the folder that Codex and
 # pi share belongs to both agents, so its record cannot live in either
-# agent's folder.
-MANIFEST_PATH = (".local", "state", "katai", "install.json")
+# agent's folder. The settings that the installer prints name the state
+# folder too.
+STATE_FOLDER = (".local", "state", "katai")
+MANIFEST_PATH = STATE_FOLDER + ("install.json",)
+# The cache folder of the review watch of `kt-github`, as parts below the
+# home folder, where `gh-pr-watch.sh` keeps its state when no variable moves
+# it. A test holds the last part to the script.
+WATCH_CACHE = (".cache", "gh-pr-watch")
 # What `disk_hashes` gives a path that holds a folder or a link. It matches
 # no hash, so an install refuses the path as it refuses a file that the
 # person edited.
@@ -70,9 +76,15 @@ TomlForm = namedtuple("TomlForm", "")
 # folder, and `agent_folder_variable` is the environment variable that moves
 # it. A root is path parts below the home folder, or below the agent's own
 # folder where it opens with AGENT_FOLDER. `subagent_form` is a MarkdownForm
-# or a TomlForm.
+# or a TomlForm. `settings_file` is the file in which the agent keeps its
+# settings, as parts that `root` takes, or None where katai needs no setting
+# of the agent. `settings` holds one line per setting that katai needs, with
+# the setting's key and why katai needs it, and with `{{state_folder}}` and
+# `{{watch_cache}}` where the line names a path.
 Profile = namedtuple(
-    "Profile", "agent_folder agent_folder_variable skills_root subagents_root subagent_form"
+    "Profile",
+    "agent_folder agent_folder_variable skills_root subagents_root subagent_form"
+    " settings_file settings",
 )
 
 PROFILES = {
@@ -85,6 +97,13 @@ PROFILES = {
         skills_root=(AGENT_FOLDER, "skills"),
         subagents_root=(AGENT_FOLDER, "agents"),
         subagent_form=MarkdownForm({READ: "Read, Grep, Glob", RUN: "Read, Grep, Glob, Bash"}),
+        # Claude Code grants a folder outside the project by
+        # `permissions.additionalDirectories`.
+        settings_file=(AGENT_FOLDER, "settings.json"),
+        settings=(
+            '`permissions.additionalDirectories` lists "{{state_folder}}": katai keeps '
+            "its plans and notes there, outside the project",
+        ),
     ),
     # Codex reads user skills from `~/.agents/skills/`, and subagents as TOML
     # from `agents/` in its own folder, which `CODEX_HOME` moves.
@@ -94,6 +113,15 @@ PROFILES = {
         skills_root=(".agents", "skills"),
         subagents_root=(AGENT_FOLDER, "agents"),
         subagent_form=TomlForm(),
+        # Codex's sandbox writes outside the project only below
+        # `writable_roots`, and reaches the network only with
+        # `network_access`, both in the table `[sandbox_workspace_write]`.
+        settings_file=(AGENT_FOLDER, "config.toml"),
+        settings=(
+            '`writable_roots` of `[sandbox_workspace_write]` lists "{{state_folder}}" and '
+            '"{{watch_cache}}": katai keeps its plans there, and the review watch its state',
+            "`network_access = true` in `[sandbox_workspace_write]`: `gh` reaches GitHub",
+        ),
     ),
     # pi reads user skills from `~/.agents/skills/` too. It has no subagents
     # of its own, and the extension `@mjakl/pi-subagent` reads them as
@@ -107,6 +135,9 @@ PROFILES = {
         # The extension's `tools` line is a comma-separated list of pi's
         # built-in tools.
         subagent_form=MarkdownForm({READ: "read,grep,find,ls", RUN: "read,grep,find,ls,bash"}),
+        # pi asks for no permission and has no sandbox.
+        settings_file=None,
+        settings=(),
     ),
 }
 
@@ -562,6 +593,24 @@ def apply_changes(decided, roots):
             remove_empty_folders(os.path.dirname(c.path), roots)
 
 
+def settings_lines(profile, home, env):
+    """Return the lines printed after an install: each setting of the
+    profile, with the paths of this home filled in, or no line where the
+    profile names no setting."""
+    if not profile.settings:
+        return ""
+    # The settings file lies in the folder that `root` gives, so it follows
+    # the agent's variable as an install does.
+    settings_file = root(profile.settings_file, profile, home, env)
+    paths = {
+        "state_folder": os.path.join(home, *STATE_FOLDER),
+        "watch_cache": os.path.join(home, *WATCH_CACHE),
+    }
+    lines = ["katai needs these settings in %s:" % settings_file]
+    lines += ["- " + fill(s, paths) for s in profile.settings]
+    return "\n".join(lines) + "\n"
+
+
 def parse_args(argv):
     """Parse `install | uninstall`, one or more agents, `--home`, `--dry-run` and `--force`."""
     p = argparse.ArgumentParser(
@@ -601,6 +650,9 @@ def install_agents(args, source, default_home, env, out, err):
     #    two, the next install adopts each file that was written whole, and
     #    drops the record of each file that was removed. A file cut short by
     #    the crash matches no hash and is a conflict.
+    # 5. After an install, we print the settings that the agent's profile
+    #    names, also when nothing changed, because the person may not have
+    #    set them yet. An uninstall prints none.
     home, env = home_and_env(args.home, default_home, env)
     manifest = os.path.join(home, *MANIFEST_PATH)
     try:
@@ -633,6 +685,10 @@ def install_agents(args, source, default_home, env, out, err):
                 continue
             apply_changes(decided, roots)
             write_manifest(manifest, next_manifest(recorded, decided, agent))
+
+            # 5. print the settings
+            if args.command == "install":
+                out.write(settings_lines(profile, home, env))
     except (InstallError, OSError) as e:
         print("install: %s" % e, file=err)
         return 2

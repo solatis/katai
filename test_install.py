@@ -429,6 +429,36 @@ class InstallRoundTripTest(unittest.TestCase):
         with open(target, "rb") as f:
             self.assertEqual(f.read(), b"mine\n")
 
+    def test_an_install_prints_the_settings_of_each_profile(self):
+        state = os.path.join(self.home, ".local", "state", "katai")
+        # Each row holds the settings file the lines name, and a path that
+        # they hold, or None for no line.
+        cases = {
+            "claude": (os.path.join(self.home, ".claude", "settings.json"), state),
+            "codex": (os.path.join(self.home, ".codex", "config.toml"),
+                      os.path.join(self.home, ".cache", "gh-pr-watch")),
+            "pi": None,
+        }
+        for agent, expected in cases.items():
+            with self.subTest(agent):
+                _, out, _ = self.run_installer("install", agent)
+                settings = [l for l in out.splitlines() if not l.startswith(agent + ": ")]
+                if expected is None:
+                    self.assertEqual(settings, [])
+                else:
+                    self.assertIn(expected[0], settings[0])
+                    self.assertIn(expected[1], "\n".join(settings))
+
+    def test_an_uninstall_prints_no_settings(self):
+        self.run_installer("install", "claude", "codex")
+        _, out, _ = self.run_installer("uninstall", "claude", "codex")
+        self.assertEqual([l for l in out.splitlines() if not l.startswith(("claude: ", "codex: "))], [])
+
+    def test_the_codex_settings_name_the_cache_folder_of_the_review_watch(self):
+        script = os.path.join(CLONE, "skills", "kt-github", "scripts", "gh-pr-watch.sh")
+        with open(script) as f:
+            self.assertIn("${XDG_CACHE_HOME:-$HOME/%s}/%s" % install.WATCH_CACHE, f.read())
+
     def test_a_dry_run_writes_nothing(self):
         status, out, _ = self.run_installer("install", "claude", "--dry-run")
         self.assertEqual(status, 0)
