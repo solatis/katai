@@ -23,11 +23,11 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
 from collections import namedtuple
 
-from state import SEED_SUFFIX, STATE_FOLDER, State, Stop, from_json, state_or_stop, to_json
+from state import (STATE_FOLDER, State, Stop, from_json, git_out, runner, state_or_stop,
+                   to_json)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -129,6 +129,11 @@ def the_unit(state, facts):
     return facts.get("unit") or (units[0] if len(units) == 1 else None)
 
 
+def has_drafts(state, facts):
+    """Return whether the unit of the run has draft plans."""
+    return any(p.get("Status") == "draft" for p in plans_of(state, the_unit(state, facts)))
+
+
 def stop_reason(state, facts):
     """Return why the stage stops for its unit, or None where it goes on."""
     if isinstance(state, Stop):
@@ -162,7 +167,7 @@ def items_made_by(state, facts):
     # GitHub issue there is a stray item. Evidence that reads `unknown`
     # counts as another tracker, whose part asks the owner how the item is
     # made.
-    if keys_in_use(keys) or "unknown" in (keys + milestones + issues):
+    if keys_in_use(keys) or any(v.startswith("unknown") for v in (keys, milestones, issues)):
         return IN_ANOTHER_TRACKER
     if not milestones.startswith("0 ") or not issues.startswith("0 "):
         return AS_GITHUB_ISSUES
@@ -258,14 +263,14 @@ def plan_values(state, facts):
     unit = the_unit(state, facts)
     report = report_of(state, unit) or {}
     folder = labelled(state, "plans")
-    script = facts.get("script", "step.py")
+    script = facts["script"]
     return {
         "unit": unit,
         "plans_folder": folder,
-        "seed_report": os.path.join(folder, unit + SEED_SUFFIX),
+        "seed_report": os.path.join(folder, report["file"]) if report else "none",
         "plans": bullets(["%s, Status: %s" % (p["file"], p.get("Status"))
                           for p in plans_of(state, unit)]),
-        "note_path": labelled(state, "local note").rpartition(" (excluded")[0],
+        "note_path": state.note.path,
         "standards": STANDARDS,
         "attack_script": ATTACK_SCRIPT,
         "tracker_skill": report.get("tracker_skill") or "none",
@@ -354,7 +359,7 @@ def first_step(state, facts):
         return "stop"
     # Draft plans are tested before the seed report, because a unit with
     # drafts has both until the approval, and it resumes at the review.
-    if any(p.get("Status") == "draft" for p in plans_of(state, the_unit(state, facts))):
+    if has_drafts(state, facts):
         return "review"
     return next_step("items", state, facts)
 
@@ -364,8 +369,8 @@ def opening_facts(state, facts):
     whether it opened at draft plans."""
     if isinstance(state, Stop) or the_unit(state, facts) is None:
         return facts
-    drafts = any(p.get("Status") == "draft" for p in plans_of(state, the_unit(state, facts)))
-    return {**facts, "unit": the_unit(state, facts), **({"drafts": "yes"} if drafts else {})}
+    drafts = {"drafts": "yes"} if has_drafts(state, facts) else {}
+    return {**facts, "unit": the_unit(state, facts), **drafts}
 
 
 # ---------------------------------------------------------------------------
@@ -442,9 +447,8 @@ def invoked_path(argv0):
 def checkout_top(cwd):
     """Return the top folder of the checkout that cwd is in, or cwd where git
     finds none."""
-    done = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=cwd,
-                          capture_output=True, text=True)
-    return done.stdout.strip() if done.returncode == 0 else os.path.realpath(cwd)
+    top, _ = git_out(runner(cwd), "rev-parse", "--show-toplevel")
+    return top.strip() if top else os.path.realpath(cwd)
 
 
 def run_path(top, home):
@@ -479,11 +483,14 @@ def read_run(path):
 
 def checked_unit(facts, unit):
     """Refuse a call that names another unit than the facts of the run file
-    hold.
+    hold, or that names none where the run file holds none.
 
     Raises StepError that names `open`, because the run file then belongs to
-    another run of the stage in this checkout.
+    another run of the stage in this checkout, or to a run that stopped or
+    asked which unit, and every step after `open` acts on one.
     """
+    if not (unit or facts.get("unit")):
+        raise StepError("the run in this checkout has no unit; run `open --unit <slug>`")
     if unit and facts.get("unit") and unit != facts["unit"]:
         raise StepError("the run in this checkout is for the unit %s, not %s; run `open` "
                         "to start again" % (facts["unit"], unit))
@@ -580,10 +587,6 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         else:
             state, facts = read_run(path)
             checked_unit(facts, call_facts.get("unit"))
-            # A run that stopped or asked which unit holds none, and every
-            # step after `open` acts on one.
-            if not (facts.get("unit") or call_facts.get("unit")):
-                raise StepError("the run in this checkout has no unit; run `open --unit <slug>`")
 
         # 2. add the facts
         facts = {**facts, **call_facts}
