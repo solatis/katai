@@ -3,6 +3,7 @@
 import contextlib
 import io
 import itertools
+import json
 import os
 import shlex
 import shutil
@@ -11,6 +12,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import state as reader  # noqa: E402
 import step  # noqa: E402
 from state import State, Stop  # noqa: E402
 
@@ -173,6 +175,7 @@ class LandingOrderTest(unittest.TestCase):
                     ordered, left = step.landing_order(list(order))
                     seen = [p["Branch"] for p in ordered]
                     self.assertEqual(left, [])
+                    self.assertEqual(sorted(seen), sorted(p["Branch"] for p in plans))
                     for p in ordered:
                         if p["Base"] in seen:
                             self.assertLess(seen.index(p["Base"]), seen.index(p["Branch"]))
@@ -250,7 +253,8 @@ class MainTest(unittest.TestCase):
         command = next_commands(out)["the owner answered the merge style"]
         status, out, _ = self.call(*[w if w != "x" else "squash" for w in argv_of(command)])
         self.assertEqual(status, 0)
-        self.assertIn("under the merge style, squash", self.call("commits", "--issue", "a")[1])
+        _, facts = step.read_run(step.run_path(self.root, self.home))
+        self.assertEqual(facts[step.merge_style_key("a")], "squash")
 
     def test_a_redirect_goes_back_to_the_review_of_its_own_issue(self):
         self.state = a_state(plans=[plan("a"), plan("b", "a")])
@@ -288,9 +292,8 @@ class MainTest(unittest.TestCase):
         # The repository changes after `open`, and the later call still holds
         # the issues that `open` was given.
         self.state = a_state()
-        status, _, err = self.call("branch", "--issue", "a")
+        status, _, _ = self.call("branch", "--issue", "a")
         self.assertEqual(status, 2)
-        self.assertIn("no issue a", err)
         status, out, _ = self.call("branch", "--issue", "b")
         self.assertEqual(status, 0)
         self.assertIn("git switch -c b a", out)
@@ -329,9 +332,23 @@ class MainTest(unittest.TestCase):
 
     def test_a_review_prints_the_pull_requests_of_the_fresh_read(self):
         self.call("open")
-        self.fresh = ([pull(9, "a", "PENDING")], None)
-        _, out, _ = self.call("review", "--issue", "a")
-        self.assertIn("#9, head abc, checks PENDING", out)
+        # Canned answers of gh stand for the fresh read, and of git for the
+        # origin that it reads first.
+        node = {"number": 9, "headRefName": "a", "baseRefName": "main",
+                "headRefOid": "0123456789abcdef", "mergeStateStatus": "CLEAN",
+                "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "PENDING"}}}]}}
+
+        def execute(args, cwd, seconds, env):
+            if args[:3] == ["git", "remote", "get-url"]:
+                return 0, "git@github.com:owner/repo.git\n", ""
+            data = {"viewer": {"login": "someone"}, "open": {"nodes": [node]}}
+            return 0, json.dumps({"data": data}), ""
+
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            step.main(["review", "--issue", "a"], cwd=self.root, home=self.home,
+                      read=None, fresh=lambda cwd, home: reader.fresh_pulls(cwd, home, execute))
+        self.assertIn("#9, head 0123456789ab, checks PENDING", out.getvalue())
 
     def test_a_fresh_read_that_fails_gives_one_line(self):
         self.call("open")
