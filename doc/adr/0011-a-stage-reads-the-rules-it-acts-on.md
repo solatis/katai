@@ -111,5 +111,5 @@ The script trusts what the model reports as the way a step ended and as
 the kind of the owner's argument.
 
 Measured on this repository, a `kt-start` with plans in flight printed 216
-lines, where the plugin's `/kt:start` with no argument had read about 500
-lines of katai text, as the earlier form of this record measured it.
+lines, where the plugin's `/kt:start` with no argument loaded
+`skills/workflow/SKILL.md` whole, 563 lines, before its own text.
