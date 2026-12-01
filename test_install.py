@@ -134,11 +134,11 @@ class SubagentSourceTest(unittest.TestCase):
                     self.assertEqual(s.description, description)
 
     def test_two_subagents_of_one_name_are_refused(self):
+        # Each skill holds its files and the texts of its subagents by path,
+        # as read_skills gives them.
         skills = {
             "kt-a": ({}, {"subagents/kt-x.md": SUBAGENT_SOURCE}),
-            # Each skill holds its files and the texts of its subagents by
-            # path, as read_skills gives them. The file names differ, and
-            # both front matters name kt-x.
+            # The file names differ, and both front matters name kt-x.
             "kt-b": ({}, {"subagents/kt-y.md": SUBAGENT_SOURCE}),
         }
         with self.assertRaises(install.InstallError) as raised:
@@ -332,9 +332,8 @@ class DecideChangesTest(unittest.TestCase):
                 self.assertEqual(result, {"/p": after} if after else {})
 
 
-# A second subagent, of another name than SUBAGENT_SOURCE and of the other
-# access, so that the two cover both values. No test here depends on the
-# access.
+# EXPLORER has another name than SUBAGENT_SOURCE, so that the two install
+# side by side.
 EXPLORER = "---\nname: kt-y\ndescription: Explores.\naccess: run\n---\n\nExplore.\n"
 
 
