@@ -135,10 +135,10 @@ How a rule change lands, once the owner asks for it:
   conventions lands as in the owner's own repository, in a pull request that
   the repository's other reviewers see. Like code orientation, it names
   nothing of katai and asks nobody to use katai, a coding assistant or a way
-  of keeping items. A sentence about the owner's workflow is a workflow fact:
-  write it into the local note, `.katai/AGENTS.md` in the main checkout, as
-  the part "Where a fact goes" of the steps of each stage says, and show it in the closing message, with no commit and no
-  record.
+  of keeping items. A sentence about the owner's workflow is a workflow fact.
+  Write it into the local note, `.katai/AGENTS.md` in the main checkout, as
+  the part "Where a fact goes" of the steps of each stage says, and show it in
+  the closing message, with no commit and no record.
 - The owner's own configuration. Edit the accepted sentence into its file
   and show the diff in the closing message.
 
