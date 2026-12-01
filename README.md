@@ -102,12 +102,16 @@ and, where a clear one exists, a direction for the fix. Once you approve the
 draft, it writes it to the repository's `lessons/` and
 changes no rule. You read the records of several units together and decide
 which rules change, so that no rule swings
-on the remarks of a single unit. Because that folder lies outside the
-project, an agent may need a setting to read and write it. After an
-install, the installer prints the settings that the agent needs, such as
-`permissions.additionalDirectories` in Claude Code, and the sandbox's
-`writable_roots` and `network_access` in Codex. It changes no settings file
-itself, because the file is yours.
+on the remarks of a single unit.
+
+That folder lies outside the project, and the review watch of `kt-github`
+keeps its state in `~/.cache/gh-pr-watch`, so an agent may need settings
+to write them and to let `gh` reach GitHub. After an install, the installer
+prints the settings that the agent needs:
+`permissions.additionalDirectories` for the state folder in Claude Code,
+and in Codex the sandbox's `writable_roots` for both folders and
+`network_access` for `gh`. It changes no settings file itself, because the
+file is yours.
 
 ## How katai fits a repository
 
