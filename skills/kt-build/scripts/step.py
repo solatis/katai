@@ -204,8 +204,10 @@ def start_of(plan, state, top, run_branches=()):
     if pull:
         if pull["checks"] in RUNNING + RED:
             return Start(CI, "pull request #%s, checks %s" % (pull["number"], pull["checks"]))
-        # A CI that could not be read is no CI that should have run, so its
-        # head goes to the review, where the owner hears of it.
+        # A head without checks stops only where the repository shows a CI
+        # that should have run. Without a CI it goes to the review, and so
+        # does a head whose CI could not be read, where the owner hears of
+        # it.
         ci = labelled(state, "ci")
         if pull["checks"] == "none" and ci != "none" and not ci.startswith("unknown"):
             return Start(HALTED, "nothing ran for the head of pull request #%s, though the "
@@ -399,8 +401,9 @@ def ci_parts(state, facts):
     katai's own watch, or the local checks of a repository without CI."""
     # The plan's `Steps:` line is asked before the repository's CI, because a
     # skill that takes the step also knows a CI that the files do not show.
-    # A CI that reads `unknown` gets the part that asks the owner which of the
-    # two holds, as a stage does where its text is silent.
+    # A CI that reads `unknown` gets the part that asks the owner whether a CI
+    # checks the pull requests here, as a stage does where its text is
+    # silent.
     ci = labelled(state, "ci")
     if ci_skill(plan_of_issue(state, facts) or {}):
         way = "ci-skill"
