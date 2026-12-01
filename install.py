@@ -163,7 +163,7 @@ PROFILES = {
         # skill as `/skill:<name>` in pi only while `enableSkillCommands` is
         # on, which is its default.
         settings=Settings((AGENT_FOLDER, "settings.json"), (
-            "`enableSkillCommands` stays true, its default: pi types a stage as "
+            "`enableSkillCommands` stays true, its default: a stage is typed in pi as "
             "`/skill:kt-start` only while it is on",
         )),
         gates_by_policy_file=False,
