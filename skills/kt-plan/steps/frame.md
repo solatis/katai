@@ -21,7 +21,7 @@ to you.
 The instruction files are the files the agent loaded in this session, such
 as `CLAUDE.md` and `AGENTS.md`. The local note, `<main checkout>/.katai/AGENTS.md`,
 holds the facts of the repository's workflow, and no agent loads it. This
-stage writes into it and reads no fact from it: the seed carried each fact
+stage writes into it and reads no fact from it. The seed carried each fact
 the unit rests on into its report, and the plans carry them on to the build
 and the merge. The owner's own configuration is the user-level instruction
 files, rules and skills of the owner's coding agent, which hold for the
@@ -102,7 +102,7 @@ conversation.
 - A lesson is never committed into a repository, and a memory note holds no
   lesson of its own.
 
-A reason you do not have is not invented, in any step; it becomes a question
+A reason you do not have is not invented, in any step. It becomes a question
 to the owner.
 
 ## Output
