@@ -12,8 +12,8 @@ opens the next one:
 | `/kt:build`               | lands the commits, runs the checks of code, tests and comments, opens the pull requests |
 | `/kt:merge`               | lands each approved pull request and records lessons from your reviews                  |
 
-`kt-start` and `kt-start-next` are installed skills, which each agent types
-in its own way, as Install says. The three stages after them still run in
+`kt-start` and `kt-start-next` are installed skills, which you type in each
+agent's own way, as Install says. The three stages after them still run in
 Claude Code from the plugin, typed as above. The skill
 `kt-codebase-analysis` maps a codebase, or one part of it, in a stage or
 outside one.
@@ -34,13 +34,13 @@ python3 install.py install claude codex pi
 ```
 
 Temporary: the installer installs the seed stage, `kt-start` and
-`kt-start-next`, the standards, the github skill and `kt-codebase-analysis`
-so far. The plugin at commit `d4a658a` holds its own `/kt:start` and
-`/kt:start-next` too, which run the same seed. The plan, build and merge stages still run in Claude Code from the
-plugin at commit `d4a658a`, installed as the README of that commit says,
-and the installer will take them over one by one. Until then, Claude Code shows the plugin's
-`/kt:codebase-analysis` beside the installed `kt-codebase-analysis`, and
-both run the same steps.
+`kt-start-next`, the standards, the github skill and `kt-codebase-analysis` so
+far. The plugin at commit `d4a658a` holds its own `/kt:start` and
+`/kt:start-next` too, which run the same seed. The plan, build and merge
+stages still run in Claude Code from the plugin at commit `d4a658a`, installed
+as the README of that commit says, and the installer will take them over one
+by one. Until then, Claude Code shows the plugin's `/kt:codebase-analysis`
+beside the installed `kt-codebase-analysis`, and both run the same steps.
 
 Each agent starts an installed skill in its own way: Claude Code as
 `/kt-start`, Codex as `$kt-start`, and pi as `/skill:kt-start`. Only you
@@ -127,7 +127,7 @@ where it is in three steps:
 
 1. A script reads the repository on every run: its default branch, how pull
    requests are merged, its CI, its release branches, its open work.
-2. It reads the instruction files Claude Code loads there, such as
+2. It reads the instruction files the agent loads there, such as
    `AGENTS.md`.
 3. It hands a step to a skill where one covers it. katai's own github skill,
    `kt-github`, gives the commands for the pull requests and the merge. A
