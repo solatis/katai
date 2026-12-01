@@ -40,13 +40,14 @@ This file is for agents that change katai itself.
   which stage reads each. The "Changing a rule" section of
   `skills/workflow/rule-changes.md` beside it holds for every change to a
   skill here.
-- `skills/kt-standards/subagents/` holds one read-only reader per stance:
-  `kt-cold-reader.md`, which knows no rule and reports where it stops,
-  `kt-auditor.md`, which holds each line against a rule, and
-  `kt-attacker.md`, which assumes each claim is false and builds the case
-  that shows it. `scripts/reader_task.py` beside them writes a reader's task
-  into a file from the fragments in `tasks/`, and the session starts the
-  reader with the one line the script prints. A subagent's file says how
+- `skills/kt-standards/subagents/` holds the three readers of the checks,
+  one per way of reading, and none of them writes: `kt-cold-reader.md`,
+  which knows no rule and reports where it stops, `kt-auditor.md`, which
+  holds each line against a rule, and `kt-attacker.md`, which assumes each
+  claim is false and builds the case that shows it.
+  `skills/kt-standards/scripts/reader_task.py` writes a reader's task into a
+  file from the fragments in `skills/kt-standards/tasks/`, and the session
+  starts the reader with the `prompt:` line that the script prints. A subagent's file says how
   its reader thinks, and its task says what it reads and how it answers.
 - `agents/` holds the seed's scouts, `locator.md`, `tracer.md` and
   `sweeper.md`, which answer where something is, how it works and whether
@@ -68,8 +69,9 @@ This file is for agents that change katai itself.
   one, the line that sends the stage to the project seed.
   `scripts/step_check_prs.py` runs at the start of the merge stage. Their
   tests are beside them: `python3 -m unittest` in that folder.
-- `skills/kt-standards/scripts/` holds the step check, the part list and
-  `reader_task.py` with their tests: `python3 -m unittest` in that folder.
+- `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
+  part list `change_parts.py` and `reader_task.py`, with their tests:
+  `python3 -m unittest` in that folder.
 - `skills/kt-codebase-analysis/` runs when the owner types it or asks for
   it, also outside the stages. Its `scripts/` holds the step script and its
   tests: `python3 -m unittest` in that folder. Its subagent
