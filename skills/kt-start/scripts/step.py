@@ -26,7 +26,8 @@ import subprocess
 import sys
 from collections import namedtuple
 
-from state import STATE_FOLDER, State, Stop, from_json, state_or_stop, to_json
+from state import (NOTE_PATH, PLAN_SUFFIX, SEED_SUFFIX, STATE_FOLDER, State, Stop, from_json,
+                   note_case, state_or_stop, to_json)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -45,10 +46,6 @@ PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 # The steps that print without the frame, because neither seeds a unit nor
 # reports on one.
 FRAMELESS = ("stop", "project")
-# The facts that have a fixed set of cases, which `parse_args` holds a call
-# to.
-FACT_CASES = {"unit_kind": ("description", "items", "candidates"), "next": ("yes",),
-              "source": ("items",)}
 
 
 class StepError(Exception):
@@ -91,7 +88,15 @@ def item_of(plan):
     """Return the item that a command names for a plan: its item without the
     word `existing`, or the plan's slug where it has none."""
     item = (plan.get("Item") or "none").replace(" existing", "")
-    return plan["file"][: -len("-plan.md")] if item == "none" else item
+    return plan["file"][: -len(PLAN_SUFFIX)] if item == "none" else item
+
+
+def branch_and_pull(plan, branches, pulls):
+    """Return the branch of a plan, and its open pull request, each None
+    where there is none."""
+    branch = next((b for b in branches if b["name"] == plan.get("Branch")), None)
+    pull = next((p for p in pulls if p["head"] == plan.get("Branch")), None)
+    return branch, pull
 
 
 def stage_of(plan, branches, pulls):
@@ -109,10 +114,15 @@ def stage_of(plan, branches, pulls):
     # open one, because a plan that outlived its merge has a branch and a
     # closed pull request both.
     item = item_of(plan)
-    branch = next((b for b in branches if b["name"] == plan.get("Branch")), None)
-    pull = next((p for p in pulls if p["head"] == plan.get("Branch")), None)
     if plan.get("Status") == "draft":
         return "plan, review not approved", "kt-plan, which resumes at the review"
+    # A list that could not be read stands as None, so that an open pull
+    # request that went unread reads as unknown and not as none.
+    if branches is None or pulls is None:
+        return ("unknown, because the branches or the pull requests could not be read",
+                "read the pull request with `gh pr list --head %s --state all`"
+                % plan.get("Branch"))
+    branch, pull = branch_and_pull(plan, branches, pulls)
     if branch and branch["state"] == "merged":
         return "merged outside the stages", "kt-merge %s, which runs what is left" % item
     if pull:
@@ -132,10 +142,11 @@ def in_flight(state):
     units = {p.get("Unit") for p in state.plans}
     heads = {p.get("Branch") for p in state.plans}
     entries = [(p["file"],) + stage_of(p, state.branches, state.pulls) for p in state.plans]
+    pulls = state.pulls or []
     entries += [(r, "plan waits", "kt-plan") for r in state.seed_reports
-                if r[: -len("-seed.md")] not in units]
+                if r[: -len(SEED_SUFFIX)] not in units]
     entries += [("pull request #%s (%s)" % (p["number"], p["head"]), "outside the stages",
-                 "the owner decides") for p in state.pulls if p["head"] not in heads]
+                 "the owner decides") for p in pulls if p["head"] not in heads]
     return entries
 
 
@@ -153,7 +164,7 @@ def leftovers(state):
     for kind in ("merged", "closed"):
         group = ["%s%s%s" % (b["name"], " #%s" % b["number"] if b["number"] else "",
                              " [worktree %s]" % b["worktree"] if b["worktree"] else "")
-                 for b in state.branches if b["state"] == kind and b.get("local", True)]
+                 for b in state.branches or [] if b["state"] == kind and b["local"]]
         if group:
             lines.append("branch %s: %d (%s)" % (kind, len(group), ", ".join(group)))
     # Whether a plan's item is closed is not read here, and the step's text
@@ -172,7 +183,7 @@ def first_step(state, facts):
     # run goes to the owner's argument.
     if isinstance(state, Stop):
         return "stop"
-    if state.note.text is None and state.note.earlier_text is None:
+    if note_case(state.note) == "none":
         return "project"
     if facts.get("next"):
         return "candidates"
@@ -187,8 +198,7 @@ def with_note_move(parts, state, facts):
     # that only reports writes nothing. The State keeps the note as `open`
     # read it, so the fact `note_moved`, which `main` records, says that the
     # move was printed.
-    if (state.note.text is None and state.note.earlier_text is not None
-            and not facts.get("note_moved")):
+    if note_case(state.note) == "earlier" and not facts.get("note_moved"):
         return ["move-note"] + parts
     return parts
 
@@ -243,7 +253,8 @@ def paths_values(state, facts):
     """Return the values that several steps name: the folders and the note's
     place, the unit's slug where the session reported it, and the skill the
     owner invoked."""
-    main = os.path.dirname(os.path.dirname(state.note.path))
+    # The note's path is the main checkout's path with NOTE_PATH after it.
+    main = state.note.path[: -len(NOTE_PATH) - 1]
     return {
         "plans_folder": labelled(state, "plans"),
         "lessons_folder": labelled(state, "lessons"),
@@ -279,9 +290,8 @@ def in_flight_values(state, facts):
 def position(plan, state):
     """Return the line of one plan's position: its file and status, its
     branch with its commits, and its pull request."""
-    branch = next((b for b in state.branches if b["name"] == plan.get("Branch")), None)
-    pull = next((p for p in state.pulls if p["head"] == plan.get("Branch")), None)
-    if branch and branch.get("local", True):
+    branch, pull = branch_and_pull(plan, state.branches or [], state.pulls or [])
+    if branch and branch["local"]:
         commits = "unknown" if branch["commits"] is None else branch["commits"]
         where = "branch %s, %s commits over %s" % (branch["name"], commits, plan.get("Base"))
     else:
@@ -307,7 +317,7 @@ def context_values(state, facts):
     """Return the values the unit rests on, each as `label: value`, with the
     folders and the note's text."""
     lines = ["%s: %s" % (label, v) for label, values in state.by_label.items() for v in values]
-    note = state.note.text if state.note.text is not None else state.note.earlier_text
+    note = state.note.earlier_text if note_case(state.note) == "earlier" else state.note.text
     return {**in_flight_values(state, facts), "values": "\n".join(lines),
             "note_text": note or ""}
 
@@ -336,12 +346,13 @@ def candidates_values(state, facts):
     return {**in_flight_values(state, facts), "milestones": labelled(state, "milestones")}
 
 
-UNIT = Option("unit", None, False)
-INVOKED = Option("invoked", None, True)
+UNIT = Option("unit", value=None, optional=False)
+INVOKED = Option("invoked", value=None, optional=True)
 
 
-def kind(value):
-    return (Option("unit-kind", value, False), INVOKED)
+def unit_kind_options(value):
+    """Return the options of an outcome that names the kind of the unit."""
+    return (Option("unit-kind", value=value, optional=False), INVOKED)
 
 
 STEPS = {
@@ -349,21 +360,21 @@ STEPS = {
     "project": Step("seed the project", project_parts, project_values, ()),
     "argument": Step("what the owner asked for", fixed_parts("argument"), in_flight_values, (
         Outcome("the argument is empty or names plans in flight, and nothing else", "resume", ()),
-        Outcome("the argument describes new work", "context", kind("description")),
-        Outcome("the argument names items that have not started", "context", kind("items")),
+        Outcome("the argument describes new work", "context", unit_kind_options("description")),
+        Outcome("the argument names items that have not started", "context", unit_kind_options("items")),
     )),
     "resume": Step("where the work stands", fixed_parts("resume"), resume_values, (
         Outcome("the argument also named items that have not started", "context",
-                kind("items")),
+                unit_kind_options("items")),
     )),
     "candidates": Step("find the candidates", candidates_parts, candidates_values, (
         Outcome("the candidates are cut from a milestone's goals", "context",
-                kind("candidates")),
+                unit_kind_options("candidates")),
         Outcome("the candidates are existing items", "triage", ()),
         Outcome("the last open milestone closed, so the candidates are existing items",
-                "candidates", (Option("source", "items", False),)),
+                "candidates", (Option("source", value="items", optional=False),)),
         Outcome("there is no candidate, and the owner said what to work on", "context",
-                kind("description")),
+                unit_kind_options("description")),
     )),
     "context": Step("load the context", context_parts, context_values, (
         Outcome("a question goes to a scout", "scouts", ()),
@@ -380,9 +391,9 @@ STEPS = {
     )),
     "ask": Step("ask the owner which work is next", fixed_parts("ask"), in_flight_values, (
         Outcome("the owner picked candidates cut from goals", "shape", ()),
-        Outcome("the owner picked existing items", "context", kind("items")),
+        Outcome("the owner picked existing items", "context", unit_kind_options("items")),
         Outcome("the answer corrects where the candidates come from", "candidates",
-                (Option("source", "items", True),)),
+                (Option("source", value="items", optional=True),)),
     )),
     "shape": Step("shape each issue", fixed_parts("shape", "names"), paths_values, (
         Outcome("each issue is shaped, and the unit has its slug", "challenge", (UNIT,)),
@@ -397,7 +408,7 @@ STEPS = {
     "report": Step("write the seed report", fixed_parts("report"), in_flight_values, ()),
 }
 # The options that `open` takes, which no outcome leads to.
-OPEN_OPTIONS = (Option("next", "yes", True), INVOKED)
+OPEN_OPTIONS = (Option("next", value="yes", optional=True), INVOKED)
 
 
 def command(script, step, options):
@@ -432,11 +443,25 @@ def render_step(name, state, facts, texts, script):
     return text
 
 
+def printed_name(step, state, facts):
+    """Return the name of the step that a call prints: for `open` the one
+    that `first_step` names, and for every other call the one it names."""
+    return first_step(state, facts) if step == "open" else step
+
+
+def facts_to_record(name, state, facts):
+    """Return the facts that the run file keeps after the step name printed:
+    the facts, the step's name, and that the note's move was printed where
+    the step printed it."""
+    moved = "move-note" in STEPS[name].parts(state, facts)
+    return {**facts, "last_step": name, **({"note_moved": "yes"} if moved else {})}
+
+
 def printed(step, state, facts, texts, script):
     """Return what one call prints: for `open` the step that `first_step`
     names, for every other call the step it names, with the frame above it
     where it applies."""
-    name = first_step(state, facts) if step == "open" else step
+    name = printed_name(step, state, facts)
     text = render_step(name, state, facts, texts, script)
     # The frame goes above the first step of `open` and above no step of
     # FRAMELESS, so that a first start gets the project seed's text alone.
@@ -485,6 +510,8 @@ def read_run(path):
             data = json.load(f)
     except FileNotFoundError:
         raise StepError("no run of %s in this checkout; run `open` first" % STAGE)
+    except ValueError as e:
+        raise StepError("the run file %s is no JSON (%s); run `open` again" % (path, e))
     try:
         return from_json(data["state"]), data["facts"]
     # A run file of another version of this script holds other fields.
@@ -524,12 +551,20 @@ def read_texts(folder):
 
 
 def allowed_options(step):
-    """Return the options that a call of step may carry: those of `open`, or
+    """Return the options that a call of step may carry, each with the
+    values it takes, or None where it takes any value: those of `open`, or
     those of each outcome that leads to step."""
-    if step == "open":
-        return {o.name: o for o in OPEN_OPTIONS}
-    return {o.name: o for s in STEPS.values() for out in s.outcomes if out.step == step
-            for o in out.options}
+    options = OPEN_OPTIONS if step == "open" else [
+        o for s in STEPS.values() for out in s.outcomes if out.step == step for o in out.options]
+    allowed = {}
+    for o in options:
+        # An option that one outcome fills in takes any value, and one that
+        # every outcome fixes takes each of the fixed values.
+        if o.value is None or allowed.get(o.name, set()) is None:
+            allowed[o.name] = None
+        else:
+            allowed[o.name] = allowed.get(o.name, set()) | {o.value}
+    return allowed
 
 
 def parse_args(argv):
@@ -537,9 +572,9 @@ def parse_args(argv):
     call that no step prints.
 
     Returns the step and the facts, with a hyphen of an option's name as an
-    underscore. Raises StepError for a step that `STEPS` does not hold, for
-    an option that no outcome leading to the step carries, and for a value
-    outside the cases that `FACT_CASES` gives its fact.
+    underscore. Raises StepError for a step that no outcome leads to, for an
+    option that no outcome leading to the step carries, and for a value that
+    no such outcome gives the option.
     """
     if not argv:
         raise StepError("name a step, such as `open`")
@@ -554,13 +589,12 @@ def parse_args(argv):
         raise StepError("options come as `--<fact> <value>` pairs")
     facts = {}
     for name, value in zip(rest[::2], rest[1::2]):
-        option = allowed.get(name[2:])
-        if option is None:
+        if name[2:] not in allowed:
             raise StepError("the step %s takes no option %s" % (step, name))
-        fact = name[2:].replace("-", "_")
-        if fact in FACT_CASES and value not in FACT_CASES[fact]:
-            raise StepError("%s is one of %s" % (name, ", ".join(FACT_CASES[fact])))
-        facts[fact] = value
+        values = allowed[name[2:]]
+        if values is not None and value not in values:
+            raise StepError("%s is one of %s" % (name, ", ".join(sorted(values))))
+        facts[name[2:].replace("-", "_")] = value
     return step, facts
 
 
@@ -609,10 +643,7 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         # A Stop writes no run file, because there may be no checkout whose
         # path names it.
         if isinstance(state, State):
-            name = first_step(state, facts) if step == "open" else step
-            moved = "move-note" in STEPS[name].parts(state, facts)
-            write_run(path, state, {**facts, "last_step": name,
-                                    **({"note_moved": "yes"} if moved else {})})
+            write_run(path, state, facts_to_record(printed_name(step, state, facts), state, facts))
 
         # 4. print
     # A folder that cannot be written, as under a sandbox that lets a command

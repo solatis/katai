@@ -89,6 +89,10 @@ NOTE_PATH = os.path.join(".katai", "AGENTS.md")
 # finds there to NOTE_PATH.
 EARLIER_NOTE_PATH = os.path.join(".claude", "AGENTS.md")
 RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
+# The endings of a plan's file and of a seed report's file in the plans
+# folder.
+PLAN_SUFFIX = "-plan.md"
+SEED_SUFFIX = "-seed.md"
 
 Checkout = namedtuple("Checkout", "top main worktrees")
 # The local note of the main checkout. Its text is None where the file does not
@@ -969,8 +973,8 @@ def read_plans(folder):
     except OSError as e:
         return [], [], "%s: %s" % (folder, e.strerror or e)
     plans = [plan_of(n, read_file(os.path.join(folder, n)) or "")
-             for n in names if n.endswith("-plan.md")]
-    return plans, [n for n in names if n.endswith("-seed.md")], None
+             for n in names if n.endswith(PLAN_SUFFIX)]
+    return plans, [n for n in names if n.endswith(SEED_SUFFIX)], None
 
 
 def exclude_state(result):
@@ -1041,7 +1045,7 @@ def label_values(lines):
     return values
 
 
-def count_base(plan_base, base):
+def counted_against(plan_base, base):
     """Return the ref that the commits of a plan's branch are counted
     against: origin's base, or the local branch of the issue it stacks on,
     which may not be pushed."""
@@ -1050,18 +1054,32 @@ def count_base(plan_base, base):
     return "refs/heads/" + plan_base
 
 
+def count_ranges(branches, plans, base):
+    """Return the range of commits to count for each local branch of a plan,
+    by the branch's name."""
+    bases = {p.get("Branch"): p.get("Base") for p in plans if p.get("Branch") and p.get("Base")}
+    return {b["name"]: "%s..refs/heads/%s" % (counted_against(bases[b["name"]], base), b["name"])
+            for b in branches if b["local"] and b["name"] in bases and base}
+
+
 def with_counts(call, branches, plans, base):
     """Return branches with the count of commits of each plan's branch over the plan's base."""
-    bases = {p.get("Branch"): p.get("Base") for p in plans if p.get("Branch") and p.get("Base")}
+    ranges = count_ranges(branches, plans, base)
     counted = []
     for b in branches:
-        plan_base = bases.get(b["name"])
-        if plan_base and base:
-            out, _ = git_out(call, "rev-list", "--count",
-                             "%s..refs/heads/%s" % (count_base(plan_base, base), b["name"]))
+        if b["name"] in ranges:
+            out, _ = git_out(call, "rev-list", "--count", ranges[b["name"]])
             b = {**b, "commits": int(out) if out and out.strip().isdigit() else None}
         counted.append(b)
     return counted
+
+
+def held_and_gone(plans, local_branches, worktrees):
+    """Return the worktree that holds each branch, and the plans' branches
+    that are gone from this clone, as after their merge."""
+    held = {t.branch: t.path for t in worktrees if t.branch}
+    gone = [p["Branch"] for p in plans if p.get("Branch") and p["Branch"] not in local_branches]
+    return held, gone
 
 
 def read_state(call, pool, checkout, github, home, since):
@@ -1087,20 +1105,22 @@ def read_state(call, pool, checkout, github, home, since):
     docs = read_docs(call, checkout.top)
     note = read_note(call, checkout)
     fetched = fetch.result()
+    # A list that could not be read stays None, so that it shows as unknown
+    # and not as empty.
     pulls_and_approvals, mine_reason = mine.result()
-    pulls, approvals = pulls_and_approvals or ([], unknown("approvals", mine_reason))
-    held = {t.branch: t.path for t in checkout.worktrees if t.branch}
-    prs = my_prs.result()[0]
-    branches = branch_entries(local_branches or [], held, prs)
-    # A plan's branch that is gone from this clone, as after its merge,
-    # still has its pull request, so that its stage shows. It is no local
-    # branch, and so no leftover.
-    gone = [p["Branch"] for p in plans
-            if p.get("Branch") and p["Branch"] not in (local_branches or [])]
-    branches += [{**b, "local": False} for b in branch_entries(gone, {}, prs)]
-    # The counts run after the plans and the branches are read, each against
-    # the ref that `count_base` gives for the plan's base.
-    branches = with_counts(call, branches, plans, base)
+    pulls, approvals = pulls_and_approvals or (None, unknown("approvals", mine_reason))
+    branches = None
+    if local_branches is not None:
+        prs = my_prs.result()[0]
+        held, gone = held_and_gone(plans, local_branches, checkout.worktrees)
+        # A plan's branch that is gone from this clone still has its pull
+        # request, so that its stage shows. It is no local branch, and so no
+        # leftover.
+        branches = (branch_entries(local_branches, held, prs)
+                    + [{**b, "local": False} for b in branch_entries(gone, {}, prs)])
+        # The counts run after the plans and the branches are read, each
+        # against the ref that `counted_against` gives for the plan's base.
+        branches = with_counts(call, branches, plans, base)
     lines = ([format_checkout(checkout.top, checkout.main), "github: " + repo, "host: " + host]
              + state_lines(home, host, repo)
              + [owner_line(login.result(), repo),

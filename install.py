@@ -393,19 +393,26 @@ def subagent_file(profile, s):
     return s.name + ".md", markdown_subagent(s, profile.subagent_form.tools, model)
 
 
-def with_models(profile, model_options, subagent_names):
-    """Return profile with each `<subagent>=<model>` of model_options in place
-    of the profile's own model for that subagent.
+def model_option(text):
+    """Return the (subagent, model) pair of one `--model <subagent>=<model>`.
+
+    Raises argparse.ArgumentTypeError for a text of another form, which the
+    parser reports as a usage error.
+    """
+    name, equals, model = text.partition("=")
+    if not equals or not name or not model:
+        raise argparse.ArgumentTypeError("%s is no `<subagent>=<model>`" % text)
+    return name, model
+
+
+def with_models(profile, model_pairs, subagent_names):
+    """Return profile with the model of each (subagent, model) pair of
+    model_pairs in place of the profile's own model for that subagent.
 
     Raises InstallError for a name that no subagent of the clone has, in
-    model_options or among the profile's own models.
+    model_pairs or among the profile's own models.
     """
-    models = dict(profile.models)
-    for option in model_options:
-        name, equals, model = option.partition("=")
-        if not equals or not model:
-            raise InstallError("--model %s is no `<subagent>=<model>`" % option)
-        models[name] = model
+    models = {**profile.models, **dict(model_pairs)}
     # A misspelled name on the command line would install with success and
     # leave the subagent on its old model, and a name that the clone renamed
     # would match no subagent and run it on the session's model.
@@ -688,6 +695,7 @@ def parse_args(argv):
     p.add_argument("--dry-run", action="store_true", help="print what each agent's install would change on the disk as it is now, and change nothing")
     p.add_argument("--force", action="store_true", help="overwrite or remove a file in conflict")
     p.add_argument("--model", action="append", default=[], metavar="SUBAGENT=MODEL",
+                   type=model_option,
                    help="run a subagent on this model, in place of the profile's")
     return p.parse_args(argv)
 
