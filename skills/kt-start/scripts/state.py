@@ -11,7 +11,8 @@ origin, which brings origin's commits and moves the remote-tracking
 branches. It keeps the text that GitHub returns, such as titles and branch
 names, as data that it never runs.
 
-The read runs `git fetch` and each `gh` call side by side, and gives each of
+Once it knows the repository's GitHub host, the read runs `git fetch` and
+each `gh` call for the repository's data side by side, and gives each of
 them CALL_SECONDS. A value that it cannot read is `unknown (<reason>)` under
 its label.
 """
@@ -110,10 +111,12 @@ Stop = namedtuple("Stop", "reason")
 #   order they were read.
 # - plans holds one mapping per plan with its file and its header keys, and
 #   seed_reports the file names of the seed reports.
-# - branches holds one mapping per local branch other than the base: its
-#   name, the state and the number of its pull request, the worktree that
-#   holds it, and for a plan's branch the count of its commits over the
-#   plan's base.
+# - branches holds one mapping per local branch other than the base, and one
+#   per plan's branch that is gone from this clone: its name, the state and
+#   the number of its pull request, the worktree that holds it, whether it is
+#   local, and for a plan's local branch the count of its commits over the
+#   plan's base. It is None where the local branches could not be read, and
+#   pulls is None where the pull requests could not be read.
 # - pulls holds the owner's open pull requests, as mappings.
 # - note is the Note of the main checkout.
 State = namedtuple("State", "by_label plans seed_reports branches pulls note")
@@ -390,7 +393,7 @@ def is_other_person(author, login):
 
 
 def comments_after(pr, pushed, login):
-    """Return the comments other people wrote on a pull request after its last push.
+    """Return how many comments other people wrote on a pull request after its last push.
 
     The count holds the comments on the conversation, the text of each review
     and the line comments of each review.
@@ -404,7 +407,7 @@ def comments_after(pr, pushed, login):
 
 
 def open_threads(pr, login):
-    """Return the unresolved review threads that another person started on a pull request."""
+    """Return how many unresolved review threads another person started on a pull request."""
     return sum(1 for t in nodes(pr.get("reviewThreads")) if not t.get("isResolved")
                and is_other_person(dig(t, "comments", "nodes", 0, "author"), login))
 
@@ -788,7 +791,7 @@ query($owner: String!, $name: String!, $base: String!) {
 
 
 def read_merged(call, repo, base):
-    """Return (the last pull requests merged into the base, newest first, None), or (None, why)."""
+    """Return (the merged pull requests of the base created last, newest first, None), or (None, why)."""
     if base is None:
         return None, "base unknown"
     owner, name = repo.split("/")

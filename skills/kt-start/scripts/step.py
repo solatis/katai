@@ -54,7 +54,9 @@ class StepError(Exception):
 
 # One option of the command of an outcome. A value of None stands for one
 # that the session fills in, such as the unit's slug, and an optional option
-# may be left out.
+# may be left out. The script requires no option, because the outcomes that
+# lead to one step carry different options, and `optional` only marks the
+# option in the printed command.
 Option = namedtuple("Option", "name value optional")
 # One way a step can end: the words the model matches, the step it leads to,
 # and the options its command takes.
@@ -130,6 +132,7 @@ def stage_of(plan, branches, pulls):
                 "kt-build %s, which resumes at the checks and reviews; where the checks "
                 "passed and the review of the head is approved, kt-merge %s after the owner "
                 "reads the diff" % (item, item))
+    # A count that could not be read counts as no commits.
     if branch and branch["commits"]:
         return "build, partly landed", "the owner decides; kt-build stops for that issue"
     return "build waits", "kt-build %s" % item
@@ -145,6 +148,9 @@ def in_flight(state):
     pulls = state.pulls or []
     entries += [(r, "plan waits", "kt-plan") for r in state.seed_reports
                 if r[: -len(SEED_SUFFIX)] not in units]
+    if state.pulls is None:
+        entries.append(("pull requests", "unknown, because they could not be read",
+                        "the owner decides"))
     entries += [("pull request #%s (%s)" % (p["number"], p["head"]), "outside the stages",
                  "the owner decides") for p in pulls if p["head"] not in heads]
     return entries
@@ -159,8 +165,9 @@ def leftovers(state):
     behind = labelled(state, "base vs origin").split()
     if len(behind) >= 2 and behind[1].isdigit() and behind[1] != "0":
         lines.append("base behind origin: %s commits" % behind[1])
-    # A `rules-` branch with an open pull request belongs to a rule change, and
-    # untracked files are never a leftover, so neither is listed.
+    # A branch whose pull request is open is in flight and no leftover, also
+    # the `rules-` branch of a rule change, and untracked files are never a
+    # leftover, so only merged and closed branches are listed.
     for kind in ("merged", "closed"):
         group = ["%s%s%s" % (b["name"], " #%s" % b["number"] if b["number"] else "",
                              " [worktree %s]" % b["worktree"] if b["worktree"] else "")
@@ -195,7 +202,7 @@ def with_note_move(parts, state, facts):
     note lay at the earlier place when the run opened and no step of the run
     has printed the move yet."""
     # Only a step that reads or writes the note takes this, so that a start
-    # that only reports writes nothing. The State keeps the note as `open`
+    # that only reports moves no note. The State keeps the note as `open`
     # read it, so the fact `note_moved`, which `main` records, says that the
     # move was printed.
     if note_case(state.note) == "earlier" and not facts.get("note_moved"):
@@ -291,7 +298,11 @@ def position(plan, state):
     """Return the line of one plan's position: its file and status, its
     branch with its commits, and its pull request."""
     branch, pull = branch_and_pull(plan, state.branches or [], state.pulls or [])
-    if branch and branch["local"]:
+    # A branch that is gone from this clone has an entry too, so that its
+    # merged pull request shows, and it has no commits to count here.
+    if state.branches is None:
+        where = "branches unknown"
+    elif branch and branch["local"]:
         commits = "unknown" if branch["commits"] is None else branch["commits"]
         where = "branch %s, %s commits over %s" % (branch["name"], commits, plan.get("Base"))
     else:
@@ -305,9 +316,11 @@ def position(plan, state):
 def resume_values(state, facts):
     """Return the position and the next command of each issue in flight, as
     the lines the session shows."""
+    # `in_flight` gives the plans first, in their order, and then the seed
+    # reports and the pull requests that no plan names.
     entries = in_flight(state)
-    positions = [position(p, state) + "; stage: " + stage_of(p, state.branches, state.pulls)[0]
-                 for p in state.plans]
+    positions = [position(p, state) + "; stage: " + stage
+                 for p, (_, stage, _) in zip(state.plans, entries)]
     positions += ["%s: %s" % (name, stage) for name, stage, _ in entries[len(state.plans):]]
     return {**in_flight_values(state, facts), "position": bullets(positions),
             "next": bullets(["%s: %s" % (name, nxt) for name, _, nxt in entries])}
@@ -351,7 +364,11 @@ INVOKED = Option("invoked", value=None, optional=True)
 
 
 def unit_kind_options(value):
-    """Return the options of an outcome that names the kind of the unit."""
+    """Return the options of an outcome that names the kind of the unit.
+
+    Each such outcome also takes `--invoked`, because the owner's argument
+    that the kind comes from may name a way of working.
+    """
     return (Option("unit-kind", value=value, optional=False), INVOKED)
 
 
@@ -393,6 +410,8 @@ STEPS = {
         Outcome("the owner picked candidates cut from goals", "shape", ()),
         Outcome("the owner picked existing items", "context", unit_kind_options("items")),
         Outcome("the answer corrects where the candidates come from", "candidates",
+                # Without `--source`, the candidates come again from where the
+                # repository's milestones say.
                 (Option("source", value="items", optional=True),)),
     )),
     "shape": Step("shape each issue", fixed_parts("shape", "names"), paths_values, (
@@ -401,7 +420,7 @@ STEPS = {
     "challenge": Step("put the choices to the owner",
                       fixed_parts("challenge", "asked-once", "how-to-ask",
                                   "branches-and-commits", "facts"),
-                      project_values, (
+                      paths_values, (
         Outcome("an answer gave an issue a new direction", "shape", ()),
         Outcome("the choices are settled", "report", ()),
     )),
@@ -432,7 +451,11 @@ def render_step(name, state, facts, texts, script):
     """
     step = STEPS[name]
     values = step.placeholders(state, facts)
-    body = "\n\n".join(fill(texts[p].strip("\n"), values) for p in step.parts(state, facts))
+    parts = step.parts(state, facts)
+    missing = [p for p in parts if p not in texts]
+    if missing:
+        raise StepError("no part %s in the steps folder" % ", ".join(missing))
+    body = "\n\n".join(fill(texts[p].strip("\n"), values) for p in parts)
     text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
     # A last step has no "Next": it ends the stage's turn, and its text names
     # the command the owner types.
@@ -478,9 +501,11 @@ def invoked_path(argv0):
     text, so the path keeps its `..`. Where the script runs by another name,
     as under a test, its own path stands in.
     """
-    if os.path.basename(argv0) == os.path.basename(__file__) and os.path.isabs(argv0):
-        return argv0
-    return os.path.abspath(__file__)
+    if os.path.basename(argv0) != os.path.basename(__file__):
+        return os.path.abspath(__file__)
+    # A relative path is joined to the working folder without `abspath`,
+    # which would fold its `..` away.
+    return argv0 if os.path.isabs(argv0) else os.path.join(os.getcwd(), argv0)
 
 
 def checkout_top(cwd):
@@ -559,7 +584,8 @@ def allowed_options(step):
     allowed = {}
     for o in options:
         # An option that one outcome fills in takes any value, and one that
-        # every outcome fixes takes each of the fixed values.
+        # every outcome fixes takes each of the fixed values. Once an option
+        # takes any value, a later fixed value does not narrow it.
         if o.value is None or allowed.get(o.name, set()) is None:
             allowed[o.name] = None
         else:
@@ -604,13 +630,14 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     Returns 2 with one line `kt-start: <reason>` on stderr when the call is
     refused, the step cannot be printed or the run file cannot be written.
     read reads the repository, as `state_or_stop` does, and a test passes a
-    State of its own.
+    function that returns a State of its own.
     """
     # `open` reads the state from the repository, and every later call from
     # the run file, whose path follows from the checkout's folder alone.
     #
-    # 1. We get the state: from the repository for `open`, and from the run
-    #    file for every other call.
+    # 1. We get the state and the facts recorded so far. `open` starts a run
+    #    with no facts, and removes the run file of an earlier run where the
+    #    read stops the stage.
     # 2. We add the facts of this call to the ones recorded, and the sum is
     #    what the printed step gets.
     # 3. We put the step together, and record in the run file that it moved
@@ -631,6 +658,10 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         # 1. get the state
         if step == "open":
             state, facts = read(cwd, home, today), {}
+            # A stop writes no run file, so the file of an earlier run goes,
+            # and no later call reads it as this run's.
+            if not isinstance(state, State) and os.path.exists(path):
+                os.remove(path)
         else:
             state, facts = read_run(path)
             checked_unit(facts, call_facts.get("unit"), step)
@@ -644,14 +675,14 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         # path names it.
         if isinstance(state, State):
             write_run(path, state, facts_to_record(printed_name(step, state, facts), state, facts))
-
-        # 4. print
     # A folder that cannot be written, as under a sandbox that lets a command
     # write in the workspace only, is reported in one line and not as a
     # traceback.
-    except (StepError, OSError, ValueError) as e:
+    except (StepError, OSError) as e:
         print("%s: %s" % (STAGE, e), file=sys.stderr)
         return 2
+
+    # 4. print
     sys.stdout.write(text)
     return 0
 

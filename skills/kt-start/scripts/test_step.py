@@ -375,6 +375,14 @@ class MainTest(unittest.TestCase):
         _, out, _ = self.call("report")
         self.assertIn("/h/plans/b-seed.md", out)
 
+    def test_a_stop_ends_the_run_of_an_earlier_open(self):
+        self.call("open")
+        self.state = Stop("no GitHub origin")
+        self.call("open")
+        status, _, err = self.call("shape")
+        self.assertEqual(status, 2)
+        self.assertIn("open", err)
+
     def test_a_run_file_of_another_version_is_one_line(self):
         self.call("open")
         path = step.run_path(self.root, self.home)
