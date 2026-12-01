@@ -1,8 +1,8 @@
 The pull request of {{issue}} as GitHub shows it now: {{pull}}. The entry
 check, read again from that state and from the local branches: {{ready}}.
-Where it is stopped, land nothing: report the reason to the owner, and the
-pull requests stacked on it stop too. Go on with the command of the way the
-fresh read stopped it.
+Where it is stopped, land nothing. Report the reason to the owner. The pull
+requests stacked on it stop too. Go on with the command of the way the fresh
+read stopped it.
 
 The branch is {{branch}}, the base {{base}}, and the checkout {{checkout}}.
 The skill that takes the merge is {{merge_skill}}.
