@@ -150,8 +150,9 @@ def landing_order(plans):
     `Base:` names, the plans whose bases lead back to themselves)."""
     by_branch = {p.get("Branch"): p for p in plans}
     ordered, placed = [], set()
-    # A base that no plan of the run has counts as landed, so an issue stacked
-    # on a branch that is already pushed orders like an issue on the base.
+    # A base that no plan of the run has counts as landed in the order, so an
+    # issue stacked on a branch that is already pushed orders like an issue
+    # on the base. `start_of` asks that such a branch is in this clone.
     while True:
         ready = [p for p in plans if p["file"] not in placed
                  and (p.get("Base") not in by_branch
@@ -203,7 +204,10 @@ def start_of(plan, state, top, run_branches=()):
     if pull:
         if pull["checks"] in RUNNING + RED:
             return Start(CI, "pull request #%s, checks %s" % (pull["number"], pull["checks"]))
-        if pull["checks"] == "none" and labelled(state, "ci") != "none":
+        # A CI that could not be read is no CI that should have run, so its
+        # head goes to the review, where the owner hears of it.
+        ci = labelled(state, "ci")
+        if pull["checks"] == "none" and ci != "none" and not ci.startswith("unknown"):
             return Start(HALTED, "nothing ran for the head of pull request #%s, though the "
                                  "repository has CI" % pull["number"])
         return Start(REVIEW, "pull request #%s, checks %s" % (pull["number"], pull["checks"]))
@@ -406,7 +410,8 @@ def ci_parts(state, facts):
         way = "ci-unknown"
     else:
         way = "ci-watch"
-    return [way, "ci"]
+    # A skill that takes the step gets the rules of handing a step over.
+    return [way, "ci"] + (["handing"] if way == "ci-skill" else [])
 
 
 def stop_reason(state, facts):
@@ -762,10 +767,12 @@ def read_texts(folder):
 
 def allowed_options(step):
     """Return the names of the options that a call of step may carry: those
-    of `open`, or for any other step those of every outcome."""
+    of `open`, or for any other step the issue and the options of each
+    outcome that leads to it."""
     if step == "open":
         return {o.name for o in OPEN_OPTIONS}
-    return {o.name for s in STEPS.values() for out in s.outcomes for o in out.options} - {"unit"}
+    return {"issue"} | {o.name for s in STEPS.values() for out in s.outcomes
+                        if out.step == step for o in out.options}
 
 
 def parse_args(argv):
@@ -847,7 +854,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
             state, facts = read(cwd, home), {}
             # The starts are recorded with the run, so that every later step
             # orders the issues as `open` found them.
-            if isinstance(state, State) and not stop_reason(state, call_facts):
+            if not stop_reason(state, call_facts):
                 facts = {"starts": recorded_starts(state, call_facts)}
         else:
             state, facts = read_run(path)

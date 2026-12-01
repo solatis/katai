@@ -91,7 +91,7 @@ class StepsTest(unittest.TestCase):
         cases = {
             "a plan on the base": (step.branch_parts, ["branch-base"]),
             "a stacked plan": (step.branch_parts, ["branch-stacked"]),
-            "a skill for CI": (step.ci_parts, ["ci-skill", "ci"]),
+            "a skill for CI": (step.ci_parts, ["ci-skill", "ci", "handing"]),
             "a CI the repository shows": (step.ci_parts, ["ci-watch", "ci"]),
             "no CI": (step.ci_parts, ["ci-local", "ci"]),
             "a CI that could not be read": (step.ci_parts, ["ci-unknown", "ci"]),
@@ -195,11 +195,12 @@ class NextStepTest(unittest.TestCase):
     def test_the_merge_style_is_asked_only_where_the_plan_lacks_it(self):
         lacking, facts = SITUATIONS["a plan without a merge style"]
         self.assertEqual(step.next_step("merge-style", lacking, facts), "merge-style")
-        answered = {**facts, "merge_style_a": "squash"}
+        answered = {**facts, step.merge_style_key("a"): "squash"}
         self.assertEqual(step.next_step("merge-style", lacking, answered), "branch")
         # The answer for one issue is no answer for another.
         self.assertEqual(step.next_step("merge-style", lacking,
-                                        {**facts, "merge_style_b": "squash"}), "merge-style")
+                                        {**facts, step.merge_style_key("b"): "squash"}),
+                         "merge-style")
         named, facts = SITUATIONS["a plan on the base"]
         self.assertEqual(step.next_step("merge-style", named, facts), "branch")
 

@@ -92,8 +92,9 @@ Stop = namedtuple("Stop", "reason")
 # - plans holds one mapping per plan with its file and its header keys.
 # - branches holds one mapping per local branch other than the base, and one
 #   per plan's branch that is no local branch: its name, the state and the
-#   number of its pull request, the worktree that holds it, and whether it is
-#   local. It is None where the local branches could not be read.
+#   number of its pull request, the worktree that holds it, whether it is
+#   local, and `commits`, which the carried read leaves empty here. It is
+#   None where the local branches could not be read.
 # - pulls holds one mapping per open pull request of the owner: its number,
 #   head, base, head SHA, checks, merge state, review decision, and the counts
 #   of threads and comments. It is None where they could not be read.
