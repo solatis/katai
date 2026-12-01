@@ -140,8 +140,8 @@ of that subject, and no file more. Each katai stage reads at these points:
   a built change read no rule file. The attacker of a plan reads rules 13
   to 18 and the section "The pieces a change meets" of `code.md`, because
   the plan's table states its claims in their terms. The auditor reads the
-  rule files of the subject that `--focus` names, as "The checks that run
-  in a subagent" says.
+  rule files of its subject, which its task names: those of comments and
+  documents without `--focus`, and those of code or tests with it.
 - A session outside the stages reads by the table above.
 
 ## The scripts
@@ -179,12 +179,11 @@ finding.
 
 Three readers run as subagents: `kt-cold-reader`, `kt-auditor` and
 `kt-attacker`. Their files lie in `subagents/` of this skill, and the
-installer writes each into every agent's folder for subagents when it
-installs this skill. The cold reader knows no
-rule and no plan and reports where it stops. The auditor knows the rules and
-reports each line that breaks one. The attacker knows the claims, and of the
-rules only the terms that its task names, and reports each claim it broke
-with the case that breaks it. A subagent's file says how its reader thinks,
+installer writes each into the folder for subagents of each agent that an
+install names. The cold reader knows no rule and no plan and reports where
+it stops. The auditor knows the rules and reports each line that breaks
+one. The attacker knows the claims, and of the rules only the terms that its
+task names, and reports each claim it broke with the case that breaks it. A subagent's file says how its reader thinks,
 and its task says what it reads and how it answers.
 
 A check is two moves. First the session runs `reader_task.py`, which writes
@@ -236,9 +235,10 @@ stage that runs each says how it is called.
 `--out` names the file of the task. In a stage, the task lies beside the
 answer that the stage saves, and its name is the answer's name with `-task`
 before `.md`. A read adds the number of its part after `-task`, because the
-readers of one round run side by side. An example is `fix-read-1-task-2.md`
-beside `fix-read-1.md`. Outside a stage, it is any path that the session can write and the
-reader can read, such as a file in the folder of the change's answers.
+cold reads of the parts of one change run side by side. An example is `fix-read-1-task-2.md`
+beside `fix-read-1.md`. Outside a stage, it is any path that the session
+can write and the reader can read, such as a file in the folder of the
+change's answers.
 
 A call that cannot work, such as one with a range that git does not know,
 fails at the command. The script exits 2 with one line

@@ -133,7 +133,9 @@ class TaskFilesTest(unittest.TestCase):
 
     # A path variable, such as `${CLAUDE_SKILL_DIR}` or `{{skill_dir}}`, is a
     # name that an agent or the installer fills in when it loads a file. The
-    # files of `tasks/` are no SKILL.md, so neither fills them.
+    # files of `tasks/` are no SKILL.md, so neither fills them. The
+    # placeholders that `reader_task.py` fills are held by
+    # `test_each_task_is_written_whole`.
     def test_no_fragment_holds_a_path_variable(self):
         for name, text in reader_task.read_fragments(sorted(
                 n[: -len(".md")] for n in os.listdir(reader_task.TASKS)

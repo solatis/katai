@@ -111,8 +111,9 @@ def scope_is_range(scope):
     # `classify_words` of the step check answers, so that both scripts read
     # one scope alike. It looks at the disk, because an existing file is a
     # path also when its name looks like a range. A scope that is neither,
-    # such as a misspelled path, counts as no range, and the script that
-    # the task then runs refuses it.
+    # such as a misspelled path, counts as no range, and the next step of its
+    # kind of task refuses it: the part list for a read, the step check for
+    # an audit, and `placeholders_of_attack` for an attack.
     ranges, _, _ = classify_words([scope])
     return bool(ranges)
 
@@ -210,7 +211,8 @@ def placeholders_of_audit(request):
     standards."""
     args = request.args
     script = os.path.join(SCRIPTS, "check_steps.py")
-    # `--warn` adds the warnings W1 to W3, and `--words` reads the scope from
+    # `--warn` adds the warnings W1 to W3, which the auditor judges, and
+    # `--words` reads the scope from
     # the caller's words. The step check passes 0 and 1, because a finding
     # is part of the answer and no failure.
     step_check = run_for_output(["python3", script, "--warn", "--words", args.scope],
