@@ -119,12 +119,12 @@ PROFILES = {
             '`permissions.additionalDirectories` lists "{{state_folder}}": katai keeps '
             "its plans and notes there, outside the project",
         )),
-        # The locator and the tracer keep the models that their files named
-        # in Claude Code: the smallest model for where something is, and a
-        # mid-size model for how something works. The sweeper and every other
-        # subagent run on the session's model, which Claude Code gives a
-        # subagent without a model line.
         gates_by_policy_file=False,
+        # The locator and the tracer keep the models that their agent files
+        # named in katai's Claude Code plugin: the smallest model for where
+        # something is, and a mid-size model for how something works. The
+        # sweeper and every other subagent run on the session's model, which
+        # Claude Code gives a subagent without a model line.
         models={"kt-locator": "haiku", "kt-tracer": "sonnet"},
     ),
     # Codex reads user skills from `~/.agents/skills/`, and subagents as TOML
@@ -144,6 +144,8 @@ PROFILES = {
             "`network_access = true` in `[sandbox_workspace_write]`: `gh` reaches GitHub",
         )),
         gates_by_policy_file=True,
+        # No model of OpenAI's is chosen for a scout yet, so each runs on the
+        # session's model until an install names one with `--model`.
         models={},
     ),
     # pi reads user skills from `~/.agents/skills/` too. It has no subagents
@@ -158,9 +160,9 @@ PROFILES = {
         # The extension's `tools` line is a comma-separated list of pi's
         # built-in tools.
         subagent_form=MarkdownForm({READ: "read,grep,find,ls", RUN: "read,grep,find,ls,bash"}),
-        # pi asks for no permission and has no sandbox. It types a skill as
-        # `/skill:<name>` only while `enableSkillCommands` is on, which is its
-        # default.
+        # pi asks for no permission and has no sandbox. The person types a
+        # skill as `/skill:<name>` in pi only while `enableSkillCommands` is
+        # on, which is its default.
         settings=Settings((AGENT_FOLDER, "settings.json"), (
             "`enableSkillCommands` stays true, its default: pi types a stage as "
             "`/skill:kt-start` only while it is on",
@@ -369,7 +371,7 @@ def markdown_subagent(s, tools, model):
     # Each value is a JSON string, which YAML reads as a double-quoted
     # string, so that a description such as "Reads code: it changes nothing"
     # is no mapping inside a value.
-    model_line = "model: %s\n" % json.dumps(model) if model else ""
+    model_line = "model: %s\n" % json.dumps(model) if model is not None else ""
     return "---\nname: %s\ndescription: %s\ntools: %s\n%s---\n\n%s" % (
         json.dumps(s.name), json.dumps(s.description), json.dumps(tools[s.access]),
         model_line, s.body,
@@ -379,7 +381,7 @@ def markdown_subagent(s, tools, model):
 def toml_subagent(s, model):
     """Return the subagent's file for Codex: name, description, the body as
     developer instructions, and model where it is not None."""
-    model_line = "model = %s\n" % toml_string(model) if model else ""
+    model_line = "model = %s\n" % toml_string(model) if model is not None else ""
     return "name = %s\ndescription = %s\n%sdeveloper_instructions = %s\n" % (
         toml_string(s.name), toml_string(s.description), model_line, toml_string(s.body),
     )
