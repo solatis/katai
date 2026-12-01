@@ -105,12 +105,15 @@ which rules change, so that no rule swings
 on the remarks of a single unit.
 
 That folder lies outside the project, and the review watch of `kt-github`
-keeps its state in `~/.cache/gh-pr-watch`, so an agent may need settings
-to write them and to let `gh` reach GitHub. After an install, the installer
-prints the settings that the agent needs:
-`permissions.additionalDirectories` for the state folder in Claude Code,
-and in Codex the sandbox's `writable_roots` for both folders and
-`network_access` for `gh`. It changes no settings file itself, because the
+keeps its state in `~/.cache/gh-pr-watch`, or below `XDG_CACHE_HOME` where
+that variable is set. An agent may need settings to write those folders
+and to let `gh` reach GitHub. After an install, the installer prints the
+settings that the agent needs. In Claude Code,
+`permissions.additionalDirectories` opens the state folder to its file
+tools, and the review watch needs nothing, because it runs as a shell
+command, which that setting does not limit. In Codex, the sandbox's
+`writable_roots` opens both folders, and `network_access` lets `gh` reach
+GitHub. It changes no settings file itself, because the
 file is yours.
 
 ## How katai fits a repository
