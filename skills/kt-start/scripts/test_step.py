@@ -1,8 +1,13 @@
 """Tests of step.py, with States that the tests build."""
 
+import contextlib
+import datetime
+import io
 import os
 import shlex
+import shutil
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -80,10 +85,11 @@ class StepsTest(unittest.TestCase):
             ("context_parts", "a description reported"): ["context", "tracker"],
             ("context_parts", "a note at the earlier place"):
                 ["move-note", "context", "tracker"],
-            ("candidates_parts", "an open milestone"): ["candidates-milestones", "tracker"],
-            ("candidates_parts", "no open milestone"): ["candidates-items", "tracker"],
+            ("candidates_parts", "an open milestone"):
+                ["candidates", "candidates-milestones", "tracker"],
+            ("candidates_parts", "no open milestone"): ["candidates", "candidates-items", "tracker"],
             ("candidates_parts", "a note at the earlier place"):
-                ["move-note", "candidates-items", "tracker"],
+                ["move-note", "candidates", "candidates-items", "tracker"],
             ("triage_parts", "an open milestone"): ["check-and-cut"],
             ("triage_parts", "no open milestone"): ["triage"],
         }
@@ -170,6 +176,143 @@ class InFlightAndLeftoversTest(unittest.TestCase):
         s = a_state(tracked="2")
         s.by_label["untracked"] = ["5"]
         self.assertEqual(step.leftovers(s), ["tracked changes: 2"])
+
+
+class StepTextsTest(unittest.TestCase):
+    def setUp(self):
+        self.texts = step.read_texts(step.STEPS_FOLDER)
+
+    def test_every_step_fills_in_every_situation(self):
+        for name in step.STEPS:
+            situations = ({"a Stop": (Stop("no GitHub origin"), {})} if name == "stop"
+                          else SITUATIONS)
+            for situation, (s, facts) in situations.items():
+                with self.subTest(step=name, situation=situation):
+                    text = step.render_step(name, s, facts, self.texts, "s.py")
+                    self.assertNotIn("{{", text)
+
+    def test_every_file_of_steps_is_a_part_of_some_step(self):
+        used = {"frame"} | {p for name, st in step.STEPS.items() if name != "stop"
+                            for s, facts in SITUATIONS.values() for p in st.parts(s, facts)}
+        used |= set(step.STEPS["stop"].parts(Stop("x"), {}))
+        self.assertEqual(set(self.texts), used)
+
+    def test_no_text_names_a_plugin_skill_or_a_path_variable(self):
+        for name, text in self.texts.items():
+            with self.subTest(name):
+                self.assertNotIn("kt:", text)
+                self.assertNotIn("${", text)
+                self.assertNotIn("{{skill_dir}}", text)
+
+
+def next_commands(text):
+    """Return the command of each outcome a printed step names, by its words."""
+    commands = {}
+    for line in text.splitlines():
+        if line.startswith("- ") and ": `python3 " in line:
+            words, _, command = line[2:].partition(": `")
+            commands[words] = command.rstrip("`")
+    return commands
+
+
+def argv_of(command, unit="u"):
+    """Return the arguments of a printed command, with the unit filled in and
+    each optional option left out."""
+    words = shlex.split(command)[2:]
+    argv, optional = [], False
+    for w in words:
+        if w.startswith("["):
+            optional = True
+        if not optional:
+            argv.append(unit if w == "<unit>" else w)
+        if w.endswith("]"):
+            optional = False
+    return argv
+
+
+class MainTest(unittest.TestCase):
+    # A State that the test built stands for the read of the repository, and
+    # the run file lies in a home folder of the test.
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="kt-start-")
+        self.addCleanup(shutil.rmtree, self.root)
+        self.home = os.path.join(self.root, "home")
+        os.makedirs(self.home)
+        self.state = a_state()
+
+    def call(self, *argv):
+        """Run main with argv and return the status, stdout and stderr."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = step.main(list(argv), cwd=self.root, home=self.home,
+                               today=datetime.date(2026, 12, 1),
+                               read=lambda cwd, home, today: self.state)
+        return status, out.getvalue(), err.getvalue()
+
+    def test_a_call_uses_the_facts_it_was_given(self):
+        self.call("open")
+        _, out, _ = self.call("context", "--unit-kind", "items")
+        self.assertIn("## The items", out)
+        _, out, _ = self.call("context", "--unit-kind", "description")
+        self.assertNotIn("## The items", out)
+
+    def test_a_later_call_reads_what_an_earlier_one_reported(self):
+        self.call("open")
+        self.call("challenge", "--unit", "upload-retries")
+        _, out, _ = self.call("report")
+        self.assertIn("/h/plans/upload-retries-seed.md", out)
+
+    def test_the_printed_commands_of_one_path_lead_to_the_report(self):
+        # The path of a description: the argument, the context, the shape,
+        # the challenge round and the report.
+        path = ["the argument describes new work", "the context of the unit is loaded",
+                "each issue is shaped, and the unit has its slug", "the choices are settled"]
+        status, out, _ = self.call("open")
+        for words in path:
+            self.assertEqual(status, 0)
+            status, out, _ = self.call(*argv_of(next_commands(out)[words]))
+        self.assertEqual(status, 0)
+        self.assertIn("seed report", out)
+        self.assertNotIn("## Next", out)
+
+    def test_a_call_without_open_names_open(self):
+        status, out, err = self.call("shape")
+        self.assertEqual(status, 2)
+        self.assertIn("open", err)
+        self.assertEqual(out, "")
+
+    def test_a_call_for_another_unit_is_refused(self):
+        self.call("open")
+        self.call("challenge", "--unit", "a")
+        status, _, err = self.call("challenge", "--unit", "b")
+        self.assertEqual(status, 2)
+        self.assertIn("open", err)
+
+    def test_the_frame_prints_above_the_first_step_and_not_above_a_stop(self):
+        _, out, _ = self.call("open")
+        self.assertTrue(out.startswith("# The seed stage of katai"))
+        _, out, _ = self.call("context", "--unit-kind", "description")
+        self.assertNotIn("# The seed stage of katai", out)
+        self.state = Stop("no GitHub origin")
+        _, out, _ = self.call("open")
+        self.assertNotIn("# The seed stage of katai", out)
+        self.assertIn("no GitHub origin", out)
+
+    def test_a_first_start_prints_no_frame(self):
+        self.state = SITUATIONS["no note"][0]
+        _, out, _ = self.call("open")
+        self.assertNotIn("# The seed stage of katai", out)
+        self.assertIn("seed the project", out)
+
+    def test_an_unwritable_run_file_is_one_line(self):
+        # The home folder is a file, so the folder of the run files cannot
+        # be made.
+        shutil.rmtree(self.home)
+        open(self.home, "w").close()
+        status, out, err = self.call("open")
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(len(err.splitlines()), 1)
 
 
 if __name__ == "__main__":

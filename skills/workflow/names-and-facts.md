@@ -1,5 +1,8 @@
 # Names and facts
 
+Temporary: the frame and the steps of each stage skill replace this file. It
+goes when no `SKILL.md` under `skills/` names `kt:workflow`.
+
 `SKILL.md` beside this file is the katai workflow, and the three sections
 below belong to it. The seed and the plan stage read them, and any other
 stage reads them before it writes a workflow fact.

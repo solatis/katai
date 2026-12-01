@@ -218,7 +218,7 @@ def candidates_parts(state, facts):
     # One open milestone or more means that the candidates are cut from its
     # goals.
     source = "candidates-milestones" if has_open_milestone(state) else "candidates-items"
-    return with_note_move([source, "tracker"], state)
+    return with_note_move(["candidates", source, "tracker"], state)
 
 
 def triage_parts(state, facts):

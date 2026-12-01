@@ -1,0 +1,49 @@
+## Names
+
+Names are fixed once, in the seed report, and copied verbatim afterwards;
+they are never retyped or reworded. A session without the seed report reads
+them from the plan's header lines.
+
+Their forms come from the repository. Read them from the `recent:` values,
+which show the head branch and the title of the last merged pull requests,
+from the owner's instructions, and from the skill that covers the tracker
+where one does. A form the owner's instructions name wins over history. A
+form that neither shows takes the default below. History does not change
+the commit form, because the `recent:` values show no commit of a branch:
+the commit form is the one the owner's instructions name, else the
+default. Where the owner invoked a skill for the unit, its forms win over
+all of these, also for commits, and the seed loads it to read them.
+
+| Name       | Default form                                        | Example                                  |
+| ---------- | --------------------------------------------------- | ---------------------------------------- |
+| Unit slug  | kebab-case, 2 to 5 words                            | `upload-retries`                         |
+| Issue slug | kebab-case, 2 to 5 words, unique among the branches | `upload-retries`                         |
+| Item title | imperative or noun phrase, capitalized, no period   | `Retry failed uploads`                   |
+| Branch     | the issue's slug, no prefix                         | `upload-retries`                         |
+| PR title   | `type(scope): subject`, one line                    | `feat(uploader): retry failed uploads`   |
+| Commit     | `type(scope): subject`, one line, no body           | `feat(uploader): add a backoff schedule` |
+
+- A unit of one issue takes the issue's slug as its own.
+- Where a form carries the item's key, such as a branch `ab-<n>/<slug>` and
+  a title `AB-<n> - <title>`, and the item does not exist yet, the seed
+  report leaves the key's place open, as `ab-<n>/upload-retries`. The plan
+  stage fills it in when it makes the item, and nothing else of the name
+  changes.
+- An existing item keeps its own title. Its branch takes the issue's slug in
+  the branch form, as `ab-123/upload-retries`, even where the item has
+  branches of its own already.
+- A branch name is free only where neither this clone nor origin has it:
+  `git show-ref --heads <name>` and `git ls-remote --heads origin <name>`
+  both print nothing. Where the key's place is still open, run both on the
+  slug alone; they match the end of a branch name, so they find the slug
+  under any key. A name that is taken gets another slug.
+
+Correct: the `recent:` values show `#812 ab-4410/upload-timeout "AB-4410 -
+Upload timeout"` and four more of that shape, and no instruction names a
+form. The seed report names the branch `ab-<n>/upload-retries` and the PR
+title `AB-<n> - Retry failed uploads`, and the plan stage puts the new
+item's number in both.
+
+Incorrect: the same history, and the seed report names the branch
+`upload-retries` and the PR title `feat(uploader): retry failed uploads`,
+because those are the defaults.

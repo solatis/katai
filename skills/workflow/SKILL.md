@@ -6,6 +6,9 @@ user-invocable: false
 
 # The katai workflow
 
+Temporary: the frame and the steps of each stage skill replace this file. It
+goes when no `SKILL.md` under `skills/` names `kt:workflow`.
+
 This file holds what every stage reads. The side files beside it hold what
 only some stages act on. A stage reads a side file where its own text names
 it, and any stage reads one before it does what the file governs. A
