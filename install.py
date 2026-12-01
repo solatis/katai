@@ -58,13 +58,13 @@ MarkdownForm = namedtuple("MarkdownForm", "tools")
 TomlForm = namedtuple("TomlForm", "")
 
 # Where one coding agent reads a skill and a subagent, and in which form.
-# `config_folder` is the agent's own folder, as path parts below the home
-# folder, and `config_variable` is the environment variable that moves it. A
-# root is path parts below the home folder, or below the agent's own folder
-# where it opens with AGENT_FOLDER. `subagent_form` is a MarkdownForm or a
-# TomlForm.
+# `agent_folder` is the agent's own folder, as path parts below the home
+# folder, and `agent_folder_variable` is the environment variable that moves
+# it. A root is path parts below the home folder, or below the agent's own
+# folder where it opens with AGENT_FOLDER. `subagent_form` is a MarkdownForm
+# or a TomlForm.
 Profile = namedtuple(
-    "Profile", "config_folder config_variable skills_root subagents_root subagent_form"
+    "Profile", "agent_folder agent_folder_variable skills_root subagents_root subagent_form"
 )
 
 PROFILES = {
@@ -149,8 +149,8 @@ def root(parts, profile, home, env):
         return os.path.join(home, *parts)
     # env is empty where `--home` was given, so that a trial install stays
     # below its scratch folder.
-    moved = env.get(profile.config_variable)
-    agent_folder = moved if moved else os.path.join(home, *profile.config_folder)
+    moved = env.get(profile.agent_folder_variable)
+    agent_folder = moved if moved else os.path.join(home, *profile.agent_folder)
     return os.path.join(agent_folder, *parts[1:])
 
 
@@ -299,7 +299,7 @@ def rendering(skills, profile, skills_root, subagents_root):
     return out
 
 
-def digest(data):
+def sha256_of(data):
     """Return the SHA-256 of data as hex, the form the manifest records."""
     return hashlib.sha256(data).hexdigest()
 
@@ -335,7 +335,7 @@ def decide_changes(rendered, recorded, on_disk, agent, force):
     # 1. judge each rendered path
     for path, data in rendered.items():
         have, written = on_disk.get(path), recorded.get(path)
-        if have == digest(data):
+        if have == sha256_of(data):
             # The adoption carries the bytes, because the manifest has no
             # hash yet for a file that katai did not write.
             if not (written and written.sha256 == have and agent in written.agents):
@@ -372,7 +372,7 @@ def next_manifest(recorded, decided, agent):
             # The file keeps the agents it had, because Codex and pi get the
             # same bytes for a path of their shared folder.
             agents = set(written.agents) if written else set()
-            after[c.path] = WrittenFile(digest(c.rendered_bytes), tuple(sorted(agents | {agent})))
+            after[c.path] = WrittenFile(sha256_of(c.rendered_bytes), tuple(sorted(agents | {agent})))
         elif c.kind == REMOVE:
             del after[c.path]
         elif c.kind == RELEASE:
@@ -482,7 +482,7 @@ def disk_hashes(paths):
         # so that an install never writes through it to its target.
         if os.path.isfile(p) and not os.path.islink(p):
             with open(p, "rb") as f:
-                hashes[p] = digest(f.read())
+                hashes[p] = sha256_of(f.read())
         elif os.path.lexists(p):
             hashes[p] = NOT_A_FILE
     return hashes
@@ -501,7 +501,7 @@ def remove_empty_folders(folder, roots):
         folder = os.path.dirname(folder)
 
 
-def apply(decided, roots):
+def apply_changes(decided, roots):
     """Write and remove the files of decided, and remove each folder below
     roots that this leaves empty."""
     for c in decided:
@@ -579,7 +579,7 @@ def install_agents(args, source, default_home, env, out, err):
                 print("%s: %s %s" % (agent, c.kind, c.path), file=out)
             if args.dry_run:
                 continue
-            apply(decided, roots)
+            apply_changes(decided, roots)
             write_manifest(manifest, next_manifest(recorded, decided, agent))
     except (InstallError, OSError) as e:
         print("install: %s" % e, file=err)

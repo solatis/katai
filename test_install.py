@@ -240,7 +240,7 @@ class CloneSkillsTest(unittest.TestCase):
 
 
 NEW, OLD, EDITED = b"new\n", b"old\n", b"edited\n"
-H_NEW, H_OLD, H_EDITED = (install.digest(b) for b in (NEW, OLD, EDITED))
+H_NEW, H_OLD, H_EDITED = (install.sha256_of(b) for b in (NEW, OLD, EDITED))
 
 
 def written(sha256, *agents):
