@@ -73,7 +73,7 @@ This file is for agents that change katai itself.
   and one rule file per subject beside it: `comments.md`, `prose.md`,
   `names.md`, `code.md` and `tests.md`, with `narrative.md` on comments
   inside functions and `placement.md` on where knowledge lives. Its "What
-  a stage reads" is the one read list of the stages. Beside them,
+  a stage reads" is the read list of the plugin's stages. Beside them,
   `narrative-languages.md` holds the examples of `narrative.md` in
   languages, `checks.md` the checks after a change and `repair.md` the
   repair of existing code and documents. `tasks/audit-reconcile.md` holds
