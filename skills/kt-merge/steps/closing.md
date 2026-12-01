@@ -3,14 +3,14 @@ The issues this run landed: {{landed}}. The units whose postmortem ran:
 
 {{pulls}}
 
-Close with one line per pull request this run landed:
-`<branch>: #<pr> merged by <style>, <n> commits, <first sha>..<last sha>`,
-plus "rebased first" where its step rebased; then each release line with the
-SHA of its pick, or the reason it stopped; then "item <item> closed",
-"item <item> <state>, left" or "no item"; then ", milestone <title> closed" or
-", milestone <title> open: <unmet line>" where a milestone was read; then
-"plan deleted", or the rows that kept it; then the number of unresolved
-threads of other people; then who took each step, such as "merge: <skill>"
+Close with one line per pull request this run landed: `<branch>: #<pr> merged
+by <style>, <n> commits, <first sha>..<last sha>`, plus "rebased first" where
+its step rebased; then each release line with the SHA of its pick, or the
+reason it stopped; then "item <item> closed", "item <item> <state>, left" or
+"no item"; then ", milestone <title> closed" or ", milestone <title> open:
+<unmet line>" where a milestone was read; then "plan deleted", or the rows
+that kept it; then the number of unresolved threads of other people that the
+step `pulls` showed for it; then who took each step, such as "merge: <skill>"
 or "tracker: gh issue close". Add one line per pull request that stopped, with
 the reason, and one line per postmortem: its `no record` line, or the path of
 the record with its count of picked and not picked lessons and of decisions.
