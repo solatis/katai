@@ -66,18 +66,7 @@ class StepsTest(unittest.TestCase):
             for o in s.outcomes:
                 with self.subTest(step=name, outcome=o.words):
                     self.assertIn(o.step, step.STEPS)
-                    words = shlex.split(step.command("s.py", o.step, o.options))[2:]
-                    # An option that the session fills in gets a value that
-                    # its fact takes, and an optional one is left out.
-                    argv, skip = [], False
-                    for w in words:
-                        if w.startswith("["):
-                            skip = not w.endswith("]")
-                            continue
-                        if skip:
-                            skip = not w.endswith("]")
-                            continue
-                        argv.append("x" if w.startswith("<") else w)
+                    argv = argv_of(step.command("s.py", o.step, o.options), unit="x")
                     self.assertEqual(step.parse_args(argv)[0], o.step)
 
     def test_each_parts_function_returns_the_parts_of_its_situation(self):
