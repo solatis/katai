@@ -123,7 +123,8 @@ that repository's instruction file.
 - A sentence that several stages follow stands in the frame of each, and a
   change to it changes each frame that holds it.
 - What the overhaul to stage skills left for later is listed in the
-  Consequences of record 0011, which says what brings an entry back.
+  Consequences of record 0011, and an entry comes back only with a change
+  whose evidence shows the need for it.
 - A change to katai, also one that adds a skill, an agent or a file, opens
   its design with the end state and the table of
   `skills/kt-standards/code.md`, "The pieces a change meets", for each skill,
