@@ -70,7 +70,7 @@ APPROVAL_SAMPLE = 20
 
 # An item key of a tracker, such as "ABC-123", in a branch name or a title.
 ITEM_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2,})-[0-9]+")
-PLAN_KEYS = ("Status", "Item", "Unit", "Branch", "Base")
+PLAN_KEYS = ("Status", "Unit")
 # A plan's header lines come first in the file, so a key further down is text.
 PLAN_HEADER_LINES = 20
 NOTE_PATH = os.path.join(".katai", "AGENTS.md")
@@ -92,7 +92,7 @@ NUMBERED_LINE = re.compile(r"\s*[0-9]+\.\s+(.*)")
 # The skill of the tracker on a seed report's `steps:` line.
 TRACKER_STEP = re.compile(r"\btracker\s+([^,\s]+)")
 
-Checkout = namedtuple("Checkout", "top main worktrees")
+Checkout = namedtuple("Checkout", "top main")
 # One entry of `git worktree list`. Its branch is None for a detached head.
 Worktree = namedtuple("Worktree", "path branch bare")
 # The local note of the main checkout: its path, and "yes" or "no" for
@@ -173,12 +173,6 @@ def state_dir(home, host, repo):
 def plans_dir(home, host, repo):
     """Return the plans folder of a repository, inside the repository's katai folder."""
     return os.path.join(state_dir(home, host, repo), "plans")
-
-
-def state_lines(home, host, repo):
-    """Return the lines of the three folders of the repository's katai folder."""
-    return ["%s: %s" % (name, os.path.join(state_dir(home, host, repo), name))
-            for name in ("plans", "lessons", "worktrees")]
 
 
 def same_path(a, b):
@@ -486,7 +480,7 @@ def read_checkout(call, home):
     # listing without an entry has no main checkout either.
     if not trees or trees[0].bare:
         return None, BARE_MAIN
-    return Checkout(top, trees[0].path, trees), None
+    return Checkout(top, trees[0].path), None
 
 
 def is_github_host(call, host):
@@ -556,8 +550,7 @@ query($owner: String!, $name: String!, $base: String!) {
   repository(owner: $owner, name: $name) {
     pullRequests(states: MERGED, baseRefName: $base, first: %d,
                  orderBy: {field: CREATED_AT, direction: DESC}) {
-      nodes { number title headRefName headRefOid mergeCommit { oid parents { totalCount } }
-              commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+      nodes { title headRefName }
     }
   }
 }""" % MERGED_SAMPLE
@@ -672,15 +665,15 @@ def read_state(call, pool, checkout, github, home, since):
     approvals = pool.submit(read_approvals, call, repo)
     # The base is read before the call that needs it: from origin's HEAD at
     # once, or from GitHub, which costs one call in turn.
-    base, _ = read_base(call, repo)
-    merged = pool.submit(read_merged, call, repo, base)
+    base, base_reason = read_base(call, repo)
+    merged = pool.submit(read_merged, call, repo, base) if base else None
     plans, seed_reports, plans_reason = read_plans(plans_dir(home, host, repo))
     note = read_note(call, checkout)
-    lines = ([format_checkout(checkout.top, checkout.main), "github: " + repo, "host: " + host]
-             + state_lines(home, host, repo)
-             + [owner_line(login.result(), repo)]
+    lines = ([format_checkout(checkout.top, checkout.main), "github: " + repo,
+              "plans: " + plans_dir(home, host, repo), owner_line(login.result(), repo)]
              + tracker.result()
-             + [item_keys_line(merged.result()), approvals.result(),
+             + [item_keys_line(merged.result() if merged else (None, base_reason)),
+                approvals.result(),
                 format_root_agents(read_file(os.path.join(checkout.top, "AGENTS.md"))),
                 note_line(note)]
              + ([unknown("plan", plans_reason)] if plans_reason else []))
