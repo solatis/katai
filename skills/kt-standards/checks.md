@@ -140,9 +140,8 @@ applied or declined. Each stop gets one of these lines:
 <path>:<line> | decline: <reason>
 ```
 
-A check counts as run only when its saved answer exists and does not start
-with `error:`. A session that reports a check without the saved answer
-reports a check that did not run.
+A check counts as run only when its saved answer exists. A session that
+reports a check without the saved answer reports a check that did not run.
 
 ## Examples
 
