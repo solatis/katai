@@ -49,7 +49,7 @@ request, bottom of a stack first, and posts the build-stage message. It
 never merges, never deviates from a plan without saying so, and never
 invents a reason for a comment.
 
-The plans and GitHub are the whole input, so the stage runs the same in a
+The plans, the checkout and GitHub are the whole input, so the stage runs the same in a
 cleared session, from any checkout and from a linked worktree. Read each plan
 whole before its first commit.
 

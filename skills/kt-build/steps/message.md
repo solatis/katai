@@ -2,7 +2,8 @@ Every issue of this run is over or stopped:
 
 {{issues}}
 
-The owner's open pull requests as GitHub shows them now:
+The owner's open pull requests as GitHub shows them now, for the runs and the
+states that the message reports:
 
 {{pulls}}
 

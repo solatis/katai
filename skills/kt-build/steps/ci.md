@@ -1,6 +1,6 @@
 The pull request of {{issue}} as the run read it: {{pull}}.
 
-A CI watch that ends says what comes next:
+Where CI runs, a CI watch that ends says what comes next:
 
 - Passed: green. Read the runs back from GitHub for the build-stage message
   (`gh pr checks <n>`), never from memory of having started them.

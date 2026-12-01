@@ -39,7 +39,9 @@ over its base:
   applied it.
 - Last in the body, a section "Checks". It shows what "What the reviewer
   sees" in `{{standards}}/checks.md` lists, from the six files of the checks
-  in {{plans_folder}} and from a run of the step check of `checks.md`, step 1,
+  in {{plans_folder}}, `{{issue}}-build-attack.md`, `{{issue}}-audit-code.md`,
+  `{{issue}}-audit-tests.md`, `{{issue}}-read-1.md`, `{{issue}}-read-2.md` and
+  `{{issue}}-audit.md`, and from a run of the step check of `checks.md`, step 1,
   at the pushed head. It adds the case of each finding of the attack and the
   number of claims the attack lists under "Held", the first line of each of
   the three audits, which repeats the call, the line that an audit was
