@@ -102,10 +102,12 @@ and, where a clear one exists, a direction for the fix. Once you approve the
 draft, it writes it to the repository's `lessons/` and
 changes no rule. You read the records of several units together and decide
 which rules change, so that no rule swings
-on the remarks of a single unit. In the default
-permission mode Claude Code asks before each read outside the working
-directory. To stop that, list `~/.local/state/katai` under
-`permissions.additionalDirectories` in your user settings.
+on the remarks of a single unit. Because that folder lies outside the
+project, an agent may need a setting to read and write it. After an
+install, the installer prints the settings that the agent needs, such as
+`permissions.additionalDirectories` in Claude Code, and the sandbox's
+`writable_roots` and `network_access` in Codex. It changes no settings file
+itself, because the file is yours.
 
 ## How katai fits a repository
 
@@ -117,13 +119,13 @@ where it is in three steps:
 2. It reads the instruction files Claude Code loads there, such as
    `AGENTS.md`.
 3. It hands a step to a skill where one covers it. katai's own github skill,
-   `kt:github`, gives the commands for the pull requests and the merge. A
+   `kt-github`, gives the commands for the pull requests and the merge. A
    stage says "create the tracker item the way this project does it", and a
    skill of yours whose description covers that tracker takes the step.
    Without such a skill katai uses GitHub issues and milestones where the
    repository's history shows them, and makes no tracker item where it shows
    no tracker. A skill you invoke for the task takes each step it covers,
-   also a step that `kt:github` covers. You invoke it by name with the
+   also a step that `kt-github` covers. You invoke it by name with the
    command that starts the work, such as
    `/kt:start fix the retry bug. use the X workflow`. The seed writes down
    which skill takes each step, and the later stages read it there, so you
