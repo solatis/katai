@@ -38,7 +38,7 @@ def plan(name, base="main", status="approved", unit="u", steps="CI none", style=
 
 def branch(name, state="no pull request", number=None, worktree=None, local=True):
     return {"name": name, "state": state, "number": number, "worktree": worktree,
-            "commits": None, "local": local}
+            "local": local}
 
 
 def pull(number, head, checks="SUCCESS"):
@@ -165,8 +165,9 @@ class StartOfTest(unittest.TestCase):
 
 class LandingOrderTest(unittest.TestCase):
     def test_each_plan_follows_its_base(self):
-        # Every permutation of a chain of four plans and of a tree of four
-        # plans, so that a failing run names the order it was given.
+        # The test takes every permutation of a chain of four plans and of a
+        # tree of four plans, so that a failing run names the order it was
+        # given.
         chain = [plan("a"), plan("b", "a"), plan("c", "b"), plan("d", "c")]
         tree = [plan("a"), plan("b", "a"), plan("c", "a"), plan("d", "b")]
         for plans in (chain, tree):
@@ -227,6 +228,9 @@ class MainTest(unittest.TestCase):
         return status, out.getvalue(), err.getvalue()
 
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
+        # Issues a and b, b stacked on a, go through their commits, checks,
+        # push and CI. Then each review is approved in landing order, and the
+        # last step is the message.
         path = ["the first issue to build starts at the commits", "the branch is cut",
                 "the plan's last commit landed", "every check ran and each finding is closed",
                 "the pull request is open", "the next issue to build starts at the commits",
