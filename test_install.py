@@ -1,5 +1,6 @@
 """Tests of install.py, run by `python3 -m unittest` at the root of the clone."""
 
+import contextlib
 import io
 import json
 import os
@@ -183,21 +184,30 @@ class SubagentFileTest(unittest.TestCase):
     def test_the_command_line_overrides_a_profile_model(self):
         names = ["kt-x", "kt-locator", "kt-tracer"]
         cases = {
-            "claude": (install.with_models(install.PROFILES["claude"], ["kt-locator=opus"], names),
+            "claude": (install.with_models(install.PROFILES["claude"], [("kt-locator", "opus")], names),
                        "opus"),
-            "codex": (install.with_models(install.PROFILES["codex"], ["kt-locator=gpt-x"], names),
+            "codex": (install.with_models(install.PROFILES["codex"], [("kt-locator", "gpt-x")], names),
                       "gpt-x"),
         }
         for agent, (profile, model) in cases.items():
             with self.subTest(agent):
                 _, text = install.subagent_file(profile, SUBAGENT._replace(name="kt-locator"))
                 self.assertIn(model, text)
-        _, text = install.subagent_file(cases["claude"][0], SUBAGENT._replace(name="kt-tracer"))
-        self.assertIn('model: "sonnet"', text)
+
+    def test_a_profile_model_stays_where_the_command_line_names_another_subagent(self):
+        profile = install.with_models(install.PROFILES["claude"], [("kt-locator", "opus")],
+                                      ["kt-x", "kt-locator", "kt-tracer"])
+        _, text = install.subagent_file(profile, SUBAGENT._replace(name="kt-tracer"))
+        self.assertIn('model: "%s"' % install.PROFILES["claude"].models["kt-tracer"], text)
+
+    def test_a_model_option_of_another_form_is_a_usage_error(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            install.parse_args(["install", "claude", "--model", "kt-locator"])
 
     def test_a_model_for_an_unknown_subagent_is_refused(self):
         with self.assertRaises(install.InstallError):
-            install.with_models(install.PROFILES["pi"], ["kt-lokator=small"], ["kt-locator"])
+            install.with_models(install.PROFILES["pi"], [("kt-lokator", "small")], ["kt-locator"])
 
     def test_a_profile_model_for_an_unknown_subagent_is_refused(self):
         # The clone renamed the locator, so the profile's entry matches nothing.

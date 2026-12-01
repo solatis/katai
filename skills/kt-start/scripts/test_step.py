@@ -33,7 +33,7 @@ def plan(name, status="approved", branch=None, base="main", unit="u", item="none
 
 def branch(name, state="no pull request", number=None, commits=0, worktree=None):
     return {"name": name, "state": state, "number": number, "worktree": worktree,
-            "commits": commits}
+            "commits": commits, "local": True}
 
 
 def pull(number, head):
@@ -169,23 +169,46 @@ class StageOfTest(unittest.TestCase):
                 self.assertEqual(step.stage_of(p, branches, pulls)[0], expected)
 
     def test_the_command_names_the_item_or_the_slug(self):
-        self.assertEqual(step.stage_of(plan("a", item="#12 existing"), [], [])[1], "kt-build #12")
-        self.assertEqual(step.stage_of(plan("a"), [], [])[1], "kt-build a")
+        cases = {
+            "an item on the Item line": (plan("a", item="#12 existing"), "kt-build #12"),
+            "no item": (plan("a"), "kt-build a"),
+        }
+        for name, (p, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(step.stage_of(p, [], [])[1], expected)
+
+    def test_a_list_that_could_not_be_read_gives_an_unknown_stage(self):
+        self.assertTrue(step.stage_of(plan("a"), None, [])[0].startswith("unknown"))
 
 
 class InFlightAndLeftoversTest(unittest.TestCase):
     def test_each_row_is_in_flight_a_leftover_or_neither(self):
-        s = a_state(plans=[plan("a", unit="u")], seed_reports=["u-seed.md", "v-seed.md"],
-                    branches=[branch("rules-x", "open", 7), branch("rules-y", "merged", 8),
-                              branch("old", "closed", 9)],
-                    pulls=[pull(3, "a"), pull(4, "other"), pull(7, "rules-x")])
-        names = [e[0] for e in step.in_flight(s)]
-        # The seed report of a unit that a plan names is no entry of its own,
-        # and neither is the pull request of a plan's branch.
-        self.assertEqual(names, ["a-plan.md", "v-seed.md", "pull request #4 (other)",
-                                 "pull request #7 (rules-x)"])
-        self.assertEqual(step.leftovers(s), ["branch merged: 1 (rules-y #8)",
-                                             "branch closed: 1 (old #9)"])
+        a = plan("a", unit="u")
+        # Each row holds the State's lists, the names in flight and the
+        # leftovers.
+        cases = {
+            "a seed report that a plan names": (
+                {"plans": [a], "seed_reports": ["u-seed.md"]}, ["a-plan.md"], []),
+            "a seed report that no plan names": (
+                {"seed_reports": ["v-seed.md"]}, ["v-seed.md"], []),
+            "a pull request that a plan names": (
+                {"plans": [a], "pulls": [pull(3, "a")]}, ["a-plan.md"], []),
+            "a pull request that no plan names": (
+                {"pulls": [pull(4, "other")]}, ["pull request #4 (other)"], []),
+            "a rules- branch with an open pull request": (
+                {"branches": [branch("rules-x", "open", 7)], "pulls": [pull(7, "rules-x")]},
+                ["pull request #7 (rules-x)"], []),
+            "a rules- branch whose pull request merged": (
+                {"branches": [branch("rules-y", "merged", 8)]}, [],
+                ["branch merged: 1 (rules-y #8)"]),
+            "a closed branch": (
+                {"branches": [branch("old", "closed", 9)]}, [], ["branch closed: 1 (old #9)"]),
+        }
+        for name, (lists, in_flight, leftovers) in cases.items():
+            with self.subTest(name):
+                s = a_state(**lists)
+                self.assertEqual([e[0] for e in step.in_flight(s)], in_flight)
+                self.assertEqual(step.leftovers(s), leftovers)
 
     def test_untracked_files_are_no_leftover_and_tracked_changes_are(self):
         s = a_state(tracked="2")
@@ -205,6 +228,22 @@ class InvokedPathTest(unittest.TestCase):
         for name, (argv0, expected) in cases.items():
             with self.subTest(name):
                 self.assertEqual(step.invoked_path(argv0), expected)
+
+
+class PrintedTest(unittest.TestCase):
+    def test_the_frame_prints_above_the_first_step_of_a_run_that_seeds_or_reports(self):
+        texts = {**step.read_texts(step.STEPS_FOLDER), "frame": "FRAME {{github}}"}
+        # Each row holds the call, the State, and whether the frame prints.
+        cases = {
+            "the first step of a run": ("open", a_state(), True),
+            "a later step": ("shape", a_state(), False),
+            "a stop": ("open", Stop("no GitHub origin"), False),
+            "a first start, which seeds the project": ("open", SITUATIONS["no note"][0], False),
+        }
+        for name, (call, s, framed) in cases.items():
+            with self.subTest(name):
+                text = step.printed(call, s, {}, texts, "s.py")
+                self.assertEqual(text.startswith("FRAME owner/repo"), framed)
 
 
 class StepTextsTest(unittest.TestCase):
@@ -279,11 +318,12 @@ class MainTest(unittest.TestCase):
         return status, out.getvalue(), err.getvalue()
 
     def test_a_call_uses_the_facts_it_was_given(self):
+        items = step.read_texts(step.STEPS_FOLDER)["context-items"].splitlines()[0]
         self.call("open")
         _, out, _ = self.call("context", "--unit-kind", "items")
-        self.assertIn("## The items", out)
+        self.assertIn(items, out)
         _, out, _ = self.call("context", "--unit-kind", "description")
-        self.assertNotIn("## The items", out)
+        self.assertNotIn(items, out)
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.call("open")
@@ -301,7 +341,7 @@ class MainTest(unittest.TestCase):
             self.assertEqual(status, 0)
             status, out, _ = self.call(*argv_of(next_commands(out)[words]))
         self.assertEqual(status, 0)
-        self.assertIn("seed report", out)
+        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["report"].title), out)
         self.assertNotIn("## Next", out)
 
     def test_a_call_without_open_names_open(self):
@@ -317,29 +357,14 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertIn("open", err)
 
-    def test_the_frame_prints_above_the_first_step_and_not_above_a_stop(self):
-        _, out, _ = self.call("open")
-        self.assertTrue(out.startswith("# The seed stage of katai"))
-        _, out, _ = self.call("context", "--unit-kind", "description")
-        self.assertNotIn("# The seed stage of katai", out)
-        self.state = Stop("no GitHub origin")
-        _, out, _ = self.call("open")
-        self.assertNotIn("# The seed stage of katai", out)
-        self.assertIn("no GitHub origin", out)
-
-    def test_a_first_start_prints_no_frame(self):
-        self.state = SITUATIONS["no note"][0]
-        _, out, _ = self.call("open")
-        self.assertNotIn("# The seed stage of katai", out)
-        self.assertIn("seed the project", out)
-
     def test_the_move_of_the_note_prints_once_in_a_run(self):
+        move = step.read_texts(step.STEPS_FOLDER)["move-note"].splitlines()[0]
         self.state = SITUATIONS["a note at the earlier place"][0]
         _, out, _ = self.call("open", "--next", "yes")
-        self.assertIn("## Move the note first", out)
+        self.assertIn(move, out)
         for argv in (["triage"], ["ask"], ["context", "--unit-kind", "items"]):
             _, out, _ = self.call(*argv)
-            self.assertNotIn("## Move the note first", out)
+            self.assertNotIn(move, out)
 
     def test_the_challenge_after_a_reshape_takes_a_new_slug(self):
         self.call("open")
