@@ -15,8 +15,6 @@ it, and any stage reads one before it does what the file governs. A
 reference such as `kt:workflow`, "Names", names a section of this file or of
 a side file.
 
-- `${CLAUDE_SKILL_DIR}/in-flight.md`: "In flight and leftovers". Read by
-  `/kt:start` and `/kt:start-next`.
 - `${CLAUDE_SKILL_DIR}/branches-and-steps.md`: "Branches and commits", "The
   tracker" and "Handing a step to a skill". Read by `/kt:start-next`, the
   seed and the plan, build and merge stages.

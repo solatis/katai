@@ -8,13 +8,7 @@ stage skills replace this file. It goes when no stage text runs it and
 A stage runs this script when it loads and reads one `label: value` line per
 value. The values come from git, from GitHub through `gh`, from the
 repository's plans folder and from the local note. Every stage gets the
-note's path and whether git ignores it. Only the stages that run the seed,
-`/kt:start` and `/kt:start-next`, pass `--note`, because the seed alone
-reads the note and carries what the unit needs into its report. With
-`--note` the output ends with the note's text. Where the main checkout has
-no note, at the current path or the earlier one, it ends with the
-`project seed:` line instead, which sends the stage to the seed's project
-seed. The script changes no file of the checkout and writes nothing into
+note's path and whether git ignores it, and none gets its text. The script changes no file of the checkout and writes nothing into
 katai's folders. Its one write is the `git fetch` of origin, which brings
 origin's commits and moves the remote-tracking branches. It prints the text
 that GitHub returns, such as titles and branch names, as data that it never
@@ -30,9 +24,7 @@ run prints every line. `no repository of its own` is for no repository, or one
 whose top level is the home directory. `no main checkout (bare)` is for a main
 checkout that is a bare repository. `no GitHub origin` is for an origin on no
 GitHub host. `repo_state: unknown (<reason>)` is for a failure of the script
-itself, such as git that cannot run. The `project seed:` line is not printed
-alone: every other line comes before it, and the stage reads them all before
-it turns to the project seed.
+itself, such as git that cannot run.
 """
 
 import concurrent.futures
@@ -107,14 +99,6 @@ NOTE_PATH = os.path.join(".katai", "AGENTS.md")
 # Where an earlier version of katai kept the note. The seed moves a note it
 # finds there to NOTE_PATH.
 EARLIER_NOTE_PATH = os.path.join(".claude", "AGENTS.md")
-# The argument of the stages that run the seed.
-NOTE_ARGUMENT = "--note"
-# The line that ends the output of a stage that runs the seed, where the
-# repository has no note yet.
-PROJECT_SEED_LINE = ("project seed: required -- this repository has no local note. Load "
-                     "kt:seed with the Skill tool and run only its project seed, project.md, "
-                     "this turn; the stage's own instructions wait until the owner "
-                     "types the command again.")
 RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
 
 Checkout = namedtuple("Checkout", "top main worktrees")
@@ -563,22 +547,6 @@ def note_line(note):
     if case == "earlier":
         return "local note: none (earlier note at %s)" % note.earlier_path
     return "local note: none"
-
-
-def seed_input_lines(note):
-    """Return the lines that end the output of a stage that runs the seed, after the note's line.
-
-    They are the note's text where a note exists, else the earlier note's
-    text, else the line that sends the stage to the project seed.
-    """
-    case = note_case(note)
-    if case == "current":
-        return ["local note text:", note.text]
-    # The seed moves an earlier note to NOTE_PATH and keeps the answers it
-    # holds, so the stage gets that text and no project seed.
-    if case == "earlier":
-        return ["local note text:", note.earlier_text]
-    return [PROJECT_SEED_LINE]
 
 
 def render(lines):
@@ -1082,11 +1050,9 @@ def mine_lines(mine):
     return lines
 
 
-def report_lines(call, pool, checkout, github, home, since, with_note):
+def report_lines(call, pool, checkout, github, home, since):
     """Return every line after the stopping cases, in the order a stage reads them.
 
-    with_note adds the note's text last, or the project seed line where no note
-    exists.
     github is (host, "owner/repo") of origin. The network calls start first and
     run side by side, and the local reads run while they wait. The base is read
     before the call that needs it: from origin's HEAD at once, or from GitHub,
@@ -1117,16 +1083,13 @@ def report_lines(call, pool, checkout, github, home, since, with_note):
             + [item_keys_line(merged.result()),
                read_release_candidates(call, pool, base, heads.result(), since)]
             + branch_section(local_branches, checkout.worktrees, my_prs.result())
-            + mine_lines(mine.result()) + plans + docs + [note_line(note)]
-            + (seed_input_lines(note) if with_note else []))
+            + mine_lines(mine.result()) + plans + docs + [note_line(note)])
 
 
-def report(cwd, home, today, deadline, execute=run, with_note=False):
+def report(cwd, home, today, deadline, execute=run):
     """Return the output lines for a stage started in cwd, or the one line it stops on.
 
     The calls after the origin is known run with its host, as runner says.
-    with_note adds the note's text last, or the project seed line where no note
-    exists, for the stages that run the seed.
     """
     checkout, stop = read_checkout(runner(cwd, deadline, execute=execute), home)
     if stop:
@@ -1136,28 +1099,23 @@ def report(cwd, home, today, deadline, execute=run, with_note=False):
         return [NO_GITHUB]
     call = runner(cwd, deadline, host=github[0], execute=execute)
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        return report_lines(call, pool, checkout, github, home, since_date(today), with_note)
+        return report_lines(call, pool, checkout, github, home, since_date(today))
 
 
-def report_or_failure(cwd, home, today, deadline, execute=run, with_note=False):
+def report_or_failure(cwd, home, today, deadline, execute=run):
     """Return the lines of report, or the one failure line, whatever went wrong on the way."""
     try:
-        return report(cwd, home, today, deadline, execute, with_note)
+        return report(cwd, home, today, deadline, execute)
     except Exception as e:  # the stage reads this line instead of a traceback
         return [failure("%s: %s" % (type(e).__name__, e))]
 
 
 def main():
-    """Print the report and exit 0.
-
-    Where the one argument is --note, the output ends with the note's text, or
-    with the project seed line where no note exists.
-    """
+    """Print the report and exit 0."""
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     deadline = time.monotonic() + SCRIPT_SECONDS
     sys.stdout.write(render(report_or_failure(os.getcwd(), os.path.expanduser("~"),
-                                              datetime.date.today(), deadline,
-                                              with_note=sys.argv[1:] == [NOTE_ARGUMENT])))
+                                              datetime.date.today(), deadline)))
     return 0
 
 
