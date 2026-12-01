@@ -44,10 +44,12 @@ LEFT_OUT_PATTERNS = ("test_*.py", ".*")
 # folder too.
 STATE_FOLDER = (".local", "state", "katai")
 MANIFEST_PATH = STATE_FOLDER + ("install.json",)
-# The cache folder of the review watch of `kt-github`, as parts below the
-# home folder, where `gh-pr-watch.sh` keeps its state when no variable moves
-# it. A test holds the last part to the script.
-WATCH_CACHE = (".cache", "gh-pr-watch")
+# The review watch of `kt-github` keeps its state in WATCH_FOLDER below the
+# cache folder, which is `XDG_CACHE_HOME` where that variable is set, and
+# CACHE_FOLDER below the home folder otherwise. InstallRoundTripTest holds
+# both names to `gh-pr-watch.sh`.
+CACHE_FOLDER = ".cache"
+WATCH_FOLDER = "gh-pr-watch"
 # What `disk_hashes` gives a path that holds a folder or a link. It matches
 # no hash, so an install refuses the path as it refuses a file that the
 # person edited.
@@ -98,8 +100,10 @@ PROFILES = {
         skills_root=(AGENT_FOLDER, "skills"),
         subagents_root=(AGENT_FOLDER, "agents"),
         subagent_form=MarkdownForm({READ: "Read, Grep, Glob", RUN: "Read, Grep, Glob, Bash"}),
-        # Claude Code grants a folder outside the project by
-        # `permissions.additionalDirectories`.
+        # Claude Code grants its file tools a folder outside the project by
+        # `permissions.additionalDirectories`. The review watch runs as a
+        # shell command, which that setting does not limit, so its cache
+        # folder needs no line here.
         settings=Settings((AGENT_FOLDER, "settings.json"), (
             '`permissions.additionalDirectories` lists "{{state_folder}}": katai keeps '
             "its plans and notes there, outside the project",
@@ -592,20 +596,19 @@ def apply_changes(decided, roots):
 
 
 def settings_lines(profile, home, env):
-    """Return the lines printed after an install: each setting of the
-    profile, with the paths of this home filled in, or no line where the
-    profile names no setting."""
+    """Return the text printed after an install: each setting of the
+    profile, with the absolute paths of its folders filled in, or nothing
+    where the profile names no setting."""
     if profile.settings is None:
         return ""
     # The settings file lies in the folder that `root` gives, so it follows
     # the agent's variable as an install does.
     settings_file = root(profile.settings.file, profile, home, env)
-    # The review watch keeps its state below `XDG_CACHE_HOME` where that
-    # variable is set, as `gh-pr-watch.sh` reads it.
-    cache = env.get("XDG_CACHE_HOME") or os.path.join(home, WATCH_CACHE[0])
+    moved_cache = env.get("XDG_CACHE_HOME")
+    cache = os.path.abspath(moved_cache) if moved_cache else os.path.join(home, CACHE_FOLDER)
     paths = {
         "state_folder": os.path.join(home, *STATE_FOLDER),
-        "watch_cache": os.path.join(cache, *WATCH_CACHE[1:]),
+        "watch_cache": os.path.join(cache, WATCH_FOLDER),
     }
     lines = ["katai needs these settings in %s:" % settings_file]
     lines += ["- " + fill(s, paths) for s in profile.settings.lines]
@@ -651,9 +654,9 @@ def install_agents(args, source, default_home, env, out, err):
     #    two, the next install adopts each file that was written whole, and
     #    drops the record of each file that was removed. A file cut short by
     #    the crash matches no hash and is a conflict.
-    # 5. After an install, we print the settings that the agent's profile
-    #    names, also when nothing changed, because the person may not have
-    #    set them yet. An uninstall prints none.
+    # 5. After an install, also a dry run, we print the settings that the
+    #    agent's profile names, also when nothing changed, because the person
+    #    may not have set them yet. An uninstall prints none.
     home, env = home_and_env(args.home, default_home, env)
     manifest = os.path.join(home, *MANIFEST_PATH)
     try:
@@ -682,10 +685,9 @@ def install_agents(args, source, default_home, env, out, err):
                 print("%s: %s %s" % (agent, c.kind, c.path), file=out)
             # A dry run records nothing, so the second agent of a shared folder
             # lists the writes that the first one would make.
-            if args.dry_run:
-                continue
-            apply_changes(decided, roots)
-            write_manifest(manifest, next_manifest(recorded, decided, agent))
+            if not args.dry_run:
+                apply_changes(decided, roots)
+                write_manifest(manifest, next_manifest(recorded, decided, agent))
 
             # 5. print the settings
             if args.command == "install":
