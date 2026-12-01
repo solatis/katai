@@ -74,8 +74,8 @@ walkthrough, and notes at single lines.
    a match or a switch matters. Such a construct gets a note when the reader
    would stop at it. The writer already knows what each line does and cannot
    see where a reader stops. It writes a note at each such construct whose
-   effect neither a name nor the line itself states, and the cold reader of
-   `kt:read` finds the lines that the writer missed. The note says
+   effect neither a name nor the line itself states, and the cold read of
+   `checks.md` finds the lines that the writer missed. The note says
    what the line achieves in the terms of the problem, or why the line is
    there. A note that repeats its line in other words is deleted, and so is a
    note that explains what a language feature does in general.
@@ -143,5 +143,5 @@ not look for the two forms. It reads the whole of each file it is given,
 prints one line per finding and ends with a line that counts them. It does
 not read block comments. It does not check whether a back-reference sits at
 the right line, whether a function that needs a walkthrough has one, or
-whether a comment is true. `kt:read`, `kt:audit` and the read-back cover
-those.
+whether a comment is true. The cold read, the audit and the read-back
+cover those.

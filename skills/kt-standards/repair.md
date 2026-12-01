@@ -7,9 +7,9 @@ under the rules works as follows:
 1. Read `comments.md`, `prose.md` and the repository's policy files. If the root `AGENTS.md`
    has no "Documentation strategy" section, stop and say so; the repair runs
    only where the repository has one.
-2. Run `kt:audit <path>` for one component directory at a time, leaf
-   directories first. Several `kt:audit` calls for independent
-   components may run side by side. Keep each report as it came back.
+2. Run the audit of `<path>`, as "The checks that run in a subagent" in
+   `SKILL.md` says, for one component directory at a time, leaf directories
+   first. The audits of independent components may run side by side. Keep each report as it came back.
 3. Apply each report row by row. Write a reason only from the evidence its
    row names, or from evidence you find yourself. Ask the owner for each
    reason that has no evidence, and write that comment after the answer
@@ -25,7 +25,7 @@ under the rules works as follows:
 5. Follow `checks.md` over the commits of the repair, with one difference in
    the first reader round, which is step 2 of `checks.md`. Where that step
    lists the parts of the range of the change, a repair lists the parts of the
-   paths that it gave to `kt:audit`, so that a reader also reads the
+   paths that it gave to the audit, so that a reader also reads the
    functions that the repair left as they were. The second reader round, step
    4 of `checks.md`, reads its range as `checks.md` says.
 6. Report, in the form of the "Report" section of `SKILL.md`, with the rows
