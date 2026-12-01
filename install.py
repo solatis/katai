@@ -86,6 +86,31 @@ class InstallError(Exception):
     """Says what stopped an install, with the file or the name that caused it."""
 
 
+Subagent = namedtuple("Subagent", "name description access body")
+
+
+def front_matter(path, text):
+    """Split the text of a markdown file into the keys of its front matter and its body.
+
+    Raises InstallError that names path when the text does not open with a
+    block between two `---` lines.
+    """
+    lines = text.split("\n")
+    if lines[0] != "---":
+        raise InstallError("%s: no front matter, the first line is not ---" % path)
+    if "---" not in lines[1:]:
+        raise InstallError("%s: the front matter has no closing ---" % path)
+    end = lines.index("---", 1)
+    keys = {}
+    for line in lines[1:end]:
+        # A value is the rest of its line after the first colon, so that a
+        # description such as "Reads code: it changes nothing" stays whole.
+        key, colon, value = line.partition(":")
+        if colon:
+            keys[key.strip()] = value.strip()
+    return keys, "\n".join(lines[end + 1 :]).lstrip("\n")
+
+
 def fill(text, placeholders):
     """Replace each `{{name}}` in text by the text that placeholders holds for the name.
 
@@ -141,3 +166,103 @@ def rendered_skill(files, skill_dir):
     except InstallError as e:
         raise InstallError("%s: %s" % (os.path.join(skill_dir, SKILL_FILE), e)) from e
     return {**files, SKILL_FILE: text.encode()}
+
+
+def toml_string(text):
+    """Return text as a TOML multi-line basic string, quotes included."""
+    # The backslash is escaped before the quote, or the backslash that
+    # escapes a quote would be escaped again.
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+    # TOML takes no control character raw in a basic string other than the
+    # tab and the newline, so each other one is written as its escape, such
+    # as `\u0001`.
+    escaped = "".join(
+        c if c in "\t\n" or (ord(c) >= 0x20 and c != "\x7f") else "\\u%04x" % ord(c) for c in escaped
+    )
+    # TOML drops a newline that directly follows the opening quotes, so the
+    # text starts on a line of its own and keeps its first character.
+    return '"""\n' + escaped + '"""'
+
+
+def parse_subagent(path, text):
+    """Return the Subagent that the text of a file of a `subagents/` folder describes.
+
+    Raises InstallError that names path when a key is missing or `access` is
+    neither `read` nor `run`.
+    """
+    keys, body = front_matter(path, text)
+    missing = [k for k in ("name", "description", "access") if not keys.get(k)]
+    if missing:
+        raise InstallError("%s: the front matter lacks %s" % (path, ", ".join(missing)))
+    if keys["access"] not in (READ, RUN):
+        raise InstallError("%s: access %r is neither read nor run" % (path, keys["access"]))
+    return Subagent(keys["name"], keys["description"], keys["access"], body)
+
+
+def with_parsed_subagents(skills):
+    """Return skills with each subagent's text parsed into a Subagent.
+
+    skills maps a skill's name to a pair: its files, and the texts of its
+    subagents, each by its relative path. Raises InstallError that names both
+    files when two hold a subagent of one name.
+    """
+    first_file_of = {}
+    parsed = {}
+    for name, (files, texts) in sorted(skills.items()):
+        subagents = []
+        for path, text in sorted(texts.items()):
+            where = os.path.join(SKILLS_FOLDER, name, path)
+            s = parse_subagent(where, text)
+            # The agent keeps one file per subagent name, so a second file of
+            # the name would replace the first in the agent's folder.
+            if s.name in first_file_of:
+                raise InstallError(
+                    "%s and %s both hold the subagent %s" % (first_file_of[s.name], where, s.name)
+                )
+            first_file_of[s.name] = where
+            subagents.append(s)
+        parsed[name] = (files, subagents)
+    return parsed
+
+
+def markdown_subagent(s, tools):
+    """Return the subagent's file for an agent that reads markdown with front
+    matter, with the tools that tools names for the subagent's access."""
+    return "---\nname: %s\ndescription: %s\ntools: %s\n---\n\n%s" % (
+        s.name, s.description, tools[s.access], s.body,
+    )
+
+
+def toml_subagent(s):
+    """Return the subagent's file for Codex: name, description and the body as
+    developer instructions."""
+    return "name = %s\ndescription = %s\ndeveloper_instructions = %s\n" % (
+        toml_string(s.name), toml_string(s.description), toml_string(s.body),
+    )
+
+
+def subagent_file(profile, s):
+    """Return the file name and the text of subagent s in the form of profile."""
+    if isinstance(profile.subagent_form, TomlForm):
+        return s.name + ".toml", toml_subagent(s)
+    return s.name + ".md", markdown_subagent(s, profile.subagent_form.tools)
+
+
+def rendering(skills, profile, skills_root, subagents_root):
+    """Return every file the profile's agent gets, as absolute path -> bytes.
+
+    skills maps a skill's name to its files and to its Subagent values, as
+    `with_parsed_subagents` returns them. The files hold no `subagents/`
+    folder, because `read_skills` sets the texts of the subagents apart.
+    """
+    out = {}
+    for name, (files, subagents) in skills.items():
+        skill_dir = os.path.join(skills_root, name)
+        for path, data in rendered_skill(files, skill_dir).items():
+            out[os.path.join(skill_dir, path)] = data
+        # A subagent leaves its skill's folder for the agent's own folder for
+        # subagents, where the agent finds it by its name.
+        for s in subagents:
+            file_name, text = subagent_file(profile, s)
+            out[os.path.join(subagents_root, file_name)] = text.encode()
+    return out
