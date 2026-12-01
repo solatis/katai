@@ -16,11 +16,14 @@ class InstallCommandTest(unittest.TestCase):
         elsewhere = tempfile.mkdtemp(prefix="install-e2e-cwd-")
         self.addCleanup(shutil.rmtree, home)
         self.addCleanup(shutil.rmtree, elsewhere)
+        # The test starts `python3` from the PATH, as the README tells a
+        # person to run the installer.
         done = subprocess.run(
             ["python3", os.path.join(CLONE, "install.py"), "install", "claude", "--home", home],
             cwd=elsewhere, capture_output=True, text=True,
         )
         self.assertEqual(done.returncode, 0, done.stderr)
+        # The clone's first skill stands for every skill that it installs.
         skill_md = os.path.join(home, ".claude", "skills", "kt-codebase-analysis", "SKILL.md")
         self.assertTrue(os.path.isfile(skill_md))
 
