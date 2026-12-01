@@ -10,5 +10,5 @@
   with Grep for the two forms that rule 16 of `comments.md` forbids: the
   path of the repository's folder of decision records, and `(owner,`.
 
-When a plan is named, follow the reconciliation below. A reason that nothing supports is
-a question under "Rationale unknown".
+When a plan is named, follow the reconciliation below. A reason that nothing
+supports is a question under "Rationale unknown".

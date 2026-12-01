@@ -23,8 +23,8 @@ Where the stage printed `owner: shared`, the checks judge only the lines that
 the change adds or rewrites, because the rest of the code belongs to other
 people. Where the stage printed `owner: own`, the checks of comments and
 documents cover whole files, and the audits of code and tests still hold to
-the lines that the change adds or rewrites. "What a change is held to" in `SKILL.md` says when an `owner:` line
-counts as shared.
+the lines that the change adds or rewrites. "What a change is held to" in
+`SKILL.md` says when an `owner:` line counts as shared.
 
 - The step check runs with `--lines <base>...HEAD`, in steps 1 and 6.
 - A reader's stop on a line that the change does not touch is declined with
@@ -47,18 +47,17 @@ attack runs once.
 
 ## Code and tests
 
-Before the steps below, when the change adds or rewrites code, run the
-audit `reader_task.py audit <base>...HEAD --lines --focus code`, and when it
-adds or rewrites tests, the audit
-`reader_task.py audit <base>...HEAD --lines --focus tests`. Each command
-takes `--out <file>`, and the session starts its reader as for the attack. A change with a plan adds
-`--plan <plan>`, and the tests audit then also holds each test against its
-entry in the plan's Tests part. Both carry `--lines` in every
-repository, because code and tests are held only to what a change adds or
-rewrites. Save each report verbatim. Close each row in one of three ways: a
-commit that changes the code or the test, a question to the owner, or a
-decline with its reason. A row about a line the change did not add or
-rewrite is declined as outside the change.
+Before the steps below, when the change adds or rewrites code, run the audit
+`reader_task.py audit <base>...HEAD --lines --focus code`, and when it adds or
+rewrites tests, the audit `reader_task.py audit <base>...HEAD --lines --focus
+tests`. Each command takes `--out <file>`, and the session starts its reader
+as for the attack. A change with a plan adds `--plan <plan>`, and the tests
+audit then also holds each test against its entry in the plan's Tests part.
+Both carry `--lines` in every repository, because code and tests are held only
+to what a change adds or rewrites. Save each report verbatim. Close each row
+in one of three ways: a commit that changes the code or the test, a question
+to the owner, or a decline with its reason. A row about a line the change did
+not add or rewrite is declined as outside the change.
 
 ## The steps
 

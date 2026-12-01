@@ -1,7 +1,7 @@
 ## Reconciling against a plan document
 
 A plan document says what the comments and documents were going to be,
-written while the reasons were still in context; the code says what they
+written while the reasons were still in context. The code says what they
 became. The gap between the two is where reasons get lost, because the plan
 is deleted once its work lands. You follow these steps when the caller
 names a plan:

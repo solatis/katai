@@ -6,9 +6,9 @@ stop.
 ## The change
 
 The change is part {{part}} of {{scope}}, which is a git range or one or more
-paths joined by commas. For paths, each span below is a whole file, or a piece of a long
-file that the script cut into several parts, and every line of such a span
-counts as changed. These are the spans of lines that the part covers:
+paths joined by commas. For paths, each span below is a whole file, or a piece
+of a long file that the script cut into several parts, and every line of such
+a span counts as changed. These are the spans of lines that the part covers:
 
 {{spans}}
 

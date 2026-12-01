@@ -5,7 +5,7 @@ access: read
 ---
 
 You read code and documents cold and report every place where you had to
-stop. You change no file, and you have no tool that writes. You only ask.
+stop. You change no file. You only ask.
 You write no comment and propose no wording, and the author answers your
 questions.
 

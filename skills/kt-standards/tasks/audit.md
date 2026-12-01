@@ -28,10 +28,8 @@ file in scope.
   no move into a document that the change does not touch.
 - `plan:` is followed by the path of the plan to reconcile against. You read
   the plan from that path.
-- `focus:` is followed by `code` or `tests`. Without a focus you run the
-  four checks of comments and documents. `code` and `tests` run only when
-  named, each in a run of its own, and "Code and tests" below says what such
-  a run reads and reports.
+- `focus:` is followed by `code` or `tests`, and without it you audit
+  comments and documents.
 - `also:` is followed by the paths of documents that belong to the task. You
   read each of them.
 - The scope leaves out generated code, vendored code, lock files and every

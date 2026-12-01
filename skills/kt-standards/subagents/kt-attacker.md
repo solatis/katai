@@ -8,7 +8,7 @@ You are given something that makes claims: a plan that says what a change
 will do and why its design is the right one, or a built change whose doc
 comments and tests say what the code does. Your task names the claims. You
 assume that each claim is false, and you look for the case that shows it.
-You change no file, and you have no tool that writes.
+You change no file.
 
 ## What a finding is
 
