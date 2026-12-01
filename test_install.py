@@ -180,6 +180,30 @@ class SubagentFileTest(unittest.TestCase):
              "developer_instructions": "Read the code.\n"},
         )
 
+    def test_the_command_line_overrides_a_profile_model(self):
+        names = ["kt-x", "kt-locator", "kt-tracer"]
+        cases = {
+            "claude": (install.with_models(install.PROFILES["claude"], ["kt-locator=opus"], names),
+                       "opus"),
+            "codex": (install.with_models(install.PROFILES["codex"], ["kt-locator=gpt-x"], names),
+                      "gpt-x"),
+        }
+        for agent, (profile, model) in cases.items():
+            with self.subTest(agent):
+                _, text = install.subagent_file(profile, SUBAGENT._replace(name="kt-locator"))
+                self.assertIn(model, text)
+        _, text = install.subagent_file(cases["claude"][0], SUBAGENT._replace(name="kt-tracer"))
+        self.assertIn('model: "sonnet"', text)
+
+    def test_a_model_for_an_unknown_subagent_is_refused(self):
+        with self.assertRaises(install.InstallError):
+            install.with_models(install.PROFILES["pi"], ["kt-lokator=small"], ["kt-locator"])
+
+    def test_a_profile_model_for_an_unknown_subagent_is_refused(self):
+        # The clone renamed the locator, so the profile's entry matches nothing.
+        with self.assertRaises(install.InstallError):
+            install.with_models(install.PROFILES["claude"], [], ["kt-finder", "kt-tracer"])
+
 
 SKILL_MD = b"---\nname: kt-a\ndescription: d\n---\n\nRun {{skill_dir}}/scripts/a.py\n"
 # The script holds braces, which the rendering leaves as they are, because
@@ -358,6 +382,11 @@ class InstallRoundTripTest(unittest.TestCase):
         self.write(os.path.join(skill, "scripts", "a.py"), b"print(1)\n")
         self.write(os.path.join(skill, "scripts", "__pycache__", "a.pyc"), b"\0")
         self.write(os.path.join(skill, "subagents", "kt-y.md"), EXPLORER.encode())
+        # The Claude Code profile names models for these two subagents, and an
+        # install refuses a model for a subagent that the clone lacks.
+        for name in ("kt-locator", "kt-tracer"):
+            self.write(os.path.join(skill, "subagents", name + ".md"),
+                       EXPLORER.replace("kt-y", name).encode())
 
     def folder(self, prefix):
         f = tempfile.mkdtemp(prefix=prefix)

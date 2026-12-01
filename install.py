@@ -79,10 +79,13 @@ TomlForm = namedtuple("TomlForm", "")
 # it. A root is path parts below the home folder, or below the agent's own
 # folder where it opens with AGENT_FOLDER. `subagent_form` is a MarkdownForm
 # or a TomlForm. `settings` is a Settings, or None where katai needs no
-# setting of the agent.
+# setting of the agent. `models` maps a subagent's name to the model the
+# agent runs it on, and a subagent without an entry runs on the session's
+# model, so that no file outside a profile names one vendor's model.
 Profile = namedtuple(
     "Profile",
-    "agent_folder agent_folder_variable skills_root subagents_root subagent_form settings",
+    "agent_folder agent_folder_variable skills_root subagents_root subagent_form settings"
+    " models",
 )
 # The settings that katai needs of one agent. `file` is the file in which the
 # agent keeps its settings, as parts that `root` takes. `lines` holds one line
@@ -108,6 +111,12 @@ PROFILES = {
             '`permissions.additionalDirectories` lists "{{state_folder}}": katai keeps '
             "its plans and notes there, outside the project",
         )),
+        # The locator and the tracer keep the models that their files named
+        # in Claude Code: the smallest model for where something is, and a
+        # mid-size model for how something works. The sweeper and every other
+        # subagent run on the session's model, which Claude Code gives a
+        # subagent without a model line.
+        models={"kt-locator": "haiku", "kt-tracer": "sonnet"},
     ),
     # Codex reads user skills from `~/.agents/skills/`, and subagents as TOML
     # from `agents/` in its own folder, which `CODEX_HOME` moves.
@@ -125,6 +134,7 @@ PROFILES = {
             '"{{watch_cache}}": katai keeps its plans there, and the review watch its state',
             "`network_access = true` in `[sandbox_workspace_write]`: `gh` reaches GitHub",
         )),
+        models={},
     ),
     # pi reads user skills from `~/.agents/skills/` too. It has no subagents
     # of its own, and the extension `@mjakl/pi-subagent` reads them as
@@ -140,6 +150,7 @@ PROFILES = {
         subagent_form=MarkdownForm({READ: "read,grep,find,ls", RUN: "read,grep,find,ls,bash"}),
         # pi asks for no permission and has no sandbox.
         settings=None,
+        models={},
     ),
 }
 
@@ -329,30 +340,57 @@ def with_parsed_subagents(skills):
     return parsed
 
 
-def markdown_subagent(s, tools):
+def markdown_subagent(s, tools, model):
     """Return the subagent's file for an agent that reads markdown with front
-    matter, with the tools that tools names for the subagent's access."""
+    matter, with the tools that tools names for the subagent's access, and
+    with model where it is not None."""
     # Each value is a JSON string, which YAML reads as a double-quoted
     # string, so that a description such as "Reads code: it changes nothing"
     # is no mapping inside a value.
-    return "---\nname: %s\ndescription: %s\ntools: %s\n---\n\n%s" % (
-        json.dumps(s.name), json.dumps(s.description), json.dumps(tools[s.access]), s.body,
+    model_line = "model: %s\n" % json.dumps(model) if model else ""
+    return "---\nname: %s\ndescription: %s\ntools: %s\n%s---\n\n%s" % (
+        json.dumps(s.name), json.dumps(s.description), json.dumps(tools[s.access]),
+        model_line, s.body,
     )
 
 
-def toml_subagent(s):
-    """Return the subagent's file for Codex: name, description and the body as
-    developer instructions."""
-    return "name = %s\ndescription = %s\ndeveloper_instructions = %s\n" % (
-        toml_string(s.name), toml_string(s.description), toml_string(s.body),
+def toml_subagent(s, model):
+    """Return the subagent's file for Codex: name, description, the body as
+    developer instructions, and model where it is not None."""
+    model_line = "model = %s\n" % toml_string(model) if model else ""
+    return "name = %s\ndescription = %s\n%sdeveloper_instructions = %s\n" % (
+        toml_string(s.name), toml_string(s.description), model_line, toml_string(s.body),
     )
 
 
 def subagent_file(profile, s):
     """Return the file name and the text of subagent s in the form of profile."""
+    model = profile.models.get(s.name)
     if isinstance(profile.subagent_form, TomlForm):
-        return s.name + ".toml", toml_subagent(s)
-    return s.name + ".md", markdown_subagent(s, profile.subagent_form.tools)
+        return s.name + ".toml", toml_subagent(s, model)
+    return s.name + ".md", markdown_subagent(s, profile.subagent_form.tools, model)
+
+
+def with_models(profile, model_options, subagent_names):
+    """Return profile with each `<subagent>=<model>` of model_options in place
+    of the profile's own model for that subagent.
+
+    Raises InstallError for a name that no subagent of the clone has, in
+    model_options or among the profile's own models.
+    """
+    models = dict(profile.models)
+    for option in model_options:
+        name, equals, model = option.partition("=")
+        if not equals or not model:
+            raise InstallError("--model %s is no `<subagent>=<model>`" % option)
+        models[name] = model
+    # A misspelled name on the command line would install with success and
+    # leave the subagent on its old model, and a name that the clone renamed
+    # would match no subagent and run it on the session's model.
+    unknown_names = sorted(set(models) - set(subagent_names))
+    if unknown_names:
+        raise InstallError("no subagent of the clone is named %s" % ", ".join(unknown_names))
+    return profile._replace(models=models)
 
 
 def rendering(skills, profile, skills_root, subagents_root):
@@ -627,6 +665,8 @@ def parse_args(argv):
     p.add_argument("--home", help="install below this folder, and read no agent's variable")
     p.add_argument("--dry-run", action="store_true", help="print what each agent's install would change on the disk as it is now, and change nothing")
     p.add_argument("--force", action="store_true", help="overwrite or remove a file in conflict")
+    p.add_argument("--model", action="append", default=[], metavar="SUBAGENT=MODEL",
+                   help="run a subagent on this model, in place of the profile's")
     return p.parse_args(argv)
 
 
@@ -661,8 +701,11 @@ def install_agents(args, source, default_home, env, out, err):
     manifest = os.path.join(home, *MANIFEST_PATH)
     try:
         skills = with_parsed_subagents(read_skills(source)) if args.command == "install" else {}
+        names = [s.name for _, subagents in skills.values() for s in subagents]
         for agent in args.agents:
-            profile = PROFILES[agent]
+            # An uninstall writes no subagent, so its models do not matter.
+            profile = (with_models(PROFILES[agent], args.model, names)
+                       if args.command == "install" else PROFILES[agent])
             roots = (root(profile.skills_root, profile, home, env),
                      root(profile.subagents_root, profile, home, env))
             recorded = read_manifest(manifest)
