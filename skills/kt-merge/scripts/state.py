@@ -36,9 +36,10 @@ SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 # the clone and in an install, and its step check.
 STANDARDS = os.path.join(os.path.dirname(os.path.dirname(SCRIPTS)), "kt-standards")
 CHECK_STEPS = os.path.join(STANDARDS, "scripts", "check_steps.py")
-# The step check denies a comment that cites the record folder by its path,
-# because a comment cites a record by its number, and the `(owner, <date>)`
-# mark, because a comment does not say who decided something.
+# The step check denies the `(owner, <date>)` mark, because a comment does not
+# say who decided something. It also denies the paths of the record folder
+# that `read_record_folder` finds, because a comment cites a record by its
+# number.
 OWNER_MARK = r"\(owner,"
 # A commit's full SHA-1 or SHA-256 name. A value from GitHub or from origin is
 # passed to git only in this form, so it can never read as an option.
@@ -264,8 +265,8 @@ def format_ci(workflows, buildkite, merged):
 def branch_state(name, prs):
     """Return (state, number) of a local branch from the pull requests whose head it is.
 
-    An open pull request wins over older ones on the same branch, otherwise the
-    newest one decides. The state is "no pull request" with no number when none
+    An open pull request wins over every other one on the same branch, and
+    without one the newest decides. The state is "no pull request" with no number when none
     has the branch as its head.
     """
     heads = [p for p in prs if p.get("headRefName") == name]
@@ -829,8 +830,9 @@ def run_step_checks(call, pool, pulls, folder, shared):
     A pull request whose commits cannot be fetched is not checked, and its
     line says why.
     """
-    # Each pull request is checked over `origin/<base>...origin/<head>`, held
-    # to the change's lines where the repository is shared.
+    # Each pull request is checked over the range from the tip of its base on
+    # origin to the head commit that GitHub names, held to the change's lines
+    # where the repository is shared.
     #
     # 1. The tips of every base are read in one call. Where they cannot be
     #    read, no pull request is checked, and each gets that reason.
@@ -887,12 +889,12 @@ def held_and_gone(plans, local_branches, worktrees):
 def read_state(call, pool, checkout, github, home):
     """Read what the merge acts on and return it as a State.
 
-    github is (host, "owner/repo") of origin. The network calls start first
-    and run side by side, and the local reads run while they wait.
+    github is (host, "owner/repo") of origin. The network calls run side by
+    side in the pool, and the local reads run while they wait.
     """
     host, repo = github
     # The fetch starts first and is waited for before the branches are read,
-    # so that the base against origin and the heads are those of now.
+    # so that the count of the base against origin is that of now.
     fetch = pool.submit(call, "git", "fetch", "--quiet", "origin")
     login = pool.submit(read_login, call)
     # `read_pulls` fills `pulls`, here and for the fresh read, so that one
@@ -912,24 +914,28 @@ def read_state(call, pool, checkout, github, home):
     branches = None
     if local_branches is not None:
         prs, prs_reason = my_prs.result()
-        # Where the owner's pull requests could not be read, each branch's
-        # state is unknown, and the reason shows under its own label.
+        # Where the owner's pull requests or the heads could not be read, each
+        # branch's state or head is unknown, and the reason shows under the
+        # label `branch`.
         if prs is None:
             branches_reason = "the states of the branches: %s" % prs_reason
+        heads, heads_reason = read_heads(call)
+        if heads is None:
+            branches_reason = "the heads of the branches: %s" % heads_reason
         held, gone = held_and_gone(plans, local_branches, checkout.worktrees)
         # A plan's branch that is no local branch gets the state of its pull
         # request in every state, because a branch that merged and was
         # deleted must not be built again.
-        heads = read_heads(call)[0] or {}
         branches = (branch_entries(local_branches, held, prs)
                     + [{**b, "local": False} for b in branch_entries(gone, {}, prs)])
-        branches = [{**b, "head": heads.get(b["name"])} for b in branches]
+        branches = [{**b, "head": (heads or {}).get(b["name"])} for b in branches]
     # An owner that could not be read counts as shared, so the step check
     # never judges other people's lines.
     owner = owner_line(login.result(), repo)
-    # Without the record folder the step check would run without its deny
-    # pattern of the folder's paths, so its line could count no finding where
-    # one is, and no pull request is checked.
+    # Where the read of the record folder fails, the step check would run
+    # without its deny pattern of the folder's paths, so its line could count
+    # no finding where one is, and no pull request is checked. A repository
+    # without a record folder has no path to deny.
     found, folder_reason = read_record_folder(call)
     step_checks = (run_step_checks(call, pool, open_pulls or [], found[0], owner != "owner: own")
                    if found else {str(p["number"]): unknown("step check", folder_reason)
