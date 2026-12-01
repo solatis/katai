@@ -28,9 +28,10 @@ Orientation section is omitted the same way where the seed gathered none.
   once. The milestone this seed closed, if any, is a line here with its
   evidence.
 - `# Candidates` (`kt-start-next` only) -- a table, one row per candidate, in
-  the order they were offered: `| candidate | source (path or item) | tree
-check (landed / blocked / ready / not read) | verdict |` A candidate that
-  the owner did not pick from a list of existing items is `not read`.
+  the order they were offered:
+  `| candidate | source (path or item) | tree check (landed / blocked / ready / not read) | verdict |`
+  A candidate that the owner did not pick from a list of existing items is
+  `not read`.
 - `# Brief` -- prose for the owner to read, at most 200 words, no tables,
   no paths: the one section whose claims the sections below evidence
   instead of carrying paths themselves. Three paragraphs: what the unit is

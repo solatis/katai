@@ -43,9 +43,9 @@ The values of history that the step script read:
 
 {{values}}
 
-## How to ask
+## The rounds
 
-Ask as "How to ask", below, says, one round per subject. The
+Ask as the part "How to ask", which follows, says, one round per subject. The
 values make two subjects here, so the project seed asks in two rounds. The
 first round asks how the repository is worked, the folder included. The
 second round asks which of the owner's skills takes each step.

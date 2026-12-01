@@ -49,5 +49,6 @@ Correct: the argument is `#12`, the plan `retry-uploads-plan.md` says
 You report the build stage waiting and name `kt-build #12`.
 
 Incorrect: the same state, and you seed the unit again, put the plan's
-settled choices back to the owner, and wait for `kt-plan`. Or: you list
-`retry-uploads` as a leftover because it is not the base.
+settled choices back to the owner, and wait for `kt-plan`. Or: the branch
+`retry-uploads` exists with no commits yet, and you list it as a leftover
+because it is not the base.
