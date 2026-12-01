@@ -1,0 +1,49 @@
+Write one plan per issue, `<slug>-plan.md` in {{plans_folder}}, in the
+shape below, with `Status: draft`. Create the folder when it is missing. The
+names are copied from the seed report verbatim; they are never retyped or
+reworded.
+
+A plan starts with these header lines, in this order. They are how every
+later stage finds an issue's item, unit, branch, base, title and state.
+
+```
+Status: draft | approved
+Item: <item> | <item> existing | none
+Unit: <unit slug>
+Branch: <branch>
+Base: <base> | <branch of the issue it stacks on>
+PR title: <PR title>
+Lands on: <base>, <release line>, ...
+Reviewer: <login>
+Merge style: squash | fast-forward | merge commit
+Commit checks: <commands> | none
+PR body: <what the body holds, and its source>
+Invoked: <skill> | none
+Steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <skill>
+```
+
+- `Item:` the item that the step which creates items made; `existing` and
+  the item, for an item the unit did not make; or `none`, where the
+  repository uses no tracker and the plan is the item.
+- `Unit:`, `Branch:`, `Base:` and `PR title:` as the seed report fixed them.
+- `Lands on:` the base, then each release line that takes this issue: a line
+  that the instruction files, the seed report's answers or a covering skill
+  say takes every merge, and a line that takes a merge only when named,
+  where the owner named it for this issue.
+- `Reviewer:` the person who is asked to review: the one the instruction
+  files name, else the one the skill that covers pull requests names, else
+  the seed report's answer, else the login that `approvals: {{approvals}}`
+  counts most often. With none of these, or with the answer "nobody", the
+  line is absent.
+- `Merge style:`, `Commit checks:` and `PR body:` the seed report's lines
+  for the merge style, the checks each commit runs and the pull request
+  body, without their sources. `PR body:` is absent where the body is
+  empty. These lines are how the build and merge stages learn the facts of
+  the local note, which they do not read.
+- `Invoked:` and `Steps:` the seed report's `invoked:` and `steps:` lines,
+  without their sources.
+
+The plan is the only memory of its issue across sessions, with the seed
+report before it. It exists on this machine only. The merge stage deletes it
+after the issue lands, once every reason it carried is in a comment or a
+document.

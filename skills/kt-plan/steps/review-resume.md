@@ -1,0 +1,8 @@
+The plans of {{unit}} are written, and the stage resumes at the review:
+
+{{plans}}
+
+Read the owner's answer from the owner's review channel. An answer goes to
+the step of the owner's answer, through its command below. A review that
+waits unanswered ends your turn. With no review sent, send it as this step
+says.

@@ -16,8 +16,8 @@ that reader: an executor who writes every commit, every comment and every
 document row from the plan alone, without guessing and without asking, and
 who could defend each choice to the owner the way you can now.
 
-Step 2 of the plan stage has loaded `kt:standards` and read the rule files
-it names for the plan stage. `comments.md`, `narrative.md` and
+The step that reads the rules has read the rule files of the standards that
+the plans are held to. `comments.md`, `narrative.md` and
 `placement.md` give the comment shape and the placement ladder the build
 stage is held to, so the plan's comment specifications and homes name that
 shape from the start rather than repaired after. The guide's vocabulary names the shapes; the
@@ -28,7 +28,7 @@ its names and its tests are held to.
 
 ## Header
 
-The plan starts with the header lines that `kt:workflow`, "Plans", fixes,
+The plan starts with the header lines above,
 then a blank line, then the sections:
 
 ```
@@ -41,7 +41,7 @@ PR title: feat(cache): count hits and misses per region
 Lands on: main
 Reviewer: octocat
 Invoked: none
-Steps: tracker none, pull requests kt:github, CI none, merge kt:github
+Steps: tracker none, pull requests kt-github, CI none, merge kt-github
 ```
 
 ## Sections
@@ -67,7 +67,7 @@ it is never dropped.
    lost, or it is a question asked before the gate. Every new type, route,
    table, column or module the owner did not name is a row marked
    `proposal`, so no choice hides in a sketch. The row of a new name says
-   what sets the named thing apart, as `names.md` of `kt:standards`
+   what sets the named thing apart, as `names.md` of the standards
    asks. "Rejected, and why" names the alternative that lost and what sank
    it, so that a later change that reopens it knows what it must answer.
    "Cost" is what the end state lacks or must now keep, such as a
@@ -157,23 +157,23 @@ it is never dropped.
    reaches no mark of who decided or when.
 
    In a repository the owner shares with others, a reason lands as "Where a
-   reason lands" in `kt:standards` says. In every repository, each fact of
+   reason lands" in the guide of the standards says. In every repository, each fact of
    the seed report's Orientation section is a row here that lands in the
-   root instruction file with a `docs` commit (`kt:workflow`, "Where a fact
-   goes").
+   root instruction file with a `docs` commit, as "Where a fact goes", in the
+   step that writes down the owner's answers, says.
 
-6. How the knowledge lands. One line: the build stage is `/kt:build`,
+6. How the knowledge lands. One line: the build stage is `kt-build`,
    which writes every comment and document row from sections 4 and 5 in
-   the same commit as the code and has `kt:audit` reconcile the code
+   the same commit as the code and has the audit reconcile the code
    against this plan before the push. Below it, only what is specific to
    this issue: a commit whose comments depend on a fact the executor must
    check first, a document row that must land before a code commit can
    cite it, a reason the executor must ask the owner for if the code turns
    out a certain way.
-7. Commits. The numbered list, one subject each in the commit form of
-   `kt:workflow`, "Names", in landing order: the build commits, then the
+7. Commits. The numbered list, one subject each in the commit form that
+   the seed report gives, in landing order: the build commits, then the
    comment checks the build stage makes after the last of them (the step
-   check, the `kt:read` rounds and the `kt:audit` run, whose commits depend
+   check, the reader rounds and the audit, whose commits depend
    on their findings), then the Verify step, last. In the owner's own
    repository, when the issue changes a file whose comments do not pass the
    step check, the list holds one `docs` commit that brings that file's
@@ -268,7 +268,7 @@ rejected alternative, so the code reads like the planning session.
 ## The tests
 
 Tests are designed in the plan as functions are, under the rules of
-`tests.md` of `kt:standards`. The Design's part under the heading "Tests"
+`tests.md` of the standards. The Design's part under the heading "Tests"
 holds one fenced block per test, or per group of tests that share a
 fixture and a kind. Each block is the test's sketch, in the form of "The
 sketch" above, and carries four lines:
