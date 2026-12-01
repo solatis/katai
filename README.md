@@ -1,7 +1,8 @@
 # katai
 
-A staged workflow for Claude Code. A piece of work moves through four stages,
-and only your own command opens the next one:
+A staged workflow for coding agents: Claude Code, Codex and pi. A piece of
+work moves through four stages, and only your own command opens the next
+one:
 
 | Command                    | What it does                                                                            |
 | -------------------------- | --------------------------------------------------------------------------------------- |
@@ -11,22 +12,70 @@ and only your own command opens the next one:
 | `/kt:build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests |
 | `/kt:merge`                | lands each approved pull request and records lessons from your reviews                  |
 
-`/kt:codebase-analysis` maps a codebase, or one part of it, in a stage or outside one.
+The skill `kt-codebase-analysis` maps a codebase, or one part of it, in a
+stage or outside one.
 
 The name is kata plus AI. katai is also a Japanese word for firm, rigid and
 stubborn, which describes an opinionated workflow well.
 
 ## Install
 
-katai needs `git`, `gh` and `python3` on the `PATH`.
+katai needs `git`, `gh` and `python3` on the `PATH`. Clone it, and run the
+installer once for each coding agent you use:
 
 ```sh
 git clone https://github.com/solatis/katai.git
-claude plugin install kt --marketplace "$PWD/katai"
+cd katai
+python3 install.py install claude
+python3 install.py install codex
+python3 install.py install pi
 ```
 
-Claude Code then loads katai from that clone. An edit in the clone is what
-the next session runs, and a running session takes it after `/reload-plugins`.
+Temporary: the stages are not converted to the installer yet, so the
+installer installs only `kt-codebase-analysis`. Until the stages are
+converted, they run in Claude Code from the plugin at commit `d4a658a`,
+installed as the README of that commit says.
+
+The installer writes each skill into the agent's folder for skills:
+`~/.claude/skills/` for Claude Code, and `~/.agents/skills/` for Codex and
+pi. It writes each subagent of a skill into the agent's own folder for
+subagents, and records every file it wrote in
+`~/.local/state/katai/install.json`. Where you moved an agent's folder with
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `PI_CODING_AGENT_DIR`, the installer
+writes there.
+
+- Run the same command again after `git pull` to bring an install up to
+  date. It writes what changed and removes what the clone no longer holds.
+- `--dry-run` prints what would change and changes nothing.
+- `python3 install.py uninstall <agent>` removes what the installer wrote
+  for that agent.
+- A file that you edited after the install, or that katai did not write, is
+  a conflict. The installer names it and writes nothing for that agent.
+  `--force` overwrites or removes it, and keeps no copy.
+- `--home <folder>` installs below a scratch folder and reads none of the
+  three variables, so that you can try an install without touching your
+  configuration.
+
+pi has no subagents of its own. katai's subagents need the extension
+`@mjakl/pi-subagent`, and the installer writes them into
+`~/.pi/agent/agents/`, the folder that extension reads.
+
+Codex and pi both read `~/.agents/skills/`. An install for one of them shows
+katai's skills in the other too, without their subagents, so install both
+where you use both. A skill leaves that folder with the uninstall of the
+last of the two.
+
+To move from the plugin to the installer, remove the plugin first. In Claude
+Code:
+
+```sh
+claude plugin uninstall kt@katai
+claude plugin marketplace remove katai
+```
+
+In Codex, `codex plugin remove kt@katai` and
+`codex plugin marketplace remove katai`. Then install as above. Your plans,
+lessons and local notes stay where they are.
 
 katai keeps everything of a repository in one folder,
 `~/.local/state/katai/<host>/<owner>/<repo>`, such as
@@ -46,14 +95,8 @@ permission mode Claude Code asks before each read outside the working
 directory. To stop that, list `~/.local/state/katai` under
 `permissions.additionalDirectories` in your user settings.
 
-To remove katai:
-
-```sh
-claude plugin uninstall kt@katai
-claude plugin marketplace remove katai
-```
-
-Your plans and the clone stay.
+To remove katai, run `python3 install.py uninstall` with each agent you
+installed it for. Your plans and the clone stay.
 
 ## How katai fits a repository
 
