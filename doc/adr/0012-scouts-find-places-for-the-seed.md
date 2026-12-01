@@ -40,9 +40,9 @@ names these, and `--model <subagent>=<model>` sets another for one install:
 - `kt-tracer` answers how something works, with a path at `path:line` per
   hop, on a mid-size model. The session opens each hop.
 - `kt-sweeper` answers whether something holds at every site of a set, with
-  a verdict per site, on the session's own model, which an agent gives a
-  subagent without a model. The session cannot check
-  a `no` without reading the site.
+  a verdict per site, on the session's own model, which Claude Code gives a
+  subagent without a model line. The session cannot check a `no` without
+  reading the site.
 
 A question goes to a scout when the map and one search do not place a thing
 the unit names, when the unit relies on an undescribed mechanism outside
