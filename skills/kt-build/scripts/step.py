@@ -53,6 +53,9 @@ FRESH_STEPS = ("review", "message")
 # has none.
 BRANCH, CI, REVIEW, HALTED, MERGED = "branch", "ci", "review", "halted", "merged"
 Start = namedtuple("Start", "at reason")
+# Every issue whose build ran or runs in this stage gets a review, bottom of
+# a stack first.
+REVIEWED = (BRANCH, CI, REVIEW)
 # The words of GitHub for checks whose runs are still going, and for checks
 # that ended red.
 RUNNING = ("PENDING", "EXPECTED")
@@ -311,28 +314,22 @@ def review_after_ci(state, facts):
     return first_at(*REVIEWED)(state, facts)
 
 
-def unless(pick):
-    """Return a function that names the current issue where pick names
-    none, and none where pick names one."""
-    return lambda state, facts: None if pick(state, facts) else (facts.get("issue") or "-")
-
-
 def when_none(blocker, pick):
     """Return a function that names the issue pick names, where blocker names
     none."""
     return lambda state, facts: None if blocker(state, facts) else pick(state, facts)
 
 
+def asks_unit(state, facts):
+    """Return whether the plans of the run name more than one unit and the
+    call named none."""
+    return len({p.get("Unit") for p in run_plans(state, facts)}) > 1 and not facts.get("unit")
+
+
 def units_to_ask(state, facts):
-    """Return "-" where the plans of the run name more than one unit and the
-    call named none, so that the outcome that names the unit is printed."""
-    units = {p.get("Unit") for p in run_plans(state, facts)}
-    return "-" if len(units) > 1 and not facts.get("unit") else None
-
-
-# Every issue whose build ran or runs in this stage gets a review, bottom of
-# a stack first.
-REVIEWED = (BRANCH, CI, REVIEW)
+    """Return "-" where the run asks which unit, so that the outcome that
+    names the unit is printed."""
+    return "-" if asks_unit(state, facts) else None
 
 
 # ---------------------------------------------------------------------------
@@ -348,7 +345,12 @@ def merge_style_of(state, facts):
     """Return the merge style of the issue: its plan's line, or the owner's
     answer in this run, or None."""
     plan = plan_of_issue(state, facts) or {}
-    return plan.get("Merge style") or facts.get("merge_style_" + (facts.get("issue") or ""))
+    return plan.get("Merge style") or facts.get(merge_style_key(facts.get("issue") or ""))
+
+
+def merge_style_key(issue):
+    """Return the fact that holds the owner's merge style for the issue."""
+    return "merge_style_" + issue
 
 
 def lacks_merge_style(state, facts):
@@ -360,15 +362,26 @@ def lacks_merge_style(state, facts):
 def issues_parts(state, facts):
     """Return the parts of the step that lists the issues, with the question
     which unit where the plans of the run name more than one."""
-    units = {p.get("Unit") for p in run_plans(state, facts)}
-    return ["issues"] + (["issues-units"] if len(units) > 1 and not facts.get("unit") else [])
+    return ["issues"] + (["issues-units"] if asks_unit(state, facts) else [])
 
 
 def branch_parts(state, facts):
     """Return how the issue's branch is cut: from origin's base, or at the
     head of the branch it stacks on."""
+    return ["branch-base" if on_base(state, facts) else "branch-stacked"]
+
+
+def on_base(state, facts):
+    """Return whether the issue's plan stacks on no other branch."""
+    return (plan_of_issue(state, facts) or {}).get("Base") == labelled(state, "base")
+
+
+def base_ref(state, facts):
+    """Return the ref the issue's branch is cut from and counted against:
+    origin's base, or the branch it stacks on."""
     plan = plan_of_issue(state, facts) or {}
-    return ["branch-base" if plan.get("Base") == labelled(state, "base") else "branch-stacked"]
+    return "origin/" + labelled(state, "base") if on_base(state, facts) else \
+        (plan.get("Base") or "<base>")
 
 
 def ci_skill(plan):
@@ -446,8 +459,10 @@ def issues_values(state, facts):
 def main_checkout(state):
     """Return the main checkout's path, from the `checkout` value."""
     value = labelled(state, "checkout")
-    return value.rpartition("main ")[2].rstrip(")") if "(linked" in value else \
-        value.split(" (")[0]
+    # A linked checkout reads `<path> (linked, main <path>)`, and the main
+    # checkout `<path> (main)`.
+    linked = value.partition(" (linked, main ")[2]
+    return linked[:-1] if linked else value.rpartition(" (main)")[0]
 
 
 def issue_values(state, facts):
@@ -456,8 +471,6 @@ def issue_values(state, facts):
     skills of its steps and the pull requests."""
     plan = plan_of_issue(state, facts) or {}
     slug = facts.get("issue") or "<issue>"
-    base = labelled(state, "base")
-    on_base = plan.get("Base") == base
     folder = labelled(state, "plans")
     pr_step = PULL_REQUEST_STEP.search(plan.get("Steps") or "")
     pull = pull_of(plan.get("Branch"), state)
@@ -469,8 +482,8 @@ def issue_values(state, facts):
         "note_path": os.path.join(main_checkout(state), ".katai", "AGENTS.md"),
         "branch": plan.get("Branch") or "<branch>",
         "base_branch": plan.get("Base") or "<base>",
-        "base": ("origin/" + base) if on_base else (plan.get("Base") or "<base>"),
-        "range": "%s...HEAD" % (("origin/" + base) if on_base else plan.get("Base")),
+        "base": base_ref(state, facts),
+        "range": "%s...HEAD" % base_ref(state, facts),
         "pr_title": plan.get("PR title") or "<PR title>",
         "reviewer": plan.get("Reviewer") or "none",
         "pr_body": plan.get("PR body") or "empty",
@@ -557,7 +570,7 @@ STEPS = {
         to("review", "approved, and the next pull request waits for its review",
            after_current(*REVIEWED)),
         Outcome("approved, and no pull request waits for its review", "message", (ISSUE,),
-                unless(after_current(*REVIEWED))),
+                when_none(after_current(*REVIEWED), current)),
         to("redirect", "the owner asked for changes"),
         to("rule-change", "the owner wrote that a rule changes now"),
     ), None),
@@ -782,6 +795,22 @@ def parse_args(argv):
     return step, facts
 
 
+def with_call_facts(facts, call_facts):
+    """Return the recorded facts with those of a call added, and the owner's
+    merge style kept for the issue it was asked for."""
+    facts = {**facts, **call_facts}
+    if "merge_style" in facts:
+        facts[merge_style_key(facts["issue"])] = facts.pop("merge_style")
+    return facts
+
+
+def facts_to_record(name, facts):
+    """Return the facts that the run file keeps after the step name printed:
+    once a review was shown, a later `ci` goes on to the review of its own
+    issue, as after a redirect."""
+    return {**facts, **({"in_review": "yes"} if name == "review" else {})}
+
+
 def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
     """Print one step and return the exit status.
 
@@ -832,10 +861,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
             state = state._replace(pulls=pulls)
 
         # 3. add the facts, put the step together and record it
-        facts = {**facts, **call_facts}
-        # The owner's merge style holds for the issue it was asked for.
-        if "merge_style" in facts and step != "open":
-            facts["merge_style_" + facts["issue"]] = facts.pop("merge_style")
+        facts = with_call_facts(facts, call_facts)
         if step != "open":
             checked_issue(state, facts, facts["issue"])
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
@@ -845,10 +871,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
         if name == "stop" and os.path.exists(path):
             os.remove(path)
         elif name != "stop":
-            # Once a review was shown, a later `ci` goes on to the review of
-            # its own issue, as after a redirect.
-            review = {"in_review": "yes"} if name == "review" else {}
-            write_run(path, state, {**facts, "last_step": name, **review})
+            write_run(path, state, facts_to_record(name, facts))
     # A folder that cannot be written, as under a sandbox that lets a command
     # write in the workspace only, is reported in one line and not as a
     # traceback.
