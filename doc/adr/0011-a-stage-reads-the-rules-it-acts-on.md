@@ -5,7 +5,7 @@ Date: 2026-12-01
 Temporary: the seed stage, `kt-start` and `kt-start-next`, runs as steps.
 The plan, build and merge stages still run from katai's Claude Code plugin
 as one text each, with the side files of `skills/workflow/`. This note goes
-when the merge stage is converted.
+when the plan, build and merge stages are converted.
 
 ## Context
 
