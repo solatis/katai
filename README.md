@@ -53,7 +53,8 @@ writes there.
   for that agent.
 - A file that you edited after the install, or that katai did not write, is
   a conflict. The installer names it and writes nothing for that agent.
-  `--force` overwrites or removes it, and keeps no copy.
+  `--force` overwrites or removes it, and keeps no copy. A folder or a link
+  where katai's file goes stays a conflict, also with `--force`.
 - `--home <folder>` installs below a scratch folder and reads none of the
   three variables, so that you can try an install without touching your
   configuration.
