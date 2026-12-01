@@ -33,14 +33,14 @@ This file is for agents that change katai itself.
   stage's.
 - `skills/kt-start/` is the seed stage in that form, which `kt-start` runs.
   `skills/kt-start-next/` holds only the second command of the seed, which
-  runs the step script of `kt-start` with `--next yes`. Its step `project`
+  runs the step script of `kt-start` with `--next yes`. The step `project` of `kt-start`
   is the project seed, which runs once in a repository, before the seed of
-  its first piece of work, and writes the repository's local note. Its
-  `subagents/` holds the seed's scouts, `kt-locator.md`, `kt-tracer.md` and
+  its first piece of work, and writes the repository's local note. `subagents/` of
+  `kt-start` holds the seed's scouts, `kt-locator.md`, `kt-tracer.md` and
   `kt-sweeper.md`, which answer where something is, how it works and
   whether something holds at every site of a set. The installer's profile
   names the model of each, and the step `scouts` says when the seed sends
-  one. Its tests are in `scripts/`: `python3 -m unittest` in that folder.
+  one. The tests of `kt-start` are in its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/` holds the plugin's `plan`, `build` and `merge`, the stage
   commands the owner types as `/kt:<name>` in Claude Code. `workflow`,
   `postmortem` and `attack-plan` are loaded by those and never typed.
@@ -75,8 +75,8 @@ This file is for agents that change katai itself.
   how an audit reconciles a change against its plan.
 - `scripts/repo_state.py` runs at the start of each stage of the plugin and
   prints what the stage needs to know about the repository. Temporary: the
-  readers of the stage skills replace it, and it goes with the merge
-  stage's.
+  reader of each stage skill, such as `skills/kt-start/scripts/state.py`,
+  replaces it, and it goes when the merge stage has its own reader.
   `scripts/step_check_prs.py` runs at the start of the merge stage. Their
   tests are beside them: `python3 -m unittest` in that folder.
 - `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
