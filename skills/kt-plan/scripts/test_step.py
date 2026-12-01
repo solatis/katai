@@ -235,6 +235,13 @@ class MainTest(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertIn("open --unit", err)
 
+    def test_a_stop_of_a_unit_writes_no_run_file(self):
+        self.state = a_state(plans=[plan("x", "approved")], seed_reports=[report()])
+        self.call("open")
+        status, _, err = self.call("write", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertIn("open", err)
+
     def test_a_stop_ends_the_run_of_an_earlier_open(self):
         self.call("open")
         self.state = Stop("no GitHub origin")

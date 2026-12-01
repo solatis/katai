@@ -9,19 +9,19 @@ prints the task's file, the subagent's name and the one line that the caller
 passes to it, which starts the attacker with a fresh context.
 
 A plan with no Outcome section gets a task whose Outcome is empty, and the
-task tells the attacker to open the plan whole. A plan or a task file that
-cannot be read, or a task that cannot be filled or written, exits 2 with one
-line `attack_task: <reason>` on stderr, writes no task and prints no line
-that starts a reader.
+text of the task tells the attacker to open such a plan whole. A plan or a
+task file that cannot be read, or a task that cannot be filled, exits 2 with
+one line `attack_task: <reason>` on stderr, writes no task and prints no line
+that starts a reader. A task that cannot be written exits 2 the same way.
 """
 
 import argparse
 import os
 import sys
 
-# `fill` comes from the step script and `section_lines` from the read of the
-# state, `state.py`, both
-# in this folder, so that the skill holds each once.
+# `fill`, `StepError` and `STANDARDS` come from the step script and
+# `section_lines` from the read of the state, `state.py`, both in this
+# folder, so that the skill holds each once.
 from state import section_lines
 from step import STANDARDS, StepError, fill
 
@@ -63,8 +63,8 @@ def main(argv=None):
             task = f.read()
         outcome = "\n".join(outcome_of(plan) or []).strip("\n")
         text = fill(task, {"plan": args.plan, "outcome": outcome, "standards": STANDARDS})
-        # The file is written only after the task is filled, so that a plan
-        # that cannot be read leaves no task.
+        # The file is opened only after the task is filled, so that a fill
+        # that fails leaves no task.
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
     # A file that is no UTF-8 raises a ValueError.

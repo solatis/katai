@@ -185,7 +185,8 @@ def keys_in_use(value):
     # here and there that matches the pattern of a key, such as the branch
     # `dependabot/npm_and_yarn/lodash-4.17.21` or the title "fix utf-8
     # decoding", is no tracker.
-    return any(2 * int(n) >= int(total) for n, total in KEY_COUNT.findall(value))
+    return any(int(total) and 2 * int(n) >= int(total)
+               for n, total in KEY_COUNT.findall(value))
 
 
 def has_tracker(state, facts):
@@ -360,9 +361,9 @@ def first_step(state, facts):
         return "unit"
     # Each stop of a unit is tested before its drafts and its seed report: a
     # plans folder that could not be read, a unit with neither, and plans
-    # that are all approved. The last comes before the seed report, because
-    # an approval that was cut off leaves the report behind, and a second run
-    # of the items would make each item twice.
+    # that are all approved. An approval that was cut off leaves the report
+    # beside approved plans, and a second run of the items would make each
+    # item twice.
     if stop_reason(state, facts):
         return "stop"
     # Draft plans are tested before the seed report, because a unit with
@@ -412,7 +413,8 @@ def render_step(name, state, facts, texts, script):
     text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
     # A last step has no "Next": it ends the stage's turn, and its text names
     # the command the owner types.
-    # `open` is no step of the table, and it prints the first step itself.
+    # An outcome that leads to `open` names it as it is, because `open` is no
+    # step of the table and prints the first step itself.
     if step.outcomes:
         text += "\n## Next\n\n" + "\n".join(
             "- %s: `%s`" % (o.words, command(
@@ -524,7 +526,7 @@ def read_texts(folder):
 
 def allowed_options(step):
     """Return the names of the options that a call of step may carry: those
-    of `open`, or those of each outcome that leads to a step. Every outcome
+    of `open`, or for any other step those of every outcome. Every outcome
     carries the unit alone, so every later step takes the same options."""
     if step == "open":
         return {o.name for o in OPEN_OPTIONS}
@@ -542,7 +544,8 @@ def parse_args(argv):
     if not argv:
         raise StepError("name a step, such as `open`")
     step, rest = argv[0], argv[1:]
-    # A step that only `open` prints, such as `stop` or `unit`, no call names.
+    # The frameless steps, `stop` and `unit`, are the steps that only `open`
+    # prints, and no call names them.
     if step != "open" and (step not in STEPS or step in FRAMELESS):
         raise StepError("no step %s that a call names" % step)
     allowed = allowed_options(step)
@@ -590,10 +593,6 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         if step == "open":
             state = read(cwd, home, today)
             facts = opening_facts(state, call_facts)
-            # The file of an earlier run goes where the read stops the stage,
-            # so that no later call reads it as this run's.
-            if not isinstance(state, State) and os.path.exists(path):
-                os.remove(path)
         else:
             state, facts = read_run(path)
             checked_unit(facts, call_facts.get("unit"))
@@ -603,11 +602,15 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
 
         # 3. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
-        # A Stop writes no run file, so that a later call names `open`. The
-        # run file records the step, so that `review_parts` tells the first
-        # step of a run from a later one.
-        if isinstance(state, State):
-            write_run(path, state, {**facts, "last_step": printed_name(step, state, facts)})
+        # A stop writes no run file, also one that `stop_reason` gives for a
+        # State, and removes the run file of an earlier run, so that a later
+        # call names `open`. The run file records the step, so that
+        # `review_parts` tells the first step of a run from a later one.
+        name = printed_name(step, state, facts)
+        if name == "stop" and os.path.exists(path):
+            os.remove(path)
+        elif name != "stop":
+            write_run(path, state, {**facts, "last_step": name})
     # A folder that cannot be written, as under a sandbox that lets a command
     # write in the workspace only, is reported in one line and not as a
     # traceback.
