@@ -1,0 +1,8 @@
+The plan of {{issue}}, {{plan}}, has no `Merge style:` line. Ask the owner,
+before its pull request lands, how the base takes a pull request here:
+squash, fast-forward or merge commit. katai picks no style by itself.
+
+Write the answer into the local note, {{note_path}}, as one plain sentence,
+as "Where a fact goes" below says, and into the plan's `Merge style:` line.
+Then run the command below with the answer, `squash`, `fast-forward` or
+`merge commit`.

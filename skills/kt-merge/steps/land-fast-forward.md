@@ -1,4 +1,11 @@
-# Fast-forward
+The pull request of {{issue}} as GitHub shows it now: {{pull}}. The entry
+check, read again from that state and from the local branches: {{ready}}.
+Where it is stopped, land nothing: report the reason to the owner, and the
+pull requests stacked on it stop too. Go on with the command of the way the
+fresh read stopped it.
+
+The branch is {{branch}}, the base {{base}}, and the checkout {{checkout}}.
+The skill that takes the merge is {{merge_skill}}.
 
 The base takes each commit of the pull request as it is, with its SHA, so
 the base's history stays the branch's history. GitHub has no merge button
@@ -35,17 +42,16 @@ For each pull request, in landing order:
    land are `<old base>..<head sha>`, and a release line takes them with
    `git cherry-pick <old base>..<head sha>`.
 3. Land it by the commands of the skill that the plan's `Steps:` line
-   names for the merge, such as `kt:github`, "Fast-forward merge" and its
-   form in "From a linked worktree" (`kt:workflow`, "Handing a step to a
-   skill"). That skill holds the commands, and this file holds the order of
-   the steps around them. In the main checkout (`checkout:` says `main`),
+   names for the merge, such as {{merge_skill}}, "Fast-forward merge" and its
+   form in "From a linked worktree" ("Handing a step to a skill" below). That skill holds the commands, and this file holds the order of
+   the steps around them. In the main checkout (the checkout above ends in `(main)`),
    they check out the base, bring it to origin, fast-forward it to the
    branch and push it, so that the checkout ends on a current base. In a
    linked worktree, they push the head to the base and never check out the
    base there, because the main checkout or another worktree may hold it.
    The worktree keeps its branch. The same push serves the main checkout
    when another worktree holds the base. Tell a skill other than
-   `kt:github` that this stage retargets the children and deletes the
+   `kt-github` that this stage retargets the children and deletes the
    branch, so that it runs the push and its check only.
 
    No merge commit, ever. A rejected push, because origin moved or a rule

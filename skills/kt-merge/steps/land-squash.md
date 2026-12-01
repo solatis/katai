@@ -1,21 +1,26 @@
-# Squash
+The pull request of {{issue}} as GitHub shows it now: {{pull}}. The entry
+check, read again from that state and from the local branches: {{ready}}.
+Where it is stopped, land nothing: report the reason to the owner, and the
+pull requests stacked on it stop too. Go on with the command of the way the
+fresh read stopped it.
+
+The branch is {{branch}}, the base {{base}}, and the checkout {{checkout}}.
+The skill that takes the merge is {{merge_skill}}.
 
 The base takes each pull request as one commit, with the subject
-`<PR title> (#<n>)` and the body that `kt:workflow`, "Branches and
-commits", gives from the plan's `PR body:` line, empty by default, so the base holds one commit per change.
+`<PR title> (#<n>)` and the body that "Branches and commits" in the frame gives from the plan's `PR body:` line, empty by default, so the base holds one commit per change.
 Never force a push of the base or of a release line.
 
 For each pull request, in landing order:
 
-1. Note the head SHA of the `pull request:` line as `<old head>`, then
+1. Note the head SHA of the pull request above as `<old head>`, then
    squash it with the plan's `PR title:` as the title and that body, by the
    command of the skill that the plan's `Steps:` line names for the merge,
-   such as `kt:github`, "Squash-merge" (`kt:workflow`, "Handing a step to a
-   skill"). That skill holds the command, and this file holds the order of
+   such as {{merge_skill}}, "Squash-merge" ("Handing a step to a skill" below). That skill holds the command, and this file holds the order of
    the steps around it. With any skill's command, the branch goes in step
    5, after step 3 has retargeted its children, so the squash takes no
    option that deletes the branch, such as `--delete-branch`. Tell a skill
-   other than `kt:github` that this stage retargets the children and
+   other than `kt-github` that this stage retargets the children and
    deletes the branch, so that it runs the squash and its check only.
 
 2. Verify instead of assuming:
@@ -51,7 +56,7 @@ For each pull request, in landing order:
    `gh pr checks <n> --watch`, and its merge state and review decision are
    read again before it lands by step 1.
 
-5. Clean up. In the main checkout (`checkout:` says `main`), first switch
+5. Clean up. In the main checkout (the checkout above ends in `(main)`), first switch
    to the base and bring it to origin, so that the checkout ends on a
    current base; it skips this where another worktree holds the base:
 
