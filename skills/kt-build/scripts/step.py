@@ -60,7 +60,8 @@ REVIEWED = (BRANCH, CI, REVIEW)
 # that ended red.
 RUNNING = ("PENDING", "EXPECTED")
 RED = ("FAILURE", "ERROR")
-# The skill of the CI on a plan's `Steps:` line.
+# The skills that a plan's `Steps:` line names for CI and for the pull
+# requests.
 CI_STEP = re.compile(r"\bCI\s+([^,\s]+)")
 PULL_REQUEST_STEP = re.compile(r"\bpull requests\s+([^,\s]+)")
 
@@ -148,12 +149,16 @@ def run_plans(state, facts):
 def landing_order(plans):
     """Return (the plans so that each comes after the plan whose branch its
     `Base:` names, the plans whose bases lead back to themselves)."""
+    # A topological sort in rounds: each round places every plan whose base
+    # is outside the run or already placed, so a placed plan never comes
+    # before its base.
     by_branch = {p.get("Branch"): p for p in plans}
     ordered, placed = [], set()
-    # A base that no plan of the run has counts as landed in the order, so an
-    # issue stacked on a branch that is already pushed orders like an issue
-    # on the base. `start_of` asks that such a branch is in this clone.
     while True:
+        # A base that no plan of the run has counts as landed in the order,
+        # so an issue stacked on a branch that is already pushed orders like
+        # an issue on the base. `start_of` asks that such a branch is in this
+        # clone.
         ready = [p for p in plans if p["file"] not in placed
                  and (p.get("Base") not in by_branch
                       or by_branch[p.get("Base")]["file"] in placed)
@@ -177,12 +182,12 @@ def start_of(plan, state, top, run_branches=()):
     """Return where the build of the plan's issue starts, with the reason
     where it does not start. run_branches are the branches of the run's
     plans, which the run may cut before this one."""
-    # The first case that applies returns, and each case has its place for a
-    # reason.
-    #
+    # The first case that applies returns. The draft plan, the branch that
+    # two plans name, the branch another worktree holds and the checks of an
+    # open pull request have their places for a reason.
+    name = plan.get("Branch")
     # A draft plan is tested first, because nothing of an unapproved plan is
     # built.
-    name = plan.get("Branch")
     if plan.get("Status") != "approved":
         return Start(HALTED, "the plan is not approved")
     # A branch that a second plan names is a stop before anything of the
@@ -206,8 +211,8 @@ def start_of(plan, state, top, run_branches=()):
             return Start(CI, "pull request #%s, checks %s" % (pull["number"], pull["checks"]))
         # A head without checks stops only where the repository shows a CI
         # that should have run. Without a CI it goes to the review, and so
-        # does a head whose CI could not be read, where the owner hears of
-        # it.
+        # does a head whose CI could not be read, whose review shows the
+        # owner its checks as none.
         ci = labelled(state, "ci")
         if pull["checks"] == "none" and ci != "none" and not ci.startswith("unknown"):
             return Start(HALTED, "nothing ran for the head of pull request #%s, though the "
@@ -244,6 +249,8 @@ def issues_of(state, facts):
     """Return (each plan of the run in landing order with its start, the
     plans whose bases lead back to themselves)."""
     ordered, cycles = landing_order(run_plans(state, facts))
+    # The checkout value reads `<path> (main)` or `<path> (linked, main
+    # <path>)`, so the path before ` (` is this checkout.
     top = labelled(state, "checkout").split(" (")[0]
     branches = [p.get("Branch") for p in ordered]
     return [(p, start_of(p, state, top, branches)) for p in ordered], cycles
@@ -302,7 +309,7 @@ def after_current(*starts):
 def to_build(at, pick_among):
     """Return a function that names the issue that pick_among names among
     the issues still to build, those at the commits or at their CI, where
-    that issue starts at at."""
+    that issue starts at `at`."""
     def pick(state, facts):
         slug = pick_among(BRANCH, CI)(state, facts)
         return slug if slug and dict(starts_of(state, facts))[slug] == at else None
@@ -399,16 +406,16 @@ def ci_skill(plan):
 def ci_parts(state, facts):
     """Return who checks the pushed head: the skill the plan names for CI,
     katai's own watch, or the local checks of a repository without CI."""
+    ci = labelled(state, "ci")
     # The plan's `Steps:` line is asked before the repository's CI, because a
     # skill that takes the step also knows a CI that the files do not show.
-    # A CI that reads `unknown` gets the part that asks the owner whether a CI
-    # checks the pull requests here, as a stage does where its text is
-    # silent.
-    ci = labelled(state, "ci")
     if ci_skill(plan_of_issue(state, facts) or {}):
         way = "ci-skill"
     elif ci == "none":
         way = "ci-local"
+    # A CI that reads `unknown` gets the part that asks the owner whether a CI
+    # checks the pull requests here, as a stage does where its text is
+    # silent.
     elif ci.startswith("unknown"):
         way = "ci-unknown"
     else:
@@ -421,6 +428,8 @@ def stop_reason(state, facts):
     """Return why the stage stops, or None where it goes on."""
     if isinstance(state, Stop):
         return state.reason
+    # `read_sync` marks the value with `(fetch failed: ...)` when the fetch of
+    # `open` failed.
     if "fetch failed" in labelled(state, "base vs origin"):
         return ("the fetch failed (%s), and the branches are cut from what the fetch brought"
                 % labelled(state, "base vs origin"))
@@ -497,6 +506,8 @@ def issue_values(state, facts):
         "pr_body": plan.get("PR body") or "empty",
         "merge_style": merge_style_of(state, facts) or "unknown",
         "commit_checks": plan.get("Commit checks") or "none",
+        # Where the `Steps:` line names no skill for the pull requests, katai's
+        # own github skill takes them.
         "pull_request_skill": pr_step.group(1) if pr_step else "kt-github",
         "ci_skill": ci_skill(plan) or "none",
         "ci": labelled(state, "ci"),
@@ -524,8 +535,9 @@ def message_values(state, facts):
 # ---------------------------------------------------------------------------
 
 UNIT = Option("unit", value=None, optional=False)
-# The owner's words for the issues, which the question which unit carries on
-# to `open`, so that the unit narrows the run the owner named.
+# When the owner is asked which unit, the command back to `open` carries the
+# owner's words for the issues, so that the unit narrows the run the owner
+# named.
 KEEP_ISSUES = Option("issues", value=None, optional=True)
 ISSUE = Option("issue", value=None, optional=False)
 MERGE_STYLE = Option("merge-style", value=None, optional=False)
@@ -535,6 +547,8 @@ def to(step, words, issue=current, options=(ISSUE,)):
     return Outcome(words, step, options, issue)
 
 
+# The rows stand in the order the stage runs them, which `next_step` follows
+# to skip a step that does not apply.
 STEPS = {
     "stop": Step("the stage cannot run here", fixed_parts("stop"), stop_values, (), None),
     "issues": Step("the issues of this run", issues_parts, issues_values, (
@@ -641,6 +655,9 @@ def outcome_lines(step, state, facts, script):
         # An outcome that leads to `open` names it as it is, because `open`
         # is no step of the table and prints the first step itself.
         name = o.step if o.step == "open" else next_step(o.step, state, target)
+        # The issue option takes the issue the outcome is for. The owner's
+        # words for the issues pass on, now required, where the call carried
+        # them, and are left out where it did not.
         options = [opt._replace(value=issue) if opt.name == "issue"
                    else opt._replace(value=facts["issues"], optional=False)
                    if opt.name == "issues" and facts.get("issues") else opt
@@ -789,7 +806,7 @@ def parse_args(argv):
     if not argv:
         raise StepError("name a step, such as `open`")
     step, rest = argv[0], argv[1:]
-    # The frameless step, `stop`, and the list of issues only `open` prints.
+    # Only `open` prints `stop` and the list of issues, so no call names them.
     if step != "open" and (step not in STEPS or step in FRAMELESS + ("issues",)):
         raise StepError("no step %s that a call names" % step)
     allowed = allowed_options(step)
@@ -827,8 +844,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
     Returns 2 with one line `kt-build: <reason>` on stderr when the call is
     refused, the step cannot be printed, the pull requests cannot be read
     again or the run file cannot be written. read reads the repository and
-    fresh the owner's open pull requests, and a test passes functions of its
-    own.
+    fresh reads the owner's open pull requests, and a test passes functions of
+    its own.
     """
     # `open` reads the state from the repository, and every later call reads
     # it from the run file, whose path follows from the checkout's folder
@@ -870,7 +887,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
                                 "same command again" % reason)
             state = state._replace(pulls=pulls)
 
-        # 3. add the facts, put the step together and record it
+        # 3. add the facts and record them
         facts = with_call_facts(facts, call_facts)
         if step != "open":
             checked_issue(state, facts, facts["issue"])
