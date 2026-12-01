@@ -113,8 +113,8 @@ settings that the agent needs. In Claude Code,
 tools, and the review watch needs nothing, because it runs as a shell
 command, which that setting does not limit. In Codex, the sandbox's
 `writable_roots` opens both folders, and `network_access` lets `gh` reach
-GitHub. It changes no settings file itself, because the
-file is yours.
+GitHub. The installer changes no settings file itself, because the file is
+yours.
 
 ## How katai fits a repository
 
