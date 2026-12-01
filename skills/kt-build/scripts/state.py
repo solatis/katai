@@ -26,8 +26,7 @@ import signal
 import subprocess
 from collections import namedtuple
 
-# The lines a stage stops on. The home directory counts as no repository of
-# its own, because a home directory kept in git holds every project below it.
+# The lines a stage stops on.
 NO_REPOSITORY = "no repository of its own"
 BARE_MAIN = "no main checkout (bare)"
 NO_GITHUB = "no GitHub origin"
@@ -71,8 +70,7 @@ MERGED_SAMPLE = 30
 PR_LIST_LIMIT = 200
 OPEN_PR_LIMIT = 50
 
-# The header lines of a plan that the build acts on. The reader of the plugin
-# kept the first five, which were all it printed.
+# The header lines of a plan that the build acts on.
 PLAN_KEYS = ("Status", "Item", "Unit", "Branch", "Base", "PR title", "Reviewer",
              "Merge style", "Commit checks", "PR body", "Steps")
 # A plan's header lines come first in the file, so a key further down is text.
@@ -92,9 +90,8 @@ Stop = namedtuple("Stop", "reason")
 # - plans holds one mapping per plan with its file and its header keys.
 # - branches holds one mapping per local branch other than the base, and one
 #   per plan's branch that is no local branch: its name, the state and the
-#   number of its pull request, the worktree that holds it, whether it is
-#   local, and `commits`, which the carried read leaves empty here. It is
-#   None where the local branches could not be read.
+#   number of its pull request, the worktree that holds it, and whether it
+#   is local. It is None where the local branches could not be read.
 # - pulls holds one mapping per open pull request of the owner: its number,
 #   head, base, head SHA, checks, merge state, review decision, and the counts
 #   of threads and comments. It is None where they could not be read.
@@ -265,7 +262,7 @@ def branch_entries(branches, held, prs):
     for b in branches:
         state, number = branch_state(b, prs) if prs is not None else ("unknown", None)
         entries.append({"name": b, "state": state, "number": number,
-                        "worktree": held.get(b), "commits": None, "local": True})
+                        "worktree": held.get(b), "local": True})
     return entries
 
 
@@ -512,6 +509,8 @@ def read_checkout(call, home):
             return None, BARE_MAIN
         return None, NO_REPOSITORY if reason.startswith("git:") else failure(reason)
     top = top.strip()
+    # The home directory counts as no repository of its own, because a home
+    # directory kept in git holds every project below it.
     if same_path(top, home):
         return None, NO_REPOSITORY
     listing, reason = git_out(call, "worktree", "list", "--porcelain")
@@ -736,7 +735,8 @@ def label_values(lines):
 
 def held_and_gone(plans, local_branches, worktrees):
     """Return the worktree that holds each branch, and the plans' branches
-    that are gone from this clone, as after their merge."""
+    that are gone from this clone, as happens after their pull request
+    merged."""
     held = {t.branch: t.path for t in worktrees if t.branch}
     gone = [p["Branch"] for p in plans if p.get("Branch") and p["Branch"] not in local_branches]
     return held, gone
@@ -753,6 +753,8 @@ def read_state(call, pool, checkout, github, home):
     # because the build cuts a branch from what the fetch brought.
     fetch = pool.submit(call, "git", "fetch", "--quiet", "origin")
     login = pool.submit(read_login, call)
+    # `read_pulls` fills `pulls`, here and for the fresh read, so that one
+    # function says what a pull request holds.
     pulls = pool.submit(read_pulls, call, repo)
     my_prs = pool.submit(read_my_pull_requests, call, repo)
     # The base is read before the call that needs it: from origin's HEAD at
