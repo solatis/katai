@@ -6,12 +6,13 @@ The owner's answer is one of two.
   tables that it changes. A remark about comments rewrites every sketch it
   concerns, as the shape of a plan, Design, says, and the step check runs
   again on the plans it changed. Where this session has not printed the shape
-  of a plan, `{{write_command}}` prints it, and the run goes on from the
-  command of the way the answer ends. A remark that corrects a value which
-  holds beyond this unit, such as the reviewer or a release line, also becomes
-  a sentence of the local note, as "Where a fact goes" below says, and so does
-  a drop of the orientation commit, such as "The root `AGENTS.md` takes no
-  orientation." The plans count as approved without a second review.
+  of a plan, `{{write_command}}` prints it; read it, and go on with the
+  command of the way the answer ends, below, not with the commands that step
+  prints. A remark that corrects a value which holds beyond this unit, such as
+  the reviewer or a release line, also becomes a sentence of the local note,
+  as "Where a fact goes" below says, and so does a drop of the orientation
+  commit, such as "The root `AGENTS.md` takes no orientation." The plans count
+  as approved without a second review.
 - A reply that does not approve is a redirect, also when it only asks
   something back. Answer what it asks, and fold every point of it into the
   plans it reaches, as the remarks of an approval are folded. An issue it

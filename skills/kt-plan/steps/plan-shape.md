@@ -40,6 +40,8 @@ Base: cache-expiry
 PR title: feat(cache): count hits and misses per region
 Lands on: main
 Reviewer: octocat
+Merge style: squash
+Commit checks: none
 Invoked: none
 Steps: tracker none, pull requests kt-github, CI none, merge kt-github
 ```
