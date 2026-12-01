@@ -64,7 +64,7 @@ goes", holds the rule.
   repository a sentence about the code reaches the tracked instruction file
   through a commit in a pull request that the other reviewers see, and a
   sentence about the owner's workflow goes into the local note.
-  `skills/workflow/rule-changes.md`, "Changing a rule", holds it.
+  `skills/kt-standards/rule-changes.md`, "Changing a rule", holds it.
 
 Only the seed reads the note, and the plans carry its facts to the later
 stages, as [0014](0014-only-the-seed-reads-the-local-note.md) decides.

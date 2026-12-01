@@ -1,9 +1,10 @@
 # Lessons and rule changes
 
-`SKILL.md` beside this file is the katai workflow, and the two sections
-below belong to it. A stage reads them whole when the owner asks for a rule
-to change, before it changes a rule file on a remark or a lesson, and
-before it reads or writes the lessons folder.
+This file is a rule file of the standards beside it. A stage reads it whole
+when the owner asks for a rule to change, before it changes a rule file on a
+remark or a lesson, and before it reads or writes the lessons folder: the
+step of `kt-build` that changes a rule, the merge stage and its postmortem,
+and a session in katai's own clone.
 
 ## Lessons
 

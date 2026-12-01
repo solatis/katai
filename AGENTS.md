@@ -57,8 +57,8 @@ This file is for agents that change katai itself.
   files `branches-and-steps.md` and `names-and-facts.md` hold what only some
   of them act on, and the list at the top of `SKILL.md` says
   which stage reads each. The "Changing a rule" section of
-  `skills/workflow/rule-changes.md` beside it holds for every change to a
-  skill here.
+  `skills/kt-standards/rule-changes.md` holds for every change to a skill
+  here.
 - `skills/kt-standards/subagents/` holds the three readers of the checks, one
   per way of reading, and none of them writes: `kt-cold-reader.md`, which
   knows no rule and reports where it stops, `kt-auditor.md`, which holds each

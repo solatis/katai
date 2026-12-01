@@ -21,7 +21,7 @@ a side file.
 - `${CLAUDE_SKILL_DIR}/names-and-facts.md`: "Names", "Where a fact goes" and
   "The local note". Read by the seed and the plan stage, and by any stage
   before it writes a workflow fact.
-- `${CLAUDE_SKILL_DIR}/rule-changes.md`: "Lessons" and "Changing a rule".
+- `${CLAUDE_SKILL_DIR}/../kt-standards/rule-changes.md`: "Lessons" and "Changing a rule".
   Read as "Lessons and rule changes" below says.
 
 ## The owner
@@ -234,7 +234,7 @@ only the lines the owner's change adds or rewrites.
 
 ## Lessons and rule changes
 
-`${CLAUDE_SKILL_DIR}/rule-changes.md` holds two sections, "Lessons" and
+`${CLAUDE_SKILL_DIR}/../kt-standards/rule-changes.md` holds two sections, "Lessons" and
 "Changing a rule". Read it whole when the owner asks for a rule to change,
 before you change a rule file on a remark or a lesson, and before you read
 or write the lessons folder. A rule file is any file a stage reads as a

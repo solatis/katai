@@ -108,6 +108,7 @@ Where the repository has no "Documentation strategy":
 | `tests.md`                | before you sketch or write a test                                                               |
 | `checks.md`               | after a change is complete, before it leaves the session                                        |
 | `repair.md`               | when you are asked to bring existing code and documents under the rules                         |
+| `rule-changes.md`         | when the owner asks for a rule to change, and before you read or write the lessons folder       |
 | `scripts/check_steps.py`  | the step check: it checks walkthrough numbers, back-references and denied marks                 |
 | `scripts/change_parts.py` | the part list: it splits a change, or the files under given paths, into parts for the cold read |
 | `scripts/reader_task.py`  | writes the task of a reader into a file, as "The checks that run in a subagent" says            |
