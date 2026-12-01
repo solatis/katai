@@ -22,7 +22,8 @@ import sys
 
 # `fill`, `read_run` and the run file's place come from the step script in
 # this folder, so that the skill holds each once.
-from step import STANDARDS, StepError, checkout_top, fill, labelled, read_run, run_path
+from step import (STANDARDS, StepError, checkout_top, fill, labelled, main_checkout, read_run,
+                  run_path)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 TASKS = os.path.join(os.path.dirname(SCRIPTS), "tasks")
@@ -34,22 +35,20 @@ PASSES = ("candidates", "draft")
 PROMPT = "Read {path} and do what it says. Your last message is your answer."
 
 
-def parts_of(which):
+def parts_of(pass_name):
     """Return the part files of the postmortem's task for the pass."""
     # The shared part comes first in both passes, because it names the rule
     # file that the reader sorts and drafts by.
-    return ["postmortem.md", "postmortem-%s.md" % which, "postmortem-end.md"]
+    return ["postmortem.md", "postmortem-%s.md" % pass_name, "postmortem-end.md"]
 
 
-def values_of(state, unit, which):
+def values_of(state, unit, pass_name):
     """Return the values of the task's placeholders, from the State of the
     merge's run file."""
-    checkout = labelled(state, "checkout")
-    linked = checkout.partition(" (linked, main ")[2]
     rules = ["#%s (%s)" % (p["number"], p["head"]) for p in state.pulls or []
              if p["head"].startswith("rules-")]
-    return {"unit": unit, "pass": which, "owner": labelled(state, "owner"),
-            "main_checkout": linked[:-1] if linked else checkout.rpartition(" (main)")[0],
+    return {"unit": unit, "pass": pass_name, "owner": labelled(state, "owner"),
+            "main_checkout": main_checkout(state),
             "lessons_folder": labelled(state, "lessons"), "standards": STANDARDS,
             "rule_pulls": ", ".join(rules) or "none"}
 
@@ -58,7 +57,7 @@ def parse_args(argv):
     p = argparse.ArgumentParser(prog="postmortem_task.py",
                                 description="Write the postmortem's task for one unit.")
     p.add_argument("unit")
-    p.add_argument("which", choices=PASSES)
+    p.add_argument("pass_name", choices=PASSES)
     p.add_argument("--out", required=True)
     return p.parse_args(argv)
 
@@ -76,10 +75,10 @@ def main(argv=None, cwd=None, home=None):
     try:
         state, _ = read_run(run_path(checkout_top(cwd), home))
         text = ""
-        for name in parts_of(args.which):
+        for name in parts_of(args.pass_name):
             with open(os.path.join(TASKS, name), encoding="utf-8") as f:
                 text += f.read().strip("\n") + "\n\n"
-        text = fill(text.rstrip("\n") + "\n", values_of(state, args.unit, args.which))
+        text = fill(text.rstrip("\n") + "\n", values_of(state, args.unit, args.pass_name))
         # The file is opened only after the task is filled, so that a fill
         # that fails leaves no task.
         with open(args.out, "w", encoding="utf-8") as f:
