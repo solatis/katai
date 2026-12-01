@@ -39,8 +39,8 @@ standards, the github skill and `kt-codebase-analysis` so far. The plugin at
 commit `d4a658a` holds its own `/kt:start`, `/kt:start-next`, `/kt:plan` and
 `/kt:build` too, which run the same stages from the plugin's own texts. The
 merge stage still runs in Claude Code from the plugin at commit `d4a658a`,
-installed as the README of that commit says, and the installer will take them
-over one by one. Until the installer takes them over, Claude Code shows the
+installed as the README of that commit says, and the installer will take it
+over. Until the installer takes it over, Claude Code shows the
 plugin's `/kt:codebase-analysis` beside the installed `kt-codebase-analysis`,
 and both run the same steps.
 

@@ -19,9 +19,10 @@ This file is for agents that change katai itself.
   it.
 - Temporary: a folder of `skills/` without `kt-` is installed by nothing. The
   merge stage runs in Claude Code from katai's Claude Code plugin at commit
-  `d4a658a`, installed as the README of that commit says, so an edit to them
-  on a branch reaches no agent. Each waits for the change that moves it into a
-  `kt-` folder. This note goes when no such folder is left.
+  `d4a658a`, installed as the README of that commit says, so an edit to it, or
+  to the `workflow` and `postmortem` skills it loads, on a branch reaches no
+  agent. They wait for the change that moves the merge stage into a `kt-`
+  folder. This note goes when no such folder is left.
 - A stage skill is one folder, `skills/kt-<stage>/`, and shares nothing with
   another stage. Its `SKILL.md` holds the gate, where the owner's argument
   is, and one command. `scripts/state.py` reads what the stage acts on, and
@@ -48,7 +49,7 @@ This file is for agents that change katai itself.
 - `skills/kt-build/` is the build stage in that form. Its step `review` and
   its message read the owner's pull requests again before they print. Its
   tests are in its `scripts/`: `python3 -m unittest` in that folder.
-- `skills/` holds the plugin's `merge`, the stage command the owner types as
+- `skills/merge/` is the plugin's merge stage, the command the owner types as
   `/kt:merge` in Claude Code. `workflow` and `postmortem` are loaded by it
   and never typed.
 - `skills/kt-github/` holds the commands of the pull-request and merge

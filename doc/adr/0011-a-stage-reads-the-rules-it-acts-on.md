@@ -85,10 +85,10 @@ their checks and review states change after the stage opens. Every other
 step prints from the run file.
 
 The build watches CI with `gh pr checks <n> --watch` in the background where
-the agent can run a command there and is told when it ends. In an agent
-without a background command, such as pi, it runs `gh pr checks <n>` again
-while a check is pending, and the session waits for CI before it goes on to
-the next issue or to the review.
+the agent can run a command there and is told when it ends, and goes on to
+the next issue meanwhile. In an agent without a background command, such as
+pi, it runs `gh pr checks <n>` again while a check is pending, and there the
+session waits for CI before it goes on to the next issue or to the review.
 
 ## Rejected alternatives
 
