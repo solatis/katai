@@ -72,6 +72,8 @@ class TextsOfTheCloneTest(unittest.TestCase):
             task = f.read()
         self.assertIn(plan, task)
         self.assertIn("The uploads retry.", task)
+        # The Outcome section of the task ends before the plan's next
+        # heading, so no Rationale reaches the attacker.
         self.assertNotIn("Rationale\n", task.split("## The Outcome")[1].split("##")[0])
         self.assertNotIn("{{", task)
         self.assertIn("prompt: Read %s" % out, printed.getvalue())
