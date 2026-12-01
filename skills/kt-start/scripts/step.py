@@ -298,8 +298,9 @@ def position(plan, state):
     """Return the line of one plan's position: its file and status, its
     branch with its commits, and its pull request."""
     branch, pull = branch_and_pull(plan, state.branches or [], state.pulls or [])
-    # A branch that is gone from this clone has an entry too, so that its
-    # merged pull request shows, and it has no commits to count here.
+    # A branch that is gone from this clone has an entry too, so that
+    # `stage_of` sees its merged pull request, and it has no commits to count
+    # here.
     if state.branches is None:
         where = "branches unknown"
     elif branch and branch["local"]:
@@ -446,8 +447,8 @@ def render_step(name, state, facts, texts, script):
     """Return a step as it is printed: its title, its parts filled with the
     values of their placeholders, and one line per outcome with its command.
 
-    Raises StepError when a part holds a placeholder that the step gives no
-    value.
+    Raises StepError when a part has no file in the steps folder, or holds a
+    placeholder that the step gives no value.
     """
     step = STEPS[name]
     values = step.placeholders(state, facts)
@@ -638,13 +639,15 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     # 1. We get the state and the facts recorded so far. `open` starts a run
     #    with no facts, and removes the run file of an earlier run where the
     #    read stops the stage.
-    # 2. We add the facts of this call to the ones recorded, and the sum is
-    #    what the printed step gets.
+    # 2. We add the facts of this call to the ones recorded, and a fact of
+    #    this call wins over a recorded one of the same name, such as the
+    #    slug of a unit that a reshape renamed.
     # 3. We put the step together, and record in the run file that it moved
     #    the note where it did, and which step it was. The file is written
     #    before anything is printed, so that a step the session never
     #    finishes still leaves what it reported.
-    # 4. We print the step.
+    # 4. We print the step only after the run file is written, and print
+    #    nothing where a call was refused.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
     today = today or datetime.date.today()

@@ -115,9 +115,9 @@ Stop = namedtuple("Stop", "reason")
 #   per plan's branch that is gone from this clone: its name, the state and
 #   the number of its pull request, the worktree that holds it, whether it is
 #   local, and for a plan's local branch the count of its commits over the
-#   plan's base. It is None where the local branches could not be read, and
-#   pulls is None where the pull requests could not be read.
-# - pulls holds the owner's open pull requests, as mappings.
+#   plan's base. It is None where the local branches could not be read.
+# - pulls holds the owner's open pull requests, as mappings, and it is None
+#   where they could not be read.
 # - note is the Note of the main checkout.
 State = namedtuple("State", "by_label plans seed_reports branches pulls note")
 
