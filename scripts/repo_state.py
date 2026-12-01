@@ -8,11 +8,11 @@ stage skills replace this file. It goes when no stage text runs it and
 A stage runs this script when it loads and reads one `label: value` line per
 value. The values come from git, from GitHub through `gh`, from the
 repository's plans folder and from the local note. Every stage gets the
-note's path and whether git ignores it, and none gets its text. The script changes no file of the checkout and writes nothing into
-katai's folders. Its one write is the `git fetch` of origin, which brings
-origin's commits and moves the remote-tracking branches. It prints the text
-that GitHub returns, such as titles and branch names, as data that it never
-runs.
+note's path and whether git ignores it, and none gets its text. The script
+changes no file of the checkout and writes nothing into katai's folders. Its
+one write is the `git fetch` of origin, which brings origin's commits and
+moves the remote-tracking branches. It prints the text that GitHub returns,
+such as titles and branch names, as data that it never runs.
 
 The script runs `git fetch` and each `gh` call side by side, gives each of them
 20 seconds and ends within 60, because Claude Code aborts a skill whose
