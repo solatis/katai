@@ -88,12 +88,12 @@ time. Gather them now:
   tracker evidence ("The tracker" below).
 - CI: the `ci:` value, or the skill that covers CI.
 - The checks each commit runs ("Branches and commits", in the step
-  `challenge`).
-  Under a fast-forward or a merge commit they are the build, lint and test
-  commands the instruction files name. Under a squash they are what the instruction
-  files name to run for a change, such as a format command or a build of
-  the touched code, and that may be nothing at all. Where the instruction
-  files name no command, under either style, this value has no source.
+  `challenge`). Under a fast-forward or a merge commit they are the build,
+  lint and test commands the instruction files name. Under a squash they are
+  what the instruction files name to run for a change, such as a format
+  command or a build of the touched code, and that may be nothing at all.
+  Where the instruction files name no command, under either style, this value
+  has no source.
 - The release lines: each `release candidates:` value, and what the
   instruction files or a covering skill say about it.
 - The pull request body: what "Branches and commits", in the step `challenge`,
