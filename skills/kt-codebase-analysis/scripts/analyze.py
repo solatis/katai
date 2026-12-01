@@ -63,11 +63,11 @@ SURVEY_FOCUS_AREAS = (
     "[Focus area N: based on scope and codebase structure]",
 )
 
-# Every agent of the survey is the subagent `kt-explorer`, named once,
-# because pi, one of the coding agents katai serves, starts a subagent only
-# by the name of its file. The text names no model, because those agents
-# each choose a subagent's model in their own way, so the subagent runs on
-# the session's model.
+# The survey starts every agent as the subagent `kt-explorer`, which this
+# text names, because pi, one of the coding agents katai serves, starts a
+# subagent only by the name of its file. Those agents each choose a
+# subagent's model in their own way, so the text names no model, and the
+# subagent runs on the session's model.
 SURVEY_DISPATCH = """\
 START ONE SUBAGENT PER FOCUS AREA, IN PARALLEL
 ==============================================
@@ -105,7 +105,7 @@ Analysis goals from SCOPE step:
 AGENTS:
 {agents}
 
-After ALL subagents return, continue with the next workflow step."""
+After ALL subagents return, process their reports as below."""
 
 SURVEY_AGENT = """\
 --- Agent {index} ---
@@ -371,7 +371,7 @@ def survey_body(explore_cmd):
         SURVEY_AGENT.format(index=i, task=task, cmd=explore_cmd)
         for i, task in enumerate(SURVEY_FOCUS_AREAS, 1)
     )
-    dispatch = SURVEY_DISPATCH.format(count=len(SURVEY_FOCUS_AREAS), agents=agents)
+    dispatch = SURVEY_DISPATCH.format(agents=agents)
     return f"{dispatch}\n\n{SURVEY_GUIDANCE}\n\n{SURVEY_PROCESSING}"
 
 
