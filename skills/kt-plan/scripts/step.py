@@ -413,11 +413,12 @@ def render_step(name, state, facts, texts, script):
     text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
     # A last step has no "Next": it ends the stage's turn, and its text names
     # the command the owner types.
-    # An outcome that leads to `open` names it as it is, because `open` is no
-    # step of the table and prints the first step itself.
     if step.outcomes:
         text += "\n## Next\n\n" + "\n".join(
             "- %s: `%s`" % (o.words, command(
+                # An outcome that leads to `open` names it as it is, because
+                # `open` is no step of the table and prints the first step
+                # itself.
                 script, o.step if o.step == "open" else next_step(o.step, state, facts),
                 [unit_option(facts) if opt.name == "unit" else opt for opt in o.options]))
             for o in step.outcomes
@@ -497,8 +498,8 @@ def checked_unit(facts, unit):
     hold, or that names none where the run file holds none.
 
     Raises StepError that names `open`, because the run file then belongs to
-    another run of the stage in this checkout, or to a run that stopped or
-    asked which unit, and every step after `open` acts on one.
+    another run of the stage in this checkout, or to a run that asked which
+    unit, and every step after `open` acts on one.
     """
     if not (unit or facts.get("unit")):
         raise StepError("the run in this checkout has no unit; run `open --unit <slug>`")
@@ -602,13 +603,14 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
 
         # 3. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
+        name = printed_name(step, state, facts)
         # A stop writes no run file, also one that `stop_reason` gives for a
         # State, and removes the run file of an earlier run, so that a later
-        # call names `open`. The run file records the step, so that
-        # `review_parts` tells the first step of a run from a later one.
-        name = printed_name(step, state, facts)
+        # call names `open`.
         if name == "stop" and os.path.exists(path):
             os.remove(path)
+        # The run file records the step, so that `review_parts` tells the
+        # first step of a run from a later one.
         elif name != "stop":
             write_run(path, state, {**facts, "last_step": name})
     # A folder that cannot be written, as under a sandbox that lets a command
