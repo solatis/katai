@@ -16,7 +16,7 @@ branch, and its commits assume only what the other plan's commits deliver.
 Run the step check on each plan:
 
 ```
-python3 "{{standards}}/scripts/check_steps.py" --plan {{plans_folder}}/<slug>-plan.md
+python3 "{{standards}}/scripts/check_steps.py" --plan "{{plans_folder}}/<slug>-plan.md"
 ```
 
 Fix every finding in the sketches, the table of pieces and the Tests part,
@@ -32,7 +32,7 @@ task, and start the subagent it names with the `prompt:` line it prints,
 and no other word:
 
 ```
-python3 "{{attack_script}}" {{plans_folder}}/<slug>-plan.md --out {{plans_folder}}/<slug>-plan-attack-task.md
+python3 "{{attack_script}}" "{{plans_folder}}/<slug>-plan.md" --out "{{plans_folder}}/<slug>-plan-attack-task.md"
 ```
 
 Save the answer verbatim as `<slug>-plan-attack.md` in {{plans_folder}}.
@@ -63,8 +63,8 @@ subject, before any code exists. Write each auditor's task, and start the
 subagent it names with the `prompt:` line it prints:
 
 ```
-python3 "{{standards}}/scripts/reader_task.py" audit {{plans_folder}}/<slug>-plan.md --focus code --out {{plans_folder}}/<slug>-plan-audit-code-task.md
-python3 "{{standards}}/scripts/reader_task.py" audit {{plans_folder}}/<slug>-plan.md --focus tests --out {{plans_folder}}/<slug>-plan-audit-tests-task.md
+python3 "{{standards}}/scripts/reader_task.py" audit "{{plans_folder}}/<slug>-plan.md" --focus code --out "{{plans_folder}}/<slug>-plan-audit-code-task.md"
+python3 "{{standards}}/scripts/reader_task.py" audit "{{plans_folder}}/<slug>-plan.md" --focus tests --out "{{plans_folder}}/<slug>-plan-audit-tests-task.md"
 ```
 
 Each row is closed in one of three ways: a change to the plan, a Rationale
