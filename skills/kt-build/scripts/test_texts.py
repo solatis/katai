@@ -26,6 +26,7 @@ class StepTextsTest(unittest.TestCase):
                     self.assertTrue(step.render_step(name, state, facts, self.texts, "s.py"))
 
     def test_every_file_of_steps_is_a_part_of_some_step(self):
+        # The frame prints above the first step and is no part of a step.
         used = {"frame"}
         for state, facts in SITUATIONS.values():
             facts = {**facts, "issues": "all"}
