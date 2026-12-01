@@ -25,7 +25,7 @@
   with the style that the `merge style:` value gives as its recommendation. A
   unit's seed whose note lacks the style asks it only where the value reads
   `unknown`. The seed writes the answer into the local note ("Where a fact
-  goes", below). A later stage whose plan has no `Merge style:` line asks the
+  goes"). A later stage whose plan has no `Merge style:` line asks the
   same question, before the step that needs it, and writes the answer into the
   local note and into the plan's line.
 - What a commit must pass depends on the merge style. Under a fast-forward
