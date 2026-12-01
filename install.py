@@ -21,9 +21,8 @@ import sys
 from collections import namedtuple
 
 SKILLS_FOLDER = "skills"
-# Only a folder whose name opens with `kt-` is a skill. Its name is also the
-# name the skill is installed under, so that a script that reaches another
-# skill by `../kt-<name>/` finds it in the clone and in an install.
+# Only a folder whose name opens with `kt-` is a skill, and its name is the
+# name it is installed under, as AGENTS.md, Layout, says.
 SKILL_PREFIX = "kt-"
 SKILL_FILE = "SKILL.md"
 # Codex reads the settings of a skill from `agents/openai.yaml` in the
@@ -99,13 +98,14 @@ PROFILES = {
     # pi reads user skills from `~/.agents/skills/` too. It has no subagents
     # of its own, and the extension `@mjakl/pi-subagent` reads them as
     # markdown from `agents/` in pi's folder, which `PI_CODING_AGENT_DIR`
-    # moves. The extension's `tools` line is a comma-separated list of pi's
-    # built-in tools.
+    # moves.
     "pi": Profile(
         agent_folder=(".pi", "agent"),
         agent_folder_variable="PI_CODING_AGENT_DIR",
         skills_root=(".agents", "skills"),
         subagents_root=(AGENT_FOLDER, "agents"),
+        # The extension's `tools` line is a comma-separated list of pi's
+        # built-in tools.
         subagent_form=MarkdownForm({READ: "read,grep,find,ls", RUN: "read,grep,find,ls,bash"}),
     ),
 }
@@ -151,9 +151,9 @@ def front_matter(path, text):
     for line in lines[1:end]:
         # A value is the rest of its line after the first colon, so that a
         # description such as "Reads code: it changes nothing" stays whole.
-        # The installer reads only keys of one line, and a line without a
-        # colon, such as the second line of a longer YAML value, is skipped.
         key, colon, value = line.partition(":")
+        # The installer reads only keys of one line, so a line without a
+        # colon, such as the second line of a longer YAML value, is skipped.
         if colon:
             keys[key.strip()] = value.strip()
     # The blank line after the closing `---` belongs to the layout of the
@@ -220,9 +220,12 @@ def rendered_skill(files, skill_dir):
 
     Only SKILL.md changes: its placeholder `{{skill_dir}}` takes skill_dir,
     the absolute path of the install, so that the skill can name its own
-    scripts. Raises InstallError that names the SKILL.md of the clone, and
-    the placeholder, for any other placeholder.
+    scripts. Raises InstallError that names the SKILL.md of the clone when
+    SKILL.md is not UTF-8, or names it with the placeholder for any other
+    placeholder.
     """
+    # The installed folder has the name of the skill's folder in the clone,
+    # so its last part names the source.
     path = os.path.join(SKILLS_FOLDER, os.path.basename(skill_dir), SKILL_FILE)
     source = decoded(path, files[SKILL_FILE])
     try:
@@ -376,10 +379,12 @@ def decide_changes(rendered, recorded, on_disk, agent, force):
     for path, data in rendered.items():
         have, written = on_disk.get(path), recorded.get(path)
         if have == sha256_of(data):
-            # The adoption carries the bytes, because the manifest has no
-            # hash yet for a file that katai did not write. A file that this
-            # agent already recorded with these bytes needs no change.
+            # A file that this agent already recorded with these bytes needs
+            # no change.
             if not (written and written.sha256 == have and agent in written.agents):
+                # The adoption carries the bytes, because `next_manifest`
+                # records their hash, also where the record holds an older
+                # hash or another agent's.
                 changes.append(Change(ADOPT, path, data))
         # A file of the shared folder that another agent recorded is written
         # for both, because Codex and pi read the same bytes there.
@@ -550,6 +555,8 @@ def apply_changes(decided, roots):
             with open(c.path, "wb") as f:
                 f.write(c.rendered_bytes)
         elif c.kind == REMOVE:
+            # `decide_changes` also removes a recorded file that is already
+            # gone, which only drops its record.
             if os.path.exists(c.path):
                 os.remove(c.path)
             remove_empty_folders(os.path.dirname(c.path), roots)
@@ -578,7 +585,8 @@ def install_agents(args, source, default_home, env, out, err):
     written, the agents handled before it stay as this run left them, and the
     agents after it are not handled.
     Returns 2 when an InstallError or an error of the file system stops the
-    run, with the one line `install: <message>` on err.
+    run, with the one line `install: <message>` on err, as the step check of
+    the standards reports an error.
     """
     # Each agent is handled alone, with the manifest as the agent before it
     # left it, so that the second agent of a shared folder adopts what the
@@ -603,7 +611,7 @@ def install_agents(args, source, default_home, env, out, err):
                      root(profile.subagents_root, profile, home, env))
             recorded = read_manifest(manifest)
 
-            # 1. render
+            # 1. compute what the agent gets
             rendered = rendering(skills, profile, *roots)
 
             # 2. decide
