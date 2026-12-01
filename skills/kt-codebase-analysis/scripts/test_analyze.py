@@ -13,9 +13,9 @@ SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(SCRIPTS_DIR)
 SCRIPT = os.path.join(SCRIPTS_DIR, "analyze.py")
 
-# The installer lies at the root of the clone, three folders up. This test
-# stays in the clone, because the installer leaves out each `test_*.py`, so
-# the import never runs in an install.
+# The installer lies at the root of the clone, two folders above the skill's
+# folder. The installer does not copy `test_*.py` (LEFT_OUT_PATTERNS of
+# install.py), so this test and its import run only in the clone.
 sys.path.insert(0, os.path.dirname(os.path.dirname(SKILL_DIR)))
 import install  # noqa: E402
 

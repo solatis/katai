@@ -2,9 +2,10 @@
 """Print one step of the codebase-analysis workflow per run.
 
 The lead workflow has four steps: scope, survey, deepen and synthesize. In the
-survey the lead sends subagents out, and each subagent runs the explore
-workflow on one focus area: orient, map, extract and report. Each printed step
-ends with the command of the next step. That command names this script by its
+survey the lead, the session that runs the skill, sends subagents out, and
+each subagent runs the explore workflow on one focus area: orient, map,
+extract and report. Each printed step ends with the command of the next
+step. That command names this script by its
 absolute path, so it runs from any working directory.
 
     analyze.py --step N [--iteration I] [--confidence C]   a step of the lead
@@ -63,15 +64,16 @@ SURVEY_FOCUS_AREAS = (
 )
 
 # Every agent of the survey is the subagent `kt-explorer`, named once,
-# because pi starts a subagent only by the name of its file. It runs on the
-# session's model, because the coding agents that katai serves do not pick a
-# model per call in one way.
+# because pi, one of the coding agents katai serves, starts a subagent only
+# by the name of its file. The text names no model, because those agents
+# each choose a subagent's model in their own way, so the subagent runs on
+# the session's model.
 SURVEY_DISPATCH = """\
-START {count} SUBAGENTS IN PARALLEL
-=================================
+START ONE SUBAGENT PER FOCUS AREA, IN PARALLEL
+==============================================
 
 PARALLEL EXECUTION (MANDATORY):
-    Start ALL {count} subagents before you wait for any of them.
+    Start ALL subagents before you wait for any of them.
 
     CORRECT:
         [start subagent 1, subagent 2, ... subagent N] -> [wait for all]
@@ -91,8 +93,8 @@ TASK CONSTRUCTION RULES:
 
 NOTE: Determine 2-5 focus areas from SCOPE analysis. Each agent's unique task \
 is its focus area description. The focus area goes in the subagent's task text, \
-NOT as a CLI arg. The subagent script refers to 'your focus area' -- the subagent \
-knows it from its task.
+NOT as a CLI arg. The explore steps of this script refer to 'your focus area' -- \
+the subagent knows it from its task.
 
 SHARED CONTEXT (include in every subagent's task):
 Analysis goals from SCOPE step:
@@ -103,7 +105,7 @@ Analysis goals from SCOPE step:
 AGENTS:
 {agents}
 
-After ALL {count} subagents return, continue with the next workflow step."""
+After ALL subagents return, continue with the next workflow step."""
 
 SURVEY_AGENT = """\
 --- Agent {index} ---
