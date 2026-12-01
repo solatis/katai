@@ -42,8 +42,8 @@ change adds or rewrites, in every repository, because bringing existing code
 under a rule changes what it does. A piece that a change supersedes is part
 of that change (record 0013), and ending it is no such repair.
 
-A subagent's file says who reads, and a task says what is read and how the
-answer is formed. The cold read runs on `kt-cold-reader`, which knows no
+A subagent's file says who reads, and a task, the file that the reader is
+given, says what is read and how the answer is formed. The cold read runs on `kt-cold-reader`, which knows no
 rule and reports where it stops. The audit runs on `kt-auditor`, which
 writes a row only for a line that breaks a rule it can cite, and takes one
 subject per run.
@@ -53,10 +53,12 @@ file. It puts the task together from fragments in `tasks/`, each taken
 where its condition holds, such as the changed lines for a range, and fills
 in what the reader is to see, such as the spans of a part or the output of
 the step check. The session then starts the reader with the one line that
-the script prints and adds no word to it. A call that cannot work fails at
-the script, before a reader starts. Only Claude Code runs a command when it
-loads a skill, so the task no longer rests on such commands, and a reader
-that gets a file needs no tool that runs one.
+the script prints and adds no word to it. A wrong call of the script, such
+as one with a range that git does not know, fails there, before a reader
+starts. Before, each reader was a skill that Claude Code forked, and the
+skill ran the part list, the step check and `git diff` when it loaded. Only
+Claude Code runs a command when it loads a skill. The script runs those
+commands itself, so the reader needs no tool that runs a command.
 
 ## Rejected alternatives
 

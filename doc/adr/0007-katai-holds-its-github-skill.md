@@ -30,8 +30,9 @@ outside a stage.
 A watch of checks or reviews runs in the background where the agent can run
 a command there and is told when it ends. pi has no background command, and
 Codex wakes no session when a command ends, so there the watch runs in the
-foreground with a `CHECKPOINT` below the agent's limit for one command, and
-the session runs it again while it exits 3. Both watch scripts already end
+foreground with a `CHECKPOINT`, the seconds after which a watch script
+exits 3, below the agent's limit for one command, and the session runs it
+again while it exits 3. Both watch scripts already end
 with exit 3 and resume by the same argument.
 
 Where two skills cover the same step, one of them takes it in this order: a
@@ -55,8 +56,8 @@ merge stage hold the order of the steps and the stops, and refer to it.
 - Letting any outside skill whose description covers pull requests take
   them from `kt-github`. A skill would then take over a step that the owner
   did not ask it to take, only because its description matches.
-- A watch that runs only in the background, which two of the three agents
-  cannot run.
+- A watch that runs only in the background, which two of katai's three
+  agents cannot run.
 - Keeping a copy of each command in the style files. Two copies drift, and
   the drift of the squash command is what this record started from.
 

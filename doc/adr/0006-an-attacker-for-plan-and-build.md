@@ -29,15 +29,15 @@ differ, and so does what the attacker may open:
   state does with each before it opens the plan, so that the author's
   reasons do not shape that list. Then it reads the plan and the tree of
   today.
-- The attack on a built change attacks the result: the doc comments and the tests of
+- The attack on a built change, the task `attack-build` of
+  `reader_task.py`, attacks the result: the doc comments and the tests of
   the changed code, and the claim that every change makes without saying
   it, that nothing it supersedes stands beside it and nothing it adds
   repeats the tree. It reads no plan, because the author's reasons would
   tell it why the code is right.
 
 The attack on a built change reads no rule file. `kt:attack-plan` reads
-rule 15 of
-`code.md` and its section on pieces, because the plan's table states its
+rules 13 to 18 of `code.md` and its section on pieces, because the plan's table states its
 claims in their terms, and no other rule. Each runs first among the checks
 of its stage that read the design, because its findings change the most. A
 finding is closed by a change, a question to the owner, or a decline that

@@ -75,8 +75,8 @@ it:
 - The seed, before it shapes the first issue: rules 13 to 18 and the
   section on pieces of `code.md`, whose table its Existing pieces section
   holds (record 0013).
-- A reader reads what its task names. `kt:attack-plan` reads rule 15
-  and the section on pieces of `code.md`, whose terms the plan's table
+- A reader reads what its task names. `kt:attack-plan` reads rules 13 to
+  18 and the section on pieces of `code.md`, whose terms the plan's table
   uses.
 
 `checks.md` holds the one procedure of the checks after a change, with the

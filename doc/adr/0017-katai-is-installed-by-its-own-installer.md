@@ -92,9 +92,9 @@ so that katai can keep its files outside the project and reach GitHub:
 `permissions.additionalDirectories` in Claude Code, and the sandbox's
 `writable_roots` and `network_access` in Codex. It changes no settings
 file, because a settings file is the person's and a wrong edit there breaks
-the agent. The Codex settings were run on 2026-12-01 with Codex 0.172.0:
-without them a command in the sandbox could neither write the state folder
-nor reach GitHub, and with them it could.
+the agent. A run of Codex 0.172.0 on 2026-12-01 showed both sides: without
+the settings, a command in the sandbox could neither write the state
+folder nor reach GitHub, and with them it could.
 
 The installer writes a file's bytes and keeps no mode, so an installed
 script is not executable, and a skill runs a shell script as
