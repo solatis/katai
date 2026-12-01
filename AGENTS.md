@@ -33,15 +33,14 @@ This file is for agents that change katai itself.
   stage's.
 - `skills/kt-start/` is the seed stage in that form, which `kt-start` runs.
   `skills/kt-start-next/` holds only the second command of the seed, which
-  runs the step script of `kt-start` with `--next yes`. The step `project` of `kt-start`
-  is the project seed, which runs once in a repository, before the seed of
-  its first piece of work, and writes the repository's local note. `subagents/` of
-  `kt-start` holds the seed's scouts, `kt-locator.md`, `kt-tracer.md` and
-  `kt-sweeper.md`, which answer where something is, how it works and
-  whether something holds at every site of a set. The Claude Code profile of
-  the installer names the models of the locator and the tracer, the sweeper
-  runs on the session's model, and the step `scouts` says when the seed sends
-  one. The tests of `kt-start` are in its `scripts/`: `python3 -m unittest` in that folder.
+  runs the step script of `kt-start` with `--next yes`. The step `project` of
+  `kt-start` is the project seed, which runs once in a repository, before the
+  seed of its first piece of work, and writes the repository's local note.
+  `subagents/` of `kt-start` holds the seed's scouts, `kt-locator.md`,
+  `kt-tracer.md` and `kt-sweeper.md`, which answer where something is, how it
+  works and whether something holds at every site of a set. The step `scouts`
+  says when the seed sends one. The tests of `kt-start` are in its `scripts/`:
+  `python3 -m unittest` in that folder.
 - `skills/` holds the plugin's `plan`, `build` and `merge`, the stage
   commands the owner types as `/kt:<name>` in Claude Code. `workflow`,
   `postmortem` and `attack-plan` are loaded by those and never typed.
