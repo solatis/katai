@@ -66,8 +66,7 @@ def main(argv=None, cwd=None, home=None):
     """Write the postmortem's task for one unit and one pass into the file of
     `--out`, print what starts the reader, and return the exit status.
 
-    What it prints is the task's file, the subagent's name and the one line to
-    pass. Returns 2 with one line on stderr when the task cannot be written.
+    Returns 2 with one line on stderr when the task cannot be written.
     """
     args = parse_args(sys.argv[1:] if argv is None else argv)
     cwd = cwd or os.getcwd()
