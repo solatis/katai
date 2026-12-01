@@ -41,6 +41,9 @@ LEFT_OUT_PATTERNS = ("test_*.py", ".*")
 # repository, and outside every folder it describes, because Codex and pi
 # share one folder of skills.
 MANIFEST_PATH = (".local", "state", "katai", "install.json")
+# What `disk_hashes` gives a path that holds a folder or a link. It matches
+# no hash, so the path is a conflict, as a file of the person's is.
+NOT_A_FILE = "not a file"
 # The first part of a root that lies in the agent's own folder.
 AGENT_FOLDER = "<agent folder>"
 READ, RUN = "read", "run"
@@ -168,6 +171,14 @@ def is_subagent(path):
     return os.path.dirname(path) == SUBAGENTS_FOLDER and path.endswith(".md")
 
 
+def decoded(path, data):
+    """Return data as UTF-8 text, or raise InstallError that names path."""
+    try:
+        return data.decode()
+    except UnicodeDecodeError as e:
+        raise InstallError("%s: not UTF-8 (%s)" % (path, e)) from e
+
+
 def rendered_skill(files, skill_dir):
     """Return the files of one skill as they are installed, by relative path.
 
@@ -176,10 +187,11 @@ def rendered_skill(files, skill_dir):
     scripts. Raises InstallError that names SKILL.md and the placeholder for
     any other placeholder.
     """
+    path = os.path.join(skill_dir, SKILL_FILE)
     try:
-        text = fill(files[SKILL_FILE].decode(), {"skill_dir": skill_dir})
+        text = fill(decoded(path, files[SKILL_FILE]), {"skill_dir": skill_dir})
     except InstallError as e:
-        raise InstallError("%s: %s" % (os.path.join(skill_dir, SKILL_FILE), e)) from e
+        raise InstallError("%s: %s" % (path, e)) from e
     return {**files, SKILL_FILE: text.encode()}
 
 
@@ -243,8 +255,11 @@ def with_parsed_subagents(skills):
 def markdown_subagent(s, tools):
     """Return the subagent's file for an agent that reads markdown with front
     matter, with the tools that tools names for the subagent's access."""
+    # Each value is a JSON string, which YAML reads as a double-quoted
+    # string, so that a description such as "Reads code: it changes nothing"
+    # is no mapping inside a value.
     return "---\nname: %s\ndescription: %s\ntools: %s\n---\n\n%s" % (
-        s.name, s.description, tools[s.access], s.body,
+        json.dumps(s.name), json.dumps(s.description), json.dumps(tools[s.access]), s.body,
     )
 
 
@@ -267,8 +282,8 @@ def rendering(skills, profile, skills_root, subagents_root):
     """Return every file the profile's agent gets, as absolute path -> bytes.
 
     skills maps a skill's name to its files and to its Subagent values, as
-    `with_parsed_subagents` returns them. The files hold no `subagents/`
-    folder, because `read_skills` sets the texts of the subagents apart.
+    `with_parsed_subagents` returns them. The files hold no subagent,
+    because `read_skills` sets the texts of the subagents apart.
     """
     out = {}
     for name, (files, subagents) in skills.items():
@@ -396,7 +411,8 @@ def read_skills(source):
                     full = os.path.join(dirpath, f)
                     with open(full, "rb") as fh:
                         files[os.path.relpath(full, top)] = fh.read()
-        texts = {p: files.pop(p).decode() for p in sorted(files) if is_subagent(p)}
+        texts = {p: decoded(os.path.join(top, p), files.pop(p))
+                 for p in sorted(files) if is_subagent(p)}
         skills[name] = (files, texts)
     return skills
 
@@ -434,12 +450,17 @@ def write_manifest(path, recorded):
 
 
 def disk_hashes(paths):
-    """Return path -> hash for each path that is a file on disk."""
+    """Return path -> hash for each path that exists on disk, and
+    NOT_A_FILE for a path that holds something other than a regular file."""
     hashes = {}
     for p in paths:
-        if os.path.isfile(p):
+        # A symbolic link counts as no file, also one that points at a file,
+        # so that an install never writes through it to its target.
+        if os.path.isfile(p) and not os.path.islink(p):
             with open(p, "rb") as f:
                 hashes[p] = digest(f.read())
+        elif os.path.lexists(p):
+            hashes[p] = NOT_A_FILE
     return hashes
 
 
@@ -480,7 +501,7 @@ def parse_args(argv):
     # A test and a trial install pass a scratch folder, and every path the
     # installer touches then lies below it.
     p.add_argument("--home", help="install below this folder, and read no agent's variable")
-    p.add_argument("--dry-run", action="store_true", help="print what would change, and change nothing")
+    p.add_argument("--dry-run", action="store_true", help="print what each agent's install would change on the disk as it is now, and change nothing")
     p.add_argument("--force", action="store_true", help="overwrite or remove a file in conflict")
     return p.parse_args(argv)
 
@@ -491,8 +512,8 @@ def install_agents(args, source, default_home, env, out, err):
 
     Returns 1 when a path of an agent is in conflict: that agent gets nothing
     written, and the agents handled before it stay as this run left them.
-    Returns 2 when an InstallError stops the run, with the one line
-    `install: <message>` on err.
+    Returns 2 when an InstallError or an error of the file system stops the
+    run, with the one line `install: <message>` on err.
     """
     # Each agent is handled alone, with the manifest as the agent before it
     # left it, so that the second agent of a shared folder adopts what the
@@ -504,9 +525,10 @@ def install_agents(args, source, default_home, env, out, err):
     # 2. We decide the changes from the manifest and the disk.
     # 3. A conflict ends the run before any file of this agent is touched, so
     #    that an agent's install is whole or absent.
-    # 4. We apply the changes and then record them. A crash between the two
-    #    leaves files that the next install adopts, and never a record of
-    #    files that are not there.
+    # 4. We apply the changes and then record them. After a crash between the
+    #    two, the next install adopts each file that was written whole, and
+    #    drops the record of each file that was removed. A file cut short by
+    #    the crash matches no hash and is a conflict.
     home = os.path.abspath(args.home) if args.home else default_home
     env = {} if args.home else env
     manifest = os.path.join(home, *MANIFEST_PATH)
@@ -538,7 +560,7 @@ def install_agents(args, source, default_home, env, out, err):
                 continue
             apply(decided, roots)
             write_manifest(manifest, next_manifest(recorded, decided, agent))
-    except InstallError as e:
+    except (InstallError, OSError) as e:
         print("install: %s" % e, file=err)
         return 2
     return 0

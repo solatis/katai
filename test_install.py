@@ -1,6 +1,7 @@
 """Tests of install.py, run by `python3 -m unittest` at the root of the clone."""
 
 import io
+import json
 import os
 import random
 import shutil
@@ -127,7 +128,7 @@ class SubagentSourceTest(unittest.TestCase):
         self.assertIn("kt-b", str(raised.exception))
 
 
-SUBAGENT = install.Subagent("kt-x", "Reads code.", install.READ, "Read the code.\n")
+SUBAGENT = install.Subagent("kt-x", "Reads code: it changes nothing", install.READ, "Read the code.\n")
 
 
 class SubagentFileTest(unittest.TestCase):
@@ -143,8 +144,11 @@ class SubagentFileTest(unittest.TestCase):
                     file_name, text = install.subagent_file(install.PROFILES[agent], s)
                     keys, body = install.front_matter(file_name, text)
                     self.assertEqual(file_name, "kt-x.md")
+                    # Each value is a JSON string, which a YAML parser reads
+                    # as the same text, colon included.
                     self.assertEqual(
-                        keys, {"name": "kt-x", "description": "Reads code.", "tools": expected}
+                        {k: json.loads(v) for k, v in keys.items()},
+                        {"name": "kt-x", "description": s.description, "tools": expected},
                     )
                     self.assertEqual(body, s.body)
 
@@ -153,7 +157,8 @@ class SubagentFileTest(unittest.TestCase):
         self.assertEqual(file_name, "kt-x.toml")
         self.assertEqual(
             tomllib.loads(text),
-            {"name": "kt-x", "description": "Reads code.", "developer_instructions": "Read the code.\n"},
+            {"name": "kt-x", "description": SUBAGENT.description,
+             "developer_instructions": "Read the code.\n"},
         )
 
 
@@ -247,6 +252,12 @@ class DecideChangesTest(unittest.TestCase):
             "the same bytes already recorded for this agent": (
                 NEW, written(H_NEW, "codex"), H_NEW, False, None),
             "katai's own older file": (NEW, written(H_OLD, "codex"), H_OLD, False, install.WRITE),
+            # A crash after the write and before the record leaves the new
+            # bytes on disk under the old hash.
+            "the rendered bytes on disk under an older record": (
+                NEW, written(H_OLD, "codex"), H_NEW, False, install.ADOPT),
+            "a folder or a link where the file goes": (
+                NEW, written(H_OLD, "codex"), install.NOT_A_FILE, False, install.CONFLICT),
             "an edited file": (NEW, written(H_OLD, "codex"), H_EDITED, False, install.CONFLICT),
             "an edited file with force": (NEW, written(H_OLD, "codex"), H_EDITED, True, install.WRITE),
             "a foreign file": (NEW, None, H_EDITED, False, install.CONFLICT),
@@ -334,6 +345,10 @@ class InstallRoundTripTest(unittest.TestCase):
         self.assertIn(".claude/agents/kt-y.md", self.files_in(self.home))
         self.assertEqual(self.run_installer("uninstall", "claude", "codex", "pi")[0], 0)
         self.assertEqual(self.files_in(self.home), [])
+        # The skill's folders go with their last file, and the agent's own
+        # folders stay.
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".claude", "skills", "kt-a")))
+        self.assertTrue(os.path.isdir(os.path.join(self.home, ".claude", "skills")))
 
     def test_a_shared_skill_stays_while_one_of_its_agents_is_installed(self):
         self.run_installer("install", "codex", "pi")
@@ -359,6 +374,29 @@ class InstallRoundTripTest(unittest.TestCase):
         files = self.files_in(self.home)
         self.assertIn(".claude/skills/kt-a/SKILL.md", files)
         self.assertNotIn(".agents/skills/kt-a/SKILL.md", files)
+
+    def test_a_folder_where_a_file_goes_is_a_conflict(self):
+        os.makedirs(os.path.join(self.home, ".claude", "agents", "kt-y.md"))
+        status, _, err = self.run_installer("install", "claude")
+        self.assertEqual(status, 1)
+        self.assertIn("kt-y.md", err)
+        self.assertNotIn(".claude/skills/kt-a/SKILL.md", self.files_in(self.home))
+
+    def test_a_link_where_a_file_goes_is_a_conflict_and_its_target_stays(self):
+        target = os.path.join(self.folder("install-target-"), "mine.md")
+        self.write(target, b"mine\n")
+        link = os.path.join(self.home, ".claude", "agents", "kt-y.md")
+        os.makedirs(os.path.dirname(link))
+        os.symlink(target, link)
+        self.assertEqual(self.run_installer("install", "claude")[0], 1)
+        with open(target, "rb") as f:
+            self.assertEqual(f.read(), b"mine\n")
+
+    def test_a_file_that_is_not_utf8_prints_one_line_and_returns_2(self):
+        self.write(os.path.join(self.source, "skills", "kt-a", "SKILL.md"), b"\xff\xfe")
+        status, _, err = self.run_installer("install", "claude")
+        self.assertEqual(status, 2)
+        self.assertEqual(len(err.splitlines()), 1)
 
     def test_a_dry_run_writes_nothing(self):
         status, out, _ = self.run_installer("install", "claude", "--dry-run")
