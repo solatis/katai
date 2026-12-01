@@ -1,0 +1,236 @@
+"""Tests of reader_task.py, run by `python3 -m unittest` in this folder."""
+
+import contextlib
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import reader_task
+
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+# The installer lies at the root of the clone, three folders above this one.
+# This test stays in the clone, because the installer does not copy
+# `test_*.py`, so the import runs only there.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(SCRIPTS))))
+import install  # noqa: E402
+
+
+class DiffOutlineTest(unittest.TestCase):
+    def test_each_kind_of_line_is_kept_or_dropped(self):
+        header = "diff --git a/f.py b/f.py\nindex 1..2 100644\n"
+        # Each row holds the lines after the header, the lines the auditor
+        # sees, and the lines the attacker sees.
+        cases = {
+            "a file line": ("+++ b/f.py", ["+++ b/f.py"], ["+++ b/f.py"]),
+            "the old name of a file": ("--- a/f.py", [], ["--- a/f.py"]),
+            "a span line": ("@@ -1 +1 @@", ["@@ -1 +1 @@"], ["@@ -1 +1 @@"]),
+            "a removed line": ("@@ -1 +0,0 @@\n-x", ["@@ -1 +0,0 @@"], ["@@ -1 +0,0 @@", "-x"]),
+            "a removed line that opens with two dashes": (
+                "@@ -1 +0,0 @@\n--x", ["@@ -1 +0,0 @@"], ["@@ -1 +0,0 @@", "--x"]),
+            "an added line": ("@@ -0,0 +1 @@\n+x", ["@@ -0,0 +1 @@"], ["@@ -0,0 +1 @@"]),
+            # An added line `++ x` prints as `+++ x` after the first hunk of
+            # its file, and it names no file.
+            "an added line ++ x after the first hunk": (
+                "@@ -0,0 +1 @@\n+++ x", ["@@ -0,0 +1 @@"], ["@@ -0,0 +1 @@"]),
+        }
+        for name, (lines, auditor, attacker) in cases.items():
+            with self.subTest(name):
+                diff = header + lines + "\n"
+                self.assertEqual(reader_task.diff_outline(diff, False), "\n".join(auditor))
+                self.assertEqual(reader_task.diff_outline(diff, True), "\n".join(attacker))
+
+
+class FillTest(unittest.TestCase):
+    def test_both_fills_agree_on_every_text(self):
+        values = {"skill_dir": "/s", "scope": "a...b"}
+        # Each row holds a text and whether both fills refuse it.
+        cases = {
+            "a text without a placeholder": ("plain {x}", False),
+            "one name twice": ("{{scope}} and {{scope}}", False),
+            "two names": ("{{skill_dir}}/{{scope}}", False),
+            "an unknown name": ("{{home}}", True),
+            "a hyphen in the name": ("{{skill-dir}}", True),
+            "a capital in the name": ("{{Skill_dir}}", True),
+        }
+        for name, (text, refused) in cases.items():
+            with self.subTest(name):
+                if refused:
+                    with self.assertRaises(reader_task.TaskError):
+                        reader_task.fill(text, values)
+                    with self.assertRaises(install.InstallError):
+                        install.fill(text, values)
+                else:
+                    self.assertEqual(reader_task.fill(text, values), install.fill(text, values))
+
+
+def request(argv, is_range=True):
+    """Return the Request that main builds for argv, with the scope's kind given."""
+    return reader_task.Request(reader_task.parse_args(argv + ["--out", "t.md"]), is_range)
+
+
+# Each request of the arguments that a caller can give, by name, with the
+# fragments of its task in their order.
+REQUESTS = {
+    "a read": (["read", "a...b", "1"], True, ["read"]),
+    "an audit of a range": (["audit", "a...b"], True,
+                            ["audit", "audit-range", "audit-comments", "audit-checks", "audit-answer"]),
+    "an audit of a path": (["audit", "src"], False,
+                           ["audit", "audit-comments", "audit-checks", "audit-answer"]),
+    "an audit of a range with a plan": (
+        ["audit", "a...b", "--plan", "p.md"], True,
+        ["audit", "audit-range", "audit-comments", "audit-checks", "audit-reconcile",
+         "audit-answer"]),
+    "an audit of code": (["audit", "a...b", "--focus", "code"], True,
+                         ["audit", "audit-range", "audit-code", "audit-answer"]),
+    "an audit of tests": (["audit", "a...b", "--focus", "tests"], True,
+                          ["audit", "audit-range", "audit-code", "audit-answer"]),
+    "an audit of code with a plan": (
+        ["audit", "a...b", "--focus", "code", "--plan", "p.md"], True,
+        ["audit", "audit-range", "audit-code", "audit-answer"]),
+    "an attack": (["attack-build", "a...b"], True, ["attack-build"]),
+}
+
+
+def fragments_of(argv, is_range):
+    r = request(argv, is_range)
+    return reader_task.TASK_KINDS[r.args.kind].fragments(r)
+
+
+class FragmentsTest(unittest.TestCase):
+    def test_each_request_gets_its_fragments(self):
+        for name, (argv, is_range, expected) in REQUESTS.items():
+            with self.subTest(name):
+                self.assertEqual(fragments_of(argv, is_range), expected)
+
+
+class TaskFilesTest(unittest.TestCase):
+    def test_every_file_of_tasks_is_a_fragment_of_some_task(self):
+        used = {f for argv, is_range, _ in REQUESTS.values() for f in fragments_of(argv, is_range)}
+        on_disk = {n[: -len(".md")] for n in os.listdir(reader_task.TASKS) if n.endswith(".md")}
+        self.assertEqual(on_disk, used)
+
+    def test_no_fragment_holds_a_path_variable(self):
+        for name, text in reader_task.read_fragments(sorted(
+                n[: -len(".md")] for n in os.listdir(reader_task.TASKS))).items():
+            with self.subTest(name):
+                self.assertNotIn("${", text)
+                self.assertNotIn("{{skill_dir}}", text)
+
+
+@contextlib.contextmanager
+def working_directory(path):
+    before = os.getcwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(before)
+
+
+def git_in(repo, *args):
+    return subprocess.run(["git", "-C", repo] + list(args), check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not on PATH")
+class TaskInARepositoryTest(unittest.TestCase):
+    # Each test builds a repository in a temporary folder: a base commit with
+    # one Python file, and a branch commit that changes it and adds a text
+    # file, which the step check cannot read and names on a `skipped` line.
+    def setUp(self):
+        self.repo = tempfile.mkdtemp(prefix="reader-task-")
+        self.addCleanup(shutil.rmtree, self.repo)
+        git_in(self.repo, "init", "-q")
+        self.write("a.py", "def f():\n    return 1\n")
+        git_in(self.repo, "add", "-A")
+        git_in(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base")
+        self.base = git_in(self.repo, "rev-parse", "HEAD")
+        self.write("a.py", "def f():\n    return 2\n")
+        self.write("notes.txt", "a note\n")
+        git_in(self.repo, "add", "-A")
+        git_in(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "branch")
+        self.range = self.base + "...HEAD"
+        self.out = os.path.join(self.repo, "task.md")
+
+    def write(self, name, text):
+        with open(os.path.join(self.repo, name), "w") as f:
+            f.write(text)
+
+    def run_main(self, *argv):
+        """Run main in the repository and return the status, stdout and stderr."""
+        out, err = io.StringIO(), io.StringIO()
+        with working_directory(self.repo), contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(err):
+            status = reader_task.main(list(argv) + ["--out", self.out])
+        return status, out.getvalue(), err.getvalue()
+
+    def task(self):
+        with open(self.out) as f:
+            return f.read()
+
+    def test_each_task_is_written_whole(self):
+        cases = {
+            "a read of a range": ["read", self.range, "1"],
+            "an audit of a range": ["audit", self.range, "--lines"],
+            "an audit of a path": ["audit", "a.py"],
+            "an audit of a range with a plan": ["audit", self.range, "--plan", "p.md"],
+            "an audit of code": ["audit", self.range, "--lines", "--focus", "code"],
+            "an audit of tests": ["audit", self.range, "--lines", "--focus", "tests"],
+            "an attack": ["attack-build", self.range],
+        }
+        for name, argv in cases.items():
+            with self.subTest(name):
+                # Every placeholder of the fragments has a text, and every
+                # text has a placeholder.
+                with working_directory(self.repo):
+                    r = reader_task.Request(reader_task.parse_args(argv + ["--out", self.out]),
+                                            reader_task.scope_is_range(argv[1]))
+                    kind = reader_task.TASK_KINDS[r.args.kind]
+                    names = kind.fragments(r)
+                    texts = reader_task.read_fragments(names)
+                    used = {n for t in texts.values() for n in reader_task.PLACEHOLDER.findall(t)}
+                    self.assertEqual(used, set(kind.placeholders(r)))
+                status, out, _ = self.run_main(*argv)
+                self.assertEqual(status, 0)
+                self.assertIn("subagent: " + kind.subagent, out)
+                self.assertNotIn("{{", self.task())
+
+    def test_an_unknown_range_fails_for_each_task_and_writes_no_file(self):
+        cases = {
+            "a read": ["read", "nosuch...HEAD", "1"],
+            "an audit": ["audit", "nosuch...HEAD"],
+            "an attack": ["attack-build", "nosuch...HEAD"],
+        }
+        for name, argv in cases.items():
+            with self.subTest(name):
+                status, out, err = self.run_main(*argv)
+                self.assertEqual(status, 2)
+                self.assertEqual(out, "")
+                self.assertEqual(len(err.splitlines()), 1)
+                self.assertFalse(os.path.exists(self.out))
+
+    def test_an_empty_range_fails_for_the_attack(self):
+        status, _, _ = self.run_main("attack-build", self.base + "..." + self.base)
+        self.assertEqual(status, 2)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_a_path_fails_for_the_attack(self):
+        status, _, _ = self.run_main("attack-build", "a.py")
+        self.assertEqual(status, 2)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_a_read_holds_the_spans_of_its_part(self):
+        self.assertEqual(self.run_main("read", self.range, "1")[0], 0)
+        self.assertIn("a.py:2-2", self.task())
+
+    def test_an_audit_keeps_the_skipped_lines(self):
+        self.assertEqual(self.run_main("audit", self.range)[0], 0)
+        self.assertIn("skipped notes.txt", self.task())
+
+
+if __name__ == "__main__":
+    unittest.main()

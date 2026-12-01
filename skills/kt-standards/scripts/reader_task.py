@@ -1,0 +1,290 @@
+#!/usr/bin/env python3
+"""Write the task of one reader of the standards into a file.
+
+    reader_task.py read SOURCE K --out FILE
+    reader_task.py audit SCOPE [--lines] [--plan P] [--focus code|tests] [--also PATH]... --out FILE
+    reader_task.py attack-build RANGE --out FILE
+
+A reader is a subagent that starts with a fresh context: the cold reader, the
+auditor or the attacker. The script puts the reader's task together from the
+fragments in `tasks/` beside this folder, fills in what the reader is to see,
+such as the spans of a part or the output of the step check, and writes the
+task into the file that `--out` names. It then prints the subagent's name and
+the one line that the caller passes to it.
+
+A call that cannot work, such as a range that git does not know, exits 2 with
+one line `reader_task: <reason>` on stderr, writes no file and prints no line
+that starts a reader.
+"""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from collections import namedtuple
+
+from check_steps import classify_words
+
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+STANDARDS = os.path.dirname(SCRIPTS)
+TASKS = os.path.join(STANDARDS, "tasks")
+# The one line a caller passes to the reader. It names the file and adds no
+# word of the caller's, because a reader is useful only while it does not
+# know what the author knows.
+PROMPT = "Read {path} and do what it says. Your last message is your answer."
+# The pattern of `fill` in `install.py`: whatever stands between two pairs of
+# braces, so that `fill` meets a misspelled name and refuses it. The skills
+# hold no module that they share with the installer, so this file keeps its
+# own copy, and FillTest holds the two against each other.
+PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
+
+
+class TaskError(Exception):
+    """Says why a task cannot be written, in the one line the caller reads."""
+
+
+def fill(text, placeholders):
+    """Replace each `{{name}}` in text by the text that placeholders holds for that name.
+
+    Raises TaskError that names the placeholder when placeholders has no such
+    name.
+    """
+    def value(m):
+        if m.group(1) not in placeholders:
+            raise TaskError("unknown placeholder {{%s}}" % m.group(1))
+        return placeholders[m.group(1)]
+
+    return PLACEHOLDER.sub(value, text)
+
+
+def diff_outline(diff, with_removed):
+    """Return the lines of a `git diff -U0` that name a changed file or a
+    changed span.
+
+    with_removed also keeps each removed line, which the attacker reads.
+    """
+    kept = []
+    in_header = False
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            in_header = True
+        # A `+++ ` line names the file as it is on disk only before the first
+        # hunk of that file, because an added line `++ x` prints as `+++ x`.
+        elif line.startswith("+++ ") and in_header:
+            kept.append(line)
+        # A `@@ ` line names a span of the file, and it ends the file's header.
+        elif line.startswith("@@ "):
+            in_header = False
+            kept.append(line)
+        # with_removed keeps each line that opens with `-`, and the old name
+        # of a file, `--- a/<path>`, is one of them.
+        elif line.startswith("-") and with_removed:
+            kept.append(line)
+    return "\n".join(kept)
+
+
+# One call of the script: what `parse_args` read, and whether its scope is a
+# range. `main` asks that once, and each function below reads the answer.
+Request = namedtuple("Request", "args scope_is_range")
+
+
+def scope_is_range(scope):
+    """Return whether the scope is a range and no path, by the rule of the step check."""
+    # `classify_words` of the step check answers, so that both scripts read
+    # one scope alike. It looks at the disk, because an existing file is a
+    # path also when its name looks like a range.
+    ranges, _, _ = classify_words([scope])
+    return bool(ranges)
+
+
+def words_of_audit(scope, changed_only, plan, focus, also):
+    """Return the caller's words as the auditor reads them: the scope, then
+    each option in the form `key: value`, with `lines` for changed_only."""
+    words = [scope]
+    if changed_only:
+        words.append("lines")
+    if plan:
+        words.append("plan: " + plan)
+    if focus:
+        words.append("focus: " + focus)
+    if also:
+        words.append("also: " + " ".join(also))
+    return " ".join(words)
+
+
+def fragments_of_read(request):
+    """Return the fragments of a cold read's task, which are the same for a
+    range and for paths."""
+    return ["read"]
+
+
+def fragments_of_audit(request):
+    """Return the fragments of an audit's task, by its scope, its focus and its plan."""
+    args = request.args
+    # The changed lines stand between the head and the subject only for a
+    # range, because a path has none.
+    head = ["audit"] + (["audit-range"] if request.scope_is_range else [])
+    # Comments and documents take "What you read", "The checks" and, with a
+    # plan, the reconciliation. Code and tests take "Code and tests" alone,
+    # also with a plan, because that text says what of the plan they read.
+    if args.focus:
+        subject = ["audit-code"]
+    else:
+        subject = ["audit-comments", "audit-checks"] + (["audit-reconcile"] if args.plan else [])
+    return head + subject + ["audit-answer"]
+
+
+def fragments_of_attack(request):
+    """Return the fragments of the task of an attack on a built change."""
+    return ["attack-build"]
+
+
+def task_text(fragments, placeholders, texts):
+    """Return the task: the texts of its fragments in order, each filled from placeholders."""
+    return "\n\n".join(fill(texts[f].strip("\n"), placeholders) for f in fragments) + "\n"
+
+
+def dispatch_lines(subagent, out):
+    """Return what the caller needs to start the reader: the task's file, the
+    subagent's name and the one line to pass."""
+    return "task: %s\nsubagent: %s\nprompt: %s\n" % (out, subagent, PROMPT.format(path=out))
+
+
+def output_of(argv, passing, with_stderr):
+    """Run a command and return what it printed.
+
+    Raises TaskError with the command's last line on stderr when its exit
+    status is not in passing.
+    """
+    done = subprocess.run(argv, capture_output=True, text=True)
+    if done.returncode not in passing:
+        lines = done.stderr.strip().splitlines()
+        raise TaskError(lines[-1] if lines else "%s exited %d" % (argv[0], done.returncode))
+    # The step check prints its `skipped` lines on stderr, and the task
+    # explains them, so they come first, as a shell that joins stderr to
+    # stdout shows them.
+    return done.stderr + done.stdout if with_stderr else done.stdout
+
+
+def git_diff(scope):
+    """Return `git diff -U0` of a range, or raise TaskError where git does not know it."""
+    return output_of(["git", "diff", "-U0", "--no-color", scope], (0,), False)
+
+
+def placeholders_of_read(request):
+    """Return the texts that a cold read's task holds: the scope, the part and its spans."""
+    args = request.args
+    script = os.path.join(SCRIPTS, "change_parts.py")
+    spans = output_of(["python3", script, args.scope, str(args.part)], (0,), False)
+    return {"scope": args.scope, "part": str(args.part), "spans": spans.strip("\n")}
+
+
+def placeholders_of_audit(request):
+    """Return the texts that an audit's task holds: the caller's words, the
+    outline of a range's diff, the step check's output and the folder of the
+    standards."""
+    args = request.args
+    script = os.path.join(SCRIPTS, "check_steps.py")
+    # The step check passes 0 and 1, because its findings are an answer.
+    step_check = output_of(["python3", script, "--warn", "--words", args.scope], (0, 1), True)
+    texts = {
+        "words": words_of_audit(args.scope, args.changed_only, args.plan, args.focus, args.also),
+        "step_check": step_check.strip("\n"),
+        "standards": STANDARDS,
+    }
+    # A path has no changed lines, and its task holds no fragment that names
+    # them, so git is asked only for a range.
+    if request.scope_is_range:
+        texts["diff_outline"] = diff_outline(git_diff(args.scope), with_removed=False)
+    return texts
+
+
+def placeholders_of_attack(request):
+    """Return the texts that an attack's task holds: the range and the outline
+    of its diff with the removed lines.
+
+    Raises TaskError for a scope that is no range, or a range that changes
+    nothing, because the attack reads a built change.
+    """
+    scope = request.args.scope
+    if not request.scope_is_range:
+        raise TaskError("the attack reads a range, and %s is none" % scope)
+    outline = diff_outline(git_diff(scope), with_removed=True)
+    if not outline:
+        raise TaskError("no changed lines in %s" % scope)
+    return {"scope": scope, "diff_outline": outline}
+
+
+# The arguments of each kind of task, each as the names and the options that
+# `add_argument` takes. `parse_args` adds `--out` to every one.
+READ_ARGUMENTS = ((("scope",), {}), (("part",), {"type": int}))
+AUDIT_ARGUMENTS = (
+    (("scope",), {}),
+    (("--lines",), {"dest": "changed_only", "action": "store_true"}),
+    (("--plan",), {}),
+    (("--focus",), {"choices": ("code", "tests")}),
+    (("--also",), {"action": "append", "default": []}),
+)
+ATTACK_ARGUMENTS = ((("scope",), {}),)
+
+# The kinds of task. The keys are the sub-commands, and `parse_args` and
+# `main` read this table and hold no other list of them.
+TaskKind = namedtuple("TaskKind", "subagent arguments fragments placeholders")
+TASK_KINDS = {
+    "read": TaskKind("kt-cold-reader", READ_ARGUMENTS, fragments_of_read, placeholders_of_read),
+    "audit": TaskKind("kt-auditor", AUDIT_ARGUMENTS, fragments_of_audit, placeholders_of_audit),
+    "attack-build": TaskKind(
+        "kt-attacker", ATTACK_ARGUMENTS, fragments_of_attack, placeholders_of_attack
+    ),
+}
+
+
+def parse_args(argv):
+    """Parse the kind of task, its scope and options, and `--out`."""
+    p = argparse.ArgumentParser(prog="reader_task.py", description="Write the task of a reader.")
+    sub = p.add_subparsers(dest="kind", required=True)
+    for kind, row in TASK_KINDS.items():
+        k = sub.add_parser(kind)
+        for names, options in row.arguments:
+            k.add_argument(*names, **options)
+        k.add_argument("--out", required=True, help="the file that the task is written into")
+    return p.parse_args(argv)
+
+
+def read_fragments(names):
+    """Return the text of each named fragment of `tasks/`."""
+    texts = {}
+    for name in names:
+        with open(os.path.join(TASKS, name + ".md")) as f:
+            texts[name] = f.read()
+    return texts
+
+
+def main(argv=None):
+    """Write the task's file, print the lines that start its reader, and
+    return the exit status.
+
+    Returns 2 with one line `reader_task: <reason>` on stderr when the task
+    cannot be written.
+    """
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    kind = TASK_KINDS[args.kind]
+    request = Request(args, scope_is_range(args.scope))
+    try:
+        fragments = kind.fragments(request)
+        text = task_text(fragments, kind.placeholders(request), read_fragments(fragments))
+    except (TaskError, OSError) as e:
+        print("reader_task: %s" % e, file=sys.stderr)
+        return 2
+    # The file is written only after every text of the task is computed, so
+    # that a wrong call leaves no task and prints no line that starts a
+    # reader.
+    with open(args.out, "w") as f:
+        f.write(text)
+    sys.stdout.write(dispatch_lines(kind.subagent, args.out))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
