@@ -41,8 +41,9 @@ This file is for agents that change katai itself.
   works and whether something holds at every site of a set. The step `scouts`
   says when the seed sends one. The tests of `kt-start` are in its `scripts/`:
   `python3 -m unittest` in that folder.
-- `skills/kt-plan/` is the plan stage in that form, with the task of the
-  attack on a plan in `tasks/`, which its `scripts/attack_task.py` writes.
+- `skills/kt-plan/` is the plan stage in that form. `tasks/attack-plan.md`
+  is the task of the attack on a plan, which `scripts/attack_task.py` fills
+  and writes into a file.
   It runs the audits of a plan through `reader_task.py` of `kt-standards`,
   so it needs that skill beside it. Its tests are in its `scripts/`:
   `python3 -m unittest` in that folder.

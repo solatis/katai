@@ -37,10 +37,11 @@ Temporary: the installer installs the seed stage, `kt-start` and
 `kt-start-next`, the plan stage, `kt-plan`, the standards, the github skill
 and `kt-codebase-analysis` so far. The plugin at commit `d4a658a` holds its
 own `/kt:start`, `/kt:start-next` and `/kt:plan` too, which run the same
-stages. The build and merge stages still run in Claude Code from the plugin at commit `d4a658a`, installed
-as the README of that commit says, and the installer will take them over one
-by one. Until then, Claude Code shows the plugin's `/kt:codebase-analysis`
-beside the installed `kt-codebase-analysis`, and both run the same steps.
+stages from the plugin's own texts. The build and merge stages still run in
+Claude Code from the plugin at commit `d4a658a`, installed as the README of
+that commit says, and the installer will take them over one by one. Until
+then, Claude Code shows the plugin's `/kt:codebase-analysis` beside the
+installed `kt-codebase-analysis`, and both run the same steps.
 
 Each agent starts an installed skill in its own way: Claude Code as
 `/kt-start`, Codex as `$kt-start`, and pi as `/skill:kt-start`. Only you

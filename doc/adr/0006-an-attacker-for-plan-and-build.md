@@ -87,4 +87,4 @@ The script cuts the plan's Outcome into the attacker's task, because an
 attacker that reads the plan whole has the Design in its context before it
 searches. The attack on a plan is the plan stage's own check, so its task
 lives in `kt-plan`, and the audits of a plan run through `reader_task.py`
-of the standards beside it.
+of the standards beside `kt-plan`.
