@@ -46,7 +46,9 @@ writes there.
 
 - Run the same command again after `git pull` to bring an install up to
   date. It writes what changed and removes what the clone no longer holds.
-- `--dry-run` prints what would change and changes nothing.
+- `--dry-run` prints what each agent's install would change on the disk as
+  it is now, and changes nothing. With two agents that share a folder, the
+  second one shows the writes that the first one would make.
 - `python3 install.py uninstall <agent>` removes what the installer wrote
   for that agent.
 - A file that you edited after the install, or that katai did not write, is
@@ -65,8 +67,9 @@ katai's skills in the other too, without their subagents, so install both
 where you use both. A skill leaves that folder with the uninstall of the
 last of the two.
 
-To move from the plugin to the installer, remove the plugin first. In Claude
-Code:
+To move from the plugin to the installer, wait until the stages are
+converted, because the installer does not install them yet. Then remove the
+plugin and install as above. In Claude Code:
 
 ```sh
 claude plugin uninstall kt@katai
@@ -74,8 +77,8 @@ claude plugin marketplace remove katai
 ```
 
 In Codex, `codex plugin remove kt@katai` and
-`codex plugin marketplace remove katai`. Then install as above. Your plans,
-lessons and local notes stay where they are.
+`codex plugin marketplace remove katai`. Your plans, lessons and local notes
+stay where they are.
 
 katai keeps everything of a repository in one folder,
 `~/.local/state/katai/<host>/<owner>/<repo>`, such as
