@@ -1,8 +1,8 @@
 # katai
 
-A staged workflow for coding agents: Claude Code, Codex and pi. A piece of
-work moves through four stages, and only your own command opens the next
-one:
+katai is a staged workflow for three coding agents: Claude Code, Codex and
+pi. A piece of work moves through four stages, and only your own command
+opens the next one:
 
 | Command                    | What it does                                                                            |
 | -------------------------- | --------------------------------------------------------------------------------------- |
@@ -36,7 +36,7 @@ stages still run in Claude Code from the plugin at commit `d4a658a`,
 installed as the README of that commit says, and the installer will take
 them over one by one. Until then, Claude Code shows the plugin's
 `/kt:codebase-analysis` beside the installed `kt-codebase-analysis`, and
-both run the same analysis.
+both run the same steps.
 
 Each agent starts an installed skill in its own way: Claude Code as
 `/kt-codebase-analysis`, Codex as `$kt-codebase-analysis`, and pi as
@@ -87,7 +87,7 @@ claude plugin marketplace remove katai
 
 If you added katai to Codex as a plugin too, remove it there with
 `codex plugin remove kt@katai` and `codex plugin marketplace remove katai`.
-Your plans, lessons and local notes stay where they are.
+Your plans, lessons, local notes and the clone stay where they are.
 
 katai keeps everything of a repository in one folder,
 `~/.local/state/katai/<host>/<owner>/<repo>`, such as
@@ -106,9 +106,6 @@ on the remarks of a single unit. In the default
 permission mode Claude Code asks before each read outside the working
 directory. To stop that, list `~/.local/state/katai` under
 `permissions.additionalDirectories` in your user settings.
-
-To remove katai, run `python3 install.py uninstall` with each agent you
-installed it for. Your plans, lessons, local notes and the clone stay.
 
 ## How katai fits a repository
 
