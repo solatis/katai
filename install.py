@@ -21,12 +21,13 @@ import sys
 from collections import namedtuple
 
 SKILLS_FOLDER = "skills"
-# A skill's folder has the name the skill is installed under, so that a
-# script finds a script of another skill by the same relative path in the
-# clone and in an install.
+# Only a folder whose name opens with `kt-` is a skill. Its name is also the
+# name the skill is installed under, so that a script that reaches another
+# skill by `../kt-<name>/` finds it in the clone and in an install.
 SKILL_PREFIX = "kt-"
 SKILL_FILE = "SKILL.md"
-# Codex reads a skill's policy from `agents/` in the skill's folder, so the
+# Codex reads a skill's settings, such as whether the model may open the
+# skill on its own, from `agents/openai.yaml` in the skill's folder, so the
 # subagents of a skill live in a folder of another name.
 SUBAGENTS_FOLDER = "subagents"
 # Whatever stands between two pairs of braces counts as a placeholder, so
@@ -37,16 +38,23 @@ PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 # hidden files such as `.DS_Store`.
 LEFT_OUT = ("__pycache__",)
 LEFT_OUT_PATTERNS = ("test_*.py", ".*")
-# The manifest lies in katai's state folder, beside the state of each
-# repository, and outside every folder it describes, because Codex and pi
-# share one folder of skills.
+# The manifest lies in katai's state folder, beside the folders where katai
+# keeps the plans of each repository. One file of the folder that Codex and
+# pi share belongs to both agents, so its record cannot live in either
+# agent's folder.
 MANIFEST_PATH = (".local", "state", "katai", "install.json")
 # What `disk_hashes` gives a path that holds a folder or a link. It matches
-# no hash, so the path is a conflict, as a file of the person's is.
+# no hash, so an install refuses the path as it refuses a file that the
+# person edited.
 NOT_A_FILE = "not a file"
-# The first part of a root that lies in the agent's own folder.
+# A profile names each folder as path parts. This first part stands for the
+# agent's own folder, such as `~/.claude`.
 AGENT_FOLDER = "<agent folder>"
+# The access of a subagent: it only reads files, or it also runs commands.
 READ, RUN = "read", "run"
+# A subagent's name becomes a file name in the agent's folder, so it holds
+# only lowercase letters, digits and hyphens, as pi's names of skills do.
+SUBAGENT_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
 # A subagent file is markdown with front matter, whose tools line names the
@@ -54,7 +62,8 @@ READ, RUN = "read", "run"
 # those names.
 MarkdownForm = namedtuple("MarkdownForm", "tools")
 # A subagent file is Codex's TOML, which names no tools, because Codex cannot
-# limit a subagent.
+# limit a subagent. The type has no field, and the profile's choice of it
+# alone picks the form.
 TomlForm = namedtuple("TomlForm", "")
 
 # Where one coding agent reads a skill and a subagent, and in which form.
@@ -72,13 +81,20 @@ PROFILES = {
     # its own folder, a subagent as markdown whose `tools` line names its
     # tools. `CLAUDE_CONFIG_DIR` moves that folder.
     "claude": Profile(
-        (".claude",), "CLAUDE_CONFIG_DIR", (AGENT_FOLDER, "skills"), (AGENT_FOLDER, "agents"),
-        MarkdownForm({READ: "Read, Grep, Glob", RUN: "Read, Grep, Glob, Bash"}),
+        agent_folder=(".claude",),
+        agent_folder_variable="CLAUDE_CONFIG_DIR",
+        skills_root=(AGENT_FOLDER, "skills"),
+        subagents_root=(AGENT_FOLDER, "agents"),
+        subagent_form=MarkdownForm({READ: "Read, Grep, Glob", RUN: "Read, Grep, Glob, Bash"}),
     ),
     # Codex reads user skills from `~/.agents/skills/`, and subagents as TOML
     # from `agents/` in its own folder, which `CODEX_HOME` moves.
     "codex": Profile(
-        (".codex",), "CODEX_HOME", (".agents", "skills"), (AGENT_FOLDER, "agents"), TomlForm(),
+        agent_folder=(".codex",),
+        agent_folder_variable="CODEX_HOME",
+        skills_root=(".agents", "skills"),
+        subagents_root=(AGENT_FOLDER, "agents"),
+        subagent_form=TomlForm(),
     ),
     # pi reads user skills from `~/.agents/skills/` too. It has no subagents
     # of its own, and the extension `@mjakl/pi-subagent` reads them as
@@ -86,8 +102,11 @@ PROFILES = {
     # moves. The extension's `tools` line is a comma-separated list of pi's
     # built-in tools.
     "pi": Profile(
-        (".pi", "agent"), "PI_CODING_AGENT_DIR", (".agents", "skills"), (AGENT_FOLDER, "agents"),
-        MarkdownForm({READ: "read,grep,find,ls", RUN: "read,grep,find,ls,bash"}),
+        agent_folder=(".pi", "agent"),
+        agent_folder_variable="PI_CODING_AGENT_DIR",
+        skills_root=(".agents", "skills"),
+        subagents_root=(AGENT_FOLDER, "agents"),
+        subagent_form=MarkdownForm({READ: "read,grep,find,ls", RUN: "read,grep,find,ls,bash"}),
     ),
 }
 
@@ -98,12 +117,21 @@ class InstallError(Exception):
 
 Subagent = namedtuple("Subagent", "name description access body")
 # One file the installer wrote: the hash it wrote, and the agents it wrote
-# the file for.
+# the file for. A file of the folder that Codex and pi share lists both,
+# where both installed it.
 WrittenFile = namedtuple("WrittenFile", "sha256 agents")
 # One step of an install: what happens to one path. `rendered_bytes` holds
 # what the rendering gives the path, for a write and for an adoption, whose
 # hash the manifest records, and None for the other kinds.
 Change = namedtuple("Change", "kind path rendered_bytes")
+# The kinds of a Change:
+# - write: the installer writes the file and records it.
+# - adopt: the file already holds the rendered bytes, so the installer only
+#   records it.
+# - remove: the installer deletes the file and its record.
+# - release: another agent still uses the file, so the file stays and only
+#   this agent leaves its record.
+# - conflict: the file is the person's, and the install of this agent stops.
 WRITE, ADOPT, REMOVE, RELEASE, CONFLICT = "write", "adopt", "remove", "release", "conflict"
 
 
@@ -123,9 +151,13 @@ def front_matter(path, text):
     for line in lines[1:end]:
         # A value is the rest of its line after the first colon, so that a
         # description such as "Reads code: it changes nothing" stays whole.
+        # The installer reads only keys of one line, and a line without a
+        # colon, such as the second line of a longer YAML value, is skipped.
         key, colon, value = line.partition(":")
         if colon:
             keys[key.strip()] = value.strip()
+    # The blank line after the closing `---` belongs to the layout of the
+    # file, and not to the body.
     return keys, "\n".join(lines[end + 1 :]).lstrip("\n")
 
 
@@ -144,7 +176,8 @@ def fill(text, placeholders):
 
 
 def root(parts, profile, home, env):
-    """Return the absolute folder that the root parts names for profile."""
+    """Return the absolute folder that the path parts of a root name for
+    profile, below the agent's moved folder where its variable is set."""
     if parts[0] != AGENT_FOLDER:
         return os.path.join(home, *parts)
     # env is empty where `--home` was given, so that a trial install stays
@@ -184,10 +217,10 @@ def rendered_skill(files, skill_dir):
 
     Only SKILL.md changes: its placeholder `{{skill_dir}}` takes skill_dir,
     the absolute path of the install, so that the skill can name its own
-    scripts. Raises InstallError that names SKILL.md and the placeholder for
-    any other placeholder.
+    scripts. Raises InstallError that names the SKILL.md of the clone, and
+    the placeholder, for any other placeholder.
     """
-    path = os.path.join(skill_dir, SKILL_FILE)
+    path = os.path.join(SKILLS_FOLDER, os.path.basename(skill_dir), SKILL_FILE)
     source = decoded(path, files[SKILL_FILE])
     try:
         text = fill(source, {"skill_dir": skill_dir})
@@ -207,21 +240,24 @@ def toml_string(text):
     escaped = "".join(
         c if c in "\t\n" or (ord(c) >= 0x20 and c != "\x7f") else "\\u%04x" % ord(c) for c in escaped
     )
-    # TOML drops a newline that directly follows the opening quotes, so the
-    # text starts on a line of its own and keeps its first character.
+    # TOML drops a newline right after the opening quotes, so this newline
+    # lets the text start on a line of its own and lose nothing.
     return '"""\n' + escaped + '"""'
 
 
 def parse_subagent(path, text):
     """Return the Subagent that the text of a file of a `subagents/` folder describes.
 
-    Raises InstallError that names path when a key is missing or `access` is
+    Raises InstallError that names path when a key is missing, the name
+    holds more than lowercase letters, digits and hyphens, or `access` is
     neither `read` nor `run`.
     """
     keys, body = front_matter(path, text)
     missing = [k for k in ("name", "description", "access") if not keys.get(k)]
     if missing:
         raise InstallError("%s: the front matter lacks %s" % (path, ", ".join(missing)))
+    if not SUBAGENT_NAME.fullmatch(keys["name"]):
+        raise InstallError("%s: the name %r is no name of a file" % (path, keys["name"]))
     if keys["access"] not in (READ, RUN):
         raise InstallError("%s: access %r is neither read nor run" % (path, keys["access"]))
     return Subagent(keys["name"], keys["description"], keys["access"], body)
@@ -236,6 +272,7 @@ def with_parsed_subagents(skills):
     """
     first_file_of = {}
     parsed = {}
+    # Sorting makes the message of a duplicate name the same on every run.
     for name, (files, texts) in sorted(skills.items()):
         subagents = []
         for path, text in sorted(texts.items()):
@@ -321,15 +358,15 @@ def decide_changes(rendered, recorded, on_disk, agent, force):
     # write into its target.
     #
     # 1. Each path of rendered is written, adopted or refused. A file that
-    #    already holds the rendered bytes is adopted before anything else is
-    #    asked, so that the second agent of a shared folder writes nothing. A
-    #    file that is gone is written again, because nothing of the person's
-    #    is there to lose.
+    #    already holds the rendered bytes is adopted, which only records it,
+    #    before anything else is asked, so that the second agent of a shared
+    #    folder writes nothing. A missing file is written again, because
+    #    nothing of the person's is there to lose.
     # 2. Each path that this agent owns in recorded and that rendered no
     #    longer holds is released, removed or refused. A path that another
     #    agent still owns is released and stays on disk, and that is asked
-    #    before the file is compared, because the other agent's install still
-    #    answers for the file.
+    #    before the file is compared, because the other agent still uses the
+    #    file.
     changes = []
 
     # 1. judge each rendered path
@@ -340,6 +377,8 @@ def decide_changes(rendered, recorded, on_disk, agent, force):
             # hash yet for a file that katai did not write.
             if not (written and written.sha256 == have and agent in written.agents):
                 changes.append(Change(ADOPT, path, data))
+        # A file of the shared folder that another agent recorded is written
+        # for both, because Codex and pi read the same bytes there.
         elif have != NOT_A_FILE and (
             have is None or (written and have == written.sha256) or force
         ):
@@ -377,8 +416,9 @@ def next_manifest(recorded, decided, agent):
             del after[c.path]
         elif c.kind == RELEASE:
             left = tuple(a for a in written.agents if a != agent)
-            # A file with no agent left is dropped from the record, and stays
-            # on disk as the person's.
+            # `decide_changes` releases only a file that another agent still
+            # uses. A release that leaves no agent drops the record, and the
+            # file stays on disk as the person's.
             if left:
                 after[c.path] = written._replace(agents=left)
             else:
@@ -491,9 +531,9 @@ def disk_hashes(paths):
 def remove_empty_folders(folder, roots):
     """Remove folder and each folder above it that is left empty, up to the
     nearest of roots, which stays."""
-    # A path below none of the roots, such as one that an agent's moved
-    # folder left in the manifest, has no root to stop at, so nothing above
-    # its file is removed.
+    # A path below none of the roots, such as one that the manifest recorded
+    # before the person moved the agent's folder by its variable, has no
+    # root to stop at, so nothing above its file is removed.
     while any(folder.startswith(r + os.sep) for r in roots):
         if not os.path.isdir(folder) or os.listdir(folder):
             return
@@ -503,7 +543,8 @@ def remove_empty_folders(folder, roots):
 
 def apply_changes(decided, roots):
     """Write and remove the files of decided, and remove each folder below
-    roots that this leaves empty."""
+    roots that this leaves empty. An adoption and a release change only the
+    manifest, so nothing happens to their files here."""
     for c in decided:
         if c.kind == WRITE:
             os.makedirs(os.path.dirname(c.path), exist_ok=True)
@@ -531,8 +572,8 @@ def parse_args(argv):
 
 
 def install_agents(args, source, default_home, env, out, err):
-    """Install or uninstall for each agent of args, print what happened on
-    out, and return the exit status.
+    """Install or uninstall for each agent of args, print each change on out
+    before it is applied, and return the exit status.
 
     Returns 1 when a path of an agent is in conflict: that agent gets nothing
     written, and the agents handled before it stay as this run left them.
@@ -544,7 +585,8 @@ def install_agents(args, source, default_home, env, out, err):
     # first one wrote. The skills are read once, before the first agent.
     #
     # 1. We compute what the agent gets, which is nothing for an uninstall.
-    # 2. We decide the changes from the manifest and the disk.
+    # 2. We compare the rendering with what the manifest recorded and what the
+    #    disk holds, path by path.
     # 3. A conflict ends the run before any file of this agent is touched, so
     #    that an agent's install is whole or absent.
     # 4. We apply the changes and then record them. After a crash between the
@@ -564,7 +606,7 @@ def install_agents(args, source, default_home, env, out, err):
             # 1. render
             rendered = rendering(skills, profile, *roots)
 
-            # 2. decide
+            # 2. compare
             on_disk = disk_hashes(set(rendered) | set(recorded))
             decided = decide_changes(rendered, recorded, on_disk, agent, args.force)
 
@@ -577,6 +619,8 @@ def install_agents(args, source, default_home, env, out, err):
             # 4. apply, then record
             for c in decided:
                 print("%s: %s %s" % (agent, c.kind, c.path), file=out)
+            # A dry run records nothing, so the second agent of a shared folder
+            # lists the writes that the first one would make.
             if args.dry_run:
                 continue
             apply_changes(decided, roots)
