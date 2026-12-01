@@ -74,8 +74,8 @@ def request(argv, is_range=True):
     return reader_task.Request(reader_task.parse_args(argv + ["--out", "t.md"]), is_range)
 
 
-# Each request of the arguments that a caller can give, by name, with the
-# fragments of its task in their order.
+# Each row holds the arguments of one kind of call, whether its scope is a
+# range, and the fragments of its task in their order.
 REQUESTS = {
     "a read": (["read", "a...b", "1"], True, ["read"]),
     "an audit of a range": (["audit", "a...b"], True,
@@ -131,9 +131,13 @@ class TaskFilesTest(unittest.TestCase):
         on_disk = {n[: -len(".md")] for n in os.listdir(reader_task.TASKS) if n.endswith(".md")}
         self.assertEqual(on_disk, used)
 
+    # A path variable, such as `${CLAUDE_SKILL_DIR}` or `{{skill_dir}}`, is a
+    # name that an agent or the installer fills in when it loads a file. The
+    # files of `tasks/` are no SKILL.md, so neither fills them.
     def test_no_fragment_holds_a_path_variable(self):
         for name, text in reader_task.read_fragments(sorted(
-                n[: -len(".md")] for n in os.listdir(reader_task.TASKS))).items():
+                n[: -len(".md")] for n in os.listdir(reader_task.TASKS)
+                if n.endswith(".md"))).items():
             with self.subTest(name):
                 self.assertNotIn("${", text)
                 self.assertNotIn("{{skill_dir}}", text)
@@ -158,7 +162,8 @@ def git_in(repo, *args):
 class TaskInARepositoryTest(unittest.TestCase):
     # Each test builds a repository in a temporary folder: a base commit with
     # one Python file, and a branch commit that changes it and adds two files.
-    # The step check finds a bare step number in `b.py`, so it exits 1, and
+    # The step check finds a step number `# 2.` without words in `b.py`, so
+    # it exits 1, and
     # it cannot read `notes.txt`, which it names on a `skipped` line.
     def setUp(self):
         self.repo = tempfile.mkdtemp(prefix="reader-task-")
@@ -219,6 +224,8 @@ class TaskInARepositoryTest(unittest.TestCase):
                 self.assertNotIn("{{", self.task())
 
     def test_an_unknown_range_fails_for_each_task_and_writes_no_file(self):
+        # The part list refuses the range of the read, the step check that of
+        # the audit, and git that of the attack.
         cases = {
             "a read": ["read", "nosuch...HEAD", "1"],
             "an audit": ["audit", "nosuch...HEAD"],
@@ -242,6 +249,8 @@ class TaskInARepositoryTest(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertFalse(os.path.exists(self.out))
 
+    # The part list cuts the files in path order, so part 1 opens with
+    # `a.py`.
     def test_a_read_holds_the_spans_of_its_part(self):
         self.assertEqual(self.run_main("read", self.range, "1")[0], 0)
         self.assertIn("a.py:2-2", self.task())

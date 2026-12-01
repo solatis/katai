@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""Write the task of one reader of the standards into a file.
+"""Write the task of one reader of the katai standards into a file.
 
-    reader_task.py read SOURCE K --out FILE
+    reader_task.py read SCOPE K --out FILE
     reader_task.py audit SCOPE [--lines] [--plan P] [--focus code|tests] [--also PATH]... --out FILE
     reader_task.py attack-build RANGE --out FILE
+
+SCOPE is a range `<base>...<rev>` or a path. For a read it may also be
+several paths joined by commas, and K is the number of one part of it, as the
+part list `change_parts.py` beside this script cuts it. An audit without
+`--focus` covers comments and documents, and `--focus code` or
+`--focus tests` covers code or tests.
 
 A reader is a subagent that starts with a fresh context: the cold reader, the
 auditor or the attacker. The script puts the reader's task together from the
 fragments in `tasks/` beside this folder, fills in what the reader is to see,
-such as the spans of a part or the output of the step check, and writes the
-task into the file that `--out` names. It then prints the subagent's name and
+such as the spans of a part or the output of the step check
+`check_steps.py`, and writes the task into the file that `--out` names. It then prints the subagent's name and
 the one line that the caller passes to it.
 
 A call that cannot work, such as a range that git does not know, exits 2 with
@@ -33,10 +39,11 @@ TASKS = os.path.join(STANDARDS, "tasks")
 # word of the caller's, because a reader is useful only while it does not
 # know what the author knows.
 PROMPT = "Read {path} and do what it says. Your last message is your answer."
-# The pattern of `fill` in `install.py`: whatever stands between two pairs of
-# braces, so that `fill` meets a misspelled name and refuses it. The skills
-# hold no module that they share with the installer, so this file keeps its
-# own copy, and FillTest holds the two against each other.
+# The pattern of `fill` in `install.py`, the installer at the root of katai's
+# clone. Any text between two pairs of braces counts as a placeholder, so
+# that `fill` refuses a misspelled name. The skills hold no module that they
+# share with the installer, so this file keeps its own copy, and FillTest of
+# test_reader_task.py holds the two against each other.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 
 
@@ -86,8 +93,9 @@ def diff_outline(diff, with_removed):
         elif line.startswith("@@ "):
             in_header = False
             kept.append(line)
-        # with_removed keeps each line that opens with `-`, and the old name
-        # of a file, `--- a/<path>`, is one of them.
+        # with_removed keeps each line that opens with `-`. The old name of a
+        # file, `--- a/<path>`, is one of them, and it tells the attacker
+        # which file a removed line came from where a file was renamed.
         elif line.startswith("-") and with_removed:
             kept.append(line)
     return "\n".join(kept)
@@ -102,7 +110,9 @@ def scope_is_range(scope):
     """Return whether the scope is a range and no path, by the rule of the step check."""
     # `classify_words` of the step check answers, so that both scripts read
     # one scope alike. It looks at the disk, because an existing file is a
-    # path also when its name looks like a range.
+    # path also when its name looks like a range. A scope that is neither,
+    # such as a misspelled path, counts as no range, and the script that
+    # the task then runs refuses it.
     ranges, _, _ = classify_words([scope])
     return bool(ranges)
 
@@ -131,11 +141,12 @@ def fragments_of_read(request):
 def fragments_of_audit(request):
     """Return the fragments of an audit's task, by its scope, its focus and its plan."""
     args = request.args
-    # The changed lines stand between the head and the subject only for a
-    # range, because a path has none.
+    # The head of the task, "audit", comes first, and "audit-range", the
+    # changed lines, follows it only for a range, because a path has none.
     head = ["audit"] + (["audit-range"] if request.scope_is_range else [])
-    # Code and tests take "Code and tests" alone, also with a plan, because
-    # that text says what of the plan they read and how they answer.
+    # An audit of code or tests takes the fragment "audit-code" alone, also
+    # with a plan, because that fragment says what of the plan it reads and
+    # how it answers.
     if args.focus:
         return head + ["audit-code"]
     # Comments and documents take "What you read", "The checks" and, with a
@@ -170,9 +181,9 @@ def run_for_output(argv, passing, with_stderr):
     if done.returncode not in passing:
         lines = done.stderr.strip().splitlines()
         raise TaskError(lines[-1] if lines else "%s exited %d" % (argv[0], done.returncode))
-    # The step check prints its `skipped` lines on stderr, and the task
-    # explains them, so they come first, as a shell that joins stderr to
-    # stdout shows them.
+    # The step check prints all its `skipped` lines on stderr before its first
+    # finding on stdout, and the task explains them, so they come first here
+    # too.
     return done.stderr + done.stdout if with_stderr else done.stdout
 
 
@@ -186,6 +197,8 @@ def placeholders_of_read(request):
     """Return the texts that a cold read's task holds: the scope, the part and its spans."""
     args = request.args
     script = os.path.join(SCRIPTS, "change_parts.py")
+    # The part list exits 2 with one line on stderr for a scope or a part it
+    # refuses, so a spans text never holds an error.
     spans = run_for_output(["python3", script, args.scope, str(args.part)],
                            passing=(0,), with_stderr=False)
     return {"scope": args.scope, "part": str(args.part), "spans": spans.strip("\n")}
@@ -197,7 +210,9 @@ def placeholders_of_audit(request):
     standards."""
     args = request.args
     script = os.path.join(SCRIPTS, "check_steps.py")
-    # The step check passes 0 and 1, because its findings are an answer.
+    # `--warn` adds the warnings W1 to W3, and `--words` reads the scope from
+    # the caller's words. The step check passes 0 and 1, because a finding
+    # is part of the answer and no failure.
     step_check = run_for_output(["python3", script, "--warn", "--words", args.scope],
                                 passing=(0, 1), with_stderr=True)
     texts = {
