@@ -88,8 +88,9 @@ class TomlStringTest(unittest.TestCase):
     def test_every_drawn_text_comes_back(self):
         seed = random.randrange(1 << 32)
         rng = random.Random(seed)
-        # The characters that toml_string escapes, the two control characters
-        # that it keeps raw, and a letter.
+        # Two characters that toml_string escapes by a backslash, the two
+        # control characters that it keeps raw, a letter, and two control
+        # characters that it writes as `\u` escapes.
         alphabet = ['"', "\\", "\n", "\t", "a", "\x01", "\x7f"]
         for _ in range(500):
             text = "".join(rng.choice(alphabet) for _ in range(rng.randint(0, 12)))
@@ -108,6 +109,8 @@ class DecodedTest(unittest.TestCase):
 
 class SubagentSourceTest(unittest.TestCase):
     def test_each_source_is_parsed_or_refused_with_its_path(self):
+        # Each row holds a source and the description it parses to, or None
+        # where the source is refused.
         cases = {
             "a value that holds a colon": (SUBAGENT_SOURCE, "Reads code: it changes nothing"),
             "no opening ---": (SUBAGENT_SOURCE[len("---\n") :], None),
@@ -120,7 +123,6 @@ class SubagentSourceTest(unittest.TestCase):
                 SUBAGENT_SOURCE.replace("name: kt-x", "name: ../kt-x"), None,
             ),
         }
-        # A description of None stands for a refusal.
         for name, (text, description) in cases.items():
             with self.subTest(name):
                 if description is None:
@@ -134,7 +136,9 @@ class SubagentSourceTest(unittest.TestCase):
     def test_two_subagents_of_one_name_are_refused(self):
         skills = {
             "kt-a": ({}, {"subagents/kt-x.md": SUBAGENT_SOURCE}),
-            # The file names differ, and both front matters name kt-x.
+            # Each skill holds its files and the texts of its subagents by
+            # path, as read_skills gives them. The file names differ, and
+            # both front matters name kt-x.
             "kt-b": ({}, {"subagents/kt-y.md": SUBAGENT_SOURCE}),
         }
         with self.assertRaises(install.InstallError) as raised:
@@ -235,7 +239,8 @@ class CloneSkillsTest(unittest.TestCase):
         self.skills = install.read_skills(CLONE)
 
     def test_the_skills_of_the_clone_render_for_every_profile(self):
-        # The clone's first skill, so that a read that finds none fails here.
+        # `kt-codebase-analysis` stands for the skills of the clone, so that
+        # a read that finds none fails here.
         self.assertIn("kt-codebase-analysis", self.skills)
         parsed = install.with_parsed_subagents(self.skills)
         for agent, p in install.PROFILES.items():
@@ -262,7 +267,8 @@ class DecideChangesTest(unittest.TestCase):
     def test_each_state_of_a_path_gets_its_change(self):
         # Each row holds the rendered bytes, or None for a path that the
         # rendering dropped, then the record, the hash on disk, force, and
-        # the expected kind, or None for no change. The agent is always codex.
+        # the expected kind, or None for no change. A hash on disk of None
+        # means that no file is there. The agent is always codex.
         cases = {
             "a new path": (NEW, None, None, False, install.WRITE),
             "the same bytes on disk": (NEW, None, H_NEW, False, install.ADOPT),
@@ -293,8 +299,8 @@ class DecideChangesTest(unittest.TestCase):
             "an edited dropped path with force": (None, written(H_OLD, "codex"), H_EDITED, True, install.REMOVE),
             "a folder or a link at a dropped path, with force": (
                 None, written(H_OLD, "codex"), install.NOT_A_FILE, True, install.CONFLICT),
-            # The other agent's install still answers for the file, so the
-            # edit is no conflict of this agent.
+            # Another agent still uses the file, so this agent only leaves its
+            # record, and the edit is no conflict.
             "an edited dropped path that another agent still owns": (
                 None, written(H_OLD, "codex", "pi"), H_EDITED, False, install.RELEASE),
         }
@@ -318,8 +324,6 @@ class DecideChangesTest(unittest.TestCase):
             "a release that leaves another agent": (
                 written(H_OLD, "codex", "pi"), install.Change(install.RELEASE, "/p", None),
                 written(H_OLD, "pi")),
-            "a release that leaves none": (
-                written(H_OLD, "codex"), install.Change(install.RELEASE, "/p", None), None),
         }
         for name, (before, change, after) in cases.items():
             with self.subTest(name):
@@ -328,8 +332,9 @@ class DecideChangesTest(unittest.TestCase):
                 self.assertEqual(result, {"/p": after} if after else {})
 
 
-# A second subagent, of another name than SUBAGENT_SOURCE. Its access gives
-# it a shell, and no test here depends on that.
+# A second subagent, of another name than SUBAGENT_SOURCE and of the other
+# access, so that the two cover both values. No test here depends on the
+# access.
 EXPLORER = "---\nname: kt-y\ndescription: Explores.\naccess: run\n---\n\nExplore.\n"
 
 

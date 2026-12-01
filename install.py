@@ -26,9 +26,9 @@ SKILLS_FOLDER = "skills"
 # skill by `../kt-<name>/` finds it in the clone and in an install.
 SKILL_PREFIX = "kt-"
 SKILL_FILE = "SKILL.md"
-# Codex reads a skill's settings, such as whether the model may open the
-# skill on its own, from `agents/openai.yaml` in the skill's folder, so the
-# subagents of a skill live in a folder of another name.
+# Codex reads the settings of a skill from `agents/openai.yaml` in the
+# skill's folder, such as whether the model may open the skill on its own.
+# The subagents of a skill therefore live in a folder of another name.
 SUBAGENTS_FOLDER = "subagents"
 # Whatever stands between two pairs of braces counts as a placeholder, so
 # that a misspelled name such as `{{skill-dir}}` is refused and not
@@ -176,14 +176,17 @@ def fill(text, placeholders):
 
 
 def root(parts, profile, home, env):
-    """Return the absolute folder that the path parts of a root name for
-    profile, below the agent's moved folder where its variable is set."""
+    """Return the absolute folder of a root of profile.
+
+    A root that opens with AGENT_FOLDER lies in the agent's own folder, which
+    the agent's variable in env moves where it is set.
+    """
     if parts[0] != AGENT_FOLDER:
         return os.path.join(home, *parts)
     # env is empty where `--home` was given, so that a trial install stays
     # below its scratch folder.
     moved = env.get(profile.agent_folder_variable)
-    agent_folder = moved if moved else os.path.join(home, *profile.agent_folder)
+    agent_folder = os.path.abspath(moved) if moved else os.path.join(home, *profile.agent_folder)
     return os.path.join(agent_folder, *parts[1:])
 
 
@@ -374,7 +377,8 @@ def decide_changes(rendered, recorded, on_disk, agent, force):
         have, written = on_disk.get(path), recorded.get(path)
         if have == sha256_of(data):
             # The adoption carries the bytes, because the manifest has no
-            # hash yet for a file that katai did not write.
+            # hash yet for a file that katai did not write. A file that this
+            # agent already recorded with these bytes needs no change.
             if not (written and written.sha256 == have and agent in written.agents):
                 changes.append(Change(ADOPT, path, data))
         # A file of the shared folder that another agent recorded is written
@@ -415,14 +419,9 @@ def next_manifest(recorded, decided, agent):
         elif c.kind == REMOVE:
             del after[c.path]
         elif c.kind == RELEASE:
-            left = tuple(a for a in written.agents if a != agent)
             # `decide_changes` releases only a file that another agent still
-            # uses. A release that leaves no agent drops the record, and the
-            # file stays on disk as the person's.
-            if left:
-                after[c.path] = written._replace(agents=left)
-            else:
-                del after[c.path]
+            # uses, so the record keeps at least that agent.
+            after[c.path] = written._replace(agents=tuple(a for a in written.agents if a != agent))
     return after
 
 
@@ -576,7 +575,8 @@ def install_agents(args, source, default_home, env, out, err):
     before it is applied, and return the exit status.
 
     Returns 1 when a path of an agent is in conflict: that agent gets nothing
-    written, and the agents handled before it stay as this run left them.
+    written, the agents handled before it stay as this run left them, and the
+    agents after it are not handled.
     Returns 2 when an InstallError or an error of the file system stops the
     run, with the one line `install: <message>` on err.
     """
@@ -585,8 +585,8 @@ def install_agents(args, source, default_home, env, out, err):
     # first one wrote. The skills are read once, before the first agent.
     #
     # 1. We compute what the agent gets, which is nothing for an uninstall.
-    # 2. We compare the rendering with what the manifest recorded and what the
-    #    disk holds, path by path.
+    # 2. We decide each path's change from the manifest and the disk. Only the
+    #    paths of the rendering and of the manifest are read from the disk.
     # 3. A conflict ends the run before any file of this agent is touched, so
     #    that an agent's install is whole or absent.
     # 4. We apply the changes and then record them. After a crash between the
@@ -606,7 +606,7 @@ def install_agents(args, source, default_home, env, out, err):
             # 1. render
             rendered = rendering(skills, profile, *roots)
 
-            # 2. compare
+            # 2. decide
             on_disk = disk_hashes(set(rendered) | set(recorded))
             decided = decide_changes(rendered, recorded, on_disk, agent, args.force)
 
