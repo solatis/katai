@@ -5,12 +5,19 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(SCRIPTS_DIR)
 SCRIPT = os.path.join(SCRIPTS_DIR, "analyze.py")
+
+# The installer lies at the root of the clone, three folders up. This test
+# stays in the clone, because the installer leaves out each `test_*.py`, so
+# the import never runs in an install.
+sys.path.insert(0, os.path.dirname(os.path.dirname(SKILL_DIR)))
+import install  # noqa: E402
 
 # The deepen step prints this slot in its next command, and the lead fills it
 # with the confidence it assessed.
@@ -26,16 +33,16 @@ def skill_text():
 
 
 def in_skill_dir(text):
-    """Return text with the skill's folder in place of ${CLAUDE_SKILL_DIR},
-    as Claude Code substitutes it when it loads SKILL.md."""
-    return text.replace("${CLAUDE_SKILL_DIR}", SKILL_DIR)
+    """Return text with the skill's folder in place of {{skill_dir}}, as the
+    installer fills it in when it installs SKILL.md."""
+    return install.fill(text, {"skill_dir": SKILL_DIR})
 
 
 def load_command():
-    """Return the command that SKILL.md runs when it loads, which prints the
-    first step."""
-    line = next(s for s in skill_text().splitlines() if s.startswith("!`"))
-    return in_skill_dir(line[len("!`") : -len("`")])
+    """Return the command that SKILL.md names in its fenced block, which
+    prints the first step."""
+    m = re.search(r"^```\n(.*)\n```$", skill_text(), re.M)
+    return in_skill_dir(m.group(1))
 
 
 def approved_prefix():

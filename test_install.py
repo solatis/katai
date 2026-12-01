@@ -204,6 +204,28 @@ class RenderingTest(unittest.TestCase):
         self.assertEqual(out["/h/.claude/skills/kt-a/scripts/a.py"], b"print('{{x}}')\n")
 
 
+CLONE = os.path.dirname(os.path.abspath(__file__))
+
+
+class CloneSkillsTest(unittest.TestCase):
+    def setUp(self):
+        self.skills = install.read_skills(CLONE)
+
+    def test_the_skills_of_the_clone_render_for_every_profile(self):
+        self.assertIn("kt-codebase-analysis", self.skills)
+        parsed = install.with_parsed_subagents(self.skills)
+        for agent, p in install.PROFILES.items():
+            with self.subTest(agent):
+                out = install.rendering(parsed, p, "/h/skills", "/h/agents")
+                self.assertNotIn(b"{{", b"".join(v for k, v in out.items() if k.endswith("SKILL.md")))
+
+    def test_each_skill_is_named_as_its_folder(self):
+        for name, (files, _) in self.skills.items():
+            with self.subTest(name):
+                keys, _ = install.front_matter(name, files["SKILL.md"].decode())
+                self.assertEqual(keys["name"], name)
+
+
 NEW, OLD, EDITED = b"new\n", b"old\n", b"edited\n"
 H_NEW, H_OLD, H_EDITED = (install.digest(b) for b in (NEW, OLD, EDITED))
 
