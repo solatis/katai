@@ -66,9 +66,12 @@ form. Two subagent files of one name, in one skill or in two, stop the
 install. The folder is not called `agents/`, because Codex reads its
 settings of a skill from `agents/openai.yaml` in the skill's folder.
 
-`access` is `read` or `run`: a subagent that only reads, or one that also
-runs commands. The profile maps it to the agent's tool names. Codex cannot
-limit a subagent, so its TOML file lists no tools.
+`access` is `read`, `run` or `all`: a subagent that only reads, one that also
+runs commands, or one that has every tool of the session, as the postmortem
+needs the tools of the owner's review channel, which katai cannot name. The
+profile maps the first two to the agent's tool names, and a file of `all`
+has no tools line. Codex cannot limit a subagent, so its TOML file lists no
+tools.
 
 The installer walks the folders on disk and needs no git, so a clone, an
 archive and a worktree install the same way. It leaves out `__pycache__`,

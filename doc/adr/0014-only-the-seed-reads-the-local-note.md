@@ -44,7 +44,7 @@ stages could not read them there.
   and the seed reads its text and moves it to `.katai/AGENTS.md`, with its
   exclude line.
 
-`skills/workflow/names-and-facts.md`, "The local note", holds the rule.
+The frame and the step `project` of `kt-start` hold the rule.
 
 ## Rejected alternatives
 

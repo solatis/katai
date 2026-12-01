@@ -2,11 +2,6 @@
 
 Date: 2026-12-01
 
-Temporary: the seed stage, `kt-start` and `kt-start-next`, the plan stage,
-`kt-plan`, and the build stage, `kt-build`, run as steps. The merge stage
-still runs from katai's Claude Code plugin as one text, with the side files
-of `skills/workflow/`. This note goes when the merge stage is converted.
-
 ## Context
 
 katai ran in Claude Code alone. Each stage was one skill text that ran a
@@ -90,6 +85,16 @@ the next issue meanwhile. In an agent without a background command, such as
 pi, it runs `gh pr checks <n>` again while a check is pending, and there the
 session waits for CI before it goes on to the next issue or to the review.
 
+Whether a pull request may merge is one function of the merge's step
+script, and the step that lands a pull request asks it again from a fresh
+read, because a squash rebases each child and pushes it. That step has one
+part per merge style, picked by the plan's `Merge style:` line, so the
+session reads nothing about the other styles. The postmortem is a task that
+a script of the merge writes for its subagent.
+
+With the merge converted, the workflow skill and the root scripts ended, and
+the frame and the steps of the five stages hold their sentences.
+
 ## Rejected alternatives
 
 - One workflow folder that every stage reads, and copies that the installer
@@ -127,6 +132,21 @@ session waits for CI before it goes on to the next issue or to the review.
 
 The reads of git and GitHub and the parse of a plan's header exist in
 several scripts, one per stage, and only a review keeps them in step.
+
+The overhaul left these for later. Each comes back with a change whose
+evidence shows the need, as rule 13 of `code.md` asks of what a change leaves
+out:
+
+- Rule files cut per step and per language.
+- The kind and size of the work as a situation that picks a text.
+- The owner's argument and item lists parsed by the script.
+- The answers of the checks saved by the script.
+- The candidates of `kt-start-next` listed by the script.
+- The values of the context step cut per kind of work.
+- A check that pins the reads the stage readers copy, and the copies of the
+  form in the four step scripts.
+- A model for `kt-explorer`.
+- A prompt template per stage in pi.
 
 A reader of a step's text opens several part files, and a step is spread
 over a row of the script's table and its parts. The table holds a function
