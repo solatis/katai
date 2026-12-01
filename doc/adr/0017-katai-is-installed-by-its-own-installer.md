@@ -114,9 +114,10 @@ with pi's settings.
 The model of a subagent is a value of the profile, keyed by the subagent's
 name, and `--model <subagent>=<model>` sets it for one install. A model
 for a name that no subagent of the clone has stops the install, on the
-command line and in a profile. The Claude Code profile keeps the models of
-the locator and the tracer, and every other subagent runs on the session's
-model, so that no file outside a profile names one vendor's model.
+command line and in a profile. A model is a value of the profile so that
+no file outside a profile names one vendor's model. The Claude Code profile
+names the models of the locator and the tracer, and every other subagent
+runs on the session's model.
 
 ## Rejected alternatives
 

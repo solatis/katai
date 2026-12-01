@@ -89,7 +89,7 @@ runs that skill only when the owner asks.
 - A threshold by the size of the repository. A large tree with a map needs
   no scout, and a small one whose code uses other words than the owner may
   need one.
-- Scouts for the candidates of `/kt:start-next`. The owner picks one
+- Scouts for the candidates of `kt-start-next`. The owner picks one
   candidate, and the reading for the others would be thrown away.
 
 ## Consequences

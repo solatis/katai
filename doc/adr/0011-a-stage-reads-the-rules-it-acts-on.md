@@ -65,8 +65,9 @@ the step script of `kt-start` with `--next yes`, and finding the
 candidates, the triage and the question are steps of that script.
 
 The values that the old script printed as label lines reach the model only
-in the step that uses them: the context step holds the values the unit
-rests on, and no other step holds them.
+in the step that uses them: the context step holds every value the unit
+rests on, and the project seed and the candidates step hold the few they
+act on.
 
 A rule has one home, which is now a part of a step's text. Where two steps
 need a rule, both take the same part.
@@ -109,5 +110,6 @@ refused and names `open`.
 The script trusts what the model reports as the way a step ended and as
 the kind of the owner's argument.
 
-Measured on this repository, the first `kt-start` with plans in flight
-printed 216 lines, where the plugin had loaded 1223.
+Measured on this repository, a `kt-start` with plans in flight printed 216
+lines, where the plugin's `/kt:start` with no argument had read about 500
+lines of katai text, as the earlier form of this record measured it.
