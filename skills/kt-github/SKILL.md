@@ -51,14 +51,16 @@ script's bytes and not its mode. A watch runs in one of two ways:
 - Where the agent can run a command in the background and is told when it
   ends, the watch runs there, and the session goes on meanwhile.
 - Otherwise the watch runs in the foreground with a `CHECKPOINT` that ends
-  it before the agent's limit for one command. The checkpoint leaves room
-  below that limit for one `POLL` interval, because the script tests the
-  checkpoint after a poll and then sleeps, and in `gh-watch.sh` also for the
-  `APPEAR_TIMEOUT` it waits for a first run before its clock starts. With a
-  limit of 600 seconds, `CHECKPOINT=420` leaves room for both defaults. The
-  session runs the same command again while it exits 3.
+  it before the agent's limit for one command. The script checks the
+  checkpoint only after a poll and then sleeps for `POLL` seconds, so the
+  checkpoint leaves room below that limit for one `POLL`. `gh-watch.sh`
+  starts counting toward its checkpoint only after it waited up to
+  `APPEAR_TIMEOUT` for a first run, so its checkpoint leaves room for that
+  wait too. With a limit of 600 seconds, `CHECKPOINT=420` leaves room for
+  both defaults of `gh-watch.sh`. The session runs the same command again
+  while it exits 3.
 
-It waits up to `APPEAR_TIMEOUT` for the first run,
+`gh-watch.sh` waits up to `APPEAR_TIMEOUT` for the first run,
 prints `runs=<ids> sha=<sha> url=...`, and polls until every run is final.
 Only the newest run per workflow and event counts, so a manual re-run
 replaces the run it repeats. Exit codes:
@@ -80,9 +82,9 @@ Env knobs: `GH_REPO`, `POLL` (30 s), `CHECKPOINT` (1800 s), `APPEAR_TIMEOUT`
 bash "{{skill_dir}}/scripts/gh-pr-watch.sh" <owner>/<repo>#<n>    # or the PR's URL, or <n> inside a clone
 ```
 
-It runs in one of the two ways that "Watching checks" gives. In the
-foreground, its `CHECKPOINT` leaves room for its own `POLL`, 300 seconds by
-default. It prints `pr=<n> repo=<owner/repo> head=<sha>
+It runs in one of the two ways that "Watching checks" gives. Its `POLL` is
+300 seconds by default, so with a limit of 600 seconds, `CHECKPOINT=300`
+leaves room for one poll. It prints `pr=<n> repo=<owner/repo> head=<sha>
 url=...`, blocks until the PR's review state changes, prints what changed
 and exits. One run reports one change; relaunch it with the same argument
 to wait for the next. The last seen state is saved under
