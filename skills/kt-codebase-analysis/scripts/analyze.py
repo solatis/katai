@@ -5,8 +5,9 @@ The lead workflow has four steps: scope, survey, deepen and synthesize. In the
 survey the lead, the session that runs the skill, sends subagents out, and
 each subagent runs the explore workflow on one focus area: orient, map,
 extract and report. Each printed step ends with the command of the next
-step. That command names this script by its
-absolute path, so it runs from any working directory.
+step. That command names this script by its absolute path, so it runs from
+any working directory. The step texts name no tool, because each coding
+agent names its tools for reading, searching and finding files its own way.
 
     analyze.py --step N [--iteration I] [--confidence C]   a step of the lead
     analyze.py explore --step N                            a step of an agent
@@ -63,11 +64,10 @@ SURVEY_FOCUS_AREAS = (
     "[Focus area N: based on scope and codebase structure]",
 )
 
-# The survey starts every agent as the subagent `kt-explorer`, which this
-# text names, because pi, one of the coding agents katai serves, starts a
-# subagent only by the name of its file. Those agents each choose a
-# subagent's model in their own way, so the text names no model, and the
-# subagent runs on the session's model.
+# The text names the subagent `kt-explorer`, because pi starts a subagent
+# only by the name of its file. It names no model, because each coding agent
+# picks a subagent's model its own way, so the subagent runs on the
+# session's model (ADR-0016).
 SURVEY_DISPATCH = """\
 START ONE SUBAGENT PER FOCUS AREA, IN PARALLEL
 ==============================================
@@ -168,8 +168,6 @@ SURVEY_PROCESSING = (
     "ADVANCE: When exploration complete, proceed to DEEPEN."
 )
 
-# The step names no tool, because each coding agent calls its tools for
-# reading and searching by names of its own.
 DEEPEN = (
     "DEEPEN understanding through direct exploration.\n"
     "\n"
@@ -243,8 +241,6 @@ SYNTHESIZE = (
 # The steps of an exploration agent
 # ---------------------------------------------------------------------------
 
-# The step names no tool, because each coding agent calls its tool for
-# finding files by a name of its own.
 ORIENT = (
     "ORIENT - Identify entry points for your focus area.\n"
     "\n"

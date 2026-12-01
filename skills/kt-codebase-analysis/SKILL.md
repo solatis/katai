@@ -9,9 +9,9 @@ allowed-tools: Bash(python3 "{{skill_dir}}/scripts/analyze.py" *)
 This skill builds an understanding of a codebase, or of the part of it that
 the user names. A script prints the workflow one step at a time: scope,
 survey, deepen and synthesize. In the survey you start the subagent
-`kt-explorer`, which is installed with this skill, once per focus area, and each one runs four steps of its own.
-Each step ends with the command of the next step, and the last step asks for
-the summary.
+`kt-explorer`, which is installed with this skill, once per focus area, and
+each one runs four steps of its own. Each step ends with the command of the
+next step, and the last step asks for the summary.
 
 The first step: run this command in the shell, and follow what it prints.
 
