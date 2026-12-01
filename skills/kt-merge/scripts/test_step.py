@@ -165,6 +165,15 @@ class ReadyOrReasonTest(unittest.TestCase):
                 answer = step.ready_or_reason(state.plans[0], state, [])
                 self.assertEqual(answer.condition if answer else None, condition)
 
+    def test_a_child_of_a_landed_issue_whose_slug_is_not_its_branch_may_merge(self):
+        # The run records the slugs it landed, and a child's base names the
+        # parent's branch.
+        parent = {**plan("feature-a"), "file": "a-plan.md"}
+        state = a_state([parent, plan("b", base="feature-a")],
+                        pulls=[pull(2, "b", base="feature-a")])
+        values = step.issue_values(state, {"issue": "b", "landed": "a"})
+        self.assertEqual(values["ready"], "ready")
+
     def test_a_stop_reaches_exactly_what_is_stacked_on_it(self):
         # Every permutation of a chain of four and of a tree of four pull
         # requests, with each stopped in turn: exactly the ones above the
@@ -262,11 +271,14 @@ class IssueFilesTest(unittest.TestCase):
                  "a-audit-tests.md", "a-plan-attack.md", "a-build-attack.md",
                  "a-plan-attack-task.md", "a-read-1-task-3.md",
                  "ab-plan.md", "ab-read-1.md", "a-seed.md", "a.md"]
+        # The last four belong to another slug or to no check.
         self.assertEqual(step.issue_files("a", names), sorted(names[:10]))
 
     def test_the_files_of_an_issue_whose_slug_ends_in_plan_are_its_own(self):
         names = ["retry-plan.md", "retry-plan-plan.md", "retry-plan-audit-code.md",
                  "retry-plan-audit-tests.md"]
+        # The other three are the files of the issue `retry-plan`, whose plan
+        # is in the folder.
         self.assertEqual(step.issue_files("retry", names), ["retry-plan.md"])
 
 

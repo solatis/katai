@@ -2,7 +2,7 @@
 """Print one step of the merge stage of katai per call.
 
     step.py open [--issues WORDS] [--unit SLUG]
-    step.py <step> --issue SLUG [--merge-style STYLE]
+    step.py <step> --issue SLUG [--merge-style STYLE] [--kept yes]
     step.py <postmortem step> --unit SLUG
 
 `open` reads the repository, keeps what it read in a run file and prints the
@@ -45,12 +45,13 @@ PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 # The steps that print without the frame, because their reason is the whole
 # output.
 FRAMELESS = ("stop",)
-# The steps that judge a pull request, and so read GitHub and the local
-# branches again before they print: a squash rebases each child and pushes
-# it, so the state of `open` is stale once the first pull request landed.
+# The steps that read GitHub and the local branches again before they print:
+# `land` judges a pull request, and `closing` shows them. A squash rebases
+# each child and pushes it, so the state of `open` is stale once the first
+# pull request landed.
 FRESH_STEPS = ("land", "closing")
-# The merge states under which GitHub takes a merge. BEHIND passes only under
-# a fast-forward, whose part rebases the branch first.
+# The merge states under which GitHub takes a merge. BEHIND passes where
+# `ready_or_reason` says why.
 MERGEABLE = ("CLEAN", "HAS_HOOKS")
 # What a plan's `Merge style:` line holds.
 SQUASH, FAST_FORWARD, MERGE_COMMIT = "squash", "fast-forward", "merge commit"
@@ -187,8 +188,9 @@ def landing_order(plans):
         ready = [p for p in plans if p not in ordered and p.get("Base") != p.get("Branch")
                  and (p.get("Base") not in by_branch or by_branch[p.get("Base")] in ordered)]
         if not ready:
-            # A ring of bases has no place, and its plans stop at the base
-            # condition, so they are put last as they are.
+            # A ring of bases has no place, and a plan whose base is its own
+            # branch is a ring of one. Their plans stop at the base condition,
+            # so they are put last as they are.
             return ordered + [p for p in plans if p not in ordered]
         ordered += ready
     return ordered
@@ -247,7 +249,8 @@ def judged(state, facts):
         if merged_outside(plan, state):
             answers.append((plan, "outside"))
             continue
-        # A failure stops that pull request and every one stacked on it.
+        # Landing order puts each parent before its children, so one pass
+        # reaches a whole stack.
         if plan.get("Base") in stopped:
             answer = Stopped(PARENT_STOPPED, "it stacks on %s, which stopped" % plan.get("Base"))
         else:
@@ -285,6 +288,7 @@ def next_issue(state, facts):
     slugs = [s for s, _ in entries]
     at = slugs.index(facts["issue"]) + 1 if facts.get("issue") in slugs else 0
     for slug, kind in entries[at:]:
+        # `next_step` skips `merge-style` to `land` where the style is known.
         if kind == "ready":
             return "merge-style", slug
         if kind == "outside":
@@ -295,9 +299,9 @@ def next_issue(state, facts):
 def completed_units(state, facts):
     """Return the units of which this run deleted the last plan, in the order
     they completed, and which have had no postmortem in this run yet."""
-    # An issue counts as landed when its `cleanup` was called, which the facts
-    # of the run record, because the plans of the State are those that `open`
-    # read.
+    # An issue counts as cleaned once the step after its `cleanup` ran without
+    # `--kept`, which the facts of the run record, because the plans of the
+    # State are those that `open` read.
     cleaned = listed(facts, "cleaned")
     done = listed(facts, "postmortems")
     units = []
@@ -440,6 +444,8 @@ def item_parts(state, facts):
 
 
 def has_milestones(state, facts):
+    # An unknown count counts as milestones, so that the step reads the
+    # milestone of the issue itself.
     return not labelled(state, "milestones").startswith("0 ")
 
 
@@ -454,11 +460,9 @@ def issue_pattern(slug):
 def issue_files(slug, names):
     """Return the files of the plans folder that belong to the issue: its
     plan, its check files and their task files."""
-    # `<slug>-*` would also take the files of an issue whose slug opens with
-    # this one, and a stem such as `plan-audit-code` can still read as the
-    # `audit-code` of the issue `<slug>-plan`. So a name that the pattern of
-    # such an issue, whose plan is in the folder, also takes is no file of
-    # this one.
+    # `<slug>-*` also takes the files of an issue whose slug opens with this
+    # one, so a name that the pattern of such an issue, whose plan is in the
+    # folder, also takes is that issue's.
     others = [n[: -len(PLAN_SUFFIX)] for n in names
               if n.endswith(PLAN_SUFFIX) and n.startswith(slug + "-") and n != slug + PLAN_SUFFIX]
     return sorted(n for n in names if issue_pattern(slug).fullmatch(n)
@@ -523,6 +527,7 @@ def pulls_values(state, facts):
 
 
 def main_checkout(state):
+    # The line reads `<top> (main)` or `<top> (linked, main <main>)`.
     value = labelled(state, "checkout")
     linked = value.partition(" (linked, main ")[2]
     return linked[:-1] if linked else value.rpartition(" (main)")[0]
@@ -535,7 +540,9 @@ def issue_values(state, facts):
     pull = pull_of(plan, state)
     folder = labelled(state, "plans")
     merge = MERGE_STEP.search(plan.get("Steps") or "")
-    answer = ready_or_reason(plan, state, [labelled(state, "base")] + listed(facts, "landed"),
+    landed = set(listed(facts, "landed"))
+    branches = [p.get("Branch") for p in state.plans if slug_of(p) in landed]
+    answer = ready_or_reason(plan, state, [labelled(state, "base")] + branches,
                              merge_style_of(state, facts))
     # A plans folder that cannot be listed holds no file to delete, and the
     # step `cleanup` then lists none, which leaves the plan where it is.
@@ -563,6 +570,7 @@ def issue_values(state, facts):
         "commit_checks": plan.get("Commit checks") or "none",
         "files": " ".join(os.path.join(folder, n) for n in issue_files(slug, names)) or "none",
         "note_path": os.path.join(main_checkout(state), NOTE_PATH),
+        # The value of the note's line ends in `(excluded yes|no|unknown)`.
         "note_excluded": labelled(state, "local note").rpartition("(excluded ")[2].rstrip(")"),
         "github": labelled(state, "github"),
     }
