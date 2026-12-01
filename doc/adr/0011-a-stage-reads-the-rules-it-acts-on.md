@@ -2,10 +2,11 @@
 
 Date: 2026-12-01
 
-Temporary: the seed stage, `kt-start` and `kt-start-next`, runs as steps.
-The plan, build and merge stages still run from katai's Claude Code plugin
-as one text each, with the side files of `skills/workflow/`. This note goes
-when the plan, build and merge stages are converted.
+Temporary: the seed stage, `kt-start` and `kt-start-next`, and the plan
+stage, `kt-plan`, run as steps. The build and merge stages still run from
+katai's Claude Code plugin as one text each, with the side files of
+`skills/workflow/`. This note goes when the build and merge stages are
+converted.
 
 ## Context
 
@@ -47,6 +48,11 @@ A step's text then says what applies in this situation and nothing about
 the situations it is not in, and a text that two steps need, such as the
 values asked once, is one part that both take.
 
+A step that a whole run has no use for, such as the step of the plan stage
+that creates tracker items in a repository without a tracker, carries a
+condition, and the command of an outcome names the next step that applies.
+Text that a situation leaves out of a step stays a part.
+
 The script reads the state once, when the stage opens, and keeps it with
 what the session reported in a run file,
 `~/.local/state/katai/runs/<stage>-<hash of the checkout's path>.json`. A
@@ -78,6 +84,10 @@ need a rule, both take the same part.
   makes from one source. The owner picked neither.
 - A load-time command, with skills loaded by name partway, which only
   Claude Code runs and which assembles the text while the stage runs.
+- A step that a run has no use for, printed with a part that says there is
+  nothing to do, which costs the session a turn. A function that leaves out
+  every part of a step cannot drop the step either, because a step without
+  a part still prints its title and its commands.
 - The texts as strings in the script, as the codebase analysis holds them.
   Prettier, the prose rules and a reviewer read a markdown file as they
   read every other text of katai, and none of them reads a string.
@@ -101,7 +111,8 @@ The reads of git and GitHub and the parse of a plan's header exist in
 several scripts, one per stage, and only a review keeps them in step.
 
 A reader of a step's text opens several part files, and a step is spread
-over a row of the script's table and its parts.
+over a row of the script's table and its parts. The table holds a function
+per step that a run may leave out.
 
 A second session that runs the same stage in the same checkout overwrites
 the run file. A call that names another unit than the run file holds is

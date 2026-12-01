@@ -1,0 +1,297 @@
+"""Tests of step.py, with States that the tests build."""
+
+import contextlib
+import datetime
+import io
+import os
+import shlex
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import step  # noqa: E402
+from state import Note, State, Stop  # noqa: E402
+
+NOTE = Note("/r/.katai/AGENTS.md", "no")
+NO_KEYS = "branches none, titles none"
+
+
+def a_state(plans=(), seed_reports=(), owner="own", root_agents="Layout",
+            milestones="0 open", issues="0 in 90 days", item_keys=NO_KEYS):
+    """Return a State with the values that the steps decide on, and others as
+    the read gives them."""
+    by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": [owner],
+                "plans": ["/h/plans"], "milestones": [milestones], "issues": [issues],
+                "item keys": [item_keys], "approvals": ["someone 3, none 1"],
+                "root AGENTS.md": [root_agents],
+                "local note": ["/r/.katai/AGENTS.md (excluded no)"]}
+    return State(by_label, list(plans), list(seed_reports), NOTE)
+
+
+def plan(name, status="draft", unit="u"):
+    return {"file": name + "-plan.md", "Status": status, "Item": "none", "Unit": unit,
+            "Branch": name, "Base": "main"}
+
+
+def report(unit="u", tracker=None, orientation=False, gitignore=False):
+    return {"file": unit + "-seed.md", "unit": unit, "tracker_skill": tracker,
+            "orientation": orientation, "gitignore": gitignore}
+
+
+def next_commands(text):
+    """Return the command of each outcome that a printed step names, by its words."""
+    commands = {}
+    for line in text.split("## Next", 1)[-1].splitlines():
+        if line.startswith("- "):
+            words, _, command = line[2:].partition(": `")
+            commands[words] = command.rstrip("`")
+    return commands
+
+
+def argv_of(command):
+    """Return the arguments of a printed command, each optional option left
+    out."""
+    words = shlex.split(command)[2:]
+    argv, optional = [], False
+    for w in words:
+        if w.startswith("["):
+            optional = True
+        if not optional:
+            argv.append("u" if w == "<unit>" else w)
+        if w.endswith("]"):
+            optional = False
+    return argv
+
+
+# Each row holds a situation by name: its State and its facts.
+SITUATIONS = {
+    "items by a skill": (a_state(seed_reports=[report(tracker="kt-tracker")]), {}),
+    "items as GitHub issues": (a_state(seed_reports=[report()], issues="4 in 90 days"), {}),
+    "items in another tracker": (a_state(seed_reports=[report()], item_keys="branches AB-<n> 3/5, titles none"), {}),
+    "no tracker": (a_state(seed_reports=[report()]), {}),
+    "the gitignore commit alone": (a_state(seed_reports=[report(gitignore=True)],
+                                           root_agents="Layout, Documentation strategy"), {}),
+    "the orientation alone": (a_state(seed_reports=[report(orientation=True)],
+                                      root_agents="Layout, Documentation strategy"), {}),
+    "all three of the first plan": (
+        a_state(seed_reports=[report(gitignore=True, orientation=True)]), {}),
+    "the documentation structure alone": (a_state(seed_reports=[report()]), {}),
+    "a run that opened at the seed report": (a_state(seed_reports=[report()]), {}),
+    "none of the first plan": (a_state(seed_reports=[report()],
+                                       root_agents="Layout, Documentation strategy"), {}),
+    "a shared repository without a documentation structure": (
+        a_state(seed_reports=[report()], owner="shared"), {}),
+    "a run that opened at draft plans": (
+        a_state(plans=[plan("a")], seed_reports=[report()]), {"drafts": "yes"}),
+}
+
+
+class StepsTest(unittest.TestCase):
+    def test_every_outcome_names_a_step_and_its_command_is_taken(self):
+        for name, s in step.STEPS.items():
+            for o in s.outcomes:
+                with self.subTest(step=name, outcome=o.words):
+                    self.assertIn(o.step, list(step.STEPS) + ["open"])
+                    argv = argv_of(step.command("s.py", o.step, o.options))
+                    self.assertEqual(step.parse_args(argv)[0], o.step)
+
+    def test_each_parts_function_returns_the_parts_of_its_situation(self):
+        cases = {
+            "items by a skill": (step.items_parts,
+                                 ["read-report", "items", "items-skill", "handing"]),
+            "items as GitHub issues": (step.items_parts, ["read-report", "items", "items-github"]),
+            "items in another tracker": (step.items_parts, ["read-report", "items", "items-other"]),
+            "the gitignore commit alone": (step.answers_parts, ["answers", "gitignore", "facts"]),
+            "the orientation alone": (step.answers_parts, ["answers", "orientation", "facts"]),
+            "all three of the first plan": (
+                step.answers_parts, ["answers", "gitignore", "orientation", "structure", "facts"]),
+            "the documentation structure alone": (step.answers_parts,
+                                                  ["answers", "structure", "facts"]),
+            "none of the first plan": (step.answers_parts, ["answers", "facts"]),
+            "a shared repository without a documentation structure": (
+                step.answers_parts, ["answers", "facts"]),
+            "a run that opened at draft plans": (step.review_parts, ["review-resume", "review"]),
+            "a run that opened at the seed report": (step.review_parts, ["review"]),
+        }
+        for name, (parts, expected) in cases.items():
+            with self.subTest(name):
+                state, facts = SITUATIONS[name]
+                self.assertEqual(parts(state, facts), expected)
+
+
+class FirstAndNextStepTest(unittest.TestCase):
+    def test_each_state_opens_at_its_step(self):
+        cases = {
+            "a Stop": (Stop("no GitHub origin"), {}, "stop"),
+            "nothing at this stage": (a_state(), {}, "stop"),
+            "one seed report": (a_state(seed_reports=[report()]), {}, "rules"),
+            "two units": (a_state(seed_reports=[report("a"), report("b")]), {}, "unit"),
+            "two units, one named": (a_state(seed_reports=[report("a"), report("b")]),
+                                     {"unit": "b"}, "rules"),
+            "drafts": (a_state(plans=[plan("x")]), {}, "review"),
+            "drafts of one unit beside the seed report of another": (
+                a_state(plans=[plan("x", unit="a")], seed_reports=[report("b")]), {}, "unit"),
+            "plans all approved": (a_state(plans=[plan("x", "approved")]), {"unit": "u"}, "stop"),
+            "a plans folder that could not be read": (
+                a_state(seed_reports=[report()])._replace(by_label={
+                    **a_state().by_label, "plan": ["unknown (/h/plans: Permission denied)"]}),
+                {}, "stop"),
+            "plans all approved with the seed report left": (
+                a_state(plans=[plan("x", "approved")], seed_reports=[report()]), {}, "stop"),
+        }
+        for name, (state, facts, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(step.first_step(state, facts), expected)
+
+    def test_the_stop_of_an_unread_plans_folder_carries_its_reason(self):
+        state = a_state()._replace(by_label={
+            **a_state().by_label, "plan": ["unknown (/h/plans: Permission denied)"]})
+        self.assertIn("Permission denied", step.stop_reason(state, {}))
+
+    def test_each_command_names_the_next_step_that_applies(self):
+        state = a_state(seed_reports=[report()])
+        texts = step.read_texts(step.STEPS_FOLDER)
+        commands = next_commands(step.render_step("answer", state, {"unit": "u"}, texts, "s.py"))
+        for o in step.STEPS["answer"].outcomes:
+            with self.subTest(o.words):
+                self.assertEqual(argv_of(commands[o.words])[0],
+                                 step.next_step(o.step, state, {"unit": "u"}))
+
+    def test_each_tracker_evidence_gives_how_items_are_made(self):
+        cases = {
+            "no tracker": (a_state(seed_reports=[report()]), step.NO_ITEMS, "rules"),
+            "GitHub issues alone": (a_state(seed_reports=[report()], milestones="1 open"),
+                                    step.AS_GITHUB_ISSUES, "items"),
+            "another tracker's keys beside GitHub issues": (
+                a_state(seed_reports=[report()], issues="4 in 90 days",
+                        item_keys="branches AB-<n> 3/5, titles none"),
+                step.IN_ANOTHER_TRACKER, "items"),
+            "a skill named beside tracker evidence": (
+                a_state(seed_reports=[report(tracker="kt-tracker")], issues="4 in 90 days"),
+                step.BY_SKILL, "items"),
+            "a skill with no evidence": (a_state(seed_reports=[report(tracker="kt-tracker")]),
+                                         step.BY_SKILL, "items"),
+            "one key-like name among many, beside GitHub issues": (
+                a_state(seed_reports=[report()], issues="40 in 90 days",
+                        item_keys="branches lodash-<n> 1/30, titles none"),
+                step.AS_GITHUB_ISSUES, "items"),
+            "evidence that reads unknown": (
+                a_state(seed_reports=[report()], issues="unknown (gh: timeout)"),
+                step.IN_ANOTHER_TRACKER, "items"),
+        }
+        for name, (state, way, first) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(step.items_made_by(state, {}), way)
+                self.assertEqual(step.next_step("items", state, {}), first)
+
+
+class MainTest(unittest.TestCase):
+    # A State that the test built stands for the read of the repository, and
+    # the run file lies in a home folder of the test.
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="kt-plan-")
+        self.addCleanup(shutil.rmtree, self.root)
+        self.home = os.path.join(self.root, "home")
+        os.makedirs(self.home)
+        self.state = a_state(seed_reports=[report()], issues="4 in 90 days")
+
+    def call(self, *argv):
+        """Run main with argv and return the status, stdout and stderr."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = step.main(list(argv), cwd=self.root, home=self.home,
+                               today=datetime.date(2026, 12, 1),
+                               read=lambda cwd, home, today: self.state)
+        return status, out.getvalue(), err.getvalue()
+
+    def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
+        path = ["each issue has its item", "the rules are read, and each conflict is asked",
+                "each plan is written", "each answer is written down", "each plan is checked",
+                "the owner answered the review", "the owner approved"]
+        status, out, _ = self.call("open")
+        for words in path:
+            self.assertEqual(status, 0)
+            status, out, _ = self.call(*argv_of(next_commands(out)[words]))
+        self.assertEqual(status, 0)
+        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["approve"].title), out)
+        self.assertNotIn("## Next", out)
+
+    def test_a_later_call_reads_what_an_earlier_one_reported(self):
+        self.state = a_state(seed_reports=[report("a"), report("b")])
+        self.call("open", "--unit", "b")
+        # The repository changes after `open`, and the later call still
+        # prints the unit that `open` recorded.
+        self.state = a_state()
+        _, out, _ = self.call("approve")
+        self.assertIn("/h/plans/b-seed.md", out)
+
+    def test_a_run_without_a_unit_refuses_a_later_step(self):
+        self.state = a_state(seed_reports=[report("a"), report("b")])
+        self.call("open")
+        status, out, err = self.call("rules")
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertIn("open --unit", err)
+
+    def test_a_stop_of_a_unit_writes_no_run_file(self):
+        self.state = a_state(plans=[plan("x", "approved")], seed_reports=[report()])
+        self.call("open")
+        status, _, err = self.call("write", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertIn("open", err)
+
+    def test_a_stop_ends_the_run_of_an_earlier_open(self):
+        self.call("open")
+        self.state = Stop("no GitHub origin")
+        self.call("open")
+        status, _, err = self.call("write", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertIn("open", err)
+
+    def test_a_review_after_a_redirect_reads_no_answer_first(self):
+        resume = step.read_texts(step.STEPS_FOLDER)["review-resume"].splitlines()[0]
+        self.state = a_state(plans=[plan("a")], seed_reports=[report()])
+        _, out, _ = self.call("open")
+        # The first line of the part holds the unit's placeholder, so only
+        # the text before it is compared.
+        self.assertIn(resume.split("{{")[0], out)
+        _, out, _ = self.call("review", "--unit", "u")
+        self.assertNotIn(resume.split("{{")[0], out)
+
+    def test_a_call_for_another_unit_is_refused(self):
+        self.call("open")
+        status, _, err = self.call("write", "--unit", "other")
+        self.assertEqual(status, 2)
+        self.assertIn("open", err)
+
+    def test_a_call_without_open_names_open(self):
+        status, out, err = self.call("write", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertIn("open", err)
+        self.assertEqual(out, "")
+
+    def test_an_unwritable_run_file_gives_one_line(self):
+        # The home folder is a file, so the folder of the run files cannot
+        # be made.
+        shutil.rmtree(self.home)
+        open(self.home, "w").close()
+        status, out, err = self.call("open")
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(len(err.splitlines()), 1)
+
+    def test_the_frame_prints_above_the_first_step_and_not_above_a_stop(self):
+        frame = step.read_texts(step.STEPS_FOLDER)["frame"].splitlines()[0]
+        _, out, _ = self.call("open")
+        self.assertTrue(out.startswith(frame))
+        _, out, _ = self.call("write", "--unit", "u")
+        self.assertNotIn(frame, out)
+        self.state = Stop("no GitHub origin")
+        _, out, _ = self.call("open")
+        self.assertNotIn(frame, out)
+
+
+if __name__ == "__main__":
+    unittest.main()

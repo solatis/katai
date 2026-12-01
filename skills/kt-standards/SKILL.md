@@ -118,16 +118,6 @@ Where the repository has no "Documentation strategy":
 An author reads each rule file its work is held to, before the first work
 of that subject, and no file more. Each stage of the plugin reads at these points:
 
-- The plan stage, before it writes the first plan: `comments.md`,
-  `prose.md`, `narrative.md`, `names.md`, `code.md`, `tests.md` and
-  `placement.md`. Its sketches, the claims and names of its Rationale and
-  Design, its Tests part and the homes of its reasons are of these
-  subjects. Its audits hold the Design to `code.md` and `names.md` and the
-  Tests part to `tests.md`, its step check holds the sketches to the
-  numbering of `comments.md`, and the build's audit holds its claims to the
-  cut pass of `narrative.md`. The plan does not read
-  `narrative-languages.md`, whose examples are of code in languages, which
-  the build writes.
 - The build stage, before the first commit of the session: `comments.md`,
   `prose.md`, `narrative.md`, `narrative-languages.md`, `placement.md`,
   `names.md`, `code.md` and `tests.md`. Its commits carry code, tests,

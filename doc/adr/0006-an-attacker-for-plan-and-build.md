@@ -22,9 +22,10 @@ that a claim that held can be told from one that was not attacked.
 Two checks run on it, because the claims of a plan and of a built change
 differ, and so does what the attacker may open:
 
-- `kt:attack-plan` attacks decisions: the Outcome, the Rationale rows, the
-  table of pieces, the contracts of the sketches and the entries of the
-  Tests part. Its prompt holds the plan's Outcome alone. It searches the
+- The attack on a plan, whose task `attack_task.py` of `kt-plan` writes,
+  attacks decisions: the Outcome, the Rationale rows, the table of pieces,
+  the contracts of the sketches and the entries of the Tests part. Its task
+  holds the plan's Outcome alone. It searches the
   tree for the pieces that the Outcome's work meets and writes what the end
   state does with each before it opens the plan, so that the author's
   reasons do not shape that list. Then it reads the plan and the tree of
@@ -36,8 +37,8 @@ differ, and so does what the attacker may open:
   repeats the tree. It reads no plan, because the author's reasons would
   tell it why the code is right.
 
-The attack on a built change reads no rule file. `kt:attack-plan` reads rules
-13 to 18 of `code.md` and its section on pieces, because the plan's table
+The attack on a built change reads no rule file. The attack on a plan reads
+rules 13 to 18 of `code.md` and its section on pieces, because the plan's table
 states its claims in their terms, and no other rule. Each runs first among the
 checks of its stage that read the design, because its findings change the
 most. A finding is closed by a change, a question to the owner, or a decline
@@ -82,6 +83,8 @@ units show whether its findings are cases or opinions, and the examples in
 `skills/kt-standards/subagents/kt-attacker.md` are the place to correct
 that.
 
-The plan attack's Outcome is printed into its prompt by a one-line `awk`
-call, because a fork that reads the plan whole has the Design in its
-context before it searches.
+`attack_task.py` of `kt-plan` cuts the plan's Outcome into the attacker's
+task, because an attacker that reads the plan whole has the Design in its
+context before it searches. The attack on a plan is the plan stage's own
+check, so its task lives in `kt-plan`. The audits of a plan run through
+`reader_task.py` of the standards beside `kt-plan`.

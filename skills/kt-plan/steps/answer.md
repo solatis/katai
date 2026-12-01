@@ -1,0 +1,21 @@
+The owner's answer is one of two.
+
+- An approval, also one that carries remarks. Fold each remark into the plans
+  it reaches, as "Remarks and rules" in the frame says. A remark that reopens
+  the shape makes the answer a redirect, because the owner has not seen the
+  tables that it changes. A remark about comments rewrites every sketch it
+  concerns, as the shape of a plan, Design, says, and the step check runs
+  again on the plans it changed. Where this session has not printed the shape
+  of a plan, `{{write_command}}` prints it. Read it, and go on with the
+  command of the way the answer ends, below, not with the commands that step
+  prints. A remark that corrects a value which holds beyond this unit, such as
+  the reviewer or a release line, also becomes a sentence of the local note,
+  as "Where a fact goes" below says, and so does a drop of the orientation
+  commit, such as "The root `AGENTS.md` takes no orientation." The plans count
+  as approved without a second review.
+- A reply that does not approve is a redirect, also when it only asks
+  something back. Answer what it asks, and fold every point of it into the
+  plans it reaches, as the remarks of an approval are folded. An issue it
+  adds gets its item and its plan. Run the step check again on the plans it
+  changed, and show all of the unit's plans for review again. Never start
+  code on a plan the owner redirected.

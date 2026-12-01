@@ -1,0 +1,94 @@
+"""Tests of the texts of `kt-plan` against the table of steps and against the
+texts of the clone that they rest on."""
+
+import contextlib
+import io
+import os
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import attack_task  # noqa: E402
+import step  # noqa: E402
+from test_step import SITUATIONS  # noqa: E402
+
+# The report text of the seed, which says which sections a seed report holds.
+REPORT_TEXT = os.path.join(os.path.dirname(step.SKILL), "kt-start", "steps", "report.md")
+
+
+class StepTextsTest(unittest.TestCase):
+    # The table of steps is checked against the files of `steps/` on disk,
+    # where a missing file would otherwise show only when a session reaches
+    # that step.
+    def setUp(self):
+        self.texts = step.read_texts(step.STEPS_FOLDER)
+
+    def test_every_step_fills_in_every_state(self):
+        for situation, (state, facts) in SITUATIONS.items():
+            facts = {**facts, "unit": "u"}
+            # A step that a run has no use for is never printed in it.
+            for name in {step.next_step(n, state, facts) for n in step.STEPS}:
+                with self.subTest(situation=situation, step=name):
+                    self.assertTrue(step.render_step(name, state, facts, self.texts, "s.py"))
+
+    def test_every_file_of_steps_is_a_part_of_some_step(self):
+        used = {"frame"}
+        for state, facts in SITUATIONS.values():
+            for name, s in step.STEPS.items():
+                if step.next_step(name, state, facts) == name:
+                    used |= set(s.parts(state, {**facts, "unit": "u"}))
+        self.assertEqual(set(self.texts) - used, set())
+
+    def test_no_text_names_a_plugin_skill_or_a_path_variable(self):
+        plugin = re.compile(r"`/?kt:|\$\{CLAUDE_|\{\{skill_dir\}\}")
+        for name, text in self.texts.items():
+            with self.subTest(name):
+                self.assertIsNone(plugin.search(text))
+
+
+class TextsOfTheCloneTest(unittest.TestCase):
+    def test_the_report_text_of_kt_start_holds_what_the_reader_looks_for(self):
+        with open(REPORT_TEXT) as f:
+            text = f.read()
+        for heading in ("`# Where`", "`# Orientation`", "`# Proposed commits`"):
+            with self.subTest(heading):
+                self.assertIn(heading, text)
+        self.assertIn("`steps: tracker <skill | none>,", text)
+        self.assertRegex(text, r"\nunit: [a-z-]+\n")
+
+    def test_the_attack_task_of_a_plan_fills(self):
+        root = tempfile.mkdtemp(prefix="attack-")
+        self.addCleanup(shutil.rmtree, root)
+        plan, out = os.path.join(root, "x-plan.md"), os.path.join(root, "task.md")
+        with open(plan, "w") as f:
+            f.write("Status: draft\n\n# 1. Outcome\n\nThe uploads retry.\n\n# 2. Rationale\n")
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.assertEqual(attack_task.main([plan, "--out", out]), 0)
+        with open(out) as f:
+            task = f.read()
+        self.assertIn(plan, task)
+        self.assertIn("The uploads retry.", task)
+        # The Outcome section of the task ends before the plan's next
+        # heading, so no Rationale reaches the attacker.
+        self.assertNotIn("Rationale\n", task.split("## The Outcome")[1].split("##")[0])
+        self.assertNotIn("{{", task)
+        self.assertIn("prompt: Read %s" % out, printed.getvalue())
+
+    def test_a_plan_that_is_no_utf8_is_one_line(self):
+        root = tempfile.mkdtemp(prefix="attack-")
+        self.addCleanup(shutil.rmtree, root)
+        plan = os.path.join(root, "x-plan.md")
+        with open(plan, "wb") as f:
+            f.write(b"# Outcome\n\xe9\n")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(attack_task.main([plan, "--out", os.path.join(root, "t.md")]), 2)
+        self.assertEqual(len(err.getvalue().splitlines()), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
