@@ -18,10 +18,10 @@ This file is for agents that change katai itself.
   `python3 -m unittest discover -s e2e`. The run at the root does not enter
   it.
 - Temporary: a folder of `skills/` without `kt-`, and the folder `agents/`,
-  are installed by nothing, and an edit to them reaches no agent. Each waits
-  for the change that moves it into a `kt-` folder. Until then, the stages
-  run in Claude Code from katai's Claude Code plugin at commit `d4a658a`,
-  installed as the README of that commit says. This note goes when no such
+  are installed by nothing. The stages run in Claude Code from katai's
+  Claude Code plugin at commit `d4a658a`, installed as the README of that
+  commit says, so an edit to them on a branch reaches no agent. Each waits
+  for the change that moves it into a `kt-` folder. This note goes when no such
   folder is left.
 - `skills/` holds one folder per skill. `start`, `start-next`, `plan`, `build`
   and `merge` are the stage commands the owner types, as `/kt:<name>` in
@@ -74,7 +74,7 @@ This file is for agents that change katai itself.
   it, also outside the stages. Its `scripts/` holds the step script and its
   tests: `python3 -m unittest` in that folder. Its subagent
   `subagents/kt-explorer.md` explores one focus area, the part of the
-  codebase that the survey step gives it.
+  codebase that the session running the skill assigns to it.
 - `doc/adr/` holds katai's decision records.
 
 ## What may go into katai
@@ -109,8 +109,9 @@ that repository's instruction file.
 
 - An edit in a `kt-` folder reaches an agent when
   `python3 install.py install <agent>` runs again from the clone. Work on a
-  branch in a separate worktree, so that the main checkout stays on the
-  commit that the plugin runs the stages from.
+  branch in a separate worktree, so that the main checkout, the clone that
+  the plugin was installed from, stays on `d4a658a`, the commit that the
+  plugin runs the stages from.
 - A change to katai, also one that adds a skill, an agent or a file, opens
   its design with the end state and the table of
   `skills/standards/code.md`, "The pieces a change meets", for each skill,
