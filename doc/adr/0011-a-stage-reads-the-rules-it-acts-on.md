@@ -133,7 +133,7 @@ the frame and the steps of the four stages hold their sentences.
 The reads of git and GitHub and the parse of a plan's header exist in
 several scripts, one per stage, and only a review keeps them in step.
 
-The overhaul left these for later. Each comes back with a change whose
+The conversion of the stages to steps left these for later. Each comes back with a change whose
 evidence shows the need, as rule 13 of `code.md` asks of what a change leaves
 out:
 
