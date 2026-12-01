@@ -172,6 +172,14 @@ class SubagentFileTest(unittest.TestCase):
                     )
                     self.assertEqual(body, s.body)
 
+    def test_access_all_gets_no_tools_line(self):
+        for agent in ("claude", "pi"):
+            with self.subTest(agent):
+                _, text = install.subagent_file(install.PROFILES[agent],
+                                                SUBAGENT._replace(access=install.ALL))
+                keys, _ = install.front_matter("kt-x.md", text)
+                self.assertNotIn("tools", keys)
+
     def test_codex_parses_as_toml_with_the_body_as_instructions(self):
         file_name, text = install.subagent_file(install.PROFILES["codex"], SUBAGENT)
         self.assertEqual(file_name, "kt-x.toml")
