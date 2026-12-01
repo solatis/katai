@@ -20,11 +20,6 @@ you read below:
    shows the draft to the owner for review, and writes the record once the
    owner approves it.
 
-You change no file, you send no message, and you propose no rule text.
-You have every tool of the merge session, because katai cannot name
-the tools of the owner's review channel. Only this text keeps you from
-writing a file.
-
 The owner picks, for the reason "Lessons" gives, so each candidate states
 its assessment plainly enough to be judged on its own, and leaves the
 weighing to the owner. A rule changes later, in the improvement session
@@ -123,10 +118,10 @@ none, name the home that fits. The lesson itself stays in the record.
 
 ## Before and after
 
-In the `draft` pass, each picked lesson carries a before and an after: what the work said at the marked
-spot when the owner marked it, and what it said once the remark was
-answered. They are the contrast that a later reader weighs a rule against,
-and they come from the work, never from you.
+In the `draft` pass, each picked lesson carries a before and an after: what
+the work said at the marked spot when the owner marked it, and what it said
+once the remark was answered. They are the contrast that a later reader weighs
+a rule against, and they come from the work, never from you.
 
 - Code and tests: the before is the marked lines at the head the review
   named, from `git show <head>:<file>`, and the after is the same lines at
