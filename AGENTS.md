@@ -21,8 +21,8 @@ This file is for agents that change katai itself.
   merge stage runs in Claude Code from katai's Claude Code plugin at commit
   `d4a658a`, installed as the README of that commit says, so an edit to it, or
   to the `workflow` and `postmortem` skills it loads, on a branch reaches no
-  agent. They wait for the change that moves the merge stage into a `kt-`
-  folder. This note goes when no such folder is left.
+  agent. The three wait for the change that moves the merge stage into a
+  `kt-` folder. This note goes when no such folder is left.
 - A stage skill is one folder, `skills/kt-<stage>/`, and shares nothing with
   another stage. Its `SKILL.md` holds the gate, where the owner's argument
   is, and one command. `scripts/state.py` reads what the stage acts on, and
