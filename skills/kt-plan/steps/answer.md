@@ -6,7 +6,7 @@ The owner's answer is one of two.
   tables that it changes. A remark about comments rewrites every sketch it
   concerns, as the shape of a plan, Design, says, and the step check runs
   again on the plans it changed. Where this session has not printed the shape
-  of a plan, `{{write_command}}` prints it; read it, and go on with the
+  of a plan, `{{write_command}}` prints it. Read it, and go on with the
   command of the way the answer ends, below, not with the commands that step
   prints. A remark that corrects a value which holds beyond this unit, such as
   the reviewer or a release line, also becomes a sentence of the local note,
