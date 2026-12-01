@@ -66,9 +66,7 @@ A capability that one agent has alone, such as Claude Code's model picked
 for each subagent it starts, is not used. Each of the three agents reads a
 model from a subagent's file, and the installer writes none yet. The survey
 of `kt-codebase-analysis` therefore sends its subagent `kt-explorer` on the
-session's model. Before, it picked the model of each exploration agent by
-the kind of its question, as [0012](0012-scouts-find-places-for-the-seed.md)
-said, and 0012 now says the survey runs on the session's model.
+session's model, as [0012](0012-scouts-find-places-for-the-seed.md) says.
 
 Codex cannot limit a subagent to reading. A subagent of katai that must not
 write keeps to that in Codex only by its text.
