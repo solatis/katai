@@ -188,8 +188,9 @@ def rendered_skill(files, skill_dir):
     any other placeholder.
     """
     path = os.path.join(skill_dir, SKILL_FILE)
+    source = decoded(path, files[SKILL_FILE])
     try:
-        text = fill(decoded(path, files[SKILL_FILE]), {"skill_dir": skill_dir})
+        text = fill(source, {"skill_dir": skill_dir})
     except InstallError as e:
         raise InstallError("%s: %s" % (path, e)) from e
     return {**files, SKILL_FILE: text.encode()}
@@ -307,14 +308,17 @@ def decide_changes(rendered, recorded, on_disk, agent, force):
     """Decide what an install of rendered does to each path, and return one
     Change per path that changes.
 
-    recorded maps a path to its WrittenFile, and on_disk maps a path to the
-    hash of the file there, for every path of rendered and of recorded that
-    is a file. Nothing is read or written here.
+    recorded maps a path to its WrittenFile, and on_disk maps a path to what
+    `disk_hashes` found there, for every path of rendered and of recorded
+    that exists. Nothing is read or written here.
     """
     # An install makes the disk hold rendered for this agent, and nothing else
     # that katai wrote for it. A file that differs from the hash katai
     # recorded for it, or that katai never recorded, is the person's, and
-    # only `force` lets an install write over it or remove it.
+    # only `force` lets an install write over it or remove it. A folder or a
+    # link where a file goes is refused even with `force`, because removing a
+    # folder could lose the person's files, and writing to a link would
+    # write into its target.
     #
     # 1. Each path of rendered is written, adopted or refused. A file that
     #    already holds the rendered bytes is adopted before anything else is
@@ -336,7 +340,9 @@ def decide_changes(rendered, recorded, on_disk, agent, force):
             # hash yet for a file that katai did not write.
             if not (written and written.sha256 == have and agent in written.agents):
                 changes.append(Change(ADOPT, path, data))
-        elif have is None or (written and have == written.sha256) or force:
+        elif have != NOT_A_FILE and (
+            have is None or (written and have == written.sha256) or force
+        ):
             changes.append(Change(WRITE, path, data))
         else:
             changes.append(Change(CONFLICT, path, None))
@@ -348,7 +354,9 @@ def decide_changes(rendered, recorded, on_disk, agent, force):
         if set(written.agents) - {agent}:
             changes.append(Change(RELEASE, path, None))
         # A file that is already gone leaves the record without a conflict.
-        elif path not in on_disk or on_disk[path] == written.sha256 or force:
+        elif path not in on_disk or on_disk[path] == written.sha256 or (
+            force and on_disk[path] != NOT_A_FILE
+        ):
             changes.append(Change(REMOVE, path, None))
         else:
             changes.append(Change(CONFLICT, path, None))
@@ -366,7 +374,7 @@ def next_manifest(recorded, decided, agent):
             agents = set(written.agents) if written else set()
             after[c.path] = WrittenFile(digest(c.rendered_bytes), tuple(sorted(agents | {agent})))
         elif c.kind == REMOVE:
-            after.pop(c.path, None)
+            del after[c.path]
         elif c.kind == RELEASE:
             left = tuple(a for a in written.agents if a != agent)
             # A file with no agent left is dropped from the record, and stays
@@ -381,10 +389,28 @@ def next_manifest(recorded, decided, agent):
 def conflict_lines(found):
     """Return one line per conflict, each naming the file and what the person can do."""
     return [
-        "conflict: %s differs from what katai wrote; move it away, or pass --force "
-        "to overwrite or remove it" % c.path
+        "conflict: %s differs from what katai wrote, or is no file; move it away, "
+        "or, for a file, pass --force to overwrite or remove it" % c.path
         for c in found
     ]
+
+
+def split_subagents(top, files):
+    """Return the files of the skill at top as a pair: the files it installs,
+    and the texts of its subagents, each by relative path."""
+    texts = {p: decoded(os.path.join(top, p), b) for p, b in files.items() if is_subagent(p)}
+    return {p: b for p, b in files.items() if p not in texts}, texts
+
+
+def home_and_env(given_home, default_home, env):
+    """Return the home folder and the environment an install reads.
+
+    A given home is a scratch folder, and the environment then counts as
+    empty, so that no variable moves a root out of it.
+    """
+    if given_home:
+        return os.path.abspath(given_home), {}
+    return default_home, env
 
 
 def read_skills(source):
@@ -411,9 +437,7 @@ def read_skills(source):
                     full = os.path.join(dirpath, f)
                     with open(full, "rb") as fh:
                         files[os.path.relpath(full, top)] = fh.read()
-        texts = {p: decoded(os.path.join(top, p), files.pop(p))
-                 for p in sorted(files) if is_subagent(p)}
-        skills[name] = (files, texts)
+        skills[name] = split_subagents(top, files)
     return skills
 
 
@@ -517,9 +541,7 @@ def install_agents(args, source, default_home, env, out, err):
     """
     # Each agent is handled alone, with the manifest as the agent before it
     # left it, so that the second agent of a shared folder adopts what the
-    # first one wrote. The skills are read once, before the first agent. With
-    # `--home`, env counts as empty, so that no variable moves a root out of
-    # the scratch folder.
+    # first one wrote. The skills are read once, before the first agent.
     #
     # 1. We compute what the agent gets, which is nothing for an uninstall.
     # 2. We decide the changes from the manifest and the disk.
@@ -529,8 +551,7 @@ def install_agents(args, source, default_home, env, out, err):
     #    two, the next install adopts each file that was written whole, and
     #    drops the record of each file that was removed. A file cut short by
     #    the crash matches no hash and is a conflict.
-    home = os.path.abspath(args.home) if args.home else default_home
-    env = {} if args.home else env
+    home, env = home_and_env(args.home, default_home, env)
     manifest = os.path.join(home, *MANIFEST_PATH)
     try:
         skills = with_parsed_subagents(read_skills(source)) if args.command == "install" else {}
