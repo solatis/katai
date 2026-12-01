@@ -254,6 +254,8 @@ class MainTest(unittest.TestCase):
         resume = step.read_texts(step.STEPS_FOLDER)["review-resume"].splitlines()[0]
         self.state = a_state(plans=[plan("a")], seed_reports=[report()])
         _, out, _ = self.call("open")
+        # The first line of the part holds the unit's placeholder, so only
+        # the text before it is compared.
         self.assertIn(resume.split("{{")[0], out)
         _, out, _ = self.call("review", "--unit", "u")
         self.assertNotIn(resume.split("{{")[0], out)
