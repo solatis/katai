@@ -2,11 +2,10 @@
 
 Date: 2026-12-01
 
-Temporary: the seed stage, `kt-start` and `kt-start-next`, and the plan
-stage, `kt-plan`, run as steps. The build and merge stages still run from
-katai's Claude Code plugin as one text each, with the side files of
-`skills/workflow/`. This note goes when the build and merge stages are
-converted.
+Temporary: the seed stage, `kt-start` and `kt-start-next`, the plan stage,
+`kt-plan`, and the build stage, `kt-build`, run as steps. The merge stage
+still runs from katai's Claude Code plugin as one text, with the side files
+of `skills/workflow/`. This note goes when the merge stage is converted.
 
 ## Context
 
@@ -76,7 +75,20 @@ rests on, and the project seed and the candidates step hold the few they
 act on.
 
 A rule has one home, which is now a part of a step's text. Where two steps
-need a rule, both take the same part.
+need a rule, both take the same part. Each step names the rule files of the
+standards it reads by their paths, and the standards keep no list of who
+reads what.
+
+A step that judges a pull request, such as the review of the build and its
+message, reads the owner's pull requests again before it prints, because
+their checks and review states change after the stage opens. Every other
+step prints from the run file.
+
+The build watches CI with `gh pr checks <n> --watch` in the background where
+the agent can run a command there and is told when it ends, and goes on to
+the next issue meanwhile. In an agent without a background command, such as
+pi, it runs `gh pr checks <n>` again while a check is pending, and there the
+session waits for CI before it goes on to the next issue or to the review.
 
 ## Rejected alternatives
 
@@ -103,7 +115,13 @@ need a rule, both take the same part.
   needs a third reader of the state.
 - The read list in the standards, with side files named by a path variable,
   which this record held before. Only Claude Code fills in that variable,
-  and the list held every situation for every stage.
+  and the list held every situation for every stage. Kept as an index, it
+  would go stale with every step that changes what it reads.
+- A fresh read of GitHub in every step, which costs seconds per call, or
+  the state of `open` for the review, which is stale by the time CI ended.
+- The watch script of the github skill for the build's CI, which reads the
+  runs of GitHub Actions only, where the build reads the checks of a pull
+  request whatever CI made them.
 
 ## Consequences
 

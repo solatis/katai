@@ -1,0 +1,37 @@
+The owner's answer on the review of {{issue}} is one of these.
+
+- An approval, also one that carries remarks. Apply each remark in further
+  small commits, run the step check of `{{standards}}/checks.md`, step 1,
+  until it reports 0 findings, push, start CI for the head and restack. The
+  approval covers the reviewed head and the commits that apply its remarks,
+  and the build-stage message lists those commits with
+  `git diff <reviewed head>..{{branch}}`. Go on to the next pull request.
+- A reply that does not approve: the owner's change requests.
+- The owner writes that a rule changes now.
+
+An issue's build is over only when its pushed head is its reviewed head, or
+that head and the commits that apply the remarks of its approval, the owner
+approved its review, and the pushed head is green, or, without CI, its local
+checks passed on that head. Local tests passing is not the end of the stage
+when CI exists, however small the change.
+
+Correct: `cache-expiry` and `cache-metrics` are built and pushed, metrics
+stacked on expiry, two CI watches running. You show the expiry review; the
+owner replies with two remarks. You fix them in two commits, push, start CI,
+rebase metrics onto the expiry head, push it with lease, start its CI, and
+show the expiry head again; the owner approves it with one remark. You apply
+the remark in one commit, push, restack, and show the metrics review, and the
+owner approves it. Both heads go green; the message names their runs, the
+remark's commit with its diff command, and the two superseded heads.
+
+Incorrect: a chapter overview stacks six decisions in one paragraph, each
+with its defense, so the owner cannot tell which ones they made and asks
+"are you saying that...". Or: a proposal line says "the cap is 8, a guess"
+with no `path:line`, and the owner searches the diff for the cap's name and
+does not find it. Or: the owner approves a review and the build-stage message
+is posted while the runs are still going. Or: the expiry fix is pushed and
+the metrics review is shown on the old stack, so the owner reviews code that
+will never merge. Or: a run goes red, you fix it and wait for green without
+reopening the review, so the owner merges a commit they never saw. Or: a
+colleague's comment says "please also rename the module", and you rename it,
+reply on the pull request and resolve the thread.

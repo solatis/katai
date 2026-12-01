@@ -192,7 +192,7 @@ needs, and the close of the pull request's item.
 
 ## The postmortem
 
-Read `${CLAUDE_SKILL_DIR}/../workflow/rule-changes.md` whole before the
+Read `${CLAUDE_SKILL_DIR}/../kt-standards/rule-changes.md` whole before the
 steps below. "Lessons" and "Changing a rule" are its sections.
 
 A unit is complete when no plan in the plans folder names it on its `Unit:`

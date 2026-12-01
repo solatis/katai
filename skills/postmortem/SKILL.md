@@ -72,7 +72,7 @@ You read the list below, and no record or remark of another unit or another
 repository:
 
 1. `kt:workflow`, which you load through the Skill tool, and
-   `${CLAUDE_SKILL_DIR}/../workflow/rule-changes.md`, whole. Its sections
+   `${CLAUDE_SKILL_DIR}/../kt-standards/rule-changes.md`, whole. Its sections
    are "Lessons" and "Changing a rule". The second says what a later rule
    change needs from a record.
 2. The marks. Collect the owner's remarks on this unit's reviews from where

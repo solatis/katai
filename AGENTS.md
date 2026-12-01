@@ -17,11 +17,12 @@ This file is for agents that change katai itself.
 - `e2e/` holds the one test that starts `install.py` as a program:
   `python3 -m unittest discover -s e2e`. The run at the root does not enter
   it.
-- Temporary: a folder of `skills/` without `kt-` is installed by nothing.
-  The build and merge stages run in Claude Code from katai's Claude
-  Code plugin at commit `d4a658a`, installed as the README of that commit
-  says, so an edit to them on a branch reaches no agent. Each waits for the
-  change that moves it into a `kt-` folder. This note goes when no such
+- Temporary: a folder of `skills/` without `kt-` is installed by nothing. The
+  merge stage runs in Claude Code from katai's Claude Code plugin at commit
+  `d4a658a`, installed as the README of that commit says, so an edit to it, or
+  to the `workflow` and `postmortem` skills it loads, on a branch reaches no
+  agent. The merge stage, `workflow` and `postmortem` wait for the change that
+  moves the merge stage into a `kt-` folder. This note goes when no such
   folder is left.
 - A stage skill is one folder, `skills/kt-<stage>/`, and shares nothing with
   another stage. Its `SKILL.md` holds the gate, where the owner's argument
@@ -46,19 +47,19 @@ This file is for agents that change katai itself.
   writes into a file. `kt-plan` runs the audits of a plan through
   `reader_task.py` of `kt-standards`, so it needs that skill beside it. Its
   tests are in its `scripts/`: `python3 -m unittest` in that folder.
-- `skills/` holds the plugin's `build` and `merge`, the stage commands the
-  owner types as `/kt:<name>` in Claude Code. `workflow` and `postmortem` are
-  loaded by those and never typed.
+- `skills/kt-build/` is the build stage in that form. Its tests are in its
+  `scripts/`: `python3 -m unittest` in that folder.
+- `skills/merge/` is the plugin's merge stage, the command the owner types as
+  `/kt:merge` in Claude Code. `workflow` and `postmortem` are loaded by it
+  and never typed.
 - `skills/kt-github/` holds the commands of the pull-request and merge
   steps, and its watchers of checks and reviews in `scripts/`. The model also
   loads it when pull-request work comes up outside a stage, and another
   skill may refer to it as "the github skill".
-- `skills/workflow/SKILL.md` holds what the plugin's stages read. Its side
-  files `branches-and-steps.md` and `names-and-facts.md` hold what only some
-  of them act on, and the list at the top of `SKILL.md` says
-  which stage reads each. The "Changing a rule" section of
-  `skills/workflow/rule-changes.md` beside it holds for every change to a
-  skill here.
+- `skills/workflow/SKILL.md` holds what the plugin's merge stage reads. Its
+  side files `branches-and-steps.md` and `names-and-facts.md` hold what only
+  some steps act on, and the list at the top of `SKILL.md` says which reads
+  each.
 - `skills/kt-standards/subagents/` holds the three readers of the checks, one
   per way of reading, and none of them writes: `kt-cold-reader.md`, which
   knows no rule and reports where it stops, `kt-auditor.md`, which holds each
@@ -71,18 +72,17 @@ This file is for agents that change katai itself.
   and how it answers.
 - `skills/kt-standards/` holds the frame every standard shares in `SKILL.md`,
   and one rule file per subject beside it: `comments.md`, `prose.md`,
-  `names.md`, `code.md` and `tests.md`, with `narrative.md` on comments
-  inside functions and `placement.md` on where knowledge lives. Its "What
-  a stage reads" is the read list of the plugin's stages. Beside them,
-  `narrative-languages.md` holds the examples of `narrative.md` in
-  languages, `checks.md` the checks after a change and `repair.md` the
-  repair of existing code and documents. `tasks/audit-reconcile.md` holds
-  how an audit reconciles a change against its plan.
+  `names.md`, `code.md` and `tests.md`, with `narrative.md` on comments inside
+  functions and `placement.md` on where knowledge lives. Each stage's step
+  names the rule files it reads. Beside them, `narrative-languages.md` holds
+  the examples of `narrative.md` in languages, `checks.md` the checks after a
+  change and `repair.md` the repair of existing code and documents.
+  `tasks/audit-reconcile.md` holds how an audit reconciles a change against
+  its plan.
 - `scripts/repo_state.py` runs at the start of each stage of the plugin and
   prints what the stage needs to know about the repository. Temporary: the
   reader of each stage skill, such as `skills/kt-start/scripts/state.py`,
-  replaces it, and it goes when the build and merge stages have their own
-  readers, the merge stage last.
+  replaces it, and it goes when the merge stage has its own reader.
   `scripts/step_check_prs.py` runs at the start of the merge stage. Their
   tests are beside them: `python3 -m unittest` in that folder.
 - `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
@@ -125,6 +125,8 @@ that repository's instruction file.
 
 ## Changing katai
 
+- The "Changing a rule" section of `skills/kt-standards/rule-changes.md`
+  holds for every change to a skill here.
 - An edit in a `kt-` folder reaches an agent when
   `python3 install.py install <agent>` runs again from the clone. Work on a
   branch in a separate worktree, so that the main checkout stays on the
