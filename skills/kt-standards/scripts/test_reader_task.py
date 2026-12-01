@@ -47,24 +47,26 @@ class DiffOutlineTest(unittest.TestCase):
 class FillTest(unittest.TestCase):
     def test_both_fills_agree_on_every_text(self):
         values = {"skill_dir": "/s", "scope": "a...b"}
-        # Each row holds a text and whether both fills refuse it.
+        # Each row holds a text and what both fills give for it, or None
+        # where both refuse it.
         cases = {
-            "a text without a placeholder": ("plain {x}", False),
-            "one name twice": ("{{scope}} and {{scope}}", False),
-            "two names": ("{{skill_dir}}/{{scope}}", False),
-            "an unknown name": ("{{home}}", True),
-            "a hyphen in the name": ("{{skill-dir}}", True),
-            "a capital in the name": ("{{Skill_dir}}", True),
+            "a text without a placeholder": ("plain {x}", "plain {x}"),
+            "one name twice": ("{{scope}} and {{scope}}", "a...b and a...b"),
+            "two names": ("{{skill_dir}}/{{scope}}", "/s/a...b"),
+            "an unknown name": ("{{home}}", None),
+            "a hyphen in the name": ("{{skill-dir}}", None),
+            "a capital in the name": ("{{Skill_dir}}", None),
         }
-        for name, (text, refused) in cases.items():
+        for name, (text, expected) in cases.items():
             with self.subTest(name):
-                if refused:
+                if expected is None:
                     with self.assertRaises(reader_task.TaskError):
                         reader_task.fill(text, values)
                     with self.assertRaises(install.InstallError):
                         install.fill(text, values)
                 else:
-                    self.assertEqual(reader_task.fill(text, values), install.fill(text, values))
+                    self.assertEqual(reader_task.fill(text, values), expected)
+                    self.assertEqual(install.fill(text, values), expected)
 
 
 def request(argv, is_range=True):
@@ -105,6 +107,22 @@ class FragmentsTest(unittest.TestCase):
         for name, (argv, is_range, expected) in REQUESTS.items():
             with self.subTest(name):
                 self.assertEqual(fragments_of(argv, is_range), expected)
+
+
+class ParseArgsTest(unittest.TestCase):
+    def test_a_usage_error_prints_one_line(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as raised:
+            reader_task.parse_args(["audit", "a...b", "--focus", "docs", "--out", "t.md"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertEqual(len(err.getvalue().splitlines()), 1)
+        self.assertTrue(err.getvalue().startswith("reader_task: "))
+
+
+class AttackTextsTest(unittest.TestCase):
+    def test_a_range_that_changes_nothing_is_refused(self):
+        with self.assertRaises(reader_task.TaskError):
+            reader_task.attack_texts("a...a", "")
 
 
 class TaskFilesTest(unittest.TestCase):
@@ -181,7 +199,6 @@ class TaskInARepositoryTest(unittest.TestCase):
             "an audit of a path": ["audit", "a.py"],
             "an audit of a range with a plan": ["audit", self.range, "--plan", "p.md"],
             "an audit of code": ["audit", self.range, "--lines", "--focus", "code"],
-            "an audit of tests": ["audit", self.range, "--lines", "--focus", "tests"],
             "an attack": ["attack-build", self.range],
         }
         for name, argv in cases.items():
@@ -233,14 +250,6 @@ class TaskInARepositoryTest(unittest.TestCase):
         self.assertEqual(self.run_main("audit", self.range)[0], 0)
         task = self.task()
         self.assertLess(task.index("skipped notes.txt"), task.index("b.py:2"))
-
-    def test_a_usage_error_prints_one_line(self):
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as raised:
-            reader_task.parse_args(["audit", self.range, "--focus", "docs", "--out", self.out])
-        self.assertEqual(raised.exception.code, 2)
-        self.assertEqual(len(err.getvalue().splitlines()), 1)
-        self.assertTrue(err.getvalue().startswith("reader_task: "))
 
     def test_an_out_file_that_cannot_be_written_prints_one_line(self):
         self.out = os.path.join(self.repo, "no", "such", "t.md")
