@@ -133,20 +133,28 @@ the frame and the steps of the four stages hold their sentences.
 The reads of git and GitHub and the parse of a plan's header exist in
 several scripts, one per stage, and only a review keeps them in step.
 
-The conversion of the stages to steps left these for later. Each comes back with a change whose
-evidence shows the need, as rule 13 of `code.md` asks of what a change leaves
-out:
+The conversion of the stages to steps left these for later. Each comes back
+with a change, when the evidence after its entry shows the need, as rule 13 of
+`code.md` asks of what a change leaves out:
 
-- Rule files cut per step and per language.
-- The kind and size of the work as a situation that picks a text.
-- The owner's argument and item lists parsed by the script.
-- The answers of the checks saved by the script.
-- The candidates of `kt-start-next` listed by the script.
-- The values of the context step cut per kind of work.
+- Rule files cut per step and per language: a review where a stage applied a
+  rule meant for another step or language.
+- The kind and size of the work as a situation that picks a text: a unit that
+  followed a text meant for another kind or size of work.
+- The owner's argument and item lists parsed by the script: a stage that
+  misread the owner's argument or an item list.
+- The answers of the checks saved by the script: a review whose check file is
+  missing or not verbatim.
+- The candidates of `kt-start-next` listed by the script: a run that missed or
+  invented a candidate.
+- The values of the context step cut per kind of work: a seed whose context
+  held values the unit never used and lacked one it needed.
 - A check that pins the reads the stage readers copy, and the copies of the
-  form in the four step scripts.
-- A model for `kt-explorer`.
-- A prompt template per stage in pi.
+  form in the four step scripts: a copy that drifted from the others.
+- A model for `kt-explorer`: an exploration that went wrong on the model it
+  inherited.
+- A prompt template per stage in pi: a stage that pi did not open when the
+  owner typed it.
 
 A reader of a step's text opens several part files, and a step is spread
 over a row of the script's table and its parts. The table holds a function
