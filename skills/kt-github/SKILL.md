@@ -1,7 +1,6 @@
 ---
-name: github
+name: kt-github
 description: The github skill -- GitHub pull requests through the gh CLI. Load it whenever a PR must be created, inspected, checked for approval or merge state, watched for checks, reviews or comments, squash-merged, fast-forwarded, merged with a merge commit, stacked or verified after merge, when its branch must be deleted or its merge cherry-picked onto a release line, also from a linked worktree, whenever gh, "pull request", "PR", "merge", "squash" or "cherry-pick after merge" comes up, or when another skill says to open, check or merge a PR. The katai stages load it for their pull-request and merge steps; the owner never types it.
-user-invocable: false
 ---
 
 # GitHub via `gh`
@@ -43,10 +42,23 @@ and `-b ""` an empty one; either keeps `gh` from opening an editor.
 ## Watching checks
 
 ```
-${CLAUDE_SKILL_DIR}/scripts/gh-watch.sh $(git rev-parse <ref>)    # the Actions runs of that commit
+bash "{{skill_dir}}/scripts/gh-watch.sh" $(git rev-parse <ref>)    # the Actions runs of that commit
 ```
 
-Run it in the background. It waits up to `APPEAR_TIMEOUT` for the first run,
+The command is `bash` and the script's path, because the installer copies a
+script's bytes and not its mode. A watch runs in one of two ways:
+
+- Where the agent can run a command in the background and is told when it
+  ends, the watch runs there, and the session goes on meanwhile.
+- Otherwise the watch runs in the foreground with a `CHECKPOINT` that ends
+  it before the agent's limit for one command. The checkpoint leaves room
+  below that limit for one `POLL` interval, because the script tests the
+  checkpoint after a poll and then sleeps, and in `gh-watch.sh` also for the
+  `APPEAR_TIMEOUT` it waits for a first run before its clock starts. With a
+  limit of 600 seconds, `CHECKPOINT=420` leaves room for both defaults. The
+  session runs the same command again while it exits 3.
+
+It waits up to `APPEAR_TIMEOUT` for the first run,
 prints `runs=<ids> sha=<sha> url=...`, and polls until every run is final.
 Only the newest run per workflow and event counts, so a manual re-run
 replaces the run it repeats. Exit codes:
@@ -65,10 +77,12 @@ Env knobs: `GH_REPO`, `POLL` (30 s), `CHECKPOINT` (1800 s), `APPEAR_TIMEOUT`
 ## Watching reviews
 
 ```
-${CLAUDE_SKILL_DIR}/scripts/gh-pr-watch.sh <owner>/<repo>#<n>    # or the PR's URL, or <n> inside a clone
+bash "{{skill_dir}}/scripts/gh-pr-watch.sh" <owner>/<repo>#<n>    # or the PR's URL, or <n> inside a clone
 ```
 
-Run it in the background. It prints `pr=<n> repo=<owner/repo> head=<sha>
+It runs in one of the two ways that "Watching checks" gives. In the
+foreground, its `CHECKPOINT` leaves room for its own `POLL`, 300 seconds by
+default. It prints `pr=<n> repo=<owner/repo> head=<sha>
 url=...`, blocks until the PR's review state changes, prints what changed
 and exits. One run reports one change; relaunch it with the same argument
 to wait for the next. The last seen state is saved under
