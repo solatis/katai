@@ -766,7 +766,11 @@ def read_state(call, pool, checkout, github, home):
     open_pulls, pulls_reason = pulls.result()
     branches = None
     if local_branches is not None:
-        prs = my_prs.result()[0]
+        prs, prs_reason = my_prs.result()
+        # Where the owner's pull requests could not be read, each branch's
+        # state is unknown, and the reason shows under its own label.
+        if prs is None:
+            branches_reason = "the states of the branches: %s" % prs_reason
         held, gone = held_and_gone(plans, local_branches, checkout.worktrees)
         # A plan's branch that is no local branch gets the state of its pull
         # request in every state, because a branch that merged and was
