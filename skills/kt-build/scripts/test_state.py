@@ -1,0 +1,131 @@
+"""Tests of state.py, with temporary repositories and a stand-in for gh."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import state  # noqa: E402
+
+# The environment of every git command of a test, so that the user's own git
+# configuration and global ignore file change nothing. git reads that ignore
+# file under XDG_CONFIG_HOME, and no file lies under the null device.
+ISOLATED = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+            "XDG_CONFIG_HOME": os.devnull,
+            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+ADDRESS = "git@github.com:owner/repo.git"
+# A plan with every header line that the build acts on.
+PLAN = """Status: approved
+Item: none
+Unit: u
+Branch: gone
+Base: main
+PR title: feat(x): add y
+Lands on: main
+Reviewer: someone
+Merge style: squash
+Commit checks: make test
+PR body: the template
+Invoked: none
+Steps: tracker none, pull requests kt-github, CI none, merge kt-github
+
+# 1. Outcome
+"""
+
+
+def git_in(repo, *args):
+    """Run git in `repo` without the user's configuration and return its stripped stdout."""
+    return subprocess.run(["git"] + list(args), cwd=repo, env=dict(os.environ, **ISOLATED),
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def ssh_stand_in(served):
+    """Return an ssh command that runs git's command in `served` and ignores the host.
+
+    git calls it as `<command> <host> "git-upload-pack '<owner>/<repo>.git'"`,
+    so a bare repository at `served/<owner>/<repo>.git` answers the GitHub
+    address that names that path.
+    """
+    return "sh -c 'cd \"$0\" && eval \"git ${2#git-}\"' '%s'" % served
+
+
+class FakeGh:
+    """Answers the gh calls of the read from fixed data: a login, no open and
+    no merged pull request, and the owner's pull requests that `prs` holds.
+
+    Every other command runs for real, with the user's git configuration left
+    out.
+    """
+
+    def __init__(self, prs):
+        self.prs = prs
+
+    def answer(self, args):
+        if args[:2] == ["api", "user"]:
+            return 0, "someone\n", ""
+        if args[:2] == ["api", "graphql"]:
+            query = next(a for a in args if a.startswith("query="))
+            if "viewer" in query:
+                data = {"viewer": {"login": "someone"}, "open": {"nodes": []}}
+            else:
+                data = {"repository": {"pullRequests": {"nodes": []}}}
+            return 0, json.dumps({"data": data}), ""
+        if args[:2] == ["pr", "list"]:
+            return 0, json.dumps(self.prs), ""
+        return 1, "", "fake gh: no answer for %s\n" % " ".join(args)
+
+    def execute(self, args, cwd, seconds, env):
+        if args[0] == "gh":
+            return self.answer(args[1:])
+        return state.run(args, cwd, seconds, dict(env, **ISOLATED))
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not on PATH")
+class ReadStateTest(unittest.TestCase):
+    # git runs for real in repositories that the test creates and removes,
+    # behind an origin that a local bare repository serves. Each test gets a
+    # clone with one commit on `main`, and a home folder of its own.
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="state-")
+        self.addCleanup(shutil.rmtree, self.root)
+        self.home = os.path.join(self.root, "home")
+        os.makedirs(self.home)
+        served = os.path.join(self.root, "served")
+        bare = os.path.join(served, "owner", "repo.git")
+        os.makedirs(bare)
+        git_in(bare, "init", "-q", "--bare", "-b", "main")
+        ssh = ssh_stand_in(served)
+        git_in(self.root, "-c", "core.sshCommand=" + ssh, "-c", "ssh.variant=simple",
+               "clone", "-q", ADDRESS, "work")
+        self.work = os.path.join(self.root, "work")
+        git_in(self.work, "config", "core.sshCommand", ssh)
+        git_in(self.work, "config", "ssh.variant", "simple")
+        git_in(self.work, "commit", "-q", "--allow-empty", "-m", "first")
+        git_in(self.work, "push", "-q", "origin", "HEAD:main")
+        git_in(self.work, "remote", "set-head", "origin", "main")
+        plans = state.plans_dir(self.home, "github.com", "owner/repo")
+        os.makedirs(plans)
+        with open(os.path.join(plans, "gone-plan.md"), "w") as f:
+            f.write(PLAN)
+
+    def read(self, prs):
+        return state.state_or_stop(self.work, self.home, FakeGh(prs).execute)
+
+    def test_a_plan_keeps_every_header_line_the_build_acts_on(self):
+        plan = self.read([]).plans[0]
+        self.assertEqual(set(plan) - {"file"}, set(state.PLAN_KEYS))
+        self.assertEqual(plan["Commit checks"], "make test")
+
+    def test_a_plan_branch_that_is_no_local_branch_gets_the_state_of_its_pull_request(self):
+        s = self.read([{"number": 7, "headRefName": "gone", "state": "MERGED"}])
+        gone = next(b for b in s.branches if b["name"] == "gone")
+        self.assertEqual((gone["state"], gone["number"], gone["local"]), ("merged", 7, False))
+
+
+if __name__ == "__main__":
+    unittest.main()
