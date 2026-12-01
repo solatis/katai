@@ -44,10 +44,10 @@ LEFT_OUT_PATTERNS = ("test_*.py", ".*")
 # folder too.
 STATE_FOLDER = (".local", "state", "katai")
 MANIFEST_PATH = STATE_FOLDER + ("install.json",)
-# The review watch of `kt-github` keeps its state in the folder WATCH_FOLDER
-# of a cache folder. The cache folder is `XDG_CACHE_HOME` where that
-# variable is set, and the folder CACHE_FOLDER of the home folder otherwise.
-# InstallRoundTripTest holds both names to `gh-pr-watch.sh`.
+# The review watch of `kt-github` keeps its state in `~/.cache/gh-pr-watch`
+# (CACHE_FOLDER, WATCH_FOLDER), or in WATCH_FOLDER below `XDG_CACHE_HOME`
+# where that variable is set. InstallRoundTripTest holds both names to
+# `gh-pr-watch.sh`.
 CACHE_FOLDER = ".cache"
 WATCH_FOLDER = "gh-pr-watch"
 # What `disk_hashes` gives a path that holds a folder or a link. It matches
@@ -102,8 +102,8 @@ PROFILES = {
         subagent_form=MarkdownForm({READ: "Read, Grep, Glob", RUN: "Read, Grep, Glob, Bash"}),
         # Claude Code grants its file tools a folder outside the project by
         # `permissions.additionalDirectories`. The review watch runs as a
-        # shell command, which that setting does not limit, so its cache
-        # folder needs no line here.
+        # shell command, which writes its cache folder without that setting,
+        # as the watches of this repository's own builds have.
         settings=Settings((AGENT_FOLDER, "settings.json"), (
             '`permissions.additionalDirectories` lists "{{state_folder}}": katai keeps '
             "its plans and notes there, outside the project",
