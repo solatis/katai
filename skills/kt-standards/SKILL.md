@@ -79,8 +79,8 @@ subject. The stage's `owner:` line decides where a change may write.
   `git log --diff-filter=A -- <file>` shows who added a file. Nothing is
   written into a document or an instruction file that another person keeps,
   such as a root `AGENTS.md` that others maintain, except the code
-  orientation that a `docs` commit adds to it (`kt:workflow`, "Where a fact
-  goes"), and in code the change comments only its own lines.
+  orientation that a `docs` commit adds to it, which names nothing of katai,
+  and in code the change comments only its own lines.
 
 Where the repository has no "Documentation strategy":
 

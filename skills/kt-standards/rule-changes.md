@@ -131,14 +131,14 @@ How a rule change lands, once the owner asks for it:
   its decision records, on the branch of the build where the owner asked
   during a build, else on a branch `rules-<name>` with its own pull request
   and review, landed by the repository's merge style.
-- A shared repository. A sentence about the code, its build, its layout or
-  its conventions lands as in the owner's own repository, in a pull request
-  that the repository's other reviewers see. Like code orientation
-  (`kt:workflow`, "Where a fact goes"), it names nothing of katai and asks
-  nobody to use katai, a coding assistant or a way of keeping items. A
-  sentence about the owner's workflow is a workflow fact: write it into the
-  local note, as "Where a fact goes" and "The local note" say, and show it
-  in the closing message, with no commit and no record.
+- A shared repository. A sentence about the code, its build, its layout or its
+  conventions lands as in the owner's own repository, in a pull request that
+  the repository's other reviewers see. Like code orientation, it names
+  nothing of katai and asks nobody to use katai, a coding assistant or a way
+  of keeping items. A sentence about the owner's workflow is a workflow fact:
+  write it into the local note, as the part "Where a fact goes" of the stage's
+  steps says, and show it in the closing message, with no commit and no
+  record.
 - The owner's own configuration. Edit the accepted sentence into its file
   and show the diff in the closing message.
 
