@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Print what a katai stage needs to know about the repository it runs in.
 
+Temporary: `skills/kt-start/scripts/state.py` and the readers of the other
+stage skills replace this file. It goes when no stage text runs it and
+`scripts/step_check_prs.py` no longer imports it.
+
 A stage runs this script when it loads and reads one `label: value` line per
 value. The values come from git, from GitHub through `gh`, from the
 repository's plans folder and from the local note. Every stage gets the
