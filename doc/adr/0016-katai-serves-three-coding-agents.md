@@ -1,4 +1,4 @@
-# 0016. katai serves three coding agents and asks four things of one
+# 0016. katai serves three coding agents and asks four things of each
 
 Date: 2026-12-01
 
@@ -22,12 +22,14 @@ an agent has, and of nothing else:
 
 - A skill that the owner types. Claude Code reads a skill from
   `~/.claude/skills/<name>/SKILL.md` and types it `/name`. Codex and pi read
-  a user skill from `~/.agents/skills/<name>/SKILL.md`. Codex opens it by
-  `$name`, also where its `agents/openai.yaml` forbids the model to open it
-  by itself, and pi types it `/skill:name`.
+  a user skill from `~/.agents/skills/<name>/SKILL.md`. Codex opens it when
+  the owner types `$name`, also where the skill's `agents/openai.yaml`
+  keeps the model from opening it on its own, and pi types it
+  `/skill:name`.
 - A shell command whose output the model reads. Each agent has a shell
   tool.
-- A skill by its name, which one skill tells the model to open.
+- A skill by its name: the text of one skill tells the model to open
+  another.
 - A subagent by its name, which starts with a fresh context and returns its
   last message. Claude Code reads one from `~/.claude/agents/*.md`. Codex
   reads one from `~/.codex/agents/*.toml` and starts it with
@@ -36,11 +38,16 @@ an agent has, and of nothing else:
   from `~/.pi/agent/agents/*.md` and starts it in `spawn` mode without the
   parent's history.
 
-A text that names only these four needs no wording per agent. The Codex
-claims were run on 2026-12-01 with `npx -y @openai/codex` 0.172.0 and a
-scratch skill and subagent: Codex opened the skill by `$name` and gave the
-model its absolute path, and a subagent started with `fork_turns: none`
-did not see a word that the conversation before it named.
+A text that names only these four needs no wording per agent. A text that
+tells the owner to type a skill names the skill, and each agent's form of
+typing it is the owner's to know.
+
+The Codex claims were run on 2026-12-01 with `npx -y @openai/codex`
+0.172.0 and a scratch skill and subagent: Codex opened the skill by `$name`
+and gave the model its absolute path, and a subagent started with
+`fork_turns: none` did not see a word that the conversation before it
+named. The pi claims rest on the documentation of pi 0.80.6 and on the
+README of `@mjakl/pi-subagent` 2.1.0, and were not run.
 
 ## Rejected alternatives
 
@@ -55,11 +62,13 @@ did not see a word that the conversation before it named.
 An agent without subagents cannot run the codebase analysis, and katai has
 no implementation for it.
 
-A capability that one agent has alone, such as a model picked per call, is
-not used. The survey of `kt-codebase-analysis` sends its subagent
-`kt-explorer` on the session's model, which ends the model per kind of
-question for that survey in
-[0012](0012-scouts-find-places-for-the-seed.md).
+A capability that one agent has alone, such as Claude Code's model picked
+for each subagent it starts, is not used. Each of the three agents reads a
+model from a subagent's file, and the installer writes none yet. The survey
+of `kt-codebase-analysis` therefore sends its subagent `kt-explorer` on the
+session's model. Before, it picked the model of each exploration agent by
+the kind of its question, as [0012](0012-scouts-find-places-for-the-seed.md)
+said, and 0012 now says the survey runs on the session's model.
 
 Codex cannot limit a subagent to reading. A subagent of katai that must not
 write keeps to that in Codex only by its text.

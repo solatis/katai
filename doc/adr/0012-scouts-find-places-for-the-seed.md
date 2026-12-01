@@ -52,8 +52,9 @@ A `no` at every site of a sweep that the unit would build on stays `agent`
 by provenance, and the challenge round puts it to the owner with the count
 of sites and what the searches may miss.
 
-The survey of `kt-codebase-analysis` sends its subagent `kt-explorer` on
-the session's model. A stage runs that skill only when the owner asks.
+The survey step of `kt-codebase-analysis`, which explores the codebase in
+parallel, sends its subagent `kt-explorer` on the session's model. A stage
+runs that skill only when the owner asks.
 
 ## Rejected alternatives
 
@@ -61,7 +62,8 @@ the session's model. A stage runs that skill only when the owner asks.
   summary repeat what the seed does under a stricter rule, and the session
   would pay for both.
 - The seed runs only the exploration steps of that skill's script. An agent
-  needs a shell to run them, and katai's agents have no tool that writes.
+  needs a shell to run them, and katai's scouts have no shell, because a
+  shell can write.
   The steps ask for reasons and report no `path:line`.
 - One scout, with the model chosen at each dispatch. The three kinds differ
   in what they report and in what they must not do, which is a stance. A

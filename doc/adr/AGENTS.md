@@ -29,5 +29,5 @@ same commit, as "Changing a rule" in `skills/workflow/rule-changes.md` asks.
 | [0013](0013-a-change-ends-what-its-requirement-supersedes.md)           | A change ends what its requirement supersedes, and a piece stays beside new code only on a named ground          |
 | [0014](0014-only-the-seed-reads-the-local-note.md)                      | Only the seed reads the local note, which lives in `.katai/`, and the plans carry its facts to the later stages  |
 | [0015](0015-the-project-seed-runs-before-the-first-unit.md)             | The project seed runs before the first unit, and the note records the owner's step skills                        |
-| [0016](0016-katai-serves-three-coding-agents.md)                        | katai serves Claude Code, Codex and pi, and its texts ask four things of an agent                                |
+| [0016](0016-katai-serves-three-coding-agents.md)                        | katai serves Claude Code, Codex and pi, and its texts ask four things of each                                    |
 | [0017](0017-katai-is-installed-by-its-own-installer.md)                 | katai is installed by its own installer, by a profile per agent and one manifest                                 |
