@@ -1,10 +1,10 @@
 # Lessons and rule changes
 
-This file is a rule file of the standards beside it. A stage reads it whole
-when the owner asks for a rule to change, before it changes a rule file on a
-remark or a lesson, and before it reads or writes the lessons folder: the
-step of `kt-build` that changes a rule, the merge stage and its postmortem,
-and a session in katai's own clone.
+This file is a rule file of the standards beside it. It is read whole by the
+step of `kt-build` that changes a rule, by the merge stage and its
+postmortem, and by a session in katai's own clone: when the owner asks for a
+rule to change, before a rule file changes on a remark or a lesson, and
+before the lessons folder is read or written.
 
 ## Lessons
 
