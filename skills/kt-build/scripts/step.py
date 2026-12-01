@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import sys
 from collections import namedtuple
 
@@ -168,9 +169,10 @@ def pull_of(branch, state):
     return next((p for p in state.pulls or [] if p["head"] == branch), None)
 
 
-def start_of(plan, state, top):
+def start_of(plan, state, top, run_branches=()):
     """Return where the build of the plan's issue starts, with the reason
-    where it does not start."""
+    where it does not start. run_branches are the branches of the run's
+    plans, which the run may cut before this one."""
     # The first case that applies returns, and each case has its place for a
     # reason.
     #
@@ -203,6 +205,12 @@ def start_of(plan, state, top):
                                  "repository has CI" % pull["number"])
         return Start(REVIEW, "pull request #%s, checks %s" % (pull["number"], pull["checks"]))
     state_of = branch["state"] if branch else "no pull request"
+    # An open pull request that the read of open pull requests did not hold,
+    # as for an owner with more of them than it reads, is no branch to cut
+    # again.
+    if state_of == "open":
+        return Start(HALTED, "its pull request #%s is open, and the read of the open pull "
+                             "requests did not hold it" % branch["number"])
     if state_of == "merged":
         return Start(MERGED, "merged outside the stages as #%s; the owner types `kt-merge %s`, "
                              "which runs what is left" % (branch["number"], branch["number"]))
@@ -214,6 +222,12 @@ def start_of(plan, state, top):
     if branch and branch["local"]:
         return Start(HALTED, "the branch exists without a pull request, so an earlier session "
                              "landed part of it; the owner decides")
+    # A branch is cut at the head of the branch it stacks on, so that branch
+    # is in this clone, or a plan of the run cuts it first.
+    base = plan.get("Base")
+    local = {b["name"] for b in state.branches if b["local"]}
+    if base != labelled(state, "base") and base not in local | set(run_branches):
+        return Start(HALTED, "the branch it stacks on, %s, is not in this clone" % base)
     return Start(BRANCH, "no branch yet")
 
 
@@ -222,7 +236,8 @@ def issues_of(state, facts):
     plans whose bases lead back to themselves)."""
     ordered, cycles = landing_order(run_plans(state, facts))
     top = labelled(state, "checkout").split(" (")[0]
-    return [(p, start_of(p, state, top)) for p in ordered], cycles
+    branches = [p.get("Branch") for p in ordered]
+    return [(p, start_of(p, state, top, branches)) for p in ordered], cycles
 
 
 def plan_of_issue(state, facts):
@@ -238,12 +253,29 @@ def current(state, facts):
     return facts.get("issue")
 
 
+def starts_of(state, facts):
+    """Return each issue of the run in landing order with where its build
+    started, as `open` recorded it, or as the state gives it before."""
+    # The starts are recorded at `open`, because a review writes the pull
+    # requests of a fresh read into the run file, and an issue that this run
+    # pushed would then start at its review or stop on a head that no check
+    # has reached yet.
+    if "starts" in facts:
+        return [tuple(e.split(":", 1)) for e in facts["starts"].split(",") if e]
+    issues, _ = issues_of(state, facts)
+    return [(slug_of(p), s.at) for p, s in issues]
+
+
+def recorded_starts(state, facts):
+    """Return the starts of the run as `open` records them."""
+    return ",".join("%s:%s" % e for e in starts_of(state, facts))
+
+
 def first_at(*starts):
     """Return a function that names the first issue of the run whose build
     starts at one of starts."""
     def pick(state, facts):
-        issues, _ = issues_of(state, facts)
-        return next((slug_of(p) for p, s in issues if s.at in starts), None)
+        return next((slug for slug, at in starts_of(state, facts) if at in starts), None)
     return pick
 
 
@@ -251,11 +283,32 @@ def after_current(*starts):
     """Return a function that names the first issue after the current one,
     in landing order, whose build starts at one of starts."""
     def pick(state, facts):
-        issues, _ = issues_of(state, facts)
-        slugs = [slug_of(p) for p, _ in issues]
+        entries = starts_of(state, facts)
+        slugs = [slug for slug, _ in entries]
         at = slugs.index(facts["issue"]) + 1 if facts.get("issue") in slugs else 0
-        return next((slug_of(p) for p, s in issues[at:] if s.at in starts), None)
+        return next((slug for slug, s in entries[at:] if s in starts), None)
     return pick
+
+
+def to_build(at, pick_among):
+    """Return a function that names the issue that pick_among names among
+    the issues still to build, those at the commits or at their CI, where
+    that issue starts at at."""
+    def pick(state, facts):
+        slug = pick_among(BRANCH, CI)(state, facts)
+        return slug if slug and dict(starts_of(state, facts))[slug] == at else None
+    return pick
+
+
+def review_after_ci(state, facts):
+    """Return the issue whose head the step `ci` goes on to review: none
+    while an issue is left to build, the current one where the run is in its
+    reviews already, as after a redirect, and else the first to review."""
+    if after_current(BRANCH, CI)(state, facts):
+        return None
+    if facts.get("in_review"):
+        return facts.get("issue")
+    return first_at(*REVIEWED)(state, facts)
 
 
 def unless(pick):
@@ -291,11 +344,17 @@ def fixed_parts(*names):
     return lambda state, facts: list(names)
 
 
+def merge_style_of(state, facts):
+    """Return the merge style of the issue: its plan's line, or the owner's
+    answer in this run, or None."""
+    plan = plan_of_issue(state, facts) or {}
+    return plan.get("Merge style") or facts.get("merge_style_" + (facts.get("issue") or ""))
+
+
 def lacks_merge_style(state, facts):
     """Return whether the issue's plan has no `Merge style:` line and the
     owner has not answered it in this run."""
-    plan = plan_of_issue(state, facts) or {}
-    return not plan.get("Merge style") and not facts.get("merge_style")
+    return not merge_style_of(state, facts)
 
 
 def issues_parts(state, facts):
@@ -415,7 +474,7 @@ def issue_values(state, facts):
         "pr_title": plan.get("PR title") or "<PR title>",
         "reviewer": plan.get("Reviewer") or "none",
         "pr_body": plan.get("PR body") or "empty",
-        "merge_style": plan.get("Merge style") or facts.get("merge_style") or "unknown",
+        "merge_style": merge_style_of(state, facts) or "unknown",
         "commit_checks": plan.get("Commit checks") or "none",
         "pull_request_skill": pr_step.group(1) if pr_step else "kt-github",
         "ci_skill": ci_skill(plan) or "none",
@@ -444,6 +503,9 @@ def message_values(state, facts):
 # ---------------------------------------------------------------------------
 
 UNIT = Option("unit", value=None, optional=False)
+# The owner's words for the issues, which the question which unit carries on
+# to `open`, so that the unit narrows the run the owner named.
+KEEP_ISSUES = Option("issues", value=None, optional=True)
 ISSUE = Option("issue", value=None, optional=False)
 MERGE_STYLE = Option("merge-style", value=None, optional=False)
 
@@ -455,12 +517,12 @@ def to(step, words, issue=current, options=(ISSUE,)):
 STEPS = {
     "stop": Step("the stage cannot run here", fixed_parts("stop"), stop_values, (), None),
     "issues": Step("the issues of this run", issues_parts, issues_values, (
-        Outcome("the owner named the unit", "open", (UNIT,), units_to_ask),
-        to("branch", "the first issue that starts at the commits", first_at(BRANCH)),
-        to("ci", "no issue starts at the commits, and an open pull request's runs are going "
-                 "or ended red", when_none(first_at(BRANCH), first_at(CI))),
-        to("review", "no issue starts at the commits or at its CI, and an open pull request "
-                     "waits for its review",
+        Outcome("the owner named the unit", "open", (UNIT, KEEP_ISSUES), units_to_ask),
+        to("merge-style", "the first issue to build starts at the commits",
+           to_build(BRANCH, first_at)),
+        to("ci", "the first issue to build has an open pull request whose runs are going or "
+                 "ended red", to_build(CI, first_at)),
+        to("review", "no issue is to build, and an open pull request waits for its review",
            when_none(first_at(BRANCH, CI), first_at(REVIEW))),
     ), None),
     "merge-style": Step("ask the merge style", fixed_parts("merge-style", "facts"),
@@ -481,9 +543,12 @@ STEPS = {
         to("ci", "the pull request is open"),
     ), None),
     "ci": Step("check the pushed head", ci_parts, issue_values, (
-        to("branch", "the next issue starts at the commits", after_current(BRANCH)),
-        to("review", "no issue is left to build, and the first pull request waits for its "
-                     "review", when_none(after_current(BRANCH), first_at(*REVIEWED))),
+        to("merge-style", "the next issue to build starts at the commits",
+           to_build(BRANCH, after_current)),
+        to("ci", "the next issue to build has an open pull request whose runs are going or "
+                 "ended red", to_build(CI, after_current)),
+        to("review", "no issue is left to build, and a pull request waits for its review",
+           review_after_ci),
     ), None),
     "review": Step("show the head for review", fixed_parts("review"), issue_values, (
         to("answer", "the owner answered the review"),
@@ -537,7 +602,8 @@ def command(script, step, options):
     """Return the shell line that prints a step."""
     words = ['python3 "%s" %s' % (script, step)]
     for o in options:
-        word = "--%s %s" % (o.name, o.value or "<%s>" % o.name)
+        # A value of the owner's words may hold a space, and stays one word.
+        word = "--%s %s" % (o.name, shlex.quote(o.value) if o.value else "<%s>" % o.name)
         words.append("[%s]" % word if o.optional else word)
     return " ".join(words)
 
@@ -554,8 +620,10 @@ def outcome_lines(step, state, facts, script):
         # An outcome that leads to `open` names it as it is, because `open`
         # is no step of the table and prints the first step itself.
         name = o.step if o.step == "open" else next_step(o.step, state, target)
-        options = [opt._replace(value=issue) if opt.name == "issue" else opt
-                   for opt in o.options]
+        options = [opt._replace(value=issue) if opt.name == "issue"
+                   else opt._replace(value=facts["issues"], optional=False)
+                   if opt.name == "issues" and facts.get("issues") else opt
+                   for opt in o.options if opt.name != "issues" or facts.get("issues")]
         lines.append("- %s: `%s`" % (o.words, command(script, name, options)))
     return lines
 
@@ -748,6 +816,10 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
         # 1. get the state
         if step == "open":
             state, facts = read(cwd, home), {}
+            # The starts are recorded with the run, so that every later step
+            # orders the issues as `open` found them.
+            if isinstance(state, State) and not stop_reason(state, call_facts):
+                facts = {"starts": recorded_starts(state, call_facts)}
         else:
             state, facts = read_run(path)
 
@@ -761,6 +833,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
 
         # 3. add the facts, put the step together and record it
         facts = {**facts, **call_facts}
+        # The owner's merge style holds for the issue it was asked for.
+        if "merge_style" in facts and step != "open":
+            facts["merge_style_" + facts["issue"]] = facts.pop("merge_style")
         if step != "open":
             checked_issue(state, facts, facts["issue"])
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
@@ -770,7 +845,10 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
         if name == "stop" and os.path.exists(path):
             os.remove(path)
         elif name != "stop":
-            write_run(path, state, {**facts, "last_step": name})
+            # Once a review was shown, a later `ci` goes on to the review of
+            # its own issue, as after a redirect.
+            review = {"in_review": "yes"} if name == "review" else {}
+            write_run(path, state, {**facts, "last_step": name, **review})
     # A folder that cannot be written, as under a sandbox that lets a command
     # write in the workspace only, is reported in one line and not as a
     # traceback.

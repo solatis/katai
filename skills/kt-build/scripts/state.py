@@ -681,7 +681,9 @@ query($open: String!) {
 def read_pulls(call, repo):
     """Return (the owner's open pull requests as GitHub shows them now, None),
     or (None, reason)."""
-    query = "repo:%s is:pr author:@me is:open sort:created-asc" % repo
+    # The newest come first, because the pull requests of a build are the
+    # owner's newest.
+    query = "repo:%s is:pr author:@me is:open sort:created-desc" % repo
     data, reason = graphql(call, PULLS_QUERY, open=query)
     # GitHub computes a pull request's merge state when it is first asked for
     # it and answers UNKNOWN until then, so a query that meets UNKNOWN runs

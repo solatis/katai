@@ -139,6 +139,10 @@ class StartOfTest(unittest.TestCase):
                         pulls=[pull(4, "a")]), step.REVIEW),
             "a branch that two plans name": (
                 a_state(plans=[a, {**plan("b"), "Branch": "a"}]), step.HALTED),
+            "an open pull request that the read of open pull requests missed": (
+                a_state(plans=[a], branches=[branch("a", "open", 4)]), step.HALTED),
+            "a branch stacked on a branch that is not in this clone": (
+                a_state(plans=[plan("b", base="gone")]), step.HALTED),
             # The rows where two cases meet: the answer shows which was tested
             # first.
             "a draft plan whose branch has an open pull request": (
@@ -188,8 +192,11 @@ class NextStepTest(unittest.TestCase):
     def test_the_merge_style_is_asked_only_where_the_plan_lacks_it(self):
         lacking, facts = SITUATIONS["a plan without a merge style"]
         self.assertEqual(step.next_step("merge-style", lacking, facts), "merge-style")
-        self.assertEqual(step.next_step("merge-style", lacking, {**facts, "merge_style": "squash"}),
-                         "branch")
+        answered = {**facts, "merge_style_a": "squash"}
+        self.assertEqual(step.next_step("merge-style", lacking, answered), "branch")
+        # The answer for one issue is no answer for another.
+        self.assertEqual(step.next_step("merge-style", lacking,
+                                        {**facts, "merge_style_b": "squash"}), "merge-style")
         named, facts = SITUATIONS["a plan on the base"]
         self.assertEqual(step.next_step("merge-style", named, facts), "branch")
 
@@ -216,12 +223,12 @@ class MainTest(unittest.TestCase):
         return status, out.getvalue(), err.getvalue()
 
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
-        path = ["the first issue that starts at the commits", "the branch is cut",
+        path = ["the first issue to build starts at the commits", "the branch is cut",
                 "the plan's last commit landed", "every check ran and each finding is closed",
-                "the pull request is open", "the next issue starts at the commits",
+                "the pull request is open", "the next issue to build starts at the commits",
                 "the branch is cut", "the plan's last commit landed",
                 "every check ran and each finding is closed", "the pull request is open",
-                "no issue is left to build, and the first pull request waits for its review",
+                "no issue is left to build, and a pull request waits for its review",
                 "the owner answered the review",
                 "approved, and the next pull request waits for its review",
                 "the owner answered the review",
@@ -233,6 +240,48 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["message"].title), out)
         self.assertNotIn("## Next", out)
+
+    def test_a_plan_without_a_merge_style_is_asked_it_before_its_branch(self):
+        self.state = a_state(plans=[plan("a", style=None)])
+        _, out, _ = self.call("open")
+        command = next_commands(out)["the first issue to build starts at the commits"]
+        self.assertEqual(argv_of(command)[:3], ["merge-style", "--issue", "a"])
+        _, out, _ = self.call("merge-style", "--issue", "a")
+        command = next_commands(out)["the owner answered the merge style"]
+        status, out, _ = self.call(*[w if w != "x" else "squash" for w in argv_of(command)])
+        self.assertEqual(status, 0)
+        self.assertIn("under the merge style, squash", self.call("commits", "--issue", "a")[1])
+
+    def test_a_redirect_goes_back_to_the_review_of_its_own_issue(self):
+        self.state = a_state(plans=[plan("a"), plan("b", "a")])
+        self.call("open")
+        # Both pull requests are open now, so a fresh read starts both at
+        # their review.
+        self.fresh = ([pull(1, "a"), pull(2, "b")], None)
+        self.call("review", "--issue", "b")
+        _, out, _ = self.call("redirect", "--issue", "b")
+        _, out, _ = self.call(*argv_of(next_commands(out)["the changes are pushed"]))
+        command = next_commands(out)["no issue is left to build, and a pull request waits "
+                                     "for its review"]
+        self.assertEqual(argv_of(command)[:3], ["review", "--issue", "b"])
+
+    def test_every_issue_at_its_ci_gets_its_ci_step(self):
+        self.state = a_state(plans=[plan("x"), plan("y")],
+                             branches=[branch("x", "open", 1), branch("y", "open", 2)],
+                             pulls=[pull(1, "x", "FAILURE"), pull(2, "y", "FAILURE")])
+        _, out, _ = self.call("open")
+        command = next_commands(out)["the first issue to build has an open pull request "
+                                     "whose runs are going or ended red"]
+        _, out, _ = self.call(*argv_of(command))
+        command = next_commands(out)["the next issue to build has an open pull request whose "
+                                     "runs are going or ended red"]
+        self.assertEqual(argv_of(command)[:3], ["ci", "--issue", "y"])
+
+    def test_the_question_which_unit_keeps_the_owner_s_words(self):
+        self.state = a_state(plans=[plan("a"), plan("c", unit="w")])
+        _, out, _ = self.call("open", "--issues", "a c")
+        self.assertIn('--issues "a c"', next_commands(out)["the owner named the unit"]
+                      .replace("'", '"'))
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.call("open", "--issues", "b")
