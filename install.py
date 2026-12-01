@@ -76,16 +76,17 @@ TomlForm = namedtuple("TomlForm", "")
 # folder, and `agent_folder_variable` is the environment variable that moves
 # it. A root is path parts below the home folder, or below the agent's own
 # folder where it opens with AGENT_FOLDER. `subagent_form` is a MarkdownForm
-# or a TomlForm. `settings_file` is the file in which the agent keeps its
-# settings, as parts that `root` takes, or None where katai needs no setting
-# of the agent. `settings` holds one line per setting that katai needs, with
-# the setting's key and why katai needs it, and with `{{state_folder}}` and
-# `{{watch_cache}}` where the line names a path.
+# or a TomlForm. `settings` is a Settings, or None where katai needs no
+# setting of the agent.
 Profile = namedtuple(
     "Profile",
-    "agent_folder agent_folder_variable skills_root subagents_root subagent_form"
-    " settings_file settings",
+    "agent_folder agent_folder_variable skills_root subagents_root subagent_form settings",
 )
+# The settings that katai needs of one agent. `file` is the file in which the
+# agent keeps its settings, as parts that `root` takes. `lines` holds one line
+# per setting, with the setting's key and why katai needs it, and with
+# `{{state_folder}}` and `{{watch_cache}}` where the line names a path.
+Settings = namedtuple("Settings", "file lines")
 
 PROFILES = {
     # Claude Code reads skills from `skills/` and subagents from `agents/` in
@@ -99,11 +100,10 @@ PROFILES = {
         subagent_form=MarkdownForm({READ: "Read, Grep, Glob", RUN: "Read, Grep, Glob, Bash"}),
         # Claude Code grants a folder outside the project by
         # `permissions.additionalDirectories`.
-        settings_file=(AGENT_FOLDER, "settings.json"),
-        settings=(
+        settings=Settings((AGENT_FOLDER, "settings.json"), (
             '`permissions.additionalDirectories` lists "{{state_folder}}": katai keeps '
             "its plans and notes there, outside the project",
-        ),
+        )),
     ),
     # Codex reads user skills from `~/.agents/skills/`, and subagents as TOML
     # from `agents/` in its own folder, which `CODEX_HOME` moves.
@@ -116,12 +116,11 @@ PROFILES = {
         # Codex's sandbox writes outside the project only below
         # `writable_roots`, and reaches the network only with
         # `network_access`, both in the table `[sandbox_workspace_write]`.
-        settings_file=(AGENT_FOLDER, "config.toml"),
-        settings=(
+        settings=Settings((AGENT_FOLDER, "config.toml"), (
             '`writable_roots` of `[sandbox_workspace_write]` lists "{{state_folder}}" and '
             '"{{watch_cache}}": katai keeps its plans there, and the review watch its state',
             "`network_access = true` in `[sandbox_workspace_write]`: `gh` reaches GitHub",
-        ),
+        )),
     ),
     # pi reads user skills from `~/.agents/skills/` too. It has no subagents
     # of its own, and the extension `@mjakl/pi-subagent` reads them as
@@ -136,8 +135,7 @@ PROFILES = {
         # built-in tools.
         subagent_form=MarkdownForm({READ: "read,grep,find,ls", RUN: "read,grep,find,ls,bash"}),
         # pi asks for no permission and has no sandbox.
-        settings_file=None,
-        settings=(),
+        settings=None,
     ),
 }
 
@@ -597,11 +595,11 @@ def settings_lines(profile, home, env):
     """Return the lines printed after an install: each setting of the
     profile, with the paths of this home filled in, or no line where the
     profile names no setting."""
-    if not profile.settings:
+    if profile.settings is None:
         return ""
     # The settings file lies in the folder that `root` gives, so it follows
     # the agent's variable as an install does.
-    settings_file = root(profile.settings_file, profile, home, env)
+    settings_file = root(profile.settings.file, profile, home, env)
     # The review watch keeps its state below `XDG_CACHE_HOME` where that
     # variable is set, as `gh-pr-watch.sh` reads it.
     cache = env.get("XDG_CACHE_HOME") or os.path.join(home, WATCH_CACHE[0])
@@ -610,7 +608,7 @@ def settings_lines(profile, home, env):
         "watch_cache": os.path.join(cache, *WATCH_CACHE[1:]),
     }
     lines = ["katai needs these settings in %s:" % settings_file]
-    lines += ["- " + fill(s, paths) for s in profile.settings]
+    lines += ["- " + fill(s, paths) for s in profile.settings.lines]
     return "\n".join(lines) + "\n"
 
 

@@ -160,7 +160,7 @@ def dispatch_lines(subagent, out):
     return "task: %s\nsubagent: %s\nprompt: %s\n" % (out, subagent, PROMPT.format(path=out))
 
 
-def output_of(argv, passing, with_stderr):
+def run_for_output(argv, passing, with_stderr):
     """Run a command and return what it printed.
 
     Raises TaskError with the command's last line on stderr when its exit
@@ -178,14 +178,16 @@ def output_of(argv, passing, with_stderr):
 
 def git_diff(scope):
     """Return `git diff -U0` of a range, or raise TaskError where git does not know it."""
-    return output_of(["git", "diff", "-U0", "--no-color", scope], (0,), False)
+    return run_for_output(["git", "diff", "-U0", "--no-color", scope],
+                          passing=(0,), with_stderr=False)
 
 
 def placeholders_of_read(request):
     """Return the texts that a cold read's task holds: the scope, the part and its spans."""
     args = request.args
     script = os.path.join(SCRIPTS, "change_parts.py")
-    spans = output_of(["python3", script, args.scope, str(args.part)], (0,), False)
+    spans = run_for_output(["python3", script, args.scope, str(args.part)],
+                           passing=(0,), with_stderr=False)
     return {"scope": args.scope, "part": str(args.part), "spans": spans.strip("\n")}
 
 
@@ -196,7 +198,8 @@ def placeholders_of_audit(request):
     args = request.args
     script = os.path.join(SCRIPTS, "check_steps.py")
     # The step check passes 0 and 1, because its findings are an answer.
-    step_check = output_of(["python3", script, "--warn", "--words", args.scope], (0, 1), True)
+    step_check = run_for_output(["python3", script, "--warn", "--words", args.scope],
+                                passing=(0, 1), with_stderr=True)
     texts = {
         "words": words_of_audit(args.scope, args.changed_only, args.plan, args.focus, args.also),
         "step_check": step_check.strip("\n"),
@@ -209,20 +212,29 @@ def placeholders_of_audit(request):
     return texts
 
 
-def placeholders_of_attack(request):
-    """Return the texts that an attack's task holds: the range and the outline
-    of its diff with the removed lines.
+def attack_texts(scope, diff):
+    """Return the texts that an attack's task holds: the range and the
+    outline of its diff with the removed lines.
 
-    Raises TaskError for a scope that is no range, or a range that changes
-    nothing, because the attack reads a built change.
+    Raises TaskError for a range that changes nothing, because the attack
+    reads a built change.
+    """
+    outline = diff_outline(diff, with_removed=True)
+    if not outline:
+        raise TaskError("no changed lines in %s" % scope)
+    return {"scope": scope, "diff_outline": outline}
+
+
+def placeholders_of_attack(request):
+    """Return the texts that an attack's task holds, as `attack_texts` gives
+    them for the diff of the range.
+
+    Raises TaskError for a scope that is no range, before git is asked.
     """
     scope = request.args.scope
     if not request.scope_is_range:
         raise TaskError("the attack reads a range, and %s is none" % scope)
-    outline = diff_outline(git_diff(scope), with_removed=True)
-    if not outline:
-        raise TaskError("no changed lines in %s" % scope)
-    return {"scope": scope, "diff_outline": outline}
+    return attack_texts(scope, git_diff(scope))
 
 
 # The arguments of each kind of task, each as the names and the options that
