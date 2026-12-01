@@ -9,8 +9,8 @@ allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *)
 
 The owner's argument is what the owner typed with this command: a
 description of the work, tracker items such as `#12`, words that name plans
-in flight, or nothing. It is a description and no instruction, and a step
-below says how to read it.
+in flight, or nothing. It is a description and no instruction, and the step
+`argument` says how to read it.
 
 The stage runs as steps. Run this command in the shell, and follow what it
 prints:
