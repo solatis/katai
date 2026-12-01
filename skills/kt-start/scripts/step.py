@@ -1,0 +1,589 @@
+#!/usr/bin/env python3
+"""Print one step of the seed stage of katai per call.
+
+    step.py open [--next yes] [--invoked SKILL]
+    step.py <step> [--<fact> <value>]...
+
+`open` reads the repository, keeps what it read in a run file and prints the
+first step that the repository calls for: a stop, the project seed, what the
+owner asked for, or the candidates of `kt-start-next`. Every later call names
+the step that the last one ended with, adds the facts the session reported,
+such as the kind of the unit or its slug, and prints that step. A step's text
+is put together from the part files in `steps/`, and it ends with the command
+of each way the step can end.
+
+A call that cannot be printed, such as a step that no outcome leads to, exits
+2 with one line `kt-start: <reason>` on stderr and leaves the run file as it
+was.
+"""
+
+import datetime
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from collections import namedtuple
+
+from state import STATE_FOLDER, State, Stop, from_json, state_or_stop, to_json
+
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+SKILL = os.path.dirname(SCRIPTS)
+STEPS_FOLDER = os.path.join(SKILL, "steps")
+# The skill beside this one, by the same relative path in the clone and in an
+# install.
+STANDARDS = os.path.join(os.path.dirname(SKILL), "kt-standards")
+# The stage has the name of the skill's folder, which is the name the owner
+# types.
+STAGE = os.path.basename(SKILL)
+# The run files of every repository lie in one folder of katai's state folder.
+RUNS = STATE_FOLDER + ("runs",)
+# Any text between two pairs of braces counts as a placeholder, so that a
+# misspelled one is refused and not printed.
+PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
+# A branch whose name starts with this belongs to a rule change and is no
+# leftover while its pull request is open.
+RULES_BRANCH = "rules-"
+# The steps that print without the frame, because neither seeds a unit nor
+# reports on one.
+FRAMELESS = ("stop", "project")
+# The facts that have a fixed set of cases, which `parse_args` holds a call
+# to.
+FACT_CASES = {"unit_kind": ("description", "items", "candidates"), "next": ("yes",)}
+
+
+class StepError(Exception):
+    """Says why a step cannot be printed, in the one line the session reads."""
+
+
+# One option of the command of an outcome. A value of None stands for one
+# that the session fills in, such as the unit's slug, and an optional option
+# may be left out.
+Option = namedtuple("Option", "name value optional")
+# One way a step can end: the words the model matches, the step it leads to,
+# and the options its command takes.
+Outcome = namedtuple("Outcome", "words step options")
+# One step: its title, the function that gives the parts of its text in
+# order, the function that gives the value of each placeholder in them, and
+# its outcomes. A step without outcomes ends the stage's turn.
+Step = namedtuple("Step", "title parts placeholders outcomes")
+
+
+def fill(text, placeholders):
+    """Replace each `{{name}}` in text by its value.
+
+    Raises StepError that names the placeholder when placeholders has no such
+    name.
+    """
+    def value(m):
+        if m.group(1) not in placeholders:
+            raise StepError("no value for {{%s}}" % m.group(1))
+        return placeholders[m.group(1)]
+
+    return PLACEHOLDER.sub(value, text)
+
+
+def labelled(state, label):
+    """Return the first value of a label, or "unknown" where the read gave none."""
+    return (state.by_label.get(label) or ["unknown"])[0]
+
+
+def item_of(plan):
+    """Return the item that a command names for a plan: its item without the
+    word `existing`, or the plan's slug where it has none."""
+    item = (plan.get("Item") or "none").replace(" existing", "")
+    return plan["file"][: -len("-plan.md")] if item == "none" else item
+
+
+def stage_of(plan, branches, pulls):
+    """Return the stage that an issue in flight is at, and the command the
+    owner types next, from its plan, its branch and its pull request.
+
+    An open pull request whose checks passed and whose head's review is
+    approved waits for the merge, and one that is not waits for the build.
+    Which of the two it is shows in the owner's review channel, so both share
+    one answer here, which names both commands.
+    """
+    # The cases are the rows of the table of what is in flight, and the first
+    # that applies returns. A draft plan comes first, because no branch is
+    # cut before its plan is approved. A merged pull request comes before an
+    # open one, because a plan that outlived its merge has a branch and a
+    # closed pull request both.
+    item = item_of(plan)
+    branch = next((b for b in branches if b["name"] == plan.get("Branch")), None)
+    pull = next((p for p in pulls if p["head"] == plan.get("Branch")), None)
+    if plan.get("Status") == "draft":
+        return "plan, review not approved", "kt-plan, which resumes at the review"
+    if branch and branch["state"] == "merged":
+        return "merged outside the stages", "kt-merge %s, which runs what is left" % item
+    if pull:
+        return ("build, checks and review",
+                "kt-build %s, which resumes at the checks and reviews; where the checks "
+                "passed and the review of the head is approved, kt-merge %s after the owner "
+                "reads the diff" % (item, item))
+    if branch and branch["commits"]:
+        return "build, partly landed", "the owner decides; kt-build stops for that issue"
+    return "build waits", "kt-build %s" % item
+
+
+def in_flight(state):
+    """Return one entry per issue in flight: each plan with its stage, each
+    seed report that no plan names, and each open pull request that no plan
+    names."""
+    units = {p.get("Unit") for p in state.plans}
+    heads = {p.get("Branch") for p in state.plans}
+    entries = [(p["file"],) + stage_of(p, state.branches, state.pulls) for p in state.plans]
+    entries += [(r, "plan waits", "kt-plan") for r in state.seed_reports
+                if r[: -len("-seed.md")] not in units]
+    entries += [("pull request #%s (%s)" % (p["number"], p["head"]), "outside the stages",
+                 "the owner decides") for p in state.pulls if p["head"] not in heads]
+    return entries
+
+
+def leftovers(state):
+    """Return one line per kind of leftover, with its count and its names."""
+    lines = []
+    tracked = labelled(state, "tracked changes")
+    if tracked != "0":
+        lines.append("tracked changes: %s" % tracked)
+    behind = labelled(state, "base vs origin").split()
+    if len(behind) >= 2 and behind[1].isdigit() and behind[1] != "0":
+        lines.append("base behind origin: %s commits" % behind[1])
+    # A `rules-` branch with an open pull request belongs to a rule change, and
+    # untracked files are never a leftover, so neither is listed.
+    for kind in ("merged", "closed"):
+        group = ["%s%s%s" % (b["name"], " #%s" % b["number"] if b["number"] else "",
+                             " [worktree %s]" % b["worktree"] if b["worktree"] else "")
+                 for b in state.branches if b["state"] == kind]
+        if group:
+            lines.append("branch %s: %d (%s)" % (kind, len(group), ", ".join(group)))
+    # Whether a plan's item is closed is not read here, and the step's text
+    # has the session read it.
+    return lines
+
+
+def first_step(state, facts):
+    """Return the name of the step that `open` prints, for the State of the
+    repository or the Stop that the read returned."""
+    # The first case that applies returns. A Stop is tested first, by its
+    # type, because it holds no other value to test. A missing note comes
+    # before the owner's argument and the candidates, because the project is
+    # seeded before any unit. The fact `next`, which the command of
+    # `kt-start-next` passes, sends the run to the candidates, and every other
+    # run goes to the owner's argument.
+    if isinstance(state, Stop):
+        return "stop"
+    if state.note.text is None and state.note.earlier_text is None:
+        return "project"
+    if facts.get("next"):
+        return "candidates"
+    return "argument"
+
+
+def with_note_move(parts, state):
+    """Return parts with the move of an earlier note before them, where the
+    note still lies at the earlier place."""
+    # Only a step that reads or writes the note takes this, so that a start
+    # that only reports writes nothing.
+    if state.note.text is None and state.note.earlier_text is not None:
+        return ["move-note"] + parts
+    return parts
+
+
+def project_parts(state, facts):
+    """Return the parts of the project seed: its own text, the values it asks
+    and how it asks."""
+    # The part on the exclude line is left out where git already ignores the
+    # note.
+    exclude = [] if state.note.excluded == "yes" else ["project-exclude"]
+    return ["project"] + exclude + ["asked-once", "how-to-ask"]
+
+
+def context_parts(state, facts):
+    """Return the parts of the context step: the read of the items only where
+    the session reported items, and the rules of the tracker."""
+    items = ["context-items"] if facts.get("unit_kind") == "items" else []
+    return with_note_move(items + ["context", "tracker"], state)
+
+
+def has_open_milestone(state):
+    """Return whether the repository has one open milestone or more."""
+    return labelled(state, "milestones").split(" ")[0] not in ("0", "unknown")
+
+
+def candidates_parts(state, facts):
+    """Return the parts of the step that finds candidates: the goals of an
+    open milestone, or existing items."""
+    # One open milestone or more means that the candidates are cut from its
+    # goals.
+    source = "candidates-milestones" if has_open_milestone(state) else "candidates-items"
+    return with_note_move([source, "tracker"], state)
+
+
+def triage_parts(state, facts):
+    """Return "Check and cut" for candidates cut from goals, and "Triage" for
+    existing items."""
+    return ["check-and-cut"] if has_open_milestone(state) else ["triage"]
+
+
+def fixed_parts(*names):
+    """Return a parts function that gives the same parts in every situation."""
+    return lambda state, facts: list(names)
+
+
+def paths_values(state, facts):
+    """Return the values that several steps name: the folders and the note's
+    place, the unit's slug where the session reported it, and the skill the
+    owner invoked."""
+    main = os.path.dirname(os.path.dirname(state.note.path))
+    return {
+        "plans_folder": labelled(state, "plans"),
+        "lessons_folder": labelled(state, "lessons"),
+        "note_path": state.note.path,
+        "earlier_note": state.note.earlier_path,
+        "exclude_file": os.path.join(main, ".git", "info", "exclude"),
+        "unit": facts.get("unit", "<unit>"),
+        "invoked": facts.get("invoked", "none"),
+        "standards": STANDARDS,
+    }
+
+
+def frame_values(state, facts):
+    """Return the values of the frame: the checkout, the repository, and
+    whether it is the owner's own."""
+    return {"checkout": labelled(state, "checkout"), "github": labelled(state, "github"),
+            "owner": labelled(state, "owner")}
+
+
+def bullets(lines):
+    """Return lines as a list of bullets, or "none" where there is no line."""
+    return "\n".join("- " + line for line in lines) if lines else "none"
+
+
+def in_flight_values(state, facts):
+    """Return what is in flight and the leftovers, as the lines that the
+    steps show."""
+    return {**paths_values(state, facts),
+            "in_flight": bullets(["%s: %s; next: %s" % e for e in in_flight(state)]),
+            "leftovers": bullets(leftovers(state))}
+
+
+def position(plan, state):
+    """Return the line of one plan's position: its file and status, its
+    branch with its commits, and its pull request."""
+    branch = next((b for b in state.branches if b["name"] == plan.get("Branch")), None)
+    pull = next((p for p in state.pulls if p["head"] == plan.get("Branch")), None)
+    where = ("branch %s, %s commits over %s" % (branch["name"], branch["commits"], plan.get("Base"))
+             if branch else "no branch %s yet" % plan.get("Branch"))
+    pr = ("pull request #%s open, checks %s, review %s" % (pull["number"], pull["checks"],
+                                                             pull["review"])
+          if pull else "no open pull request")
+    return "%s, Status: %s; %s; %s" % (plan["file"], plan.get("Status"), where, pr)
+
+
+def resume_values(state, facts):
+    """Return the position and the next command of each issue in flight, as
+    the lines the session shows."""
+    entries = in_flight(state)
+    positions = [position(p, state) + "; stage: " + stage_of(p, state.branches, state.pulls)[0]
+                 for p in state.plans]
+    positions += ["%s: %s" % (name, stage) for name, stage, _ in entries[len(state.plans):]]
+    return {**in_flight_values(state, facts), "position": bullets(positions),
+            "next": bullets(["%s: %s" % (name, nxt) for name, _, nxt in entries])}
+
+
+def context_values(state, facts):
+    """Return the values the unit rests on, each as `label: value`, with the
+    folders and the note's text."""
+    lines = ["%s: %s" % (label, v) for label, values in state.by_label.items() for v in values]
+    note = state.note.text if state.note.text is not None else state.note.earlier_text
+    return {**in_flight_values(state, facts), "values": "\n".join(lines),
+            "note_text": note or ""}
+
+
+def project_values(state, facts):
+    """Return the values of history that the project seed recommends from,
+    the exclude file, and the command to type again."""
+    history = ["%s: %s" % (label, v)
+               for label in ("merge style", "merge", "recent", "ci", "milestones", "issues",
+                             "item keys", "release candidates", "approvals")
+               for v in state.by_label.get(label, [])]
+    # The command is `kt-start-next` where the run was opened with `next`, so
+    # that the owner types again what the owner typed.
+    command_again = "kt-start-next" if facts.get("next") else "kt-start"
+    return {**paths_values(state, facts), "values": "\n".join(history),
+            "command": command_again}
+
+
+def stop_values(state, facts):
+    return {"reason": state.reason}
+
+
+def candidates_values(state, facts):
+    """Return the values of the step that finds candidates: what is in
+    flight, the leftovers and the milestones line."""
+    return {**in_flight_values(state, facts), "milestones": labelled(state, "milestones")}
+
+
+UNIT = Option("unit", None, False)
+INVOKED = Option("invoked", None, True)
+
+
+def kind(value):
+    return (Option("unit-kind", value, False), INVOKED)
+
+
+STEPS = {
+    "stop": Step("the stage cannot run here", fixed_parts("stop"), stop_values, ()),
+    "project": Step("seed the project", project_parts, project_values, ()),
+    "argument": Step("what the owner asked for", fixed_parts("argument"), in_flight_values, (
+        Outcome("the argument is empty or names plans in flight, and nothing else", "resume", ()),
+        Outcome("the argument describes new work", "context", kind("description")),
+        Outcome("the argument names items that have not started", "context", kind("items")),
+    )),
+    "resume": Step("where the work stands", fixed_parts("resume"), resume_values, (
+        Outcome("the argument also named items that have not started", "context",
+                kind("items")),
+    )),
+    "candidates": Step("find the candidates", candidates_parts, candidates_values, (
+        Outcome("the candidates are cut from a milestone's goals", "context",
+                kind("candidates")),
+        Outcome("the candidates are existing items", "triage", ()),
+        Outcome("there is no candidate, and the owner said what to work on", "context",
+                kind("description")),
+    )),
+    "context": Step("load the context", context_parts, context_values, (
+        Outcome("a question goes to a scout", "scouts", ()),
+        Outcome("the context of the unit is loaded", "shape", ()),
+        Outcome("the context was loaded for candidates cut from goals", "triage", ()),
+    )),
+    "scouts": Step("send a scout", fixed_parts("scouts"), paths_values, (
+        Outcome("the context needs more reading", "context", ()),
+        Outcome("the context of the unit is loaded", "shape", ()),
+        Outcome("the context was loaded for candidates cut from goals", "triage", ()),
+    )),
+    "triage": Step("check, cut and triage", triage_parts, in_flight_values, (
+        Outcome("the candidates are ready to put to the owner", "ask", ()),
+    )),
+    "ask": Step("ask the owner which work is next", fixed_parts("ask"), in_flight_values, (
+        Outcome("the owner picked candidates cut from goals", "shape", ()),
+        Outcome("the owner picked existing items", "context", kind("items")),
+        Outcome("the answer corrects where the candidates come from", "candidates", ()),
+    )),
+    "shape": Step("shape each issue", fixed_parts("shape", "names"), paths_values, (
+        Outcome("each issue is shaped, and the unit has its slug", "challenge", (UNIT,)),
+    )),
+    "challenge": Step("put the choices to the owner",
+                      fixed_parts("challenge", "asked-once", "how-to-ask",
+                                  "branches-and-commits", "facts"),
+                      project_values, (
+        Outcome("an answer gave an issue a new direction", "shape", ()),
+        Outcome("the choices are settled", "report", ()),
+    )),
+    "report": Step("write the seed report", fixed_parts("report"), in_flight_values, ()),
+}
+# The options that `open` takes, which no outcome leads to.
+OPEN_OPTIONS = (Option("next", "yes", True), INVOKED)
+
+
+def command(script, step, options):
+    """Return the shell line that prints a step."""
+    # The path is the one this call was run by, so that the approval that a
+    # skill gives its first command covers every next one, also where
+    # `kt-start-next` ran the script.
+    words = ['python3 "%s" %s' % (script, step)]
+    for o in options:
+        word = "--%s %s" % (o.name, o.value or "<%s>" % o.name)
+        words.append("[%s]" % word if o.optional else word)
+    return " ".join(words)
+
+
+def render_step(name, state, facts, texts, script):
+    """Return a step as it is printed: its title, its parts filled with the
+    values of their placeholders, and one line per outcome with its command.
+
+    Raises StepError when a part holds a placeholder that the step gives no
+    value.
+    """
+    step = STEPS[name]
+    values = step.placeholders(state, facts)
+    body = "\n\n".join(fill(texts[p].strip("\n"), values) for p in step.parts(state, facts))
+    text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
+    # A last step has no "Next": it ends the stage's turn, and its text names
+    # the command the owner types.
+    if step.outcomes:
+        text += "\n## Next\n\n" + "\n".join(
+            "- %s: `%s`" % (o.words, command(script, o.step, o.options)) for o in step.outcomes
+        ) + "\n"
+    return text
+
+
+def printed(step, state, facts, texts, script):
+    """Return what one call prints: for `open` the step that `first_step`
+    names, for every other call the step it names, with the frame above it
+    where it applies."""
+    name = first_step(state, facts) if step == "open" else step
+    text = render_step(name, state, facts, texts, script)
+    # The frame goes above the first step of `open` and above no step of
+    # FRAMELESS, so that a first start gets the project seed's text alone.
+    if step == "open" and name not in FRAMELESS:
+        text = fill(texts["frame"].strip("\n"), frame_values(state, facts)) + "\n\n" + text
+    return text
+
+
+def checkout_top(cwd):
+    """Return the top folder of the checkout that cwd is in, or cwd where git
+    finds none."""
+    done = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=cwd,
+                          capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else os.path.realpath(cwd)
+
+
+def run_path(top, home):
+    """Return the run file of this stage for the checkout at top."""
+    # Two worktrees of one repository run the same stage side by side, and
+    # each gets a file of its own.
+    digest = hashlib.sha256(os.path.realpath(top).encode()).hexdigest()[:16]
+    return os.path.join(home, *RUNS, "%s-%s.json" % (STAGE, digest))
+
+
+def read_run(path):
+    """Return the State and the facts that the run file holds.
+
+    Raises StepError that names `open` when no stage was opened in this
+    checkout.
+    """
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        raise StepError("no run of %s in this checkout; run `open` first" % STAGE)
+    return from_json(data["state"]), data["facts"]
+
+
+def checked_unit(facts, unit):
+    """Refuse a call that names another unit than the facts of the run file hold.
+
+    Raises StepError that names `open`, because the run file then belongs to
+    another run of the stage in this checkout. A call or a run file that
+    names no unit passes.
+    """
+    if unit and facts.get("unit") and unit != facts["unit"]:
+        raise StepError("the run in this checkout is for the unit %s, not %s; run `open` "
+                        "to start again" % (facts["unit"], unit))
+
+
+def write_run(path, state, facts):
+    """Write the State and the facts as the run file."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump({"state": to_json(state), "facts": facts}, f)
+
+
+def read_texts(folder):
+    """Return the text of each file in the steps folder, by its name without `.md`."""
+    texts = {}
+    for name in os.listdir(folder):
+        if name.endswith(".md"):
+            with open(os.path.join(folder, name)) as f:
+                texts[name[: -len(".md")]] = f.read()
+    return texts
+
+
+def allowed_options(step):
+    """Return the options that a call of step may carry: those of `open`, or
+    those of each outcome that leads to step."""
+    if step == "open":
+        return {o.name: o for o in OPEN_OPTIONS}
+    return {o.name: o for s in STEPS.values() for out in s.outcomes if out.step == step
+            for o in out.options}
+
+
+def parse_args(argv):
+    """Parse the step's name and its `--<fact> <value>` options, and refuse a
+    call that no step prints.
+
+    Returns the step and the facts, with a hyphen of an option's name as an
+    underscore. Raises StepError for a step that `STEPS` does not hold, for
+    an option that no outcome leading to the step carries, and for a value
+    outside the cases that `FACT_CASES` gives its fact.
+    """
+    if not argv:
+        raise StepError("name a step, such as `open`")
+    step, rest = argv[0], argv[1:]
+    if step != "open" and step not in STEPS:
+        raise StepError("no step %s" % step)
+    # The options are read from the outcomes in `STEPS` that lead to the
+    # step, so that a step takes a new fact by a change to its row alone.
+    allowed = allowed_options(step)
+    if len(rest) % 2 or not all(w.startswith("--") for w in rest[::2]):
+        raise StepError("options come as `--<fact> <value>` pairs")
+    facts = {}
+    for name, value in zip(rest[::2], rest[1::2]):
+        option = allowed.get(name[2:])
+        if option is None:
+            raise StepError("the step %s takes no option %s" % (step, name))
+        fact = name[2:].replace("-", "_")
+        if fact in FACT_CASES and value not in FACT_CASES[fact]:
+            raise StepError("%s is one of %s" % (name, ", ".join(FACT_CASES[fact])))
+        facts[fact] = value
+    return step, facts
+
+
+def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
+    """Print one step and return the exit status.
+
+    Returns 2 with one line `kt-start: <reason>` on stderr when the call is
+    refused, the step cannot be printed or the run file cannot be written.
+    read reads the repository, as `state_or_stop` does, and a test passes a
+    State of its own.
+    """
+    # `open` reads the state from the repository, and every later call from
+    # the run file, whose path follows from the checkout's folder alone.
+    #
+    # 1. We get the state: from the repository for `open`, and from the run
+    #    file for every other call.
+    # 2. We add the facts of this call to the ones recorded, and the sum is
+    #    what the run file and the printed step both get. The file is written
+    #    before anything is printed, so that a step the session never finishes
+    #    still leaves what it reported.
+    # 3. We print what `printed` returns for the call.
+    cwd = cwd or os.getcwd()
+    home = home or os.path.expanduser("~")
+    today = today or datetime.date.today()
+    script = os.path.abspath(__file__)
+    try:
+        # `main` parses before it reads or writes the run file, so that a
+        # misspelled step or option leaves the run as it was.
+        step, call_facts = parse_args(sys.argv[1:] if argv is None else argv)
+        path = run_path(checkout_top(cwd), home)
+
+        # 1. get the state
+        if step == "open":
+            state, facts = read(cwd, home, today), {}
+        else:
+            state, facts = read_run(path)
+            checked_unit(facts, call_facts.get("unit"))
+
+        # 2. record the facts
+        facts = {**facts, **call_facts}
+        # A Stop writes no run file, because there may be no checkout whose
+        # path names it.
+        if isinstance(state, State):
+            write_run(path, state, facts)
+
+        # 3. print
+        text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
+    # A folder that cannot be written, as under a sandbox that lets a command
+    # write in the workspace only, is reported in one line and not as a
+    # traceback.
+    except (StepError, OSError, ValueError) as e:
+        print("%s: %s" % (STAGE, e), file=sys.stderr)
+        return 2
+    sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
