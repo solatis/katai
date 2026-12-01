@@ -15,8 +15,9 @@ A reader is a subagent that starts with a fresh context: the cold reader, the
 auditor or the attacker. The script puts the reader's task together from the
 fragments in `tasks/` beside this folder, fills in what the reader is to see,
 such as the spans of a part or the output of the step check
-`check_steps.py`, and writes the task into the file that `--out` names. It then prints the subagent's name and
-the one line that the caller passes to it.
+`check_steps.py`, and writes the task into the file that `--out` names. It
+then prints the subagent's name and the one line that the caller passes to
+it.
 
 A call that cannot work, such as a range that git does not know, exits 2 with
 one line `reader_task: <reason>` on stderr, writes no file and prints no line
@@ -102,7 +103,8 @@ def diff_outline(diff, with_removed):
 
 
 # One call of the script: what `parse_args` read, and whether its scope is a
-# range. `main` asks that once, and each function below reads the answer.
+# range. `main` asks that once, and `fragments_of_audit`,
+# `placeholders_of_audit` and `placeholders_of_attack` read the answer.
 Request = namedtuple("Request", "args scope_is_range")
 
 
