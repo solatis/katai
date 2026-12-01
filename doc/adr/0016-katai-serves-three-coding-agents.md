@@ -23,9 +23,9 @@ an agent has, and of nothing else:
 - A skill that the owner types. Claude Code reads a skill from
   `~/.claude/skills/<name>/SKILL.md` and types it `/name`. Codex and pi read
   a user skill from `~/.agents/skills/<name>/SKILL.md`. Codex opens it when
-  the owner types `$name`, also where the skill's `agents/openai.yaml`
-  keeps the model from opening it on its own, and pi types it
-  `/skill:name`.
+  the owner types `$name`. It does so also where the skill's
+  `agents/openai.yaml` forbids the model to open the skill on its own. pi
+  types it `/skill:name`.
 - A shell command whose output the model reads. Each agent has a shell
   tool.
 - A skill by its name: the text of one skill tells the model to open

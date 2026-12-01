@@ -41,11 +41,14 @@ them is uninstalled.
 no longer holds, and `uninstall` is an install of nothing. There is no
 `upgrade` command, because one function, `decide_changes`, decides for each
 path whether the install writes it, adopts it, removes it, releases it or
-refuses it.
+refuses it. An adoption records a file that already holds the right bytes,
+and a release leaves a file that another agent still uses.
 
 A file on disk that katai did not record, or that differs from the hash
-katai recorded for it, is a conflict. The install of that agent stops before it writes
-anything, unless `--force` is given. The installer writes into the
+katai recorded for it, is a conflict. The install of that agent stops
+before it writes anything, unless `--force` is given. The agents named
+before it on the same command stay installed, and the agents after it are
+not handled. The installer writes into the
 person's own configuration, where an edit, or a foreign file of the same
 name, is the person's.
 
@@ -80,7 +83,9 @@ below its scratch folder.
 
 A skill keeps the key `allowed-tools` for its own script, with the path the
 installer writes in. Without it Claude Code asks the person before every
-command that the skill's script prints for its next step. pi lists the key, and Codex does not read it.
+command that the skill's script prints for its next step. pi's
+documentation lists the key among the fields of a skill, and Codex does not
+read it.
 
 ## Rejected alternatives
 
