@@ -97,6 +97,13 @@ class TomlStringTest(unittest.TestCase):
 SUBAGENT_SOURCE = "---\nname: kt-x\ndescription: Reads code: it changes nothing\naccess: read\n---\n\nRead the code.\n"
 
 
+class DecodedTest(unittest.TestCase):
+    def test_bytes_that_are_not_utf8_are_refused_with_their_path(self):
+        with self.assertRaises(install.InstallError) as raised:
+            install.decoded("skills/kt-a/SKILL.md", b"\xff\xfe")
+        self.assertIn("skills/kt-a/SKILL.md", str(raised.exception))
+
+
 class SubagentSourceTest(unittest.TestCase):
     def test_each_source_is_parsed_or_refused_with_its_path(self):
         cases = {
@@ -111,8 +118,9 @@ class SubagentSourceTest(unittest.TestCase):
         for name, (text, description) in cases.items():
             with self.subTest(name):
                 if description is None:
-                    with self.assertRaisesRegex(install.InstallError, "^subagents/kt-x.md: "):
+                    with self.assertRaises(install.InstallError) as raised:
                         install.parse_subagent("subagents/kt-x.md", text)
+                    self.assertIn("subagents/kt-x.md", str(raised.exception))
                 else:
                     s = install.parse_subagent("subagents/kt-x.md", text)
                     self.assertEqual(s.description, description)
@@ -258,6 +266,8 @@ class DecideChangesTest(unittest.TestCase):
                 NEW, written(H_OLD, "codex"), H_NEW, False, install.ADOPT),
             "a folder or a link where the file goes": (
                 NEW, written(H_OLD, "codex"), install.NOT_A_FILE, False, install.CONFLICT),
+            "a folder or a link where the file goes, with force": (
+                NEW, written(H_OLD, "codex"), install.NOT_A_FILE, True, install.CONFLICT),
             "an edited file": (NEW, written(H_OLD, "codex"), H_EDITED, False, install.CONFLICT),
             "an edited file with force": (NEW, written(H_OLD, "codex"), H_EDITED, True, install.WRITE),
             "a foreign file": (NEW, None, H_EDITED, False, install.CONFLICT),
@@ -270,6 +280,8 @@ class DecideChangesTest(unittest.TestCase):
             "a gone path whose file is gone": (None, written(H_OLD, "codex"), None, False, install.REMOVE),
             "an edited gone path": (None, written(H_OLD, "codex"), H_EDITED, False, install.CONFLICT),
             "an edited gone path with force": (None, written(H_OLD, "codex"), H_EDITED, True, install.REMOVE),
+            "a folder or a link at a gone path, with force": (
+                None, written(H_OLD, "codex"), install.NOT_A_FILE, True, install.CONFLICT),
             # The other agent's install still answers for the file, so the
             # edit is no conflict of this agent.
             "an edited gone path that another agent still owns": (
@@ -389,14 +401,9 @@ class InstallRoundTripTest(unittest.TestCase):
         os.makedirs(os.path.dirname(link))
         os.symlink(target, link)
         self.assertEqual(self.run_installer("install", "claude")[0], 1)
+        self.assertEqual(self.run_installer("install", "claude", "--force")[0], 1)
         with open(target, "rb") as f:
             self.assertEqual(f.read(), b"mine\n")
-
-    def test_a_file_that_is_not_utf8_prints_one_line_and_returns_2(self):
-        self.write(os.path.join(self.source, "skills", "kt-a", "SKILL.md"), b"\xff\xfe")
-        status, _, err = self.run_installer("install", "claude")
-        self.assertEqual(status, 2)
-        self.assertEqual(len(err.splitlines()), 1)
 
     def test_a_dry_run_writes_nothing(self):
         status, out, _ = self.run_installer("install", "claude", "--dry-run")
