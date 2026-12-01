@@ -8,13 +8,13 @@ opens the next one:
 | ------------------------- | --------------------------------------------------------------------------------------- |
 | `kt-start <task or item>` | reads the repository, shapes the work and puts its choices to you                       |
 | `kt-start-next`           | finds the next piece of work in the tracker and starts it                               |
-| `/kt:plan`                | writes one plan per issue and shows the plans for your review                           |
+| `kt-plan`                 | writes one plan per issue and shows the plans for your review                           |
 | `/kt:build`               | lands the commits, runs the checks of code, tests and comments, opens the pull requests |
 | `/kt:merge`               | lands each approved pull request and records lessons from your reviews                  |
 
-`kt-start` and `kt-start-next` are installed skills, which you type in each
-agent's own way, as Install says. The three stages after them still run in
-Claude Code from the plugin, typed as above. The skill
+`kt-start`, `kt-start-next` and `kt-plan` are installed skills, which you
+type in each agent's own way, as Install says. The two stages after them
+still run in Claude Code from the plugin, typed as above. The skill
 `kt-codebase-analysis` maps a codebase, or one part of it, in a stage or
 outside one.
 
@@ -34,10 +34,10 @@ python3 install.py install claude codex pi
 ```
 
 Temporary: the installer installs the seed stage, `kt-start` and
-`kt-start-next`, the standards, the github skill and `kt-codebase-analysis` so
-far. The plugin at commit `d4a658a` holds its own `/kt:start` and
-`/kt:start-next` too, which run the same seed. The plan, build and merge
-stages still run in Claude Code from the plugin at commit `d4a658a`, installed
+`kt-start-next`, the plan stage, `kt-plan`, the standards, the github skill
+and `kt-codebase-analysis` so far. The plugin at commit `d4a658a` holds its
+own `/kt:start`, `/kt:start-next` and `/kt:plan` too, which run the same
+stages. The build and merge stages still run in Claude Code from the plugin at commit `d4a658a`, installed
 as the README of that commit says, and the installer will take them over one
 by one. Until then, Claude Code shows the plugin's `/kt:codebase-analysis`
 beside the installed `kt-codebase-analysis`, and both run the same steps.
