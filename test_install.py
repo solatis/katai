@@ -158,6 +158,7 @@ class SubagentFileTest(unittest.TestCase):
             "pi": ("read,grep,find,ls", "read,grep,find,ls,bash"),
         }
         for agent, tools in cases.items():
+            # `access: all` gets no tools line.
             for access, expected in zip((install.READ, install.RUN, install.ALL),
                                         tools + (None,)):
                 with self.subTest(agent=agent, access=access):
