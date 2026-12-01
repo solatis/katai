@@ -178,6 +178,20 @@ class InFlightAndLeftoversTest(unittest.TestCase):
         self.assertEqual(step.leftovers(s), ["tracked changes: 2"])
 
 
+class InvokedPathTest(unittest.TestCase):
+    def test_the_path_keeps_the_form_it_was_run_by(self):
+        through = os.path.join(step.SKILL, "..", "kt-start-next", "..", "kt-start", "scripts",
+                               "step.py")
+        cases = {
+            "a path through the folder of kt-start-next": (through, through),
+            "another program, as under a test": ("/usr/bin/unittest",
+                                                 os.path.abspath(step.__file__)),
+        }
+        for name, (argv0, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(step.invoked_path(argv0), expected)
+
+
 class StepTextsTest(unittest.TestCase):
     def setUp(self):
         self.texts = step.read_texts(step.STEPS_FOLDER)

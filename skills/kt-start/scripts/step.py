@@ -432,6 +432,19 @@ def printed(step, state, facts, texts, script):
     return text
 
 
+def invoked_path(argv0):
+    """Return the path that this script was run by, as the caller wrote it.
+
+    `kt-start-next` runs the script as `<its folder>/../kt-start/...`, and
+    the agent approves each next command only where it opens with that same
+    text, so the path keeps its `..`. Where the script runs by another name,
+    as under a test, its own path stands in.
+    """
+    if os.path.basename(argv0) == os.path.basename(__file__) and os.path.isabs(argv0):
+        return argv0
+    return os.path.abspath(__file__)
+
+
 def checkout_top(cwd):
     """Return the top folder of the checkout that cwd is in, or cwd where git
     finds none."""
@@ -552,7 +565,7 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
     today = today or datetime.date.today()
-    script = os.path.abspath(__file__)
+    script = invoked_path(sys.argv[0])
     try:
         # `main` parses before it reads or writes the run file, so that a
         # misspelled step or option leaves the run as it was.
