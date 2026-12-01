@@ -1,27 +1,31 @@
 # katai
 
 katai is a staged workflow for coding agents, which `install.py` installs
-into Claude Code, Codex and pi. `README.md` says what it does for a user. This file is for agents
-that change katai itself.
+into Claude Code, Codex and pi. `README.md` says what it does for a user.
+This file is for agents that change katai itself.
 
 ## Layout
 
-- `install.py` installs each folder `skills/kt-*` into a coding agent, by
-  the profile of that agent, and records what it wrote in one manifest. A
-  skill's folder has the name the skill is installed and typed under, so
-  that a script finds the script of another skill by the same relative path
-  in the clone and in an install. The tests of `install.py` are in
+- `install.py` installs each folder `skills/kt-*` into a coding agent, and
+  records what it wrote in one manifest. Its profile of each agent says
+  where the agent reads skills and subagents, and in which form. A skill's
+  folder has the name the skill is installed and typed under, so that a
+  script that reaches another skill by `../kt-<name>/` finds it in the clone
+  and in an install. The installer fills the skill's installed path in for
+  `{{skill_dir}}` in each `SKILL.md`. The tests of `install.py` are in
   `test_install.py` beside it: `python3 -m unittest` at the root.
 - `e2e/` holds the one test that starts `install.py` as a program:
   `python3 -m unittest discover -s e2e`. The run at the root does not enter
   it.
 - Temporary: a folder of `skills/` without `kt-`, and the folder `agents/`,
-  are installed by nothing. They wait for the issue of the overhaul that
-  converts them, and the stages run from the plugin at commit `d4a658a`
-  until then. This note goes when `merge-steps` has converted the last of
-  them.
+  are installed by nothing, and an edit to them reaches no agent. Each waits
+  for the change that moves it into a `kt-` folder. Until then, the stages
+  run in Claude Code from katai's Claude Code plugin at commit `d4a658a`,
+  installed as the README of that commit says. This note goes when no such
+  folder is left.
 - `skills/` holds one folder per skill. `start`, `start-next`, `plan`, `build`
-  and `merge` are the stage commands the owner types. `workflow`, `seed`,
+  and `merge` are the stage commands the owner types, as `/kt:<name>` in
+  Claude Code, from the plugin. `workflow`, `seed`,
   `postmortem`, `standards`, `read`, `audit`, `attack-plan`,
   `attack-build` and `github` are loaded by those and never typed.
   `skills/seed/project.md` is the project seed, which runs once in a
@@ -69,7 +73,8 @@ that change katai itself.
 - `skills/kt-codebase-analysis/` runs when the owner types it or asks for
   it, also outside the stages. Its `scripts/` holds the step script and its
   tests: `python3 -m unittest` in that folder. Its subagent
-  `subagents/kt-explorer.md` explores one focus area of the survey.
+  `subagents/kt-explorer.md` explores one focus area, the part of the
+  codebase that the survey step gives it.
 - `doc/adr/` holds katai's decision records.
 
 ## What may go into katai
@@ -97,14 +102,15 @@ sentences names a kind of thing and no product, language or repository. A
 repository departs from it by a sentence in its own instruction file.
 
 What holds for one user in every repository belongs in that user's own
-configuration of the coding agent. What holds in one repository belongs in that repository's
-instruction file.
+configuration of the coding agent. What holds in one repository belongs in
+that repository's instruction file.
 
 ## Changing katai
 
-- An edit reaches an agent when `python3 install.py install <agent>` runs
-  again from the clone. Work on a branch in a separate worktree, so that the
-  clone you install from stays on `main`.
+- An edit in a `kt-` folder reaches an agent when
+  `python3 install.py install <agent>` runs again from the clone. Work on a
+  branch in a separate worktree, so that the main checkout stays on the
+  commit that the plugin runs the stages from.
 - A change to katai, also one that adds a skill, an agent or a file, opens
   its design with the end state and the table of
   `skills/standards/code.md`, "The pieces a change meets", for each skill,
