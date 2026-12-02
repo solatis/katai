@@ -63,11 +63,12 @@ GATE_KEY = "disable-model-invocation"
 # The file and the text that tell Codex the same.
 POLICY_FILE = os.path.join("agents", "openai.yaml")
 POLICY_TEXT = "policy:\n  allow_implicit_invocation: false\n"
-# The model of a role that runs on the session's model. A profile's default
-# and a user's answer take it, and the model line then names the session.
-# `role_models.py` of kt-standards is the home of the roles and of this
-# value, and test_role_models_reads_the_defaults_that_the_install_records pins
-# this copy to it.
+# A profile's default model for a role is SESSION where the role runs on the
+# session's model. The line that `role_models.py` of kt-standards prints for
+# a role then tells the session to pass no model. That script is the home of
+# the roles and of this value, and
+# test_role_models_reads_the_defaults_that_the_install_records in
+# test_install.py pins this copy to it.
 SESSION = "session"
 # The access of a subagent: it only reads files, it also runs commands, or it
 # has every tool of the session, such as the tools of the owner's review
@@ -98,8 +99,9 @@ TomlForm = namedtuple("TomlForm", "")
 # reads. `default_models` maps a role to the model id that the agent passes
 # when it starts a subagent of that role, or to SESSION. An install records
 # them in the manifest, where `role_models.py` of kt-standards reads them, so
-# that no file outside a profile names one vendor's model. A role without an
-# entry has no model until the user names one.
+# that no script of a skill names a vendor's model. The next seed asks the
+# owner for a role without an entry, and it asks nothing for a role on
+# SESSION.
 Profile = namedtuple(
     "Profile",
     "agent_folder agent_folder_variable skills_root subagents_root subagent_form settings"
@@ -533,8 +535,6 @@ def next_manifest(recorded, decided, agent, defaults):
             # uses, so the record keeps at least that agent.
             after[c.path] = written._replace(agents=tuple(a for a in written.agents if a != agent))
     installs = {a: d for a, d in recorded.installs.items() if a != agent}
-    # `role_models.py` of kt-standards reads the defaults here, so that no
-    # script of a skill names an agent.
     if defaults is not None:
         installs[agent] = dict(defaults)
     return Manifest(after, installs)
@@ -619,6 +619,8 @@ def write_manifest(path, recorded):
 
     `role_models.py` of kt-standards reads the form of `installs`.
     """
+    # An agent with no file is installed nowhere, so its defaults go with the
+    # manifest.
     if not recorded.files:
         if os.path.exists(path):
             os.remove(path)
@@ -626,9 +628,9 @@ def write_manifest(path, recorded):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     files = {p: {"sha256": w.sha256, "agents": list(w.agents)} for p, w in sorted(recorded.files.items())}
     temporary = path + ".tmp"
-    # test_role_models_reads_the_defaults_that_the_install_records holds the
-    # form of `installs` against the reader in `role_models.py`.
     with open(temporary, "w") as f:
+        # test_role_models_reads_the_defaults_that_the_install_records in
+        # test_install.py holds the form of `installs` against its reader.
         json.dump({"files": files, "installs": recorded.installs}, f, indent=2, sort_keys=True)
         f.write("\n")
     # The manifest is written beside itself and renamed over the old one, so
