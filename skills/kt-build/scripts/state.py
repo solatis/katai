@@ -769,7 +769,6 @@ def read_state(call, pool, checkout, github, home):
     # once, or from GitHub, which costs one call in turn.
     base, base_reason = read_base(call, repo)
     merged = pool.submit(read_merged, call, repo, base)
-    tree = read_tree(call)
     plans, plans_reason = read_plans(plans_dir(home, host, repo))
     records = read_records(call)
     fetched = fetch.result()
@@ -793,7 +792,7 @@ def read_state(call, pool, checkout, github, home):
              + [owner_line(login.result(), repo),
                 "base: " + base if base else unknown("base", base_reason),
                 read_sync(call, base, fetched)]
-             + tree + [read_ci(checkout.top, merged.result()), records]
+             + [read_ci(checkout.top, merged.result()), records]
              + [unknown(label, reason) for label, reason in
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", pulls_reason)) if reason])

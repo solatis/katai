@@ -53,6 +53,11 @@ The plans, the checkout and GitHub are the whole input, so the stage runs the
 same in a cleared session, from any checkout and from a linked worktree. Read
 each plan whole before its first commit.
 
+The stage builds every issue of a unit in one worktree of that unit, which
+the step script creates and switches from branch to branch. Each step of an
+issue names that worktree, and the owner's main checkout is no place of the
+build, unless it already holds a branch of the unit.
+
 A chat message ("go", "ok", "yes", "proceed") opens no stage, whatever its
 wording: it answers a question inside this stage, or it is a remark on what
 this stage produced. An approval of a review approves that review and opens

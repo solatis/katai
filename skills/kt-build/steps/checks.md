@@ -1,7 +1,8 @@
 After the last code commit of {{issue}}, read `{{standards}}/checks.md` and
 run its checks, in its order and as it writes them: the attack, the audits of
-code and tests, then its steps 1 to 6. Run each through the command it
-names. Its range is `{{range}}`, its plan is {{plan}}, and the two audits of
+code and tests, then its steps 1 to 6. Run each through the command it names,
+in {{worktree}}, so that each reader's task names the folder where the change
+lives. Its range is `{{range}}`, its plan is {{plan}}, and the two audits of
 code and tests take `--plan {{plan}}`. The deny patterns of its step 1 come
 from the decision records, {{records}}, and the repository is {{owner}}, which
 says whether the checks are held to the owner's lines. Each task file goes

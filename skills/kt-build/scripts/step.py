@@ -28,7 +28,8 @@ import sys
 from collections import namedtuple
 
 from state import (PLAN_SUFFIX, STATE_FOLDER, State, Stop, fresh_pulls, from_json, git_out,
-                   main_checkout_in, parse_worktrees, runner, state_or_stop, to_json)
+                   label_values, main_checkout_in, parse_worktrees, read_tree, runner,
+                   state_or_stop, to_json)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -50,6 +51,10 @@ FRAMELESS = ("stop",)
 # again before they print: a review and the message report checks and review
 # states that changed since the stage opened.
 FRESH_STEPS = ("review", "message")
+# The folder of a unit's worktree in katai's folder of worktrees is the unit's
+# slug after this prefix. The release picks of the github skill name theirs
+# `<n>-<release>`, and a slug such as `42-hotfix` could meet such a name.
+WORKTREE_PREFIX = "unit-"
 # Where the build of an issue starts: the name of its first step, or why it
 # has none.
 BRANCH, CI, REVIEW, HALTED, MERGED = "branch", "ci", "review", "halted", "merged"
@@ -186,13 +191,34 @@ def pull_of(branch, state):
     return next((p for p in state.pulls or [] if p["head"] == branch), None)
 
 
-def start_of(plan, state, top, run_branches=()):
+def worktree_of(state, facts):
+    """Return the folder where the run's unit is built, or None where two
+    checkouts hold branches of the unit or the run has no unit yet."""
+    unit = unit_of_run(state, facts)
+    if unit is None:
+        return None
+    names = {p.get("Branch") for p in run_plans(state, facts)}
+    held = {b["worktree"] for b in state.branches or []
+            if b["name"] in names and b["worktree"]}
+    if len({os.path.realpath(w) for w in held}) > 1:
+        return None
+    # git refuses a second worktree on a branch that a checkout holds, so a
+    # unit begun in a checkout, such as the main one, is built there.
+    if held:
+        return held.pop()
+    return os.path.join(labelled(state, "worktrees"), WORKTREE_PREFIX + unit)
+
+
+def start_of(plan, state, worktree, run_branches=()):
     """Return where the build of the plan's issue starts, with the reason
-    where it does not start. run_branches are the branches of the run's
-    plans, which the run may cut before this one."""
+    where it does not start. worktree is the folder of the unit's build, and
+    run_branches are the branches of the run's plans, which the run may cut
+    before this one."""
     # The first case that applies returns. The draft plan, the branch that
-    # two plans name, the branch another worktree holds and the checks of an
-    # open pull request have their places for a reason.
+    # two plans name, the branch that a checkout other than the unit's
+    # worktree holds and the checks of an open pull request have their places
+    # for a reason. A branch that the unit's worktree holds goes on, because
+    # the step script switches that worktree from branch to branch.
     name = plan.get("Branch")
     # A draft plan is tested first, because nothing of an unapproved plan is
     # built.
@@ -205,10 +231,12 @@ def start_of(plan, state, top, run_branches=()):
     if state.branches is None or state.pulls is None:
         return Start(HALTED, "the branches or the pull requests could not be read")
     branch = next((b for b in state.branches if b["name"] == name), None)
-    # A branch that another worktree holds is tested before its pull request,
-    # because no step of the build can switch to it here.
-    if branch and branch["worktree"] and os.path.realpath(branch["worktree"]) != \
-            os.path.realpath(top):
+    # A branch that another checkout holds is tested before its pull request,
+    # because the step script cannot switch the unit's worktree to it. A run
+    # that still asks which unit knows no worktree, and the next `open`
+    # checks the branch.
+    if branch and branch["worktree"] and worktree and \
+            os.path.realpath(branch["worktree"]) != os.path.realpath(worktree):
         return Start(HALTED, "the worktree %s holds the branch %s" % (branch["worktree"], name))
     pull = pull_of(name, state)
     # The checks of an open pull request are tested before its review,
@@ -257,11 +285,9 @@ def issues_of(state, facts):
     """Return (each plan of the run in landing order with its start, the
     plans whose bases lead back to themselves)."""
     ordered, cycles = landing_order(run_plans(state, facts))
-    # The checkout value reads `<path> (main)` or `<path> (linked, main
-    # <path>)`, so the path before ` (` is this checkout.
-    top = labelled(state, "checkout").split(" (")[0]
+    worktree = worktree_of(state, facts)
     branches = [p.get("Branch") for p in ordered]
-    return [(p, start_of(p, state, top, branches)) for p in ordered], cycles
+    return [(p, start_of(p, state, worktree, branches)) for p in ordered], cycles
 
 
 def plan_of_issue(state, facts):
@@ -393,12 +419,6 @@ def issues_parts(state, facts):
     return ["issues"] + (["issues-units"] if asks_unit(state, facts) else [])
 
 
-def branch_parts(state, facts):
-    """Return how the issue's branch is cut: from origin's base, or at the
-    head of the branch it stacks on."""
-    return ["branch-base" if on_base(state, facts) else "branch-stacked"]
-
-
 def on_base(state, facts):
     """Return whether the issue's plan stacks on no other branch."""
     return (plan_of_issue(state, facts) or {}).get("Base") == labelled(state, "base")
@@ -436,7 +456,7 @@ def ci_parts(state, facts):
     else:
         way = "ci-watch"
     # A skill that takes the step gets the rules of handing a step over.
-    return [way, "ci"] + (["handing"] if way == "ci-skill" else [])
+    return ["where", way, "ci"] + (["handing"] if way == "ci-skill" else [])
 
 
 def stop_reason(state, facts):
@@ -452,6 +472,9 @@ def stop_reason(state, facts):
         return "the plans folder could not be read: plan: %s" % state.by_label["plan"][0]
     if not run_plans(state, facts):
         return "no plan of the plans folder is named, or none is approved"
+    if unit_of_run(state, facts) and worktree_of(state, facts) is None:
+        return ("two checkouts hold branches of the unit %s, and the build of a unit runs "
+                "in one; the owner decides" % unit_of_run(state, facts))
     return None
 
 
@@ -508,6 +531,7 @@ def issue_values(state, facts):
     pull = pull_of(plan.get("Branch"), state)
     return {
         "issue": slug,
+        "worktree": worktree_of(state, facts) or "<worktree>",
         "plan": os.path.join(folder, slug + PLAN_SUFFIX),
         "plans_folder": folder,
         "lessons_folder": labelled(state, "lessons"),
@@ -575,20 +599,20 @@ STEPS = {
         to("review", "no issue is to build, and an open pull request waits for its review",
            when_none(first_at(BRANCH, CI), first_at(REVIEW))),
     ), None),
-    "merge-style": Step("ask the merge style", fixed_parts("merge-style", "facts"),
+    "merge-style": Step("ask the merge style", fixed_parts("where", "merge-style", "facts"),
                         issue_values, (
         to("branch", "the owner answered the merge style", options=(ISSUE, MERGE_STYLE)),
     ), lacks_merge_style),
-    "branch": Step("cut the branch", branch_parts, issue_values, (
+    "branch": Step("cut the branch", fixed_parts("where", "branch"), issue_values, (
         to("commits", "the branch is cut"),
     ), None),
-    "commits": Step("land the plan's commits", fixed_parts("commits"), issue_values, (
+    "commits": Step("land the plan's commits", fixed_parts("where", "commits"), issue_values, (
         to("checks", "the plan's last commit landed"),
     ), None),
-    "checks": Step("check the change", fixed_parts("checks"), issue_values, (
+    "checks": Step("check the change", fixed_parts("where", "checks"), issue_values, (
         to("push", "every check ran and each finding is closed"),
     ), None),
-    "push": Step("push and open the pull request", fixed_parts("push", "handing"),
+    "push": Step("push and open the pull request", fixed_parts("where", "push", "handing"),
                  issue_values, (
         to("ci", "the pull request is open"),
     ), None),
@@ -600,10 +624,10 @@ STEPS = {
         to("review", "no issue is left to build, and a pull request waits for its review",
            review_after_ci),
     ), None),
-    "review": Step("show the head for review", fixed_parts("review"), issue_values, (
+    "review": Step("show the head for review", fixed_parts("where", "review"), issue_values, (
         to("answer", "the owner answered the review"),
     ), None),
-    "answer": Step("the owner's answer", fixed_parts("answer"), issue_values, (
+    "answer": Step("the owner's answer", fixed_parts("where", "answer"), issue_values, (
         to("review", "approved, and the next pull request waits for its review",
            after_current(*REVIEWED)),
         Outcome("approved, and no pull request waits for its review", "message", (ISSUE,),
@@ -611,10 +635,11 @@ STEPS = {
         to("redirect", "the owner asked for changes"),
         to("rule-change", "the owner wrote that a rule changes now"),
     ), None),
-    "redirect": Step("fold a redirect in", fixed_parts("redirect"), issue_values, (
+    "redirect": Step("fold a redirect in", fixed_parts("where", "redirect"), issue_values, (
         to("ci", "the changes are pushed"),
     ), None),
-    "rule-change": Step("change a rule", fixed_parts("rule-change", "facts"), issue_values, (
+    "rule-change": Step("change a rule", fixed_parts("where", "rule-change", "facts"),
+                        issue_values, (
         to("ci", "the rule landed as a commit of this branch"),
         to("review", "the rule is a file outside the repository, shown in a chapter of its "
                      "own"),
@@ -750,6 +775,73 @@ def main_checkout_at(cwd):
     return main or cwd
 
 
+# What brings a worktree to an issue's branch: add the worktree, nothing,
+# refuse, or switch it.
+ADD, NOTHING, REFUSE, SWITCH = "add", "nothing", "refuse", "switch"
+
+
+def entry_action(exists, head, changes, branch):
+    """Return what brings a worktree to the issue's branch, from whether it
+    exists, the branch it holds and the changes that `git status
+    --porcelain` lists in it."""
+    # The first case that applies returns, and each has its place for a
+    # reason.
+    #
+    # A missing worktree is added on the branch, which needs no check of
+    # changes, because nothing is there.
+    if not exists:
+        return ADD
+    # A worktree on the branch already needs nothing, also with changes,
+    # because they are this issue's.
+    if head == branch:
+        return NOTHING
+    # A worktree with a change, untracked files included, is refused before
+    # any switch, because `git switch` carries a change into the other branch
+    # where the two do not conflict.
+    if changes:
+        return REFUSE
+    return SWITCH
+
+
+def enter_issue(run_in, main, worktree, branch, start):
+    """Bring the worktree to the issue's branch, creating the worktree from
+    the main checkout, or the branch at start, where either is missing.
+
+    run_in gives the function that runs git in a folder, as `runner` does.
+    Returns None, or the reason the worktree could not be brought there, such
+    as the changes it holds.
+    """
+    exists = os.path.isdir(worktree)
+    head = changes = None
+    if exists:
+        out, reason = git_out(run_in(worktree), "status", "--porcelain")
+        if out is None:
+            return reason
+        changes = out.strip()
+        out, reason = git_out(run_in(worktree), "rev-parse", "--abbrev-ref", "HEAD")
+        if out is None:
+            return reason
+        head = out.strip()
+    action = entry_action(exists, head, changes, branch)
+    if action == NOTHING:
+        return None
+    if action == REFUSE:
+        return ("the worktree %s holds changes, so it does not switch to %s; commit or "
+                "discard them first: %s" % (worktree, branch, "; ".join(changes.splitlines())))
+    known, _ = git_out(run_in(main), "rev-parse", "--verify", "--quiet", "refs/heads/" + branch)
+    # A branch cut from origin's base does not track the base, so that its
+    # first push sets its own upstream.
+    cut = ["--no-track", "-b", branch] if action == ADD else ["--no-track", "-c", branch]
+    if action == ADD:
+        args = ["worktree", "add", worktree, branch] if known else \
+            ["worktree", "add"] + cut + [worktree, start]
+        _, reason = git_out(run_in(main), *args)
+    else:
+        args = ["switch", branch] if known else ["switch"] + cut + [start]
+        _, reason = git_out(run_in(worktree), *args)
+    return reason
+
+
 def run_path(main, unit, home):
     """Return the run file of this stage for the unit, in the repository whose
     main checkout is main."""
@@ -866,14 +958,24 @@ def facts_to_record(name, facts):
     return {**facts, **({"in_review": "yes"} if name == "review" else {})}
 
 
-def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
+def with_tree(state, worktree):
+    """Return state with the counts of changes of the unit's worktree, or
+    with none where the worktree does not exist yet."""
+    lines = (read_tree(runner(worktree)) if worktree and os.path.isdir(worktree)
+             else ["tracked changes: 0", "untracked: 0"])
+    return state._replace(by_label={**state.by_label, **label_values(lines)})
+
+
+def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
+         enter=enter_issue):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-build: <reason>` on stderr when the call is
     refused, the step cannot be printed, the pull requests cannot be read
-    again or the run file cannot be written. read reads the repository and
-    fresh reads the owner's open pull requests, and a test passes functions of
-    its own.
+    again, the unit's worktree cannot be brought to the issue's branch or the
+    run file cannot be written. read reads the repository, fresh reads the
+    owner's open pull requests and enter brings the worktree to the branch,
+    and a test passes functions of its own.
     """
     # `open` reads the state from the repository, and every later call reads
     # it from the run file of the main checkout and the unit, so that two
@@ -882,13 +984,18 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
     # 1. We get the state and the facts recorded so far. `open` derives the
     #    unit first, and where the plans name several, it prints the question
     #    which unit and records no run, because the run file needs the unit.
+    #    It counts the changes of the unit's worktree, which holds the build.
     # 2. A step that judges a pull request replaces the pull requests of the
     #    state by a fresh read. A read that fails prints one line with the
     #    reason, and the run file stays as it was, so that the same command
     #    runs the step again.
-    # 3. We add the facts of this call, put the step together, and record the
+    # 3. A step of an issue brings the unit's worktree to the issue's branch
+    #    before anything is recorded. A refusal leaves the run as it was, and
+    #    the same command runs the step again once the worktree holds no
+    #    change.
+    # 4. We add the facts of this call, put the step together, and record the
     #    state and the facts in the run file.
-    # 4. We print the step only after the run file is written, and print
+    # 5. We print the step only after the run file is written, and print
     #    nothing where a call was refused.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
@@ -909,6 +1016,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
                 facts = {"starts": recorded_starts(state, call_facts)}
                 if unit:
                     facts["unit"] = unit
+                    state = with_tree(state, worktree_of(state, facts))
         else:
             unit = call_facts["unit"]
             state, facts = read_run(run_path(main_checkout_path, unit, home))
@@ -922,10 +1030,17 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
                                 "same command again" % reason)
             state = state._replace(pulls=pulls)
 
-        # 3. add the facts and record them
+        # 3. enter the issue's worktree
         facts = with_call_facts(facts, call_facts)
         if step != "open":
             checked_issue(state, facts, facts["issue"])
+            plan = plan_of_issue(state, facts)
+            reason = enter(runner, main_checkout_path, worktree_of(state, facts),
+                           plan.get("Branch"), base_ref(state, facts))
+            if reason:
+                raise StepError(reason)
+
+        # 4. add the facts and record them
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
         # A stop writes no run file, and removes the run file of an earlier
@@ -942,7 +1057,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
         print("%s: %s" % (STAGE, e), file=sys.stderr)
         return 2
 
-    # 4. print
+    # 5. print
     sys.stdout.write(text)
     return 0
 
