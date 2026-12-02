@@ -28,7 +28,7 @@ SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # install (AGENTS.md, Layout), so `role_models` of kt-standards is imported
 # from its scripts folder.
 sys.path.insert(0, os.path.join(os.path.dirname(SKILL), "kt-standards", "scripts"))
-from role_models import RoleError, role_line  # noqa: E402
+from role_models import RoleError, read_model_line  # noqa: E402
 
 # The explorers find and read, so they run on the model of the explore role.
 EXPLORER_ROLE = "explore"
@@ -502,7 +502,7 @@ def main(argv=None, home=None):
     else:
         try:
             title, body, next_cmd = lead_step(args.step, args.iteration, args.confidence, path,
-                                              lambda: role_line(EXPLORER_ROLE, home))
+                                              lambda: read_model_line(EXPLORER_ROLE, home))
         except (RoleError, OSError) as e:
             print(f"analyze: {e}", file=sys.stderr)
             return 2

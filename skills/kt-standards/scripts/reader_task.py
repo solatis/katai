@@ -33,7 +33,7 @@ import sys
 from collections import namedtuple
 
 from check_steps import classify_words
-from role_models import RoleError, role_line
+from role_models import RoleError, read_model_line
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 STANDARDS = os.path.dirname(SCRIPTS)
@@ -324,7 +324,7 @@ def main(argv=None, home=None):
     try:
         fragments = kind.fragments(request)
         text = task_text(fragments, kind.placeholders(request), read_fragments(fragments))
-        lines = dispatch_lines(kind.subagent, role_line(READER_ROLE, home), args.out)
+        lines = dispatch_lines(kind.subagent, read_model_line(READER_ROLE, home), args.out)
         # The file is written only after the task and the model line are
         # computed, so that a wrong call or a file of models that cannot be
         # read leaves no task and prints no line that starts a reader.

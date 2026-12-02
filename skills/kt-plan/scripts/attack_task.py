@@ -32,7 +32,7 @@ from step import STANDARDS, StepError, fill
 # kt-standards are imported from its scripts folder.
 sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
 from reader_task import dispatch_lines  # noqa: E402
-from role_models import RoleError, role_line  # noqa: E402
+from role_models import RoleError, read_model_line  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 TASK = os.path.join(os.path.dirname(SCRIPTS), "tasks", "attack-plan.md")
@@ -75,7 +75,7 @@ def main(argv=None, home=None):
             task = f.read()
         outcome = "\n".join(outcome_of(plan) or []).strip("\n")
         text = fill(task, {"plan": args.plan, "outcome": outcome, "standards": STANDARDS})
-        lines = dispatch_lines(SUBAGENT, role_line(ROLE, home), args.out)
+        lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
         # The file is opened only after the task is filled and the model line
         # is read, so that a failure of either leaves no task.
         with open(args.out, "w", encoding="utf-8") as f:

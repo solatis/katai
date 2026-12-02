@@ -31,7 +31,7 @@ from step import (STANDARDS, StepError, checkout_top, fill, labelled, main_check
 # kt-standards are imported from its scripts folder.
 sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
 from reader_task import dispatch_lines  # noqa: E402
-from role_models import RoleError, role_line  # noqa: E402
+from role_models import RoleError, read_model_line  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 TASKS = os.path.join(os.path.dirname(SCRIPTS), "tasks")
@@ -85,7 +85,7 @@ def main(argv=None, cwd=None, home=None):
             with open(os.path.join(TASKS, name), encoding="utf-8") as f:
                 text += f.read().strip("\n") + "\n\n"
         text = fill(text.rstrip("\n") + "\n", values_of(state, args.unit, args.pass_name))
-        lines = dispatch_lines(SUBAGENT, role_line(ROLE, home), args.out)
+        lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
         # The file is opened only after the task is filled and the model line
         # is read, so that a failure of either leaves no task.
         with open(args.out, "w", encoding="utf-8") as f:

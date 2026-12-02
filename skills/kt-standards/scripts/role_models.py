@@ -177,7 +177,7 @@ def read_models(home):
     return installs, read_user_models(os.path.join(home, *USER_MODELS_PATH))
 
 
-def role_line(role, home):
+def read_model_line(role, home):
     """Return the model line of role, read below home.
 
     Raises RoleError where either file cannot be read.
