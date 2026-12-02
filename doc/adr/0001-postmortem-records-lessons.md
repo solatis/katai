@@ -74,7 +74,7 @@ change. The merge stage writes the draft to
 reader returned it, without a review: once the owner has picked the
 lessons, the draft needs no review before it is accepted (owner,
 2026-12-02). Where the second pass answers one line instead of a draft, no
-record is written, the candidates file with the owner's pick stays, and the
+record is written, the candidates file and the task file stay, and the
 closing lines of the merge name the line. The merge stage asks nothing
 about rules.
 
