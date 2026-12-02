@@ -1,12 +1,12 @@
 ## Report, then plan
 
-Write exactly these sections into the report, in this order. Every value, candidate,
-decision and code claim carries its source, for example `merge style:`,
-`doc/architecture.md` or `<path>:42-46`; a claim without a source is not
-made. Do not summarize the documents; report only what the unit must
-honor. The plan stage may run in a cleared session or another checkout and
-reads this report from disk as its whole input, so the report says
-everything the plans need.
+Write exactly these sections into the report, in this order. Every value,
+candidate, decision and code claim carries its source, for example
+`merge style:`, `doc/architecture.md` or `<path>:42-46`; a claim without a
+source is not made. Do not summarize the documents; report only what the
+unit must honor. The plan stage may run in a cleared session or another
+checkout and reads this report from disk as its whole input, so the report
+says everything the plans need.
 
 Each section is a markdown heading, `# Name`, on a line of its own with a
 blank line before and after it. Sections carry no numbers. A numbered list
@@ -83,16 +83,15 @@ Orientation section is omitted the same way where the seed gathered none.
   recommendation. Write "none" if there are none.
 
 - `# Proposed commits` -- per issue, under its slug, numbered commit
-  subjects in the commit form of "Names", in the order you
-  would land them: the outline the plan will refine, so that the owner can
-  redirect before the plans are written. Where the local note says that
-  `.katai/` goes into `.gitignore`, the tracked `.gitignore` lacks that
-  line and no plan in flight adds it, the first issue's list opens with a
-  `chore` commit that adds it. Without the last condition, two units seeded
-  before the first one merges would both add the line. Where the
-  Orientation section exists, the first issue's list goes on with the
-  `docs` commit that lands the orientation.
-  Each list closes with its Verify step, which is not counted as a commit.
+  subjects in the commit form of "Names", in the order you would land them:
+  the outline the plan will refine. Where the local note says that `.katai/`
+  goes into `.gitignore`, the tracked `.gitignore` lacks that line and no
+  plan in flight adds it, the first issue's list opens with a `chore` commit
+  that adds it. Without the last condition, two units seeded before the
+  first one merges would both add the line. Where the Orientation section
+  exists, the first issue's list goes on with the `docs` commit that lands
+  the orientation. Each list closes with its Verify step, which is not
+  counted as a commit.
 
 A Where section, for example:
 
@@ -114,8 +113,8 @@ reviewer: none, settled by owner, 2026-03-02
 
 ## The two writes
 
-1. The seed report. Write it to `{{plans_folder}}/{{unit}}-seed.md`. Create the folder with `mkdir -p`
-   where it does not exist yet.
+1. The seed report. Write it to `{{plans_folder}}/{{unit}}-seed.md`. Create
+   the folder with `mkdir -p` where it does not exist yet.
 2. The answers to the values asked once, which the challenge round wrote
    into the local note as they came, at {{note_path}}, also when this
    session runs in a linked worktree. Where the note lay at the earlier
@@ -153,5 +152,6 @@ python3 "{{plan_script}}" open --unit {{unit}}
 ```
 
 From there the plan stage's frame holds, and the limits of the seed on what
-it writes end. Where the handoff stops, `kt-start` with no argument lists the
-report as waiting for `kt-plan`.
+it writes end. Where the handoff stops, such as when the session ends before
+the plan stage's first step, `kt-start` with no argument lists the report as
+waiting for `kt-plan`.
