@@ -35,8 +35,8 @@ an agent has, and of nothing else:
   subagent. Each agent takes a model there, and Codex takes one only behind
   a feature that the installer prints among its settings
   ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)). Claude Code
-  reads one from `~/.claude/agents/*.md`. Codex
-  reads one from `~/.codex/agents/*.toml` and starts it with
+  reads a subagent from `~/.claude/agents/*.md`. Codex
+  reads a subagent from `~/.codex/agents/*.toml` and starts it with
   `fork_turns: none`, which gives it none of the conversation. pi has no
   subagent of its own, and the extension `@mjakl/pi-subagent` reads one
   from `~/.pi/agent/agents/*.md` and starts it in `spawn` mode without the
@@ -54,9 +54,10 @@ The Codex claims were run on 2026-12-01 with `npx -y @openai/codex`
 0.172.0 and a scratch skill and subagent: Codex opened the skill by `$name`
 and gave the model its absolute path, and a subagent started with
 `fork_turns: none` did not see a word that the conversation before it
-named. The pi claims rest on the documentation of pi 0.80.6 and on the
-README of `@mjakl/pi-subagent` 2.1.0, and were not run. The model that a
-call passes rests on version 4.0.0 of that extension, as record 0018 says.
+named. The pi claims, other than the model of a call, rest on the
+documentation of pi 0.80.6 and on the README of `@mjakl/pi-subagent` 2.1.0,
+and were not run. The model that a call passes rests on version 4.0.0 of
+that extension, as record 0018 says.
 
 ## Rejected alternatives
 
