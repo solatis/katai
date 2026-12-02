@@ -14,8 +14,8 @@ agent names its tools for reading, searching and finding files its own way.
 
 The explorers run in the role explore, one of the roles of katai's
 subagents. The survey prints a line with each installed coding agent's model
-for that role, and `role_models.py` of kt-standards reads it from katai's
-manifest and the user's file of models. Where the survey cannot read those
+for that role. `role_models.py` of kt-standards builds that line from
+katai's manifest and the user's file of models. Where the survey cannot read those
 files, the script exits 2 with one line `analyze: <reason>` on stderr. The
 script writes no file.
 """
@@ -101,7 +101,8 @@ PARALLEL EXECUTION (MANDATORY):
 
     FORBIDDEN: Waiting for any subagent before starting the next.
 
-For EACH agent below, start the subagent `kt-explorer`. Pass it the model
+For EACH entry under AGENTS below, start the subagent `kt-explorer`. Pass
+it the model
 that this line gives for the coding agent you run in, and pass no model
 where the line gives that coding agent the session's model:
 
