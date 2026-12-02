@@ -197,7 +197,7 @@ class UnitTest(unittest.TestCase):
         git_in(main, "commit", "-q", "--allow-empty", "-m", "first")
         linked = os.path.join(root, "linked")
         git_in(main, "worktree", "add", "-q", "-b", "other", linked)
-        self.assertEqual(os.path.realpath(step.main_checkout_at(linked)),
+        self.assertEqual(os.path.realpath(step.main_checkout_at(step.runner, linked)),
                          os.path.realpath(main))
 
 
@@ -486,7 +486,7 @@ class MainTest(unittest.TestCase):
         # units knows no worktree in which to count them.
         state = a_state(plans=[plan("a"), plan("c", unit="w")])
         state.by_label.pop("tracked changes")
-        values = step.issues_values(step.with_tree(state, None), {})
+        values = step.issues_values(step.with_tree(state, step.runner, None), {})
         self.assertEqual(values["tracked_changes"], "0")
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):

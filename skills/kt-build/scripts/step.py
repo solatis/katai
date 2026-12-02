@@ -29,7 +29,7 @@ from collections import namedtuple
 
 from state import (PLAN_SUFFIX, STATE_FOLDER, State, Stop, fresh_pulls, from_json, git_out,
                    label_values, main_checkout_in, parse_worktrees, read_tree, runner,
-                   state_or_stop, to_json)
+                   state_or_stop, to_json, tree_lines)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -767,10 +767,14 @@ def invoked_path(argv0):
 # The run file and the call
 # ---------------------------------------------------------------------------
 
-def main_checkout_at(cwd):
+def main_checkout_at(run_in, cwd):
     """Return the main checkout of the repository that cwd is in, also from a
-    linked worktree, or cwd where git lists none."""
-    listing, _ = git_out(runner(cwd), "worktree", "list", "--porcelain")
+    linked worktree, or cwd where git lists none. run_in gives the function
+    that runs git in a folder, as `runner` does."""
+    # A folder outside a repository, or a listing that fails, keys the run by
+    # the folder itself, as a run outside a repository has no other checkout
+    # to share it with.
+    listing, _ = git_out(run_in(cwd), "worktree", "list", "--porcelain")
     main = main_checkout_in(parse_worktrees(listing)) if listing else None
     return main or cwd
 
@@ -803,11 +807,46 @@ def entry_action(exists, head, changes, branch):
     return SWITCH
 
 
-def enter_issue(run_in, main, worktree, branch, start):
+def entry_command(action, worktree, branch, base, local, remote):
+    """Return the git arguments that add the worktree or switch it to the
+    branch, for an action of `entry_action`, and whether they run in the
+    main checkout. local and remote say whether the branch exists here or
+    only on origin."""
+    new = "-b" if action == ADD else "-c"
+    if local:
+        cut = [branch]
+    # A branch that only origin holds keeps its pull request's commits and
+    # tracks origin's branch, so that a fix pushes onto the pull request.
+    elif remote:
+        cut = ["--track", new, branch, "origin/" + branch]
+    # A new branch cut from origin's base does not track the base, so that
+    # its first push sets its own upstream.
+    else:
+        cut = ["--no-track", new, branch, base]
+    if action == SWITCH:
+        return ["switch"] + cut, False
+    # `git worktree add` takes the folder before the branch it starts at.
+    if local:
+        return ["worktree", "add", worktree] + cut, True
+    return ["worktree", "add"] + cut[:-1] + [worktree, cut[-1]], True
+
+
+def ref_exists(call, ref):
+    """Return (whether git knows ref, None), or (False, the reason) where git
+    failed otherwise."""
+    _, reason = git_out(call, "rev-parse", "--verify", "--quiet", ref)
+    # `rev-parse --verify --quiet` exits 1 and prints nothing for a missing
+    # ref, which `stdout_or_reason` reads as this reason.
+    if reason is None or reason == "git: exit status 1":
+        return reason is None, None
+    return False, reason
+
+
+def enter_issue(run_in, main, worktree, branch, base):
     """Bring the worktree to the issue's branch, creating the worktree from
     the main checkout, or the branch where it is missing. A branch that only
     origin holds, as one pushed from another clone, is taken from origin, and
-    a new branch is cut at start.
+    a new branch is cut at base.
 
     run_in gives the function that runs git in a folder, as `runner` does.
     Returns None, or the reason the worktree could not be brought there, such
@@ -830,27 +869,14 @@ def enter_issue(run_in, main, worktree, branch, start):
     if action == REFUSE:
         return ("the worktree %s holds changes, so it does not switch to %s; commit or "
                 "discard them first: %s" % (worktree, branch, "; ".join(changes.splitlines())))
-    local, _ = git_out(run_in(main), "rev-parse", "--verify", "--quiet", "refs/heads/" + branch)
-    remote, _ = git_out(run_in(main), "rev-parse", "--verify", "--quiet",
-                        "refs/remotes/origin/" + branch)
-    new = "-b" if action == ADD else "-c"
-    if local:
-        cut = [branch]
-    # A branch that only origin holds keeps its pull request's commits and
-    # tracks origin's branch, so that a fix pushes onto the pull request.
-    elif remote:
-        cut = ["--track", new, branch, "origin/" + branch]
-    # A new branch cut from origin's base does not track the base, so that
-    # its first push sets its own upstream.
-    else:
-        cut = ["--no-track", new, branch, start]
-    if action == ADD:
-        # `git worktree add` takes the folder before the branch it starts at.
-        args = ["worktree", "add", worktree] + cut if local else \
-            ["worktree", "add"] + cut[:-1] + [worktree, cut[-1]]
-        _, reason = git_out(run_in(main), *args)
-    else:
-        _, reason = git_out(run_in(worktree), "switch", *cut)
+    local, reason = ref_exists(run_in(main), "refs/heads/" + branch)
+    if reason:
+        return reason
+    remote, reason = ref_exists(run_in(main), "refs/remotes/origin/" + branch)
+    if reason:
+        return reason
+    args, in_main = entry_command(action, worktree, branch, base, local, remote)
+    _, reason = git_out(run_in(main if in_main else worktree), *args)
     return reason
 
 
@@ -876,12 +902,17 @@ def runs_prefix(main):
     return "%s-%s" % (STAGE, digest_of(os.path.realpath(main)))
 
 
+def runs_of(main, names):
+    """Return the names among names that are run files of the repository
+    whose main checkout is main."""
+    return [n for n in names if n.startswith(runs_prefix(main) + "-")]
+
+
 def remove_runs(main, home):
     """Remove every run file of the repository whose main checkout is main."""
     folder = os.path.join(home, *RUNS)
-    for name in os.listdir(folder) if os.path.isdir(folder) else []:
-        if name.startswith(runs_prefix(main) + "-"):
-            os.remove(os.path.join(folder, name))
+    for name in runs_of(main, os.listdir(folder) if os.path.isdir(folder) else []):
+        os.remove(os.path.join(folder, name))
 
 
 def read_run(path):
@@ -990,11 +1021,12 @@ def facts_to_record(name, facts):
     return {**facts, **({"in_review": "yes"} if name == "review" else {})}
 
 
-def with_tree(state, worktree):
+def with_tree(state, run_in, worktree):
     """Return state with the counts of changes of the unit's worktree, or
-    with none where the worktree does not exist yet."""
-    lines = (read_tree(runner(worktree)) if worktree and os.path.isdir(worktree)
-             else ["tracked changes: 0", "untracked: 0"])
+    with none where the worktree does not exist yet. run_in gives the
+    function that runs git in a folder, as `runner` does."""
+    lines = (read_tree(run_in(worktree)) if worktree and os.path.isdir(worktree)
+             else tree_lines(0, 0))
     return state._replace(by_label={**state.by_label, **label_values(lines)})
 
 
@@ -1036,7 +1068,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         # `main` parses before it reads or writes the run file, so that a
         # misspelled step or option leaves the run as it was.
         step, call_facts = parse_args(sys.argv[1:] if argv is None else argv)
-        main_checkout_path = main_checkout_at(cwd)
+        main_checkout_path = main_checkout_at(runner, cwd)
 
         # 1. get the state
         if step == "open":
@@ -1051,7 +1083,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
                 # The changes are counted in the worktree of the run's plans,
                 # which the owner's words narrow, and none before a unit is
                 # named.
-                state = with_tree(state, worktree_of(state, {**call_facts, **facts}))
+                state = with_tree(state, runner, worktree_of(state, {**call_facts, **facts}))
         else:
             unit = call_facts["unit"]
             state, facts = read_run(run_path(main_checkout_path, unit, home))

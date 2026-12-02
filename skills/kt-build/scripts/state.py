@@ -584,12 +584,16 @@ def read_sync(call, base, fetched):
     return "base vs origin: %s %s%s" % (ahead, behind.strip(), stale)
 
 
+def tree_lines(tracked, untracked):
+    """Return the lines of the counts of tracked changes and untracked entries."""
+    return ["tracked changes: %d" % tracked, "untracked: %d" % untracked]
+
+
 def read_tree(call):
     out, reason = git_out(call, "status", "--porcelain")
     if out is None:
         return [unknown("tracked changes", reason), unknown("untracked", reason)]
-    tracked, untracked = status_counts(out)
-    return ["tracked changes: %d" % tracked, "untracked: %d" % untracked]
+    return tree_lines(*status_counts(out))
 
 
 MERGED_QUERY = """
