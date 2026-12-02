@@ -70,6 +70,18 @@ katai's skills in the other too, without their subagents, so install both
 where you use both. The skills stay in that folder until you uninstall the
 second of the two.
 
+To move from katai's earlier Claude Code plugin to the installer, remove the
+plugin and install as above. In Claude Code:
+
+```sh
+claude plugin uninstall kt@katai
+claude plugin marketplace remove katai
+```
+
+If you added katai to Codex as a plugin too, remove it there with
+`codex plugin remove kt@katai` and `codex plugin marketplace remove katai`.
+Your plans, lessons, local notes and the clone stay where they are.
+
 ### Models
 
 Each subagent of katai runs on the model of its role, which the session
@@ -105,18 +117,6 @@ expose_spawn_agent_model_overrides = true
 
 Codex's documentation does not name that setting yet, and the installer takes
 it from Codex's source.
-
-To move from katai's earlier Claude Code plugin to the installer, remove the
-plugin and install as above. In Claude Code:
-
-```sh
-claude plugin uninstall kt@katai
-claude plugin marketplace remove katai
-```
-
-If you added katai to Codex as a plugin too, remove it there with
-`codex plugin remove kt@katai` and `codex plugin marketplace remove katai`.
-Your plans, lessons, local notes and the clone stay where they are.
 
 katai keeps everything of a repository in one folder,
 `~/.local/state/katai/<host>/<owner>/<repo>`, such as
