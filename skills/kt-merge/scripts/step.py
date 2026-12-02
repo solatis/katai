@@ -607,6 +607,8 @@ def unit_values(state, facts):
     return {
         "unit": unit,
         "worktree": unit_worktree(state, facts) or "<worktree>",
+        # The State holds the plans as `open` read them, also those that a
+        # later `cleanup` deleted.
         "branches": " ".join(p.get("Branch") for p in state.plans
                              if unit_of_plan(p) == facts.get("unit") and p.get("Branch"))
                     or "none",
@@ -986,9 +988,10 @@ def facts_to_record(name, facts):
     if name == "after-unit":
         added["postmortems"] = add("postmortems", facts["unit"])
     # The kept worktree reaches the closing lines through the run file, so
-    # that a session whose conversation was cleared still names it. A path
-    # holds no comma, because the build names it after katai's state folder
-    # and a slug.
+    # that a session whose conversation was cleared still names it. A home
+    # folder whose path holds a comma would split the path in two entries of
+    # the closing lines, because the facts keep a list as words joined by
+    # commas.
     kept = facts.get("kept_worktree")
     if kept:
         added["kept_worktrees"] = add("kept_worktrees", kept)
