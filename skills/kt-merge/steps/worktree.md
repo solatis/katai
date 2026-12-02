@@ -14,5 +14,5 @@ worktree.
 Where git refused to remove the worktree because it holds changes, leave it,
 and go on with the command of the outcome "git refused", with the worktree's
 path in place of `<kept-worktree>`. That records the worktree for the closing
-lines, the report at the end of this merge. Otherwise go on with the command of the outcome "the worktree is
-removed".
+lines, the report at the end of this merge. Otherwise go on with the command
+of the outcome "the worktree is removed".
