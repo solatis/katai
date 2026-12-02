@@ -22,6 +22,8 @@ import os
 import sys
 import tempfile
 
+from one_line_usage import OneLineParser
+
 # The roles of the subagents. explore finds and reads, and a cheap model
 # serves it. trace follows code across files, and needs a mid-size model.
 # judge judges a plan or a change critically, and needs the strongest model.
@@ -218,18 +220,9 @@ def model_pair(text):
     return role, model
 
 
-class Parser(argparse.ArgumentParser):
-    """An argument parser that reports a usage error as the script reports
-    every other error: one line `role_models: <reason>` and the status 2."""
-
-    def error(self, message):
-        print("role_models: " + message, file=sys.stderr)
-        sys.exit(2)
-
-
 def parse_args(argv):
     """Parse the command `line`, `missing` or `set` and its arguments."""
-    p = Parser(prog="role_models.py", description="Give and keep the models of the roles.")
+    p = OneLineParser(prog="role_models.py", description="Give and keep the models of the roles.")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("line").add_argument("role", choices=ROLES)
     sub.add_parser("missing")

@@ -25,7 +25,6 @@ models that cannot be read, exits 2 with one line `reader_task: <reason>` on
 stderr, writes no file and prints no line that starts a reader.
 """
 
-import argparse
 import os
 import re
 import subprocess
@@ -33,6 +32,7 @@ import sys
 from collections import namedtuple
 
 from check_steps import classify_words
+from one_line_usage import OneLineParser
 from role_models import RoleError, read_model_line
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
@@ -56,15 +56,6 @@ PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 
 class TaskError(Exception):
     """Says why a task cannot be written, in the one line the caller reads."""
-
-
-class Parser(argparse.ArgumentParser):
-    """An argument parser that reports a usage error as the script reports
-    every other error: one line `reader_task: <reason>` and the status 2."""
-
-    def error(self, message):
-        print("reader_task: " + message, file=sys.stderr)
-        sys.exit(2)
 
 
 def fill(text, placeholders):
@@ -289,7 +280,7 @@ TASK_KINDS = {
 
 def parse_args(argv):
     """Parse the kind of task, its scope and options, and `--out`."""
-    p = Parser(prog="reader_task.py", description="Write the task of a reader.")
+    p = OneLineParser(prog="reader_task.py", description="Write the task of a reader.")
     sub = p.add_subparsers(dest="kind", required=True)
     for kind, row in TASK_KINDS.items():
         k = sub.add_parser(kind)
