@@ -24,14 +24,14 @@ before the lessons folder is read or written.
   owner which to capture, as a checklist. The postmortem then drafts the
   record: each picked lesson with its evidence and a before and after taken
   from the work, and for a class also the rule that covers it, what failed
-  and its home; the others as one line each. The postmortem's draft is the
-  record. It proposes no rule text.
+  and its home; the others as one line each. Where the owner picked
+  lessons, the postmortem's draft is the record. It proposes no rule text.
 - A picked lesson also carries a direction where a clear one exists: one
   sentence that says what the work would do instead, so that the defect
   does not come back. A direction names no file and no sentence to change.
-  It is one unit's view, which the owner did not review, and a later
-  change that starts from it still meets every requirement of
-  "Changing a rule".
+  It is one unit's view, which the owner does not read before the record
+  is written, and a later change that starts from it still meets every
+  requirement of "Changing a rule".
 - The owner curates, because the owner can tell what matters for the units
   to come, and a record that carries every mark at the same weight buries
   the lessons that do.
@@ -94,8 +94,8 @@ change costs before the owner approves it.
    their records in katai's `doc/adr/`. A repository without records, and
    the owner's own configuration, have none, and the proposal says so.
 
-No stage asks the owner for a rule change. The postmortem drafts the
-unit's lessons and the owner picks them, as "Lessons" says, and
+No stage asks the owner for a rule change. The owner picks the unit's
+lessons and the postmortem drafts them, as "Lessons" says, and
 a rule changes only when the owner asks for it. During a review the work
 fixes what each remark reaches, as the first of the three things in
 `SKILL.md` says, and asks for no rule change. When
