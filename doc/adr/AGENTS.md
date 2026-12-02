@@ -33,3 +33,4 @@ same commit, as "Changing a rule" in `skills/kt-standards/rule-changes.md` asks.
 | [0017](0017-katai-is-installed-by-its-own-installer.md)                 | katai is installed by its own installer, by a profile per agent and one manifest                                 |
 | [0018](0018-each-subagent-runs-on-the-model-of-its-role.md)             | Each subagent runs on the model of its role, which the session passes when it starts the subagent                |
 | [0019](0019-the-build-works-in-a-worktree-of-its-unit.md)               | The build works in one worktree per unit, which the step script sets up and the merge removes                    |
+| [0020](0020-the-seed-hands-its-unit-to-the-plan-stage.md)               | The seed hands its unit to the plan stage, which carries the report's open questions into the plans              |

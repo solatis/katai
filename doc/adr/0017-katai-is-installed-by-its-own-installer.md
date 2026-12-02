@@ -84,8 +84,8 @@ No variable moves `~/.agents/skills/`. With `--home`, no variable is read,
 and the manifest also lies below that folder, so a trial install stays
 below its scratch folder.
 
-A skill keeps the key `allowed-tools` for its own script, with the path the
-installer writes in. Without it Claude Code asks the person before every
+A skill keeps the key `allowed-tools` for its own script and for each script
+that its steps run, with the path the installer writes in. Without it Claude Code asks the person before every
 command that the skill's script prints for its next step. pi's
 documentation lists the key among the fields of a skill, and Codex does not
 read it.
@@ -104,7 +104,9 @@ script is not executable, and a skill runs a shell script as
 `bash "<path>"`.
 
 A stage skill carries `disable-model-invocation: true` in its front
-matter, which Claude Code and pi read, so that only the owner opens it. For
+matter, which Claude Code and pi read, so that no model opens it on its own.
+The seed runs the plan stage's step script by its path after its report
+([0020](0020-the-seed-hands-its-unit-to-the-plan-stage.md)). For
 Codex, which reads that gate only from `agents/openai.yaml` in the skill's
 folder, the installer writes that file with
 `allow_implicit_invocation: false` into each gated skill. A run of Codex on

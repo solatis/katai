@@ -1,0 +1,63 @@
+# 0020. The seed hands its unit to the plan stage
+
+Date: 2026-12-02
+
+## Context
+
+The seed replied to the owner with its whole report and stopped until the
+owner typed `kt-plan`. The owner read open questions that the plan stage
+answers anyway, and then typed a command that decided nothing. The owner
+asked that "after seed is done, it should immediately continue with planning
+without the user having to type `kt-plan`", and found that several of the
+report's open questions "are legitimate and need to be answered", but "can be
+answered during planning phase" (owner, 2026-12-02).
+
+## Decision
+
+The seed writes its report to disk and replies with the report's path and one
+line per issue. In the same turn it runs the plan stage's step script with
+`open --unit <unit>`, and the plan stage's frame holds from there (owner,
+2026-12-02).
+
+The plan skill keeps the gate that ADR-0017 describes, so no model opens it by
+its name. The seed's report step names the plan script by its path instead.
+The path keeps the prefix that the seed's own script was run by, `..`
+included, and the seed's skills allow both scripts of the plan stage that a
+plan step runs. The agent then approves the plan stage's commands as it
+approves the seed's.
+
+The report keeps its Open questions section, as input of the plan stage. The
+plan stage asks the owner each question that would make an issue materially
+different work before it writes the plans, because a plan written on a guess
+about such a choice is rewritten. Every other question goes into the plan of
+the issue it concerns, or into the unit's first plan where it concerns no
+single issue, with a recommendation. The review lists them, and its approval
+settles them (owner, 2026-12-02).
+
+The leftovers leave the report, because `kt-start` with no argument lists
+them. The plan stage still creates a missing tracker item first and leaves an
+existing one alone (owner, 2026-12-02).
+
+## Rejected alternatives
+
+- The full report in the chat, without its open questions. Rejected by the
+  owner: a long reply that no longer waits for the owner goes unread.
+- Dropping the open questions from the report. Rejected by the owner: several
+  are legitimate, and they belong to planning.
+- Creating the tracker items after the review approves the plans. Rejected by
+  the owner: a larger reorder of the plan stage that nobody asked for.
+- Lifting the plan skill's gate. Rejected: the model would then open a stage
+  on a chat message.
+- An outcome of the report step whose command names the plan script. Rejected:
+  the seed's script builds every command of its outcomes from its own path.
+
+## Consequences
+
+- The plan stage is the owner's first look at the cut of the issues and at
+  their commits, and the owner can no longer redirect the proposed commits
+  before the plans exist.
+- `kt-start` needs `kt-plan` beside it, as an install of katai has it.
+- Where the handoff stops, the owner types `kt-plan`, and `kt-start` with no
+  argument lists the report as waiting for it.
+- A wrong cut of the issues may leave tracker items that the owner closes by
+  hand.
