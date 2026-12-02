@@ -527,6 +527,8 @@ def read_checkout(call, home):
         return None, failure(reason)
     trees = parse_worktrees(listing)
     main = main_checkout_in(trees)
+    # A listing without an entry names no main checkout, as a bare clone does,
+    # so both stop on the same line.
     if main is None:
         return None, BARE_MAIN
     return Checkout(top, main, trees), None
