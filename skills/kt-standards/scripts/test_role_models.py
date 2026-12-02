@@ -22,12 +22,17 @@ class ModelOfTest(unittest.TestCase):
         # None draws a role without a default or without a choice.
         models = [None, SESSION, "m1", "m2"]
         for _ in range(500):
+            # Each agent and role draws a choice c and a default d, and only
+            # those that are not None go into the two mappings.
             drawn = {(a, r): (rng.choice(models), rng.choice(models))
                      for a in agents for r in role_models.ROLES}
-            installs = {a: {r: d for (a2, r), (_, d) in drawn.items() if a2 == a and d}
-                        for a in agents}
-            chosen = {a: {r: c for (a2, r), (c, _) in drawn.items() if a2 == a and c}
-                      for a in agents}
+            installs = {a: {} for a in agents}
+            chosen = {a: {} for a in agents}
+            for (a, r), (c, d) in drawn.items():
+                if d is not None:
+                    installs[a][r] = d
+                if c is not None:
+                    chosen[a][r] = c
             for (a, r), (c, d) in drawn.items():
                 self.assertEqual(role_models.model_of(a, r, installs, chosen),
                                  c if c is not None else d, "seed %d" % seed)
@@ -85,7 +90,10 @@ class WithUserModelsTest(unittest.TestCase):
 
 class UserFileTest(unittest.TestCase):
     # Each test writes a manifest that records an install of pi below a
-    # scratch home, and runs `main` against that home.
+    # scratch home, and runs `main` against that home. The installed agents
+    # are the agents of the manifest's files, so one file of pi, whose path
+    # and hash nothing reads, installs pi. Its install gives judge a default
+    # and leaves explore and trace without one.
     def setUp(self):
         self.home = tempfile.mkdtemp(prefix="role-models-home-")
         self.addCleanup(shutil.rmtree, self.home)
