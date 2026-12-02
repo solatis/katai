@@ -73,7 +73,9 @@ def main(argv=None, cwd=None, home=None):
     """Write the postmortem's task for one unit and one pass into the file of
     `--out`, print what starts the reader, and return the exit status.
 
-    Returns 2 with one line on stderr when the task cannot be written.
+    Returns 2 with one line on stderr when the run file, the file of models
+    or the parts of the task cannot be read, or the task cannot be filled or
+    written.
     """
     args = parse_args(sys.argv[1:] if argv is None else argv)
     cwd = cwd or os.getcwd()
@@ -87,7 +89,7 @@ def main(argv=None, cwd=None, home=None):
         text = fill(text.rstrip("\n") + "\n", values_of(state, args.unit, args.pass_name))
         lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
         # The file is opened only after the task is filled and the model line
-        # is read, so that a failure of either leaves no task.
+        # is read, so that a failure of either writes no task file.
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
     except (OSError, ValueError, StepError, RoleError) as e:
