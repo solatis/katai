@@ -34,9 +34,9 @@ python3 install.py install claude codex pi
 ```
 
 Each agent starts an installed skill in its own way: Claude Code as
-`/kt-start`, Codex as `$kt-start`, and pi as `/skill:kt-start`. Only you
-start a stage, and the seed opens the plan stage after its report. No model
-opens a stage by itself otherwise.
+`/kt-start`, Codex as `$kt-start`, and pi as `/skill:kt-start`. You start
+the seed, the build and the merge, and the seed opens the plan stage after
+its report. No model opens a stage by itself otherwise.
 
 The installer writes these folders:
 
