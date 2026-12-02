@@ -160,8 +160,9 @@ SUBAGENT = install.Subagent("kt-x", "Reads code: it changes nothing", install.RE
 
 
 class SubagentFileTest(unittest.TestCase):
-    # `kt-locator` and `kt-tracer` stand for the subagents that Claude Code's
-    # profile once gave a model, and their files hold no model line either.
+    # Before the roles, Claude Code's profile wrote a `model:` line into the
+    # files of `kt-locator` and `kt-tracer`, and of no other subagent. Their
+    # files now hold no model line, as the file of `kt-x` does.
     NAMES = ("kt-x", "kt-locator", "kt-tracer")
 
     def test_a_markdown_profile_names_its_tools_per_access(self):
@@ -178,13 +179,12 @@ class SubagentFileTest(unittest.TestCase):
                     file_name, text = install.subagent_file(install.PROFILES[agent], s)
                     keys, body = install.front_matter(file_name, text)
                     self.assertEqual(file_name, name + ".md")
+                    want = {"name": name, "description": s.description}
+                    if expected:
+                        want["tools"] = expected
                     # Each value is a JSON string, which a YAML parser reads
                     # as the same text, colon included.
-                    self.assertEqual(
-                        {k: json.loads(v) for k, v in keys.items()},
-                        dict({"name": name, "description": s.description},
-                             **({"tools": expected} if expected else {})),
-                    )
+                    self.assertEqual({k: json.loads(v) for k, v in keys.items()}, want)
                     self.assertEqual(body, s.body)
 
     def test_codex_parses_as_toml_with_the_body_as_instructions(self):
@@ -360,9 +360,11 @@ class DecideChangesTest(unittest.TestCase):
         # Each row holds the record of /p before, the change, the defaults
         # that codex passes, which are None for an uninstall, and the record
         # of /p after. pi's entry in `installs` stays through every change.
+        # The defaults of codex hold any roles and models, and differ from
+        # its recorded entry, so that a replacement shows.
         mine = {"explore": "m", "judge": install.SESSION}
         cases = {
-            # The record of pi shows that a write keeps the other agent of a
+            # pi's file record shows that a write keeps the other agent of a
             # shared file.
             "a write": (written(H_OLD, "pi"), install.Change(install.WRITE, "/p", NEW), mine,
                         written(H_NEW, "codex", "pi")),
@@ -466,7 +468,9 @@ class InstallRoundTripTest(unittest.TestCase):
         path = os.path.join(self.home, *install.MANIFEST_PATH)
         with open(path) as f:
             data = json.load(f)
-        # An earlier katai recorded only the files.
+        # An earlier katai recorded only the files. `role_models` takes the
+        # installed agents from the agents of the files, so claude stays
+        # installed, with no default for any role.
         with open(path, "w") as f:
             json.dump({"files": data["files"]}, f)
         self.assertEqual(role_models.read_models(self.home)[0], {"claude": {}})
