@@ -40,8 +40,9 @@ RUNS = STATE_FOLDER + ("runs",)
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
-# The steps that print without the frame, because neither seeds a unit nor
-# reports on one.
+# The steps that print without the frame, because none of them seeds a unit
+# or reports on one: a stop, the question for the models of the roles, and
+# the project seed.
 FRAMELESS = ("stop", "models", "project")
 
 
@@ -191,8 +192,10 @@ def first_step(state, facts):
     # A Stop is tested first, by its type, because it holds no other value.
     if isinstance(state, Stop):
         return "stop"
-    # A role without a model comes before the note, because the models belong
-    # to the user and not to the repository.
+    # A role without a model comes next, before every step of the
+    # repository, because the models hold in every repository of the user.
+    # Its step ends with `open`, which then prints the step that this
+    # repository needs.
     if state.roles_without_model:
         return "models"
     # A missing note comes before the argument and the candidates, because
