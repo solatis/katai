@@ -63,6 +63,12 @@ GATE_KEY = "disable-model-invocation"
 # The file and the text that tell Codex the same.
 POLICY_FILE = os.path.join("agents", "openai.yaml")
 POLICY_TEXT = "policy:\n  allow_implicit_invocation: false\n"
+# The model of a role that runs on the session's model. A profile's default
+# and a user's answer take it, and the model line then names the session.
+# `role_models.py` of kt-standards is the home of the roles and of this
+# value, and test_the_models_read_the_defaults_that_the_install_records pins
+# this copy to it.
+SESSION = "session"
 # The access of a subagent: it only reads files, it also runs commands, or it
 # has every tool of the session, such as the tools of the owner's review
 # channel, which katai cannot name.
@@ -89,13 +95,15 @@ TomlForm = namedtuple("TomlForm", "")
 # or a TomlForm. `settings` is a Settings, or None where katai needs no
 # setting of the agent. `gates_by_policy_file` says whether a skill that only
 # the owner may open gets a policy file, which is the only gate that Codex
-# reads. `models` maps a subagent's name to the model the agent runs it on,
-# so that no file outside a profile names one vendor's model. A subagent
-# without an entry runs on the session's model.
+# reads. `default_models` maps a role to the model id that the agent passes
+# when it starts a subagent of that role, or to SESSION. An install records
+# them in the manifest, where `role_models.py` of kt-standards reads them, so
+# that no file outside a profile names one vendor's model. A role without an
+# entry has no model until the user names one.
 Profile = namedtuple(
     "Profile",
     "agent_folder agent_folder_variable skills_root subagents_root subagent_form settings"
-    " gates_by_policy_file models",
+    " gates_by_policy_file default_models",
 )
 # The settings that katai needs of one agent. `file` is the file in which the
 # agent keeps its settings, as parts that `root` takes. `lines` holds one line
@@ -122,11 +130,10 @@ PROFILES = {
             "its plans and notes there, outside the project",
         )),
         gates_by_policy_file=False,
-        # The smallest model locates where something is, and a mid-size
-        # model traces how something works. The sweeper and every other
-        # subagent run on the session's model, which Claude Code gives a
-        # subagent without a model line.
-        models={"kt-locator": "haiku", "kt-tracer": "sonnet"},
+        # Claude Code takes only its aliases as the model of a call. The
+        # smallest model explores, a mid-size model traces, and judge runs on
+        # the session's model, which Claude Code gives a call without a model.
+        default_models={"explore": "haiku", "trace": "sonnet", "judge": SESSION},
     ),
     # Codex reads user skills from `~/.agents/skills/`, and subagents as TOML
     # from `agents/` in its own folder, which `CODEX_HOME` moves.
@@ -143,11 +150,21 @@ PROFILES = {
             '`writable_roots` of `[sandbox_workspace_write]` lists "{{state_folder}}" and '
             '"{{watch_cache}}": katai keeps its plans there, and the review watch its state',
             "`network_access = true` in `[sandbox_workspace_write]`: `gh` reaches GitHub",
+            # Codex's tool that starts a subagent takes a model only behind
+            # this feature. Its documentation does not name the setting, and
+            # its source does, in codex-rs/features/src/feature_configs.rs
+            # (`MultiAgentV2ConfigToml`) and lib.rs (the key `multi_agent_v2`).
+            "`enabled = true` and `expose_spawn_agent_model_overrides = true` in "
+            "`[features.multi_agent_v2]`: a session passes the model of a subagent's role "
+            "when it starts the subagent; the setting comes from Codex's source, because its "
+            "documentation does not name it",
         )),
         gates_by_policy_file=True,
-        # The profile names no model, so each scout runs on the session's
-        # model, unless an install names one with `--model`.
-        models={},
+        # Codex's documentation of its models describes `gpt-6-luna` as the
+        # model for fast, narrowly scoped agents, which explore, and
+        # `gpt-6.2-sol` as the model for everyday agents that plan and use
+        # tools, which trace (https://learn.chatgpt.com/docs/models.md).
+        default_models={"explore": "gpt-6-luna", "trace": "gpt-6.2-sol", "judge": SESSION},
     ),
     # pi reads user skills from `~/.agents/skills/` too. It has no subagents
     # of its own, and the extension `@mjakl/pi-subagent` reads them as
@@ -169,7 +186,9 @@ PROFILES = {
             "`/skill:kt-start` only while it is on",
         )),
         gates_by_policy_file=False,
-        models={},
+        # pi reaches the models of any provider, so katai knows no default
+        # for explore and trace, and the seed asks the user for them.
+        default_models={"judge": SESSION},
     ),
 }
 
@@ -183,6 +202,11 @@ Subagent = namedtuple("Subagent", "name description access body")
 # the file for. A file of the folder that Codex and pi share lists both,
 # where both installed it.
 WrittenFile = namedtuple("WrittenFile", "sha256 agents")
+# What the manifest records: `files` maps a path to its WrittenFile, and
+# `installs` maps each agent that an install recorded to its default models.
+Manifest = namedtuple("Manifest", "files installs")
+# The key of an agent's entry in `installs` that holds its default models.
+DEFAULTS_KEY = "default_models"
 # One step of an install: what happens to one path. `rendered_bytes` holds
 # what the rendering gives the path, for a write and for an adoption, whose
 # hash the manifest records, and None for the other kinds.
@@ -366,66 +390,37 @@ def with_parsed_subagents(skills):
     return parsed
 
 
-def markdown_subagent(s, tools, model):
+def markdown_subagent(s, tools):
     """Return the subagent's file for an agent that reads markdown with front
-    matter, with the tools that tools names for the subagent's access, and
-    with model where it is not None."""
-    # Each value is a JSON string, which YAML reads as a double-quoted
-    # string, so that a description such as "Reads code: it changes nothing"
-    # is no mapping inside a value.
-    model_line = "model: %s\n" % json.dumps(model) if model is not None else ""
+    matter, with the tools that tools names for the subagent's access."""
     # `access: all` has no entry in tools, and its file has no tools line,
     # which every agent reads as every tool it gives a subagent.
     tools_line = "tools: %s\n" % json.dumps(tools[s.access]) if s.access in tools else ""
-    return "---\nname: %s\ndescription: %s\n%s%s---\n\n%s" % (
-        json.dumps(s.name), json.dumps(s.description), tools_line, model_line, s.body,
+    # Each value is a JSON string, which YAML reads as a double-quoted
+    # string, so that a description such as "Reads code: it changes nothing"
+    # is no mapping inside a value.
+    return "---\nname: %s\ndescription: %s\n%s---\n\n%s" % (
+        json.dumps(s.name), json.dumps(s.description), tools_line, s.body,
     )
 
 
-def toml_subagent(s, model):
-    """Return the subagent's file for Codex: name, description, the body as
-    developer instructions, and model where it is not None."""
-    model_line = "model = %s\n" % toml_string(model) if model is not None else ""
-    return "name = %s\ndescription = %s\n%sdeveloper_instructions = %s\n" % (
-        toml_string(s.name), toml_string(s.description), model_line, toml_string(s.body),
+def toml_subagent(s):
+    """Return the subagent's file for Codex: name, description, and the body as
+    developer instructions."""
+    return "name = %s\ndescription = %s\ndeveloper_instructions = %s\n" % (
+        toml_string(s.name), toml_string(s.description), toml_string(s.body),
     )
 
 
 def subagent_file(profile, s):
-    """Return the file name and the text of subagent s in the form of profile."""
-    model = profile.models.get(s.name)
+    """Return the file name and the text of subagent s in the form of profile.
+
+    The file names no model, because the session passes the model of the
+    subagent's role when it starts the subagent.
+    """
     if isinstance(profile.subagent_form, TomlForm):
-        return s.name + ".toml", toml_subagent(s, model)
-    return s.name + ".md", markdown_subagent(s, profile.subagent_form.tools, model)
-
-
-def model_option(text):
-    """Return the (subagent, model) pair of one `--model <subagent>=<model>`.
-
-    Raises argparse.ArgumentTypeError for a text of another form, which the
-    parser reports as a usage error.
-    """
-    name, equals, model = text.partition("=")
-    if not equals or not name or not model:
-        raise argparse.ArgumentTypeError("%s is no `<subagent>=<model>`" % text)
-    return name, model
-
-
-def with_models(profile, model_pairs, subagent_names):
-    """Return profile with the model of each (subagent, model) pair of
-    model_pairs in place of the profile's own model for that subagent.
-
-    Raises InstallError for a name that no subagent of the clone has, in
-    model_pairs or among the profile's own models.
-    """
-    models = {**profile.models, **dict(model_pairs)}
-    # A misspelled name on the command line would install with success and
-    # leave the subagent on its old model, and a name that the clone renamed
-    # would match no subagent and run it on the session's model.
-    unknown_names = sorted(set(models) - set(subagent_names))
-    if unknown_names:
-        raise InstallError("no subagent of the clone is named %s" % ", ".join(unknown_names))
-    return profile._replace(models=models)
+        return s.name + ".toml", toml_subagent(s)
+    return s.name + ".md", markdown_subagent(s, profile.subagent_form.tools)
 
 
 def rendering(skills, profile, skills_root, subagents_root):
@@ -517,9 +512,14 @@ def decide_changes(rendered, recorded, on_disk, agent, force):
     return changes
 
 
-def next_manifest(recorded, decided, agent):
-    """Return recorded as it is after the changes in decided were applied for agent."""
-    after = dict(recorded)
+def next_manifest(recorded, decided, agent, defaults):
+    """Return the Manifest recorded as it is after the changes in decided were
+    applied for agent.
+
+    An install records the agent's default models, and an uninstall, which
+    passes None, drops the agent's entry.
+    """
+    after = dict(recorded.files)
     for c in decided:
         written = after.get(c.path)
         if c.kind in (WRITE, ADOPT):
@@ -533,7 +533,12 @@ def next_manifest(recorded, decided, agent):
             # `decide_changes` releases only a file that another agent still
             # uses, so the record keeps at least that agent.
             after[c.path] = written._replace(agents=tuple(a for a in written.agents if a != agent))
-    return after
+    installs = {a: d for a, d in recorded.installs.items() if a != agent}
+    # `role_models.py` of kt-standards reads the defaults here, so that no
+    # script of a skill names an agent.
+    if defaults is not None:
+        installs[agent] = {DEFAULTS_KEY: dict(defaults)}
+    return Manifest(after, installs)
 
 
 def conflict_lines(found):
@@ -592,31 +597,40 @@ def read_skills(source):
 
 
 def read_manifest(path):
-    """Return the recorded files, or an empty mapping where no manifest exists.
+    """Return the recorded Manifest, or one that records nothing where no
+    manifest exists.
 
     Raises InstallError that names path when the file is no manifest.
     """
     try:
         with open(path) as f:
             data = json.load(f)
-        return {p: WrittenFile(e["sha256"], tuple(e["agents"])) for p, e in data["files"].items()}
+        files = {p: WrittenFile(e["sha256"], tuple(e["agents"])) for p, e in data["files"].items()}
+        # A manifest of an earlier katai has no `installs`, and reads as one
+        # that records no install.
+        return Manifest(files, dict(data.get("installs", {})))
     except FileNotFoundError:
-        return {}
+        return Manifest({}, {})
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise InstallError("%s: not a manifest of katai (%s)" % (path, e)) from e
 
 
 def write_manifest(path, recorded):
-    """Write recorded as the manifest, and remove the file where nothing is recorded."""
-    if not recorded:
+    """Write the Manifest recorded, and remove the file where it records no file.
+
+    `role_models.py` of kt-standards reads the form of `installs`.
+    """
+    if not recorded.files:
         if os.path.exists(path):
             os.remove(path)
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    files = {p: {"sha256": w.sha256, "agents": list(w.agents)} for p, w in sorted(recorded.items())}
+    files = {p: {"sha256": w.sha256, "agents": list(w.agents)} for p, w in sorted(recorded.files.items())}
     temporary = path + ".tmp"
+    # test_the_models_read_the_defaults_that_the_install_records holds the
+    # form of `installs` against the reader in `role_models.py`.
     with open(temporary, "w") as f:
-        json.dump({"files": files}, f, indent=2)
+        json.dump({"files": files, "installs": recorded.installs}, f, indent=2, sort_keys=True)
         f.write("\n")
     # The manifest is written beside itself and renamed over the old one, so
     # that a crash leaves the old manifest whole.
@@ -689,8 +703,8 @@ def settings_lines(profile, home, env):
 
 
 def parse_args(argv):
-    """Parse `install | uninstall`, one or more agents, `--home`, `--dry-run`,
-    `--force` and `--model`."""
+    """Parse `install | uninstall`, one or more agents, `--home`, `--dry-run`
+    and `--force`."""
     p = argparse.ArgumentParser(
         prog="install.py", description="Install katai's skills into a coding agent."
     )
@@ -701,9 +715,6 @@ def parse_args(argv):
     p.add_argument("--home", help="install below this folder, and read no agent's variable")
     p.add_argument("--dry-run", action="store_true", help="print what each agent's install would change on the disk as it is now, and change nothing")
     p.add_argument("--force", action="store_true", help="overwrite or remove a file in conflict")
-    p.add_argument("--model", action="append", default=[], metavar="SUBAGENT=MODEL",
-                   type=model_option,
-                   help="run a subagent on this model, in place of the profile's")
     return p.parse_args(argv)
 
 
@@ -723,15 +734,15 @@ def install_agents(args, source, default_home, env, out, err):
     # first one wrote. The skills are read once, before the first agent.
     #
     # 1. We compute what the agent gets, which is nothing for an uninstall.
-    #    The models of the command line replace those of the profile.
     # 2. We decide each path's change from the manifest and the disk. Only the
     #    paths of the rendering and of the manifest are read from the disk.
     # 3. A conflict ends the run before any file of this agent is touched, so
     #    that an agent's install is whole or absent.
-    # 4. We apply the changes and then record them. After a crash between the
-    #    two, the next install adopts each file that was written whole, and
-    #    drops the record of each file that was removed. A file cut short by
-    #    the crash matches no hash and is a conflict.
+    # 4. We apply the changes and then record them, with the agent's default
+    #    models for an install. After a crash between the two, the next
+    #    install adopts each file that was written whole, and drops the record
+    #    of each file that was removed. A file cut short by the crash matches
+    #    no hash and is a conflict.
     # 5. After an install, also a dry run, we print the settings that the
     #    agent's profile names, also when nothing changed, because the person
     #    may not have set them yet. An uninstall prints none.
@@ -739,20 +750,19 @@ def install_agents(args, source, default_home, env, out, err):
     manifest = os.path.join(home, *MANIFEST_PATH)
     try:
         skills = with_parsed_subagents(read_skills(source)) if args.command == "install" else {}
-        names = [s.name for _, subagents in skills.values() for s in subagents]
         for agent in args.agents:
             # 1. compute what the agent gets
-            # An uninstall writes no subagent, so its models do not matter.
-            profile = (with_models(PROFILES[agent], args.model, names)
-                       if args.command == "install" else PROFILES[agent])
+            profile = PROFILES[agent]
+            # An uninstall passes no defaults, which drops the agent's entry.
+            defaults = profile.default_models if args.command == "install" else None
             roots = (root(profile.skills_root, profile, home, env),
                      root(profile.subagents_root, profile, home, env))
             recorded = read_manifest(manifest)
             rendered = rendering(skills, profile, *roots)
 
             # 2. decide
-            on_disk = disk_hashes(set(rendered) | set(recorded))
-            decided = decide_changes(rendered, recorded, on_disk, agent, args.force)
+            on_disk = disk_hashes(set(rendered) | set(recorded.files))
+            decided = decide_changes(rendered, recorded.files, on_disk, agent, args.force)
 
             # 3. stop on a conflict
             found = [c for c in decided if c.kind == CONFLICT]
@@ -767,7 +777,7 @@ def install_agents(args, source, default_home, env, out, err):
             # lists the writes that the first one would make.
             if not args.dry_run:
                 apply_changes(decided, roots)
-                write_manifest(manifest, next_manifest(recorded, decided, agent))
+                write_manifest(manifest, next_manifest(recorded, decided, agent, defaults))
 
             # 5. print the settings
             if args.command == "install":

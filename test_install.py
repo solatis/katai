@@ -2,15 +2,23 @@
 
 import contextlib
 import io
+import itertools
 import json
 import os
 import random
 import shutil
+import sys
 import tempfile
 import tomllib
 import unittest
 
 import install
+
+# `role_models` of kt-standards reads the defaults that an install records.
+# This test stays in the clone, so the script is reached by its path there.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "skills", "kt-standards", "scripts"))
+import role_models  # noqa: E402
 
 
 class FillTest(unittest.TestCase):
@@ -152,6 +160,10 @@ SUBAGENT = install.Subagent("kt-x", "Reads code: it changes nothing", install.RE
 
 
 class SubagentFileTest(unittest.TestCase):
+    # `kt-locator` and `kt-tracer` stand for the subagents that Claude Code's
+    # profile once gave a model, and their files hold no model line either.
+    NAMES = ("kt-x", "kt-locator", "kt-tracer")
+
     def test_a_markdown_profile_names_its_tools_per_access(self):
         cases = {
             "claude": ("Read, Grep, Glob", "Read, Grep, Glob, Bash"),
@@ -159,63 +171,33 @@ class SubagentFileTest(unittest.TestCase):
         }
         for agent, tools in cases.items():
             # `access: all` gets no tools line.
-            for access, expected in zip((install.READ, install.RUN, install.ALL),
-                                        tools + (None,)):
-                with self.subTest(agent=agent, access=access):
-                    s = SUBAGENT._replace(access=access)
+            for (access, expected), name in itertools.product(
+                    zip((install.READ, install.RUN, install.ALL), tools + (None,)), self.NAMES):
+                with self.subTest(agent=agent, access=access, name=name):
+                    s = SUBAGENT._replace(access=access, name=name)
                     file_name, text = install.subagent_file(install.PROFILES[agent], s)
                     keys, body = install.front_matter(file_name, text)
-                    self.assertEqual(file_name, "kt-x.md")
+                    self.assertEqual(file_name, name + ".md")
                     # Each value is a JSON string, which a YAML parser reads
                     # as the same text, colon included.
                     self.assertEqual(
                         {k: json.loads(v) for k, v in keys.items()},
-                        dict({"name": "kt-x", "description": s.description},
+                        dict({"name": name, "description": s.description},
                              **({"tools": expected} if expected else {})),
                     )
                     self.assertEqual(body, s.body)
 
     def test_codex_parses_as_toml_with_the_body_as_instructions(self):
-        file_name, text = install.subagent_file(install.PROFILES["codex"], SUBAGENT)
-        self.assertEqual(file_name, "kt-x.toml")
-        self.assertEqual(
-            tomllib.loads(text),
-            {"name": "kt-x", "description": SUBAGENT.description,
-             "developer_instructions": "Read the code.\n"},
-        )
-
-    def test_the_command_line_overrides_a_profile_model(self):
-        names = ["kt-x", "kt-locator", "kt-tracer"]
-        cases = {
-            "claude": (install.with_models(install.PROFILES["claude"], [("kt-locator", "opus")], names),
-                       "opus"),
-            "codex": (install.with_models(install.PROFILES["codex"], [("kt-locator", "gpt-x")], names),
-                      "gpt-x"),
-        }
-        for agent, (profile, model) in cases.items():
-            with self.subTest(agent):
-                _, text = install.subagent_file(profile, SUBAGENT._replace(name="kt-locator"))
-                self.assertIn(model, text)
-
-    def test_a_profile_model_stays_where_the_command_line_names_another_subagent(self):
-        profile = install.with_models(install.PROFILES["claude"], [("kt-locator", "opus")],
-                                      ["kt-x", "kt-locator", "kt-tracer"])
-        _, text = install.subagent_file(profile, SUBAGENT._replace(name="kt-tracer"))
-        self.assertIn('model: "%s"' % install.PROFILES["claude"].models["kt-tracer"], text)
-
-    def test_a_model_option_of_another_form_is_a_usage_error(self):
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
-            install.parse_args(["install", "claude", "--model", "kt-locator"])
-
-    def test_a_model_for_an_unknown_subagent_is_refused(self):
-        with self.assertRaises(install.InstallError):
-            install.with_models(install.PROFILES["pi"], [("kt-lokator", "small")], ["kt-locator"])
-
-    def test_a_profile_model_for_an_unknown_subagent_is_refused(self):
-        # The clone renamed the locator, so the profile's entry matches nothing.
-        with self.assertRaises(install.InstallError):
-            install.with_models(install.PROFILES["claude"], [], ["kt-finder", "kt-tracer"])
+        for name in self.NAMES:
+            with self.subTest(name):
+                s = SUBAGENT._replace(name=name)
+                file_name, text = install.subagent_file(install.PROFILES["codex"], s)
+                self.assertEqual(file_name, name + ".toml")
+                self.assertEqual(
+                    tomllib.loads(text),
+                    {"name": name, "description": s.description,
+                     "developer_instructions": "Read the code.\n"},
+                )
 
 
 SKILL_MD = b"---\nname: kt-a\ndescription: d\n---\n\nRun {{skill_dir}}/scripts/a.py\n"
@@ -375,23 +357,34 @@ class DecideChangesTest(unittest.TestCase):
                 self.assertEqual([c.kind for c in decided], [kind] if kind else [])
 
     def test_each_kind_of_change_is_recorded(self):
+        # Each row holds the record of /p before, the change, the defaults
+        # that codex passes, which are None for an uninstall, and the record
+        # of /p after. pi's entry in `installs` stays through every change.
+        mine = {"explore": "m", "judge": install.SESSION}
         cases = {
             # The record of pi shows that a write keeps the other agent of a
             # shared file.
-            "a write": (written(H_OLD, "pi"), install.Change(install.WRITE, "/p", NEW),
+            "a write": (written(H_OLD, "pi"), install.Change(install.WRITE, "/p", NEW), mine,
                         written(H_NEW, "codex", "pi")),
             "an adoption of a file katai did not write": (
-                None, install.Change(install.ADOPT, "/p", NEW), written(H_NEW, "codex")),
-            "a removal": (written(H_OLD, "codex"), install.Change(install.REMOVE, "/p", None), None),
+                None, install.Change(install.ADOPT, "/p", NEW), mine, written(H_NEW, "codex")),
+            "a removal": (written(H_OLD, "codex"), install.Change(install.REMOVE, "/p", None),
+                          None, None),
             "a release that leaves another agent": (
-                written(H_OLD, "codex", "pi"), install.Change(install.RELEASE, "/p", None),
+                written(H_OLD, "codex", "pi"), install.Change(install.RELEASE, "/p", None), None,
                 written(H_OLD, "pi")),
         }
-        for name, (before, change, after) in cases.items():
+        pi = {install.DEFAULTS_KEY: {"judge": install.SESSION}}
+        for name, (before, change, defaults, after) in cases.items():
             with self.subTest(name):
-                recorded = {"/p": before} if before else {}
-                result = install.next_manifest(recorded, [change], "codex")
-                self.assertEqual(result, {"/p": after} if after else {})
+                recorded = install.Manifest({"/p": before} if before else {},
+                                            {"pi": pi, "codex": {install.DEFAULTS_KEY: {}}})
+                result = install.next_manifest(recorded, [change], "codex", defaults)
+                self.assertEqual(result.files, {"/p": after} if after else {})
+                # An install replaces codex's entry with its defaults, and an
+                # uninstall drops it.
+                codex = {"codex": {install.DEFAULTS_KEY: defaults}} if defaults else {}
+                self.assertEqual(result.installs, {"pi": pi, **codex})
 
 
 # EXPLORER has another name than SUBAGENT_SOURCE, so that the two install
@@ -411,11 +404,6 @@ class InstallRoundTripTest(unittest.TestCase):
         self.write(os.path.join(skill, "scripts", "a.py"), b"print(1)\n")
         self.write(os.path.join(skill, "scripts", "__pycache__", "a.pyc"), b"\0")
         self.write(os.path.join(skill, "subagents", "kt-y.md"), EXPLORER.encode())
-        # The Claude Code profile names models for these two subagents, and an
-        # install refuses a model for a subagent that the clone lacks.
-        for name in ("kt-locator", "kt-tracer"):
-            self.write(os.path.join(skill, "subagents", name + ".md"),
-                       EXPLORER.replace("kt-y", name).encode())
 
     def folder(self, prefix):
         f = tempfile.mkdtemp(prefix=prefix)
@@ -460,6 +448,32 @@ class InstallRoundTripTest(unittest.TestCase):
         self.assertNotIn(".codex/agents/kt-y.toml", files)
         self.run_installer("uninstall", "pi")
         self.assertEqual(self.files_in(self.home), [])
+
+    def test_the_models_read_the_defaults_that_the_install_records(self):
+        self.assertEqual(self.run_installer("install", "claude", "codex", "pi")[0], 0)
+        installs, _ = role_models.read_models(self.home)
+        self.assertEqual(installs, {a: p.default_models for a, p in install.PROFILES.items()})
+        # The installer keeps copies of the names that `role_models` owns.
+        self.assertEqual(install.SESSION, role_models.SESSION)
+        self.assertEqual(install.DEFAULTS_KEY, role_models.DEFAULTS_KEY)
+        for agent, p in install.PROFILES.items():
+            with self.subTest(agent):
+                self.assertLessEqual(set(p.default_models), set(role_models.ROLES))
+        self.assertEqual(self.run_installer("uninstall", "codex")[0], 0)
+        self.assertEqual(sorted(role_models.read_models(self.home)[0]), ["claude", "pi"])
+
+    def test_a_manifest_of_the_earlier_form_is_read_and_extended(self):
+        self.assertEqual(self.run_installer("install", "claude")[0], 0)
+        path = os.path.join(self.home, *install.MANIFEST_PATH)
+        with open(path) as f:
+            data = json.load(f)
+        # An earlier katai recorded only the files.
+        with open(path, "w") as f:
+            json.dump({"files": data["files"]}, f)
+        self.assertEqual(role_models.read_models(self.home)[0], {"claude": {}})
+        self.assertEqual(self.run_installer("install", "claude")[0], 0)
+        self.assertEqual(role_models.read_models(self.home)[0],
+                         {"claude": install.PROFILES["claude"].default_models})
 
     def test_a_conflict_writes_nothing_for_its_agent(self):
         self.write(os.path.join(self.home, ".claude", "skills", "kt-a", "SKILL.md"), b"mine\n")
