@@ -741,8 +741,8 @@ STEPS = {
     "closing": Step("the closing lines", fixed_parts("closing"), closing_values, (), None),
 }
 OPEN_OPTIONS = (KEEP_ISSUES, Option("unit", value=None, optional=True))
-# The steps of the postmortem take the unit, and every other later step the
-# issue.
+# The removal of the unit's worktree and the steps of the postmortem take the
+# unit, and every other later step takes the issue.
 UNIT_STEPS = ("worktree", "candidates", "pick", "draft", "record", "after-unit")
 
 
@@ -988,12 +988,11 @@ def facts_to_record(name, facts):
     if name == "after-unit":
         added["postmortems"] = add("postmortems", facts["unit"])
     # The kept worktree reaches the closing lines through the run file, so
-    # that a session whose conversation was cleared still names it. A home
-    # folder whose path holds a comma would split the path in two entries of
-    # the closing lines, because the facts keep a list as words joined by
-    # commas.
+    # that a session whose conversation was cleared still names it.
     kept = facts.get("kept_worktree")
     if kept:
+        # The facts keep a list as words joined by commas, so a path that
+        # holds a comma would show as two entries in the closing lines.
         added["kept_worktrees"] = add("kept_worktrees", kept)
     # The call's own fact goes, so that the next call does not add it again.
     return {k: v for k, v in {**facts, **added}.items() if k != "kept_worktree"}
