@@ -183,9 +183,9 @@ class TaskInARepositoryTest(unittest.TestCase):
         git_in(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "branch")
         self.range = self.base + "...HEAD"
         self.out = os.path.join(self.repo, "task.md")
-        # The models of the roles are read below a scratch home, whose
-        # manifest records an install of pi, and whose user file gives pi's
-        # judge a model.
+        # The models of the roles are read below a scratch home. Its manifest
+        # names one file of pi, whose path and hash nothing reads, and so
+        # installs pi. Its user file gives pi's judge a model.
         self.home = tempfile.mkdtemp(prefix="reader-task-home-")
         self.addCleanup(shutil.rmtree, self.home)
         self.write_home(role_models.MANIFEST_PATH,
@@ -238,6 +238,8 @@ class TaskInARepositoryTest(unittest.TestCase):
                 status, out, _ = self.run_main(*argv)
                 self.assertEqual(status, 0)
                 self.assertIn("subagent: " + kind.subagent, out)
+                # Every reader runs in the judge role, READER_ROLE of
+                # reader_task.py.
                 self.assertIn("model: judge -- pi p/strong", out)
                 self.assertNotIn("{{", self.task())
 
