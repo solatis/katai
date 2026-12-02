@@ -38,9 +38,9 @@ sections, each a `# Name` heading:
 - `# Next` -- one line per issue: the command the owner types next, with
   its argument.
 
-Then wait, where the argument holds only work in flight. A run whose
-argument also names items that have not started goes on with the command of
-Next, which seeds them.
+Then wait, where the argument holds only work in flight. Where it also names
+items that have not started, run the command of this step's Next line, which
+seeds them.
 
 The inputs are the same from a cleared session and from any checkout or
 linked worktree of the repository: the values the step script read, the
