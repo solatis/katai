@@ -71,16 +71,15 @@ lesson gets no direction where its marks could be answered by two changes
 that pull apart, or where an opposite mark of the unit stands against the
 change. The merge stage writes the draft to
 `~/.local/state/katai/<host>/<owner>/<repo>/lessons/<unit>.md` as the
-second pass returned it, and the owner does not review it: once the owner
-has picked the lessons, the draft needs no review before it becomes the
-record (owner, 2026-12-02). The owner's pick decides which lessons the
-draft works out in full, and each direction comes from the owner's words
-and the after. The second pass may answer one line instead of a draft,
-such as `no draft` where the owner's answer is missing from the candidates
-file, `<unit>-candidates.md`. Then no record is written, the candidates
-file and the file of the pass's task stay, and the last message of the
-merge stage names the line.
-The merge stage asks nothing about rules.
+second pass returned it, and the owner does not review it (owner,
+2026-12-02). The pick decides which lessons the second pass works out in
+full. Where the second pass answers one line instead of a draft, such as
+`no draft` where the owner's answer is missing from `<unit>-candidates.md`,
+the merge stage writes no record. It keeps the candidates file and the task
+file of the second pass, and the closing lines of the merge name the line
+that the pass answered. Without the review, the closing lines are the only
+place where the owner sees such a line. The merge stage asks nothing about
+rules.
 
 A lesson stays in the lessons folder and is never committed into a
 repository. It is input for a later change of documentation, code or
@@ -126,6 +125,12 @@ folder and the postmortem carries it into the record.
 - Show the draft for review before the record is written. Rejected by the
   owner, who found that after the pick the draft needs no review (owner,
   2026-12-02).
+- Lead a one-line answer of the second pass back to the pick. Rejected: a
+  missing candidates file leaves the pick nothing to offer, and an answer
+  that the second pass cannot read would loop the pick and the draft
+  without end.
+- Write the one-line answer of the second pass as the record. Rejected: the
+  record step deletes the candidates file, which holds the owner's pick.
 - Let the postmortem propose a pick. Rejected: a weight shown first is the
   weight the owner starts from.
 - Find classes and opposite complaints in the records and remarks of every
@@ -144,8 +149,9 @@ folder and the postmortem carries it into the record.
 
 - A merge no longer ends with questions about rules, and no rules pull
   request comes out of a merge. It ends with a checklist of lessons, and
-  the record is written without another question to the owner: from the
-  draft, or from the candidates where the owner picked no lesson.
+  no question to the owner follows it.
+- Where the second pass answers one line, the owner runs the postmortem
+  again by hand.
 - A postmortem reads one unit, so its cost does not grow with the number of
   repositories, records or installed skills.
 - A class that spans units shows only when the later session reads the
