@@ -151,7 +151,7 @@ Then run this command in the same turn, and follow what it prints:
 python3 "{{plan_script}}" open --unit {{unit}}
 ```
 
-From there the plan stage's frame holds, and the limits of the seed on what
-it writes end. Where the handoff stops, such as when the session ends before
-the plan stage's first step, `kt-start` with no argument lists the report as
-waiting for `kt-plan`.
+From there the plan stage's frame holds, and the seed's limits on what it
+writes no longer apply. Where the handoff stops, such as when the session
+ends before the plan stage's first step, `kt-start` with no argument lists
+the report as waiting for `kt-plan`.
