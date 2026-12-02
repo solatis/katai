@@ -15,16 +15,20 @@ answered during planning phase" (owner, 2026-12-02).
 ## Decision
 
 The seed writes its report to disk and replies with the report's path, one
-line per issue and one line per kind of leftover. In the same turn it runs the plan stage's step script with
-`open --unit <unit>`, and the plan stage's frame holds from there (owner,
-2026-12-02).
+line per issue and one line per kind of leftover. A leftover is something in
+the checkout that no plan owns, such as uncommitted changes or a base behind
+origin. In the same turn the seed runs the plan stage's step script with
+`open --unit <unit>`, and from there the plan stage's frame holds, the text
+that every step of that stage rests on (owner, 2026-12-02).
 
-The plan skill keeps the gate that ADR-0017 describes, so no model opens it by
-its name. The seed's report step names the plan script by its path instead.
-The path keeps the prefix that the seed's own script was run by, `..`
-included, and the seed's skills allow both scripts of the plan stage that a
-plan step runs. The agent then approves the plan stage's commands as it
-approves the seed's.
+The plan skill keeps the gate that ADR-0017 describes, so no model opens it
+by its name. The last step of the seed names the plan script by its path
+instead. The agent approves a command only where it opens with a path that
+the skill's `allowed-tools` names, and `kt-start-next` runs the seed's
+script as `<its folder>/../kt-start/scripts/step.py`. The plan script's path
+therefore keeps that prefix, `..` included, and the seed's skills allow both
+scripts of the plan stage that a plan step runs. The agent then approves the
+plan stage's commands as it approves the seed's.
 
 The report keeps its Open questions section, as input of the plan stage. The
 plan stage asks the owner each question that would make an issue materially
@@ -36,8 +40,9 @@ settles them (owner, 2026-12-02).
 
 The leftovers leave the report, and the reply names one line per kind of
 leftover, with its count, so that the owner sees a dirty or stale checkout
-before the plans are written (owner, 2026-12-02). The plan stage still creates a missing tracker item first and leaves an
-existing one alone (owner, 2026-12-02).
+before approving the plans (owner, 2026-12-02). As before this decision, the
+plan stage creates a missing tracker item first and leaves an existing one
+alone (owner, 2026-12-02).
 
 ## Rejected alternatives
 
@@ -49,8 +54,8 @@ existing one alone (owner, 2026-12-02).
   the owner: a larger reorder of the plan stage that nobody asked for.
 - Lifting the plan skill's gate. Rejected: the model would then open a stage
   on a chat message.
-- An outcome of the report step whose command names the plan script. Rejected:
-  the seed's script builds every command of its outcomes from its own path.
+- A Next line of the report step that names the plan script. Rejected: the
+  seed's script builds every command of its Next lines from its own path.
 
 ## Consequences
 
@@ -58,7 +63,8 @@ existing one alone (owner, 2026-12-02).
   their commits, and the owner can no longer redirect the proposed commits
   before the plans exist.
 - `kt-start` needs `kt-plan` beside it, as an install of katai has it.
-- Where the handoff stops, the owner types `kt-plan`, and `kt-start` with no
+- Where the handoff stops, such as when the session ends before the plan
+  stage's first step, the owner types `kt-plan`, and `kt-start` with no
   argument lists the report as waiting for it.
 - A wrong cut of the issues may leave tracker items that the owner closes by
   hand.
