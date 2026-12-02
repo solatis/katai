@@ -184,12 +184,12 @@ it is never dropped.
    change adds or changes, and the list holds no such commit.
 8. Open questions and recommendations. Every question the owner has not
    answered, and each entry of the seed report's Open questions, with your
-   recommendation, one line each. An entry goes into the plan of the issue it
-   concerns, and an entry that concerns no single issue goes into the unit's
-   first plan. An entry that would make an issue materially different work
-   is asked of the owner before the plans are written, and the answer
+   recommendation, one line each. An entry goes into the plan of the issue
+   it concerns, and an entry that concerns no single issue goes into the
+   unit's first plan. An entry that would make an issue materially different
+   work is asked of the owner before the plans are written, and the answer
    becomes a Rationale row settled by the owner. The review's approval
-   settles the rest.
+   settles the rest, each as its recommendation says.
 
 ## The sketch
 
