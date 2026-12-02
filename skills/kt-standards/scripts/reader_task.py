@@ -16,9 +16,10 @@ auditor or the attacker. The script puts the reader's task together from the
 fragments in `tasks/` beside this folder, fills in what the reader is to see,
 such as the spans of a part or the output of the step check
 `check_steps.py`, and writes the task into the file that `--out` names. It
-then prints the subagent's name, the model line of the judge role that
-`role_models.py` beside this script gives, and the one line that the caller
-passes to it.
+then prints four lines: the task's file, the subagent's name, the line that
+`role_models.py` beside this script gives for the judge role, which names
+each installed agent's model for it, and the one line that the caller passes
+to the reader.
 
 A call that cannot work, such as a range that git does not know or a file of
 models that cannot be read, exits 2 with one line `reader_task: <reason>` on
