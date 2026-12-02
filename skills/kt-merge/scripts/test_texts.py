@@ -96,6 +96,21 @@ class TextsOfTheCloneTest(unittest.TestCase):
         with open(out) as f:
             return f.read()
 
+    def test_a_file_of_models_that_cannot_be_read_writes_no_task(self):
+        state = a_state([plan("a")], pulls=[pull(1, "a")])
+        step.write_run(step.run_path(self.root, self.root), state, {})
+        write_models(self.root)
+        with open(os.path.join(self.root, ".local", "state", "katai", "models.json"), "w") as f:
+            f.write("[]")
+        out = os.path.join(self.root, "task.md")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            status = postmortem_task.main(["u", "draft", "--out", out], cwd=self.root,
+                                          home=self.root)
+        self.assertEqual(status, 2)
+        self.assertEqual(len(err.getvalue().splitlines()), 1)
+        self.assertFalse(os.path.exists(out))
+
     def test_both_passes_of_the_postmortem_task_fill(self):
         for which in postmortem_task.PASSES:
             with self.subTest(which):

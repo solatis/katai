@@ -91,6 +91,21 @@ class TextsOfTheCloneTest(unittest.TestCase):
         self.assertIn("prompt: Read %s" % out, printed.getvalue())
         self.assertIn("model: judge -- pi p/strong", printed.getvalue())
 
+    def test_a_file_of_models_that_cannot_be_read_writes_no_task(self):
+        root = tempfile.mkdtemp(prefix="attack-")
+        self.addCleanup(shutil.rmtree, root)
+        plan, out = os.path.join(root, "x-plan.md"), os.path.join(root, "task.md")
+        with open(plan, "w") as f:
+            f.write("# Outcome\n\nThe uploads retry.\n")
+        write_models(root)
+        with open(os.path.join(root, ".local", "state", "katai", "models.json"), "w") as f:
+            f.write("[]")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(attack_task.main([plan, "--out", out], home=root), 2)
+        self.assertEqual(len(err.getvalue().splitlines()), 1)
+        self.assertFalse(os.path.exists(out))
+
     def test_a_plan_that_is_no_utf8_is_one_line(self):
         root = tempfile.mkdtemp(prefix="attack-")
         self.addCleanup(shutil.rmtree, root)
