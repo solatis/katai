@@ -22,13 +22,13 @@ MODEL_LINES = {"explore": "model: explore -- claude haiku", "trace": "model: tra
 
 
 def a_state(note=NOTE, milestones="0 open", plans=(), seed_reports=(), branches=(), pulls=(),
-            tracked="0", sync="0 0", unset=()):
+            tracked="0", sync="0 0", unset=None):
     """Return a State with the values that the steps decide on, and others as the read gives them."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "plans": ["/h/plans"], "lessons": ["/h/lessons"], "milestones": [milestones],
                 "tracked changes": [tracked], "base vs origin": [sync], "merge style": ["squash"]}
     return State(by_label, list(plans), list(seed_reports), list(branches), list(pulls), note,
-                 dict(MODEL_LINES), dict(unset))
+                 dict(MODEL_LINES), dict(unset or {}))
 
 
 def plan(name, status="approved", branch=None, base="main", unit="u", item="none"):
@@ -71,6 +71,8 @@ class StepsTest(unittest.TestCase):
         for name, s in step.STEPS.items():
             for o in s.outcomes:
                 with self.subTest(step=name, outcome=o.words):
+                    # `open` is no row of STEPS, and the step `models` leads
+                    # back to it.
                     self.assertIn(o.step, {"open", *step.STEPS})
                     argv = argv_of(step.command("s.py", o.step, o.options), unit="x")
                     self.assertEqual(step.parse_args(argv)[0], o.step)
@@ -263,7 +265,8 @@ class StepTextsTest(unittest.TestCase):
         for line in MODEL_LINES.values():
             with self.subTest(line):
                 self.assertIn(line, text)
-        # The table of the scouts gives each scout its role.
+        # Each row of the table of the scouts holds the question, the scout,
+        # the answer and the role, and the role is the last column.
         roles = {"kt-locator": "explore", "kt-tracer": "trace", "kt-sweeper": "trace"}
         for scout, role in roles.items():
             with self.subTest(scout):
