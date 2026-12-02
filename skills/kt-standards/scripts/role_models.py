@@ -28,9 +28,9 @@ import tempfile
 
 from one_line_usage import OneLineParser
 
-# The roles of the subagents. explore finds and reads, and a cheap model
-# serves it. trace follows code across files, and needs a mid-size model.
-# judge judges a plan or a change critically, and needs the strongest model.
+# The roles of the subagents, named by purpose (ADR-0018). explore finds and
+# reads files, trace follows code across files, and judge judges a plan or a
+# change critically.
 ROLES = ("explore", "trace", "judge")
 # The model of a role that runs on the session's model, where the session
 # passes no model. An installer's profile and a user's answer may both give a
@@ -78,7 +78,8 @@ def model_line(role, installs, user_models):
     per installed agent of installs, in the order of their names.
 
     A role without a model reads `unset, the session's model until the seed
-    asks`, and no agent gives `model: <role> -- the session's model`.
+    asks`. Where no agent is installed, the line reads
+    `model: <role> -- the session's model`.
     """
     if not installs:
         return "model: %s -- the session's model" % role
