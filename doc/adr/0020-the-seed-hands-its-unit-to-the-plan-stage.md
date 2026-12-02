@@ -64,6 +64,9 @@ leaves an existing one alone (owner, 2026-12-02).
   their commits, and the owner can no longer redirect the proposed commits
   before the plans exist.
 - `kt-start` needs `kt-plan` beside it, as an install of katai has it.
+- Under the seed, the agent still asks before it runs `check_steps.py` and
+  `reader_task.py` of `kt-standards` in the plan stage, as it does when the
+  owner types `kt-plan`.
 - Where the handoff stops, such as when the session ends before the plan
   stage's first step, the owner types `kt-plan`, and `kt-start` with no
   argument lists the report as waiting for it.
