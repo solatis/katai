@@ -1,7 +1,7 @@
 # Audit against the standards
 
-The change lives in the checkout at {{checkout}}. Every path below is
-relative to it, and you read each file there.
+The change lives in the checkout at {{checkout}}. Every relative path below
+is relative to it, and you read each file there.
 
 The caller's words: {{words}}
 
