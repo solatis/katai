@@ -82,6 +82,18 @@ This file is for agents that change katai itself.
   codebase that the session running the skill assigns to it.
 - `doc/adr/` holds katai's decision records.
 
+## Documentation strategy
+
+- A decision of weight is a record in `doc/adr/`, and `doc/adr/AGENTS.md`
+  says the form of a record. When a decision changes, its record is
+  rewritten in place.
+- A rule that a stage follows lives in the texts of that stage, in its
+  `steps/` and its `SKILL.md`, or in a rule file of `kt-standards`.
+- `README.md` holds what a user of katai needs, and this file holds what an
+  agent that changes katai needs.
+- A reason that concerns one function lives in the comments of that
+  function.
+
 ## What may go into katai
 
 katai is public and has to work for someone who has never heard of its
