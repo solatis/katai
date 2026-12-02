@@ -5,14 +5,17 @@
     role_models.py missing
     role_models.py set <agent> <role>=<model>...
 
-`line` prints the model line of one role, which lists the model of every
-installed agent, so that the session takes the entry of the agent it runs in.
+`line` prints the model line of one role, such as
+`model: trace -- claude sonnet; pi unset, the session's model until the seed asks`.
+It lists the model of every installed agent, because katai does not detect
+the coding agent that a session runs in. The session takes its own agent's
+entry, and passes that model when it starts a subagent of the role.
 `missing` prints one line per installed agent that has roles without a model.
 `set` records the user's models for one agent. A model is the id that the
 agent takes when it starts a subagent, or `session` for the session's model.
 
-A call that cannot work exits 2 with one line `role_models: <reason>` on
-stderr, and `set` then writes nothing.
+A call that cannot work, a usage error included, exits 2 with one line
+`role_models: <reason>` on stderr, and `set` then changes no model.
 """
 
 import argparse
@@ -28,12 +31,17 @@ from one_line_usage import OneLineParser
 # serves it. trace follows code across files, and needs a mid-size model.
 # judge judges a plan or a change critically, and needs the strongest model.
 ROLES = ("explore", "trace", "judge")
-# The model of a role that runs on the session's model. A profile's default in
-# `install.py` and a user's answer both take it.
+# The model of a role that runs on the session's model, where the session
+# passes no model. An installer's profile and a user's answer may both give a
+# role this value.
 SESSION = "session"
-# The installer records the files it wrote and each agent's default models in
-# its manifest, in katai's state folder beside the plans (install.py,
-# STATE_FOLDER). The user's own models lie beside the manifest.
+# The installer writes its manifest into katai's state folder (install.py,
+# STATE_FOLDER), and the user's models lie beside it.
+# test_role_models_reads_the_defaults_that_the_install_records in
+# test_install.py installs and then reads through these paths, which pins
+# them to the installer's. The manifest holds
+# `{"files": {<path>: {"sha256": ..., "agents": [<agent>, ...]}},
+#   "installs": {<agent>: {<role>: <model>}}}`.
 STATE_FOLDER = (".local", "state", "katai")
 MANIFEST_PATH = STATE_FOLDER + ("install.json",)
 USER_MODELS_PATH = STATE_FOLDER + ("models.json",)
@@ -166,7 +174,7 @@ def write_user_models(path, user_models):
     with os.fdopen(fd, "w") as f:
         json.dump(user_models, f, indent=2, sort_keys=True)
         f.write("\n")
-    # The rename leaves the old file whole when the write is cut short.
+    # The rename leaves the old file whole where the process stops before it.
     os.replace(temporary, path)
 
 
@@ -220,7 +228,11 @@ def model_pair(text):
 
 
 def parse_args(argv):
-    """Parse the command `line`, `missing` or `set` and its arguments."""
+    """Parse the command `line`, `missing` or `set` and its arguments.
+
+    The role of `line` is checked here. The roles of `set` come inside
+    `<role>=<model>` pairs, and `with_user_models` checks them.
+    """
     p = OneLineParser(prog="role_models.py", description="Give and keep the models of the roles.")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("line").add_argument("role", choices=ROLES)
@@ -233,7 +245,8 @@ def parse_args(argv):
 
 def main(argv=None, home=None):
     """Run one command and return the exit status: 0, or 2 with one line
-    `role_models: <reason>` on stderr."""
+    `role_models: <reason>` on stderr. A usage error exits 2 from the parser
+    with the same line, and returns nothing."""
     args = parse_args(sys.argv[1:] if argv is None else argv)
     home = os.path.expanduser("~") if home is None else home
     try:
