@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import state as reader  # noqa: E402
 import step  # noqa: E402
 from state import State, Stop  # noqa: E402
+from test_state import git_in  # noqa: E402
 
 TOP = "/r"
 
@@ -82,7 +83,10 @@ class StepsTest(unittest.TestCase):
             for o in s.outcomes:
                 with self.subTest(step=name, outcome=o.words):
                     self.assertIn(o.step, list(step.STEPS) + ["open"])
-                    options = [opt._replace(value="x") for opt in o.options]
+                    # `outcome_lines` adds the run's unit to the command of
+                    # every outcome that leads to a step of an issue.
+                    unit = [] if o.step == "open" else [step.UNIT]
+                    options = [opt._replace(value="x") for opt in list(o.options) + unit]
                     argv = argv_of(step.command("s.py", o.step, options))
                     if o.step != "open":
                         self.assertEqual(step.parse_args(argv)[0], o.step)
@@ -161,6 +165,41 @@ class StartOfTest(unittest.TestCase):
         for name, (state, at) in cases.items():
             with self.subTest(name):
                 self.assertEqual(step.start_of(state.plans[0], state, TOP).at, at)
+
+
+class UnitTest(unittest.TestCase):
+    def test_each_run_takes_its_unit(self):
+        no_unit = {**plan("solo"), "Unit": None}
+        # Each row holds the plans, the facts of the call and the unit of the
+        # run, None where the run has to ask which unit.
+        cases = {
+            "one unit": ([plan("a"), plan("b", "a")], {}, "u"),
+            "a plan without a unit is a unit of its slug": ([no_unit], {}, "solo"),
+            "two units": ([plan("a"), plan("c", unit="w")], {}, None),
+            "two units, and the call names one": (
+                [plan("a"), plan("c", unit="w")], {"unit": "w"}, "w"),
+            "a plan without a unit beside a unit": ([plan("a"), no_unit], {}, None),
+        }
+        for name, (plans, facts, unit) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(step.unit_of_run(a_state(plans=plans), facts), unit)
+
+    def test_the_run_file_follows_the_main_checkout_and_the_unit(self):
+        self.assertNotEqual(step.run_path("/r", "u", "/h"), step.run_path("/r", "w", "/h"))
+        self.assertNotEqual(step.run_path("/r", "u", "/h"), step.run_path("/s", "u", "/h"))
+        self.assertEqual(step.run_path("/r", "u", "/h"), step.run_path("/r", "u", "/h"))
+
+    def test_a_linked_worktree_finds_the_main_checkout(self):
+        root = tempfile.mkdtemp(prefix="kt-build-main-")
+        self.addCleanup(shutil.rmtree, root)
+        main = os.path.join(root, "main")
+        os.makedirs(main)
+        git_in(main, "init", "-q", "-b", "main")
+        git_in(main, "commit", "-q", "--allow-empty", "-m", "first")
+        linked = os.path.join(root, "linked")
+        git_in(main, "worktree", "add", "-q", "-b", "other", linked)
+        self.assertEqual(os.path.realpath(step.main_checkout_at(linked)),
+                         os.path.realpath(main))
 
 
 class LandingOrderTest(unittest.TestCase):
@@ -254,11 +293,11 @@ class MainTest(unittest.TestCase):
         _, out, _ = self.call("open")
         command = next_commands(out)["the first issue to build starts at the commits"]
         self.assertEqual(argv_of(command)[:3], ["merge-style", "--issue", "a"])
-        _, out, _ = self.call("merge-style", "--issue", "a")
+        _, out, _ = self.call("merge-style", "--issue", "a", "--unit", "u")
         command = next_commands(out)["the owner answered the merge style"]
         status, out, _ = self.call(*[w if w != "x" else "squash" for w in argv_of(command)])
         self.assertEqual(status, 0)
-        _, facts = step.read_run(step.run_path(self.root, self.home))
+        _, facts = step.read_run(step.run_path(self.root, "u", self.home))
         self.assertEqual(facts[step.merge_style_key("a")], "squash")
 
     def test_a_redirect_goes_back_to_the_review_of_its_own_issue(self):
@@ -267,8 +306,8 @@ class MainTest(unittest.TestCase):
         # Both pull requests are open now, so a fresh read starts both at
         # their review.
         self.fresh = ([pull(1, "a"), pull(2, "b")], None)
-        self.call("review", "--issue", "b")
-        _, out, _ = self.call("redirect", "--issue", "b")
+        self.call("review", "--issue", "b", "--unit", "u")
+        _, out, _ = self.call("redirect", "--issue", "b", "--unit", "u")
         _, out, _ = self.call(*argv_of(next_commands(out)["the changes are pushed"]))
         command = next_commands(out)["no issue is left to build, and a pull request waits "
                                      "for its review"]
@@ -292,25 +331,31 @@ class MainTest(unittest.TestCase):
         self.assertIn('--issues "a c"', next_commands(out)["the owner named the unit"]
                       .replace("'", '"'))
 
+    def test_an_open_that_asks_which_unit_records_no_run(self):
+        self.state = a_state(plans=[plan("a"), plan("c", unit="w")])
+        _, out, _ = self.call("open")
+        self.assertEqual(list(next_commands(out)), ["the owner named the unit"])
+        self.assertFalse(os.path.exists(os.path.join(self.home, *step.RUNS)))
+
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.call("open", "--issues", "b")
         # The repository changes after `open`, and the later call still holds
         # the issues that `open` was given.
         self.state = a_state()
-        status, _, _ = self.call("branch", "--issue", "a")
+        status, _, _ = self.call("branch", "--issue", "a", "--unit", "u")
         self.assertEqual(status, 2)
-        status, out, _ = self.call("branch", "--issue", "b")
+        status, out, _ = self.call("branch", "--issue", "b", "--unit", "u")
         self.assertEqual(status, 0)
         self.assertIn("git switch -c b a", out)
 
     def test_a_call_for_an_issue_of_no_run_is_refused(self):
         self.call("open")
-        status, _, err = self.call("branch", "--issue", "other")
+        status, _, err = self.call("branch", "--issue", "other", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertIn("open", err)
 
     def test_a_call_without_open_names_open(self):
-        status, out, err = self.call("branch", "--issue", "a")
+        status, out, err = self.call("branch", "--issue", "a", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertIn("open", err)
         self.assertEqual(out, "")
@@ -329,7 +374,7 @@ class MainTest(unittest.TestCase):
         frame = step.read_texts(step.STEPS_FOLDER)["frame"].splitlines()[0]
         _, out, _ = self.call("open")
         self.assertTrue(out.startswith(frame))
-        _, out, _ = self.call("branch", "--issue", "a")
+        _, out, _ = self.call("branch", "--issue", "a", "--unit", "u")
         self.assertNotIn(frame, out)
         self.state = Stop("no GitHub origin")
         _, out, _ = self.call("open")
@@ -351,14 +396,14 @@ class MainTest(unittest.TestCase):
 
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            step.main(["review", "--issue", "a"], cwd=self.root, home=self.home,
+            step.main(["review", "--issue", "a", "--unit", "u"], cwd=self.root, home=self.home,
                       read=None, fresh=lambda cwd, home: reader.fresh_pulls(cwd, home, execute))
         self.assertIn("#9, head 0123456789ab, checks PENDING", out.getvalue())
 
     def test_a_fresh_read_that_fails_gives_one_line(self):
         self.call("open")
         self.fresh = (None, "gh: timeout")
-        status, out, err = self.call("review", "--issue", "a")
+        status, out, err = self.call("review", "--issue", "a", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertEqual(out, "")
         self.assertEqual(len(err.splitlines()), 1)

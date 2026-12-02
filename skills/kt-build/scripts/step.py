@@ -2,11 +2,12 @@
 """Print one step of the build stage of katai per call.
 
     step.py open [--issues WORDS] [--unit SLUG]
-    step.py <step> --issue SLUG [--merge-style STYLE]
+    step.py <step> --issue SLUG --unit SLUG [--merge-style STYLE]
 
-`open` reads the repository, keeps what it read in a run file and prints the
-issues of the run in landing order, each with where its build starts, or a
-stop. Every later call names the step that the last one ended with and the
+`open` reads the repository, keeps what it read in a run file of the unit and
+prints the issues of the run in landing order, each with where its build
+starts, or a stop. Where the plans of the run name several units, it asks
+which one and keeps no run file. Every later call names the step that the last one ended with and the
 issue it is for, and prints that step. A step's text is put together from the
 part files in `steps/`, and it ends with the command of each way the step can
 end, each for the issue it leads to. A step that the issue has no use for,
@@ -27,7 +28,7 @@ import sys
 from collections import namedtuple
 
 from state import (PLAN_SUFFIX, STATE_FOLDER, State, Stop, fresh_pulls, from_json, git_out,
-                   runner, state_or_stop, to_json)
+                   main_checkout_in, parse_worktrees, runner, state_or_stop, to_json)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -114,6 +115,13 @@ def slug_of(plan):
     return plan["file"][: -len(PLAN_SUFFIX)]
 
 
+def unit_of_plan(plan):
+    """Return the plan's `Unit:`, or its slug where it has none."""
+    # The unit keys the run file, and a missing line would give every such
+    # plan the same run.
+    return plan.get("Unit") or slug_of(plan)
+
+
 def item_of(plan):
     """Return the item of a plan without the word `existing`, or None."""
     item = (plan.get("Item") or "none").replace(" existing", "")
@@ -127,7 +135,7 @@ def item_of(plan):
 def named_by(plan, words):
     """Return whether one of the owner's words names the plan: its item, its
     branch, its slug or its unit."""
-    names = {item_of(plan), plan.get("Branch"), slug_of(plan), plan.get("Unit")} - {None}
+    names = {item_of(plan), plan.get("Branch"), slug_of(plan), unit_of_plan(plan)} - {None}
     return any(w in names for w in words)
 
 
@@ -143,7 +151,7 @@ def run_plans(state, facts):
     else:
         plans = [p for p in state.plans if named_by(p, words)]
     unit = facts.get("unit")
-    return [p for p in plans if not unit or p.get("Unit") == unit]
+    return [p for p in plans if not unit or unit_of_plan(p) == unit]
 
 
 def landing_order(plans):
@@ -333,10 +341,17 @@ def when_none(blocker, pick):
     return lambda state, facts: None if blocker(state, facts) else pick(state, facts)
 
 
+def unit_of_run(state, facts):
+    """Return the unit of the run: the call's `--unit`, else the one unit of
+    the plans of the run, or None where they name several or none."""
+    units = {unit_of_plan(p) for p in run_plans(state, facts)}
+    return facts.get("unit") or (units.pop() if len(units) == 1 else None)
+
+
 def asks_unit(state, facts):
     """Return whether the plans of the run name more than one unit and the
     call named none."""
-    return len({p.get("Unit") for p in run_plans(state, facts)}) > 1 and not facts.get("unit")
+    return unit_of_run(state, facts) is None
 
 
 def units_to_ask(state, facts):
@@ -468,7 +483,7 @@ def issues_values(state, facts):
     lines = [issue_line(p, s) for p, s in issues]
     lines += ["%s: stops, because its `Base:` leads back to its own branch" % slug_of(p)
               for p in cycles]
-    units = sorted({p.get("Unit") or "none" for p in run_plans(state, facts)})
+    units = sorted({unit_of_plan(p) for p in run_plans(state, facts)})
     return {"issues": bullets(lines), "tracked_changes": labelled(state, "tracked changes"),
             "units": ", ".join(units)}
 
@@ -645,11 +660,17 @@ def command(script, step, options):
 
 def outcome_lines(step, state, facts, script):
     """Return the line of each outcome of a step whose function names an
-    issue, with the command of the next step that applies to that issue."""
+    issue, with the command of the next step that applies to that issue.
+
+    Every command that leads to a step of an issue carries the run's unit,
+    and none is printed while the run has no unit.
+    """
     lines = []
+    # A stop has no outcome, and its State is a Stop that holds no plans.
+    unit = unit_of_run(state, facts) if step.outcomes else None
     for o in step.outcomes:
         issue = o.issue(state, facts)
-        if not issue:
+        if not issue or (o.step != "open" and unit is None):
             continue
         target = {**facts, "issue": issue}
         # An outcome that leads to `open` names it as it is, because `open`
@@ -662,6 +683,8 @@ def outcome_lines(step, state, facts, script):
                    else opt._replace(value=facts["issues"], optional=False)
                    if opt.name == "issues" and facts.get("issues") else opt
                    for opt in o.options if opt.name != "issues" or facts.get("issues")]
+        if o.step != "open":
+            options.append(UNIT._replace(value=unit))
         lines.append("- %s: `%s`" % (o.words, command(script, name, options)))
     return lines
 
@@ -719,20 +742,22 @@ def invoked_path(argv0):
 # The run file and the call
 # ---------------------------------------------------------------------------
 
-def checkout_top(cwd):
-    """Return the top folder of the checkout that cwd is in, or cwd where git
-    finds none."""
-    top, _ = git_out(runner(cwd), "rev-parse", "--show-toplevel")
-    return top.strip() if top else os.path.realpath(cwd)
+def main_checkout_at(cwd):
+    """Return the main checkout of the repository that cwd is in, also from a
+    linked worktree, or cwd where git lists none."""
+    listing, _ = git_out(runner(cwd), "worktree", "list", "--porcelain")
+    main = main_checkout_in(parse_worktrees(listing)) if listing else None
+    return main or cwd
 
 
-def run_path(top, home):
-    """Return the run file of this stage for the checkout at top."""
-    # Two worktrees of one repository run the same stage side by side, and
-    # each gets a file of its own. Sixteen hex characters keep the file name
-    # short, and two checkouts of one machine meet the same name only by
-    # chance.
-    digest = hashlib.sha256(os.path.realpath(top).encode()).hexdigest()[:16]
+def run_path(main, unit, home):
+    """Return the run file of this stage for the unit, in the repository whose
+    main checkout is main."""
+    # Two sessions build two units of one repository side by side, and each
+    # unit gets a file of its own. Sixteen hex characters keep the file name
+    # short, and two runs of one machine meet the same name only by chance.
+    key = "%s\0%s" % (os.path.realpath(main), unit)
+    digest = hashlib.sha256(key.encode()).hexdigest()[:16]
     return os.path.join(home, *RUNS, "%s-%s.json" % (STAGE, digest))
 
 
@@ -787,11 +812,11 @@ def read_texts(folder):
 
 def allowed_options(step):
     """Return the names of the options that a call of step may carry: those
-    of `open`, or for any other step the issue and the options of each
-    outcome that leads to it."""
+    of `open`, or for any other step the issue, the unit and the options of
+    each outcome that leads to it."""
     if step == "open":
         return {o.name for o in OPEN_OPTIONS}
-    return {"issue"} | {o.name for s in STEPS.values() for out in s.outcomes
+    return {"issue", "unit"} | {o.name for s in STEPS.values() for out in s.outcomes
                         if out.step == step for o in out.options}
 
 
@@ -801,7 +826,8 @@ def parse_args(argv):
 
     Returns the step and the facts, with a hyphen of an option's name as an
     underscore. Raises StepError for a step that no call names, for an option
-    that the step takes not, and for a later step without `--issue`.
+    that the step takes not, and for a later step without `--issue` or
+    `--unit`.
     """
     if not argv:
         raise StepError("name a step, such as `open`")
@@ -819,6 +845,8 @@ def parse_args(argv):
         facts[name[2:].replace("-", "_")] = value
     if step != "open" and not facts.get("issue"):
         raise StepError("the step %s is for one issue; name it with `--issue <slug>`" % step)
+    if step != "open" and not facts.get("unit"):
+        raise StepError("the step %s is for one unit; name it with `--unit <slug>`" % step)
     return step, facts
 
 
@@ -848,10 +876,12 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
     its own.
     """
     # `open` reads the state from the repository, and every later call reads
-    # it from the run file, whose path follows from the checkout's folder
-    # alone.
+    # it from the run file of the main checkout and the unit, so that two
+    # sessions that build two units of one repository keep two runs.
     #
-    # 1. We get the state and the facts recorded so far.
+    # 1. We get the state and the facts recorded so far. `open` derives the
+    #    unit first, and where the plans name several, it prints the question
+    #    which unit and records no run, because the run file needs the unit.
     # 2. A step that judges a pull request replaces the pull requests of the
     #    state by a fresh read. A read that fails prints one line with the
     #    reason, and the run file stays as it was, so that the same command
@@ -867,17 +897,22 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
         # `main` parses before it reads or writes the run file, so that a
         # misspelled step or option leaves the run as it was.
         step, call_facts = parse_args(sys.argv[1:] if argv is None else argv)
-        path = run_path(checkout_top(cwd), home)
+        main_checkout_path = main_checkout_at(cwd)
 
         # 1. get the state
         if step == "open":
             state, facts = read(cwd, home), {}
+            unit = None if isinstance(state, Stop) else unit_of_run(state, call_facts)
             # The starts are recorded with the run, so that every later step
             # orders the issues as `open` found them.
             if not stop_reason(state, call_facts):
                 facts = {"starts": recorded_starts(state, call_facts)}
+                if unit:
+                    facts["unit"] = unit
         else:
-            state, facts = read_run(path)
+            unit = call_facts["unit"]
+            state, facts = read_run(run_path(main_checkout_path, unit, home))
+        path = run_path(main_checkout_path, unit, home) if unit else None
 
         # 2. read the pull requests again
         if step in FRESH_STEPS:
@@ -894,10 +929,11 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls):
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
         # A stop writes no run file, and removes the run file of an earlier
-        # run, so that a later call names `open`.
-        if name == "stop" and os.path.exists(path):
+        # run of the unit, so that a later call names `open`. A run without a
+        # unit has no run file.
+        if path and name == "stop" and os.path.exists(path):
             os.remove(path)
-        elif name != "stop":
+        elif path and name != "stop":
             write_run(path, state, facts_to_record(name, facts))
     # A folder that cannot be written, as under a sandbox that lets a command
     # write in the workspace only, is reported in one line and not as a

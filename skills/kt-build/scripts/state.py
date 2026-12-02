@@ -500,6 +500,15 @@ def read_file(path):
 # Reading the repository
 # ---------------------------------------------------------------------------
 
+def main_checkout_in(trees):
+    """Return the path of the main checkout among the parsed worktrees, or
+    None for a bare clone or an empty listing."""
+    # git lists the main checkout first, and marks it bare in a bare clone.
+    if not trees or trees[0].bare:
+        return None
+    return trees[0].path
+
+
 def read_checkout(call, home):
     """Return (Checkout, None), or (None, the line a stage stops on)."""
     top, reason = git_out(call, "rev-parse", "--show-toplevel")
@@ -517,11 +526,10 @@ def read_checkout(call, home):
     if listing is None:
         return None, failure(reason)
     trees = parse_worktrees(listing)
-    # git lists the main checkout first, and marks it bare in a bare clone. A
-    # listing without an entry has no main checkout either.
-    if not trees or trees[0].bare:
+    main = main_checkout_in(trees)
+    if main is None:
         return None, BARE_MAIN
-    return Checkout(top, trees[0].path, trees), None
+    return Checkout(top, main, trees), None
 
 
 def is_github_host(call, host):
