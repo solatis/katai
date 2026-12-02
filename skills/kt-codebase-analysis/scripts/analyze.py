@@ -12,13 +12,12 @@ agent names its tools for reading, searching and finding files its own way.
     analyze.py --step N [--iteration I] [--confidence C]   a step of the lead
     analyze.py explore --step N                            a step of an agent
 
-The explorers run in the role explore, one of the roles of katai's
-subagents. The survey prints a line with each installed coding agent's model
-for that role. `role_models.py` of kt-standards builds that line from
-katai's manifest and the user's file of models. Where the survey cannot read those
-files, the script exits 2 with one line `analyze: <reason>` on stderr. The
-script writes no file.
-"""
+The explorers run in the role explore, one of the roles of katai's subagents.
+The survey prints a line with each installed coding agent's model for that
+role. `role_models.py` of kt-standards builds that line from katai's manifest
+and the user's file of models. Where the survey cannot read those files, the
+script exits 2 with one line `analyze: <reason>` on stderr. The script writes
+no file. """
 
 import argparse
 import os
@@ -81,9 +80,9 @@ SURVEY_FOCUS_AREAS = (
     "[Focus area N: based on scope and codebase structure]",
 )
 
-# The text names the subagent `kt-explorer` by its file, because the coding
-# agent pi starts a subagent only by the name of its file. The model line
-# lists each installed coding agent's model for the explore role, and the
+# The text names the subagent `kt-explorer` by its file, because one coding
+# agent starts a subagent only by the name of its file (ADR-0016). The model
+# line lists each installed coding agent's model for the explore role, and the
 # session passes its own agent's model when it starts each explorer
 # (ADR-0018).
 SURVEY_DISPATCH = """\
@@ -102,9 +101,8 @@ PARALLEL EXECUTION (MANDATORY):
     FORBIDDEN: Waiting for any subagent before starting the next.
 
 For EACH entry under AGENTS below, start the subagent `kt-explorer`. Pass
-it the model
-that this line gives for the coding agent you run in, and pass no model
-where the line gives that coding agent the session's model:
+it the model that this line gives for the coding agent you run in, and pass
+no model where the line gives that coding agent the session's model:
 
     {explore_model}
 
