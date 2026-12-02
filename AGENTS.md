@@ -112,7 +112,8 @@ repository could use it unchanged.
 - No coding agent by name outside `install.py`, this file, the decision
   records and the README, because a stage text speaks only of the four things
   that every agent has: a skill the owner types, a shell command whose output
-  is read, a skill by its name, and a subagent by its name.
+  is read, a skill by its name, and a subagent by its name, on a model that
+  the call passes.
 - No outside skill by name. A stage hands a step to the skill the owner
   invoked or the one whose description covers the step, and gives it the
   values in words, so that the skill needs to know no katai file, header

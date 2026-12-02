@@ -114,13 +114,12 @@ In pi a stage is typed `/skill:kt-start`, which works while pi's setting
 `enableSkillCommands` is on, its default. The installer prints that line
 with pi's settings.
 
-The model of a subagent is a value of the profile, keyed by the subagent's
-name, and `--model <subagent>=<model>` sets it for one install. A model
-for a name that no subagent of the clone has stops the install, on the
-command line and in a profile. A model is a value of the profile so that
-no file outside a profile names one vendor's model. The Claude Code profile
-names the models of the locator and the tracer, and every other subagent
-runs on the session's model.
+A profile holds its agent's default model for each role, and each install
+records them in the manifest beside the files, where `role_models.py` of
+kt-standards reads them, so that no file outside a profile names one
+vendor's model. An uninstall drops the agent's entry. The installer writes no
+model into a subagent's file, because the session passes the model when it
+starts the subagent ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)).
 
 ## Rejected alternatives
 
@@ -129,6 +128,10 @@ runs on the session's model.
   pi reads.
 - A `model:` line in a subagent's source, which names one vendor's model
   for all three agents.
+- A model per subagent in the profile, written into the subagent's file and
+  set per install by `--model`. A change of model needed a reinstall, and the
+  next install forgot the option
+  ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)).
 
 - An edit of `~/.claude/settings.json` and `~/.codex/config.toml`, which
   touches files that katai does not own and cannot take back by its

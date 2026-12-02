@@ -1,4 +1,4 @@
-# 0012. Scouts find places for the seed, and the kind of question picks the scout and its model
+# 0012. Scouts find places for the seed, and the kind of question picks the scout and its role
 
 Date: 2026-11-29
 
@@ -31,18 +31,19 @@ one runs, how it is asked and what its answer is. A scout reads ahead and
 reports places. The session still reads everything the report names, and a
 scout's answer is a map, as the context step says of every summary.
 
-The kind of question picks the scout, and the installer's profile of each
-agent names its model, keyed by the subagent's name. The Claude Code profile
-names these, and `--model <subagent>=<model>` sets another for one install:
+The kind of question picks the scout, and each scout runs in a role, whose
+model the session passes when it starts the scout
+([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)):
 
-- `kt-locator` answers where something is, with places, on the smallest
-  model. A wrong place costs the session one read.
+- `kt-locator` answers where something is, with places, in the role explore,
+  which finds and reads cheaply. A wrong place costs the session one read.
 - `kt-tracer` answers how something works, with a path at `path:line` per
-  hop, on a mid-size model. The session opens each hop.
+  hop, in the role trace, which follows code across files. The session opens
+  each hop.
 - `kt-sweeper` answers whether something holds at every site of a set, with
-  a verdict per site, on the session's own model, which Claude Code gives a
-  subagent without a model line. The session cannot check a `no` without
-  reading the site.
+  a verdict per site, in the role trace too, because it follows the code of
+  each site to its verdict. The session cannot check a `no` without reading
+  the site.
 
 A question goes to a scout when the map and one search do not place a thing
 the unit names, when the unit relies on an undescribed mechanism outside
@@ -56,8 +57,8 @@ by provenance, and the challenge round puts it to the owner with the count
 of sites and what the searches may miss.
 
 The survey step of `kt-codebase-analysis`, which explores the codebase in
-parallel, sends its subagent `kt-explorer` on the session's model. A stage
-runs that skill only when the owner asks.
+parallel, sends its subagent `kt-explorer` in the role explore. A stage runs
+that skill only when the owner asks.
 
 ## Rejected alternatives
 
@@ -80,9 +81,8 @@ runs that skill only when the owner asks.
 - A scout that judges the design, on the strongest model. A choice about
   the unit goes to the owner in the challenge round, and the plan's attack
   tries its claims later.
-- The sweeper pinned to the strongest model by name. The session may run on
-  a stronger or a weaker one, and the sweeper stands in for the session's
-  own reading.
+- The sweeper in the role judge, on the session's model. The owner placed it
+  in trace on 2026-12-02.
 - A fixed task per scout, as the cold read and the audit have. Their
   fixed arguments keep the author's hints out of a check. A scout's question is
   free text, and the step `scouts` says what the prompt leaves out.
@@ -104,5 +104,5 @@ They share nothing.
 
 The count of twenty, the three forms and the three subagent files rest on
 no unit built with them. The first seeds in a repository without a map show
-whether a locator on the smallest model names the right places, and the
+whether a locator on the model of explore names the right places, and the
 examples in the subagent files are the place to correct that.
