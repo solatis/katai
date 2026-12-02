@@ -325,9 +325,9 @@ def plan_script(script):
 
 
 def report_values(state, facts):
-    """Return the values of the step `report`: those of `paths_values`, and
-    the plan stage's step script, which the report hands the unit to."""
-    return {**paths_values(state, facts), "plan_script": plan_script(facts["script"])}
+    """Return the values of the step `report`: those of `in_flight_values`,
+    and the plan stage's step script, which the report hands the unit to."""
+    return {**in_flight_values(state, facts), "plan_script": plan_script(facts["script"])}
 
 
 def position(plan, state):

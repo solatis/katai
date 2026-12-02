@@ -139,9 +139,14 @@ Or: the orientation names the plans folder and the local note, so the root
 
 ## The handoff
 
-After the two writes, reply to the owner with the report's path and one line
-per issue: its number, its title and its branch. Then run this command in
-the same turn, and follow what it prints:
+After the two writes, reply to the owner with the report's path, one line
+per issue with its number, its title and its branch, and one line per kind
+of leftover with its count and its names. The leftovers the step script
+found:
+
+{{leftovers}}
+
+Then run this command in the same turn, and follow what it prints:
 
 ```
 python3 "{{plan_script}}" open --unit {{unit}}

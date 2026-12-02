@@ -7,8 +7,8 @@ argument reports where it stands:
 
 {{in_flight}}
 
-The leftovers, which stay out of the report, because `kt-start` with no
-argument lists them:
+The leftovers, which stay out of the report, and which the reply after the
+report names:
 
 {{leftovers}}
 
