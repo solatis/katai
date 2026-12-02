@@ -243,7 +243,8 @@ class TaskInARepositoryTest(unittest.TestCase):
                 # reader_task.py.
                 self.assertIn("model: judge -- pi p/strong", out)
                 self.assertNotIn("{{", self.task())
-                # Each task names the checkout that the script ran in.
+                # Each task names the checkout that the script ran in, as git
+                # gives it, with the links of the scratch folder resolved.
                 self.assertIn(os.path.realpath(self.repo), self.task())
 
     def test_an_unknown_range_fails_for_each_task_and_writes_no_file(self):
