@@ -24,7 +24,7 @@ before the lessons folder is read or written.
   owner which to capture, as a checklist. The postmortem then drafts the
   record: each picked lesson with its evidence and a before and after taken
   from the work, and for a class also the rule that covers it, what failed
-  and its home; the others as one line each. Where the owner picked
+  and its home. The others are one line each. Where the owner picked
   lessons, the postmortem's draft is the record. The draft proposes no rule
   text.
 - A picked lesson also carries a direction where a clear one exists: one
