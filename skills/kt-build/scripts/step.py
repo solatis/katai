@@ -200,6 +200,8 @@ def worktree_of(state, facts):
     # Every plan of the unit counts, also one that the owner's words leave
     # out, so that each call of the run finds the same folder.
     names = {p.get("Branch") for p in state.plans if unit_of_plan(p) == unit}
+    # Two spellings of one folder, such as through a link, count as one
+    # checkout, and the folder keeps the spelling that git listed.
     held = {os.path.realpath(b["worktree"]): b["worktree"] for b in state.branches or []
             if b["name"] in names and b["worktree"]}
     if len(held) > 1:
@@ -208,6 +210,8 @@ def worktree_of(state, facts):
     # unit begun in a checkout, such as the main one, is built there.
     if held:
         return next(iter(held.values()))
+    # A folder of worktrees that the read could not give stops the run in
+    # `stop_reason`, before any step uses this path.
     return os.path.join(labelled(state, "worktrees"), WORKTREE_PREFIX + unit)
 
 
@@ -830,9 +834,10 @@ def entry_command(action, worktree, branch, base, local, remote):
         cut = ["--no-track", new, branch, base]
     if action == SWITCH:
         return ["switch"] + cut, False
-    # `git worktree add` takes the folder before the branch it checks out, so
-    # an existing branch follows the folder, and the start point of a branch
-    # from origin or a new one comes last.
+    # `git worktree add` takes the folder before the branch it checks out.
+    # An existing branch follows the folder. For a branch from origin or a
+    # new one, the options and the branch's name come before the folder, and
+    # the start point, `origin/<branch>` or the base, comes last.
     if local:
         return ["worktree", "add", worktree] + cut, True
     return ["worktree", "add"] + cut[:-1] + [worktree, cut[-1]], True
@@ -850,9 +855,9 @@ def ref_exists(call, ref):
 
 
 def enter_issue(run_in, main, worktree, branch, base):
-    """Bring the worktree to the issue's branch. Where the worktree is
-    missing, it is added from the main checkout, and where the branch is
-    missing, it is created, in either case. A branch that only
+    """Bring the worktree to the issue's branch. A missing worktree is added
+    from the main checkout, and a missing branch is created, whether the
+    worktree is added or switched. A branch that only
     origin holds, as one pushed from another clone, is taken from origin, and
     a new branch is cut at base.
 
@@ -1075,7 +1080,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
                     facts["unit"] = unit
                 # The changes are counted in the unit's worktree, and are zero
                 # before a unit is named.
-                state = with_tree(state, runner, worktree_of(state, {**facts, **call_facts}))
+                state = with_tree(state, runner, worktree_of(state, facts))
         else:
             unit = call_facts["unit"]
             state, facts = read_run(run_path(main_checkout_path, unit, home))
@@ -1097,8 +1102,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         # 3. enter the unit's worktree
         if step != "open":
             plan = plan_of_issue(state, facts)
-            # `open` stopped where the unit has no single worktree, and every
-            # plan of the run has a branch, so both arguments are set.
+            # `open` stopped where the unit has no single worktree. A plan
+            # without a `Branch:` line gives no branch, and git then refuses
+            # with a reason that the call prints.
             reason = enter(runner, main_checkout_path, worktree_of(state, facts),
                            plan.get("Branch"), base_ref(state, facts))
             if reason:
