@@ -77,7 +77,7 @@ def main(argv=None, home=None):
         text = fill(task, {"plan": args.plan, "outcome": outcome, "standards": STANDARDS})
         lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
         # The file is opened only after the task is filled and the model line
-        # is read, so that a failure of either leaves no task.
+        # is read, so that a failure of either writes no task file.
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
     # A file that is no UTF-8 raises a ValueError.
