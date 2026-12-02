@@ -13,9 +13,9 @@ role and the one line that the caller passes to it, which starts the reader
 with a fresh context.
 
 A call without a run of the merge in this checkout, a file of models that
-cannot be read, or a task that cannot be filled or written, exits 2 with one line `postmortem_task: <reason>` on
-stderr and prints no line that starts a reader.
-"""
+cannot be read, or a task that cannot be filled or written, exits 2 with one
+line `postmortem_task: <reason>` on stderr and prints no line that starts a
+reader. """
 
 import argparse
 import os
