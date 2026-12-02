@@ -75,11 +75,12 @@ second pass returned it, and the owner does not review it (owner,
 2026-12-02). The pick decides which lessons the second pass works out in
 full. Where the second pass answers one line instead of a draft, such as
 `no draft` where the owner's answer is missing from `<unit>-candidates.md`,
-the merge stage writes no record. It keeps the candidates file and the task
-file of the second pass, and the closing lines of the merge name the line
-that the pass answered. Without the review, the closing lines are the only
-place where the owner sees such a line. The merge stage asks nothing about
-rules.
+the merge stage writes no record. It keeps the candidates file for a rerun
+by hand, and it deletes the task file of the second pass, which a rerun
+writes again (owner, 2026-12-02). The closing lines of the merge name the
+line that the pass answered. Without the review, the closing lines are the
+only place where the owner sees such a line. The merge stage asks nothing
+about rules.
 
 A lesson stays in the lessons folder and is never committed into a
 repository. It is input for a later change of documentation, code or
