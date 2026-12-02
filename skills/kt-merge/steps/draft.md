@@ -1,7 +1,8 @@
 Write the postmortem's task for the pass `draft`, and start the subagent it
-names, on the model that the `model:` line gives for your agent, or on none
-where it gives the session's model, with the `prompt:` line it prints, and
-no other word:
+names with the `prompt:` line it prints, and no other word. Pass the subagent
+the model that the script's `model:` line names for the coding agent you run
+in, and no model where the line gives your agent the session's model, as "The
+checks that run in a subagent" in `kt-standards/SKILL.md` says. The command:
 
 ```
 python3 "{{postmortem_task}}" {{unit}} draft --out "{{task_file}}"
