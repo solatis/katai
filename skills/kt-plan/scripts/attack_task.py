@@ -5,14 +5,16 @@
 
 The task is `tasks/attack-plan.md` of this skill, with the plan's path, its
 Outcome section and the folder of the standards filled in. The script then
-prints the task's file, the subagent's name and the one line that the caller
-passes to it, which starts the attacker with a fresh context.
+prints the task's file, the subagent's name, the model line of the judge
+role and the one line that the caller passes to it, which starts the
+attacker with a fresh context.
 
 A plan with no Outcome section gets a task whose Outcome is empty, and the
 text of the task tells the attacker to open such a plan whole. A plan or a
 task file that cannot be read, or a task that cannot be filled, exits 2 with
 one line `attack_task: <reason>` on stderr, writes no task and prints no line
-that starts a reader. A task that cannot be written exits 2 the same way.
+that starts a reader. A file of models that cannot be read, or a task that
+cannot be written, exits 2 the same way.
 """
 
 import argparse
@@ -25,13 +27,19 @@ import sys
 from state import section_lines
 from step import STANDARDS, StepError, fill
 
+# The skill beside this one has the same relative path in the clone and in
+# an install (AGENTS.md, Layout), so `role_models` and `reader_task` of
+# kt-standards are imported from its scripts folder.
+sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
+from reader_task import dispatch_lines  # noqa: E402
+from role_models import RoleError, read_model_line  # noqa: E402
+
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 TASK = os.path.join(os.path.dirname(SCRIPTS), "tasks", "attack-plan.md")
 SUBAGENT = "kt-attacker"
-# The one line a caller passes to the attacker. It names the file and adds no
-# word of the caller's, because the attacker is useful only while it does not
-# know what the author knows.
-PROMPT = "Read {path} and do what it says. Your last message is your answer."
+# The attacker judges a plan, so it runs on the model of the judge role
+# (ADR-0018).
+ROLE = "judge"
 
 
 def outcome_of(plan):
@@ -48,15 +56,18 @@ def parse_args(argv):
     return p.parse_args(argv)
 
 
-def main(argv=None):
+def main(argv=None, home=None):
     """Write the attacker's task for one plan into the file of `--out`, print
     what starts the reader, and return the exit status.
 
-    What it prints is the task's file, the subagent's name and the one line to
-    pass. Returns 2 with one line on stderr when the plan or the task cannot
-    be read, filled or written.
+    What it prints is the task's file, the subagent's name, the model line and
+    the one line to pass. home is the folder below which the models of the
+    roles are read, the user's home where it is None. Returns 2 with one line
+    on stderr when the plan, the task or the models cannot be read, or the
+    task cannot be filled or written.
     """
     args = parse_args(sys.argv[1:] if argv is None else argv)
+    home = os.path.expanduser("~") if home is None else home
     try:
         with open(args.plan, encoding="utf-8") as f:
             plan = f.read()
@@ -64,16 +75,16 @@ def main(argv=None):
             task = f.read()
         outcome = "\n".join(outcome_of(plan) or []).strip("\n")
         text = fill(task, {"plan": args.plan, "outcome": outcome, "standards": STANDARDS})
-        # The file is opened only after the task is filled, so that a fill
-        # that fails leaves no task.
+        lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
+        # The file is opened only after the task is filled and the model line
+        # is read, so that a failure of either writes no task file.
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
     # A file that is no UTF-8 raises a ValueError.
-    except (OSError, ValueError, StepError) as e:
+    except (OSError, ValueError, StepError, RoleError) as e:
         print("attack_task: %s" % e, file=sys.stderr)
         return 2
-    sys.stdout.write("task: %s\nsubagent: %s\nprompt: %s\n"
-                     % (args.out, SUBAGENT, PROMPT.format(path=args.out)))
+    sys.stdout.write(lines)
     return 0
 
 

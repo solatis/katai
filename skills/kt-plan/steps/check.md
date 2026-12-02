@@ -26,10 +26,13 @@ a `kept beside` row is fixed by its ground or by another verdict.
 ## The attack
 
 Then attack each plan, before the audits, because a finding of the attacker
-changes the design that they would check. The step check runs first, so
-that the attacker reads every ground the plan gives. Write the attacker's
-task, and start the subagent it names with the `prompt:` line it prints,
-and no other word:
+changes the design that they would check. The step check runs first, so that
+the attacker reads every ground the plan gives. Write the attacker's task, and
+start the subagent it names with the `prompt:` line it prints, and no other
+word. Pass the subagent the model that the script's `model:` line names for
+the coding agent you run in, and no model where the line gives your agent the
+session's model, as "The checks that run in a subagent" in
+`kt-standards/SKILL.md` says. The command:
 
 ```
 python3 "{{attack_script}}" "{{plans_folder}}/<slug>-plan.md" --out "{{plans_folder}}/<slug>-plan-attack-task.md"
@@ -60,7 +63,8 @@ its style line.
 
 Then audit each plan against the standards for code and tests, one run per
 subject, before any code exists. Write each auditor's task, and start the
-subagent it names with the `prompt:` line it prints:
+subagent it names with the `prompt:` line it prints, and no other word, on
+the model that its `model:` line names, as for the attack:
 
 ```
 python3 "{{standards}}/scripts/reader_task.py" audit "{{plans_folder}}/<slug>-plan.md" --focus code --out "{{plans_folder}}/<slug>-plan-audit-code-task.md"

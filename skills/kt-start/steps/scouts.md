@@ -4,29 +4,35 @@ A scout is a subagent that reads ahead of the seed and reports places in
 the tree. The session reads everything that the report will name, as step 3
 of the context step says. A scout does the reading that only finds those places.
 
-The seed has three scouts, one for each kind of question. Each runs on the
-model that its kind of answer needs, which the installer's profile of the
-agent names. A user who wants another model installs with
-`--model <subagent>=<model>`.
+The seed has three scouts, one for each kind of question. Each runs in the
+role that its kind of answer needs. The owner's models, and the defaults of
+an agent's install where the owner names none, give the model of each role
+per coding agent. Each line below is the model line of one
+role. Start a scout on the model that the line of its role gives for the
+coding agent you run in, and pass no model where the line gives that agent
+the session's model:
 
-| The question asks                              | Scout        | The answer         | Model             |
-| ---------------------------------------------- | ------------ | ------------------ | ----------------- |
-| where something is                             | `kt-locator` | places             | the smallest      |
-| how something works                            | `kt-tracer`  | a path, hop by hop | a mid-size one    |
-| whether something holds at every site of a set | `kt-sweeper` | a verdict per site | the session's own |
+- `{{explore_model}}`
+- `{{trace_model}}`
 
-The model follows what a wrong answer costs the session:
+| The question asks                              | Scout        | The answer         | Role    |
+| ---------------------------------------------- | ------------ | ------------------ | ------- |
+| where something is                             | `kt-locator` | places             | explore |
+| how something works                            | `kt-tracer`  | a path, hop by hop | trace   |
+| whether something holds at every site of a set | `kt-sweeper` | a verdict per site | trace   |
+
+The role follows what a wrong answer costs the session:
 
 - A wrong place costs one read, because the session opens every place. The
-  locator reads many files and understands little of them, and the smallest
-  model does that well.
-- A hop is right only when the reader understood the call before it. The
+  locator reads many files and understands little of them, and the model of
+  explore, which finds and reads cheaply, does that well.
+- A hop is right only when the tracer understood the call before it. The
   session opens each hop, so it catches a wrong one, but it would not find
-  the right path from a wrong one. The tracer needs a model that follows
-  code across files.
-- The session cannot check a `no` without reading the site itself. The
-  sweeper judges each site alone, with nobody behind it, so it reads as
-  carefully as the session would.
+  the right path from a wrong one. The tracer needs the model of trace,
+  which follows code across files.
+- The session cannot check a `no` without reading the site itself, so a
+  `no` of the sweeper must be right. The sweeper follows the code at each
+  site to its verdict, which is the work of trace.
 
 No scout sums up code, and no scout decides anything about the unit. A
 summary cannot be checked without reading what it sums up. Which approach

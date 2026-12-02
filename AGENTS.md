@@ -7,11 +7,13 @@ This file is for agents that change katai itself.
 ## Layout
 
 - `install.py` installs each folder `skills/kt-*` into a coding agent, and
-  records what it wrote in one manifest. Its profile of each agent says
-  where the agent reads skills and subagents, and in which form. A skill's
-  folder has the name the skill is installed and typed under, so that a
-  script that reaches another skill by `../kt-<name>/` finds it in the clone
-  and in an install. The installer fills the skill's installed path in for
+  records what it wrote in one manifest. Its profile of each agent says where
+  the agent reads skills and subagents, and in which form. It also holds the
+  agent's default model for each role of the subagents (explore, trace and
+  judge, record 0018), which each install records in the manifest. A skill's
+  folder has the name the skill is installed and typed under, so that a script
+  that reaches another skill by `../kt-<name>/` finds it in the clone and in
+  an install. The installer fills the skill's installed path in for
   `{{skill_dir}}` in each `SKILL.md`. The tests of `install.py` are in
   `test_install.py` beside it: `python3 -m unittest` at the root.
 - `e2e/` holds the one test that starts `install.py` as a program:
@@ -73,14 +75,31 @@ This file is for agents that change katai itself.
   `tasks/audit-reconcile.md` holds how an audit reconciles a change against
   its plan.
 - `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
-  part list `change_parts.py` and `reader_task.py`, with their tests:
+  part list `change_parts.py`, `reader_task.py`, and `role_models.py`. That
+  script prints the line that names each installed agent's model for a role,
+  and keeps the user's own models in `~/.local/state/katai/models.json`.
+  Each folder of scripts holds its tests:
   `python3 -m unittest` in that folder.
 - `skills/kt-codebase-analysis/` runs when the owner types it or asks for
-  it, also outside the stages. Its `scripts/` holds the step script and its
-  tests: `python3 -m unittest` in that folder. Its subagent
+  it, also outside the stages. Its `scripts/` holds the step script, which
+  imports `role_models.py` of `kt-standards`, so it needs that skill beside
+  it, and its tests: `python3 -m unittest` in that folder. Its subagent
   `subagents/kt-explorer.md` explores one focus area, the part of the
   codebase that the session running the skill assigns to it.
 - `doc/adr/` holds katai's decision records.
+
+## Documentation strategy
+
+- A decision that changes how a stage or the installer works, and that a
+  later change could undo without knowing why, is a record in `doc/adr/`.
+  `doc/adr/AGENTS.md` says the form of a record. When a decision changes, its
+  record is rewritten in place.
+- A rule that a stage follows lives in the texts of that stage, in its
+  `steps/` and its `SKILL.md`, or in a rule file of `kt-standards`.
+- `README.md` holds what a user of katai needs, and this file holds what an
+  agent that changes katai needs.
+- A reason that concerns one function lives in the comments of that
+  function.
 
 ## What may go into katai
 
@@ -100,7 +119,10 @@ repository could use it unchanged.
 - No coding agent by name outside `install.py`, this file, the decision
   records and the README, because a stage text speaks only of the four things
   that every agent has: a skill the owner types, a shell command whose output
-  is read, a skill by its name, and a subagent by its name.
+  is read, a skill by its name, and a subagent by its name, on a model that
+  the session passes when it starts the subagent. `role_models.py` prints
+  the names of agents in the model line of a role, because it reads them
+  from the installer's manifest and no stage text holds them.
 - No outside skill by name. A stage hands a step to the skill the owner
   invoked or the one whose description covers the step, and gives it the
   values in words, so that the skill needs to know no katai file, header
@@ -118,6 +140,12 @@ that repository's instruction file.
 
 - The "Changing a rule" section of `skills/kt-standards/rule-changes.md`
   holds for every change to a skill here.
+- A script of a stage runs a check of `kt-standards`, such as
+  `check_steps.py`, as a process, because a check returns a report as text.
+  It imports a script of `kt-standards` that returns data, such as
+  `role_models.py` and `reader_task.py`, from `../kt-standards/scripts`, so
+  that the data and its errors keep their types. This departs from rule 10
+  of `code.md`, one convention per concern (owner, 2026-12-02).
 - An edit in a `kt-` folder reaches an agent when
   `python3 install.py install <agent>` runs again from the clone.
 - A sentence that several stages follow stands in the frame of each, and a

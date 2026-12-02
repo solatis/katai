@@ -26,15 +26,12 @@ import subprocess
 import sys
 from collections import namedtuple
 
-from state import (NOTE_PATH, PLAN_SUFFIX, SEED_SUFFIX, STATE_FOLDER, State, Stop, from_json,
-                   note_case, state_or_stop, to_json)
+from state import (NOTE_PATH, PLAN_SUFFIX, SEED_SUFFIX, STANDARDS, STATE_FOLDER, State, Stop,
+                   from_json, note_case, state_or_stop, to_json)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
 STEPS_FOLDER = os.path.join(SKILL, "steps")
-# The skill beside this one, by the same relative path in the clone and in an
-# install.
-STANDARDS = os.path.join(os.path.dirname(SKILL), "kt-standards")
 # The stage has the name of the skill's folder, which is the name the owner
 # types.
 STAGE = os.path.basename(SKILL)
@@ -43,9 +40,10 @@ RUNS = STATE_FOLDER + ("runs",)
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
-# The steps that print without the frame, because neither seeds a unit nor
-# reports on one.
-FRAMELESS = ("stop", "project")
+# The steps that print without the frame, because none of them seeds a unit
+# or reports on one: a stop, the question for the models of the roles, and
+# the project seed.
+FRAMELESS = ("stop", "models", "project")
 
 
 class StepError(Exception):
@@ -194,6 +192,12 @@ def first_step(state, facts):
     # A Stop is tested first, by its type, because it holds no other value.
     if isinstance(state, Stop):
         return "stop"
+    # A role without a model comes next, before every step of the
+    # repository, because the models hold in every repository of the user.
+    # Its step ends with `open`, which then prints the step that this
+    # repository needs.
+    if state.roles_without_model:
+        return "models"
     # A missing note comes before the argument and the candidates, because
     # the project is seeded before any unit.
     if note_case(state.note) == "none":
@@ -282,6 +286,13 @@ def paths_values(state, facts):
     }
 
 
+def scouts_values(state, facts):
+    """Return the values of the step `scouts`: those of `paths_values`, and
+    the model lines of explore and trace that the State holds."""
+    return {**paths_values(state, facts), "explore_model": state.model_lines["explore"],
+            "trace_model": state.model_lines["trace"]}
+
+
 def frame_values(state, facts):
     """Return the values of the frame: the checkout, the repository, and
     whether it is the owner's own."""
@@ -358,6 +369,15 @@ def project_values(state, facts):
             "command": command_again}
 
 
+def models_values(state, facts):
+    """Return the values of the step `models`: one line per installed agent
+    with the roles that have no model, and the script that records an
+    answer."""
+    return {"agents": bullets(["%s: %s" % (a, ", ".join(roles))
+                               for a, roles in sorted(state.roles_without_model.items())]),
+            "role_models": os.path.join(STANDARDS, "scripts", "role_models.py")}
+
+
 def stop_values(state, facts):
     return {"reason": state.reason}
 
@@ -372,6 +392,11 @@ UNIT = Option("unit", value=None, optional=False)
 INVOKED = Option("invoked", value=None, optional=True)
 
 
+# The options that `open` takes. The step `models` leads back to `open` with
+# them, so that the owner's command goes on as it was typed.
+OPEN_OPTIONS = (Option("next", value="yes", optional=True), INVOKED)
+
+
 def unit_kind_options(value):
     """Return the options of an outcome that names the kind of the unit.
 
@@ -383,6 +408,9 @@ def unit_kind_options(value):
 
 STEPS = {
     "stop": Step("the stage cannot run here", fixed_parts("stop"), stop_values, ()),
+    "models": Step("ask for the models of the roles", fixed_parts("models"), models_values, (
+        Outcome("every answer is recorded", "open", OPEN_OPTIONS),
+    )),
     "project": Step("seed the project", project_parts, project_values, ()),
     "argument": Step("what the owner asked for", fixed_parts("argument"), in_flight_values, (
         Outcome("the argument is empty or names plans in flight, and nothing else", "resume", ()),
@@ -407,7 +435,7 @@ STEPS = {
         Outcome("the context of the unit is loaded", "shape", ()),
         Outcome("the context was loaded for candidates cut from goals", "triage", ()),
     )),
-    "scouts": Step("send a scout", fixed_parts("scouts"), paths_values, (
+    "scouts": Step("send a scout", fixed_parts("scouts"), scouts_values, (
         Outcome("the context needs more reading", "context", ()),
         Outcome("the context of the unit is loaded", "shape", ()),
         Outcome("the context was loaded for candidates cut from goals", "triage", ()),
@@ -435,8 +463,6 @@ STEPS = {
     )),
     "report": Step("write the seed report", fixed_parts("report"), in_flight_values, ()),
 }
-# The options that `open` takes, which no outcome leads to.
-OPEN_OPTIONS = (Option("next", value="yes", optional=True), INVOKED)
 
 
 def command(script, step, options):

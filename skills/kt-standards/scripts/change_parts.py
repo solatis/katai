@@ -19,12 +19,12 @@ line where one is near. It knows no language grammar, so a cut can fall inside
 a function when the file has no blank line near the size.
 """
 
-import argparse
 import re
 import subprocess
 import sys
 from collections import namedtuple
 
+from one_line_usage import OneLineParser
 from skipped_dirs import SKIP_DIRS
 
 # A span of lines start..end, both included, of a file at REV or on disk.
@@ -274,19 +274,12 @@ def list_lines(parts, counted, files, unit):
     return rows + ["change_parts: %d parts, %d %s in %d files" % (n, counted, unit, files)]
 
 
-class Parser(argparse.ArgumentParser):
-    def error(self, message):
-        # A usage error is one line on stderr, as every other error is.
-        print("change_parts: " + message, file=sys.stderr)
-        sys.exit(2)
-
-
 def parse_args(argv):
     """Return the parsed arguments, with `parsed` set for a range or `paths` set for paths.
 
     Exits with status 2 on a usage error.
     """
-    p = Parser(prog="change_parts.py", allow_abbrev=False,
+    p = OneLineParser(prog="change_parts.py", allow_abbrev=False,
                description="List the parts of a change or of the files under paths, "
                            "or print the spans of part K.")
     # The paths share one word, because `reader_task.py` passes the script

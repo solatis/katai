@@ -113,6 +113,7 @@ Where the repository has no "Documentation strategy":
 | `scripts/check_steps.py`  | the step check: it checks walkthrough numbers, back-references and denied marks                 |
 | `scripts/change_parts.py` | the part list: it splits a change, or the files under given paths, into parts for the cold read |
 | `scripts/reader_task.py`  | writes the task of a reader into a file, as "The checks that run in a subagent" says            |
+| `scripts/role_models.py`  | gives the model line of a role and records the user's models                                    |
 | `tasks/`                  | the texts of the readers' tasks, which `reader_task.py` puts together                           |
 
 ## The scripts
@@ -167,13 +168,21 @@ python3 "{{skill_dir}}/scripts/reader_task.py" audit <scope> [--lines] [--plan <
 python3 "{{skill_dir}}/scripts/reader_task.py" attack-build <base>...HEAD --out <file>
 ```
 
-The script prints three lines. `task:` names the file it wrote, which the
-session keeps with the answer, `subagent:` names the reader, and `prompt:`
-holds the line for the reader. Then the session starts the subagent that
-the `subagent:` line names, and passes the text of the `prompt:` line as
-the subagent's whole task, with no other word.
-The subagent sees none of the conversation, and its last message comes back
-to the session. This guide calls the three checks the cold read, the audit
+Each subagent has one of three roles. explore finds and reads, trace follows
+code across files, and judge judges a plan or a change. Every reader runs in the judge
+role. `scripts/role_models.py` gives the model line of a role, which lists
+the model of that role for each installed agent.
+
+The script prints four lines. `task:` names the file it wrote, which the
+session keeps with the answer, and `subagent:` names the reader. `model:` is
+the model line of the judge role, and `prompt:` holds the line for the
+reader. Then the session starts the subagent that the `subagent:` line
+names, on the model that the `model:` line gives for the coding agent the
+session runs in. Where the line gives that agent the session's model, or says
+that its role is still unset, the session passes no model. It passes the text
+of the `prompt:` line as the subagent's whole task, with no other word. The
+subagent sees none of the conversation, and its last message comes back to
+the session. This guide calls the three checks the cold read, the audit
 and the attack.
 
 - `read` takes the range of a change, or one or more paths joined by commas,

@@ -82,6 +82,42 @@ If you added katai to Codex as a plugin too, remove it there with
 `codex plugin remove kt@katai` and `codex plugin marketplace remove katai`.
 Your plans, lessons, local notes and the clone stay where they are.
 
+### Models
+
+Each subagent of katai runs on the model of its role, which the session
+passes when it starts the subagent. The roles are three:
+
+| Role    | What it does                         | Claude Code | Codex         | pi      |
+| ------- | ------------------------------------ | ----------- | ------------- | ------- |
+| explore | finds and reads files cheaply        | `haiku`     | `gpt-6-luna`  | yours   |
+| trace   | follows code across files            | `sonnet`    | `gpt-6.2-sol` | yours   |
+| judge   | judges a plan or a change critically | session     | session       | session |
+
+"session" is the session's own model, and "yours" is a model that
+`kt-start` asks you for. Your own models live in
+`~/.local/state/katai/models.json`, per agent and role, and win over the
+defaults. Where an installed agent has a role without a model, as pi has, the
+next `kt-start` asks you for it and records the answer there. A changed model
+needs no reinstall. The script that records it lies in the skills folder of
+each agent you installed, `~/.claude/skills/` for Claude Code and
+`~/.agents/skills/` for Codex and pi:
+
+```sh
+python3 ~/.agents/skills/kt-standards/scripts/role_models.py set pi explore=<provider/model> trace=session
+```
+
+A Codex session passes a model to a subagent only behind a feature of Codex,
+which the installer prints among Codex's settings:
+
+```toml
+[features.multi_agent_v2]
+enabled = true
+expose_spawn_agent_model_overrides = true
+```
+
+Codex's documentation does not name that setting yet, and the installer takes
+it from Codex's source.
+
 katai keeps everything of a repository in one folder,
 `~/.local/state/katai/<host>/<owner>/<repo>`, such as
 `~/.local/state/katai/github.com/<owner>/<repo>`, outside every checkout, so

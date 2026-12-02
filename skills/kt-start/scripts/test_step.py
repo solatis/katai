@@ -17,13 +17,18 @@ from state import Note, State, Stop  # noqa: E402
 NOTE = Note("/r/.katai/AGENTS.md", "a note\n", "yes", "/r/.claude/AGENTS.md", None)
 
 
+# The model lines of the scouts' roles, as `role_models` writes them.
+MODEL_LINES = {"explore": "model: explore -- claude haiku", "trace": "model: trace -- claude sonnet"}
+
+
 def a_state(note=NOTE, milestones="0 open", plans=(), seed_reports=(), branches=(), pulls=(),
-            tracked="0", sync="0 0"):
+            tracked="0", sync="0 0", unset=None):
     """Return a State with the values that the steps decide on, and others as the read gives them."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "plans": ["/h/plans"], "lessons": ["/h/lessons"], "milestones": [milestones],
                 "tracked changes": [tracked], "base vs origin": [sync], "merge style": ["squash"]}
-    return State(by_label, list(plans), list(seed_reports), list(branches), list(pulls), note)
+    return State(by_label, list(plans), list(seed_reports), list(branches), list(pulls), note,
+                 dict(MODEL_LINES), dict(unset or {}))
 
 
 def plan(name, status="approved", branch=None, base="main", unit="u", item="none"):
@@ -57,6 +62,7 @@ SITUATIONS = {
     "a note at the earlier place, moved already": (
         a_state(note=NOTE._replace(text=None, earlier_text="old\n")), {"note_moved": "yes"}),
     "no open milestone": (a_state(), {}),
+    "a role without a model": (a_state(unset={"pi": ["explore", "trace"]}), {}),
 }
 
 
@@ -65,7 +71,9 @@ class StepsTest(unittest.TestCase):
         for name, s in step.STEPS.items():
             for o in s.outcomes:
                 with self.subTest(step=name, outcome=o.words):
-                    self.assertIn(o.step, step.STEPS)
+                    # `open` is no row of STEPS, and the step `models` leads
+                    # back to it.
+                    self.assertIn(o.step, {"open", *step.STEPS})
                     argv = argv_of(step.command("s.py", o.step, o.options), unit="x")
                     self.assertEqual(step.parse_args(argv)[0], o.step)
 
@@ -131,6 +139,10 @@ class FirstStepTest(unittest.TestCase):
                                                          "candidates"),
             "a note at the earlier place, opened by kt-start-next": (
                 SITUATIONS["a note at the earlier place"][0], {"next": "yes"}, "candidates"),
+            "a role without a model": (a_state(unset={"pi": ["explore"]}), {}, "models"),
+            "a role without a model and no note": (
+                SITUATIONS["no note"][0]._replace(roles_without_model={"pi": ["explore"]}), {},
+                "models"),
         }
         for name, (s, facts, expected) in cases.items():
             with self.subTest(name):
@@ -247,6 +259,18 @@ class StepTextsTest(unittest.TestCase):
                 with self.subTest(step=name, situation=situation):
                     text = step.render_step(name, s, facts, self.texts, "s.py")
                     self.assertNotIn("{{", text)
+
+    def test_the_scouts_step_names_the_model_line_of_each_role(self):
+        text = step.render_step("scouts", a_state(), {}, self.texts, "s.py")
+        for line in MODEL_LINES.values():
+            with self.subTest(line):
+                self.assertIn(line, text)
+        # Each row of the table of the scouts holds the question, the scout,
+        # the answer and the role, and the role is the last column.
+        roles = {"kt-locator": "explore", "kt-tracer": "trace", "kt-sweeper": "trace"}
+        for scout, role in roles.items():
+            with self.subTest(scout):
+                self.assertRegex(text, r"\| `%s` +\|[^|\n]+\| %s +\|" % (scout, role))
 
     def test_every_file_of_steps_is_a_part_of_some_step(self):
         used = {"frame"} | {p for name, st in step.STEPS.items() if name != "stop"

@@ -16,15 +16,16 @@ auditor or the attacker. The script puts the reader's task together from the
 fragments in `tasks/` beside this folder, fills in what the reader is to see,
 such as the spans of a part or the output of the step check
 `check_steps.py`, and writes the task into the file that `--out` names. It
-then prints the subagent's name and the one line that the caller passes to
-it.
+then prints four lines: the task's file, the subagent's name, the line that
+`role_models.py` beside this script gives for the judge role, which names
+each installed agent's model for it, and the one line that the caller passes
+to the reader.
 
-A call that cannot work, such as a range that git does not know, exits 2 with
-one line `reader_task: <reason>` on stderr, writes no file and prints no line
-that starts a reader.
+A call that cannot work, such as a range that git does not know or a file of
+models that cannot be read, exits 2 with one line `reader_task: <reason>` on
+stderr, writes no file and prints no line that starts a reader.
 """
 
-import argparse
 import os
 import re
 import subprocess
@@ -32,14 +33,20 @@ import sys
 from collections import namedtuple
 
 from check_steps import classify_words
+from one_line_usage import OneLineParser
+from role_models import RoleError, read_model_line
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 STANDARDS = os.path.dirname(SCRIPTS)
 TASKS = os.path.join(STANDARDS, "tasks")
-# The one line a caller passes to the reader. It names the file and adds no
-# word of the caller's, because a reader is useful only while it does not
-# know what the author knows.
+# The one line a caller passes to a reader, here and in the task scripts of
+# the plan and merge stages. It names the file and adds no word of the
+# caller's, because a reader is useful only while it does not know what the
+# author knows.
 PROMPT = "Read {path} and do what it says. Your last message is your answer."
+# Each reader judges a change or a plan, so each runs on the model of the
+# judge role (ADR-0018).
+READER_ROLE = "judge"
 # The pattern of `fill` in `install.py`, the installer at the root of katai's
 # clone. Any text between two pairs of braces counts as a placeholder, so
 # that `fill` refuses a misspelled name. The skills hold no module that they
@@ -50,15 +57,6 @@ PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 
 class TaskError(Exception):
     """Says why a task cannot be written, in the one line the caller reads."""
-
-
-class Parser(argparse.ArgumentParser):
-    """An argument parser that reports a usage error as the script reports
-    every other error: one line `reader_task: <reason>` and the status 2."""
-
-    def error(self, message):
-        print("reader_task: " + message, file=sys.stderr)
-        sys.exit(2)
 
 
 def fill(text, placeholders):
@@ -168,10 +166,11 @@ def task_text(fragments, placeholders, texts):
     return "\n\n".join(fill(texts[f].strip("\n"), placeholders) for f in fragments) + "\n"
 
 
-def dispatch_lines(subagent, out):
-    """Return what the caller needs to start the reader: the task's file, the
-    subagent's name and the one line to pass."""
-    return "task: %s\nsubagent: %s\nprompt: %s\n" % (out, subagent, PROMPT.format(path=out))
+def dispatch_lines(subagent, model_line, out):
+    """Return what the caller needs to start a subagent: the task's file, the
+    subagent's name, the model line and the one line to pass."""
+    return "task: %s\nsubagent: %s\n%s\nprompt: %s\n" % (
+        out, subagent, model_line, PROMPT.format(path=out))
 
 
 def run_for_output(argv, passing, with_stderr):
@@ -282,7 +281,7 @@ TASK_KINDS = {
 
 def parse_args(argv):
     """Parse the kind of task, its scope and options, and `--out`."""
-    p = Parser(prog="reader_task.py", description="Write the task of a reader.")
+    p = OneLineParser(prog="reader_task.py", description="Write the task of a reader.")
     sub = p.add_subparsers(dest="kind", required=True)
     for kind, row in TASK_KINDS.items():
         k = sub.add_parser(kind)
@@ -301,28 +300,32 @@ def read_fragments(names):
     return texts
 
 
-def main(argv=None):
+def main(argv=None, home=None):
     """Write the task's file, print the lines that start its reader, and
     return the exit status.
 
-    Returns 2 with one line `reader_task: <reason>` on stderr when the task
-    cannot be written. A usage error exits 2 the same way, from the parser.
+    home is the folder below which the models of the roles are read, the
+    user's home where it is None. Returns 2 with one line
+    `reader_task: <reason>` on stderr when the task cannot be written. A
+    usage error exits 2 the same way, from the parser.
     """
     args = parse_args(sys.argv[1:] if argv is None else argv)
+    home = os.path.expanduser("~") if home is None else home
     kind = TASK_KINDS[args.kind]
     request = Request(args, scope_is_range(args.scope))
     try:
         fragments = kind.fragments(request)
         text = task_text(fragments, kind.placeholders(request), read_fragments(fragments))
-        # The file is written only after every text of the task is computed,
-        # so that a wrong call leaves no task and prints no line that starts
-        # a reader.
+        lines = dispatch_lines(kind.subagent, read_model_line(READER_ROLE, home), args.out)
+        # The file is written only after the task and the model line are
+        # computed, so that a wrong call or a file of models that cannot be
+        # read leaves no task and prints no line that starts a reader.
         with open(args.out, "w") as f:
             f.write(text)
-    except (TaskError, OSError) as e:
+    except (TaskError, RoleError, OSError) as e:
         print("reader_task: %s" % e, file=sys.stderr)
         return 2
-    sys.stdout.write(dispatch_lines(kind.subagent, args.out))
+    sys.stdout.write(lines)
     return 0
 
 

@@ -151,8 +151,6 @@ with a change, when the evidence after its entry shows the need, as rule 13 of
   held values the unit never used and lacked one it needed.
 - A check that pins the reads the stage readers copy, and the copies of the
   form in the four step scripts: a copy that drifted from the others.
-- A model for `kt-explorer`: an exploration that went wrong on the model it
-  inherited.
 - A prompt template per stage in pi: a stage that pi did not open when the
   owner typed it.
 

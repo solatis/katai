@@ -8,13 +8,14 @@ both passes share, the part of the pass, and the end. The values of the
 repository, such as the lessons folder and whether the repository is the
 owner's own, come from the run file of the merge stage in this checkout, so
 the command holds the unit, the pass and the file only. The script then
-prints the task's file, the subagent's name and the one line that the caller
-passes to it, which starts the reader with a fresh context.
+prints the task's file, the subagent's name, the model line of the judge
+role and the one line that the caller passes to it, which starts the reader
+with a fresh context.
 
-A call without a run of the merge in this checkout, or a task that cannot be
-filled or written, exits 2 with one line `postmortem_task: <reason>` on
-stderr and prints no line that starts a reader.
-"""
+A call without a run of the merge in this checkout, a file of models that
+cannot be read, or a task that cannot be filled or written, exits 2 with one
+line `postmortem_task: <reason>` on stderr and prints no line that starts a
+reader. """
 
 import argparse
 import os
@@ -25,14 +26,20 @@ import sys
 from step import (STANDARDS, StepError, checkout_top, fill, labelled, main_checkout, read_run,
                   run_path)
 
+# The skill beside this one has the same relative path in the clone and in
+# an install (AGENTS.md, Layout), so `role_models` and `reader_task` of
+# kt-standards are imported from its scripts folder.
+sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
+from reader_task import dispatch_lines  # noqa: E402
+from role_models import RoleError, read_model_line  # noqa: E402
+
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 TASKS = os.path.join(os.path.dirname(SCRIPTS), "tasks")
 SUBAGENT = "kt-postmortem"
 PASSES = ("candidates", "draft")
-# The one line a caller passes to the reader. It names the file and adds no
-# word of the caller's, because the reader is useful only while it does not
-# know what the session that built the code thinks matters.
-PROMPT = "Read {path} and do what it says. Your last message is your answer."
+# The postmortem judges the owner's remarks on a unit's reviews, so it runs on
+# the model of the judge role (ADR-0018).
+ROLE = "judge"
 
 
 def parts_of(pass_name):
@@ -66,7 +73,9 @@ def main(argv=None, cwd=None, home=None):
     """Write the postmortem's task for one unit and one pass into the file of
     `--out`, print what starts the reader, and return the exit status.
 
-    Returns 2 with one line on stderr when the task cannot be written.
+    Returns 2 with one line on stderr when the run file, the file of models
+    or the parts of the task cannot be read, or the task cannot be filled or
+    written.
     """
     args = parse_args(sys.argv[1:] if argv is None else argv)
     cwd = cwd or os.getcwd()
@@ -78,15 +87,15 @@ def main(argv=None, cwd=None, home=None):
             with open(os.path.join(TASKS, name), encoding="utf-8") as f:
                 text += f.read().strip("\n") + "\n\n"
         text = fill(text.rstrip("\n") + "\n", values_of(state, args.unit, args.pass_name))
-        # The file is opened only after the task is filled, so that a fill
-        # that fails leaves no task.
+        lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
+        # The file is opened only after the task is filled and the model line
+        # is read, so that a failure of either writes no task file.
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
-    except (OSError, ValueError, StepError) as e:
+    except (OSError, ValueError, StepError, RoleError) as e:
         print("postmortem_task: %s" % e, file=sys.stderr)
         return 2
-    sys.stdout.write("task: %s\nsubagent: %s\nprompt: %s\n"
-                     % (args.out, SUBAGENT, PROMPT.format(path=args.out)))
+    sys.stdout.write(lines)
     return 0
 
 

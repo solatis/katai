@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 import reader_task
+import role_models
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 # The installer lies at the root of the clone, three folders above this one.
@@ -182,6 +183,21 @@ class TaskInARepositoryTest(unittest.TestCase):
         git_in(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "branch")
         self.range = self.base + "...HEAD"
         self.out = os.path.join(self.repo, "task.md")
+        # The models of the roles are read below a scratch home. Its manifest
+        # lists pi as the agent of one file, which makes pi an installed
+        # agent, and nothing reads the file's path or hash. Its user file
+        # gives pi's judge a model.
+        self.home = tempfile.mkdtemp(prefix="reader-task-home-")
+        self.addCleanup(shutil.rmtree, self.home)
+        self.write_home(role_models.MANIFEST_PATH,
+                        '{"files": {"/x": {"sha256": "0", "agents": ["pi"]}}}')
+        self.write_home(role_models.USER_MODELS_PATH, '{"pi": {"judge": "p/strong"}}')
+
+    def write_home(self, parts, text):
+        path = os.path.join(self.home, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
 
     def write(self, name, text):
         with open(os.path.join(self.repo, name), "w") as f:
@@ -192,7 +208,7 @@ class TaskInARepositoryTest(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with working_directory(self.repo), contextlib.redirect_stdout(out), \
                 contextlib.redirect_stderr(err):
-            status = reader_task.main(list(argv) + ["--out", self.out])
+            status = reader_task.main(list(argv) + ["--out", self.out], home=self.home)
         return status, out.getvalue(), err.getvalue()
 
     def task(self):
@@ -223,6 +239,9 @@ class TaskInARepositoryTest(unittest.TestCase):
                 status, out, _ = self.run_main(*argv)
                 self.assertEqual(status, 0)
                 self.assertIn("subagent: " + kind.subagent, out)
+                # Every reader runs in the judge role, READER_ROLE of
+                # reader_task.py.
+                self.assertIn("model: judge -- pi p/strong", out)
                 self.assertNotIn("{{", self.task())
 
     def test_an_unknown_range_fails_for_each_task_and_writes_no_file(self):
@@ -234,6 +253,18 @@ class TaskInARepositoryTest(unittest.TestCase):
             "an attack": ["attack-build", "nosuch...HEAD"],
         }
         for name, argv in cases.items():
+            with self.subTest(name):
+                status, out, err = self.run_main(*argv)
+                self.assertEqual(status, 2)
+                self.assertEqual(out, "")
+                self.assertEqual(len(err.splitlines()), 1)
+                self.assertFalse(os.path.exists(self.out))
+
+    def test_a_malformed_user_file_fails_for_each_task_and_writes_no_file(self):
+        self.write_home(role_models.USER_MODELS_PATH, '{"pi": {"review": "m"}}')
+        for name, argv in {"a read": ["read", self.range, "1"],
+                           "an audit": ["audit", self.range],
+                           "an attack": ["attack-build", self.range]}.items():
             with self.subTest(name):
                 status, out, err = self.run_main(*argv)
                 self.assertEqual(status, 2)

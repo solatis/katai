@@ -2,7 +2,8 @@
 """Read what the seed of a katai unit acts on, for the step script of `kt-start`.
 
 The values come from git, from GitHub through `gh`, from the repository's
-plans folder and from the local note. `state_or_stop` returns them as a
+plans folder, from the local note, and from katai's manifest and the user's
+file of models. `state_or_stop` returns them as a
 State, or a Stop where the stage cannot run here: a folder that is no
 repository of its own, a bare main checkout, an origin on no GitHub host, or
 a failure of the read itself. The read changes no file of the checkout and
@@ -24,7 +25,16 @@ import os
 import re
 import signal
 import subprocess
+import sys
 from collections import Counter, namedtuple
+
+# The skill beside this one, by the same relative path in the clone and in an
+# install (AGENTS.md, Layout). `role_models` of kt-standards is imported from
+# its scripts folder.
+STANDARDS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "kt-standards")
+sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
+import role_models  # noqa: E402
 
 # The lines a stage stops on. The home directory counts as no repository of
 # its own, because a home directory kept in git holds every project below it.
@@ -119,7 +129,14 @@ Stop = namedtuple("Stop", "reason")
 # - pulls holds the owner's open pull requests, as mappings, and it is None
 #   where they could not be read.
 # - note is the Note of the main checkout.
-State = namedtuple("State", "by_label plans seed_reports branches pulls note")
+# - model_lines maps the roles of the scouts, explore and trace, to the model
+#   line that `role_models` gives each.
+# - roles_without_model maps each installed agent that has roles without a
+#   model to those roles.
+State = namedtuple("State", "by_label plans seed_reports branches pulls note model_lines"
+                   " roles_without_model")
+# The roles in which the seed's scouts run.
+SCOUT_ROLES = ("explore", "trace")
 
 
 # ---------------------------------------------------------------------------
@@ -1077,6 +1094,14 @@ def with_counts(call, branches, plans, base):
     return counted
 
 
+def scout_models(installs, user_models):
+    """Return the model line of each role of the scouts, and the roles
+    without a model per installed agent, from the installed agents' defaults
+    and the user's models."""
+    lines = {r: role_models.model_line(r, installs, user_models) for r in SCOUT_ROLES}
+    return lines, role_models.roles_without_model(installs, user_models)
+
+
 def held_and_gone(plans, local_branches, worktrees):
     """Return the worktree that holds each branch, and the plans' branches
     that are gone from this clone, as after their merge."""
@@ -1107,6 +1132,11 @@ def read_state(call, pool, checkout, github, home, since):
     plans, seed_reports, plans_reason = read_plans(plans_dir(home, host, repo))
     docs = read_docs(call, checkout.top)
     note = read_note(call, checkout)
+    # A file of models that cannot be read raises RoleError, which
+    # `state_or_stop` turns into a Stop with the file's path, because the
+    # scouts and the step `models` both need the file.
+    installs, user_models = role_models.read_models(home)
+    model_lines, unset = scout_models(installs, user_models)
     fetched = fetch.result()
     # A list that could not be read stays None, so that it shows as unknown
     # and not as empty.
@@ -1137,7 +1167,8 @@ def read_state(call, pool, checkout, github, home, since):
              + [unknown(label, reason) for label, reason in
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", mine_reason)) if reason])
-    return State(label_values(lines), plans, seed_reports, branches, pulls, note)
+    return State(label_values(lines), plans, seed_reports, branches, pulls, note, model_lines,
+                 unset)
 
 
 def state_or_stop(cwd, home, today, execute=run):

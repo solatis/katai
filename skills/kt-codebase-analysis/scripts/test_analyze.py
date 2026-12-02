@@ -1,6 +1,8 @@
 """Tests of analyze.py that run the commands its steps print, as the lead and
 its exploration agents run them, from a directory outside the skill."""
 
+import contextlib
+import io
 import os
 import re
 import shutil
@@ -18,6 +20,11 @@ SCRIPT = os.path.join(SCRIPTS_DIR, "analyze.py")
 # install.py), so this test and its import run only in the clone.
 sys.path.insert(0, os.path.dirname(os.path.dirname(SKILL_DIR)))
 import install  # noqa: E402
+
+# The script's own folder goes first too, so that the import finds
+# `analyze.py` also where the test runs from another folder.
+sys.path.insert(0, SCRIPTS_DIR)
+import analyze  # noqa: E402
 
 # The deepen step prints this slot in its next command, and the lead fills it
 # with the confidence it assessed.
@@ -53,8 +60,12 @@ def approved_prefix():
 
 
 def run(cmd, cwd):
-    """Run a command line through the shell in cwd and return what it prints."""
-    done = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True)
+    """Run a command line through the shell in cwd, with cwd as the home
+    folder, and return what it prints."""
+    # The survey reads the models of the roles below the home folder, and a
+    # scratch home keeps the run off the files of this machine.
+    done = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True,
+                          env={**os.environ, "HOME": cwd})
     if done.returncode != 0:
         raise AssertionError(f"{cmd} exited {done.returncode}: {done.stderr}")
     return done.stdout
@@ -133,6 +144,34 @@ class StepScriptTest(unittest.TestCase):
         prefix = approved_prefix() + " "
         for cmd, _ in lead + explore:
             self.assertTrue(cmd.startswith(prefix), cmd)
+
+    def test_the_survey_names_the_model_of_the_explore_role(self):
+        folder = os.path.join(self.cwd, ".local", "state", "katai")
+        os.makedirs(folder)
+        # The manifest lists pi as the agent of one file, which makes pi an
+        # installed agent without defaults. Nothing reads the file's path or
+        # hash.
+        with open(os.path.join(folder, "install.json"), "w") as f:
+            f.write('{"files": {"/x": {"sha256": "0", "agents": ["pi"]}}}')
+        with open(os.path.join(folder, "models.json"), "w") as f:
+            f.write('{"pi": {"explore": "p/small"}}')
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.assertEqual(analyze.main(["--step", "2"], home=self.cwd), 0)
+        self.assertIn("model: explore -- pi p/small", printed.getvalue())
+
+    def test_only_the_survey_fails_on_a_file_of_models_that_cannot_be_read(self):
+        folder = os.path.join(self.cwd, ".local", "state", "katai")
+        os.makedirs(folder)
+        # A list where the object of agents goes is refused, although it is
+        # JSON.
+        with open(os.path.join(folder, "models.json"), "w") as f:
+            f.write("[]")
+        for step, status in {"1": 0, "2": 2, "3": 0, "4": 0}.items():
+            with self.subTest(step=step):
+                with contextlib.redirect_stdout(io.StringIO()), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(analyze.main(["--step", step], home=self.cwd), status)
 
     def test_first_step_runs_without_site_packages(self):
         isolated = load_command().replace("python3 ", "python3 -I -S ", 1)
