@@ -6,8 +6,13 @@ worktree that holds changes, which may be the owner's:
 git worktree remove "{{worktree}}"
 ```
 
-Where git refuses because the worktree holds changes, leave it, and go on
-with the command of that outcome, with the worktree's path, which records it
-for the closing lines. Then delete each local branch of the unit that no
-worktree holds now, with `git branch -D <branch>`, because git does not see a
-squashed branch as merged.
+Then delete each local branch of the unit, {{branches}}, that no worktree
+holds now, with `git branch -D <branch>`, because git does not see a squashed
+branch as merged. `git worktree list --porcelain` names the branch of each
+worktree.
+
+Where git refused to remove the worktree because it holds changes, leave it,
+and go on with the command of the outcome "git refused", with the worktree's
+path in place of `<kept-worktree>`. That records the worktree for the closing
+lines. Otherwise go on with the command of the outcome "the worktree is
+removed".

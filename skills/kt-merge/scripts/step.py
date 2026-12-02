@@ -606,6 +606,9 @@ def unit_values(state, facts):
     return {
         "unit": unit,
         "worktree": unit_worktree(state, facts) or "<worktree>",
+        "branches": " ".join(p.get("Branch") for p in state.plans
+                             if unit_of_plan(p) == facts.get("unit") and p.get("Branch"))
+                    or "none",
         "lessons_folder": lessons,
         "postmortem_task": POSTMORTEM_TASK,
         "task_file": os.path.join(lessons, unit + "-postmortem-task.md"),
