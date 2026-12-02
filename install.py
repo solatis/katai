@@ -66,7 +66,7 @@ POLICY_TEXT = "policy:\n  allow_implicit_invocation: false\n"
 # The model of a role that runs on the session's model. A profile's default
 # and a user's answer take it, and the model line then names the session.
 # `role_models.py` of kt-standards is the home of the roles and of this
-# value, and test_the_models_read_the_defaults_that_the_install_records pins
+# value, and test_role_models_reads_the_defaults_that_the_install_records pins
 # this copy to it.
 SESSION = "session"
 # The access of a subagent: it only reads files, it also runs commands, or it
@@ -203,10 +203,9 @@ Subagent = namedtuple("Subagent", "name description access body")
 # where both installed it.
 WrittenFile = namedtuple("WrittenFile", "sha256 agents")
 # What the manifest records: `files` maps a path to its WrittenFile, and
-# `installs` maps each agent that an install recorded to its default models.
+# `installs` maps each agent that an install recorded to its default models,
+# role -> model.
 Manifest = namedtuple("Manifest", "files installs")
-# The key of an agent's entry in `installs` that holds its default models.
-DEFAULTS_KEY = "default_models"
 # One step of an install: what happens to one path. `rendered_bytes` holds
 # what the rendering gives the path, for a write and for an adoption, whose
 # hash the manifest records, and None for the other kinds.
@@ -537,7 +536,7 @@ def next_manifest(recorded, decided, agent, defaults):
     # `role_models.py` of kt-standards reads the defaults here, so that no
     # script of a skill names an agent.
     if defaults is not None:
-        installs[agent] = {DEFAULTS_KEY: dict(defaults)}
+        installs[agent] = dict(defaults)
     return Manifest(after, installs)
 
 
@@ -627,7 +626,7 @@ def write_manifest(path, recorded):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     files = {p: {"sha256": w.sha256, "agents": list(w.agents)} for p, w in sorted(recorded.files.items())}
     temporary = path + ".tmp"
-    # test_the_models_read_the_defaults_that_the_install_records holds the
+    # test_role_models_reads_the_defaults_that_the_install_records holds the
     # form of `installs` against the reader in `role_models.py`.
     with open(temporary, "w") as f:
         json.dump({"files": files, "installs": recorded.installs}, f, indent=2, sort_keys=True)

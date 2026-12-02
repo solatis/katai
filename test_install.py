@@ -374,16 +374,16 @@ class DecideChangesTest(unittest.TestCase):
                 written(H_OLD, "codex", "pi"), install.Change(install.RELEASE, "/p", None), None,
                 written(H_OLD, "pi")),
         }
-        pi = {install.DEFAULTS_KEY: {"judge": install.SESSION}}
+        pi = {"judge": install.SESSION}
         for name, (before, change, defaults, after) in cases.items():
             with self.subTest(name):
                 recorded = install.Manifest({"/p": before} if before else {},
-                                            {"pi": pi, "codex": {install.DEFAULTS_KEY: {}}})
+                                            {"pi": pi, "codex": {"trace": "old"}})
                 result = install.next_manifest(recorded, [change], "codex", defaults)
                 self.assertEqual(result.files, {"/p": after} if after else {})
                 # An install replaces codex's entry with its defaults, and an
                 # uninstall drops it.
-                codex = {"codex": {install.DEFAULTS_KEY: defaults}} if defaults else {}
+                codex = {"codex": defaults} if defaults else {}
                 self.assertEqual(result.installs, {"pi": pi, **codex})
 
 
@@ -449,13 +449,12 @@ class InstallRoundTripTest(unittest.TestCase):
         self.run_installer("uninstall", "pi")
         self.assertEqual(self.files_in(self.home), [])
 
-    def test_the_models_read_the_defaults_that_the_install_records(self):
+    def test_role_models_reads_the_defaults_that_the_install_records(self):
         self.assertEqual(self.run_installer("install", "claude", "codex", "pi")[0], 0)
         installs, _ = role_models.read_models(self.home)
         self.assertEqual(installs, {a: p.default_models for a, p in install.PROFILES.items()})
         # The installer keeps copies of the names that `role_models` owns.
         self.assertEqual(install.SESSION, role_models.SESSION)
-        self.assertEqual(install.DEFAULTS_KEY, role_models.DEFAULTS_KEY)
         for agent, p in install.PROFILES.items():
             with self.subTest(agent):
                 self.assertLessEqual(set(p.default_models), set(role_models.ROLES))

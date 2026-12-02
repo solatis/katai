@@ -91,7 +91,7 @@ class UserFileTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.home)
         self.write(role_models.MANIFEST_PATH, json.dumps({
             "files": {"/x": {"sha256": "0", "agents": ["pi"]}},
-            "installs": {"pi": {role_models.DEFAULTS_KEY: {"judge": SESSION}}},
+            "installs": {"pi": {"judge": SESSION}},
         }))
 
     def write(self, parts, text):

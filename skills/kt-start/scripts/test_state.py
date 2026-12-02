@@ -141,7 +141,7 @@ class ReadStateTest(unittest.TestCase):
         folder = os.path.join(self.home, ".local", "state", "katai")
         self.write(os.path.join(folder, "install.json"), json.dumps({
             "files": {"/x": {"sha256": "0", "agents": ["pi"]}},
-            "installs": {"pi": {"default_models": {"judge": "session"}}}}))
+            "installs": {"pi": {"judge": "session"}}}))
         self.write(os.path.join(folder, "models.json"), '{"pi": {"trace": "p/mid"}}')
         s = self.read(self.work)
         self.assertEqual(sorted(s.model_lines), ["explore", "trace"])

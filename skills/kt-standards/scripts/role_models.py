@@ -40,7 +40,6 @@ USER_MODELS_PATH = STATE_FOLDER + ("models.json",)
 # `set` holds a lock on this file while it reads and writes the user file, so
 # that two seeds that record their answers at the same time keep both.
 LOCK_PATH = STATE_FOLDER + ("models.lock",)
-DEFAULTS_KEY = "default_models"
 
 
 class RoleError(Exception):
@@ -121,7 +120,7 @@ def read_install_defaults(path):
         recorded = manifest.get("installs", {})
         # An agent with files and no entry in `installs` was installed by an
         # earlier katai, and it has no default for any role.
-        return {a: dict(recorded.get(a, {}).get(DEFAULTS_KEY, {})) for a in installed_agents(manifest)}
+        return {a: dict(recorded.get(a, {})) for a in installed_agents(manifest)}
     except FileNotFoundError:
         return {}
     except (ValueError, KeyError, TypeError, AttributeError) as e:
