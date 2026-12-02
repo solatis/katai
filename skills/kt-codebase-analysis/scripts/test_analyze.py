@@ -155,6 +155,17 @@ class StepScriptTest(unittest.TestCase):
             self.assertEqual(analyze.main(["--step", "2"], home=self.cwd), 0)
         self.assertIn("model: explore -- pi p/small", printed.getvalue())
 
+    def test_only_the_survey_fails_on_a_file_of_models_that_cannot_be_read(self):
+        folder = os.path.join(self.cwd, ".local", "state", "katai")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "models.json"), "w") as f:
+            f.write("[]")
+        for step, status in {"1": 0, "2": 2, "3": 0, "4": 0}.items():
+            with self.subTest(step=step):
+                with contextlib.redirect_stdout(io.StringIO()), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(analyze.main(["--step", step], home=self.cwd), status)
+
     def test_first_step_runs_without_site_packages(self):
         isolated = load_command().replace("python3 ", "python3 -I -S ", 1)
         self.assertIsNotNone(next_command(run(isolated, self.cwd)))

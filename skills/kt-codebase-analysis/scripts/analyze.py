@@ -14,8 +14,9 @@ agent names its tools for reading, searching and finding files its own way.
 
 The survey names the model of the explore role for each installed agent,
 which the script reads from katai's manifest and the user's file of models
-through `role_models.py` of kt-standards. A file that cannot be read exits 2
-with one line `analyze: <reason>` on stderr. The script writes no file.
+through `role_models.py` of kt-standards. Where the survey cannot read them,
+it exits 2 with one line `analyze: <reason>` on stderr. The script writes no
+file.
 """
 
 import argparse
@@ -421,16 +422,19 @@ def deepen_step(iteration, confidence, path):
     )
 
 
-def lead_step(step, iteration, confidence, path, explore_model):
-    """Return the title, body and next command of a step of the lead workflow,
-    with the model line explore_model in the survey. The next command is
-    empty after the last step."""
+def lead_step(step, iteration, confidence, path, read_explore_model):
+    """Return the title, body and next command of a step of the lead workflow.
+    The next command is empty after the last step.
+
+    read_explore_model returns the model line of the explore role, and only
+    the survey calls it.
+    """
     if step == 1:
         return "Scope", SCOPE, command(path, "--step 2")
     if step == 2:
         return (
             "Survey",
-            survey_body(command(path, "explore --step 1"), explore_model),
+            survey_body(command(path, "explore --step 1"), read_explore_model()),
             command(path, "--step 3 --iteration 1 --confidence exploring"),
         )
     if step == 3:
@@ -488,8 +492,8 @@ def parse_args(argv):
 
 def main(argv=None, home=None):
     """Print one step, and return 0, or 2 with one line on stderr where the
-    models of the roles cannot be read below home, the user's home where it
-    is None."""
+    survey cannot read the models of the roles below home, the user's home
+    where it is None."""
     args = parse_args(argv)
     home = os.path.expanduser("~") if home is None else home
     path = os.path.abspath(__file__)
@@ -497,12 +501,11 @@ def main(argv=None, home=None):
         title, body, next_cmd = explore_step(args.step, path)
     else:
         try:
-            explore_model = role_line(EXPLORER_ROLE, home)
+            title, body, next_cmd = lead_step(args.step, args.iteration, args.confidence, path,
+                                              lambda: role_line(EXPLORER_ROLE, home))
         except (RoleError, OSError) as e:
             print(f"analyze: {e}", file=sys.stderr)
             return 2
-        title, body, next_cmd = lead_step(args.step, args.iteration, args.confidence, path,
-                                          explore_model)
     print(format_step(f"{TITLES[args.workflow]} - {title}", body, next_cmd))
     return 0
 
