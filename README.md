@@ -129,12 +129,13 @@ unit's issues, so that several sessions can build several units of one
 repository at the same time. `kt-merge` removes it after the unit's last
 merge, and keeps it where it holds changes.
 
-A unit of work is the issues that you seeded together. After its last
-merge, katai lists the lessons your reviews' remarks suggest and asks you
-which to capture. It then drafts those with their evidence, a before and
-after from the work and, where a clear one exists, a direction for the fix,
-and writes the draft to the repository's `lessons/` without showing it to
-you first. It changes no rule. You read the records of several units
+A unit of work is the set of issues that one `kt-start` started together.
+After its last merge, katai lists the lessons your reviews' remarks suggest
+and asks you which to capture. It then drafts those with their evidence,
+the lines you remarked on before and after their fix and, where a clear one
+exists, a direction for the fix. It writes the draft to the repository's
+`lessons/` as the unit's record, without showing it to you first. It
+changes no rule. You read the records of several units
 together and decide which rules change, so that no rule swings on the
 remarks of a single unit.
 
