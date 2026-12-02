@@ -99,8 +99,8 @@ TomlForm = namedtuple("TomlForm", "")
 # reads. `default_models` maps a role to the model id that the agent passes
 # when it starts a subagent of that role, or to SESSION. An install records
 # them in the manifest, where `role_models.py` of kt-standards reads them, so
-# that no script of a skill names a vendor's model. The next seed asks the
-# owner for a role without an entry, and it asks nothing for a role on
+# that no script of a skill names a vendor's model. The next run of
+# `kt-start` asks the owner for a role without an entry, and it asks nothing for a role on
 # SESSION.
 Profile = namedtuple(
     "Profile",
@@ -619,8 +619,9 @@ def write_manifest(path, recorded):
 
     `role_models.py` of kt-standards reads the form of `installs`.
     """
-    # An agent with no file is installed nowhere, so its defaults go with the
-    # manifest.
+    # A manifest that records no file records no install, so the defaults go
+    # with it. An agent that leaves while others stay loses its entry in
+    # `next_manifest`.
     if not recorded.files:
         if os.path.exists(path):
             os.remove(path)
