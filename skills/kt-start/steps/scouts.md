@@ -5,8 +5,9 @@ the tree. The session reads everything that the report will name, as step 3
 of the context step says. A scout does the reading that only finds those places.
 
 The seed has three scouts, one for each kind of question. Each runs in the
-role that its kind of answer needs, and the owner's models give the model
-of each role per coding agent. Each line below is the model line of one
+role that its kind of answer needs. The owner's models, and the defaults of
+an agent's install where the owner names none, give the model of each role
+per coding agent. Each line below is the model line of one
 role. Start a scout on the model that the line of its role gives for the
 coding agent you run in, and pass no model where the line gives that agent
 the session's model:
