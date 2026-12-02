@@ -119,9 +119,9 @@ repository could use it unchanged.
   records and the README, because a stage text speaks only of the four things
   that every agent has: a skill the owner types, a shell command whose output
   is read, a skill by its name, and a subagent by its name, on a model that
-  the session passes when it starts the subagent. A script may print an
-  agent's name that it reads from the installer's manifest, such as the
-  model line of a role, because no stage text holds that name.
+  the session passes when it starts the subagent. `role_models.py` prints
+  the names of agents in the model line of a role, because it reads them
+  from the installer's manifest and no stage text holds them.
 - No outside skill by name. A stage hands a step to the skill the owner
   invoked or the one whose description covers the step, and gives it the
   values in words, so that the skill needs to know no katai file, header
