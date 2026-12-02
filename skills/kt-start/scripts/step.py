@@ -282,6 +282,13 @@ def paths_values(state, facts):
     }
 
 
+def scouts_values(state, facts):
+    """Return the values of the step `scouts`: those of `paths_values`, and
+    the model lines of explore and trace that the State holds."""
+    return {**paths_values(state, facts), "explore_model": state.model_lines["explore"],
+            "trace_model": state.model_lines["trace"]}
+
+
 def frame_values(state, facts):
     """Return the values of the frame: the checkout, the repository, and
     whether it is the owner's own."""
@@ -407,7 +414,7 @@ STEPS = {
         Outcome("the context of the unit is loaded", "shape", ()),
         Outcome("the context was loaded for candidates cut from goals", "triage", ()),
     )),
-    "scouts": Step("send a scout", fixed_parts("scouts"), paths_values, (
+    "scouts": Step("send a scout", fixed_parts("scouts"), scouts_values, (
         Outcome("the context needs more reading", "context", ()),
         Outcome("the context of the unit is loaded", "shape", ()),
         Outcome("the context was loaded for candidates cut from goals", "triage", ()),

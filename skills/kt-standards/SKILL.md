@@ -167,11 +167,18 @@ python3 "{{skill_dir}}/scripts/reader_task.py" audit <scope> [--lines] [--plan <
 python3 "{{skill_dir}}/scripts/reader_task.py" attack-build <base>...HEAD --out <file>
 ```
 
-The script prints three lines. `task:` names the file it wrote, which the
-session keeps with the answer, `subagent:` names the reader, and `prompt:`
-holds the line for the reader. Then the session starts the subagent that
-the `subagent:` line names, and passes the text of the `prompt:` line as
+The script prints four lines. `task:` names the file it wrote, which the
+session keeps with the answer, and `subagent:` names the reader. `model:`
+lists the model of the reader's role for each installed agent, and
+`prompt:` holds the line for the reader. Then the session starts the
+subagent that the `subagent:` line names, on the model that the `model:`
+line gives for the agent the session runs in, and passes no model where the
+line gives the session's model. It passes the text of the `prompt:` line as
 the subagent's whole task, with no other word.
+
+`scripts/role_models.py` gives the model line of a role. Each subagent has
+a role: explore finds and reads, trace follows code across files, and judge
+judges a plan or a change. Every reader runs in the judge role.
 The subagent sees none of the conversation, and its last message comes back
 to the session. This guide calls the three checks the cold read, the audit
 and the attack.

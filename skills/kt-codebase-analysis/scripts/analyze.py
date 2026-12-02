@@ -12,11 +12,25 @@ agent names its tools for reading, searching and finding files its own way.
     analyze.py --step N [--iteration I] [--confidence C]   a step of the lead
     analyze.py explore --step N                            a step of an agent
 
-The script uses only the standard library, and it reads and writes no file.
+The survey names the model of the explore role for each installed agent,
+which the script reads from katai's manifest and the user's file of models
+through `role_models.py` of kt-standards. A file that cannot be read exits 2
+with one line `analyze: <reason>` on stderr. The script writes no file.
 """
 
 import argparse
 import os
+import sys
+
+SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The skill beside this one has the same relative path in the clone and in an
+# install (AGENTS.md, Layout), so `role_models` of kt-standards is imported
+# from its scripts folder.
+sys.path.insert(0, os.path.join(os.path.dirname(SKILL), "kt-standards", "scripts"))
+from role_models import RoleError, role_line  # noqa: E402
+
+# The explorers find and read, so they run on the model of the explore role.
+EXPLORER_ROLE = "explore"
 
 # The deepen step asks for more reading in this many rounds. The round after
 # the last one moves on to synthesize, whatever the confidence.
@@ -64,10 +78,10 @@ SURVEY_FOCUS_AREAS = (
     "[Focus area N: based on scope and codebase structure]",
 )
 
-# The text names the subagent `kt-explorer`, because pi starts a subagent
-# only by the name of its file. It names no model, because each coding agent
-# picks a subagent's model its own way, so the subagent runs on the
-# session's model (ADR-0016).
+# The text names the subagent `kt-explorer` by its file, because pi starts a
+# subagent only by the name of its file. The model line lists the model of the
+# explore role for each installed agent, and the session passes its own
+# agent's model when it starts each explorer (ADR-0018).
 SURVEY_DISPATCH = """\
 START ONE SUBAGENT PER FOCUS AREA, IN PARALLEL
 ==============================================
@@ -83,7 +97,13 @@ PARALLEL EXECUTION (MANDATORY):
 
     FORBIDDEN: Waiting for any subagent before starting the next.
 
-For EACH agent below, start the subagent `kt-explorer` with:
+For EACH agent below, start the subagent `kt-explorer` on the model that
+this line gives for the agent you run in, and pass no model where it gives
+the session's model:
+
+    {explore_model}
+
+Start it with:
   - Task: Shared context + agent's unique task + MANDATORY INVOKE BLOCK (copy exactly)
 
 TASK CONSTRUCTION RULES:
@@ -360,14 +380,15 @@ def command(path, args):
     return f'python3 "{path}" {args}'
 
 
-def survey_body(explore_cmd):
-    """Return the survey step, which sends one subagent per focus area
-    with explore_cmd as its first command and then processes their reports."""
+def survey_body(explore_cmd, explore_model):
+    """Return the survey step, which sends one subagent per focus area, on the
+    model that the line explore_model gives, with explore_cmd as its first
+    command, and then processes their reports."""
     agents = "\n\n".join(
         SURVEY_AGENT.format(index=i, task=task, cmd=explore_cmd)
         for i, task in enumerate(SURVEY_FOCUS_AREAS, 1)
     )
-    dispatch = SURVEY_DISPATCH.format(agents=agents)
+    dispatch = SURVEY_DISPATCH.format(agents=agents, explore_model=explore_model)
     return f"{dispatch}\n\n{SURVEY_GUIDANCE}\n\n{SURVEY_PROCESSING}"
 
 
@@ -400,15 +421,16 @@ def deepen_step(iteration, confidence, path):
     )
 
 
-def lead_step(step, iteration, confidence, path):
-    """Return the title, body and next command of a step of the lead workflow.
-    The next command is empty after the last step."""
+def lead_step(step, iteration, confidence, path, explore_model):
+    """Return the title, body and next command of a step of the lead workflow,
+    with the model line explore_model in the survey. The next command is
+    empty after the last step."""
     if step == 1:
         return "Scope", SCOPE, command(path, "--step 2")
     if step == 2:
         return (
             "Survey",
-            survey_body(command(path, "explore --step 1")),
+            survey_body(command(path, "explore --step 1"), explore_model),
             command(path, "--step 3 --iteration 1 --confidence exploring"),
         )
     if step == 3:
@@ -464,15 +486,26 @@ def parse_args(argv):
     return args
 
 
-def main(argv=None):
+def main(argv=None, home=None):
+    """Print one step, and return 0, or 2 with one line on stderr where the
+    models of the roles cannot be read below home, the user's home where it
+    is None."""
     args = parse_args(argv)
+    home = os.path.expanduser("~") if home is None else home
     path = os.path.abspath(__file__)
     if args.workflow == "explore":
         title, body, next_cmd = explore_step(args.step, path)
     else:
-        title, body, next_cmd = lead_step(args.step, args.iteration, args.confidence, path)
+        try:
+            explore_model = role_line(EXPLORER_ROLE, home)
+        except (RoleError, OSError) as e:
+            print(f"analyze: {e}", file=sys.stderr)
+            return 2
+        title, body, next_cmd = lead_step(args.step, args.iteration, args.confidence, path,
+                                          explore_model)
     print(format_step(f"{TITLES[args.workflow]} - {title}", body, next_cmd))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -19,6 +19,17 @@ from test_step import SITUATIONS  # noqa: E402
 REPORT_TEXT = os.path.join(os.path.dirname(step.SKILL), "kt-start", "steps", "report.md")
 
 
+def write_models(home):
+    """Write below home a manifest that records an install of pi, and a user
+    file that gives pi's judge the model `p/strong`."""
+    folder = os.path.join(home, ".local", "state", "katai")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "install.json"), "w") as f:
+        f.write('{"files": {"/x": {"sha256": "0", "agents": ["pi"]}}}')
+    with open(os.path.join(folder, "models.json"), "w") as f:
+        f.write('{"pi": {"judge": "p/strong"}}')
+
+
 class StepTextsTest(unittest.TestCase):
     # The table of steps is checked against the files of `steps/` on disk,
     # where a missing file would otherwise show only when a session reaches
@@ -65,9 +76,10 @@ class TextsOfTheCloneTest(unittest.TestCase):
         plan, out = os.path.join(root, "x-plan.md"), os.path.join(root, "task.md")
         with open(plan, "w") as f:
             f.write("Status: draft\n\n# 1. Outcome\n\nThe uploads retry.\n\n# 2. Rationale\n")
+        write_models(root)
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
-            self.assertEqual(attack_task.main([plan, "--out", out]), 0)
+            self.assertEqual(attack_task.main([plan, "--out", out], home=root), 0)
         with open(out) as f:
             task = f.read()
         self.assertIn(plan, task)
@@ -77,6 +89,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
         self.assertNotIn("Rationale\n", task.split("## The Outcome")[1].split("##")[0])
         self.assertNotIn("{{", task)
         self.assertIn("prompt: Read %s" % out, printed.getvalue())
+        self.assertIn("model: judge -- pi p/strong", printed.getvalue())
 
     def test_a_plan_that_is_no_utf8_is_one_line(self):
         root = tempfile.mkdtemp(prefix="attack-")
@@ -86,7 +99,8 @@ class TextsOfTheCloneTest(unittest.TestCase):
             f.write(b"# Outcome\n\xe9\n")
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            self.assertEqual(attack_task.main([plan, "--out", os.path.join(root, "t.md")]), 2)
+            self.assertEqual(attack_task.main([plan, "--out", os.path.join(root, "t.md")],
+                                              home=root), 2)
         self.assertEqual(len(err.getvalue().splitlines()), 1)
 
 

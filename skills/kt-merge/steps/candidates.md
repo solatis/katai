@@ -1,5 +1,6 @@
 Write the postmortem's task for the pass `candidates`, and start the subagent
-it names with the `prompt:` line it prints, and no other word:
+it names, on the model that the `model:` line gives for your agent, with the
+`prompt:` line it prints, and no other word:
 
 ```
 python3 "{{postmortem_task}}" {{unit}} candidates --out "{{task_file}}"

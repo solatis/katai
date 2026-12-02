@@ -17,13 +17,18 @@ from state import Note, State, Stop  # noqa: E402
 NOTE = Note("/r/.katai/AGENTS.md", "a note\n", "yes", "/r/.claude/AGENTS.md", None)
 
 
+# The model lines of the scouts' roles, as `role_models` writes them.
+MODEL_LINES = {"explore": "model: explore -- claude haiku", "trace": "model: trace -- claude sonnet"}
+
+
 def a_state(note=NOTE, milestones="0 open", plans=(), seed_reports=(), branches=(), pulls=(),
             tracked="0", sync="0 0"):
     """Return a State with the values that the steps decide on, and others as the read gives them."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "plans": ["/h/plans"], "lessons": ["/h/lessons"], "milestones": [milestones],
                 "tracked changes": [tracked], "base vs origin": [sync], "merge style": ["squash"]}
-    return State(by_label, list(plans), list(seed_reports), list(branches), list(pulls), note)
+    return State(by_label, list(plans), list(seed_reports), list(branches), list(pulls), note,
+                 dict(MODEL_LINES))
 
 
 def plan(name, status="approved", branch=None, base="main", unit="u", item="none"):
@@ -247,6 +252,12 @@ class StepTextsTest(unittest.TestCase):
                 with self.subTest(step=name, situation=situation):
                     text = step.render_step(name, s, facts, self.texts, "s.py")
                     self.assertNotIn("{{", text)
+
+    def test_the_scouts_step_names_the_model_line_of_each_role(self):
+        text = step.render_step("scouts", a_state(), {}, self.texts, "s.py")
+        for line in MODEL_LINES.values():
+            with self.subTest(line):
+                self.assertIn(line, text)
 
     def test_every_file_of_steps_is_a_part_of_some_step(self):
         used = {"frame"} | {p for name, st in step.STEPS.items() if name != "stop"
