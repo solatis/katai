@@ -55,9 +55,9 @@ each plan whole before its first commit.
 
 The stage builds every issue of a unit in one worktree of that unit, which
 the step script creates and switches from branch to branch. Each step of an
-issue names that worktree. The build runs no command, cuts no branch and
-edits no file in the owner's main checkout, unless that checkout already
-holds a branch of the unit.
+issue names that worktree. The build switches no branch and edits no file in
+the owner's main checkout, unless that checkout already holds a branch of
+the unit. The step script only adds the unit's worktree from it.
 
 A chat message ("go", "ok", "yes", "proceed") opens no stage, whatever its
 wording: it answers a question inside this stage, or it is a remark on what
