@@ -59,14 +59,15 @@ owner's instructions are all of these.
 ## What this stage writes
 
 Read and report. The seed writes the seed report, the local note with the
-owner's answers to the values asked once, the note's line in the exclude
-file, and the owner's models of the roles of katai's subagents (explore,
-trace and judge) through `role_models.py set`, and nothing else. Where an
-earlier version of katai left the note elsewhere, the seed first moves it. `kt-start-next` may also close a met
-milestone, where its step allows it. You write no code, documents or plans,
-create no tracker items or branches, make no commits and delete nothing.
-This stage asks for no approval: the owner's answers to its questions are
-answers, and the seed report waits for the owner to type `kt-plan`.
+owner's answers to the values asked once, the note's line in the exclude file,
+and the owner's models of the roles of katai's subagents (explore, trace and
+judge) through `role_models.py set`, and nothing else. Where an earlier
+version of katai left the note elsewhere, the seed first moves it.
+`kt-start-next` may also close a met milestone, where its step allows it. You
+write no code, documents or plans, create no tracker items or branches, make
+no commits and delete nothing. This stage asks for no approval: the owner's
+answers to its questions are answers, and the seed report waits for the owner
+to type `kt-plan`.
 
 A chat message ("go", "ok", "yes", "proceed") opens no stage, whatever its
 wording: it answers a question inside this stage, or it is a remark on what
