@@ -72,12 +72,14 @@ that pull apart, or where an opposite mark of the unit stands against the
 change. The merge stage writes the draft to
 `~/.local/state/katai/<host>/<owner>/<repo>/lessons/<unit>.md` as the
 second pass returned it, and the owner does not review it: once the owner
-has picked the lessons, the draft needs no review before it is accepted
-(owner, 2026-12-02). The pick decides which lessons the record works out,
-and each direction comes from the owner's words and the after. Where the
-second pass answers one line instead of a draft, no record is written.
-The candidates file, `<unit>-candidates.md`, and the file of the pass's
-task then stay, and the closing lines of the merge name the pass's line.
+has picked the lessons, the draft needs no review before it becomes the
+record (owner, 2026-12-02). The owner's pick decides which lessons the
+draft works out in full, and each direction comes from the owner's words
+and the after. The second pass may answer one line instead of a draft,
+such as `no draft` where the owner's answer is missing from the candidates
+file, `<unit>-candidates.md`. Then no record is written, the candidates
+file and the file of the pass's task stay, and the last message of the
+merge stage names the line.
 The merge stage asks nothing about rules.
 
 A lesson stays in the lessons folder and is never committed into a
@@ -142,8 +144,8 @@ folder and the postmortem carries it into the record.
 
 - A merge no longer ends with questions about rules, and no rules pull
   request comes out of a merge. It ends with a checklist of lessons, and
-  the record is written right after the owner's pick: from the draft, or
-  from the candidates where the owner picked no lesson.
+  the record is written without another question to the owner: from the
+  draft, or from the candidates where the owner picked no lesson.
 - A postmortem reads one unit, so its cost does not grow with the number of
   repositories, records or installed skills.
 - A class that spans units shows only when the later session reads the
@@ -153,8 +155,8 @@ folder and the postmortem carries it into the record.
   record, because the postmortem searches no further.
 - A record carries one unit's view of the fix, and the owner does not read
   its directions before the record is written. The later session starts
-  from the record, and a direction anchors that reading more than the
-  evidence beside it, as with the proposed sentences above.
+  from the record, so it tends to follow a direction more than the evidence
+  beside it, as the rejected alternative of proposed sentences says.
 - A record quotes the owner's words and its own repository's names. It
   stays on the machine and quotes no other repository, and a katai change
   written from it is stated in general words.
