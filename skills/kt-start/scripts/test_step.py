@@ -263,6 +263,11 @@ class StepTextsTest(unittest.TestCase):
         for line in MODEL_LINES.values():
             with self.subTest(line):
                 self.assertIn(line, text)
+        # The table of the scouts gives each scout its role.
+        roles = {"kt-locator": "explore", "kt-tracer": "trace", "kt-sweeper": "trace"}
+        for scout, role in roles.items():
+            with self.subTest(scout):
+                self.assertRegex(text, r"\| `%s` +\|[^|\n]+\| %s +\|" % (scout, role))
 
     def test_every_file_of_steps_is_a_part_of_some_step(self):
         used = {"frame"} | {p for name, st in step.STEPS.items() if name != "stop"

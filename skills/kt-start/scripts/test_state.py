@@ -137,22 +137,20 @@ class ReadStateTest(unittest.TestCase):
         # Over origin's base, b holds two commits, and over its parent one.
         self.assertEqual(counts, {"a": 1, "b": 1})
 
+    def test_the_models_of_the_scouts_come_from_the_files_of_the_home(self):
+        folder = os.path.join(self.home, ".local", "state", "katai")
+        self.write(os.path.join(folder, "install.json"), json.dumps({
+            "files": {"/x": {"sha256": "0", "agents": ["pi"]}},
+            "installs": {"pi": {"default_models": {"judge": "session"}}}}))
+        self.write(os.path.join(folder, "models.json"), '{"pi": {"trace": "p/mid"}}')
+        s = self.read(self.work)
+        self.assertEqual(sorted(s.model_lines), ["explore", "trace"])
+        self.assertIn("p/mid", s.model_lines["trace"])
+        self.assertEqual(s.roles_without_model, {"pi": ["explore"]})
+
     def test_a_folder_that_is_no_repository_gives_a_stop(self):
         s = self.read(self.home)
         self.assertEqual(s, state.Stop(state.NO_REPOSITORY))
-
-
-class ScoutModelsTest(unittest.TestCase):
-    def test_each_scout_role_gets_its_line_and_the_unset_roles_are_listed(self):
-        installs = {"claude": {"explore": "haiku", "trace": "sonnet", "judge": "session"},
-                    "pi": {"judge": "session"}}
-        lines, unset = state.scout_models(installs, {"pi": {"trace": "p/mid"}})
-        self.assertEqual(lines, {
-            "explore": "model: explore -- claude haiku; "
-                       "pi unset, the session's model until the seed asks",
-            "trace": "model: trace -- claude sonnet; pi p/mid",
-        })
-        self.assertEqual(unset, {"pi": ["explore"]})
 
 
 class LabelValuesTest(unittest.TestCase):
