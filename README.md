@@ -85,10 +85,12 @@ passes when it starts the subagent. The roles are three:
 `~/.local/state/katai/models.json`, per agent and role, and win over the
 defaults. Where an installed agent has a role without a model, as pi has, the
 next `kt-start` asks you for it and records the answer there. A changed model
-needs no reinstall:
+needs no reinstall. Run the script from the skills folder of an agent you
+installed, `~/.claude/skills/` for Claude Code or `~/.agents/skills/` for
+Codex and pi:
 
 ```sh
-python3 ~/.claude/skills/kt-standards/scripts/role_models.py set pi explore=<provider/model> trace=session
+python3 ~/.agents/skills/kt-standards/scripts/role_models.py set pi explore=<provider/model> trace=session
 ```
 
 A Codex session passes a model to a subagent only behind a feature of Codex,
