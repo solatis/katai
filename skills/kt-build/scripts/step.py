@@ -7,8 +7,8 @@
 `open` reads the repository, keeps what it read in a run file of the unit and
 prints the issues of the run in landing order, each with where its build
 starts, or a stop. Where the plans of the run name several units, it asks
-which one and keeps no run file. Every later call names the step that the last one ended with and the
-issue it is for, and prints that step. A step's text is put together from the
+which one and keeps no run file. Every later call names the step that the
+last one ended with and the issue it is for, and prints that step. A step's text is put together from the
 part files in `steps/`, and it ends with the command of each way the step can
 end, each for the issue it leads to. A step that the issue has no use for,
 such as the question for the merge style of a plan that names one, is left
@@ -239,8 +239,7 @@ def start_of(plan, state, worktree, run_branches=()):
     branch = next((b for b in state.branches if b["name"] == name), None)
     # A branch that another checkout holds is tested before its pull request,
     # because the step script cannot switch the unit's worktree to it. A run
-    # that still asks which unit knows no worktree, and the next `open`
-    # checks the branch.
+    # that still asks which unit knows no worktree.
     if branch and branch["worktree"] and worktree and \
             os.path.realpath(branch["worktree"]) != os.path.realpath(worktree):
         return Start(HALTED, "the worktree %s holds the branch %s" % (branch["worktree"], name))
@@ -835,9 +834,8 @@ def entry_command(action, worktree, branch, base, local, remote):
     if action == SWITCH:
         return ["switch"] + cut, False
     # `git worktree add` takes the folder before the branch it checks out.
-    # An existing branch follows the folder. For a branch from origin or a
-    # new one, the options and the branch's name come before the folder, and
-    # the start point, `origin/<branch>` or the base, comes last.
+    # For a branch from origin or a new one, the options and the branch's name
+    # come before the folder, and the start point comes last.
     if local:
         return ["worktree", "add", worktree] + cut, True
     return ["worktree", "add"] + cut[:-1] + [worktree, cut[-1]], True
@@ -1020,8 +1018,8 @@ def facts_to_record(name, facts):
 
 def with_tree(state, run_in, worktree):
     """Return state with the counts of changes of the unit's worktree, or
-    with counts of zero where no worktree exists yet or the run has no unit. run_in gives the
-    function that runs git in a folder, as `runner` does."""
+    with counts of zero where no worktree exists yet or the run has no unit.
+    run_in gives the function that runs git in a folder, as `runner` does."""
     lines = (read_tree(run_in(worktree)) if worktree and os.path.isdir(worktree)
              else tree_lines(0, 0))
     return state._replace(by_label={**state.by_label, **label_values(lines)})
@@ -1054,8 +1052,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     #    before anything is recorded. A refusal leaves the run as it was, and
     #    the same command runs the step again once the worktree holds no
     #    change.
-    # 4. We add the facts of this call, put the step together, and record the
-    #    state and the facts in the run file.
+    # 4. We put the step together, and record the state and the facts in the
+    #    run file.
     # 5. We print the step only after the run file is written, and print
     #    nothing where a call was refused.
     cwd = cwd or os.getcwd()
@@ -1110,7 +1108,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
             if reason:
                 raise StepError(reason)
 
-        # 4. add the facts and record them
+        # 4. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
         # A stop writes no run file, and removes the run file of its unit, so
