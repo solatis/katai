@@ -7,8 +7,8 @@ Date: 2026-12-01
 katai was a Claude Code plugin, and only Claude Code ran it. Its skills
 rested on features that Claude Code alone has: a command that runs when a
 skill loads, the variable `${CLAUDE_SKILL_DIR}` for a skill's own path,
-header keys such as `argument-hint`, and fork skills that start a subagent
-of a named kind.
+header keys such as `argument-hint`, and fork skills, which run in a
+subagent of a named kind.
 
 The owner asked for katai to run in Claude Code, Codex and pi, with pi on
 OpenAI's models, and for katai to use no feature of one agent as its
@@ -30,11 +30,12 @@ an agent has, and of nothing else:
   tool.
 - A skill by its name: the text of one skill tells the model to open
   another.
-- A subagent by its name, on a model that the session passes when it starts
-  the subagent, which starts with a fresh context and returns its last
-  message. Each agent takes a model per call, and Codex takes one only
-  behind a feature that the installer prints among its settings
-  ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)). Claude Code reads one from `~/.claude/agents/*.md`. Codex
+- A subagent by its name, which starts with a fresh context and returns its
+  last message. The session passes the subagent's model when it starts the
+  subagent. Each agent takes a model there, and Codex takes one only behind
+  a feature that the installer prints among its settings
+  ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)). Claude Code
+  reads one from `~/.claude/agents/*.md`. Codex
   reads one from `~/.codex/agents/*.toml` and starts it with
   `fork_turns: none`, which gives it none of the conversation. pi has no
   subagent of its own, and the extension `@mjakl/pi-subagent` reads one
@@ -54,7 +55,8 @@ The Codex claims were run on 2026-12-01 with `npx -y @openai/codex`
 and gave the model its absolute path, and a subagent started with
 `fork_turns: none` did not see a word that the conversation before it
 named. The pi claims rest on the documentation of pi 0.80.6 and on the
-README of `@mjakl/pi-subagent` 2.1.0, and were not run.
+README of `@mjakl/pi-subagent` 2.1.0, and were not run. The model that a
+call passes rests on version 4.0.0 of that extension, as record 0018 says.
 
 ## Rejected alternatives
 
@@ -69,9 +71,10 @@ README of `@mjakl/pi-subagent` 2.1.0, and were not run.
 An agent without subagents cannot run the codebase analysis, and katai has
 no implementation for it.
 
-A capability that one agent has alone is not used. The model of a subagent
-is passed per call in every agent, and the model line lists the model of
-each installed agent, so that a text names no agent
+A capability that one agent has alone is not used. All three agents take a
+model when a session starts a subagent, Codex behind a feature, so katai
+passes the model there. A script prints the line that lists each installed
+agent's model for a role, so that no stage text names an agent
 ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)).
 
 Codex cannot limit a subagent to reading. A subagent of katai that must not
