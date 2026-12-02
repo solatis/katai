@@ -296,6 +296,13 @@ def next_issue(state, facts):
     return None
 
 
+def unit_of_plan(plan):
+    """Return the plan's `Unit:`, or its slug where it has none."""
+    # The build names a unit's worktree and its run by the same rule, so a
+    # plan without the line completes as a unit of its slug.
+    return plan.get("Unit") or slug_of(plan)
+
+
 def completed_units(state, facts):
     """Return the units of which this run deleted the last plan, in the order
     they completed, and which have had no postmortem in this run yet."""
@@ -306,8 +313,8 @@ def completed_units(state, facts):
     done = listed(facts, "postmortems")
     units = []
     for slug in cleaned:
-        unit = next((p.get("Unit") for p in state.plans if slug_of(p) == slug), None)
-        rest = [p for p in state.plans if p.get("Unit") == unit and slug_of(p) not in cleaned]
+        unit = next((unit_of_plan(p) for p in state.plans if slug_of(p) == slug), None)
+        rest = [p for p in state.plans if unit_of_plan(p) == unit and slug_of(p) not in cleaned]
         if unit and not rest and unit not in units + done:
             units.append(unit)
     return units
@@ -576,12 +583,27 @@ def issue_values(state, facts):
     }
 
 
+# The folder of a unit's worktree in katai's folder of worktrees is the unit's
+# slug after this prefix, as the build names it.
+WORKTREE_PREFIX = "unit-"
+
+
+def unit_worktree(state, facts):
+    """Return `<worktrees>/unit-<slug>` of the unit, or None where git lists
+    no worktree there."""
+    path = os.path.join(labelled(state, "worktrees"), WORKTREE_PREFIX + (facts.get("unit") or ""))
+    listed_paths = {os.path.realpath(w) for w in state.worktrees or []}
+    return path if os.path.realpath(path) in listed_paths else None
+
+
 def unit_values(state, facts):
-    """Return the values that the steps of the postmortem name."""
+    """Return the values that the steps of the postmortem and of the unit's
+    worktree name."""
     unit = facts.get("unit") or "<unit>"
     lessons = labelled(state, "lessons")
     return {
         "unit": unit,
+        "worktree": unit_worktree(state, facts) or "<worktree>",
         "lessons_folder": lessons,
         "postmortem_task": POSTMORTEM_TASK,
         "task_file": os.path.join(lessons, unit + "-postmortem-task.md"),
@@ -597,6 +619,7 @@ def closing_values(state, facts):
         for p in state.pulls or []]
     return {"landed": ", ".join(listed(facts, "landed")) or "none",
             "postmortems": ", ".join(listed(facts, "postmortems")) or "none",
+            "kept_worktrees": ", ".join(listed(facts, "kept_worktrees")) or "none",
             "pulls": bullets(pulls)}
 
 
@@ -616,6 +639,9 @@ PICKED = Option("issues", value=None, optional=False)
 # A plan that `cleanup` kept, because a row of its audit is not settled, so
 # that its unit is not complete.
 KEPT = Option("kept", value="yes", optional=False)
+# The unit's worktree that git refused to remove, because it holds changes,
+# which the closing lines name.
+KEPT_WORKTREE = Option("kept-worktree", value=None, optional=False)
 
 
 def go_on(words="the issue is done"):
@@ -625,7 +651,7 @@ def go_on(words="the issue is done"):
                     to_next("merge-style")),
             Outcome(words + ", and the next plan merged outside the stages", "outside", (ISSUE,),
                     to_next("outside")),
-            Outcome(words + ", and the run completed a unit", "candidates", (UNIT,), to_unit),
+            Outcome(words + ", and the run completed a unit", "worktree", (UNIT,), to_unit),
             Outcome(words + ", and nothing is left", "closing", (), to_closing))
 
 
@@ -678,6 +704,11 @@ STEPS = {
     "milestone": Step("close a completed milestone", fixed_parts("milestone"), issue_values,
                       go_on(), has_milestones),
     "after": Step("go on", fixed_parts("after"), issue_values, go_on(), None),
+    "worktree": Step("remove the unit's worktree", fixed_parts("worktree"), unit_values, (
+        Outcome("the worktree is removed", "candidates", (UNIT,), same_call),
+        Outcome("git refused, because the worktree holds changes", "candidates",
+                (UNIT, KEPT_WORKTREE), same_call),
+    ), lambda s, f: unit_worktree(s, f) is not None),
     "candidates": Step("the postmortem: candidates", fixed_parts("rules", "candidates"),
                        unit_values, (
         Outcome("the reader returned candidates", "pick", (UNIT,), same_call),
@@ -696,7 +727,7 @@ STEPS = {
         Outcome("the record is written", "after-unit", (UNIT,), same_call),
     ), None),
     "after-unit": Step("go on after the postmortem", fixed_parts("after"), unit_values, (
-        Outcome("the run completed another unit", "candidates", (UNIT,), to_next_unit),
+        Outcome("the run completed another unit", "worktree", (UNIT,), to_next_unit),
         Outcome("no unit is left", "closing", (), no_unit_left),
     ), None),
     "closing": Step("the closing lines", fixed_parts("closing"), closing_values, (), None),
@@ -704,7 +735,7 @@ STEPS = {
 OPEN_OPTIONS = (KEEP_ISSUES, Option("unit", value=None, optional=True))
 # The steps of the postmortem take the unit, and every other later step the
 # issue.
-UNIT_STEPS = ("candidates", "pick", "draft", "record", "after-unit")
+UNIT_STEPS = ("worktree", "candidates", "pick", "draft", "record", "after-unit")
 
 
 def next_step(name, state, facts):
@@ -850,7 +881,7 @@ def checked_call(state, facts, step):
     another run of the stage in this checkout.
     """
     if step in UNIT_STEPS:
-        if facts.get("unit") not in {p.get("Unit") for p in state.plans}:
+        if facts.get("unit") not in {unit_of_plan(p) for p in state.plans}:
             raise StepError("the run in this checkout holds no unit %s; run `open` to start "
                             "again" % facts.get("unit"))
     elif step != "closing" and facts.get("issue") not in [slug_of(p) for p in
@@ -935,7 +966,8 @@ def with_call_facts(facts, call_facts, step):
 def facts_to_record(name, facts):
     """Return the facts that the run file keeps after the step name printed:
     the issue a `release-lines`, `builds` or `item` step follows has landed,
-    and the unit of the step after its postmortem has had it."""
+    the unit of the step after its postmortem has had it, and a worktree that
+    the call names as kept joins the kept worktrees."""
     def add(key, value):
         return ",".join(listed(facts, key) + ([value] if value not in listed(facts, key)
                                               else []))
@@ -944,7 +976,12 @@ def facts_to_record(name, facts):
         added["landed"] = add("landed", facts["issue"])
     if name == "after-unit":
         added["postmortems"] = add("postmortems", facts["unit"])
-    return {**facts, **added}
+    # The worktree that git refused to remove reaches the closing lines
+    # through the run file, so that a cleared session still names it.
+    kept = facts.get("kept_worktree")
+    if kept:
+        added["kept_worktrees"] = add("kept_worktrees", kept)
+    return {k: v for k, v in {**facts, **added}.items() if k != "kept_worktree"}
 
 
 def with_fresh(state, pulls, heads):
