@@ -422,18 +422,13 @@ def deepen_step(iteration, confidence, path):
     )
 
 
-# The step of the lead that starts the explorers, and the only one that
-# prints the model line of their role.
-SURVEY_STEP = 2
-
-
 def lead_step(step, iteration, confidence, path, explore_model):
     """Return the title, body and next command of a step of the lead workflow,
     with the model line explore_model in the survey, which is None for every
     other step. The next command is empty after the last step."""
     if step == 1:
         return "Scope", SCOPE, command(path, "--step 2")
-    if step == SURVEY_STEP:
+    if step == 2:
         return (
             "Survey",
             survey_body(command(path, "explore --step 1"), explore_model),
@@ -502,11 +497,10 @@ def main(argv=None, home=None):
     if args.workflow == "explore":
         title, body, next_cmd = explore_step(args.step, path)
     else:
-        # Only the survey reads the models, so that a file that cannot be read
-        # stops no other step.
+        # Only step 2, the survey, starts the explorers and reads the models,
+        # so that a file of models that cannot be read stops no other step.
         try:
-            explore_model = (read_model_line(EXPLORER_ROLE, home)
-                             if args.step == SURVEY_STEP else None)
+            explore_model = read_model_line(EXPLORER_ROLE, home) if args.step == 2 else None
         except (RoleError, OSError) as e:
             print(f"analyze: {e}", file=sys.stderr)
             return 2
