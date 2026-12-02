@@ -25,7 +25,8 @@ before the lessons folder is read or written.
   record: each picked lesson with its evidence and a before and after taken
   from the work, and for a class also the rule that covers it, what failed
   and its home; the others as one line each. Where the owner picked
-  lessons, the postmortem's draft is the record. It proposes no rule text.
+  lessons, the postmortem's draft is the record. The draft proposes no rule
+  text.
 - A picked lesson also carries a direction where a clear one exists: one
   sentence that says what the work would do instead, so that the defect
   does not come back. A direction names no file and no sentence to change.
@@ -53,8 +54,8 @@ A rule file is any file a stage reads as a rule: a file of katai, an
 instruction file of the repository (its `AGENTS.md` files or the local
 note), a rule or skill file of the owner's own configuration, or a decision
 record that states a rule the code follows. A change to a rule file meets
-the requirements below, whoever asks for it: the postmortem, the owner in a
-review, or the owner in the chat. The owner's request settles that the rule
+the requirements below, whoever asks for it: the owner in a review or the
+owner in the chat. The owner's request settles that the rule
 changes. The requirements still hold, because they show the owner what the
 change costs before the owner approves it.
 
@@ -94,8 +95,8 @@ change costs before the owner approves it.
    their records in katai's `doc/adr/`. A repository without records, and
    the owner's own configuration, have none, and the proposal says so.
 
-No stage asks the owner for a rule change. The owner picks the unit's
-lessons and the postmortem drafts them, as "Lessons" says, and
+No stage asks the owner for a rule change. The owner picks the lessons
+of the unit, and then the postmortem drafts them, as "Lessons" says, and
 a rule changes only when the owner asks for it. During a review the work
 fixes what each remark reaches, as the first of the three things in
 `SKILL.md` says, and asks for no rule change. When
