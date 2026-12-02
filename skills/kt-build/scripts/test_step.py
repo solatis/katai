@@ -89,8 +89,9 @@ class StepsTest(unittest.TestCase):
                     unit = [] if o.step == "open" else [step.UNIT]
                     options = [opt._replace(value="x") for opt in list(o.options) + unit]
                     argv = argv_of(step.command("s.py", o.step, options))
-                    # `open` takes its own options, and the outcome that leads
-                    # back to it carries the unit the owner names.
+                    # The outcome that leads back to `open` writes its
+                    # optional words in brackets, as a hint for the session,
+                    # which the parser does not take as they stand.
                     if o.step != "open":
                         self.assertEqual(step.parse_args(argv)[0], o.step)
 
@@ -248,9 +249,8 @@ class WorktreeTest(unittest.TestCase):
     def test_enter_issue_moves_the_units_worktree_from_branch_to_branch(self):
         # The test builds a clone whose origin holds a branch p that the clone
         # has no local branch of, as after a push from another clone. The
-        # clone pushes p itself and then resets, and the fetch brings origin's
-        # ref of p into the clone. Then the unit's worktree goes through a
-        # build:
+        # clone pushes p itself, which leaves origin's ref of p in the clone,
+        # and then resets. Then the unit's worktree goes through a build:
         # 1. A new branch tracks nothing.
         # 2. A stacked branch is cut from its parent, and the worktree goes
         #    back to the parent.
@@ -267,7 +267,6 @@ class WorktreeTest(unittest.TestCase):
         git_in(main, "commit", "-q", "--allow-empty", "-m", "on p")
         git_in(main, "push", "-q", "origin", "HEAD:p")
         git_in(main, "reset", "-q", "--hard", "origin/main")
-        git_in(main, "fetch", "-q", "origin")
         worktree = os.path.join(root, "worktrees", "unit-u")
 
         def head():
@@ -499,8 +498,8 @@ class MainTest(unittest.TestCase):
                 self.assertIn("zq-branch", text)
 
     def test_a_run_without_a_unit_counts_no_change(self):
-        # The read of the repository counts no change, so the label is gone
-        # as after the read. A run of two units has no unit, and so no
+        # The read of the repository gives no count of changes, so the test
+        # removes the label. A run of two units has no unit, and so no
         # worktree to count in.
         state = a_state(plans=[plan("a"), plan("c", unit="w")])
         state.by_label.pop("tracked changes")
