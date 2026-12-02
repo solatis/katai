@@ -132,8 +132,8 @@ merge, and keeps it where it holds changes.
 After a unit of work, the issues that you seeded together, merges, katai
 lists the lessons your reviews' remarks suggest and asks you which to capture.
 It then drafts those with their evidence, a before and after from the work
-and, where a clear one exists, a direction for the fix. Once you approve the
-draft, it writes it to the repository's `lessons/` and changes no rule. You
+and, where a clear one exists, a direction for the fix, and writes the draft
+to the repository's `lessons/` without a review. It changes no rule. You
 read the records of several units together and decide which rules change, so
 that no rule swings on the remarks of a single unit.
 

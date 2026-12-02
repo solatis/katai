@@ -69,9 +69,14 @@ words and the after. A direction names no file, quotes no sentence to
 replace and sets no number, so the draft holds no proposed rule text. A
 lesson gets no direction where its marks could be answered by two changes
 that pull apart, or where an opposite mark of the unit stands against the
-change. The merge stage shows the draft for review, and writes the approved draft to
-`~/.local/state/katai/<host>/<owner>/<repo>/lessons/<unit>.md`. It asks
-nothing about rules.
+change. The merge stage writes the draft to
+`~/.local/state/katai/<host>/<owner>/<repo>/lessons/<unit>.md` as the
+reader returned it, without a review: once the owner has picked the
+lessons, the draft needs no review before it is accepted (owner,
+2026-12-02). Where the second pass answers one line instead of a draft, no
+record is written, the candidates file with the owner's pick stays, and the
+closing lines of the merge name the line. The merge stage asks nothing
+about rules.
 
 A lesson stays in the lessons folder and is never committed into a
 repository. It is input for a later change of documentation, code or
@@ -93,8 +98,8 @@ folder and the postmortem carries it into the record.
 - Record proposed sentences beside the evidence. Rejected: a sentence written
   from one unit anchors the later batch reading on that unit's view. A
   direction is weaker than such a sentence and still anchors that reading.
-  The decision takes that trade, because the owner approves each direction
-  with the draft and the later session weighs the directions of many
+  The decision takes that trade, because a direction comes from the owner's
+  words and the after, and the later session weighs the directions of many
   records against each other.
 - Give a direction with each candidate. Rejected: the owner would weigh a
   lesson by how easy its fix looks, and the work is spent on lessons the
@@ -114,6 +119,9 @@ folder and the postmortem carries it into the record.
 - Drop the lessons the owner does not pick. Rejected: a minor
   place that recurs in later units is the evidence of a class, and one line
   keeps it at little noise.
+- Show the draft for review before the record is written. Rejected by the
+  owner, who found that after the pick the draft needs no review (owner,
+  2026-12-02).
 - Let the postmortem propose a pick. Rejected: a weight shown first is the
   weight the owner starts from.
 - Find classes and opposite complaints in the records and remarks of every
@@ -131,8 +139,8 @@ folder and the postmortem carries it into the record.
 ## Consequences
 
 - A merge no longer ends with questions about rules, and no rules pull
-  request comes out of a merge. It ends with a checklist of lessons and a
-  review of the draft, and the record waits until the owner approves it.
+  request comes out of a merge. It ends with a checklist of lessons, and
+  the record is written once the reader returns the draft.
 - A postmortem reads one unit, so its cost does not grow with the number of
   repositories, records or installed skills.
 - A class that spans units shows only when the later session reads the
@@ -140,9 +148,9 @@ folder and the postmortem carries it into the record.
   changes.
 - A class whose reviews named the wrong sentence keeps that sentence in its
   record, because the postmortem searches no further.
-- A record carries one unit's view of the fix. The later session starts
-  from it, so a direction the owner approved in passing weighs more there
-  than the evidence beside it.
+- A record carries one unit's view of the fix, and its directions enter it
+  unread. The later session starts from it, so a direction weighs more
+  there than the evidence beside it.
 - A record quotes the owner's words and its own repository's names. It
   stays on the machine and quotes no other repository, and a katai change
   written from it is stated in general words.
