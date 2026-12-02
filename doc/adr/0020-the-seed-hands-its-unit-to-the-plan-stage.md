@@ -18,17 +18,17 @@ The seed writes its report to disk and replies with the report's path, one
 line per issue and one line per kind of leftover. A leftover is something in
 the checkout that no plan owns, such as uncommitted changes or a base behind
 origin. In the same turn the seed runs the plan stage's step script with
-`open --unit <unit>`, and from there the plan stage's frame holds, the text
-that every step of that stage rests on (owner, 2026-12-02).
+`open --unit <unit>`. From there the session follows the plan stage's frame,
+the text that every step of that stage rests on (owner, 2026-12-02).
 
 The plan skill keeps the gate that ADR-0017 describes, so no model opens it
 by its name. The last step of the seed names the plan script by its path
 instead. The agent approves a command only where it opens with a path that
 the skill's `allowed-tools` names, and `kt-start-next` runs the seed's
-script as `<its folder>/../kt-start/scripts/step.py`. The plan script's path
-therefore keeps that prefix, `..` included, and the seed's skills allow both
-scripts of the plan stage that a plan step runs. The agent then approves the
-plan stage's commands as it approves the seed's.
+script as `<the folder of kt-start-next>/../kt-start/scripts/step.py`. The
+plan script's path therefore keeps that prefix, `..` included, and the
+seed's skills allow both scripts of the plan stage that a plan step runs.
+The agent then approves the plan stage's commands as it approves the seed's.
 
 The report keeps its Open questions section, as input of the plan stage. The
 plan stage asks the owner each question that would make an issue materially
@@ -39,10 +39,10 @@ single issue, with a recommendation. The review lists them, and its approval
 settles them (owner, 2026-12-02).
 
 The leftovers leave the report, and the reply names one line per kind of
-leftover, with its count, so that the owner sees a dirty or stale checkout
-before approving the plans (owner, 2026-12-02). As before this decision, the
-plan stage creates a missing tracker item first and leaves an existing one
-alone (owner, 2026-12-02).
+leftover, with its count and its names, so that the owner sees a dirty or
+stale checkout before approving the plans (owner, 2026-12-02). As before
+this decision, the plan stage creates a missing tracker item first and
+leaves an existing one alone (owner, 2026-12-02).
 
 ## Rejected alternatives
 
@@ -55,7 +55,8 @@ alone (owner, 2026-12-02).
 - Lifting the plan skill's gate. Rejected: the model would then open a stage
   on a chat message.
 - A Next line of the report step that names the plan script. Rejected: the
-  seed's script builds every command of its Next lines from its own path.
+  seed's script builds the command of each Next line from its own path, so
+  a Next line cannot name a script of another skill.
 
 ## Consequences
 
