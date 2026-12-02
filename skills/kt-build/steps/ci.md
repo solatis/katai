@@ -21,8 +21,10 @@ your turn again.
 
 Restack: when a branch gets further commits and other branches of the unit
 stack on it, rebase each of them onto its parent's head
-(`git rebase --onto <parent branch> <old parent head> <child branch>`), push
-it with `git push --force-with-lease origin <child branch>`, and start CI for
-each child head as this step does. Their reviews have not run yet, because
+(`git rebase --onto <parent branch> <old parent head> <child branch>`) in
+{{worktree}}, push it with `git push --force-with-lease origin <child
+branch>`, and start CI for each child head as this step does. The rebase
+leaves the worktree on the child's branch, and the next step of an issue
+brings it back to that issue's branch. Their reviews have not run yet, because
 reviews run bottom-up, so no review is lost. A rebase that conflicts is
 stopped and reported; the owner decides.

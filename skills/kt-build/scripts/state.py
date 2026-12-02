@@ -500,6 +500,15 @@ def read_file(path):
 # Reading the repository
 # ---------------------------------------------------------------------------
 
+def main_checkout_in(trees):
+    """Return the path of the main checkout among the parsed worktrees, or
+    None for a bare clone or an empty listing."""
+    # git lists the main checkout first, and marks it bare in a bare clone.
+    if not trees or trees[0].bare:
+        return None
+    return trees[0].path
+
+
 def read_checkout(call, home):
     """Return (Checkout, None), or (None, the line a stage stops on)."""
     top, reason = git_out(call, "rev-parse", "--show-toplevel")
@@ -517,11 +526,12 @@ def read_checkout(call, home):
     if listing is None:
         return None, failure(reason)
     trees = parse_worktrees(listing)
-    # git lists the main checkout first, and marks it bare in a bare clone. A
-    # listing without an entry has no main checkout either.
-    if not trees or trees[0].bare:
+    main = main_checkout_in(trees)
+    # A listing without an entry names no main checkout, as a bare clone does,
+    # so both stop on the same line.
+    if main is None:
         return None, BARE_MAIN
-    return Checkout(top, trees[0].path, trees), None
+    return Checkout(top, main, trees), None
 
 
 def is_github_host(call, host):
@@ -576,12 +586,16 @@ def read_sync(call, base, fetched):
     return "base vs origin: %s %s%s" % (ahead, behind.strip(), stale)
 
 
+def tree_lines(tracked, untracked):
+    """Return the lines of the counts of tracked changes and untracked entries."""
+    return ["tracked changes: %d" % tracked, "untracked: %d" % untracked]
+
+
 def read_tree(call):
     out, reason = git_out(call, "status", "--porcelain")
     if out is None:
         return [unknown("tracked changes", reason), unknown("untracked", reason)]
-    tracked, untracked = status_counts(out)
-    return ["tracked changes: %d" % tracked, "untracked: %d" % untracked]
+    return tree_lines(*status_counts(out))
 
 
 MERGED_QUERY = """
@@ -761,7 +775,6 @@ def read_state(call, pool, checkout, github, home):
     # once, or from GitHub, which costs one call in turn.
     base, base_reason = read_base(call, repo)
     merged = pool.submit(read_merged, call, repo, base)
-    tree = read_tree(call)
     plans, plans_reason = read_plans(plans_dir(home, host, repo))
     records = read_records(call)
     fetched = fetch.result()
@@ -785,7 +798,7 @@ def read_state(call, pool, checkout, github, home):
              + [owner_line(login.result(), repo),
                 "base: " + base if base else unknown("base", base_reason),
                 read_sync(call, base, fetched)]
-             + tree + [read_ci(checkout.top, merged.result()), records]
+             + [read_ci(checkout.top, merged.result()), records]
              + [unknown(label, reason) for label, reason in
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", pulls_reason)) if reason])

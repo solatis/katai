@@ -1,5 +1,8 @@
 # Read a change cold
 
+The change lives in the checkout at {{checkout}}. Every relative path below
+is relative to it, and you read each file there.
+
 You read one part of a change cold and report every place where you had to
 stop.
 

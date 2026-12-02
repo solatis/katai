@@ -121,7 +121,9 @@ Stop = namedtuple("Stop", "reason")
 #   None where they could not be read.
 # - step_checks maps the number of each open pull request, as text, to the
 #   last line of its step check.
-State = namedtuple("State", "by_label plans branches pulls step_checks")
+# - worktrees holds the path of every worktree that git lists, also one on a
+#   detached head.
+State = namedtuple("State", "by_label plans branches pulls step_checks worktrees")
 
 
 # ---------------------------------------------------------------------------
@@ -950,7 +952,8 @@ def read_state(call, pool, checkout, github, home):
              + [unknown(label, reason) for label, reason in
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", pulls_reason)) if reason])
-    return State(label_values(lines), plans, branches, open_pulls, step_checks)
+    return State(label_values(lines), plans, branches, open_pulls, step_checks,
+                 [t.path for t in checkout.worktrees])
 
 
 def state_or_stop(cwd, home, execute=run):

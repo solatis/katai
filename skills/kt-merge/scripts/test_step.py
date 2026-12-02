@@ -18,19 +18,20 @@ HEAD = "a" * 40
 
 
 def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestones="0 open",
-            tracked="0", sync="0 0"):
+            tracked="0", sync="0 0", worktrees=("/r",)):
     """Return a State with the values that the steps decide on, and others as
     the read gives them. Where no branches are given, each plan gets a local
-    branch at HEAD."""
+    branch at HEAD. worktrees holds the folders that git lists, the main
+    checkout `/r` alone where the test names no other."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "plans": ["/h/plans"], "lessons": ["/h/lessons"], "base": ["main"],
                 "base vs origin": [sync], "tracked changes": [tracked], "ci": [ci],
-                "milestones": [milestones]}
+                "milestones": [milestones], "worktrees": ["/h/worktrees"]}
     if branches is None:
         branches = [branch(p["Branch"]) for p in plans]
     checks = checks if checks is not None else {
         str(p["number"]): "check_steps: 0 findings in 3 files at abc" for p in pulls}
-    return State(by_label, list(plans), list(branches), list(pulls), checks)
+    return State(by_label, list(plans), list(branches), list(pulls), checks, list(worktrees))
 
 
 def plan(name, base="main", unit="u", style="squash", item="none", lands="main",
@@ -88,6 +89,9 @@ SITUATIONS = {
                 milestones="1 open"), {"issue": "a"}),
     "a completed unit": (a_state([plan("a")], pulls=[pull(1, "a")]),
                          {"issue": "a", "unit": "u", "cleaned": "a"}),
+    "a completed unit with its worktree": (
+        a_state([plan("a")], pulls=[pull(1, "a")], worktrees=("/r", "/h/worktrees/unit-u")),
+        {"issue": "a", "unit": "u", "cleaned": "a"}),
 }
 
 
@@ -249,6 +253,37 @@ class NextStepTest(unittest.TestCase):
         self.assertEqual(step.to_next_unit(two, facts), {"unit": "w"})
         # A run that landed nothing goes to the closing lines.
         self.assertEqual(step.to_closing(state, {"order": "a:stopped", "issue": "a"}), {})
+        # A completed unit passes the removal of its worktree, where git lists
+        # one at `<worktrees>/unit-<slug>`, and goes to its postmortem where it
+        # lists none.
+        # `next_step` starts at the step that an outcome names and gives the
+        # first that applies.
+        with_tree, facts = SITUATIONS["a completed unit with its worktree"]
+        self.assertEqual(step.next_step("worktree", with_tree, facts), "worktree")
+        self.assertEqual(step.next_step("worktree", state, facts), "candidates")
+        # The command of that outcome carries the unit.
+        self.assertEqual(step.parse_args(["worktree", "--unit", "u"]),
+                         ("worktree", {"unit": "u"}))
+
+    def test_a_kept_worktree_is_named_at_the_close(self):
+        state, facts = SITUATIONS["a completed unit with its worktree"]
+        recorded = step.facts_to_record("candidates", {**facts,
+                                                       "kept_worktree": "/h/worktrees/unit-u"})
+        self.assertNotIn("kept_worktree", recorded)
+        self.assertEqual(step.closing_values(state, recorded)["kept_worktrees"],
+                         "/h/worktrees/unit-u")
+
+    def test_a_plan_without_a_unit_completes_as_a_unit_of_its_slug(self):
+        state = a_state([{**plan("solo"), "Unit": None}], pulls=[pull(1, "solo")])
+        facts = {"order": "solo:ready", "issue": "solo", "cleaned": "solo"}
+        self.assertEqual(step.completed_units(state, facts), ["solo"])
+        # The run of `--unit solo` holds the plan, as the run of the build
+        # does, and the plan counts as a unit beside the unit u.
+        beside = a_state([{**plan("solo"), "Unit": None}, plan("a")],
+                         pulls=[pull(1, "solo"), pull(2, "a")])
+        self.assertEqual([step.slug_of(p) for p in step.run_plans(beside, {"unit": "solo"})],
+                         ["solo"])
+        self.assertTrue(step.spans_units(beside, {}))
 
     def test_a_pull_request_is_named_by_its_number(self):
         state = a_state([plan("a"), plan("b", "a")], pulls=[pull(1, "a"), pull(2, "b", base="a")])

@@ -137,13 +137,21 @@ def item_of(plan):
     return None if item == "none" else item
 
 
+def unit_of_plan(plan):
+    """Return the plan's `Unit:`, or its slug where it has none."""
+    # The build names a unit's worktree and its run by the same rule. A plan
+    # without the line is then a unit of its own, which `completed_units`
+    # completes once that plan is deleted.
+    return plan.get("Unit") or slug_of(plan)
+
+
 def named_by(plan, words, state):
     """Return whether one of the owner's words names the plan: its item, its
     branch, its slug, its unit or the number of its pull request."""
     pull = pull_of(plan, state)
     branch = branch_of(plan, state)
     number = pull["number"] if pull else branch["number"] if branch else None
-    names = {item_of(plan), plan.get("Branch"), slug_of(plan), plan.get("Unit"),
+    names = {item_of(plan), plan.get("Branch"), slug_of(plan), unit_of_plan(plan),
              str(number) if number else None} - {None}
     return any(w.lstrip("#") in {n.lstrip("#") for n in names} for w in words)
 
@@ -176,7 +184,7 @@ def run_plans(state, facts):
              if (named_by(p, words, state) if words and "all" not in words
                  else pull_of(p, state))]
     unit = facts.get("unit")
-    return [p for p in plans if not unit or p.get("Unit") == unit]
+    return [p for p in plans if not unit or unit_of_plan(p) == unit]
 
 
 def landing_order(plans):
@@ -306,8 +314,8 @@ def completed_units(state, facts):
     done = listed(facts, "postmortems")
     units = []
     for slug in cleaned:
-        unit = next((p.get("Unit") for p in state.plans if slug_of(p) == slug), None)
-        rest = [p for p in state.plans if p.get("Unit") == unit and slug_of(p) not in cleaned]
+        unit = next((unit_of_plan(p) for p in state.plans if slug_of(p) == slug), None)
+        rest = [p for p in state.plans if unit_of_plan(p) == unit and slug_of(p) not in cleaned]
         if unit and not rest and unit not in units + done:
             units.append(unit)
     return units
@@ -576,12 +584,34 @@ def issue_values(state, facts):
     }
 
 
+# The build names a unit's worktree `unit-<slug>` in katai's folder of
+# worktrees, and the merge finds it by the same name.
+WORKTREE_PREFIX = "unit-"
+
+
+def unit_worktree(state, facts):
+    """Return `<worktrees>/unit-<slug>` of the unit, or None where git lists
+    no worktree there."""
+    # `next_step` asks every row after a step of an issue whether it applies,
+    # also this one, and the facts of an issue hold no unit.
+    path = os.path.join(labelled(state, "worktrees"), WORKTREE_PREFIX + (facts.get("unit") or ""))
+    listed_paths = {os.path.realpath(w) for w in state.worktrees or []}
+    return path if os.path.realpath(path) in listed_paths else None
+
+
 def unit_values(state, facts):
-    """Return the values that the steps of the postmortem name."""
+    """Return the values that the steps of the postmortem and of the unit's
+    worktree name."""
     unit = facts.get("unit") or "<unit>"
     lessons = labelled(state, "lessons")
     return {
         "unit": unit,
+        "worktree": unit_worktree(state, facts) or "<worktree>",
+        # The State holds the plans as `open` read them, also those that a
+        # later `cleanup` deleted.
+        "branches": " ".join(p.get("Branch") for p in state.plans
+                             if unit_of_plan(p) == facts.get("unit") and p.get("Branch"))
+                    or "none",
         "lessons_folder": lessons,
         "postmortem_task": POSTMORTEM_TASK,
         "task_file": os.path.join(lessons, unit + "-postmortem-task.md"),
@@ -597,6 +627,7 @@ def closing_values(state, facts):
         for p in state.pulls or []]
     return {"landed": ", ".join(listed(facts, "landed")) or "none",
             "postmortems": ", ".join(listed(facts, "postmortems")) or "none",
+            "kept_worktrees": ", ".join(listed(facts, "kept_worktrees")) or "none",
             "pulls": bullets(pulls)}
 
 
@@ -616,6 +647,9 @@ PICKED = Option("issues", value=None, optional=False)
 # A plan that `cleanup` kept, because a row of its audit is not settled, so
 # that its unit is not complete.
 KEPT = Option("kept", value="yes", optional=False)
+# The unit's worktree that git refused to remove, because it holds changes,
+# which the closing lines name.
+KEPT_WORKTREE = Option("kept-worktree", value=None, optional=False)
 
 
 def go_on(words="the issue is done"):
@@ -625,14 +659,14 @@ def go_on(words="the issue is done"):
                     to_next("merge-style")),
             Outcome(words + ", and the next plan merged outside the stages", "outside", (ISSUE,),
                     to_next("outside")),
-            Outcome(words + ", and the run completed a unit", "candidates", (UNIT,), to_unit),
+            Outcome(words + ", and the run completed a unit", "worktree", (UNIT,), to_unit),
             Outcome(words + ", and nothing is left", "closing", (), to_closing))
 
 
 def spans_units(state, facts):
     """Return whether the plans of the run name more than one unit and the
     call named none."""
-    return len({p.get("Unit") for p in run_plans(state, facts)}) > 1 and not facts.get("unit")
+    return len({unit_of_plan(p) for p in run_plans(state, facts)}) > 1 and not facts.get("unit")
 
 
 # The rows stand in the order the stage runs them, which `next_step` follows
@@ -678,6 +712,11 @@ STEPS = {
     "milestone": Step("close a completed milestone", fixed_parts("milestone"), issue_values,
                       go_on(), has_milestones),
     "after": Step("go on", fixed_parts("after"), issue_values, go_on(), None),
+    "worktree": Step("remove the unit's worktree", fixed_parts("worktree"), unit_values, (
+        Outcome("the worktree is removed", "candidates", (UNIT,), same_call),
+        Outcome("git refused, because the worktree holds changes", "candidates",
+                (UNIT, KEPT_WORKTREE), same_call),
+    ), lambda s, f: unit_worktree(s, f) is not None),
     "candidates": Step("the postmortem: candidates", fixed_parts("rules", "candidates"),
                        unit_values, (
         Outcome("the reader returned candidates", "pick", (UNIT,), same_call),
@@ -696,15 +735,15 @@ STEPS = {
         Outcome("the record is written", "after-unit", (UNIT,), same_call),
     ), None),
     "after-unit": Step("go on after the postmortem", fixed_parts("after"), unit_values, (
-        Outcome("the run completed another unit", "candidates", (UNIT,), to_next_unit),
+        Outcome("the run completed another unit", "worktree", (UNIT,), to_next_unit),
         Outcome("no unit is left", "closing", (), no_unit_left),
     ), None),
     "closing": Step("the closing lines", fixed_parts("closing"), closing_values, (), None),
 }
 OPEN_OPTIONS = (KEEP_ISSUES, Option("unit", value=None, optional=True))
-# The steps of the postmortem take the unit, and every other later step the
-# issue.
-UNIT_STEPS = ("candidates", "pick", "draft", "record", "after-unit")
+# The removal of the unit's worktree and the steps of the postmortem take the
+# unit, and every other later step takes the issue.
+UNIT_STEPS = ("worktree", "candidates", "pick", "draft", "record", "after-unit")
 
 
 def next_step(name, state, facts):
@@ -850,7 +889,7 @@ def checked_call(state, facts, step):
     another run of the stage in this checkout.
     """
     if step in UNIT_STEPS:
-        if facts.get("unit") not in {p.get("Unit") for p in state.plans}:
+        if facts.get("unit") not in {unit_of_plan(p) for p in state.plans}:
             raise StepError("the run in this checkout holds no unit %s; run `open` to start "
                             "again" % facts.get("unit"))
     elif step != "closing" and facts.get("issue") not in [slug_of(p) for p in
@@ -933,9 +972,13 @@ def with_call_facts(facts, call_facts, step):
 
 
 def facts_to_record(name, facts):
-    """Return the facts that the run file keeps after the step name printed:
-    the issue a `release-lines`, `builds` or `item` step follows has landed,
-    and the unit of the step after its postmortem has had it."""
+    """Return the facts that the run file keeps after the step name printed.
+
+    A `release-lines`, `builds` or `item` step records its issue as landed,
+    and `after-unit` records its unit as having had its postmortem. A call
+    that names a kept worktree, which only the outcome "git refused" of
+    `worktree` carries, adds it to the kept worktrees.
+    """
     def add(key, value):
         return ",".join(listed(facts, key) + ([value] if value not in listed(facts, key)
                                               else []))
@@ -944,7 +987,15 @@ def facts_to_record(name, facts):
         added["landed"] = add("landed", facts["issue"])
     if name == "after-unit":
         added["postmortems"] = add("postmortems", facts["unit"])
-    return {**facts, **added}
+    # The kept worktree reaches the closing lines through the run file, so
+    # that a session whose conversation was cleared still names it.
+    kept = facts.get("kept_worktree")
+    if kept:
+        # The facts keep a list as words joined by commas, so a path that
+        # holds a comma would show as two entries in the closing lines.
+        added["kept_worktrees"] = add("kept_worktrees", kept)
+    # The call's own fact goes, so that the next call does not add it again.
+    return {k: v for k, v in {**facts, **added}.items() if k != "kept_worktree"}
 
 
 def with_fresh(state, pulls, heads):

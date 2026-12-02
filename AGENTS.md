@@ -43,11 +43,16 @@ This file is for agents that change katai itself.
   writes into a file. `kt-plan` runs the audits of a plan through
   `reader_task.py` of `kt-standards`, so it needs that skill beside it. Its
   tests are in its `scripts/`: `python3 -m unittest` in that folder.
-- `skills/kt-build/` is the build stage in that form. Its tests are in its
-  `scripts/`: `python3 -m unittest` in that folder.
+- `skills/kt-build/` is the build stage in that form. Its step script builds
+  every issue of a unit, the set of issues that the plans' `Unit:` line ties
+  together, in one worktree of the unit, and switches that worktree from
+  branch to branch. The worktree is `unit-<slug>` in `worktrees/` of katai's
+  state folder, unless a checkout already holds a branch of the unit. Its
+  tests are in its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-merge/` is the merge stage in that form. Its reader runs the step
   check of each open pull request, its step `land` has one part per merge
-  style, and `tasks/` holds the task of the postmortem, which
+  style, its step `worktree` removes the unit's worktree after the unit's
+  last merge, and `tasks/` holds the task of the postmortem, which
   `scripts/postmortem_task.py` writes into a file for the subagent
   `subagents/kt-postmortem.md`. Its tests are in its `scripts/`:
   `python3 -m unittest` in that folder.

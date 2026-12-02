@@ -195,21 +195,36 @@ def git_diff(scope):
                           passing=(0,), with_stderr=False)
 
 
+def checkout_top():
+    """Return the top folder of the checkout of the working directory, which
+    each task names as the root of its paths.
+
+    Raises TaskError where the working directory is in no checkout.
+    """
+    # A reader starts in the session's project folder, which may be another
+    # checkout than the one that holds the change. The build runs this script
+    # in the unit's worktree, so the working directory holds the change.
+    return run_for_output(["git", "rev-parse", "--show-toplevel"], passing=(0,),
+                          with_stderr=False).strip()
+
+
 def placeholders_of_read(request):
-    """Return the texts that a cold read's task holds: the scope, the part and its spans."""
+    """Return the texts that a cold read's task holds: the scope, the part, its spans
+    and the top folder of the checkout."""
     args = request.args
     script = os.path.join(SCRIPTS, "change_parts.py")
     # The part list exits 2 with one line on stderr for a scope or a part it
     # refuses, so a spans text never holds an error.
     spans = run_for_output(["python3", script, args.scope, str(args.part)],
                            passing=(0,), with_stderr=False)
-    return {"scope": args.scope, "part": str(args.part), "spans": spans.strip("\n")}
+    return {"scope": args.scope, "part": str(args.part), "spans": spans.strip("\n"),
+            "checkout": checkout_top()}
 
 
 def placeholders_of_audit(request):
     """Return the texts that an audit's task holds: the caller's words, the
-    outline of a range's diff, the step check's output and the folder of the
-    standards."""
+    outline of a range's diff, the step check's output, the folder of the
+    standards and the top folder of the checkout."""
     args = request.args
     script = os.path.join(SCRIPTS, "check_steps.py")
     # `--warn` adds the warnings W1 to W3, which the auditor judges, and
@@ -222,6 +237,7 @@ def placeholders_of_audit(request):
         "words": words_of_audit(args.scope, args.changed_only, args.plan, args.focus, args.also),
         "step_check": step_check.strip("\n"),
         "standards": STANDARDS,
+        "checkout": checkout_top(),
     }
     # A path has no changed lines, and its task holds no fragment that names
     # them, so git is asked only for a range.
@@ -245,14 +261,14 @@ def attack_texts(scope, diff):
 
 def placeholders_of_attack(request):
     """Return the texts that an attack's task holds, as `attack_texts` gives
-    them for the diff of the range.
+    them for the diff of the range, with the top folder of the checkout.
 
     Raises TaskError for a scope that is no range, before git is asked.
     """
     scope = request.args.scope
     if not request.scope_is_range:
         raise TaskError("the attack reads a range, and %s is none" % scope)
-    return attack_texts(scope, git_diff(scope))
+    return {**attack_texts(scope, git_diff(scope)), "checkout": checkout_top()}
 
 
 # The arguments of each kind of task, each as the names and the options that

@@ -7,6 +7,7 @@ import json
 import os
 import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import state as reader  # noqa: E402
 import step  # noqa: E402
 from state import State, Stop  # noqa: E402
+from test_state import git_in  # noqa: E402
 
 TOP = "/r"
 
@@ -25,7 +27,7 @@ def a_state(plans=(), branches=(), pulls=(), ci="none", sync="0 0"):
     by_label = {"checkout": [TOP + " (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "plans": ["/h/plans"], "lessons": ["/h/lessons"], "base": ["main"],
                 "base vs origin": [sync], "tracked changes": ["0"], "ci": [ci],
-                "records": ["none"]}
+                "records": ["none"], "worktrees": ["/h/worktrees"]}
     return State(by_label, list(plans), list(branches), list(pulls))
 
 
@@ -82,24 +84,30 @@ class StepsTest(unittest.TestCase):
             for o in s.outcomes:
                 with self.subTest(step=name, outcome=o.words):
                     self.assertIn(o.step, list(step.STEPS) + ["open"])
-                    options = [opt._replace(value="x") for opt in o.options]
+                    # `outcome_lines` adds the run's unit to the command of
+                    # every outcome that leads to a step of an issue.
+                    unit = [] if o.step == "open" else [step.UNIT]
+                    options = [opt._replace(value="x") for opt in list(o.options) + unit]
                     argv = argv_of(step.command("s.py", o.step, options))
+                    # The outcome that leads back to `open` writes its
+                    # optional words in brackets, as a hint for the session,
+                    # which the parser does not take as they stand.
                     if o.step != "open":
                         self.assertEqual(step.parse_args(argv)[0], o.step)
 
     def test_each_parts_function_returns_the_parts_of_its_situation(self):
         cases = {
-            "a plan on the base": (step.branch_parts, ["branch-base"]),
-            "a stacked plan": (step.branch_parts, ["branch-stacked"]),
-            "a skill for CI": (step.ci_parts, ["ci-skill", "ci", "handing"]),
-            "a CI the repository shows": (step.ci_parts, ["ci-watch", "ci"]),
-            "no CI": (step.ci_parts, ["ci-local", "ci"]),
-            "a CI that could not be read": (step.ci_parts, ["ci-unknown", "ci"]),
+            "a skill for CI": (step.ci_parts, ["where", "ci-skill", "ci", "handing"]),
+            "a CI the repository shows": (step.ci_parts, ["where", "ci-watch", "ci"]),
+            "no CI": (step.ci_parts, ["where", "ci-local", "ci"]),
+            "a CI that could not be read": (step.ci_parts, ["where", "ci-unknown", "ci"]),
             "two units": (step.issues_parts, ["issues", "issues-units"]),
         }
         for name, (parts, expected) in cases.items():
             with self.subTest(name):
                 state, facts = SITUATIONS[name]
+                # `all` takes every plan of a situation, also one of another
+                # unit, which only the row "two units" holds.
                 self.assertEqual(parts(state, {**facts, "issues": "all"}), expected)
 
 
@@ -163,6 +171,137 @@ class StartOfTest(unittest.TestCase):
                 self.assertEqual(step.start_of(state.plans[0], state, TOP).at, at)
 
 
+class UnitTest(unittest.TestCase):
+    def test_each_run_takes_its_unit(self):
+        no_unit = {**plan("solo"), "Unit": None}
+        # Each row holds the plans, the facts of the call and the unit of the
+        # run, None where the run has to ask which unit. `plan` gives each
+        # plan the unit u, unless the row names another.
+        cases = {
+            "one unit": ([plan("a"), plan("b", "a")], {}, "u"),
+            "a plan without a unit is a unit of its slug": ([no_unit], {}, "solo"),
+            "two units": ([plan("a"), plan("c", unit="w")], {}, None),
+            "two units, and the call names one": (
+                [plan("a"), plan("c", unit="w")], {"unit": "w"}, "w"),
+            "a plan without a unit beside a unit": ([plan("a"), no_unit], {}, None),
+        }
+        for name, (plans, facts, unit) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(step.unit_of_run(a_state(plans=plans), facts), unit)
+
+    def test_the_run_file_follows_the_main_checkout_and_the_unit(self):
+        self.assertNotEqual(step.run_path("/r", "u", "/h"), step.run_path("/r", "w", "/h"))
+        self.assertNotEqual(step.run_path("/r", "u", "/h"), step.run_path("/s", "u", "/h"))
+        self.assertEqual(step.run_path("/r", "u", "/h"), step.run_path("/r", "u", "/h"))
+
+    def test_a_linked_worktree_finds_the_main_checkout(self):
+        root = tempfile.mkdtemp(prefix="kt-build-main-")
+        self.addCleanup(shutil.rmtree, root)
+        main = os.path.join(root, "main")
+        os.makedirs(main)
+        git_in(main, "init", "-q", "-b", "main")
+        git_in(main, "commit", "-q", "--allow-empty", "-m", "first")
+        linked = os.path.join(root, "linked")
+        git_in(main, "worktree", "add", "-q", "-b", "other", linked)
+        self.assertEqual(os.path.realpath(step.main_checkout_at(step.runner, linked)),
+                         os.path.realpath(main))
+
+
+class WorktreeTest(unittest.TestCase):
+    def test_each_unit_is_built_in_its_worktree(self):
+        a, b, c = plan("a"), plan("b", "a"), plan("c")
+        # Each row holds the branches of the state, the facts of the call and
+        # the unit's worktree. `a_state` names the folder of worktrees
+        # `/h/worktrees`, and the build names a unit's folder in it
+        # `unit-<slug>`. The pull request of a branch plays no part.
+        cases = {
+            "no checkout holds a branch of the unit": ([], {}, "/h/worktrees/unit-u"),
+            "a checkout holds a branch of the unit": (
+                [branch("a", "open", 1, worktree="/main")], {}, "/main"),
+            "a checkout holds a branch of another unit": (
+                [branch("x", worktree="/main")], {}, "/h/worktrees/unit-u"),
+            "two checkouts hold branches of the unit": (
+                [branch("a", worktree="/main"), branch("b", worktree="/other")], {}, None),
+            "the owner's words leave out the plan whose branch a checkout holds": (
+                [branch("c", worktree="/main")], {"issues": "a"}, "/main"),
+        }
+        for name, (branches, facts, worktree) in cases.items():
+            with self.subTest(name):
+                state = a_state(plans=[a, b, c], branches=branches)
+                self.assertEqual(step.worktree_of(state, facts), worktree)
+
+    def test_each_worktree_gets_its_entry_action(self):
+        # Each row holds whether the worktree exists, its branch, its changes
+        # and the action, for the issue's branch `b`. Changes on the issue's
+        # own branch are that issue's work and stay where they are.
+        cases = {
+            "no worktree": (False, None, None, step.ADD),
+            "the worktree on the branch": (True, "b", "", step.NOTHING),
+            "the worktree on the branch, with changes": (True, "b", " M f", step.NOTHING),
+            "another branch, with a changed file": (True, "a", " M f", step.REFUSE),
+            "another branch, with an untracked file": (True, "a", "?? f", step.REFUSE),
+            "another branch, clean": (True, "a", "", step.SWITCH),
+        }
+        for name, (exists, head, changes, action) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(step.entry_action(exists, head, changes, "b"), action)
+
+    def test_enter_issue_moves_the_units_worktree_from_branch_to_branch(self):
+        # The test builds a clone whose origin holds a branch p that the clone
+        # has no local branch of, as after a push from another clone. The
+        # clone pushes p itself, which leaves origin's ref of p in the clone,
+        # and then resets. Then the unit's worktree goes through a build:
+        # 1. A new branch tracks nothing.
+        # 2. A stacked branch is cut from its parent, and the worktree goes
+        #    back to the parent.
+        # 3. An untracked file refuses a switch.
+        # 4. A removed worktree comes back on a branch that exists.
+        # 5. A branch that only origin holds keeps its commit.
+        root = tempfile.mkdtemp(prefix="kt-build-enter-")
+        self.addCleanup(shutil.rmtree, root)
+        origin, main = os.path.join(root, "origin.git"), os.path.join(root, "main")
+        git_in(root, "init", "-q", "--bare", "-b", "main", origin)
+        git_in(root, "clone", "-q", origin, main)
+        git_in(main, "commit", "-q", "--allow-empty", "-m", "first")
+        git_in(main, "push", "-q", "origin", "HEAD:main")
+        git_in(main, "commit", "-q", "--allow-empty", "-m", "on p")
+        git_in(main, "push", "-q", "origin", "HEAD:p")
+        git_in(main, "reset", "-q", "--hard", "origin/main")
+        worktree = os.path.join(root, "worktrees", "unit-u")
+
+        def head():
+            return git_in(worktree, "rev-parse", "--abbrev-ref", "HEAD")
+
+        # 1. a new branch from origin's base
+        self.assertIsNone(step.enter_issue(step.runner, main, worktree, "a", "origin/main"))
+        self.assertEqual(head(), "a")
+        upstream = subprocess.run(["git", "rev-parse", "--abbrev-ref", "a@{upstream}"],
+                                  cwd=worktree, capture_output=True)
+        self.assertNotEqual(upstream.returncode, 0)
+        git_in(worktree, "commit", "-q", "--allow-empty", "-m", "on a")
+
+        # 2. a stacked branch, and back
+        self.assertIsNone(step.enter_issue(step.runner, main, worktree, "b", "a"))
+        self.assertEqual(head(), "b")
+        self.assertIsNone(step.enter_issue(step.runner, main, worktree, "a", "origin/main"))
+        self.assertEqual(head(), "a")
+
+        # 3. a change stops the switch
+        with open(os.path.join(worktree, "new.txt"), "w") as f:
+            f.write("x\n")
+        self.assertIn("new.txt", step.enter_issue(step.runner, main, worktree, "b", "a"))
+        self.assertEqual(head(), "a")
+
+        # 4. the worktree again, on an existing branch
+        git_in(main, "worktree", "remove", "--force", worktree)
+        self.assertIsNone(step.enter_issue(step.runner, main, worktree, "b", "a"))
+        self.assertEqual(head(), "b")
+
+        # 5. a branch that only origin holds
+        self.assertIsNone(step.enter_issue(step.runner, main, worktree, "p", "origin/main"))
+        self.assertEqual(git_in(worktree, "log", "-1", "--format=%s"), "on p")
+
+
 class LandingOrderTest(unittest.TestCase):
     def test_each_plan_follows_its_base(self):
         # The test takes every permutation of a chain of four plans and of a
@@ -209,7 +348,8 @@ class NextStepTest(unittest.TestCase):
 class MainTest(unittest.TestCase):
     # A State that the test built stands for the read of the repository, a
     # list of pull requests that the test holds stands for the fresh read, and
-    # the run file lies in a home folder of the test.
+    # the run file lies in a home folder of the test. `main` keys the run by
+    # the scratch folder, which is no checkout.
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="kt-build-")
         self.addCleanup(shutil.rmtree, self.root)
@@ -217,6 +357,11 @@ class MainTest(unittest.TestCase):
         os.makedirs(self.home)
         self.state = a_state(plans=[plan("a"), plan("b", "a")])
         self.fresh = ([], None)
+        # The scratch folder is no repository, so `enter` of `main` is the
+        # stand-in `self.enter`. It records what main asks for, changes no
+        # folder, and returns the reason of a refusal where a test sets one.
+        self.refusal = None
+        self.entered = []
 
     def call(self, *argv):
         """Run main with argv and return the status, stdout and stderr."""
@@ -224,8 +369,14 @@ class MainTest(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             status = step.main(list(argv), cwd=self.root, home=self.home,
                                read=lambda cwd, home: self.state,
-                               fresh=lambda cwd, home: self.fresh)
+                               fresh=lambda cwd, home: self.fresh,
+                               enter=self.enter)
         return status, out.getvalue(), err.getvalue()
+
+    def enter(self, run_in, main, worktree, branch, start):
+        """Record the worktree, the branch and the start that main asks for."""
+        self.entered.append((worktree, branch, start))
+        return self.refusal
 
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
         # Issues a and b, b stacked on a, go through their commits, checks,
@@ -254,11 +405,13 @@ class MainTest(unittest.TestCase):
         _, out, _ = self.call("open")
         command = next_commands(out)["the first issue to build starts at the commits"]
         self.assertEqual(argv_of(command)[:3], ["merge-style", "--issue", "a"])
-        _, out, _ = self.call("merge-style", "--issue", "a")
+        _, out, _ = self.call("merge-style", "--issue", "a", "--unit", "u")
         command = next_commands(out)["the owner answered the merge style"]
+        # The one placeholder of the command is `<merge-style>`, which
+        # `argv_of` turns into "x".
         status, out, _ = self.call(*[w if w != "x" else "squash" for w in argv_of(command)])
         self.assertEqual(status, 0)
-        _, facts = step.read_run(step.run_path(self.root, self.home))
+        _, facts = step.read_run(step.run_path(self.root, "u", self.home))
         self.assertEqual(facts[step.merge_style_key("a")], "squash")
 
     def test_a_redirect_goes_back_to_the_review_of_its_own_issue(self):
@@ -267,8 +420,8 @@ class MainTest(unittest.TestCase):
         # Both pull requests are open now, so a fresh read starts both at
         # their review.
         self.fresh = ([pull(1, "a"), pull(2, "b")], None)
-        self.call("review", "--issue", "b")
-        _, out, _ = self.call("redirect", "--issue", "b")
+        self.call("review", "--issue", "b", "--unit", "u")
+        _, out, _ = self.call("redirect", "--issue", "b", "--unit", "u")
         _, out, _ = self.call(*argv_of(next_commands(out)["the changes are pushed"]))
         command = next_commands(out)["no issue is left to build, and a pull request waits "
                                      "for its review"]
@@ -292,25 +445,86 @@ class MainTest(unittest.TestCase):
         self.assertIn('--issues "a c"', next_commands(out)["the owner named the unit"]
                       .replace("'", '"'))
 
+    def test_an_open_that_asks_which_unit_records_no_run(self):
+        self.state = a_state(plans=[plan("a"), plan("c", unit="w")])
+        _, out, _ = self.call("open")
+        self.assertEqual(list(next_commands(out)), ["the owner named the unit"])
+        self.assertFalse(os.path.exists(os.path.join(self.home, *step.RUNS)))
+
+    def test_each_step_of_an_issue_enters_its_worktree_at_its_start(self):
+        self.call("open")
+        self.call("branch", "--issue", "a", "--unit", "u")
+        self.call("branch", "--issue", "b", "--unit", "u")
+        # a stacks on the base, which `base_ref` names as origin's, and b on a.
+        self.assertEqual(self.entered, [("/h/worktrees/unit-u", "a", "origin/main"),
+                                        ("/h/worktrees/unit-u", "b", "a")])
+
+    def test_a_stop_removes_the_run_of_its_unit_and_no_other(self):
+        self.state = a_state(plans=[plan("a"), plan("c", unit="w")])
+        self.call("open", "--unit", "u")
+        self.call("open", "--unit", "w")
+        self.state = Stop("no GitHub origin")
+        self.call("open", "--unit", "u")
+        self.assertFalse(os.path.exists(step.run_path(self.root, "u", self.home)))
+        # The run of the other unit belongs to another session.
+        self.assertTrue(os.path.exists(step.run_path(self.root, "w", self.home)))
+
+    def test_a_refused_entry_leaves_the_run(self):
+        self.call("open")
+        path = step.run_path(self.root, "u", self.home)
+        with open(path) as f:
+            before = f.read()
+        self.refusal = "the worktree holds changes"
+        status, out, err = self.call("branch", "--issue", "a", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(len(err.splitlines()), 1)
+        with open(path) as f:
+            self.assertEqual(f.read(), before)
+
+    def test_every_step_of_an_issue_names_its_worktree(self):
+        texts = step.read_texts(step.STEPS_FOLDER)
+        # A branch name that no text of the steps holds shows where the value
+        # was filled in.
+        state = a_state(plans=[plan("a"), plan("zq-branch", base="a")])
+        facts = {"issue": "zq-branch", "unit": "u"}
+        # A stop, the list of issues and the message are no steps of one issue.
+        for name, s in step.STEPS.items():
+            if name in ("stop", "issues", "message"):
+                continue
+            with self.subTest(name):
+                text = step.render_step(name, state, facts, texts, "s.py")
+                self.assertIn("/h/worktrees/unit-u", text)
+                self.assertIn("zq-branch", text)
+
+    def test_a_run_without_a_unit_counts_no_change(self):
+        # The read of the repository gives no count of changes, so the test
+        # removes the label. A run of two units has no unit, and so no
+        # worktree to count in.
+        state = a_state(plans=[plan("a"), plan("c", unit="w")])
+        state.by_label.pop("tracked changes")
+        values = step.issues_values(step.with_tree(state, step.runner, None), {})
+        self.assertEqual(values["tracked_changes"], "0")
+
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.call("open", "--issues", "b")
         # The repository changes after `open`, and the later call still holds
         # the issues that `open` was given.
         self.state = a_state()
-        status, _, _ = self.call("branch", "--issue", "a")
+        status, _, _ = self.call("branch", "--issue", "a", "--unit", "u")
         self.assertEqual(status, 2)
-        status, out, _ = self.call("branch", "--issue", "b")
+        status, out, _ = self.call("branch", "--issue", "b", "--unit", "u")
         self.assertEqual(status, 0)
-        self.assertIn("git switch -c b a", out)
+        self.assertEqual(self.entered[-1][1:], ("b", "a"))
 
     def test_a_call_for_an_issue_of_no_run_is_refused(self):
         self.call("open")
-        status, _, err = self.call("branch", "--issue", "other")
+        status, _, err = self.call("branch", "--issue", "other", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertIn("open", err)
 
     def test_a_call_without_open_names_open(self):
-        status, out, err = self.call("branch", "--issue", "a")
+        status, out, err = self.call("branch", "--issue", "a", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertIn("open", err)
         self.assertEqual(out, "")
@@ -329,7 +543,7 @@ class MainTest(unittest.TestCase):
         frame = step.read_texts(step.STEPS_FOLDER)["frame"].splitlines()[0]
         _, out, _ = self.call("open")
         self.assertTrue(out.startswith(frame))
-        _, out, _ = self.call("branch", "--issue", "a")
+        _, out, _ = self.call("branch", "--issue", "a", "--unit", "u")
         self.assertNotIn(frame, out)
         self.state = Stop("no GitHub origin")
         _, out, _ = self.call("open")
@@ -351,14 +565,15 @@ class MainTest(unittest.TestCase):
 
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            step.main(["review", "--issue", "a"], cwd=self.root, home=self.home,
-                      read=None, fresh=lambda cwd, home: reader.fresh_pulls(cwd, home, execute))
+            step.main(["review", "--issue", "a", "--unit", "u"], cwd=self.root, home=self.home,
+                      read=None, fresh=lambda cwd, home: reader.fresh_pulls(cwd, home, execute),
+                      enter=lambda *args: None)
         self.assertIn("#9, head 0123456789ab, checks PENDING", out.getvalue())
 
     def test_a_fresh_read_that_fails_gives_one_line(self):
         self.call("open")
         self.fresh = (None, "gh: timeout")
-        status, out, err = self.call("review", "--issue", "a")
+        status, out, err = self.call("review", "--issue", "a", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertEqual(out, "")
         self.assertEqual(len(err.splitlines()), 1)
