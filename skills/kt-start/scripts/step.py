@@ -26,15 +26,12 @@ import subprocess
 import sys
 from collections import namedtuple
 
-from state import (NOTE_PATH, PLAN_SUFFIX, SEED_SUFFIX, STATE_FOLDER, State, Stop, from_json,
-                   note_case, state_or_stop, to_json)
+from state import (NOTE_PATH, PLAN_SUFFIX, SEED_SUFFIX, STANDARDS, STATE_FOLDER, State, Stop,
+                   from_json, note_case, state_or_stop, to_json)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
 STEPS_FOLDER = os.path.join(SKILL, "steps")
-# The skill beside this one, by the same relative path in the clone and in an
-# install.
-STANDARDS = os.path.join(os.path.dirname(SKILL), "kt-standards")
 # The stage has the name of the skill's folder, which is the name the owner
 # types.
 STAGE = os.path.basename(SKILL)

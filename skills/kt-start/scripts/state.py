@@ -28,11 +28,12 @@ import subprocess
 import sys
 from collections import Counter, namedtuple
 
-# The skill beside this one has the same relative path in the clone and in an
-# install (AGENTS.md, Layout), so `role_models` of kt-standards is imported
-# from its scripts folder.
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__)))), "kt-standards", "scripts"))
+# The skill beside this one, by the same relative path in the clone and in an
+# install (AGENTS.md, Layout). `role_models` of kt-standards is imported from
+# its scripts folder.
+STANDARDS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "kt-standards")
+sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
 import role_models  # noqa: E402
 
 # The lines a stage stops on. The home directory counts as no repository of
