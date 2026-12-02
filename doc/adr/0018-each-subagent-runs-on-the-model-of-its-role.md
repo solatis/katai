@@ -29,8 +29,8 @@ Each subagent has one of three roles, named by purpose (owner, 2026-12-02,
 - judge judges critically: `kt-attacker`, `kt-auditor`, `kt-cold-reader` and
   `kt-postmortem`.
 
-The owner confirmed these members on 2026-12-02, when the seed read its
-reading of the roles back to the owner, and approved the sweeper in trace on
+The owner confirmed these members on 2026-12-02, when the seed asked the
+owner to confirm how it understood the roles, and approved the sweeper in trace on
 the same day.
 
 The session passes the model of the role when it starts the subagent, in
@@ -77,7 +77,7 @@ reinstall records them, so the next seed asks the owner for each of its
 three roles.
 
 Where an installed agent has a role without a model, the next seed in any
-repository asks the owner for it before every other step, and records the
+repository asks the owner for it before every step other than a stop, and records the
 answer through `role_models.py set`. The answer `session` is recorded, so the seed does not
 ask again.
 
@@ -129,8 +129,8 @@ The model line grows by one entry with each installed agent.
 A script of a stage reaches `role_models.py` and `reader_task.py` of
 kt-standards by an import from `../kt-standards/scripts`, and reaches
 `check_steps.py` as a process. A check returns a report, and a report
-crosses a process as text. A model line and a shared function return data,
-and an import gives that data with its errors as types.
+crosses a process as text. An import returns a model line, or the result of a
+shared function, as data, and its errors as types.
 
 That the session passes the model to its agent shows only in a session, and
 no test reaches it.
