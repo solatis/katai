@@ -1,7 +1,7 @@
 # Attack a built change
 
-The change lives in the checkout at {{checkout}}. Every path below is
-relative to it, and you read each file there.
+The change lives in the checkout at {{checkout}}. Every relative path below
+is relative to it, and you read each file there.
 
 The change is the range `{{scope}}`. You attack the result as it is on disk.
 
