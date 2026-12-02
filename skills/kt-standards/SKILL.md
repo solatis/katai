@@ -113,6 +113,7 @@ Where the repository has no "Documentation strategy":
 | `scripts/check_steps.py`  | the step check: it checks walkthrough numbers, back-references and denied marks                 |
 | `scripts/change_parts.py` | the part list: it splits a change, or the files under given paths, into parts for the cold read |
 | `scripts/reader_task.py`  | writes the task of a reader into a file, as "The checks that run in a subagent" says            |
+| `scripts/role_models.py`  | gives the model line of a role and records the user's models                                    |
 | `tasks/`                  | the texts of the readers' tasks, which `reader_task.py` puts together                           |
 
 ## The scripts
@@ -167,8 +168,8 @@ python3 "{{skill_dir}}/scripts/reader_task.py" audit <scope> [--lines] [--plan <
 python3 "{{skill_dir}}/scripts/reader_task.py" attack-build <base>...HEAD --out <file>
 ```
 
-Each subagent has a role: explore finds and reads, trace follows code across
-files, and judge judges a plan or a change. Every reader runs in the judge
+Each subagent has one of three roles. explore finds and reads, trace follows
+code across files, and judge judges a plan or a change. Every reader runs in the judge
 role. `scripts/role_models.py` gives the model line of a role, which lists
 the model of that role for each installed agent.
 
