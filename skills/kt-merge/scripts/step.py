@@ -139,8 +139,9 @@ def item_of(plan):
 
 def unit_of_plan(plan):
     """Return the plan's `Unit:`, or its slug where it has none."""
-    # The build names a unit's worktree and its run by the same rule, so a
-    # plan without the line completes as a unit of its slug.
+    # The build names a unit's worktree and its run by the same rule. A plan
+    # without the line is then a unit of its own, which `completed_units`
+    # completes once that plan is deleted.
     return plan.get("Unit") or slug_of(plan)
 
 
@@ -583,8 +584,8 @@ def issue_values(state, facts):
     }
 
 
-# The folder of a unit's worktree in katai's folder of worktrees is the unit's
-# slug after this prefix, as the build names it.
+# The build names a unit's worktree `unit-<slug>` in katai's folder of
+# worktrees, and the merge finds it by the same name.
 WORKTREE_PREFIX = "unit-"
 
 
@@ -969,10 +970,13 @@ def with_call_facts(facts, call_facts, step):
 
 
 def facts_to_record(name, facts):
-    """Return the facts that the run file keeps after the step name printed:
-    the issue a `release-lines`, `builds` or `item` step follows has landed,
-    the unit of the step after its postmortem has had it, and a worktree that
-    the call names as kept joins the kept worktrees."""
+    """Return the facts that the run file keeps after the step name printed.
+
+    A `release-lines`, `builds` or `item` step records its issue as landed,
+    and `after-unit` records its unit as having had its postmortem. A call
+    that names a kept worktree, which only the outcome "git refused" of
+    `worktree` carries, adds it to the kept worktrees.
+    """
     def add(key, value):
         return ",".join(listed(facts, key) + ([value] if value not in listed(facts, key)
                                               else []))
@@ -981,11 +985,14 @@ def facts_to_record(name, facts):
         added["landed"] = add("landed", facts["issue"])
     if name == "after-unit":
         added["postmortems"] = add("postmortems", facts["unit"])
-    # The worktree that git refused to remove reaches the closing lines
-    # through the run file, so that a cleared session still names it.
+    # The kept worktree reaches the closing lines through the run file, so
+    # that a session whose conversation was cleared still names it. A path
+    # holds no comma, because the build names it after katai's state folder
+    # and a slug.
     kept = facts.get("kept_worktree")
     if kept:
         added["kept_worktrees"] = add("kept_worktrees", kept)
+    # The call's own fact goes, so that the next call does not add it again.
     return {k: v for k, v in {**facts, **added}.items() if k != "kept_worktree"}
 
 
