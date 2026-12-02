@@ -1,9 +1,9 @@
 # katai
 
 katai is a staged workflow for three coding agents: Claude Code, Codex and
-pi. A piece of work moves through four stages. You open the seed, the build
-and the merge with your own command, and the seed goes on into the plan
-stage by itself:
+pi. A piece of work moves through four stages. You open `kt-start`,
+`kt-build` and `kt-merge` with your own command, and `kt-start` goes on into
+the plan stage by itself:
 
 | Command                   | What it does                                                                             |
 | ------------------------- | ---------------------------------------------------------------------------------------- |
@@ -35,8 +35,9 @@ python3 install.py install claude codex pi
 
 Each agent starts an installed skill in its own way: Claude Code as
 `/kt-start`, Codex as `$kt-start`, and pi as `/skill:kt-start`. You start
-the seed, the build and the merge, and the seed opens the plan stage after
-its report. No model opens a stage by itself otherwise.
+`kt-start`, `kt-build` and `kt-merge`, and the last step of `kt-start` opens
+the plan stage once it has written its seed report. A model opens no stage
+on its own.
 
 The installer writes these folders:
 
