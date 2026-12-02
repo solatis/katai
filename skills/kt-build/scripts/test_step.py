@@ -348,7 +348,8 @@ class NextStepTest(unittest.TestCase):
 class MainTest(unittest.TestCase):
     # A State that the test built stands for the read of the repository, a
     # list of pull requests that the test holds stands for the fresh read, and
-    # the run file lies in a home folder of the test.
+    # the run file lies in a home folder of the test. `main` keys the run by
+    # the scratch folder, which is no checkout.
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="kt-build-")
         self.addCleanup(shutil.rmtree, self.root)
@@ -359,7 +360,6 @@ class MainTest(unittest.TestCase):
         # The scratch folder is no repository, so `enter` of `main` is the
         # stand-in `self.enter`. It records what main asks for, changes no
         # folder, and returns the reason of a refusal where a test sets one.
-        # `main` keys the run by the scratch folder, which is no checkout.
         self.refusal = None
         self.entered = []
 
