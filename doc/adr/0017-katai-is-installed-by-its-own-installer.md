@@ -116,8 +116,8 @@ with pi's settings.
 
 A profile holds its agent's default model for each role, and each install
 records them in the manifest beside the files, where `role_models.py` of
-kt-standards reads them, so that no file outside a profile names one
-vendor's model. An uninstall drops the agent's entry. The installer writes no
+kt-standards reads them, so that no script of a skill names a vendor's
+model. An uninstall drops the agent's entry. The installer writes no
 model into a subagent's file, because the session passes the model when it
 starts the subagent ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)).
 
