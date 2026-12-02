@@ -160,11 +160,9 @@ SUBAGENT = install.Subagent("kt-x", "Reads code: it changes nothing", install.RE
 
 
 class SubagentFileTest(unittest.TestCase):
-    # Before katai gave its subagents roles, Claude Code's profile wrote a
-    # `model:` line into the files of `kt-locator` and `kt-tracer`, and of no
-    # other subagent. Every profile runs the two names, so that no profile
-    # writes a model line into them, as none does into `kt-x`. The keys of
-    # each file are compared whole, so a model line would fail the test.
+    # Each profile also renders `kt-locator` and `kt-tracer`, whose roles have
+    # default models, and the keys of each file are compared whole, so a
+    # model line in any file fails the test.
     NAMES = ("kt-x", "kt-locator", "kt-tracer")
 
     def test_a_markdown_profile_names_its_tools_per_access(self):
@@ -362,7 +360,7 @@ class DecideChangesTest(unittest.TestCase):
         # Each row holds the record of /p before, the change, the defaults
         # that codex passes, which are None for an uninstall, and the record
         # of /p after. pi's entry in `installs` stays through every change.
-        # The defaults of codex are made-up roles and models that differ from
+        # The defaults of codex are made-up models that differ from
         # its recorded entry, so that a replacement shows. `next_manifest`
         # records the defaults by the command, whatever the change, so each
         # row pairs its change with one command.
