@@ -47,10 +47,8 @@ This file is for agents that change katai itself.
   every issue of a unit, the set of issues that the plans' `Unit:` line ties
   together, in one worktree of the unit, and switches that worktree from
   branch to branch. The worktree is `unit-<slug>` in `worktrees/` of katai's
-  state folder, unless a checkout already holds a branch of the unit. Its run
-  file is keyed by the main checkout and the unit, so that two sessions build
-  two units of one repository side by side. Its tests are in its `scripts/`:
-  `python3 -m unittest` in that folder.
+  state folder, unless a checkout already holds a branch of the unit. Its
+  tests are in its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-merge/` is the merge stage in that form. Its reader runs the step
   check of each open pull request, its step `land` has one part per merge
   style, its step `worktree` removes the unit's worktree after the unit's
