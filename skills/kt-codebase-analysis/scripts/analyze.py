@@ -422,19 +422,21 @@ def deepen_step(iteration, confidence, path):
     )
 
 
-def lead_step(step, iteration, confidence, path, read_explore_model):
-    """Return the title, body and next command of a step of the lead workflow.
-    The next command is empty after the last step.
+# The step of the lead that starts the explorers, and the only one that
+# prints the model line of their role.
+SURVEY_STEP = 2
 
-    read_explore_model returns the model line of the explore role, and only
-    the survey calls it.
-    """
+
+def lead_step(step, iteration, confidence, path, explore_model):
+    """Return the title, body and next command of a step of the lead workflow,
+    with the model line explore_model in the survey, which is None for every
+    other step. The next command is empty after the last step."""
     if step == 1:
         return "Scope", SCOPE, command(path, "--step 2")
-    if step == 2:
+    if step == SURVEY_STEP:
         return (
             "Survey",
-            survey_body(command(path, "explore --step 1"), read_explore_model()),
+            survey_body(command(path, "explore --step 1"), explore_model),
             command(path, "--step 3 --iteration 1 --confidence exploring"),
         )
     if step == 3:
@@ -500,12 +502,16 @@ def main(argv=None, home=None):
     if args.workflow == "explore":
         title, body, next_cmd = explore_step(args.step, path)
     else:
+        # Only the survey reads the models, so that a file that cannot be read
+        # stops no other step.
         try:
-            title, body, next_cmd = lead_step(args.step, args.iteration, args.confidence, path,
-                                              lambda: read_model_line(EXPLORER_ROLE, home))
+            explore_model = (read_model_line(EXPLORER_ROLE, home)
+                             if args.step == SURVEY_STEP else None)
         except (RoleError, OSError) as e:
             print(f"analyze: {e}", file=sys.stderr)
             return 2
+        title, body, next_cmd = lead_step(args.step, args.iteration, args.confidence, path,
+                                          explore_model)
     print(format_step(f"{TITLES[args.workflow]} - {title}", body, next_cmd))
     return 0
 
