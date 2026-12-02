@@ -1097,9 +1097,8 @@ def scout_models(installs, user_models):
     """Return the model line of each role of the scouts, and the roles
     without a model per installed agent, from the installed agents' defaults
     and the user's models."""
-    agents = sorted(installs)
-    lines = {r: role_models.model_line(r, agents, installs, user_models) for r in SCOUT_ROLES}
-    return lines, role_models.roles_without_model(agents, installs, user_models)
+    lines = {r: role_models.model_line(r, installs, user_models) for r in SCOUT_ROLES}
+    return lines, role_models.roles_without_model(installs, user_models)
 
 
 def held_and_gone(plans, local_branches, worktrees):

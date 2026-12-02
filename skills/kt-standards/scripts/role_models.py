@@ -63,18 +63,19 @@ def model_entry(agent, model):
     return "%s %s" % (agent, model)
 
 
-def model_line(role, agents, installs, user_models):
-    """Return the line `model: <role> -- <agent> <model>; ...` with one entry per installed agent.
+def model_line(role, installs, user_models):
+    """Return the line `model: <role> -- <agent> <model>; ...` with one entry
+    per installed agent of installs, in the order of their names.
 
     A role without a model reads `unset, the session's model until the seed
     asks`, and no agent gives `model: <role> -- the session's model`.
     """
-    if not agents:
+    if not installs:
         return "model: %s -- the session's model" % role
     # The session takes the entry of the agent it runs in, and katai does not
     # detect the agent. The entries are joined by semicolons, because the
     # entry of an unset role holds a comma.
-    entries = [model_entry(a, model_of(a, role, installs, user_models)) for a in agents]
+    entries = [model_entry(a, model_of(a, role, installs, user_models)) for a in sorted(installs)]
     return "model: %s -- %s" % (role, "; ".join(entries))
 
 
@@ -83,10 +84,11 @@ def installed_agents(manifest):
     return sorted({a for e in manifest["files"].values() for a in e["agents"]})
 
 
-def roles_without_model(agents, installs, user_models):
+def roles_without_model(installs, user_models):
     """Return agent -> the roles for which `model_of` gives None, for each
-    installed agent that has such a role."""
-    unset = {a: [r for r in ROLES if model_of(a, r, installs, user_models) is None] for a in agents}
+    installed agent of installs that has such a role."""
+    unset = {a: [r for r in ROLES if model_of(a, r, installs, user_models) is None]
+             for a in installs}
     return {a: roles for a, roles in unset.items() if roles}
 
 
@@ -183,7 +185,7 @@ def read_model_line(role, home):
     Raises RoleError where either file cannot be read.
     """
     installs, user_models = read_models(home)
-    return model_line(role, sorted(installs), installs, user_models)
+    return model_line(role, installs, user_models)
 
 
 def record_user_models(home, agent, pairs):
@@ -247,11 +249,10 @@ def main(argv=None, home=None):
             record_user_models(home, args.agent, args.pairs)
             return 0
         installs, user_models = read_models(home)
-        agents = sorted(installs)
         if args.command == "line":
-            print(model_line(args.role, agents, installs, user_models))
+            print(model_line(args.role, installs, user_models))
         else:
-            for agent, roles in roles_without_model(agents, installs, user_models).items():
+            for agent, roles in sorted(roles_without_model(installs, user_models).items()):
                 print("%s: %s" % (agent, ", ".join(roles)))
     except (RoleError, OSError) as e:
         print("role_models: %s" % e, file=sys.stderr)

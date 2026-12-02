@@ -35,21 +35,20 @@ class ModelOfTest(unittest.TestCase):
 
 class ModelLineTest(unittest.TestCase):
     def test_each_role_gets_its_model_line(self):
-        installs = {"claude": {"explore": "haiku", "judge": SESSION}, "pi": {}}
+        claude = {"claude": {"explore": "haiku", "judge": SESSION}}
         cases = {
-            "a default": ("explore", ["claude"], {},
-                          "model: explore -- claude haiku"),
-            "the session's model": ("judge", ["claude"], {},
+            "a default": ("explore", claude, {}, "model: explore -- claude haiku"),
+            "the session's model": ("judge", claude, {},
                                     "model: judge -- claude the session's model"),
-            "an unset role": ("trace", ["claude"], {},
+            "an unset role": ("trace", claude, {},
                               "model: trace -- claude unset, the session's model until the seed asks"),
-            "a choice of the user": ("explore", ["claude", "pi"], {"pi": {"explore": "p/m"}},
+            "a choice of the user": ("explore", {**claude, "pi": {}}, {"pi": {"explore": "p/m"}},
                                      "model: explore -- claude haiku; pi p/m"),
-            "no installed agent": ("judge", [], {}, "model: judge -- the session's model"),
+            "no installed agent": ("judge", {}, {}, "model: judge -- the session's model"),
         }
-        for name, (role, agents, chosen, line) in cases.items():
+        for name, (role, installs, chosen, line) in cases.items():
             with self.subTest(name):
-                self.assertEqual(role_models.model_line(role, agents, installs, chosen), line)
+                self.assertEqual(role_models.model_line(role, installs, chosen), line)
 
     def test_the_roles_without_model_are_those_without_a_model(self):
         installs = {"claude": {"explore": "haiku", "trace": "sonnet", "judge": SESSION},
@@ -61,8 +60,7 @@ class ModelLineTest(unittest.TestCase):
         }
         for name, (chosen, unset) in cases.items():
             with self.subTest(name):
-                self.assertEqual(
-                    role_models.roles_without_model(sorted(installs), installs, chosen), unset)
+                self.assertEqual(role_models.roles_without_model(installs, chosen), unset)
 
 
 class WithUserModelsTest(unittest.TestCase):
