@@ -6,7 +6,7 @@ The body, per plan in landing order: one line saying what the issue
 delivers, one line with the last line of the plan's step check, one line per
 finding of the plan's attack with how it was closed, except a finding that
 "Left beside the new code:" shows, one line per row of the plan's two audits
-that was declined, with the rule and the reason, then five labeled lists.
+that was declined, with the rule and the reason, then six labeled lists.
 "Left beside the new code:" and "Ends:" are built from the table that opens
 the plan's Design, and "Settled by you:" and "Proposed here:" from the
 plan's Rationale rows, every row in exactly one of them.
@@ -32,6 +32,8 @@ plan's Rationale rows, every row in exactly one of them.
   instruction file's `path:line`, or the covering skill. A wrong value meets
   the owner here, before any code. Below them, each sentence that the step
   which writes down the owner's answers wrote, with where it went.
+- "Open questions:" one line per line of the plan's part 8, with its
+  recommendation, which the approval settles.
 
 A label with no rows is left out, except "Left beside the new code:". One
 decision per line, the decision before its reason. The approval settles the

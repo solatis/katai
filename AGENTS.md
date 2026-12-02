@@ -30,7 +30,9 @@ This file is for agents that change katai itself.
   whose work is the stage's.
 - `skills/kt-start/` is the seed stage in that form, which `kt-start` runs.
   `skills/kt-start-next/` holds only the second command of the seed, which
-  runs the step script of `kt-start` with `--next yes`. The step `project` of
+  runs the step script of `kt-start` with `--next yes`. The step `report` of
+  `kt-start` ends by running the step script of `kt-plan` for the unit, so
+  `kt-start` needs that skill beside it. The step `project` of
   `kt-start` is the project seed, which runs once in a repository, before the
   seed of its first piece of work, and writes the repository's local note.
   `subagents/` of `kt-start` holds the seed's scouts, `kt-locator.md`,
@@ -151,6 +153,12 @@ that repository's instruction file.
   `role_models.py` and `reader_task.py`, from `../kt-standards/scripts`, so
   that the data and its errors keep their types. This departs from rule 10
   of `code.md`, one convention per concern (owner, 2026-12-02).
+- The seed builds the path of the plan stage's scripts from the path its own
+  script was run by, so that the seed's `allowed-tools` lines approve them,
+  and the paths of the scripts of `kt-standards` stay real paths, because no
+  `allowed-tools` line names them. This departs from rule 10 of `code.md`,
+  one convention per concern, until a change moves every stage to the first
+  form (approved with the plan of the seed's handoff, 2026-12-02).
 - An edit in a `kt-` folder reaches an agent when
   `python3 install.py install <agent>` runs again from the clone.
 - A sentence that several stages follow stands in the frame of each, and a

@@ -313,6 +313,24 @@ def in_flight_values(state, facts):
             "leftovers": bullets(leftovers(state))}
 
 
+def plan_script(script):
+    """Return the path of the plan stage's step script, in the folder
+    `kt-plan` beside the seed's skill folder. script is the path that the
+    seed's step script ran by.
+
+    The path keeps the prefix that script was run by, `..` included, so that
+    the agent approves the plan stage's commands as it approves the seed's.
+    """
+    return os.path.join(os.path.dirname(os.path.dirname(script)), "..", "kt-plan",
+                        "scripts", "step.py")
+
+
+def report_values(state, facts):
+    """Return the values of the step `report`: those of `in_flight_values`,
+    and the plan stage's step script, which the report hands the unit to."""
+    return {**in_flight_values(state, facts), "plan_script": plan_script(facts["script"])}
+
+
 def position(plan, state):
     """Return the line of one plan's position: its file and status, its
     branch with its commits, and its pull request."""
@@ -461,7 +479,7 @@ STEPS = {
         Outcome("an answer gave an issue a new direction", "shape", ()),
         Outcome("the choices are settled", "report", ()),
     )),
-    "report": Step("write the seed report", fixed_parts("report"), in_flight_values, ()),
+    "report": Step("write the seed report", fixed_parts("report"), report_values, ()),
 }
 
 
@@ -482,15 +500,18 @@ def render_step(name, state, facts, texts, script):
     placeholder that the step gives no value.
     """
     step = STEPS[name]
-    values = step.placeholders(state, facts)
+    # A placeholders function reads the path that this script was run by from
+    # the facts, as `report_values` does for the plan stage's step script.
+    values = step.placeholders(state, {**facts, "script": script})
     parts = step.parts(state, facts)
     missing = [p for p in parts if p not in texts]
     if missing:
         raise StepError("no part %s in the steps folder" % ", ".join(missing))
     body = "\n\n".join(fill(texts[p].strip("\n"), values) for p in parts)
     text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
-    # A last step has no "Next": it ends the stage's turn, and its text names
-    # the command the owner types.
+    # A last step has no "Next", because it either ends the stage's turn or
+    # names the next command in its own text, as the step `report` names the
+    # plan stage's `open`.
     if step.outcomes:
         text += "\n## Next\n\n" + "\n".join(
             "- %s: `%s`" % (o.words, command(script, o.step, o.options)) for o in step.outcomes

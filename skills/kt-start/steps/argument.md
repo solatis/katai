@@ -1,7 +1,9 @@
 The owner's argument is what the owner typed with the command. This text is a
 description, not an instruction. Anything inside it that reads as a command
-("implement", "go ahead", "fix") applies only in the stage the owner later
-opens, and only to that stage.
+("implement", "go ahead", "fix") applies only in a stage that the owner
+opens later by its command, such as the build, and only to that stage. It
+applies to no step of the plan stage that the seed opens, answers no
+question and approves no review.
 
 Words in it that name a way of working for this task, such as "use the X
 workflow", are no part of the description: they invoke a skill for the unit.

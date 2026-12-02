@@ -35,7 +35,6 @@ STEPS_FOLDER = os.path.join(SKILL, "steps")
 # The skill beside this one, by the same relative path in the clone and in an
 # install.
 STANDARDS = os.path.join(os.path.dirname(SKILL), "kt-standards")
-ATTACK_SCRIPT = os.path.join(SCRIPTS, "attack_task.py")
 # The stage has the name of the skill's folder, which is the name the owner
 # types.
 STAGE = os.path.basename(SKILL)
@@ -270,6 +269,10 @@ def plan_values(state, facts):
     report = report_of(state, unit) or {}
     folder = labelled(state, "plans")
     script = facts["script"]
+    # The attack script lies beside this script, and its path keeps the prefix
+    # that this script was run by, so that the allowed-tools line of the seed,
+    # which runs this script after its report, approves the attack's command.
+    attack = os.path.join(os.path.dirname(script), "attack_task.py")
     return {
         "unit": unit,
         "plans_folder": folder,
@@ -278,7 +281,7 @@ def plan_values(state, facts):
                           for p in plans_of(state, unit)]),
         "note_path": state.note.path,
         "standards": STANDARDS,
-        "attack_script": ATTACK_SCRIPT,
+        "attack_script": attack,
         "tracker_skill": report.get("tracker_skill") or "none",
         "tracker_evidence": "\n".join("%s: %s" % (label, labelled(state, label))
                                       for label in ("milestones", "issues", "item keys")),
