@@ -137,13 +137,20 @@ def item_of(plan):
     return None if item == "none" else item
 
 
+def unit_of_plan(plan):
+    """Return the plan's `Unit:`, or its slug where it has none."""
+    # The build names a unit's worktree and its run by the same rule, so a
+    # plan without the line completes as a unit of its slug.
+    return plan.get("Unit") or slug_of(plan)
+
+
 def named_by(plan, words, state):
     """Return whether one of the owner's words names the plan: its item, its
     branch, its slug, its unit or the number of its pull request."""
     pull = pull_of(plan, state)
     branch = branch_of(plan, state)
     number = pull["number"] if pull else branch["number"] if branch else None
-    names = {item_of(plan), plan.get("Branch"), slug_of(plan), plan.get("Unit"),
+    names = {item_of(plan), plan.get("Branch"), slug_of(plan), unit_of_plan(plan),
              str(number) if number else None} - {None}
     return any(w.lstrip("#") in {n.lstrip("#") for n in names} for w in words)
 
@@ -176,7 +183,7 @@ def run_plans(state, facts):
              if (named_by(p, words, state) if words and "all" not in words
                  else pull_of(p, state))]
     unit = facts.get("unit")
-    return [p for p in plans if not unit or p.get("Unit") == unit]
+    return [p for p in plans if not unit or unit_of_plan(p) == unit]
 
 
 def landing_order(plans):
@@ -294,13 +301,6 @@ def next_issue(state, facts):
         if kind == "outside":
             return "outside", slug
     return None
-
-
-def unit_of_plan(plan):
-    """Return the plan's `Unit:`, or its slug where it has none."""
-    # The build names a unit's worktree and its run by the same rule, so a
-    # plan without the line completes as a unit of its slug.
-    return plan.get("Unit") or slug_of(plan)
 
 
 def completed_units(state, facts):
@@ -658,7 +658,7 @@ def go_on(words="the issue is done"):
 def spans_units(state, facts):
     """Return whether the plans of the run name more than one unit and the
     call named none."""
-    return len({p.get("Unit") for p in run_plans(state, facts)}) > 1 and not facts.get("unit")
+    return len({unit_of_plan(p) for p in run_plans(state, facts)}) > 1 and not facts.get("unit")
 
 
 # The rows stand in the order the stage runs them, which `next_step` follows

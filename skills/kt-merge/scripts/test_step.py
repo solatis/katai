@@ -273,6 +273,12 @@ class NextStepTest(unittest.TestCase):
         state = a_state([{**plan("solo"), "Unit": None}], pulls=[pull(1, "solo")])
         facts = {"order": "solo:ready", "issue": "solo", "cleaned": "solo"}
         self.assertEqual(step.completed_units(state, facts), ["solo"])
+        # The run of `--unit solo` holds the plan, as the build's does.
+        beside = a_state([{**plan("solo"), "Unit": None}, plan("a")],
+                         pulls=[pull(1, "solo"), pull(2, "a")])
+        self.assertEqual([step.slug_of(p) for p in step.run_plans(beside, {"unit": "solo"})],
+                         ["solo"])
+        self.assertTrue(step.spans_units(beside, {}))
 
     def test_a_pull_request_is_named_by_its_number(self):
         state = a_state([plan("a"), plan("b", "a")], pulls=[pull(1, "a"), pull(2, "b", base="a")])
