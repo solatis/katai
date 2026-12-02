@@ -259,10 +259,10 @@ class TaskInARepositoryTest(unittest.TestCase):
 
     def test_a_malformed_user_file_fails_for_each_task_and_writes_no_file(self):
         self.write_home(role_models.USER_MODELS_PATH, '{"pi": {"review": "m"}}')
-        for kind, argv in {"a read": ["read", self.range, "1"],
+        for name, argv in {"a read": ["read", self.range, "1"],
                            "an audit": ["audit", self.range],
                            "an attack": ["attack-build", self.range]}.items():
-            with self.subTest(kind):
+            with self.subTest(name):
                 status, out, err = self.run_main(*argv)
                 self.assertEqual(status, 2)
                 self.assertEqual(out, "")

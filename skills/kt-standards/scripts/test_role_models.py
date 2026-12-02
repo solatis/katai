@@ -50,7 +50,7 @@ class ModelLineTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(role_models.model_line(role, installs, chosen), line)
 
-    def test_the_roles_without_model_are_those_without_a_model(self):
+    def test_a_role_is_unset_only_without_a_choice_and_a_default(self):
         installs = {"claude": {"explore": "haiku", "trace": "sonnet", "judge": SESSION},
                     "pi": {"judge": SESSION}}
         cases = {
