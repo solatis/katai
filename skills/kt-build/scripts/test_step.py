@@ -439,8 +439,6 @@ class MainTest(unittest.TestCase):
         self.state = a_state(plans=[plan("a"), plan("c", unit="w")])
         _, out, _ = self.call("open")
         self.assertEqual(list(next_commands(out)), ["the owner named the unit"])
-        # Before a unit is named, no worktree is known, and no change counts.
-        self.assertNotIn("unknown", out)
         self.assertFalse(os.path.exists(os.path.join(self.home, *step.RUNS)))
 
     def test_each_step_of_an_issue_enters_its_worktree_at_its_start(self):
@@ -471,14 +469,25 @@ class MainTest(unittest.TestCase):
 
     def test_every_step_of_an_issue_names_its_worktree(self):
         texts = step.read_texts(step.STEPS_FOLDER)
-        state, facts = SITUATIONS["a stacked plan"]
+        # A branch name that no text of the steps holds shows where the value
+        # was filled in.
+        state = a_state(plans=[plan("a"), plan("zq-branch", base="a")])
+        facts = {"issue": "zq-branch", "unit": "u"}
         for name, s in step.STEPS.items():
             if name in ("stop", "issues", "message"):
                 continue
             with self.subTest(name):
-                text = step.render_step(name, state, {**facts, "unit": "u"}, texts, "s.py")
+                text = step.render_step(name, state, facts, texts, "s.py")
                 self.assertIn("/h/worktrees/unit-u", text)
-                self.assertIn("on the branch b", text)
+                self.assertIn("zq-branch", text)
+
+    def test_a_run_without_a_unit_counts_no_change(self):
+        # The read of the repository counts no change, and the run of two
+        # units knows no worktree in which to count them.
+        state = a_state(plans=[plan("a"), plan("c", unit="w")])
+        state.by_label.pop("tracked changes")
+        values = step.issues_values(step.with_tree(state, None), {})
+        self.assertEqual(values["tracked_changes"], "0")
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.call("open", "--issues", "b")
@@ -489,7 +498,7 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 2)
         status, out, _ = self.call("branch", "--issue", "b", "--unit", "u")
         self.assertEqual(status, 0)
-        self.assertIn("The step script cut b from a", out)
+        self.assertEqual(self.entered[-1][1:], ("b", "a"))
 
     def test_a_call_for_an_issue_of_no_run_is_refused(self):
         self.call("open")
