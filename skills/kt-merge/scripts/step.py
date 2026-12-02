@@ -591,6 +591,8 @@ WORKTREE_PREFIX = "unit-"
 def unit_worktree(state, facts):
     """Return `<worktrees>/unit-<slug>` of the unit, or None where git lists
     no worktree there."""
+    # `next_step` asks every row after a step of an issue whether it applies,
+    # also this one, and the facts of an issue hold no unit.
     path = os.path.join(labelled(state, "worktrees"), WORKTREE_PREFIX + (facts.get("unit") or ""))
     listed_paths = {os.path.realpath(w) for w in state.worktrees or []}
     return path if os.path.realpath(path) in listed_paths else None
