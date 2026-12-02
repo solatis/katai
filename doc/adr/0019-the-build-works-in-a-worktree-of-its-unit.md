@@ -103,8 +103,8 @@ Every printed command of the build grows by one option. Two `open` calls at
 once may stop on git's lock of the fetch, and running `open` again reads the
 repository once the lock is gone.
 
-The build's step script now changes the repository, which no step script did
-before. The real `enter_issue` is pinned only by its own integration test.
+The build's step script changes the repository, and no other step script of
+katai does. The real `enter_issue` is pinned only by its own integration test.
 
 The run files of the plan and seed stages stay keyed by the folder the
 session runs in, and several worktrees within one session wait for later.
