@@ -145,9 +145,9 @@ def named_by(plan, words):
 
 
 def run_plans(state, facts):
-    """Return the plans of the run: those the owner's words name, every plan
-    where the words name every plan, or every approved plan without words,
-    and of these the ones of the named unit where the call named one."""
+    """Return the plans of the run. Without words, they are the approved
+    plans. The word `all` takes every plan, and other words take the plans
+    they name. Where the call names a unit, only that unit's plans stay."""
     words = [w for w in re.split(r"[\s,]+", facts.get("issues", "")) if w]
     if not words:
         plans = [p for p in state.plans if p.get("Status") == "approved"]
@@ -505,7 +505,8 @@ def issue_line(plan, start):
 
 def issues_values(state, facts):
     """Return one line per issue of the run, in landing order, with where it
-    starts or why it does not, and the count of changed tracked files."""
+    starts or why it does not, the count of changed tracked files, and the
+    units of the run, which the question which unit lists."""
     issues, cycles = issues_of(state, facts)
     lines = [issue_line(p, s) for p, s in issues]
     lines += ["%s: stops, because its `Base:` leads back to its own branch" % slug_of(p)
@@ -775,9 +776,9 @@ def main_checkout_at(run_in, cwd):
     """Return the main checkout of the repository that cwd is in, also from a
     linked worktree, or cwd where git lists none. run_in gives the function
     that runs git in a folder, as `runner` does."""
-    # A folder outside a repository, or a listing that fails, keys the run by
-    # the folder itself, as a run outside a repository has no other checkout
-    # to share it with.
+    # A folder outside a repository, a bare clone and a listing that fails key
+    # the run by the folder itself, because `open` then stops with its reason
+    # and the run has no other checkout to share.
     listing, _ = git_out(run_in(cwd), "worktree", "list", "--porcelain")
     main = main_checkout_in(parse_worktrees(listing)) if listing else None
     return main or cwd
@@ -829,7 +830,9 @@ def entry_command(action, worktree, branch, base, local, remote):
         cut = ["--no-track", new, branch, base]
     if action == SWITCH:
         return ["switch"] + cut, False
-    # `git worktree add` takes the folder before the branch it starts at.
+    # `git worktree add` takes the folder before the branch it checks out, so
+    # an existing branch follows the folder, and the start point of a branch
+    # from origin or a new one comes last.
     if local:
         return ["worktree", "add", worktree] + cut, True
     return ["worktree", "add"] + cut[:-1] + [worktree, cut[-1]], True
@@ -847,8 +850,9 @@ def ref_exists(call, ref):
 
 
 def enter_issue(run_in, main, worktree, branch, base):
-    """Bring the worktree to the issue's branch, creating the worktree from
-    the main checkout, or the branch where it is missing. A branch that only
+    """Bring the worktree to the issue's branch. Where the worktree is
+    missing, it is added from the main checkout, and where the branch is
+    missing, it is created, in either case. A branch that only
     origin holds, as one pushed from another clone, is taken from origin, and
     a new branch is cut at base.
 
@@ -890,9 +894,10 @@ def run_path(main, unit, home):
     """Return the run file of this stage for the unit, in the repository whose
     main checkout is main."""
     # Two sessions build two units of one repository side by side, and each
-    # unit gets a file of its own. The name opens with the digest of the main
-    # checkout, so that a stop finds every run of the repository.
-    return os.path.join(home, *RUNS, "%s-%s.json" % (runs_prefix(main), digest_of(unit)))
+    # unit gets a file of its own. The digest keeps the name short and free
+    # of any character that a path or a slug may hold.
+    key = "%s\0%s" % (os.path.realpath(main), unit)
+    return os.path.join(home, *RUNS, "%s-%s.json" % (STAGE, digest_of(key)))
 
 
 def digest_of(text):
@@ -900,12 +905,6 @@ def digest_of(text):
     # Sixteen characters keep a file name short, and two texts of one
     # machine meet the same digest only by chance.
     return hashlib.sha256(text.encode()).hexdigest()[:16]
-
-
-def runs_prefix(main):
-    """Return the start of the name of every run file of the repository whose
-    main checkout is main."""
-    return "%s-%s" % (STAGE, digest_of(os.path.realpath(main)))
 
 
 def read_run(path):
@@ -937,8 +936,8 @@ def checked_issue(state, facts, issue):
     """
     slugs = [slug_of(p) for p in run_plans(state, facts)]
     if issue not in slugs:
-        raise StepError("the run of this unit holds no issue %s; run `open` to start "
-                        "again" % issue)
+        raise StepError("the run of this unit holds no issue %s; check the slug, or run "
+                        "`open` to start again" % issue)
 
 
 def write_run(path, state, facts):
@@ -1016,7 +1015,7 @@ def facts_to_record(name, facts):
 
 def with_tree(state, run_in, worktree):
     """Return state with the counts of changes of the unit's worktree, or
-    with none where the worktree does not exist yet. run_in gives the
+    with counts of zero where no worktree exists yet or the run has no unit. run_in gives the
     function that runs git in a folder, as `runner` does."""
     lines = (read_tree(run_in(worktree)) if worktree and os.path.isdir(worktree)
              else tree_lines(0, 0))
