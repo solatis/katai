@@ -185,8 +185,12 @@ it is never dropped.
    commit. In a shared repository the step check reads only the lines the
    change adds or changes, and the list holds no such commit.
 8. Open questions and recommendations. Every question the owner has not
-   answered, with your recommendation, one line each. The gate's approval
-   settles them.
+   answered, and each entry of the seed report's Open questions, with your
+   recommendation, one line each. An entry goes into the plan of the issue it
+   concerns, and an entry that concerns no single issue goes into the unit's
+   first plan. An entry that would make an issue materially different work
+   is asked before the plans are written, as a question that the plan cannot
+   answer is. The gate's approval settles the rest.
 
 ## The sketch
 
