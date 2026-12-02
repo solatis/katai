@@ -29,8 +29,8 @@ Each subagent has one of three roles, named by purpose (owner, 2026-12-02,
 - judge judges critically: `kt-attacker`, `kt-auditor`, `kt-cold-reader` and
   `kt-postmortem`.
 
-The owner confirmed these members on 2026-12-02, when the seed asked the
-owner to confirm how it understood the roles, and approved the sweeper in trace on
+The owner confirmed these members on 2026-12-02, when the seed asked the owner
+to confirm how it understood the roles, and approved the sweeper in trace on
 the same day.
 
 The session passes the model of the role when it starts the subagent, in
@@ -49,16 +49,20 @@ and an agent whose role runs on the session's model reads
 `claude the session's model`. The session takes the entry of the agent it
 runs in (owner, 2026-12-02, "Print every agent's": "the
 model is smart enough to know what to do -- it adapts to the situation at
-hand"). An entry of the session's model, or of a role without a model, tells
-the session to pass no model.
+hand"). Where its agent's entry names the session's model or says unset, the
+session passes no model.
 
-`skills/kt-standards/scripts/role_models.py` is the one home of the roles and
-of the rule of which model a role takes. The user's own models live in one
-file per user, `~/.local/state/katai/models.json`, which maps an agent and a
-role to a model id or to `session` (owner, 2026-12-02, "Per user"). The
-script's command `set` is its only writer, and it refuses an agent that no
-install records and a role outside the three. A user's model wins over a
-default.
+`skills/kt-standards/scripts/role_models.py` is the only file that defines the
+roles and the rule of which model a role takes, and every place that starts a
+subagent reads its model line through it. The three task scripts print their
+lines through one function, `dispatch_lines` of `reader_task.py`. `read_state`
+of `kt-start` puts the model lines of explore and trace into the State, so
+that `scouts_values` stays a function of the State. The user's own models live
+in one file per user, `~/.local/state/katai/models.json`, which maps an agent
+and a role to a model id or to `session` (owner, 2026-12-02, "Per user").
+`role_models.py set` is the only writer of that file, and it refuses an agent
+that no install records and a role outside the three. A user's model wins over
+a default.
 
 The defaults stay in the installer's profiles, and each install records its
 agent's defaults in the manifest, where `role_models.py` reads them, so that
@@ -77,9 +81,9 @@ reinstall records them, so the next seed asks the owner for each of its
 three roles.
 
 Where an installed agent has a role without a model, the next seed in any
-repository asks the owner for it before every step other than a stop, and records the
-answer through `role_models.py set`. The answer `session` is recorded, so the seed does not
-ask again.
+repository asks the owner for it before every step other than a stop, and
+records the answer through `role_models.py set`. The answer `session` is
+recorded, so the seed does not ask again.
 
 The installer prints, among Codex's settings, `enabled = true` and
 `expose_spawn_agent_model_overrides = true` in `[features.multi_agent_v2]`.
@@ -99,6 +103,15 @@ ending it).
 - A model per repository in the local note. Every project seed would ask the
   same question, and a user of several repositories would keep several
   copies.
+- A model per user with an override per repository. A session would read
+  two places for one model.
+- A reader of the user file in each stage. Five copies of one rule.
+- A fourth line in each of the three task scripts' own copies of the
+  dispatch lines. The rule of those lines would have three homes.
+- `scouts_values` reading the files of models. A values function of
+  `kt-start` would do input.
+- `gpt-6.2-astra` for Codex's trace. Codex's documentation reserves it for
+  demanding work at a higher cost.
 - One mapping from role to model for every agent. A user of two agents would
   have to use one id style for both.
 - Detecting the agent by an environment variable. katai does not control
@@ -109,8 +122,8 @@ ending it).
 - The defaults in `role_models.py`. A skill would name agents.
 - Roles named by size. A role says what the subagent does, and its model can
   change.
-- judge on a named model such as `opus`. The session's model already suits
-  the strongest work the session does.
+- judge on a named model such as `opus`. The owner chose the session's
+  model.
 - The sweeper in judge. The owner placed it in trace.
 
 ## Consequences
@@ -125,6 +138,19 @@ A default goes stale when a vendor renames a model. The user's file replaces
 it without a new katai.
 
 The model line grows by one entry with each installed agent.
+
+The three roles are fixed, and a new kind of subagent takes one of them.
+
+A user with several machines answers the seed's question once per machine,
+because the user file lies in each machine's home.
+
+In Claude Code the sweeper leaves the session's model for `sonnet`, the
+default of trace.
+
+A script that passed `--model` to the installer fails with a usage error.
+
+The role of `kt-attacker` is named in two places: `attack_task.py` of the
+plan stage and `reader_task.py`, which starts the attack on a built change.
 
 A script of a stage reaches `role_models.py` and `reader_task.py` of
 kt-standards by an import from `../kt-standards/scripts`, and reaches
