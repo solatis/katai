@@ -21,7 +21,8 @@ def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestone
             tracked="0", sync="0 0", worktrees=("/r",)):
     """Return a State with the values that the steps decide on, and others as
     the read gives them. Where no branches are given, each plan gets a local
-    branch at HEAD."""
+    branch at HEAD. worktrees holds the folders that git lists, the main
+    checkout `/r` alone where the test names no other."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "plans": ["/h/plans"], "lessons": ["/h/lessons"], "base": ["main"],
                 "base vs origin": [sync], "tracked changes": [tracked], "ci": [ci],
@@ -255,9 +256,12 @@ class NextStepTest(unittest.TestCase):
         # A completed unit passes the removal of its worktree, where git lists
         # one at `<worktrees>/unit-<slug>`, and goes to its postmortem where it
         # lists none.
+        # `next_step` starts at the step that an outcome names and gives the
+        # first that applies.
         with_tree, facts = SITUATIONS["a completed unit with its worktree"]
         self.assertEqual(step.next_step("worktree", with_tree, facts), "worktree")
         self.assertEqual(step.next_step("worktree", state, facts), "candidates")
+        # The command of that outcome carries the unit.
         self.assertEqual(step.parse_args(["worktree", "--unit", "u"]),
                          ("worktree", {"unit": "u"}))
 
@@ -273,7 +277,8 @@ class NextStepTest(unittest.TestCase):
         state = a_state([{**plan("solo"), "Unit": None}], pulls=[pull(1, "solo")])
         facts = {"order": "solo:ready", "issue": "solo", "cleaned": "solo"}
         self.assertEqual(step.completed_units(state, facts), ["solo"])
-        # The run of `--unit solo` holds the plan, as the build's does.
+        # The run of `--unit solo` holds the plan, as the run of the build
+        # does, and the plan counts as a unit beside the unit u.
         beside = a_state([{**plan("solo"), "Unit": None}, plan("a")],
                          pulls=[pull(1, "solo"), pull(2, "a")])
         self.assertEqual([step.slug_of(p) for p in step.run_plans(beside, {"unit": "solo"})],
