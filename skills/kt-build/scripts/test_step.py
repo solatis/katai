@@ -215,7 +215,7 @@ class WorktreeTest(unittest.TestCase):
             "two checkouts hold branches of the unit": (
                 [branch("a", worktree="/main"), branch("b", worktree="/other")], {}, None),
             "the owner's words leave out the plan whose branch a checkout holds": (
-                [branch("c", worktree="/main")], {"issues": "a"}, "/h/worktrees/unit-u"),
+                [branch("c", worktree="/main")], {"issues": "a"}, "/main"),
         }
         for name, (branches, facts, worktree) in cases.items():
             with self.subTest(name):
@@ -448,11 +448,15 @@ class MainTest(unittest.TestCase):
         self.assertEqual(self.entered, [("/h/worktrees/unit-u", "a", "origin/main"),
                                         ("/h/worktrees/unit-u", "b", "a")])
 
-    def test_a_stop_removes_the_runs_of_the_repository(self):
-        self.call("open")
+    def test_a_stop_removes_the_run_of_its_unit_and_no_other(self):
+        self.state = a_state(plans=[plan("a"), plan("c", unit="w")])
+        self.call("open", "--unit", "u")
+        self.call("open", "--unit", "w")
         self.state = Stop("no GitHub origin")
-        self.call("open")
-        self.assertEqual(os.listdir(os.path.join(self.home, *step.RUNS)), [])
+        self.call("open", "--unit", "u")
+        self.assertFalse(os.path.exists(step.run_path(self.root, "u", self.home)))
+        # The run of the other unit belongs to another session.
+        self.assertTrue(os.path.exists(step.run_path(self.root, "w", self.home)))
 
     def test_a_refused_entry_leaves_the_run(self):
         self.call("open")

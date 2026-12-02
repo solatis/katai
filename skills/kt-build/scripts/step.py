@@ -197,15 +197,17 @@ def worktree_of(state, facts):
     unit = unit_of_run(state, facts)
     if unit is None:
         return None
-    names = {p.get("Branch") for p in run_plans(state, facts)}
-    held = {b["worktree"] for b in state.branches or []
+    # Every plan of the unit counts, also one that the owner's words leave
+    # out, so that each call of the run finds the same folder.
+    names = {p.get("Branch") for p in state.plans if unit_of_plan(p) == unit}
+    held = {os.path.realpath(b["worktree"]): b["worktree"] for b in state.branches or []
             if b["name"] in names and b["worktree"]}
-    if len({os.path.realpath(w) for w in held}) > 1:
+    if len(held) > 1:
         return None
     # git refuses a second worktree on a branch that a checkout holds, so a
     # unit begun in a checkout, such as the main one, is built there.
     if held:
-        return held.pop()
+        return next(iter(held.values()))
     return os.path.join(labelled(state, "worktrees"), WORKTREE_PREFIX + unit)
 
 
@@ -472,6 +474,8 @@ def stop_reason(state, facts):
         return "the plans folder could not be read: plan: %s" % state.by_label["plan"][0]
     if not run_plans(state, facts):
         return "no plan of the plans folder is named, or none is approved"
+    if unit_of_run(state, facts) and labelled(state, "worktrees") == "unknown":
+        return "the folder of katai's worktrees could not be read"
     if unit_of_run(state, facts) and worktree_of(state, facts) is None:
         return ("two checkouts hold branches of the unit %s, and the build of a unit runs "
                 "in one; the owner decides" % unit_of_run(state, facts))
@@ -858,7 +862,9 @@ def enter_issue(run_in, main, worktree, branch, base):
         out, reason = git_out(run_in(worktree), "status", "--porcelain")
         if out is None:
             return reason
-        changes = out.strip()
+        # Each line of the listing opens with its status columns, which a strip
+        # of the whole text would cut from the first line.
+        changes = "\n".join(line for line in out.splitlines() if line.strip())
         out, reason = git_out(run_in(worktree), "rev-parse", "--abbrev-ref", "HEAD")
         if out is None:
             return reason
@@ -900,19 +906,6 @@ def runs_prefix(main):
     """Return the start of the name of every run file of the repository whose
     main checkout is main."""
     return "%s-%s" % (STAGE, digest_of(os.path.realpath(main)))
-
-
-def runs_of(main, names):
-    """Return the names among names that are run files of the repository
-    whose main checkout is main."""
-    return [n for n in names if n.startswith(runs_prefix(main) + "-")]
-
-
-def remove_runs(main, home):
-    """Remove every run file of the repository whose main checkout is main."""
-    folder = os.path.join(home, *RUNS)
-    for name in runs_of(main, os.listdir(folder) if os.path.isdir(folder) else []):
-        os.remove(os.path.join(folder, name))
 
 
 def read_run(path):
@@ -1073,21 +1066,26 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         # 1. get the state
         if step == "open":
             state, facts = read(cwd, home), {}
-            unit = None if isinstance(state, Stop) else unit_of_run(state, call_facts)
+            unit = (call_facts.get("unit") if isinstance(state, Stop)
+                    else unit_of_run(state, call_facts))
             # The starts are recorded with the run, so that every later step
             # orders the issues as `open` found them.
             if not stop_reason(state, call_facts):
                 facts = {"starts": recorded_starts(state, call_facts)}
                 if unit:
                     facts["unit"] = unit
-                # The changes are counted in the worktree of the run's plans,
-                # which the owner's words narrow, and none before a unit is
-                # named.
-                state = with_tree(state, runner, worktree_of(state, {**call_facts, **facts}))
+                # The changes are counted in the unit's worktree, and are zero
+                # before a unit is named.
+                state = with_tree(state, runner, worktree_of(state, {**facts, **call_facts}))
         else:
             unit = call_facts["unit"]
             state, facts = read_run(run_path(main_checkout_path, unit, home))
         path = run_path(main_checkout_path, unit, home) if unit else None
+        # The issue of the call is checked before any further read, so that a
+        # misspelled one costs nothing.
+        facts = with_call_facts(facts, call_facts)
+        if step != "open":
+            checked_issue(state, facts, facts["issue"])
 
         # 2. read the pull requests again
         if step in FRESH_STEPS:
@@ -1097,11 +1095,11 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
                                 "same command again" % reason)
             state = state._replace(pulls=pulls)
 
-        # 3. enter the issue's worktree
-        facts = with_call_facts(facts, call_facts)
+        # 3. enter the unit's worktree
         if step != "open":
-            checked_issue(state, facts, facts["issue"])
             plan = plan_of_issue(state, facts)
+            # `open` stopped where the unit has no single worktree, and every
+            # plan of the run has a branch, so both arguments are set.
             reason = enter(runner, main_checkout_path, worktree_of(state, facts),
                            plan.get("Branch"), base_ref(state, facts))
             if reason:
@@ -1110,12 +1108,12 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         # 4. add the facts and record them
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
-        # A stop writes no run file, and removes every run file of the
-        # repository, so that a later call names `open`. A run without a unit
-        # has no run file.
-        if name == "stop":
-            remove_runs(main_checkout_path, home)
-        elif path:
+        # A stop writes no run file, and removes the run file of its unit, so
+        # that a later call names `open`. The runs of other units belong to
+        # other sessions and stay. A run without a unit has no run file.
+        if name == "stop" and path and os.path.exists(path):
+            os.remove(path)
+        elif name != "stop" and path:
             write_run(path, state, facts_to_record(name, facts))
     # A folder that cannot be written, as under a sandbox that lets a command
     # write in the workspace only, is reported in one line and not as a
