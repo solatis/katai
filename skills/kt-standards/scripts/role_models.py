@@ -16,9 +16,11 @@ stderr, and `set` then writes nothing.
 """
 
 import argparse
+import fcntl
 import json
 import os
 import sys
+import tempfile
 
 # The roles of the subagents. explore finds and reads, and a cheap model
 # serves it. trace follows code across files, and needs a mid-size model.
@@ -33,6 +35,9 @@ SESSION = "session"
 STATE_FOLDER = (".local", "state", "katai")
 MANIFEST_PATH = STATE_FOLDER + ("install.json",)
 USER_MODELS_PATH = STATE_FOLDER + ("models.json",)
+# `set` holds a lock on this file while it reads and writes the user file, so
+# that two seeds that record their answers at the same time keep both.
+LOCK_PATH = STATE_FOLDER + ("models.lock",)
 DEFAULTS_KEY = "default_models"
 
 
@@ -124,7 +129,8 @@ def read_user_models(path):
     mapping where it does not exist.
 
     Raises RoleError that names path and the key where the file is no JSON
-    object of objects, a role is none of ROLES or a model is no string.
+    object of objects, a role is none of ROLES or a model is no string or an
+    empty one.
     """
     try:
         with open(path) as f:
@@ -142,16 +148,19 @@ def read_user_models(path):
             if role not in ROLES:
                 raise RoleError("%s: %s.%s is no role; the roles are %s"
                                 % (path, agent, role, ", ".join(ROLES)))
-            if not isinstance(model, str):
-                raise RoleError("%s: the model of %s.%s is no string" % (path, agent, role))
+            # An empty model would read as set, so the seed would never ask
+            # for it, and the model line would name no model.
+            if not isinstance(model, str) or not model:
+                raise RoleError("%s: the model of %s.%s is no string or is empty"
+                                % (path, agent, role))
     return data
 
 
 def write_user_models(path, user_models):
     """Write user_models beside path and rename it over path, creating its folder."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    temporary = path + ".tmp"
-    with open(temporary, "w") as f:
+    fd, temporary = tempfile.mkstemp(dir=os.path.dirname(path), prefix="models-", suffix=".tmp")
+    with os.fdopen(fd, "w") as f:
         json.dump(user_models, f, indent=2, sort_keys=True)
         f.write("\n")
     # The rename leaves the old file whole when the write is cut short.
@@ -175,6 +184,24 @@ def role_line(role, home):
     """
     installs, user_models = read_models(home)
     return model_line(role, sorted(installs), installs, user_models)
+
+
+def record_user_models(home, agent, pairs):
+    """Record each (role, model) of pairs for agent in the user file below
+    home, under the lock of LOCK_PATH.
+
+    Raises RoleError where either file cannot be read, or the agent or a role
+    is refused.
+    """
+    lock = os.path.join(home, *LOCK_PATH)
+    os.makedirs(os.path.dirname(lock), exist_ok=True)
+    with open(lock, "a") as held:
+        # The lock covers the read as well as the write, so that a second
+        # `set` reads the file that the first one wrote.
+        fcntl.flock(held, fcntl.LOCK_EX)
+        installs, user_models = read_models(home)
+        chosen = with_user_models(user_models, agent, pairs, installs)
+        write_user_models(os.path.join(home, *USER_MODELS_PATH), chosen)
 
 
 def model_pair(text):
@@ -216,16 +243,16 @@ def main(argv=None, home=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     home = os.path.expanduser("~") if home is None else home
     try:
+        if args.command == "set":
+            record_user_models(home, args.agent, args.pairs)
+            return 0
         installs, user_models = read_models(home)
         agents = sorted(installs)
         if args.command == "line":
             print(model_line(args.role, agents, installs, user_models))
-        elif args.command == "missing":
+        else:
             for agent, roles in roles_without_model(agents, installs, user_models).items():
                 print("%s: %s" % (agent, ", ".join(roles)))
-        else:
-            chosen = with_user_models(user_models, args.agent, args.pairs, installs)
-            write_user_models(os.path.join(home, *USER_MODELS_PATH), chosen)
     except (RoleError, OSError) as e:
         print("role_models: %s" % e, file=sys.stderr)
         return 2

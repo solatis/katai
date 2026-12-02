@@ -7,6 +7,7 @@ import os
 import random
 import shutil
 import tempfile
+import threading
 import unittest
 
 import role_models
@@ -114,12 +115,35 @@ class UserFileTest(unittest.TestCase):
         self.assertEqual(self.run_main("line", "explore")[1], "model: explore -- pi p/small\n")
         self.assertEqual(self.run_main("missing")[1], "")
 
-    def test_a_user_file_that_is_no_object_is_refused_with_its_path(self):
-        self.write(role_models.USER_MODELS_PATH, "[]")
-        status, out, err = self.run_main("line", "judge")
-        self.assertEqual(status, 2)
-        self.assertEqual(out, "")
-        self.assertIn("models.json", err)
+    def test_each_malformed_user_file_is_refused_with_its_path(self):
+        cases = {
+            "no object": "[]",
+            "a model that is no string": '{"pi": {"explore": 3}}',
+            "an empty model": '{"pi": {"explore": ""}}',
+            "a role outside the three": '{"pi": {"review": "m"}}',
+        }
+        for name, text in cases.items():
+            with self.subTest(name):
+                self.write(role_models.USER_MODELS_PATH, text)
+                status, out, err = self.run_main("line", "judge")
+                self.assertEqual(status, 2)
+                self.assertEqual(out, "")
+                self.assertIn("models.json", err)
+
+    def test_two_choices_recorded_at_once_are_both_kept(self):
+        # Each thread records one role of pi many times, and without the lock
+        # one thread's write would drop the other's role.
+        def record(role):
+            for i in range(300):
+                role_models.record_user_models(self.home, "pi", [(role, "m%d" % i)])
+
+        threads = [threading.Thread(target=record, args=(r,)) for r in ("explore", "trace")]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        _, chosen = role_models.read_models(self.home)
+        self.assertEqual(chosen, {"pi": {"explore": "m299", "trace": "m299"}})
 
     def test_a_manifest_of_the_earlier_form_gives_no_default(self):
         self.write(role_models.MANIFEST_PATH, json.dumps({
