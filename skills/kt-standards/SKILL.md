@@ -177,8 +177,8 @@ session keeps with the answer, and `subagent:` names the reader. `model:` is
 the model line of the judge role, and `prompt:` holds the line for the
 reader. Then the session starts the subagent that the `subagent:` line
 names, on the model that the `model:` line gives for the coding agent the
-session runs in. Where the line gives that agent the session's model, also as
-a role that is still unset, the session passes no model. It passes the text
+session runs in. Where the line gives that agent the session's model, or says
+that its role is still unset, the session passes no model. It passes the text
 of the `prompt:` line as the subagent's whole task, with no other word. The
 subagent sees none of the conversation, and its last message comes back to
 the session. This guide calls the three checks the cold read, the audit
