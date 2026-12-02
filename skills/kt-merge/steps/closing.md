@@ -15,9 +15,9 @@ that kept it; then the number of unresolved threads of other people that the
 step `pulls` showed for it; then who took each step, such as "merge: <skill>"
 or "tracker: gh issue close". Add one line per pull request that stopped, with
 the reason, and one line per postmortem: its `no record` or `no draft` line,
-or the path of the record with its count of picked and not picked lessons and of decisions.
-Add one line per kept worktree, with its path, which the owner removes once
-its changes are dealt with.
+or the path of the record with its count of picked and not picked lessons
+and of decisions. Add one line per kept worktree, with its path, which the
+owner removes once its changes are dealt with.
 
 Correct: `cache-expiry` (#20) and `cache-metrics` (#21, stacked on expiry) are
 green, GitHub would accept #20, and the step check shows 0 findings for both.
