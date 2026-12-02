@@ -1,6 +1,7 @@
 Write the postmortem's task for the pass `draft`, and start the subagent it
-names, on the model that the `model:` line gives for your agent, with the
-`prompt:` line it prints, and no other word:
+names, on the model that the `model:` line gives for your agent, or on none
+where it gives the session's model, with the `prompt:` line it prints, and
+no other word:
 
 ```
 python3 "{{postmortem_task}}" {{unit}} draft --out "{{task_file}}"
