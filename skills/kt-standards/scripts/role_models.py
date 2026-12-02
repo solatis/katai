@@ -6,11 +6,12 @@
     role_models.py set <agent> <role>=<model>...
 
 `line` prints the model line of one role, such as
-`model: trace -- claude sonnet; pi unset, the session's model until the seed asks`.
+`model: trace -- agent-a model-x; agent-b unset, the session's model until the seed asks`.
 It lists the model of every installed agent, because katai does not detect
 the coding agent that a session runs in. The session takes its own agent's
 entry, and passes that model when it starts a subagent of the role.
-`missing` prints one line per installed agent that has roles without a model.
+`missing` prints `<agent>: <role>, <role>` for each installed agent that has
+roles without a model.
 `set` records the user's models for one agent. A model is the id that the
 agent takes when it starts a subagent, or `session` for the session's model.
 
