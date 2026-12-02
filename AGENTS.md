@@ -153,6 +153,12 @@ that repository's instruction file.
   `role_models.py` and `reader_task.py`, from `../kt-standards/scripts`, so
   that the data and its errors keep their types. This departs from rule 10
   of `code.md`, one convention per concern (owner, 2026-12-02).
+- The seed builds the path of the plan stage's scripts from the path its own
+  script was run by, so that the seed's `allowed-tools` lines approve them,
+  and the paths of the scripts of `kt-standards` stay real paths, because no
+  `allowed-tools` line names them. This departs from rule 10 of `code.md`,
+  one convention per concern, until a change moves every stage to the first
+  form (approved with the plan of the seed's handoff, 2026-12-02).
 - An edit in a `kt-` folder reaches an agent when
   `python3 install.py install <agent>` runs again from the clone.
 - A sentence that several stages follow stands in the frame of each, and a
