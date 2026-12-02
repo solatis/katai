@@ -17,8 +17,7 @@ you read below:
 2. `draft`: you read that file and return the draft of the record, with the
    lessons the owner picked worked out in full: the evidence, a before
    and after, and a direction where a clear one exists. The merge session
-   shows the draft to the owner for review, and writes the record once the
-   owner approves it.
+   writes your draft as the record.
 
 The owner picks, for the reason "Lessons" gives, so each candidate states
 its assessment plainly enough to be judged on its own, and leaves the

@@ -726,10 +726,10 @@ STEPS = {
         Outcome("the owner picked lessons", "draft", (UNIT,), same_call),
         Outcome("the owner picked no lesson", "record", (UNIT,), same_call),
     ), None),
-    "draft": Step("the postmortem: the draft and its review", fixed_parts("draft"),
-                  unit_values, (
-        Outcome("the owner approved the draft", "record", (UNIT,), same_call),
-        Outcome("a redirect changes which lessons are picked", "draft", (UNIT,), same_call),
+    "draft": Step("the postmortem: the draft", fixed_parts("draft"), unit_values, (
+        Outcome("the reader returned the draft", "record", (UNIT,), same_call),
+        Outcome("the reader answered one line, `no draft` or `no record`", "after-unit",
+                (UNIT,), same_call),
     ), None),
     "record": Step("the postmortem: write the record", fixed_parts("record"), unit_values, (
         Outcome("the record is written", "after-unit", (UNIT,), same_call),

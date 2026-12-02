@@ -8,8 +8,9 @@ checks that run in a subagent" in `kt-standards/SKILL.md` says. The command:
 python3 "{{postmortem_task}}" {{unit}} draft --out "{{task_file}}"
 ```
 
-It returns the draft of the record of {{unit}}. Show the draft for review. A
-redirect is folded in: apply the owner's words to the draft, or where they
-change which lessons are picked, append them to `## Owner's answer` in
-{{candidates_file}} and run this step again, then show the result for review
-again.
+It returns the draft of the record of {{unit}}, and the record step writes
+the draft as the reader returned it. Where the reader answers one line,
+`no draft` or `no record`, write no record, and keep {{candidates_file}},
+which holds the owner's pick, and the task file. Keep the line for the
+closing lines, which tell the owner that the record of {{unit}} was not
+written and why.
