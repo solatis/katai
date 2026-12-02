@@ -8,12 +8,12 @@ This file is for agents that change katai itself.
 
 - `install.py` installs each folder `skills/kt-*` into a coding agent, and
   records what it wrote in one manifest. Its profile of each agent says
-  where the agent reads skills and subagents, and in which form, and holds
-  the agent's default model for each role, which each install records in
-  the manifest. A skill's
-  folder has the name the skill is installed and typed under, so that a
-  script that reaches another skill by `../kt-<name>/` finds it in the clone
-  and in an install. The installer fills the skill's installed path in for
+  where the agent reads skills and subagents, and in which form. It also
+  holds the agent's default model for each role of the subagents (explore,
+  trace and judge, record 0018), which each install records in the
+  manifest. A skill's folder has the name the skill is installed and typed
+  under, so that a script that reaches another skill by `../kt-<name>/`
+  finds it in the clone and in an install. The installer fills the skill's installed path in for
   `{{skill_dir}}` in each `SKILL.md`. The tests of `install.py` are in
   `test_install.py` beside it: `python3 -m unittest` at the root.
 - `e2e/` holds the one test that starts `install.py` as a program:
@@ -75,9 +75,10 @@ This file is for agents that change katai itself.
   `tasks/audit-reconcile.md` holds how an audit reconciles a change against
   its plan.
 - `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
-  part list `change_parts.py`, `reader_task.py`, and `role_models.py`, which
-  gives the model line of a role and keeps the user's models, with their
-  tests:
+  part list `change_parts.py`, `reader_task.py`, and `role_models.py`. That
+  script prints the line that names each installed agent's model for a role,
+  and keeps the user's own models in `~/.local/state/katai/models.json`.
+  Each folder of scripts holds its tests:
   `python3 -m unittest` in that folder.
 - `skills/kt-codebase-analysis/` runs when the owner types it or asks for
   it, also outside the stages. Its `scripts/` holds the step script and its
@@ -88,8 +89,9 @@ This file is for agents that change katai itself.
 
 ## Documentation strategy
 
-- A decision of weight is a record in `doc/adr/`, and `doc/adr/AGENTS.md`
-  says the form of a record. When a decision changes, its record is
+- A decision that changes how a stage or the installer works, and that a
+  later change could undo without knowing why, is a record in `doc/adr/`.
+  `doc/adr/AGENTS.md` says the form of a record. When a decision changes, its record is
   rewritten in place.
 - A rule that a stage follows lives in the texts of that stage, in its
   `steps/` and its `SKILL.md`, or in a rule file of `kt-standards`.
@@ -117,7 +119,9 @@ repository could use it unchanged.
   records and the README, because a stage text speaks only of the four things
   that every agent has: a skill the owner types, a shell command whose output
   is read, a skill by its name, and a subagent by its name, on a model that
-  the call passes.
+  the session passes when it starts the subagent. A script may print an
+  agent's name that it reads from the installer's manifest, such as the
+  model line of a role, because no stage text holds that name.
 - No outside skill by name. A stage hands a step to the skill the owner
   invoked or the one whose description covers the step, and gives it the
   values in words, so that the skill needs to know no katai file, header
