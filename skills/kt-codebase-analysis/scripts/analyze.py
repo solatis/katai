@@ -12,11 +12,12 @@ agent names its tools for reading, searching and finding files its own way.
     analyze.py --step N [--iteration I] [--confidence C]   a step of the lead
     analyze.py explore --step N                            a step of an agent
 
-The survey names the model of the explore role for each installed agent,
-which the script reads from katai's manifest and the user's file of models
-through `role_models.py` of kt-standards. Where the survey cannot read them,
-it exits 2 with one line `analyze: <reason>` on stderr. The script writes no
-file.
+The explorers run in the role explore, one of the roles of katai's
+subagents. The survey prints a line with each installed coding agent's model
+for that role, and `role_models.py` of kt-standards reads it from katai's
+manifest and the user's file of models. Where the survey cannot read those
+files, the script exits 2 with one line `analyze: <reason>` on stderr. The
+script writes no file.
 """
 
 import argparse
@@ -26,7 +27,8 @@ import sys
 SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The skill beside this one has the same relative path in the clone and in an
 # install (AGENTS.md, Layout), so `role_models` of kt-standards is imported
-# from its scripts folder.
+# from its scripts folder. The installer installs every skill of the clone,
+# so kt-standards is always there.
 sys.path.insert(0, os.path.join(os.path.dirname(SKILL), "kt-standards", "scripts"))
 from role_models import RoleError, read_model_line  # noqa: E402
 
@@ -79,10 +81,11 @@ SURVEY_FOCUS_AREAS = (
     "[Focus area N: based on scope and codebase structure]",
 )
 
-# The text names the subagent `kt-explorer` by its file, because pi starts a
-# subagent only by the name of its file. The model line lists the model of the
-# explore role for each installed agent, and the session passes its own
-# agent's model when it starts each explorer (ADR-0018).
+# The text names the subagent `kt-explorer` by its file, because the coding
+# agent pi starts a subagent only by the name of its file. The model line
+# lists each installed coding agent's model for the explore role, and the
+# session passes its own agent's model when it starts each explorer
+# (ADR-0018).
 SURVEY_DISPATCH = """\
 START ONE SUBAGENT PER FOCUS AREA, IN PARALLEL
 ==============================================
@@ -98,9 +101,9 @@ PARALLEL EXECUTION (MANDATORY):
 
     FORBIDDEN: Waiting for any subagent before starting the next.
 
-For EACH agent below, start the subagent `kt-explorer` on the model that
-this line gives for the agent you run in, and pass no model where it gives
-the session's model:
+For EACH agent below, start the subagent `kt-explorer`. Pass it the model
+that this line gives for the coding agent you run in, and pass no model
+where the line gives that coding agent the session's model:
 
     {explore_model}
 
@@ -488,9 +491,12 @@ def parse_args(argv):
 
 
 def main(argv=None, home=None):
-    """Print one step, and return 0, or 2 with one line on stderr where the
-    survey cannot read the models of the roles below home, the user's home
-    where it is None."""
+    """Print one step and return 0.
+
+    The survey reads the models of the roles below home, the user's home
+    where home is None, and returns 2 with one line on stderr where it cannot
+    read them.
+    """
     args = parse_args(argv)
     home = os.path.expanduser("~") if home is None else home
     path = os.path.abspath(__file__)
