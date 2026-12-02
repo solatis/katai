@@ -7,13 +7,13 @@ This file is for agents that change katai itself.
 ## Layout
 
 - `install.py` installs each folder `skills/kt-*` into a coding agent, and
-  records what it wrote in one manifest. Its profile of each agent says
-  where the agent reads skills and subagents, and in which form. It also
-  holds the agent's default model for each role of the subagents (explore,
-  trace and judge, record 0018), which each install records in the
-  manifest. A skill's folder has the name the skill is installed and typed
-  under, so that a script that reaches another skill by `../kt-<name>/`
-  finds it in the clone and in an install. The installer fills the skill's installed path in for
+  records what it wrote in one manifest. Its profile of each agent says where
+  the agent reads skills and subagents, and in which form. It also holds the
+  agent's default model for each role of the subagents (explore, trace and
+  judge, record 0018), which each install records in the manifest. A skill's
+  folder has the name the skill is installed and typed under, so that a script
+  that reaches another skill by `../kt-<name>/` finds it in the clone and in
+  an install. The installer fills the skill's installed path in for
   `{{skill_dir}}` in each `SKILL.md`. The tests of `install.py` are in
   `test_install.py` beside it: `python3 -m unittest` at the root.
 - `e2e/` holds the one test that starts `install.py` as a program:
@@ -81,8 +81,9 @@ This file is for agents that change katai itself.
   Each folder of scripts holds its tests:
   `python3 -m unittest` in that folder.
 - `skills/kt-codebase-analysis/` runs when the owner types it or asks for
-  it, also outside the stages. Its `scripts/` holds the step script and its
-  tests: `python3 -m unittest` in that folder. Its subagent
+  it, also outside the stages. Its `scripts/` holds the step script, which
+  imports `role_models.py` of `kt-standards`, so it needs that skill beside
+  it, and its tests: `python3 -m unittest` in that folder. Its subagent
   `subagents/kt-explorer.md` explores one focus area, the part of the
   codebase that the session running the skill assigns to it.
 - `doc/adr/` holds katai's decision records.
@@ -91,8 +92,8 @@ This file is for agents that change katai itself.
 
 - A decision that changes how a stage or the installer works, and that a
   later change could undo without knowing why, is a record in `doc/adr/`.
-  `doc/adr/AGENTS.md` says the form of a record. When a decision changes, its record is
-  rewritten in place.
+  `doc/adr/AGENTS.md` says the form of a record. When a decision changes, its
+  record is rewritten in place.
 - A rule that a stage follows lives in the texts of that stage, in its
   `steps/` and its `SKILL.md`, or in a rule file of `kt-standards`.
 - `README.md` holds what a user of katai needs, and this file holds what an
