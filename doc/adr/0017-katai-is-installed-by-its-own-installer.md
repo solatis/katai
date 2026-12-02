@@ -105,8 +105,9 @@ script is not executable, and a skill runs a shell script as
 
 A stage skill carries `disable-model-invocation: true` in its front matter,
 which Claude Code and pi read, so that no model opens it on its own. The
-last step of the seed runs the plan stage's step script by its path, which
-no gate covers, after it has written its report
+gate covers the skill's name and not its scripts, so the last step of
+`kt-start` runs the plan stage's step script by its path, after it has
+written its report
 ([0020](0020-the-seed-hands-its-unit-to-the-plan-stage.md)). For Codex,
 which reads that gate only from `agents/openai.yaml` in the skill's folder,
 the installer writes that file with `allow_implicit_invocation: false` into
