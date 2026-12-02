@@ -45,7 +45,7 @@ RUNS = STATE_FOLDER + ("runs",)
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 # The steps that print without the frame, because neither seeds a unit nor
 # reports on one.
-FRAMELESS = ("stop", "project")
+FRAMELESS = ("stop", "models", "project")
 
 
 class StepError(Exception):
@@ -194,6 +194,10 @@ def first_step(state, facts):
     # A Stop is tested first, by its type, because it holds no other value.
     if isinstance(state, Stop):
         return "stop"
+    # A role without a model comes before the note, because the models belong
+    # to the user and not to the repository.
+    if state.roles_without_model:
+        return "models"
     # A missing note comes before the argument and the candidates, because
     # the project is seeded before any unit.
     if note_case(state.note) == "none":
@@ -365,6 +369,15 @@ def project_values(state, facts):
             "command": command_again}
 
 
+def models_values(state, facts):
+    """Return the values of the step `models`: one line per installed agent
+    with the roles that have no model, and the script that records an
+    answer."""
+    return {"agents": bullets(["%s: %s" % (a, ", ".join(roles))
+                               for a, roles in sorted(state.roles_without_model.items())]),
+            "role_models": os.path.join(STANDARDS, "scripts", "role_models.py")}
+
+
 def stop_values(state, facts):
     return {"reason": state.reason}
 
@@ -379,6 +392,11 @@ UNIT = Option("unit", value=None, optional=False)
 INVOKED = Option("invoked", value=None, optional=True)
 
 
+# The options that `open` takes. The step `models` leads back to `open` with
+# them, so that the owner's command goes on as it was typed.
+OPEN_OPTIONS = (Option("next", value="yes", optional=True), INVOKED)
+
+
 def unit_kind_options(value):
     """Return the options of an outcome that names the kind of the unit.
 
@@ -390,6 +408,9 @@ def unit_kind_options(value):
 
 STEPS = {
     "stop": Step("the stage cannot run here", fixed_parts("stop"), stop_values, ()),
+    "models": Step("ask for the models of the roles", fixed_parts("models"), models_values, (
+        Outcome("every answer is recorded", "open", OPEN_OPTIONS),
+    )),
     "project": Step("seed the project", project_parts, project_values, ()),
     "argument": Step("what the owner asked for", fixed_parts("argument"), in_flight_values, (
         Outcome("the argument is empty or names plans in flight, and nothing else", "resume", ()),
@@ -442,8 +463,6 @@ STEPS = {
     )),
     "report": Step("write the seed report", fixed_parts("report"), in_flight_values, ()),
 }
-# The options that `open` takes, which no outcome leads to.
-OPEN_OPTIONS = (Option("next", value="yes", optional=True), INVOKED)
 
 
 def command(script, step, options):

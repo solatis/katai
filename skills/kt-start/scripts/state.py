@@ -130,7 +130,10 @@ Stop = namedtuple("Stop", "reason")
 # - note is the Note of the main checkout.
 # - model_lines maps the roles of the scouts, explore and trace, to the model
 #   line that `role_models` gives each.
-State = namedtuple("State", "by_label plans seed_reports branches pulls note model_lines")
+# - roles_without_model maps each installed agent that has roles without a
+#   model to those roles.
+State = namedtuple("State", "by_label plans seed_reports branches pulls note model_lines"
+                   " roles_without_model")
 # The roles in which the seed's scouts run.
 SCOUT_ROLES = ("explore", "trace")
 
@@ -1123,6 +1126,7 @@ def read_state(call, pool, checkout, github, home, since):
     installs, user_models = role_models.read_models(home)
     model_lines = {r: role_models.model_line(r, sorted(installs), installs, user_models)
                    for r in SCOUT_ROLES}
+    unset = role_models.roles_without_model(sorted(installs), installs, user_models)
     fetched = fetch.result()
     # A list that could not be read stays None, so that it shows as unknown
     # and not as empty.
@@ -1153,7 +1157,8 @@ def read_state(call, pool, checkout, github, home, since):
              + [unknown(label, reason) for label, reason in
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", mine_reason)) if reason])
-    return State(label_values(lines), plans, seed_reports, branches, pulls, note, model_lines)
+    return State(label_values(lines), plans, seed_reports, branches, pulls, note, model_lines,
+                 unset)
 
 
 def state_or_stop(cwd, home, today, execute=run):

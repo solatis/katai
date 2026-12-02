@@ -59,8 +59,9 @@ owner's instructions are all of these.
 ## What this stage writes
 
 Read and report. The seed writes the seed report, the local note with the
-owner's answers to the values asked once, and the note's line in the exclude
-file, and nothing else. Where an earlier version of katai left the note
+owner's answers to the values asked once, the note's line in the exclude
+file, and the owner's models of the roles through `role_models.py set`, and
+nothing else. Where an earlier version of katai left the note
 elsewhere, the seed first moves it. `kt-start-next` may also close a met
 milestone, where its step allows it. You write no code, documents or plans,
 create no tracker items or branches, make no commits and delete nothing.
