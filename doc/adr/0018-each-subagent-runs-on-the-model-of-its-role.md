@@ -29,8 +29,9 @@ Each subagent has one of three roles, named by purpose (owner, 2026-12-02,
 - judge judges critically: `kt-attacker`, `kt-auditor`, `kt-cold-reader` and
   `kt-postmortem`.
 
-The members are the owner's read-back answer of 2026-12-02, and the owner
-approved the sweeper in trace on the same day.
+The owner confirmed these members on 2026-12-02, when the seed read its
+reading of the roles back to the owner, and approved the sweeper in trace on
+the same day.
 
 The session passes the model of the role when it starts the subagent, in
 every agent, and no installed subagent file carries a model (owner,
@@ -39,11 +40,14 @@ of hard-coding it in the agent type? this was actually my intent earlier").
 A model changes without a reinstall.
 
 Each place that starts a subagent names its role and prints the model line of
-that role: `reader_task.py`, the plan's attack task, the postmortem task, the
-survey of `kt-codebase-analysis` and the step `scouts` of `kt-start`. The line
-lists the model of every installed agent, as in
-`model: trace -- claude sonnet; codex gpt-6.2-sol`, and the session takes the
-entry of the agent it runs in (owner, 2026-12-02, "Print every agent's": "the
+that role: `reader_task.py`, `attack_task.py` of the plan stage,
+`postmortem_task.py` of the merge stage, the survey of `kt-codebase-analysis`
+and the step `scouts` of `kt-start`. The line lists the model of every
+installed agent, as in
+`model: trace -- claude sonnet; codex gpt-6.2-sol; pi unset, the session's model until the seed asks`,
+and an agent whose role runs on the session's model reads
+`claude the session's model`. The session takes the entry of the agent it
+runs in (owner, 2026-12-02, "Print every agent's": "the
 model is smart enough to know what to do -- it adapts to the situation at
 hand"). An entry of the session's model, or of a role without a model, tells
 the session to pass no model.
@@ -67,13 +71,14 @@ Codex's documentation of its models, which describes `gpt-6-luna` for fast,
 narrowly scoped agents and `gpt-6.2-sol` for everyday agents that plan and
 use tools.
 
-The installed agents are those that the manifest's files name. An agent that
-an earlier katai installed has no default for any role until a reinstall
-records them.
+The installed agents are the agents that the manifest's files list. An agent
+that an earlier katai installed has no default for any role until a
+reinstall records them, so the next seed asks the owner for each of its
+three roles.
 
-Where an installed agent has a role without a model, the next seed asks the
-owner for it, before the project seed, and records the answer through
-`role_models.py set`. The answer `session` is recorded, so the seed does not
+Where an installed agent has a role without a model, the next seed in any
+repository asks the owner for it before every other step, and records the
+answer through `role_models.py set`. The answer `session` is recorded, so the seed does not
 ask again.
 
 The installer prints, among Codex's settings, `enabled = true` and
@@ -82,7 +87,8 @@ Codex's documentation does not name that setting, and its source does
 (`codex-rs/features/src/feature_configs.rs` and `lib.rs`). The owner chose to
 print it (owner, 2026-12-02, "Print the setting").
 
-`--model` ends (owner, 2026-12-02, "Looks good" on ending it).
+The installer's option `--model` ends (owner, 2026-12-02, "Looks good" on
+ending it).
 
 ## Rejected alternatives
 
@@ -122,9 +128,9 @@ The model line grows by one entry with each installed agent.
 
 A script of a stage reaches `role_models.py` and `reader_task.py` of
 kt-standards by an import from `../kt-standards/scripts`, and reaches
-`check_steps.py` as a process. A check returns a report, which crosses as
-text, and a model line and a shared function return data, which an import
-gives with its errors typed.
+`check_steps.py` as a process. A check returns a report, and a report
+crosses a process as text. A model line and a shared function return data,
+and an import gives that data with its errors as types.
 
 That the session passes the model to its agent shows only in a session, and
 no test reaches it.
