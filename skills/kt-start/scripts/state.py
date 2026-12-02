@@ -1132,7 +1132,11 @@ def read_state(call, pool, checkout, github, home, since):
     plans, seed_reports, plans_reason = read_plans(plans_dir(home, host, repo))
     docs = read_docs(call, checkout.top)
     note = read_note(call, checkout)
-    model_lines, unset = scout_models(*role_models.read_models(home))
+    # A file of models that cannot be read raises RoleError, which stops the
+    # seed with the file's path, because the scouts and the step `models`
+    # both need it.
+    installs, user_models = role_models.read_models(home)
+    model_lines, unset = scout_models(installs, user_models)
     fetched = fetch.result()
     # A list that could not be read stays None, so that it shows as unknown
     # and not as empty.
