@@ -14,8 +14,8 @@ answered during planning phase" (owner, 2026-12-02).
 
 ## Decision
 
-The seed writes its report to disk and replies with the report's path and one
-line per issue. In the same turn it runs the plan stage's step script with
+The seed writes its report to disk and replies with the report's path, one
+line per issue and one line per kind of leftover. In the same turn it runs the plan stage's step script with
 `open --unit <unit>`, and the plan stage's frame holds from there (owner,
 2026-12-02).
 
@@ -34,8 +34,9 @@ the issue it concerns, or into the unit's first plan where it concerns no
 single issue, with a recommendation. The review lists them, and its approval
 settles them (owner, 2026-12-02).
 
-The leftovers leave the report, because `kt-start` with no argument lists
-them. The plan stage still creates a missing tracker item first and leaves an
+The leftovers leave the report, and the reply names one line per kind of
+leftover, with its count, so that the owner sees a dirty or stale checkout
+before the plans are written (owner, 2026-12-02). The plan stage still creates a missing tracker item first and leaves an
 existing one alone (owner, 2026-12-02).
 
 ## Rejected alternatives
