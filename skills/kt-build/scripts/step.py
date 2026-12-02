@@ -805,7 +805,9 @@ def entry_action(exists, head, changes, branch):
 
 def enter_issue(run_in, main, worktree, branch, start):
     """Bring the worktree to the issue's branch, creating the worktree from
-    the main checkout, or the branch at start, where either is missing.
+    the main checkout, or the branch where it is missing. A branch that only
+    origin holds, as one pushed from another clone, is taken from origin, and
+    a new branch is cut at start.
 
     run_in gives the function that runs git in a folder, as `runner` does.
     Returns None, or the reason the worktree could not be brought there, such
@@ -828,17 +830,27 @@ def enter_issue(run_in, main, worktree, branch, start):
     if action == REFUSE:
         return ("the worktree %s holds changes, so it does not switch to %s; commit or "
                 "discard them first: %s" % (worktree, branch, "; ".join(changes.splitlines())))
-    known, _ = git_out(run_in(main), "rev-parse", "--verify", "--quiet", "refs/heads/" + branch)
-    # A branch cut from origin's base does not track the base, so that its
-    # first push sets its own upstream.
-    cut = ["--no-track", "-b", branch] if action == ADD else ["--no-track", "-c", branch]
+    local, _ = git_out(run_in(main), "rev-parse", "--verify", "--quiet", "refs/heads/" + branch)
+    remote, _ = git_out(run_in(main), "rev-parse", "--verify", "--quiet",
+                        "refs/remotes/origin/" + branch)
+    new = "-b" if action == ADD else "-c"
+    if local:
+        cut = [branch]
+    # A branch that only origin holds keeps its pull request's commits and
+    # tracks origin's branch, so that a fix pushes onto the pull request.
+    elif remote:
+        cut = ["--track", new, branch, "origin/" + branch]
+    # A new branch cut from origin's base does not track the base, so that
+    # its first push sets its own upstream.
+    else:
+        cut = ["--no-track", new, branch, start]
     if action == ADD:
-        args = ["worktree", "add", worktree, branch] if known else \
-            ["worktree", "add"] + cut + [worktree, start]
+        # `git worktree add` takes the folder before the branch it starts at.
+        args = ["worktree", "add", worktree] + cut if local else \
+            ["worktree", "add"] + cut[:-1] + [worktree, cut[-1]]
         _, reason = git_out(run_in(main), *args)
     else:
-        args = ["switch", branch] if known else ["switch"] + cut + [start]
-        _, reason = git_out(run_in(worktree), *args)
+        _, reason = git_out(run_in(worktree), "switch", *cut)
     return reason
 
 
@@ -846,24 +858,44 @@ def run_path(main, unit, home):
     """Return the run file of this stage for the unit, in the repository whose
     main checkout is main."""
     # Two sessions build two units of one repository side by side, and each
-    # unit gets a file of its own. Sixteen hex characters keep the file name
-    # short, and two runs of one machine meet the same name only by chance.
-    key = "%s\0%s" % (os.path.realpath(main), unit)
-    digest = hashlib.sha256(key.encode()).hexdigest()[:16]
-    return os.path.join(home, *RUNS, "%s-%s.json" % (STAGE, digest))
+    # unit gets a file of its own. The name opens with the digest of the main
+    # checkout, so that a stop finds every run of the repository.
+    return os.path.join(home, *RUNS, "%s-%s.json" % (runs_prefix(main), digest_of(unit)))
+
+
+def digest_of(text):
+    """Return the first sixteen hex characters of the SHA-256 of text."""
+    # Sixteen characters keep a file name short, and two texts of one
+    # machine meet the same digest only by chance.
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def runs_prefix(main):
+    """Return the start of the name of every run file of the repository whose
+    main checkout is main."""
+    return "%s-%s" % (STAGE, digest_of(os.path.realpath(main)))
+
+
+def remove_runs(main, home):
+    """Remove every run file of the repository whose main checkout is main."""
+    folder = os.path.join(home, *RUNS)
+    for name in os.listdir(folder) if os.path.isdir(folder) else []:
+        if name.startswith(runs_prefix(main) + "-"):
+            os.remove(os.path.join(folder, name))
 
 
 def read_run(path):
     """Return the State and the facts that the run file holds.
 
-    Raises StepError that names `open` when no stage was opened in this
-    checkout.
+    Raises StepError that names `open` when no stage was opened for the unit
+    in this repository.
     """
     try:
         with open(path) as f:
             data = json.load(f)
     except FileNotFoundError:
-        raise StepError("no run of %s in this checkout; run `open` first" % STAGE)
+        raise StepError("no run of %s for this unit in this repository; run `open` "
+                        "first" % STAGE)
     except ValueError as e:
         raise StepError("the run file %s is no JSON (%s); run `open` again" % (path, e))
     try:
@@ -877,11 +909,11 @@ def checked_issue(state, facts, issue):
     """Refuse a call whose issue is no issue of the run.
 
     Raises StepError that names `open`, because the run file then belongs to
-    another run of the stage in this checkout.
+    another run of the stage for the unit.
     """
     slugs = [slug_of(p) for p in run_plans(state, facts)]
     if issue not in slugs:
-        raise StepError("the run in this checkout holds no issue %s; run `open` to start "
+        raise StepError("the run of this unit holds no issue %s; run `open` to start "
                         "again" % issue)
 
 
@@ -1016,7 +1048,10 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
                 facts = {"starts": recorded_starts(state, call_facts)}
                 if unit:
                     facts["unit"] = unit
-                    state = with_tree(state, worktree_of(state, facts))
+                # The changes are counted in the worktree of the run's plans,
+                # which the owner's words narrow, and none before a unit is
+                # named.
+                state = with_tree(state, worktree_of(state, {**call_facts, **facts}))
         else:
             unit = call_facts["unit"]
             state, facts = read_run(run_path(main_checkout_path, unit, home))
@@ -1043,12 +1078,12 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         # 4. add the facts and record them
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
-        # A stop writes no run file, and removes the run file of an earlier
-        # run of the unit, so that a later call names `open`. A run without a
-        # unit has no run file.
-        if path and name == "stop" and os.path.exists(path):
-            os.remove(path)
-        elif path and name != "stop":
+        # A stop writes no run file, and removes every run file of the
+        # repository, so that a later call names `open`. A run without a unit
+        # has no run file.
+        if name == "stop":
+            remove_runs(main_checkout_path, home)
+        elif path:
             write_run(path, state, facts_to_record(name, facts))
     # A folder that cannot be written, as under a sandbox that lets a command
     # write in the workspace only, is reported in one line and not as a

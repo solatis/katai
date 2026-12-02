@@ -7,6 +7,7 @@ import json
 import os
 import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -202,21 +203,24 @@ class UnitTest(unittest.TestCase):
 
 class WorktreeTest(unittest.TestCase):
     def test_each_unit_is_built_in_its_worktree(self):
-        a, b = plan("a"), plan("b", "a")
-        # Each row holds the branches of the state and the unit's worktree.
+        a, b, c = plan("a"), plan("b", "a"), plan("c")
+        # Each row holds the branches of the state, the facts of the call and
+        # the unit's worktree.
         cases = {
-            "no checkout holds a branch of the unit": ([], "/h/worktrees/unit-u"),
+            "no checkout holds a branch of the unit": ([], {}, "/h/worktrees/unit-u"),
             "a checkout holds a branch of the unit": (
-                [branch("a", "open", 1, worktree="/main")], "/main"),
+                [branch("a", "open", 1, worktree="/main")], {}, "/main"),
             "a checkout holds a branch of another unit": (
-                [branch("x", worktree="/main")], "/h/worktrees/unit-u"),
+                [branch("x", worktree="/main")], {}, "/h/worktrees/unit-u"),
             "two checkouts hold branches of the unit": (
-                [branch("a", worktree="/main"), branch("b", worktree="/other")], None),
+                [branch("a", worktree="/main"), branch("b", worktree="/other")], {}, None),
+            "the owner's words leave out the plan whose branch a checkout holds": (
+                [branch("c", worktree="/main")], {"issues": "a"}, "/h/worktrees/unit-u"),
         }
-        for name, (branches, worktree) in cases.items():
+        for name, (branches, facts, worktree) in cases.items():
             with self.subTest(name):
-                state = a_state(plans=[a, b], branches=branches)
-                self.assertEqual(step.worktree_of(state, {}), worktree)
+                state = a_state(plans=[a, b, c], branches=branches)
+                self.assertEqual(step.worktree_of(state, facts), worktree)
 
     def test_each_worktree_gets_its_entry_action(self):
         # Each row holds whether the worktree exists, its branch, its changes
@@ -234,15 +238,25 @@ class WorktreeTest(unittest.TestCase):
                 self.assertEqual(step.entry_action(exists, head, changes, "b"), action)
 
     def test_enter_issue_moves_the_units_worktree_from_branch_to_branch(self):
-        # A walkthrough of one unit: the worktree is added on a new branch a,
-        # the next branch b is cut in it from a, the worktree switches back
-        # to a, and an untracked file then stops the switch to b.
+        # A walkthrough of one unit in a clone of an origin that holds the
+        # branch `p` of a pull request pushed from elsewhere:
+        # 1. The worktree is added on a new branch a, cut from origin/main and
+        #    tracking nothing.
+        # 2. The next branch b is cut in it from a, and it switches back to a.
+        # 3. An untracked file stops the switch to b.
+        # 4. Once the worktree is gone, it is added again on the existing b.
+        # 5. The branch p is taken from origin with its commit.
         root = tempfile.mkdtemp(prefix="kt-build-enter-")
         self.addCleanup(shutil.rmtree, root)
-        main = os.path.join(root, "main")
-        os.makedirs(main)
-        git_in(main, "init", "-q", "-b", "main")
+        origin, main = os.path.join(root, "origin.git"), os.path.join(root, "main")
+        git_in(root, "init", "-q", "--bare", "-b", "main", origin)
+        git_in(root, "clone", "-q", origin, main)
         git_in(main, "commit", "-q", "--allow-empty", "-m", "first")
+        git_in(main, "push", "-q", "origin", "HEAD:main")
+        git_in(main, "commit", "-q", "--allow-empty", "-m", "on p")
+        git_in(main, "push", "-q", "origin", "HEAD:p")
+        git_in(main, "reset", "-q", "--hard", "origin/main")
+        git_in(main, "fetch", "-q", "origin")
         worktree = os.path.join(root, "worktrees", "unit-u")
 
         def run_in(folder):
@@ -251,17 +265,34 @@ class WorktreeTest(unittest.TestCase):
         def head():
             return git_in(worktree, "rev-parse", "--abbrev-ref", "HEAD")
 
-        self.assertIsNone(step.enter_issue(run_in, main, worktree, "a", "main"))
+        # 1. a new branch from origin's base
+        self.assertIsNone(step.enter_issue(run_in, main, worktree, "a", "origin/main"))
         self.assertEqual(head(), "a")
+        upstream = subprocess.run(["git", "rev-parse", "--abbrev-ref", "a@{upstream}"],
+                                  cwd=worktree, capture_output=True)
+        self.assertNotEqual(upstream.returncode, 0)
         git_in(worktree, "commit", "-q", "--allow-empty", "-m", "on a")
+
+        # 2. a stacked branch, and back
         self.assertIsNone(step.enter_issue(run_in, main, worktree, "b", "a"))
         self.assertEqual(head(), "b")
-        self.assertIsNone(step.enter_issue(run_in, main, worktree, "a", "main"))
+        self.assertIsNone(step.enter_issue(run_in, main, worktree, "a", "origin/main"))
         self.assertEqual(head(), "a")
+
+        # 3. a change stops the switch
         with open(os.path.join(worktree, "new.txt"), "w") as f:
             f.write("x\n")
         self.assertIn("new.txt", step.enter_issue(run_in, main, worktree, "b", "a"))
         self.assertEqual(head(), "a")
+
+        # 4. the worktree again, on an existing branch
+        git_in(main, "worktree", "remove", "--force", worktree)
+        self.assertIsNone(step.enter_issue(run_in, main, worktree, "b", "a"))
+        self.assertEqual(head(), "b")
+
+        # 5. a branch that only origin holds
+        self.assertIsNone(step.enter_issue(run_in, main, worktree, "p", "origin/main"))
+        self.assertEqual(git_in(worktree, "log", "-1", "--format=%s"), "on p")
 
 
 class LandingOrderTest(unittest.TestCase):
@@ -322,6 +353,7 @@ class MainTest(unittest.TestCase):
         # worktree anywhere, and returns the reason of a refusal where a test
         # sets one.
         self.refusal = None
+        self.entered = []
 
     def call(self, *argv):
         """Run main with argv and return the status, stdout and stderr."""
@@ -330,8 +362,13 @@ class MainTest(unittest.TestCase):
             status = step.main(list(argv), cwd=self.root, home=self.home,
                                read=lambda cwd, home: self.state,
                                fresh=lambda cwd, home: self.fresh,
-                               enter=lambda *args: self.refusal)
+                               enter=self.enter)
         return status, out.getvalue(), err.getvalue()
+
+    def enter(self, run_in, main, worktree, branch, start):
+        """Record the worktree, the branch and the start that main asks for."""
+        self.entered.append((worktree, branch, start))
+        return self.refusal
 
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
         # Issues a and b, b stacked on a, go through their commits, checks,
@@ -402,7 +439,22 @@ class MainTest(unittest.TestCase):
         self.state = a_state(plans=[plan("a"), plan("c", unit="w")])
         _, out, _ = self.call("open")
         self.assertEqual(list(next_commands(out)), ["the owner named the unit"])
+        # Before a unit is named, no worktree is known, and no change counts.
+        self.assertNotIn("unknown", out)
         self.assertFalse(os.path.exists(os.path.join(self.home, *step.RUNS)))
+
+    def test_each_step_of_an_issue_enters_its_worktree_at_its_start(self):
+        self.call("open")
+        self.call("branch", "--issue", "a", "--unit", "u")
+        self.call("branch", "--issue", "b", "--unit", "u")
+        self.assertEqual(self.entered, [("/h/worktrees/unit-u", "a", "origin/main"),
+                                        ("/h/worktrees/unit-u", "b", "a")])
+
+    def test_a_stop_removes_the_runs_of_the_repository(self):
+        self.call("open")
+        self.state = Stop("no GitHub origin")
+        self.call("open")
+        self.assertEqual(os.listdir(os.path.join(self.home, *step.RUNS)), [])
 
     def test_a_refused_entry_leaves_the_run(self):
         self.call("open")
