@@ -314,8 +314,9 @@ def in_flight_values(state, facts):
 
 
 def plan_script(script):
-    """Return the path of the plan stage's step script, in the skill folder
-    beside the seed's, where script is the path the seed's script ran by.
+    """Return the path of the plan stage's step script, in the folder
+    `kt-plan` beside the seed's skill folder. script is the path that the
+    seed's step script ran by.
 
     The path keeps the prefix that script was run by, `..` included, so that
     the agent approves the plan stage's commands as it approves the seed's.
@@ -500,7 +501,7 @@ def render_step(name, state, facts, texts, script):
     """
     step = STEPS[name]
     # A placeholders function reads the path that this script was run by from
-    # the facts, as the report does for the plan stage's script beside it.
+    # the facts, as `report_values` does for the plan stage's step script.
     values = step.placeholders(state, {**facts, "script": script})
     parts = step.parts(state, facts)
     missing = [p for p in parts if p not in texts]
@@ -508,9 +509,9 @@ def render_step(name, state, facts, texts, script):
         raise StepError("no part %s in the steps folder" % ", ".join(missing))
     body = "\n\n".join(fill(texts[p].strip("\n"), values) for p in parts)
     text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
-    # A last step has no "Next": it ends the stage's turn, or its text names
-    # the command that comes next, such as the plan stage's that the report
-    # runs.
+    # A last step has no "Next", because it either ends the stage's turn or
+    # names the next command in its own text, as the step `report` names the
+    # plan stage's `open`.
     if step.outcomes:
         text += "\n## Next\n\n" + "\n".join(
             "- %s: `%s`" % (o.words, command(script, o.step, o.options)) for o in step.outcomes
