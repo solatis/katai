@@ -195,6 +195,18 @@ def git_diff(scope):
                           passing=(0,), with_stderr=False)
 
 
+def checkout_top():
+    """Return the top folder of the checkout that the script runs in, which
+    each task names as the root of its paths.
+
+    Raises TaskError where the folder is in no checkout.
+    """
+    # A reader starts in the session's project folder, which may be another
+    # checkout of the repository than the one that holds the change.
+    return run_for_output(["git", "rev-parse", "--show-toplevel"], passing=(0,),
+                          with_stderr=False).strip()
+
+
 def placeholders_of_read(request):
     """Return the texts that a cold read's task holds: the scope, the part and its spans."""
     args = request.args
@@ -203,7 +215,8 @@ def placeholders_of_read(request):
     # refuses, so a spans text never holds an error.
     spans = run_for_output(["python3", script, args.scope, str(args.part)],
                            passing=(0,), with_stderr=False)
-    return {"scope": args.scope, "part": str(args.part), "spans": spans.strip("\n")}
+    return {"scope": args.scope, "part": str(args.part), "spans": spans.strip("\n"),
+            "checkout": checkout_top()}
 
 
 def placeholders_of_audit(request):
@@ -222,6 +235,7 @@ def placeholders_of_audit(request):
         "words": words_of_audit(args.scope, args.changed_only, args.plan, args.focus, args.also),
         "step_check": step_check.strip("\n"),
         "standards": STANDARDS,
+        "checkout": checkout_top(),
     }
     # A path has no changed lines, and its task holds no fragment that names
     # them, so git is asked only for a range.
@@ -252,7 +266,7 @@ def placeholders_of_attack(request):
     scope = request.args.scope
     if not request.scope_is_range:
         raise TaskError("the attack reads a range, and %s is none" % scope)
-    return attack_texts(scope, git_diff(scope))
+    return {**attack_texts(scope, git_diff(scope)), "checkout": checkout_top()}
 
 
 # The arguments of each kind of task, each as the names and the options that

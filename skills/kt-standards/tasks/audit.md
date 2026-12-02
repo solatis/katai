@@ -1,5 +1,8 @@
 # Audit against the standards
 
+The change lives in the checkout at {{checkout}}. Every path below is
+relative to it, and you read each file there.
+
 The caller's words: {{words}}
 
 You audit the scope against the rule files of one subject. Without a
