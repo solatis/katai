@@ -63,24 +63,22 @@ it is never dropped.
    ruled on. "Settled by" is a path, "owner, <date>", or `proposal`. An
    owner row needs the decision, the owner's words or the label of the
    choice the owner picked, quoted, and the date; its "why" is the owner's
-   reason when they gave one and "owner's call" otherwise. A proposal row
-   is a choice the owner
-   has not ruled on, so it carries the reason and the alternative that
-   lost, or it is a question asked before the review. Every new type, route,
-   table, column or module the owner did not name is a row marked
-   `proposal`, so no choice hides in a sketch. The row of a new name says
-   what sets the named thing apart, as `names.md` of the standards
+   reason when they gave one and "owner's call" otherwise. A proposal row is
+   a choice the owner has not ruled on, so it carries the reason and the
+   alternative that lost, or the owner is asked about it before the review.
+   Every new type, route, table, column or module the owner did not name is
+   a row marked `proposal`, so no choice hides in a sketch. The row of a new
+   name says what sets the named thing apart, as `names.md` of the standards
    asks. "Rejected, and why" names the alternative that lost and what sank
    it, so that a later change that reopens it knows what it must answer.
    "Cost" is what the end state lacks or must now keep, such as a
-   limitation, a slower path or a rule the code must keep, and a risk of
-   the path that no test pins, such as a replacement that may answer
-   differently. What rule 15 of `code.md` says keeps nothing is no reason and
-   no cost. Put here everything the
-   conversation established that the code will not show: a dependency's
-   defect, an owner preference, a reversal of an earlier rule. A decision
-   another plan of the unit also rests on is a row here too, worded the
-   same.
+   limitation, a slower path or a rule the code must keep, and a risk of the
+   path that no test pins, such as a replacement that may answer
+   differently. What rule 15 of `code.md` says keeps nothing is no reason
+   and no cost. Put here everything the conversation established that the
+   code will not show: a dependency's defect, an owner preference, a
+   reversal of an earlier rule. A decision another plan of the unit also
+   rests on is a row here too, worded the same.
 3. Verified facts. What you checked against dependencies, a library's
    documentation, a running tool or the documents, each with its evidence
    (`path:line`, a commit, a command's output, a dated session), so the
@@ -189,8 +187,9 @@ it is never dropped.
    recommendation, one line each. An entry goes into the plan of the issue it
    concerns, and an entry that concerns no single issue goes into the unit's
    first plan. An entry that would make an issue materially different work
-   is asked before the plans are written, as a question that the plan cannot
-   answer is. The review's approval settles the rest.
+   is asked of the owner before the plans are written, and the answer
+   becomes a Rationale row settled by the owner. The review's approval
+   settles the rest.
 
 ## The sketch
 
