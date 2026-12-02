@@ -184,8 +184,9 @@ class TaskInARepositoryTest(unittest.TestCase):
         self.range = self.base + "...HEAD"
         self.out = os.path.join(self.repo, "task.md")
         # The models of the roles are read below a scratch home. Its manifest
-        # names one file of pi, whose path and hash nothing reads, and so
-        # installs pi. Its user file gives pi's judge a model.
+        # lists pi as the agent of one file, which makes pi an installed
+        # agent, and nothing reads the file's path or hash. Its user file
+        # gives pi's judge a model.
         self.home = tempfile.mkdtemp(prefix="reader-task-home-")
         self.addCleanup(shutil.rmtree, self.home)
         self.write_home(role_models.MANIFEST_PATH,
