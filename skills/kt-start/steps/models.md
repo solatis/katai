@@ -33,4 +33,5 @@ to the owner and stop the seed, with no command after it.
 Where every command exits 0, run the command of `open` below with the
 options that the first call of `open` in this run had: `--next yes` where
 `kt-start-next` opened the run, and `--invoked` where the owner's argument
-named a skill.
+named a skill. This session ran that call, so its options are in this
+conversation.
