@@ -1,19 +1,20 @@
 # katai
 
 katai is a staged workflow for three coding agents: Claude Code, Codex and
-pi. A piece of work moves through four stages, and only your own command
-opens the next one:
+pi. A piece of work moves through four stages. You open the seed, the build
+and the merge with your own command, and the seed goes on into the plan
+stage by itself:
 
-| Command                   | What it does                                                                            |
-| ------------------------- | --------------------------------------------------------------------------------------- |
-| `kt-start <task or item>` | reads the repository, shapes the work and puts its choices to you                       |
-| `kt-start-next`           | finds the next piece of work in the tracker and starts it                               |
-| `kt-plan`                 | writes one plan per issue and shows the plans for your review                           |
-| `kt-build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests |
-| `kt-merge`                | lands each approved pull request and records lessons from your reviews                  |
+| Command                   | What it does                                                                             |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| `kt-start <task or item>` | reads the repository, shapes the work, puts its choices to you and goes on to plan it    |
+| `kt-start-next`           | finds the next piece of work in the tracker and starts it                                |
+| `kt-plan`                 | writes one plan per issue and shows the plans for your review, and resumes a seeded unit |
+| `kt-build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests  |
+| `kt-merge`                | lands each approved pull request and records lessons from your reviews                   |
 
-Each command is an installed skill, which you type in each agent's own way,
-as Install says. The skill
+Each command you type is an installed skill, which you type in each agent's
+own way, as Install says. The skill
 `kt-codebase-analysis` maps a codebase, or one part of it, in a stage or
 outside one.
 
@@ -34,7 +35,8 @@ python3 install.py install claude codex pi
 
 Each agent starts an installed skill in its own way: Claude Code as
 `/kt-start`, Codex as `$kt-start`, and pi as `/skill:kt-start`. Only you
-start a stage: no model opens one by itself.
+start a stage, and the seed opens the plan stage after its report. No model
+opens a stage by itself otherwise.
 
 The installer writes these folders:
 
