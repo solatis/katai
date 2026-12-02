@@ -122,16 +122,18 @@ katai keeps everything of a repository in one folder,
 `~/.local/state/katai/<host>/<owner>/<repo>`, such as
 `~/.local/state/katai/github.com/<owner>/<repo>`, outside every checkout, so
 that a cleared session and a linked worktree find it: the plans in `plans/`,
-the lessons records in `lessons/`, and in `worktrees/` the temporary
-worktree where a merged change is picked onto a release branch. After a
-unit of work merges, katai lists the lessons your reviews' remarks suggest
-and asks you which to capture. It
-then drafts those with their evidence, a before and after from the work
+the lessons records in `lessons/`, and in `worktrees/` the temporary worktree
+where a merged change is picked onto a release branch. `worktrees/` also holds
+one worktree per unit in build, `unit-<slug>`, where `kt-build` builds the
+unit's issues, so that several sessions can build several units of one
+repository at the same time. `kt-merge` removes it after the unit's last
+merge, and keeps it where it holds changes. After a unit of work merges, katai
+lists the lessons your reviews' remarks suggest and asks you which to capture.
+It then drafts those with their evidence, a before and after from the work
 and, where a clear one exists, a direction for the fix. Once you approve the
-draft, it writes it to the repository's `lessons/` and
-changes no rule. You read the records of several units together and decide
-which rules change, so that no rule swings
-on the remarks of a single unit.
+draft, it writes it to the repository's `lessons/` and changes no rule. You
+read the records of several units together and decide which rules change, so
+that no rule swings on the remarks of a single unit.
 
 That folder lies outside the project, and the review watch of `kt-github`
 keeps its state in `~/.cache/gh-pr-watch`, or below `XDG_CACHE_HOME` where
