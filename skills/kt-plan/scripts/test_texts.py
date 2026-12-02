@@ -20,8 +20,8 @@ REPORT_TEXT = os.path.join(os.path.dirname(step.SKILL), "kt-start", "steps", "re
 
 
 def write_models(home):
-    """Write below home a manifest that records an install of pi, and a user
-    file that gives pi's judge the model `p/strong`."""
+    """Write below home a manifest whose one file names pi, which counts pi as
+    installed, and a user file that gives pi's judge the model `p/strong`."""
     folder = os.path.join(home, ".local", "state", "katai")
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "install.json"), "w") as f:
@@ -98,12 +98,15 @@ class TextsOfTheCloneTest(unittest.TestCase):
         with open(plan, "w") as f:
             f.write("# Outcome\n\nThe uploads retry.\n")
         write_models(root)
+        # A list where the object of agents goes is refused, although it is
+        # JSON.
         with open(os.path.join(root, ".local", "state", "katai", "models.json"), "w") as f:
             f.write("[]")
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+        err, printed = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(printed):
             self.assertEqual(attack_task.main([plan, "--out", out], home=root), 2)
         self.assertEqual(len(err.getvalue().splitlines()), 1)
+        self.assertEqual(printed.getvalue(), "")
         self.assertFalse(os.path.exists(out))
 
     def test_a_plan_that_is_no_utf8_is_one_line(self):
@@ -113,6 +116,8 @@ class TextsOfTheCloneTest(unittest.TestCase):
         with open(plan, "wb") as f:
             f.write(b"# Outcome\n\xe9\n")
         err = io.StringIO()
+        # The home holds no file of models, which reads as no install, so
+        # only the plan's bytes fail.
         with contextlib.redirect_stderr(err):
             self.assertEqual(attack_task.main([plan, "--out", os.path.join(root, "t.md")],
                                               home=root), 2)
