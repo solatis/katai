@@ -22,15 +22,15 @@ class ModelOfTest(unittest.TestCase):
         # None draws a role without a default or without a choice.
         models = [None, SESSION, "m1", "m2"]
         for _ in range(500):
-            installs = {a: {r: rng.choice(models) for r in role_models.ROLES} for a in agents}
-            chosen = {a: {r: rng.choice(models) for r in role_models.ROLES} for a in agents}
-            installs = {a: {r: m for r, m in d.items() if m is not None} for a, d in installs.items()}
-            chosen = {a: {r: m for r, m in d.items() if m is not None} for a, d in chosen.items()}
-            for a in agents:
-                for r in role_models.ROLES:
-                    expected = chosen[a].get(r, installs[a].get(r))
-                    self.assertEqual(role_models.model_of(a, r, installs, chosen), expected,
-                                     "seed %d" % seed)
+            drawn = {(a, r): (rng.choice(models), rng.choice(models))
+                     for a in agents for r in role_models.ROLES}
+            installs = {a: {r: d for (a2, r), (_, d) in drawn.items() if a2 == a and d}
+                        for a in agents}
+            chosen = {a: {r: c for (a2, r), (c, _) in drawn.items() if a2 == a and c}
+                      for a in agents}
+            for (a, r), (c, d) in drawn.items():
+                self.assertEqual(role_models.model_of(a, r, installs, chosen),
+                                 c if c is not None else d, "seed %d" % seed)
 
 
 class ModelLineTest(unittest.TestCase):
