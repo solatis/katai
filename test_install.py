@@ -160,9 +160,11 @@ SUBAGENT = install.Subagent("kt-x", "Reads code: it changes nothing", install.RE
 
 
 class SubagentFileTest(unittest.TestCase):
-    # Before the roles, Claude Code's profile wrote a `model:` line into the
-    # files of `kt-locator` and `kt-tracer`, and of no other subagent. Their
-    # files now hold no model line, as the file of `kt-x` does.
+    # Before katai gave its subagents roles, Claude Code's profile wrote a
+    # `model:` line into the files of `kt-locator` and `kt-tracer`, and of no
+    # other subagent. Every profile runs the two names, so that no profile
+    # writes a model line into them, as none does into `kt-x`. The keys of
+    # each file are compared whole, so a model line would fail the test.
     NAMES = ("kt-x", "kt-locator", "kt-tracer")
 
     def test_a_markdown_profile_names_its_tools_per_access(self):
@@ -360,8 +362,10 @@ class DecideChangesTest(unittest.TestCase):
         # Each row holds the record of /p before, the change, the defaults
         # that codex passes, which are None for an uninstall, and the record
         # of /p after. pi's entry in `installs` stays through every change.
-        # The defaults of codex hold any roles and models, and differ from
-        # its recorded entry, so that a replacement shows.
+        # The defaults of codex are made-up roles and models that differ from
+        # its recorded entry, so that a replacement shows. `next_manifest`
+        # records the defaults by the command, whatever the change, so each
+        # row pairs its change with one command.
         mine = {"explore": "m", "judge": install.SESSION}
         cases = {
             # pi's file record shows that a write keeps the other agent of a
@@ -385,7 +389,7 @@ class DecideChangesTest(unittest.TestCase):
                 self.assertEqual(result.files, {"/p": after} if after else {})
                 # An install replaces codex's entry with its defaults, and an
                 # uninstall drops it.
-                codex = {"codex": defaults} if defaults else {}
+                codex = {"codex": defaults} if defaults is not None else {}
                 self.assertEqual(result.installs, {"pi": pi, **codex})
 
 
@@ -460,6 +464,8 @@ class InstallRoundTripTest(unittest.TestCase):
         for agent, p in install.PROFILES.items():
             with self.subTest(agent):
                 self.assertLessEqual(set(p.default_models), set(role_models.ROLES))
+        # An uninstall of codex leaves `role_models` with the other two
+        # agents, as the manifest then records them.
         self.assertEqual(self.run_installer("uninstall", "codex")[0], 0)
         self.assertEqual(sorted(role_models.read_models(self.home)[0]), ["claude", "pi"])
 
