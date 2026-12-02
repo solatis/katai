@@ -68,7 +68,7 @@ earlier version of katai left the note elsewhere, the seed first moves it.
 `kt-start-next` may also close a met milestone, where its step allows it.
 Until the handoff, you write no code, documents or plans, create no tracker
 items or branches, make no commits and delete nothing. This stage asks for
-no approval: the owner's answers to its questions are answers, and the seed
+no approval. The owner's answers to its questions are answers, and the seed
 ends by opening the plan stage for its unit, as the step `report` says.
 
 A chat message ("go", "ok", "yes", "proceed") opens no stage, whatever its
