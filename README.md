@@ -127,7 +127,9 @@ where a merged change is picked onto a release branch. `worktrees/` also holds
 one worktree per unit in build, `unit-<slug>`, where `kt-build` builds the
 unit's issues, so that several sessions can build several units of one
 repository at the same time. `kt-merge` removes it after the unit's last
-merge, and keeps it where it holds changes. After a unit of work merges, katai
+merge, and keeps it where it holds changes.
+
+After a unit of work, the issues that you seeded together, merges, katai
 lists the lessons your reviews' remarks suggest and asks you which to capture.
 It then drafts those with their evidence, a before and after from the work
 and, where a clear one exists, a direction for the fix. Once you approve the
