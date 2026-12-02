@@ -25,19 +25,19 @@ a unit begun before this decision, because git refuses a second worktree on a
 branch that a checkout holds. Otherwise it is `<worktrees>/unit-<slug>` in
 katai's state folder. The owner picked that folder on 2026-12-02, from the
 choices of the plan's review. The prefix `unit-` keeps the name apart from the
-worktrees of the github skill's release picks, which are named
-`<n>-<release>`. Where two checkouts hold branches of one unit, the build
-stops, and the owner decides.
+temporary worktrees in which the github skill picks a merged change onto a
+release line, which are named `<n>-<release>`. Where two checkouts hold
+branches of one unit, the build stops, and the owner decides.
 
 The step script brings the unit's worktree to the issue's branch before it
-prints any step of the issue. It adds the worktree where none exists, cuts
-the branch where it is missing, and switches the worktree otherwise. It
-switches only a worktree whose `git status --porcelain` lists nothing,
-untracked files included. `git switch` carries a change into the other
-branch where the two do not conflict, and it never refuses where the
-new branch starts at the current head. A refusal stops the call with git's
-listing and leaves the run as it was. Every step of an issue names the
-worktree and the branch, so the agent knows where it works.
+prints any step of the issue. It adds the worktree where none exists, cuts the
+branch where it is missing, and switches the worktree otherwise. It switches
+only a worktree whose `git status --porcelain` lists nothing, untracked files
+included. A plain `git switch` would carry a change into the other branch
+where the two do not conflict, and it does not refuse at all where the new
+branch starts at the current head. A refusal stops the call with git's listing
+and leaves the run as it was. Every step of an issue names the worktree and
+the branch, so the agent knows where it works.
 
 The task of each reader of the checks, which `reader_task.py` writes, names
 the top folder of the checkout that the script ran in, and every path in it is
@@ -54,11 +54,11 @@ name several units, `open` asks which one and keeps no run file.
 After the unit's last pull request has landed, the merge removes
 `<worktrees>/unit-<slug>` with `git worktree remove`, without `--force`
 (owner, 2026-12-02, "The merge stage"). A worktree that holds changes stays,
-because the changes may be the owner's, and the closing lines name it. The
-merge keeps its run file keyed by the folder the session runs in, because one
-merge run can complete several units. A merge also switches the main
-checkout to the base, so two merges in one main checkout would meet there
-whatever their run files.
+because the changes may be the owner's, and the closing lines, the report at
+the end of the merge, name it. The merge keeps its run file keyed by the
+folder the session runs in, because one merge run can complete several units.
+A merge also switches the main checkout to the base, so two merges in one main
+checkout would meet there whatever their run files.
 
 ## Rejected alternatives
 
@@ -66,7 +66,8 @@ whatever their run files.
   no concurrency within a session.
 - A worktree beside the checkout, or inside it in `.katai/worktrees/`. grep,
   test discovery and editors in the main checkout would walk into a
-  worktree inside it.
+  worktree inside it, and the owner chose the state folder over a folder
+  beside the checkout.
 - The owner removing the worktree by hand, as a leftover of the unit.
 - The steps printing git commands for the agent to run. These are the agent
   calls that the owner wanted to save.
