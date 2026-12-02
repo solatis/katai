@@ -91,9 +91,10 @@ class WithUserModelsTest(unittest.TestCase):
 class UserFileTest(unittest.TestCase):
     # Each test writes a manifest that records an install of pi below a
     # scratch home, and runs `main` against that home. The installed agents
-    # are the agents of the manifest's files, so one file of pi, whose path
-    # and hash nothing reads, installs pi. Its install gives judge a default
-    # and leaves explore and trace without one.
+    # are the agents of the manifest's files. The manifest lists pi as the
+    # agent of one file, which makes pi installed, and nothing reads the
+    # file's path or hash. pi's install gives judge a default and leaves
+    # explore and trace without one, so `missing` prints those two.
     def setUp(self):
         self.home = tempfile.mkdtemp(prefix="role-models-home-")
         self.addCleanup(shutil.rmtree, self.home)
