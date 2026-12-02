@@ -21,6 +21,8 @@ SCRIPT = os.path.join(SCRIPTS_DIR, "analyze.py")
 sys.path.insert(0, os.path.dirname(os.path.dirname(SKILL_DIR)))
 import install  # noqa: E402
 
+# The script's own folder goes first too, so that the import finds
+# `analyze.py` also where the test runs from another folder.
 sys.path.insert(0, SCRIPTS_DIR)
 import analyze  # noqa: E402
 
@@ -146,6 +148,8 @@ class StepScriptTest(unittest.TestCase):
     def test_the_survey_names_the_model_of_the_explore_role(self):
         folder = os.path.join(self.cwd, ".local", "state", "katai")
         os.makedirs(folder)
+        # One file of pi installs pi, whose install recorded no default, and
+        # nothing reads the file's path or hash.
         with open(os.path.join(folder, "install.json"), "w") as f:
             f.write('{"files": {"/x": {"sha256": "0", "agents": ["pi"]}}}')
         with open(os.path.join(folder, "models.json"), "w") as f:
@@ -158,6 +162,8 @@ class StepScriptTest(unittest.TestCase):
     def test_only_the_survey_fails_on_a_file_of_models_that_cannot_be_read(self):
         folder = os.path.join(self.cwd, ".local", "state", "katai")
         os.makedirs(folder)
+        # A list where the object of agents goes is refused, although it is
+        # JSON.
         with open(os.path.join(folder, "models.json"), "w") as f:
             f.write("[]")
         for step, status in {"1": 0, "2": 2, "3": 0, "4": 0}.items():
