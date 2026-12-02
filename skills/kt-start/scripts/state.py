@@ -1093,6 +1093,15 @@ def with_counts(call, branches, plans, base):
     return counted
 
 
+def scout_models(installs, user_models):
+    """Return the model line of each role of the scouts, and the roles
+    without a model per installed agent, from the installed agents' defaults
+    and the user's models."""
+    agents = sorted(installs)
+    lines = {r: role_models.model_line(r, agents, installs, user_models) for r in SCOUT_ROLES}
+    return lines, role_models.roles_without_model(agents, installs, user_models)
+
+
 def held_and_gone(plans, local_branches, worktrees):
     """Return the worktree that holds each branch, and the plans' branches
     that are gone from this clone, as after their merge."""
@@ -1123,10 +1132,7 @@ def read_state(call, pool, checkout, github, home, since):
     plans, seed_reports, plans_reason = read_plans(plans_dir(home, host, repo))
     docs = read_docs(call, checkout.top)
     note = read_note(call, checkout)
-    installs, user_models = role_models.read_models(home)
-    model_lines = {r: role_models.model_line(r, sorted(installs), installs, user_models)
-                   for r in SCOUT_ROLES}
-    unset = role_models.roles_without_model(sorted(installs), installs, user_models)
+    model_lines, unset = scout_models(*role_models.read_models(home))
     fetched = fetch.result()
     # A list that could not be read stays None, so that it shows as unknown
     # and not as empty.

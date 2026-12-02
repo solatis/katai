@@ -142,6 +142,19 @@ class ReadStateTest(unittest.TestCase):
         self.assertEqual(s, state.Stop(state.NO_REPOSITORY))
 
 
+class ScoutModelsTest(unittest.TestCase):
+    def test_each_scout_role_gets_its_line_and_the_unset_roles_are_listed(self):
+        installs = {"claude": {"explore": "haiku", "trace": "sonnet", "judge": "session"},
+                    "pi": {"judge": "session"}}
+        lines, unset = state.scout_models(installs, {"pi": {"trace": "p/mid"}})
+        self.assertEqual(lines, {
+            "explore": "model: explore -- claude haiku; "
+                       "pi unset, the session's model until the seed asks",
+            "trace": "model: trace -- claude sonnet; pi p/mid",
+        })
+        self.assertEqual(unset, {"pi": ["explore"]})
+
+
 class LabelValuesTest(unittest.TestCase):
     def test_a_value_keeps_a_colon(self):
         values = state.label_values(["recent: #3 fix \"feat(x): y\"", "recent: #2 a", "ci: none"])
