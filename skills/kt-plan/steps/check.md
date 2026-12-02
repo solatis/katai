@@ -29,7 +29,8 @@ Then attack each plan, before the audits, because a finding of the attacker
 changes the design that they would check. The step check runs first, so
 that the attacker reads every ground the plan gives. Write the attacker's
 task, and start the subagent it names, on the model that the `model:` line
-gives for your agent, with the `prompt:` line it prints, and no other word:
+gives for your agent, or on none where it gives the session's model, with
+the `prompt:` line it prints, and no other word:
 
 ```
 python3 "{{attack_script}}" "{{plans_folder}}/<slug>-plan.md" --out "{{plans_folder}}/<slug>-plan-attack-task.md"
@@ -61,7 +62,8 @@ its style line.
 Then audit each plan against the standards for code and tests, one run per
 subject, before any code exists. Write each auditor's task, and start the
 subagent it names, on the model that the `model:` line gives for your agent,
-with the `prompt:` line it prints:
+or on none where it gives the session's model, with the `prompt:` line it
+prints:
 
 ```
 python3 "{{standards}}/scripts/reader_task.py" audit "{{plans_folder}}/<slug>-plan.md" --focus code --out "{{plans_folder}}/<slug>-plan-audit-code-task.md"
