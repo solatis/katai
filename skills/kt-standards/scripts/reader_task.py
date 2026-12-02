@@ -209,7 +209,8 @@ def checkout_top():
 
 
 def placeholders_of_read(request):
-    """Return the texts that a cold read's task holds: the scope, the part and its spans."""
+    """Return the texts that a cold read's task holds: the scope, the part, its spans
+    and the top folder of the checkout."""
     args = request.args
     script = os.path.join(SCRIPTS, "change_parts.py")
     # The part list exits 2 with one line on stderr for a scope or a part it
@@ -222,8 +223,8 @@ def placeholders_of_read(request):
 
 def placeholders_of_audit(request):
     """Return the texts that an audit's task holds: the caller's words, the
-    outline of a range's diff, the step check's output and the folder of the
-    standards."""
+    outline of a range's diff, the step check's output, the folder of the
+    standards and the top folder of the checkout."""
     args = request.args
     script = os.path.join(SCRIPTS, "check_steps.py")
     # `--warn` adds the warnings W1 to W3, which the auditor judges, and
@@ -260,7 +261,7 @@ def attack_texts(scope, diff):
 
 def placeholders_of_attack(request):
     """Return the texts that an attack's task holds, as `attack_texts` gives
-    them for the diff of the range.
+    them for the diff of the range, with the top folder of the checkout.
 
     Raises TaskError for a scope that is no range, before git is asked.
     """
