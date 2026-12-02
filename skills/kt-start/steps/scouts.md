@@ -5,10 +5,11 @@ the tree. The session reads everything that the report will name, as step 3
 of the context step says. A scout does the reading that only finds those places.
 
 The seed has three scouts, one for each kind of question. Each runs in the
-role that its kind of answer needs, and the user's models give the model of
-each role per agent. Start a scout on the model that the line of its role
-gives for the agent you run in, and pass no model where the line gives the
-session's model:
+role that its kind of answer needs, and the owner's models give the model
+of each role per coding agent. Each line below is the model line of one
+role. Start a scout on the model that the line of its role gives for the
+coding agent you run in, and pass no model where the line gives that agent
+the session's model:
 
 - `{{explore_model}}`
 - `{{trace_model}}`
@@ -24,13 +25,13 @@ The role follows what a wrong answer costs the session:
 - A wrong place costs one read, because the session opens every place. The
   locator reads many files and understands little of them, and the model of
   explore, which finds and reads cheaply, does that well.
-- A hop is right only when the reader understood the call before it. The
+- A hop is right only when the tracer understood the call before it. The
   session opens each hop, so it catches a wrong one, but it would not find
   the right path from a wrong one. The tracer needs the model of trace,
   which follows code across files.
-- The session cannot check a `no` without reading the site itself. The
-  sweeper follows the code of each site to its verdict, as the tracer
-  follows a path, so it runs in trace too.
+- The session cannot check a `no` without reading the site itself, so a
+  `no` of the sweeper must be right. The sweeper follows the code at each
+  site to its verdict, which is the work of trace.
 
 No scout sums up code, and no scout decides anything about the unit. A
 summary cannot be checked without reading what it sums up. Which approach
