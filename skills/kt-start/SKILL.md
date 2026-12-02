@@ -1,8 +1,8 @@
 ---
 name: kt-start
-description: Start a unit of work -- take a description of the work or the tracker items the owner names, load their context, put their design choices to the owner and write the seed report without starting the work; with no argument, or with words that name plans in flight, report the stage of each and the command it waits for.
+description: Start a unit of work -- take a description of the work or the tracker items the owner names, load their context, put their design choices to the owner and write the seed report, then open the plan stage for the unit; with no argument, or with words that name plans in flight, report the stage of each and the command it waits for.
 disable-model-invocation: true
-allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *)
+allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-plan/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-plan/scripts/attack_task.py" *)
 ---
 
 # kt-start -- seed a unit
@@ -20,4 +20,5 @@ python3 "{{skill_dir}}/scripts/step.py" open
 ```
 
 Each step ends with the command of each way it can end. Run the command of
-the way the step ended, until a step names no next command.
+the way the step ended, until a step names no next command in its Next or
+its text.

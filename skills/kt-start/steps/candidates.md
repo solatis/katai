@@ -7,7 +7,8 @@ argument reports where it stands:
 
 {{in_flight}}
 
-The leftovers, which the report lists under Open questions:
+The leftovers, which stay out of the report, because `kt-start` with no
+argument lists them:
 
 {{leftovers}}
 

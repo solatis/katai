@@ -38,7 +38,8 @@ sections, each a `# Name` heading:
 - `# Next` -- one line per issue: the command the owner types next, with
   its argument.
 
-Then wait. Nothing in this turn opens a stage.
+Then wait, where the argument holds only work in flight. A run that also
+seeds new work goes on with the command below.
 
 The inputs are the same from a cleared session and from any checkout or
 linked worktree of the repository: the values the step script read, the

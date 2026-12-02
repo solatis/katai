@@ -1,6 +1,6 @@
-## Report, then stop
+## Report, then plan
 
-Reply with exactly these sections, in this order. Every value, candidate,
+Write exactly these sections into the report, in this order. Every value, candidate,
 decision and code claim carries its source, for example `merge style:`,
 `doc/architecture.md` or `<path>:42-46`; a claim without a source is not
 made. Do not summarize the documents; report only what the unit must
@@ -77,12 +77,10 @@ Orientation section is omitted the same way where the seed gathered none.
   sources contradict or leave open, every stale entry or gap the survey
   found, every choice Shape each issue found was not yours to make, every
   question the owner deferred, each "Temporary:" note whose condition now
-  holds, and one line per kind of leftover, with its count and its names.
-  The leftovers the step script found:
-
-  {{leftovers}}
-
-  Ask; do not resolve by assumption. Write "none" if there are none.
+  holds. Resolve none by assumption. The plan stage asks the owner each
+  question that would make an issue materially different work before it
+  writes the plans, and carries every other one into the plans with a
+  recommendation. Write "none" if there are none.
 
 - `# Proposed commits` -- per issue, under its slug, numbered commit
   subjects in the commit form of "Names", in the order you
@@ -116,8 +114,7 @@ reviewer: none, settled by owner, 2026-03-02
 
 ## The two writes
 
-1. The seed report. Write the same text that you reply with to
-   `{{plans_folder}}/{{unit}}-seed.md`. Create the folder with `mkdir -p`
+1. The seed report. Write it to `{{plans_folder}}/{{unit}}-seed.md`. Create the folder with `mkdir -p`
    where it does not exist yet.
 2. The answers to the values asked once, which the challenge round wrote
    into the local note as they came, at {{note_path}}, also when this
@@ -140,5 +137,16 @@ to the worktree's own `.katai/AGENTS.md`, where no later seed reads it.
 Or: the orientation names the plans folder and the local note, so the root
 `AGENTS.md` that other people read tells them about katai.
 
-Then wait. The owner opens the plan stage by typing `kt-plan`. Nothing
-else does.
+## The handoff
+
+After the two writes, reply to the owner with the report's path and one line
+per issue: its number, its title and its branch. Then run this command in
+the same turn, and follow what it prints:
+
+```
+python3 "{{plan_script}}" open --unit {{unit}}
+```
+
+From there the plan stage's frame holds, and the limits of the seed on what
+it writes end. Where the handoff stops, `kt-start` with no argument lists the
+report as waiting for `kt-plan`.

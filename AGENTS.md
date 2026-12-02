@@ -30,7 +30,9 @@ This file is for agents that change katai itself.
   whose work is the stage's.
 - `skills/kt-start/` is the seed stage in that form, which `kt-start` runs.
   `skills/kt-start-next/` holds only the second command of the seed, which
-  runs the step script of `kt-start` with `--next yes`. The step `project` of
+  runs the step script of `kt-start` with `--next yes`. The step `report` of
+  `kt-start` ends by running the step script of `kt-plan` for the unit, so
+  `kt-start` needs that skill beside it. The step `project` of
   `kt-start` is the project seed, which runs once in a repository, before the
   seed of its first piece of work, and writes the repository's local note.
   `subagents/` of `kt-start` holds the seed's scouts, `kt-locator.md`,
