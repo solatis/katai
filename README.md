@@ -77,17 +77,18 @@ passes when it starts the subagent. The roles are three:
 
 | Role    | What it does                         | Claude Code | Codex         | pi      |
 | ------- | ------------------------------------ | ----------- | ------------- | ------- |
-| explore | finds and reads files cheaply        | `haiku`     | `gpt-6-luna`  | asked   |
-| trace   | follows code across files            | `sonnet`    | `gpt-6.2-sol` | asked   |
+| explore | finds and reads files cheaply        | `haiku`     | `gpt-6-luna`  | yours   |
+| trace   | follows code across files            | `sonnet`    | `gpt-6.2-sol` | yours   |
 | judge   | judges a plan or a change critically | session     | session       | session |
 
-"session" is the session's own model. Your own models live in
+"session" is the session's own model, and "yours" is a model that
+`kt-start` asks you for. Your own models live in
 `~/.local/state/katai/models.json`, per agent and role, and win over the
 defaults. Where an installed agent has a role without a model, as pi has, the
 next `kt-start` asks you for it and records the answer there. A changed model
-needs no reinstall. Run the script from the skills folder of an agent you
-installed, `~/.claude/skills/` for Claude Code or `~/.agents/skills/` for
-Codex and pi:
+needs no reinstall. The script that records it lies in the skills folder of
+each agent you installed, `~/.claude/skills/` for Claude Code and
+`~/.agents/skills/` for Codex and pi:
 
 ```sh
 python3 ~/.agents/skills/kt-standards/scripts/role_models.py set pi explore=<provider/model> trace=session
