@@ -66,7 +66,7 @@ it is never dropped.
    reason when they gave one and "owner's call" otherwise. A proposal row
    is a choice the owner
    has not ruled on, so it carries the reason and the alternative that
-   lost, or it is a question asked before the gate. Every new type, route,
+   lost, or it is a question asked before the review. Every new type, route,
    table, column or module the owner did not name is a row marked
    `proposal`, so no choice hides in a sketch. The row of a new name says
    what sets the named thing apart, as `names.md` of the standards
@@ -190,7 +190,7 @@ it is never dropped.
    concerns, and an entry that concerns no single issue goes into the unit's
    first plan. An entry that would make an issue materially different work
    is asked before the plans are written, as a question that the plan cannot
-   answer is. The gate's approval settles the rest.
+   answer is. The review's approval settles the rest.
 
 ## The sketch
 
@@ -253,7 +253,7 @@ one line. The line below it is code, an empty line or a note whose text
 starts in the column of the back-reference's number, so that
 `check_steps.py --markdown` reads the sketch as it will read the code. A
 rejected alternative at a line cites its Rationale row. A question the plan
-cannot answer is asked before the gate, never written as a claim.
+cannot answer is asked before the review, never written as a claim.
 
 Incorrect: the plan pastes the comments as finished code and tells the build
 to type them in, so the wording is frozen before the function exists; or it
