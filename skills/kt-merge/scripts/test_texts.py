@@ -19,8 +19,8 @@ SKILLS = os.path.dirname(step.SKILL)
 
 
 def write_models(home):
-    """Write below home a manifest that records an install of pi, and a user
-    file that gives pi's judge the model `p/strong`."""
+    """Write below home a manifest whose one file names pi, which counts pi as
+    installed, and a user file that gives pi's judge the model `p/strong`."""
     folder = os.path.join(home, ".local", "state", "katai")
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "install.json"), "w") as f:
@@ -100,15 +100,18 @@ class TextsOfTheCloneTest(unittest.TestCase):
         state = a_state([plan("a")], pulls=[pull(1, "a")])
         step.write_run(step.run_path(self.root, self.root), state, {})
         write_models(self.root)
+        # A list where the object of agents goes is refused, although it is
+        # JSON.
         with open(os.path.join(self.root, ".local", "state", "katai", "models.json"), "w") as f:
             f.write("[]")
         out = os.path.join(self.root, "task.md")
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+        err, printed = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(printed):
             status = postmortem_task.main(["u", "draft", "--out", out], cwd=self.root,
                                           home=self.root)
         self.assertEqual(status, 2)
         self.assertEqual(len(err.getvalue().splitlines()), 1)
+        self.assertEqual(printed.getvalue(), "")
         self.assertFalse(os.path.exists(out))
 
     def test_both_passes_of_the_postmortem_task_fill(self):
