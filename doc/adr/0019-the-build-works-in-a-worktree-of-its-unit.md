@@ -18,32 +18,35 @@ e.g. `build` is started automatically so that we can avoid a few agent calls
 
 ## Decision
 
-The build builds every issue of a unit in one git worktree of that unit,
-which switches from issue to issue (owner, 2026-12-02). The unit's worktree
-is the checkout that already holds a branch of the unit, such as the main
-checkout of a unit begun before this decision, because git refuses a second
-worktree on a branch that a checkout holds. Otherwise it is
-`<worktrees>/unit-<slug>` in katai's state folder (owner, 2026-12-02, "State
-folder"). The prefix `unit-` keeps the name apart from the worktrees of the
-github skill's release picks, which are named `<n>-<release>`. Where two
-checkouts hold branches of one unit, the build stops, and the owner decides.
+The build builds every issue of a unit in one git worktree of that unit, which
+switches from issue to issue (owner, 2026-12-02). The unit's worktree is the
+checkout that already holds a branch of the unit, such as the main checkout of
+a unit begun before this decision, because git refuses a second worktree on a
+branch that a checkout holds. Otherwise it is `<worktrees>/unit-<slug>` in
+katai's state folder. The owner picked that folder on 2026-12-02, from the
+choices of the plan's review. The prefix `unit-` keeps the name apart from the
+worktrees of the github skill's release picks, which are named
+`<n>-<release>`. Where two checkouts hold branches of one unit, the build
+stops, and the owner decides.
 
 The step script brings the unit's worktree to the issue's branch before it
 prints any step of the issue. It adds the worktree where none exists, cuts
 the branch where it is missing, and switches the worktree otherwise. It
 switches only a worktree whose `git status --porcelain` lists nothing,
-untracked files included, because `git switch` carries a change into the
-other branch where the two do not conflict, and it never refuses where the
+untracked files included. `git switch` carries a change into the other
+branch where the two do not conflict, and it never refuses where the
 new branch starts at the current head. A refusal stops the call with git's
 listing and leaves the run as it was. Every step of an issue names the
 worktree and the branch, so the agent knows where it works.
 
-Each reader's task names the top folder of the checkout that `reader_task.py`
-ran in, and every path in it is below that folder, because a subagent starts
-in the session's project folder, which may be another checkout.
+The task of each reader of the checks, which `reader_task.py` writes, names
+the top folder of the checkout that the script ran in, and every path in it is
+below that folder, because a subagent starts in the session's project folder,
+which may be another checkout.
 
 The build's run file is keyed by the main checkout and the unit, and every
-command of the build carries `--unit`. The unit of a run is the call's
+command of the build after `open` carries `--unit`, which `open` takes where
+the plans name several units. The unit of a run is the call's
 `--unit`, else the one unit that the plans of the run name. A plan without
 `Unit:` is a unit of its slug, in the build and in the merge. Where the plans
 name several units, `open` asks which one and keeps no run file.
@@ -53,17 +56,18 @@ After the unit's last pull request has landed, the merge removes
 (owner, 2026-12-02, "The merge stage"). A worktree that holds changes stays,
 because the changes may be the owner's, and the closing lines name it. The
 merge keeps its run file keyed by the folder the session runs in, because one
-merge run can complete several units, and it switches the base in the main
-checkout, which two merges cannot share anyway.
+merge run can complete several units. A merge also switches the main
+checkout to the base, so two merges in one main checkout would meet there
+whatever their run files.
 
 ## Rejected alternatives
 
-- One worktree per issue. It gives more paths, and the owner wants no
-  concurrency within a session.
+- One worktree per issue. It gives more folders on disk, and the owner wants
+  no concurrency within a session.
 - A worktree beside the checkout, or inside it in `.katai/worktrees/`. grep,
   test discovery and editors in the main checkout would walk into a
   worktree inside it.
-- The owner removing the worktree, as a leftover.
+- The owner removing the worktree by hand, as a leftover of the unit.
 - The steps printing git commands for the agent to run. These are the agent
   calls that the owner wanted to save.
 - The worktree named by the bare slug. It could collide with a release pick
@@ -78,8 +82,9 @@ checkout, which two merges cannot share anyway.
 - An option `--root` for the readers' tasks. Each caller would have to pass
   what the folder it runs in already says.
 - A real repository for every test of the build's `main`. Each test would
-  need a remote and branches to switch, and `MainTest` passes a stand-in
-  `enter`, as it passes `read` and `fresh`.
+  need a remote and branches to switch. The test of `main` passes a
+  stand-in for the function that enters the worktree, as it passes stand-ins
+  for the read of the repository and of the pull requests.
 
 ## Consequences
 
@@ -88,12 +93,14 @@ without changes, so the agent commits or discards before it turns to another
 issue.
 
 In Claude Code a `cd` outside the project does not carry from one command to
-the next, so every command of a step runs as `cd <worktree> && ...`.
+the next, so the step text `where.md` tells the agent to run every command
+of a step as `cd <worktree> && ...`.
 
 A unit begun in the main checkout stays there until it merges.
 
 Every printed command of the build grows by one option. Two `open` calls at
-once may stop on git's lock of the fetch, and a second `open` clears it.
+once may stop on git's lock of the fetch, and running `open` again reads the
+repository once the lock is gone.
 
 The build's step script now changes the repository, which no step script did
 before. The real `enter_issue` is pinned only by its own integration test.
