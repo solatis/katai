@@ -8,7 +8,9 @@ This file is for agents that change katai itself.
 
 - `install.py` installs each folder `skills/kt-*` into a coding agent, and
   records what it wrote in one manifest. Its profile of each agent says
-  where the agent reads skills and subagents, and in which form. A skill's
+  where the agent reads skills and subagents, and in which form, and holds
+  the agent's default model for each role, which each install records in
+  the manifest. A skill's
   folder has the name the skill is installed and typed under, so that a
   script that reaches another skill by `../kt-<name>/` finds it in the clone
   and in an install. The installer fills the skill's installed path in for
@@ -73,7 +75,9 @@ This file is for agents that change katai itself.
   `tasks/audit-reconcile.md` holds how an audit reconciles a change against
   its plan.
 - `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
-  part list `change_parts.py` and `reader_task.py`, with their tests:
+  part list `change_parts.py`, `reader_task.py`, and `role_models.py`, which
+  gives the model line of a role and keeps the user's models, with their
+  tests:
   `python3 -m unittest` in that folder.
 - `skills/kt-codebase-analysis/` runs when the owner types it or asks for
   it, also outside the stages. Its `scripts/` holds the step script and its

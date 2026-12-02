@@ -70,6 +70,39 @@ katai's skills in the other too, without their subagents, so install both
 where you use both. The skills stay in that folder until you uninstall the
 second of the two.
 
+### Models
+
+Each subagent of katai runs on the model of its role, which the session
+passes when it starts the subagent. The roles are three:
+
+| Role    | What it does                         | Claude Code | Codex         | pi      |
+| ------- | ------------------------------------ | ----------- | ------------- | ------- |
+| explore | finds and reads files cheaply        | `haiku`     | `gpt-6-luna`  | asked   |
+| trace   | follows code across files            | `sonnet`    | `gpt-6.2-sol` | asked   |
+| judge   | judges a plan or a change critically | session     | session       | session |
+
+"session" is the session's own model. Your own models live in
+`~/.local/state/katai/models.json`, per agent and role, and win over the
+defaults. Where an installed agent has a role without a model, as pi has, the
+next `kt-start` asks you for it and records the answer there. A changed model
+needs no reinstall:
+
+```sh
+python3 ~/.claude/skills/kt-standards/scripts/role_models.py set pi explore=<provider/model> trace=session
+```
+
+A Codex session passes a model to a subagent only behind a feature of Codex,
+which the installer prints among Codex's settings:
+
+```toml
+[features.multi_agent_v2]
+enabled = true
+expose_spawn_agent_model_overrides = true
+```
+
+Codex's documentation does not name that setting yet, and the installer takes
+it from Codex's source.
+
 To move from katai's earlier Claude Code plugin to the installer, remove the
 plugin and install as above. In Claude Code:
 
