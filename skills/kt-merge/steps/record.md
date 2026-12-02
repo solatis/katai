@@ -8,10 +8,10 @@ earlier run of this unit:
 Then delete {{candidates_file}}, `{{unit}}-asked.md` in {{lessons_folder}},
 whose entries the record now carries, and the task file, {{task_file}}.
 
-Incorrect: you rewrite a direction of the draft before you write the
-record, so the record holds a sentence that neither the owner nor the reader
-wrote. Or: the owner leaves lesson L2 unpicked, and the record drops it
-entirely, so the later improvement session cannot see the same place recur
-in later units. Or: the
-record names a class whose home is katai, and you edit katai's skills from
-this repository, or ask the owner whether to change the rule now.
+Incorrect: you rewrite a direction of the draft before you write the record,
+so the record holds a sentence that neither the owner nor the reader wrote.
+Or: the owner leaves lesson L2 unpicked, and the record drops it entirely,
+so the later improvement session cannot see the same place recur in later
+units. Or: the record names a class whose home is katai, and you edit
+katai's skills from this repository, or ask the owner whether to change the
+rule now.

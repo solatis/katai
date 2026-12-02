@@ -10,7 +10,8 @@ python3 "{{postmortem_task}}" {{unit}} draft --out "{{task_file}}"
 
 It returns the draft of the record of {{unit}}, and the record step writes
 the draft as the subagent returned it. Where the subagent answers one line,
-`no draft` or `no record`, write no record, and keep {{candidates_file}},
-so that the owner can run the command above again by hand. Delete the task
-file, {{task_file}}, because that command writes it again. Keep the line for the closing lines, which tell the owner that the
-record of {{unit}} was not written and why.
+`no draft` or `no record`, write no record, and keep {{candidates_file}}, so
+that the owner can run the command above again by hand. Delete the task
+file, {{task_file}}, because that command writes it again. Keep the line for
+the closing lines, which tell the owner that the record of {{unit}} was not
+written and why.
