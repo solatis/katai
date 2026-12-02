@@ -9,7 +9,7 @@ python3 "{{postmortem_task}}" {{unit}} draft --out "{{task_file}}"
 ```
 
 It returns the draft of the record of {{unit}}, and the record step writes
-the draft as the reader returned it. Where the reader answers one line,
+the draft as the subagent returned it. Where the subagent answers one line,
 `no draft` or `no record`, write no record, and keep {{candidates_file}}
 and the task file, so that the owner can run the command above again by
 hand. Keep the line for the closing lines, which tell the owner that the
