@@ -196,13 +196,14 @@ def git_diff(scope):
 
 
 def checkout_top():
-    """Return the top folder of the checkout that the script runs in, which
+    """Return the top folder of the checkout of the working directory, which
     each task names as the root of its paths.
 
-    Raises TaskError where the folder is in no checkout.
+    Raises TaskError where the working directory is in no checkout.
     """
     # A reader starts in the session's project folder, which may be another
-    # checkout of the repository than the one that holds the change.
+    # checkout than the one that holds the change. The build runs this script
+    # in the unit's worktree, so the working directory holds the change.
     return run_for_output(["git", "rev-parse", "--show-toplevel"], passing=(0,),
                           with_stderr=False).strip()
 
