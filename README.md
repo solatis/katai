@@ -6,13 +6,13 @@ pi. A piece of work moves through four stages. You type `kt-start` or
 into the plan stage by themselves, and the plan stage goes on into the build
 once you approve the plans:
 
-| Command                   | What it does                                                                                                                                                   |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kt-start <task or item>` | reads the repository, shapes the work, puts its choices to you and goes on to plan it                                                                          |
-| `kt-start-next`           | finds the next piece of work in the tracker and starts it                                                                                                      |
-| `kt-plan`                 | writes one plan per issue and shows the plans for your review, and resumes an unfinished plan stage                                                            |
-| `kt-build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests; it opens after you approve the plans, and resumes an unfinished build |
-| `kt-merge`                | lands each approved pull request and records lessons from your reviews                                                                                         |
+| Command                   | What it does                                                                                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kt-start <task or item>` | reads the repository, shapes the work, puts its choices to you and goes on to plan it                                                                         |
+| `kt-start-next`           | finds the next piece of work in the tracker and starts it                                                                                                     |
+| `kt-plan`                 | writes one plan per issue and shows the plans for your review, and resumes an unfinished plan stage                                                           |
+| `kt-build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests. It opens once you approve the plans, and resumes an unfinished build |
+| `kt-merge`                | lands each approved pull request and records lessons from your reviews                                                                                        |
 
 Each command you type is an installed skill, which you type in each agent's
 own way, as Install says. The skill
