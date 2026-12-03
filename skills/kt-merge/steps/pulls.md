@@ -19,17 +19,25 @@ all of these hold, and the line of one that is not says which failed:
   it. Under `approved`, someone approved the head, and under
   `approved by reviewer`, the plan's `Reviewer:` did. An approval of an
   older head does not count.
-- GitHub would accept the merge, as the pull request's merge state shows;
-  it carries what the host requires on the base, which is `host rule`. The
-  merge state is `CLEAN` or `HAS_HOOKS`, or `BEHIND` under a fast-forward,
-  whose step rebases. `BLOCKED` waits where a check that the host requires
-  still runs. A state that stayed `UNKNOWN` after the read asked GitHub
-  twice stops it.
+- GitHub would accept the merge, as the pull request's merge state shows.
+  The merge state carries what the host requires on the base, which is
+  `host rule`. The merge state is `CLEAN`, `HAS_HOOKS` or `UNSTABLE`, or
+  `BEHIND` under a fast-forward, whose step rebases. `UNSTABLE` shows a
+  check that the host does not require, which counts only under
+  `checks passed`. `BLOCKED` stops on a failed check, and waits where a
+  check still runs or CI may still start one, or where a review that the
+  host requires is missing. Otherwise `BLOCKED` stops, also where the
+  repository has no CI to run a check. A state that stayed `UNKNOWN` after
+  the read asked GitHub twice stops it.
 - Under `threads resolved`, no review thread of another person is open.
 - The step check of the standards reports 0 findings over its range. A
   finding, or a pull request whose check did not run, stops it.
 - Its base is the base branch, or the branch of a pull request that lands
   before it in this run.
+
+Every condition is judged, and a stop wins over a wait: a pull request that
+one condition stops and another makes wait is stopped, so that it never
+waits for a condition while another one already stops it.
 
 A pull request that waits on a condition time can meet lands after the
 others, through the step `wait`, and so does every pull request stacked on
