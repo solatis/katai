@@ -114,12 +114,24 @@ def stop_reason(state, facts):
     return None
 
 
+def answered_units(state, facts):
+    """Return the waiting units other than the run's whose candidates file
+    holds the owner's answer, which `kt-postmortem <unit>` resumes."""
+    return [u for u in state.waiting if u != facts.get("unit")
+            and state.candidates.get(u, "unanswered") != "unanswered"]
+
+
 def next_unit(state, facts):
     """Return {"unit": <slug>} of the first unit other than the run's that
-    has a handed file, from the lessons folder as `after` read it again, or
-    None. The outcome that uses it leads to `open --unit <slug>`, so that
-    `first_step` picks where that unit resumes."""
-    others = [u for u in state.waiting if u != facts.get("unit")]
+    has a handed file and no answer of the owner, from the lessons folder as
+    `after` read it again, or None. The outcome that uses it leads to
+    `open --unit <slug>`, so that `first_step` picks where that unit
+    resumes."""
+    # A unit with the owner's answer is left out, because a draft that
+    # answers one line keeps its files: two such units would otherwise lead
+    # to one another without end, and run the reader each time.
+    others = [u for u in state.waiting if u != facts.get("unit")
+              and u not in answered_units(state, facts)]
     return {"unit": others[0]} if others else None
 
 
@@ -190,6 +202,12 @@ def unit_values(state, facts):
     }
 
 
+def after_values(state, facts):
+    """Return the values of the step `after`: those of the unit, and the
+    waiting units with the owner's answer, to which no command leads."""
+    return {**unit_values(state, facts), "answered": bullets(answered_units(state, facts))}
+
+
 # ---------------------------------------------------------------------------
 # The steps
 # ---------------------------------------------------------------------------
@@ -224,7 +242,7 @@ STEPS = {
     # The next waiting unit goes through `open`, which holds the rule of
     # where a unit resumes. Where no unit waits, the step prints no outcome,
     # and the stage ends.
-    "after": Step("after the postmortem", fixed_parts("after"), unit_values, (
+    "after": Step("after the postmortem", fixed_parts("after"), after_values, (
         Outcome("another unit waits for its postmortem", "open", (UNIT,), next_unit),
     )),
 }

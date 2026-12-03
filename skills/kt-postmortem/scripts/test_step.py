@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
-from state import HANDED_SUFFIX, State, Stop  # noqa: E402
+from state import HANDED_SUFFIX, State, Stop, lessons_of  # noqa: E402
 
 
 def a_state(waiting=(), candidates=None, rule_pulls=(), lessons="/h/lessons"):
@@ -111,13 +111,18 @@ class MainTest(unittest.TestCase):
         with open(os.path.join(self.lessons, unit + HANDED_SUFFIX), "w") as f:
             f.write("Unit: %s\nDate: 2026-12-03\nBranch: %s\n" % (unit, unit))
 
+    def answer(self, unit):
+        """Write the candidates file of unit with an answer that picks L1."""
+        with open(os.path.join(self.lessons, unit + "-candidates.md"), "w") as f:
+            f.write("Unit: %s\n- L1. Place: x\n\n## Owner's answer\n\nPicked: L1\n" % unit)
+
     def call(self, *argv):
-        waiting = sorted(n[: -len(HANDED_SUFFIX)] for n in os.listdir(self.lessons)
-                         if n.endswith(HANDED_SUFFIX))
+        waiting, candidates, _ = lessons_of(self.lessons)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             status = step.main(list(argv), cwd=self.root, home=self.home,
-                               read=lambda cwd, home: a_state(waiting, lessons=self.lessons))
+                               read=lambda cwd, home: a_state(waiting, candidates,
+                                                              lessons=self.lessons))
         return status, out.getvalue(), err.getvalue()
 
     def walk(self, out, path):
@@ -155,6 +160,22 @@ class MainTest(unittest.TestCase):
                                  "the record is written"])
         command = next_commands(out)["another unit waits for its postmortem"]
         self.assertEqual(argv_of(command), ["open", "--unit", "v"])
+
+    def test_after_leads_to_no_unit_that_holds_the_owner_s_answer(self):
+        # Both units have the owner's answer and keep their files, as after a
+        # draft that answers one line. The `after` of each names the other
+        # and leads to neither, so the reader does not run in a loop.
+        for unit in ("u", "w"):
+            self.hand(unit)
+            self.answer(unit)
+        for unit, other in (("u", "w"), ("w", "u")):
+            with self.subTest(unit):
+                _, out, _ = self.call("open", "--unit", unit)
+                _, out = self.walk(out, ["the reader answered one line, `no draft` or "
+                                         "`no record`"])
+                self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["after"].title), out)
+                self.assertNotIn("## Next", out)
+                self.assertIn("- " + other, out)
 
     def test_a_call_for_another_unit_is_refused(self):
         self.hand("u")
