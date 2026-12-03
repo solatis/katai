@@ -35,19 +35,20 @@ each through a handover (owner, 2026-12-03).
   the permission rules of the skills' `allowed-tools` lines into the
   settings, because after a handover no skill is open and its
   `allowed-tools` approve nothing (owner, 2026-12-03).
-- `handover_tools.py` of kt-standards reads the recorded tools, and the
-  step script of each stage that hands over prints its step `handover` with
-  the handover's part only where a tool is recorded. The session checks its own tools: where it
-  has the tool it hands over, and else it goes on in the same session. A
-  script cannot see the session's tools, and a plugin may be disabled after
-  the install, so the session's tool list decides (owner, 2026-12-03).
-- The session writes the handover itself, because the step script cannot
-  know all that this session holds. The step names what the handover must
-  hold, with the values it read: for the seed, the unit, the checkout, the
-  report's path, the plans folder, the issues of the report and the
-  leftovers; for the plan stage, the unit, the checkout, the plans folder and
-  the message that the plan stage writes after the approval. It suggests what may help, such as what the owner was already told and where (owner,
+- `handover_tools.py` of kt-standards reads the recorded tools, and the step
+  script of each stage that hands over prints its step `handover` with the
+  handover's part only where a tool is recorded. The session checks its own
+  tools: where it has the tool it hands over, and else it goes on in the same
+  session. A script cannot see the session's tools, and a plugin may be
+  disabled after the install, so the session's tool list decides (owner,
   2026-12-03).
+- The session writes the handover itself, because the step script cannot know
+  all that this session holds. The step names what the handover must hold,
+  with the values it read: for the seed, the unit, the checkout, the report's
+  path, the plans folder, the issues of the report and the leftovers; for the
+  plan stage, the unit, the checkout, the plans folder and the message that
+  the plan stage writes after the approval. It suggests what may help, such as
+  what the owner was already told and where (owner, 2026-12-03).
 - The handover ends with a block that the step prints and the session copies
   word for word. It tells the next turn that it must show the owner the
   message and run the next stage's script for the unit before anything
