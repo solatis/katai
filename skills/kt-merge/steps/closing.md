@@ -21,8 +21,10 @@ owner removes once its changes are dealt with.
 
 Where the owner then overrules the failed check or the unresolved threads
 of a pull request that stopped, run the command of "the owner overruled a
-stop" with `<slug>:checks:<head>` or `<slug>:threads:<head>`, joined by
-commas with the overrules that the run holds: {{overrules}}.
+stop" under Next, with `<overrule>` replaced by `<slug>:checks:<head>` or
+`<slug>:threads:<head>`. `<head>` is the first 12 characters of the pull
+request's head commit, as the lines above show it, or the whole commit.
+The command keeps the overrules that the run holds: {{overrules}}.
 
 Correct: `cache-expiry` (#20) and `cache-metrics` (#21, stacked on expiry) are
 green, GitHub would accept #20, and the step check shows 0 findings for both.
