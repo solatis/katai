@@ -1,6 +1,6 @@
-"""Tests of the texts of `kt-build` against the table of steps, and against
-the scripts and texts of other skills in the clone that the build hands its
-unit to."""
+"""Tests of the texts of `kt-build` against the table of steps, of the
+`allowed-tools` lines of the skills whose sessions run the build's script,
+and of the build's form of a record against the postmortem's state.py."""
 
 import importlib.util
 import os
