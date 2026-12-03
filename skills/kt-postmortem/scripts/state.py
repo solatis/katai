@@ -7,9 +7,10 @@ The postmortem stage is the part of katai's workflow, opened by the skill
 values come from git, from GitHub through `gh`, and from the repository's
 lessons folder, the folder outside every checkout where katai keeps the
 lessons of the repository's units. `state_or_stop` returns them as a State,
-or a Stop where the stage cannot run here: a folder in no git checkout, or a
-home folder that git keeps whole, a bare main checkout, an origin on no
-GitHub host, or a failure of the read itself. The read changes no file and
+or a Stop where the stage cannot run here: a folder in no git checkout, a
+checkout whose top folder is the home folder, as where git keeps the whole
+home folder and every project below it, a bare main checkout, an origin on
+no GitHub host, or a failure of the read itself. The read changes no file and
 writes nothing to git. It keeps the text that GitHub returns, such as branch
 names, as data that it never runs. Each value is one `<label>: <value>` line
 of the State, and a value that it cannot read is `<label>: unknown
@@ -39,9 +40,10 @@ FAILURE = "state"
 # One call of git or GitHub may take this long, and a call that takes longer
 # is cut off and its value is unknown.
 CALL_SECONDS = 20
-# katai's state folder below the home folder. `state_dir` builds on it, and
-# so do the run files of the step script, where `open` keeps what it read for
-# the later calls of the run, so that the path stands once in the skill.
+# katai's state folder below the home folder, which the path stands in once
+# in this skill. `state_dir` builds a repository's folder on it, and the step
+# script builds the folder of its run files on it. A run file is where `open`
+# keeps what it read for the later calls of the run.
 STATE_FOLDER = (".local", "state", "katai")
 # A reason longer than this is cut, so that one error does not flood the output.
 REASON_CHARS = 120
@@ -59,7 +61,8 @@ GITHUB_COM = "github.com"
 # The SSH, HTTPS and ssh:// forms of an address on a GitHub host, the last
 # with an optional port. Each captures the host and the path. An origin in
 # another form, such as http:// or an HTTPS address with a user in it,
-# counts as no GitHub origin, as in the reads of the other stages.
+# counts as no GitHub origin, as in the `state.py` of the merge and of the
+# build.
 ORIGIN_FORMS = (re.compile(r"git@([^:/]+):(.+)"),
                 re.compile(r"https://([^:/@]+)/(.+)"),
                 re.compile(r"ssh://git@([^:/]+)(?::[0-9]+)?/(.+)"))
@@ -71,14 +74,15 @@ GITHUB_OWNER = re.compile(r"[a-z0-9-]+")
 GITHUB_NAME = re.compile(r"[a-z0-9._-]+")
 # The owner's open pull requests that the read lists to find the rules pull
 # requests among them. `gh pr list` gives the newest first, and the read
-# does not say where it cut the list, so with more open pull requests the
-# task misses the oldest rules pull requests.
+# does not say where it cut the list. With more open pull requests, the
+# reader's task, which names the rules pull requests, misses the oldest.
 OPEN_PR_LIMIT = 200
 # The branch of a pull request that changes a rule starts with this prefix,
 # as "Changing a rule" of the standards' `rule-changes.md` names it.
 RULES_PREFIX = "rules-"
 
-# A unit is the set of issues that one seed of katai started together.
+# A unit is the set of issues that one seed, the first stage of katai,
+# started together.
 # The ending of the file that marks a unit as waiting for its postmortem, a
 # copy of `HANDED_SUFFIX` of the merge's step script, which writes the file.
 # A test pins the two.
@@ -87,8 +91,9 @@ HANDED_SUFFIX = "-handed.md"
 # file's unit. The merge's step script writes it into the handed file by its
 # own `UNIT_LINE`, and a test pins this copy to that one.
 UNIT_LINE = "Unit: %s"
-# The ending of the file of a unit's candidate lessons, which the step
-# `candidates` writes.
+# The ending of the file of a unit's candidate lessons, the lessons that the
+# reader proposes and the owner picks from, which the step `candidates`
+# writes.
 CANDIDATES_SUFFIX = "-candidates.md"
 # The heading below which the step `pick`, the step where the owner picks the
 # lessons to keep, appends the owner's answer to the candidates.
@@ -227,15 +232,16 @@ def answer_of(text):
 
 def waiting_and_candidates(names, read):
     """Return the units that wait for their postmortem and the state of each
-    candidates file, from the names of the lessons folder's files, in the
-    order the units come in, and a function that reads one file by its
-    name."""
+    candidates file. names are the names of the lessons folder's files, and
+    the units come in their order. read is a function that returns the text
+    of one file by its name."""
     waiting, candidates = [], {}
     for name in names:
         # `<unit>-handed.md` marks a unit that the merge completed, and
         # `<unit>-candidates.md` holds the reader's candidates, with the
         # owner's answer below its heading once the owner picked.
-        # Each counts only where its `Unit:` line names the slug of its name.
+        # Each counts only where its first line, `Unit:`, names the slug of
+        # its name.
         # The record of a unit, the file of its lessons, is `<unit>.md`, so
         # the record of a unit such as `x-handed` would otherwise read as the
         # handed file of `x`.
@@ -411,9 +417,10 @@ def read_login(call):
 
 
 def read_rule_pulls(call, repo):
-    """Return (the owner's open pull requests whose branch starts with
-    `rules-`, as "#<n> (<branch>)", None), or (None, reason). The owner is
-    the user signed in to gh, whom `--author @me` names."""
+    """Return (lines, None), with one line "#<n> (<branch>)" for each of the
+    owner's open pull requests whose branch starts with `rules-`, or
+    (None, reason) where gh could not list them. The owner is the user
+    signed in to gh, whom `--author @me` names."""
     out, reason = gh_out(call, "pr", "list", "-R", repo, "--state", "open", "--author", "@me",
                          "--limit", str(OPEN_PR_LIMIT), "--json", "number,headRefName")
     if out is None:
@@ -458,8 +465,12 @@ def lessons_of(folder):
 # ---------------------------------------------------------------------------
 
 def owner_line(login, repo):
-    """Return the ownership line from (login, reason). The task tells its
-    reader whether the repository is the owner's own. A repository of an
+    """Return the ownership line from (login, reason). `postmortem_task.py`
+    puts the value into the task of the subagent that reads the owner's
+    remarks, and that reader writes it into the record. A later change that
+    a lesson leads to lands by it, as "Changing a rule" of `rule-changes.md`
+    says: in a shared repository, a sentence about the owner's workflow goes
+    into the local note and not into the repository. A repository of an
     organization counts as shared, because its address names the
     organization and not the owner."""
     who, reason = login
