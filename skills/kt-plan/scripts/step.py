@@ -27,7 +27,7 @@ import sys
 from collections import namedtuple
 
 from state import (STANDARDS, STATE_FOLDER, State, Stop, from_json, git_out, read_plans,
-                   runner, state_or_stop, to_json)
+                   runner, state_or_stop, to_json, unknown_value)
 # `state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
 
@@ -42,6 +42,9 @@ RUNS = STATE_FOLDER + ("runs",)
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
+# The steps that read the plans folder again, because a step before them
+# changed it after `open` read it.
+FRESH_PLANS_STEPS = ("handover",)
 # The steps that print without the frame, because they plan nothing.
 FRAMELESS = ("stop", "unit")
 # The heading that the root instruction file has where the repository has a
@@ -302,22 +305,22 @@ def build_script(script):
                         "scripts", "step.py")
 
 
-def approved_plans(folder, unit):
-    """Return the file names of the unit's plans in folder, each of which
+def approved_plans(state, unit):
+    """Return the file names of the unit's plans in the State, each of which
     reads `Status: approved`.
 
-    Raises StepError that names the step `approve` where the folder cannot be
-    read, where the unit has no plan, or where a plan of the unit reads
-    another status, because a build opened on such plans halts each of them.
+    Raises StepError that names the step `approve` where the plans folder
+    could not be read, where the unit has no plan, or where a plan of the
+    unit reads another status, because a build opened on such plans halts
+    each of them.
     """
-    plans, _, reason = read_plans(folder)
-    if reason:
-        raise StepError("the plans folder could not be read (%s); approve the plans as the "
-                        "step approve says" % reason)
-    mine = [p for p in plans if p.get("Unit") == unit]
+    if state.by_label.get("plan"):
+        raise StepError("the plans folder could not be read: %s; approve the plans as the "
+                        "step approve says" % state.by_label["plan"][0])
+    mine = plans_of(state, unit)
     if not mine:
         raise StepError("no plan of %s in %s; approve the plans as the step approve says"
-                        % (unit, folder))
+                        % (unit, labelled(state, "plans")))
     left = [p["file"] for p in mine if p.get("Status") != "approved"]
     if left:
         raise StepError("%s not approved on disk; set the Status lines as the step approve "
@@ -343,13 +346,11 @@ def handover_values(state, facts):
     permission rules that the installer writes approve.
 
     Raises StepError that names the step `approve` where a plan of the unit
-    does not read `Status: approved` on disk.
+    does not read `Status: approved`.
     """
     script = build_script(facts["script"])
     values = plan_values(state, facts)
-    # The run file holds the plans as `open` read them, before the approval
-    # wrote their statuses, so the plans folder is read again.
-    plans = approved_plans(values["plans_folder"], values["unit"])
+    plans = approved_plans(state, values["unit"])
     return {**values, "plans": bullets(plans), "checkout": labelled(state, "checkout"),
             "handover_tools": handover_tools.tools_entry(state.handover_tools),
             "build_script": script, "resolved_build_script": os.path.normpath(script)}
@@ -531,6 +532,17 @@ def invoked_path(argv0):
 # The run file and the call
 # ---------------------------------------------------------------------------
 
+def with_fresh_plans(state):
+    """Return the State with the plans and seed reports of the plans folder as
+    it is now, and the reason under the label `plan` where it cannot be
+    read."""
+    plans, reports, reason = read_plans(labelled(state, "plans"))
+    by_label = {k: v for k, v in state.by_label.items() if k != "plan"}
+    if reason:
+        by_label["plan"] = [unknown_value(reason)]
+    return state._replace(by_label=by_label, plans=plans, seed_reports=reports)
+
+
 def checkout_top(cwd):
     """Return the top folder of the checkout that cwd is in, or cwd where git
     finds none."""
@@ -648,7 +660,9 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     # alone.
     #
     # 1. We get the state and the facts recorded so far. `open` starts a run
-    #    with the unit it is for.
+    #    with the unit it is for. The step `handover` reads the plans folder
+    #    again, because the approval wrote the plans' statuses after `open`
+    #    read them.
     # 2. We add the facts of this call to the ones recorded.
     # 3. We put the step together, and record in the run file which step it
     #    was.
@@ -672,6 +686,8 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         else:
             state, facts = read_run(path)
             checked_unit(facts, call_facts.get("unit"))
+            if step in FRESH_PLANS_STEPS:
+                state = with_fresh_plans(state)
 
         # 2. add the facts
         facts = {**facts, **call_facts}

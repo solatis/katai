@@ -36,21 +36,19 @@ class StepTextsTest(unittest.TestCase):
     # that step.
     def setUp(self):
         self.texts = step.read_texts(step.STEPS_FOLDER)
-        # The step `handover` reads the plans folder, which holds an approved
-        # plan of the unit here.
-        self.plans = tempfile.mkdtemp(prefix="kt-plan-plans-")
-        self.addCleanup(shutil.rmtree, self.plans)
-        with open(os.path.join(self.plans, "a-plan.md"), "w") as f:
-            f.write("Status: approved\nUnit: u\nBranch: a\nBase: main\n")
 
     def test_every_step_fills_in_every_state(self):
         for situation, (state, facts) in SITUATIONS.items():
-            state = state._replace(by_label={**state.by_label, "plans": [self.plans]})
             facts = {**facts, "unit": "u"}
             # A step that a run has no use for is never printed in it.
             for name in {step.next_step(n, state, facts) for n in step.STEPS}:
+                # The step `handover` prints only where the approval set the
+                # unit's plans to approved.
+                shown = (state._replace(plans=[{"file": "a-plan.md", "Status": "approved",
+                                                "Unit": "u"}])
+                         if name == "handover" else state)
                 with self.subTest(situation=situation, step=name):
-                    self.assertTrue(step.render_step(name, state, facts, self.texts, "s.py"))
+                    self.assertTrue(step.render_step(name, shown, facts, self.texts, "s.py"))
 
     def test_every_file_of_steps_is_a_part_of_some_step(self):
         used = {"frame"}

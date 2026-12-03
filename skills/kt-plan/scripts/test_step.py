@@ -166,11 +166,7 @@ class FirstAndNextStepTest(unittest.TestCase):
                                  step.next_step(o.step, state, {"unit": "u"}))
 
     def test_the_handover_shows_the_plans_and_names_both_forms_of_the_build_script(self):
-        folder = tempfile.mkdtemp(prefix="kt-plan-plans-")
-        self.addCleanup(shutil.rmtree, folder)
-        with open(os.path.join(folder, "a-plan.md"), "w") as f:
-            f.write("Status: approved\nUnit: u\nBranch: a\nBase: main\n")
-        state = a_state(tools={"claude": "tool-h"}, plans_folder=folder)
+        state = a_state(plans=[plan("a", "approved")], tools={"claude": "tool-h"})
         texts = step.read_texts(step.STEPS_FOLDER)
         text = step.render_step("handover", state, {"unit": "u"}, texts,
                                 "/s/kt-start/../kt-plan/scripts/step.py")
