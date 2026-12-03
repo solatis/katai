@@ -777,10 +777,17 @@ def held_and_gone(plans, local_branches, worktrees):
 def read_state(call, pool, checkout, github, home):
     """Read what the build acts on and return it as a State.
 
-    github is (host, "owner/repo") of origin. The network calls start first
-    and run side by side, and the local reads run while they wait.
+    github is (host, "owner/repo") of origin. The manifest of the install is
+    read first. The network calls then start and run side by side, and the
+    local reads run while they wait.
     """
     host, repo = github
+    # The manifest is read before any call of git or GitHub starts, because
+    # a manifest of another shape stops the stage. It raises HandoverError,
+    # which `state_or_stop` turns into a Stop. The Stop's reason opens with
+    # the manifest's path, and `failure` cuts the reason after REASON_CHARS,
+    # so a path longer than that limit loses its end.
+    tools = handover_tools.read_handover_tools(home)
     # The fetch starts first and is waited for before the branches are read,
     # because the build cuts a branch from what the fetch brought.
     fetch = pool.submit(call, "git", "fetch", "--quiet", "origin")
@@ -820,9 +827,6 @@ def read_state(call, pool, checkout, github, home):
              + [unknown(label, reason) for label, reason in
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", pulls_reason)) if reason])
-    # A manifest of another shape raises HandoverError, which `state_or_stop`
-    # turns into a Stop whose reason names the manifest's path.
-    tools = handover_tools.read_handover_tools(home)
     return State(label_values(lines), plans, branches, open_pulls, tools)
 
 
