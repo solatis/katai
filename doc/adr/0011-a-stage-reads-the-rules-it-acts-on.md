@@ -92,8 +92,9 @@ part per merge style, picked by the plan's `Merge style:` line, so the
 session reads nothing about the other styles. The postmortem is a task that
 a script of the postmortem stage writes for its subagent.
 
-With the merge converted, the workflow skill and the root scripts ended, and
-the frame and the steps of each stage hold their sentences.
+Once the merge also ran as steps, the skill `skills/workflow/SKILL.md`,
+which had held the rules of every stage, and the scripts at the clone's root
+were deleted. The frame and the steps of each stage hold its sentences.
 
 ## Rejected alternatives
 
