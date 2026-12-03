@@ -43,7 +43,8 @@ class StepTextsTest(unittest.TestCase):
             # A step that a run has no use for is never printed in it.
             for name in {step.next_step(n, state, facts) for n in step.STEPS}:
                 # The step `handover` prints only where the approval set the
-                # unit's plans to approved.
+                # unit's plans to approved, and `approved_plans` reads only
+                # the status and the unit of each plan in `state.plans`.
                 shown = (state._replace(plans=[{"file": "a-plan.md", "Status": "approved",
                                                 "Unit": "u"}])
                          if name == "handover" else state)
@@ -67,9 +68,11 @@ class StepTextsTest(unittest.TestCase):
 
 class TextsOfTheCloneTest(unittest.TestCase):
     def test_each_skill_that_reaches_the_build_allows_its_script(self):
-        # Each row holds a skill beside kt-plan and the path by which it runs
-        # the plan stage's script; the plan stage builds the build's path
-        # from that path.
+        # Each row holds a skill that runs the plan stage's script, kt-plan
+        # included, and the path by which it runs it. kt-start-next runs the
+        # seed's script through the folder of kt-start, and the seed runs the
+        # plan stage's script through the folder of kt-plan. The plan stage
+        # builds the build's path from that path.
         rows = {"kt-plan": "{{skill_dir}}/scripts/step.py",
                 "kt-start": "{{skill_dir}}/../kt-plan/scripts/step.py",
                 "kt-start-next": "{{skill_dir}}/../kt-start/../kt-plan/scripts/step.py"}
