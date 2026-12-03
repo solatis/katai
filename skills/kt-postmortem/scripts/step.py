@@ -8,11 +8,15 @@
 first step that the lessons folder calls for. The lessons folder is the
 folder outside every checkout where katai keeps the lessons of the
 repository's units, and the files there say which units wait for their
-postmortem and how far each got. `first_step` picks the step: `stop` where
-the stage cannot run or no unit waits, `unit`, the question which unit,
-where several wait and the call named none, and else the step where the
-unit's postmortem stands. Every later call names
-the step that the last one ended with and the unit, and prints that step. A
+postmortem and how far each got. `first_step` picks one of three:
+
+- the step `stop`, where the stage cannot run here or no unit waits;
+- the step `unit`, which asks the owner which unit, where several units
+  wait and the call named none;
+- else the step where the unit's postmortem stands.
+
+Every later call names the step that the last one ended with and the unit,
+and prints that step. A
 step's text is put together from the part files in `steps/`, and it ends
 with the command of each way the step can end.
 
@@ -44,8 +48,8 @@ RUNS = STATE_FOLDER + ("runs",)
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
-# The steps that print without the frame, the text of `steps/frame.md` that
-# `open` prints above the first step of a run, because they work on no unit.
+# `open` prints the frame, the text of `steps/frame.md`, above the first step
+# of a run. These two steps print without it, because they work on no unit.
 FRAMELESS = ("stop", "unit")
 # `after` reads the lessons folder again before it prints, because the steps
 # `candidates` and `record` delete files there after `open` read it.
@@ -59,7 +63,8 @@ class StepError(Exception):
 # One option of the command of an outcome. A value of None prints as `<name>`,
 # which the session fills in, and an optional option may be left out.
 Option = namedtuple("Option", "name value optional")
-# One way a step can end: the words the model matches, the step it leads to,
+# One way a step can end: the words that the session matches against how the
+# step ended, the step it leads to,
 # the options its command takes, and its pick, the function that returns the
 # values of those options, or returns None where the outcome does not apply.
 Outcome = namedtuple("Outcome", "words step options pick")
@@ -98,11 +103,11 @@ def bullets(lines):
 # ---------------------------------------------------------------------------
 
 def the_unit(state, facts):
-    """Return the unit the run is for: the one the call named, or the one
-    unit that has a handed file, the file in the lessons folder by which the
-    merge marks a unit as waiting for its postmortem, or None. The candidates
-    files name no unit here, because a unit without a handed file has had
-    its record."""
+    """Return the unit the run is for, or None. It is the unit that the call
+    named, or else the only unit with a handed file, where exactly one has
+    one. A handed file is the file in the lessons folder by which the merge
+    marks a unit as waiting for its postmortem. The candidates files name no
+    unit here, because the stage runs only for a unit with a handed file."""
     return facts.get("unit") or (state.waiting[0] if len(state.waiting) == 1 else None)
 
 
@@ -139,10 +144,10 @@ def next_unit(state, facts):
     `after` read it again, or None. The outcome that uses it leads to
     `open --unit <slug>`, so that `first_step` picks where that unit
     resumes."""
-    # A unit with the owner's answer is left out. Where the draft's reader
-    # answers one line, `no draft` or `no record`, the unit keeps its handed
-    # file and its candidates file. Two such units would then each lead
-    # `after` to the other, and each would run the reader again.
+    # A unit with the owner's answer is left out. Where the subagent of the
+    # step `draft` answers one line, `no draft` or `no record`, the unit keeps
+    # its handed file and its candidates file. Two such units would then each
+    # lead `after` to the other, and each would run that subagent again.
     others = [u for u in state.waiting if u != facts.get("unit")
               and u not in answered_units(state, facts)]
     return {"unit": others[0]} if others else None
@@ -212,9 +217,11 @@ def unit_values(state, facts):
         "record_file": os.path.join(lessons, unit + ".md"),
         "task_file": os.path.join(lessons, unit + "-postmortem-task.md"),
         # `render_step` adds the path this script ran by as `script`. The task
-        # script lies beside this script, and its path keeps that prefix, so
-        # that the allowed-tools lines of the stages that open this one
-        # approve the task's command.
+        # script lies beside this script, and its path keeps that prefix. The
+        # merge, and the build, the plan stage and the seed before it, run
+        # this script by a path through their own folders, and the
+        # `allowed-tools` line of each of their skills names the task script
+        # by that path too, so the agent approves the task's command.
         "postmortem_task": os.path.join(os.path.dirname(facts["script"]), "postmortem_task.py"),
         "standards": STANDARDS,
     }
@@ -476,10 +483,9 @@ def read_texts(folder):
 def allowed_options(step):
     """Return the names of the options that a call of step may carry: those
     of `open`, or for any other step those of every outcome. Every outcome
-    carries the unit alone, so every later step takes the same options. An
-    outcome that carried another option would let every later step take it,
-    and `test_every_outcome_names_a_step_and_its_command_is_taken` parses the
-    command of each outcome."""
+    carries the unit alone, so every later step takes the same options. The
+    options are not kept per step, so an outcome that carried another option
+    would let every later step take that option too."""
     if step == "open":
         return {o.name for o in OPEN_OPTIONS}
     return {o.name for s in STEPS.values() for out in s.outcomes for o in out.options}
@@ -527,8 +533,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=lessons_of):
     # 2. We put the step together, and record in the run file which step it
     #    was, so that `opening_parts` prints the part `rules` above the first
     #    step of a run and above no later one.
-    # 3. We print the step only after the run file is written, and we print
-    #    nothing where a call was refused.
+    # 3. We print the step only after the run file is written. The commands
+    #    that a step prints read that run file, so a step is never printed
+    #    without it, and a call that was refused prints nothing.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
     script = invoked_path(sys.argv[0])
