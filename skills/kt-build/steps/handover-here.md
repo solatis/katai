@@ -1,7 +1,8 @@
 ## Go on in this session
 
-Reply to the owner with the build-stage message. Then run this command in
-the same turn, and follow what it prints:
+Reply to the owner with the build-stage message, which the step `message`
+wrote and which this reply posts for the first time. Then run this command
+in the same turn, and follow what it prints:
 
 ```
 python3 "{{merge_script}}" open --unit {{unit}}
