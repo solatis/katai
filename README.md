@@ -6,13 +6,13 @@ pi. A piece of work moves through four stages. You type `kt-start` or
 into the plan stage by themselves, and the plan stage goes on into the build
 once you approve the plans:
 
-| Command                   | What it does                                                                                                                                                       |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `kt-start <task or item>` | reads the repository, shapes the work, puts its choices to you and goes on to plan it                                                                              |
-| `kt-start-next`           | finds the next piece of work in the tracker and starts it                                                                                                          |
-| `kt-plan`                 | writes one plan per issue and shows the plans for your review, and resumes an unfinished plan stage                                                                |
-| `kt-build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests. It opens once you approve the plans, and resumes an unfinished build      |
-| `kt-merge`                | lands each approved pull request once its checks and reviews meet the repository's merge rule, waits for those still coming, and records lessons from your reviews |
+| Command                   | What it does                                                                                                                                                                                                            |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kt-start <task or item>` | reads the repository, shapes the work, puts its choices to you and goes on to plan it                                                                                                                                   |
+| `kt-start-next`           | finds the next piece of work in the tracker and starts it                                                                                                                                                               |
+| `kt-plan`                 | writes one plan per issue and shows the plans for your review, and resumes an unfinished plan stage                                                                                                                     |
+| `kt-build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests. It opens once you approve the plans, and resumes an unfinished build                                                           |
+| `kt-merge`                | lands each approved pull request once its checks and reviews meet the repository's merge rule, the conditions that the repository sets for a merge, waits for those still coming, and records lessons from your reviews |
 
 Each command you type is an installed skill, which you type in each agent's
 own way, as Install says. The skill
@@ -201,15 +201,15 @@ where it is in three steps:
    which skill takes each step, and the later stages read it there, so you
    name it once.
 
-What none of the three says, such as how pull requests are merged, which
-release branches take a change, or the merge rule, katai asks you once
-and writes down as a plain sentence in `.katai/AGENTS.md` of your checkout,
-a note of yours that
-git does not track and that only the start of a piece of work reads, so that
+What none of the three settles, such as the merge style where the merged
+pull requests show no clear one, which release branches take a change, or
+the merge rule, katai asks you once and writes down as a plain sentence in
+`.katai/AGENTS.md` of your checkout, a note of yours that git does not
+track and that only the start of a piece of work reads, so that
 the next piece of work does not ask again. The merge rule is what a pull
 request needs before it lands: what GitHub's protection of the base already
 requires, and any of passed checks, an approval, an approval by the
-reviewer and resolved threads on top of it. The first `kt-start` or
+reviewer whom the plan names and resolved threads on top of it. The first `kt-start` or
 `kt-start-next` in a repository asks these questions before anything else.
 It confirms what the history of the repository suggests, asks which of your
 skills takes the tracker, the pull requests, CI and the merge there, and
