@@ -209,8 +209,9 @@ track and that only the start of a piece of work reads, so that
 the next piece of work does not ask again. The merge rule is what a pull
 request needs before it lands: what GitHub's protection of the base already
 requires, and any of passed checks, an approval, an approval by the
-reviewer whom the plan names and resolved threads on top of it. The first `kt-start` or
-`kt-start-next` in a repository asks these questions before anything else.
+reviewer whom the plan names and resolved threads on top of it. The first
+`kt-start` or `kt-start-next` in a repository asks these questions before
+anything else.
 It confirms what the history of the repository suggests, asks which of your
 skills takes the tracker, the pull requests, CI and the merge there, and
 asks whether `.katai/` also goes into the repository's `.gitignore`. Then
