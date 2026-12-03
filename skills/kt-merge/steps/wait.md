@@ -1,8 +1,8 @@
-The step script printed the closing part above, for what this run landed
-so far. It read GitHub again before it printed this step, so a pull
-request that waited may be ready or stopped by now. The pull requests that
-waited, each with what it waits on and the watch that reports it, or with
-what it is now:
+The step script printed above the text of the step `closing`, with the
+closing lines of what this run landed so far. It read GitHub again before it
+printed this step, so a pull request that waited may be ready or stopped by
+now. The pull requests that waited, each with what it waits on and the watch
+that reports it, or with what it is now:
 
 {{waiting}}
 
@@ -14,7 +14,8 @@ what it is now:
   needs no watch of its own. Without background commands, watch one pull
   request at a time, each up to its checkpoint, the time after which the
   skill's watch command ends by itself.
-- Where a watch reports a change, run the command of "a watcher reported",
+- Where a watch, the watcher of a pull request, reports a change, run the
+  command of "a watcher reported",
   which opens the merge again for the same pull requests that the owner
   picked, the same unit and the same overrules. Where a line shows a pull
   request ready or stopped now, run that command at once.
