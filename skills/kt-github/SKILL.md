@@ -54,10 +54,9 @@ script's bytes and not its mode. A watch runs in one of two ways:
   it before the agent's limit for one command. Each round of the script
   polls, then checks the checkpoint, then sleeps for `POLL` seconds, so a
   run can go on for one `POLL` past its checkpoint, and the checkpoint
-  leaves that much room below the limit. `gh-watch.sh`
-  starts counting toward its checkpoint only after it waited up to
-  `APPEAR_TIMEOUT` for a first run, so its checkpoint leaves room for that
-  wait too. With a limit of 600 seconds, `CHECKPOINT=420` leaves room for
+  leaves that much room below the limit. `gh-watch.sh` first waits up to
+  `APPEAR_TIMEOUT` for a first run and only then starts counting toward
+  its checkpoint, so its checkpoint leaves room for that wait too. With a limit of 600 seconds, `CHECKPOINT=420` leaves room for
   both defaults of `gh-watch.sh`. The session runs the same command again
   while it exits 3.
 
