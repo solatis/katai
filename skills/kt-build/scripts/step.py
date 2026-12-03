@@ -56,9 +56,10 @@ FRESH_STEPS = ("review", "message")
 # `<n>-<release>`, and a slug such as `42-hotfix` could meet such a name.
 WORKTREE_PREFIX = "unit-"
 # Where the build of an issue starts: the name of its first step, or why it
-# has none. PAST is the start of an issue whose build review the owner
-# approved and whose head did not end red since, which no step of the build
-# runs again.
+# has none. PAST is the start of an issue whose plan reads `reviewed` and
+# whose head's checks do not read red now, which no step of the build runs
+# again. The checks of a head that was red when the owner approved it read
+# red too, and they also lead back to its CI.
 BRANCH, CI, REVIEW, HALTED, MERGED, PAST = "branch", "ci", "review", "halted", "merged", "past"
 # The plan's `Status:` once the owner approved the plans, which the plan
 # stage writes, and once the owner approved the build review of its pull
@@ -229,18 +230,19 @@ def start_of(plan, state, worktree, run_branches=()):
     where it does not start. worktree is the folder of the unit's build, and
     run_branches are the branches of the run's plans, which the run may cut
     before this one."""
-    # The first case that applies returns. The reviewed plan, the plan that
-    # is neither approved nor reviewed, the branch that two plans name, the
-    # branch that a checkout other than the unit's worktree holds and the
-    # checks of an open pull request have their places for a reason. A branch that the unit's
-    # worktree holds goes on, because the step script switches that worktree
-    # from branch to branch.
+    # The first case that applies returns. The statuses come before anything
+    # of the branch is read, a branch that two plans name or that another
+    # checkout holds comes before its pull request, and the checks come
+    # before the review, each for the reason in the note at its case. A
+    # branch that the unit's worktree holds goes on, because the step script
+    # switches that worktree from branch to branch.
     name = plan.get("Branch")
     pull = pull_of(name, state)
     # A reviewed plan is tested first, because its build is over and nothing
-    # else of its branch is read again. A head that ended red after the
-    # approval goes on through the cases below to the CI of its head, whose
-    # fix the owner reviews again.
+    # else of its branch is read again. A head that ended red goes on through
+    # the cases below to the CI of its head, whose fix the owner reviews
+    # again. A head whose runs still go stays past the build, and the
+    # build-stage message names it until a later run finds it green or red.
     if plan.get("Status") == REVIEWED_STATUS and not (pull and pull["checks"] in RED):
         return Start(PAST, "the owner approved its build review, and it waits for `kt-merge`")
     # Nothing of a plan that is neither approved nor reviewed, such as a
@@ -412,9 +414,10 @@ def first_past_issue_when_rest_merged(state, facts):
     issue of the run starts at `past` or merged outside the stages, or
     None."""
     starts = starts_of(state, facts)
-    # The issue of the outcome is a past one, because the step it leads to
-    # enters the issue's branch, which a merged pull request may have taken
-    # from this clone.
+    # The message is for a past issue, because the step `message` checks out
+    # the branch of its issue, and the branch of a merged pull request may be
+    # deleted from this clone. A run of merged issues alone ends at the list
+    # of issues, which names the command of each.
     past = [slug for slug, at in starts if at == PAST]
     return past[0] if past and all(at in (PAST, MERGED) for _, at in starts) else None
 
@@ -424,9 +427,11 @@ def plans_to_merge(state, facts):
     the unit, also one that the owner's words leave out, except a plan whose
     pull request merged outside the stages."""
     unit = unit_of_run(state, facts)
-    # The merge runs what is left of a pull request that merged outside the
-    # stages without reading its plan's status, so such a plan holds the
-    # unit back from nothing.
+    # The merge finishes a pull request that merged outside the stages
+    # whatever its plan's status, so such a plan does not hold back the
+    # unit. Where the branches could not be read, no plan counts as merged,
+    # and such a plan holds back the unit, because nothing shows that it
+    # merged.
     merged = {b["name"] for b in state.branches or [] if b["state"] == "merged"}
     return [p for p in state.plans
             if unit_of_plan(p) == unit and p.get("Branch") not in merged]
@@ -451,7 +456,9 @@ def issue_when_unit_ready(state, facts):
     """Return the issue of the call where the run's unit is ready for the
     merge, as `merge_hold` judges each plan that the merge lands, or None."""
     plans = plans_to_merge(state, facts)
-    # A unit with no plan left to merge has nothing to hand over.
+    # A unit with no plan left to merge has nothing to hand over. The
+    # outcome is for the call's own issue, which every call after `open`
+    # names, as `parse_args` requires.
     if plans and all(merge_hold(p, state) is None for p in plans):
         return facts.get("issue")
     return None
@@ -645,6 +652,8 @@ def message_values(state, facts):
     plans = plans_to_merge(state, facts)
     held = ["%s: %s" % (slug_of(p), merge_hold(p, state)) for p in plans
             if merge_hold(p, state)]
+    # "none" says that no plan holds the merge back, so the unit is ready,
+    # and the message then leads to the handover.
     return {**issues_values(state, facts), "pulls": bullets(pulls),
             "held_back": bullets(held) if plans else "every plan of the unit merged"}
 
@@ -654,10 +663,11 @@ def merge_script(script):
     `kt-merge` beside the build's skill folder. script is the path that this
     script ran by.
 
-    The path keeps the prefix that script was run by, `..` included, so that
-    the agent approves the merge's commands as it approves the build's: each
+    The path keeps the prefix that script was run by, `..` included. Each
     skill that runs the build's script, the plan and seed skills included,
-    names the merge's path in that form in its `allowed-tools` line.
+    names the merge's path in that form in its `allowed-tools` line, so the
+    agent approves the merge's commands in the same session as the
+    build's.
     """
     return os.path.join(os.path.dirname(os.path.dirname(script)), "..", "kt-merge",
                         "scripts", "step.py")
@@ -1185,8 +1195,9 @@ def with_status(text, status):
     status, and every other line as it was."""
     lines = text.splitlines(keepends=True)
     for i, line in enumerate(lines[:PLAN_HEADER_LINES]):
-        # Only the header's line changes, as the read of the header takes it,
-        # because the plan's body may quote a `Status:` line.
+        # Only the first `Status:` line among the header lines changes, the
+        # line that `plan_header` reads, because the plan's body may quote
+        # such a line.
         if header_key(line) == "Status":
             ending = line[len(line.rstrip("\r\n")):]
             lines[i] = "Status: %s%s" % (status, ending)
@@ -1239,11 +1250,12 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     #    runs the step again.
     # 3. A step of an issue brings the unit's worktree to the issue's branch
     #    before anything is written. A refusal leaves the run and the plans as
-    #    they were, and the same command runs the step again once the
-    #    worktree holds no change.
+    #    they were, and the same command runs the step again once its cause,
+    #    such as a change in the worktree, is gone.
     # 4. We write the status that the call sets into the plan's file and into
-    #    the state, before the step is put together, because the issues'
-    #    starts read the statuses. The run file then records the new status,
+    #    the state, before the step is put together, because the step reads
+    #    the statuses: the lines of the message's issues and the test whether
+    #    the unit is ready for the merge. The run file then records the new status,
     #    so that a later call and the plans folder agree. A write that fails
     #    prints one line, and the same command writes the status again.
     # 5. We put the step together, and record the state and the facts in the
