@@ -67,9 +67,9 @@ stage in a fresh session where the session has the handover tool (owner,
   checkout, the plans folder, the lessons folder and the build-stage message,
   the build's report to the owner on each pull request of its run; for the
   postmortem stage, the unit, the checkout, the plans folder and the line for
-  the owner that its step `after`, the step after the record, writes on how
-  the unit's postmortem ended. It suggests what may help, such as what the
-  owner was already told and where (owner, 2026-12-03).
+  the owner that its step `after`, the step after the postmortem ends, writes
+  on how the unit's postmortem ended. It suggests what may help, such as what
+  the owner was already told and where (owner, 2026-12-03).
 - The handover ends with a block that the step prints and the session copies
   word for word. It tells the next turn that it must show the owner the
   message and run the next stage's script for the unit before anything
