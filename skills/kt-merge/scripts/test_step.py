@@ -241,6 +241,9 @@ class ReadyOrReasonTest(unittest.TestCase):
             "checks absent with CI": (a_state([a], pulls=[pull(1, "a", checks="none")],
                                               ci="buildkite"), (wait, step.CHECKS)),
             "no CI": (a_state([a], pulls=[pull(1, "a", checks="none")]), None),
+            "`checks passed` and no CI": (
+                a_state([plan("a", when="host rule, checks passed")],
+                        pulls=[pull(1, "a", checks="none")]), (stop, step.CHECKS)),
             # The plan's rule leaves the checks out, and the host requires none.
             "checks failed outside the rule": (
                 a_state([plan("a", when="host rule")],

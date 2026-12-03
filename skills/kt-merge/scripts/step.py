@@ -239,16 +239,19 @@ def answer_kind(answer):
     return "waiting" if isinstance(answer, Waiting) else "stopped"
 
 
-def checks_answer(pull, rule):
+def checks_answer(pull, rule, has_ci):
     """Return None where the head's checks meet the rule, Waiting where
-    they are not final, or the Stopped of a failed check."""
+    they are not final, or the Stopped of a failed check or of a head that
+    no CI will check. has_ci says whether the repository has CI."""
     # Checks count here only under `checks passed`. The checks that the host
     # itself requires show in the merge state, which `merge_state_answer`
     # reads.
     if "checks passed" not in rule or pull["checks"] == "SUCCESS":
         return None
-    # A head without any check yet waits, because CI may not have started.
-    # A watcher that sees no check at all reports it, and the owner decides.
+    # A head without any check waits only where CI may still start one. A
+    # watcher that sees no check at all reports it, and the owner decides.
+    if pull["checks"] == "none" and not has_ci:
+        return Stopped(CHECKS, "no check on the head, and the repository has no CI")
     if pull["checks"] in NOT_FINAL:
         return Waiting(CHECKS, "checks %s on the head" % pull["checks"])
     return Stopped(CHECKS, "checks %s on the head" % pull["checks"])
@@ -364,7 +367,7 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
     threads = pull["threads"] if "threads resolved" in rule else 0
     check = (state.step_checks or {}).get(str(pull["number"]), "no line of the step check")
     answers = (
-        checks_answer(pull, rule),
+        checks_answer(pull, rule, has_ci),
         review_answer(pull, plan, rule),
         merge_state_answer(pull, style, has_ci),
         Stopped(THREADS, "%d unresolved threads of other people" % threads) if threads else None,
