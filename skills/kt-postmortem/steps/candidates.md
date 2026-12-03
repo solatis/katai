@@ -15,7 +15,8 @@ matter, so that it does not sort them the way the session that built the code
 sees them.
 
 On `no record`, delete {{handed_file}}, because the unit no longer waits for
-its postmortem, keep that line for the step `after`, and go on with its
-command below. Otherwise write the candidates as they came into
-{{candidates_file}}. The file is how a cleared session finds where the
-postmortem stands: `kt-postmortem {{unit}}` resumes at the pick.
+its postmortem, keep that line for the step `after`, and go on with the
+command of the outcome "the reader answered `no record`" below. Otherwise
+write the candidates as they came into {{candidates_file}}. The file is how
+a session whose conversation was cleared finds where the postmortem stands:
+`kt-postmortem {{unit}}` resumes at the pick.
