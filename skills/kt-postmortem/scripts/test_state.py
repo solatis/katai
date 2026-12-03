@@ -80,10 +80,17 @@ class LessonsTest(unittest.TestCase):
                                "Picked: none\n",
             # The record of the unit a, which ends in neither suffix.
             "a.md": "Unit: a\n",
+            # A `Unit:` line below the first line names no unit.
+            "d-handed.md": "Date: 2026-12-03\nUnit: d\n",
+            # A lesson that quotes the heading inside its own line holds no
+            # answer of the owner.
+            "e-handed.md": "Unit: e\n",
+            "e-candidates.md": "Unit: e\n- L1. Place: a line of `## Owner's answer`\n",
         }
         waiting, candidates = state.waiting_and_candidates(files, files.get)
-        self.assertEqual(waiting, ["a", "b", "c"])
-        self.assertEqual(candidates, {"a": "picked", "b": "unanswered", "c": "picked none"})
+        self.assertEqual(waiting, ["a", "b", "c", "e"])
+        self.assertEqual(candidates, {"a": "picked", "b": "unanswered", "c": "picked none",
+                                      "e": "unanswered"})
 
     def test_only_the_rules_pull_requests_are_kept(self):
         prs = [{"number": 3, "headRefName": "rules-steps"}, {"number": 4, "headRefName": "fix-x"},

@@ -204,23 +204,25 @@ def format_checkout(top, main):
 
 
 def names_unit(text, unit):
-    """Return whether a line of text is `Unit: <unit>`. text is None for a
-    file that could not be read, which names no unit."""
-    return UNIT_LINE % unit in (text or "").splitlines()
+    """Return whether the first line of text is `Unit: <unit>`. text is None
+    for a file that could not be read, which names no unit."""
+    return (text or "").splitlines()[:1] == [UNIT_LINE % unit]
 
 
 def answer_of(text):
     """Return the state of a candidates file: "unanswered", "picked none" or
     "picked".
 
-    The reader's candidates hold no such heading, so the first one is the
-    heading that the step `pick` appends. Below it, `pick.md` writes
-    `Picked: none` as a line of its own where the owner picked no lesson.
+    The step `pick` appends the heading as a line of its own, so only such a
+    line counts, and the heading's words inside a line of a lesson do not.
+    Below it, `pick.md` writes `Picked: none` as a line of its own where the
+    owner picked no lesson.
     """
-    before, heading, answer = text.partition(ANSWER_HEADING)
-    if not heading:
+    lines = text.splitlines()
+    if ANSWER_HEADING not in lines:
         return "unanswered"
-    return "picked none" if PICKED_NONE in answer.splitlines() else "picked"
+    answer = lines[lines.index(ANSWER_HEADING) + 1:]
+    return "picked none" if PICKED_NONE in answer else "picked"
 
 
 def waiting_and_candidates(names, read):
