@@ -536,7 +536,7 @@ class NextStepTest(unittest.TestCase):
         # Two units: the second is handed after the first.
         two = a_state([plan("a"), plan("c", unit="w")], pulls=[pull(1, "a"), pull(3, "c")])
         facts = {"order": "a:ready,c:ready", "issue": "c", "cleaned": "a,c", "unit": "u"}
-        self.assertEqual(step.to_next_unit(two, facts), {"unit": "w"})
+        self.assertEqual(step.to_unit(two, {**facts, "handed": "u"}), {"unit": "w"})
         # In a run that landed nothing, the pick of the outcome that leads to
         # the step `closing` applies.
         self.assertEqual(step.nothing_left(step.NONE_WAIT)(state, {"order": "a:stopped",
@@ -557,9 +557,9 @@ class NextStepTest(unittest.TestCase):
         for name, expected in (("a completed unit", False), ("a handed unit", True)):
             with self.subTest(name):
                 state, facts = SITUATIONS[name]
-                lines = step.outcome_lines(step.STEPS["closing"], state, facts, "s.py")
-                steps = [argv_of(c)[0] for c in next_commands("## Next\n" + "\n".join(lines))
-                         .values()]
+                text = step.render_step("closing", state, facts,
+                                        step.read_texts(step.STEPS_FOLDER), "s.py")
+                steps = [argv_of(c)[0] for c in next_commands(text).values()]
                 self.assertEqual("handover" in steps, expected)
 
     def test_the_handover_names_the_tool_only_where_one_is_recorded(self):

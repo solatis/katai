@@ -605,13 +605,6 @@ def nothing_left(waits):
     return pick
 
 
-def to_next_unit(state, facts):
-    """Return the next completed unit to hand to the postmortem stage, after
-    the current one."""
-    units = [u for u in completed_units(state, facts) if u != facts.get("unit")]
-    return {"unit": units[0]} if units else None
-
-
 def same_call(state, facts):
     """Return the issue and the unit of the call, for an outcome that stays
     with them."""
@@ -956,11 +949,11 @@ def unit_values(state, facts):
     """Return the values that the steps of a completed unit name: the unit,
     its worktree, its branches and the file that marks it for its
     postmortem."""
-    unit = facts.get("unit") or "<unit>"
+    unit = facts["unit"]
     return {
         "unit": unit,
         "worktree": unit_worktree(state, facts) or "<worktree>",
-        "branches": " ".join(unit_branches(state, facts.get("unit"))) or "none",
+        "branches": " ".join(unit_branches(state, unit)) or "none",
         "handed_file": handed_file(state, unit),
     }
 
@@ -1201,7 +1194,7 @@ STEPS = {
     # and the postmortem stage finds the unit by that file.
     "hand-unit": Step("hand the unit to the postmortem stage", fixed_parts("hand-unit"),
                       unit_values, (
-        Outcome("the run completed another unit", "worktree", (UNIT,), to_next_unit),
+        Outcome("the run completed another unit", "worktree", (UNIT,), to_unit),
         Outcome("no unit is left, and pull requests wait", "wait", (), nothing_left(SOME_WAIT)),
         Outcome("no unit is left", "closing", (), nothing_left(NONE_WAIT)),
     ), None),
@@ -1601,11 +1594,16 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh, t
         facts = with_found_wait(state, facts, step)
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
-        completed = unit_that_cleanup_completes(state, facts) if facts.get("issue") else None
+        # `with_call_facts` took `kept` out of the facts, so the call's own
+        # facts say whether `cleanup` kept the plan. The unit is then the one
+        # that the deletion of the plan would have completed.
+        kept = call_facts.get("kept")
+        completed = unit_that_cleanup_completes(state, facts) \
+            if name == "cleanup" or kept else None
         if name == "cleanup" and completed:
             write_handed_file(handed_file(state, completed),
                               handed_text(completed, unit_branches(state, completed), today))
-        if call_facts.get("kept") and completed and os.path.exists(handed_file(state, completed)):
+        if kept and completed and os.path.exists(handed_file(state, completed)):
             os.remove(handed_file(state, completed))
         if name == "stop" and os.path.exists(path):
             os.remove(path)
