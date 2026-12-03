@@ -150,6 +150,7 @@ class WithRuleTest(unittest.TestCase):
     def test_each_merge_when_line_gives_its_rule_or_its_refusal(self):
         reviewed = {"Reviewer": "rev"}
         rows = {
+            # The two spaces show that a word loses the spaces around it.
             "the words of the line": ({"Merge when": "host rule, checks passed,  approved"},
                                       "none", ["host rule", "checks passed", "approved"]),
             "no line and no CI": ({}, "none", ["host rule"]),
@@ -180,8 +181,11 @@ class PullRequestTest(unittest.TestCase):
         def review(login, state, oid=head):
             return {"state": state, "commit": {"oid": oid}, "author": {"login": login}}
         # GitHub's latest opinionated review of each reviewer: an approval of
-        # the head, an approval of an older commit, a change request, and a
-        # change request that replaced an earlier approval of the head.
+        # the head, an approval of an older commit, which may have replaced a
+        # change request of the same reviewer, a change request, and a change
+        # request that replaced an earlier approval of the head. The head
+        # comes in upper case to show that the commits compare without
+        # regard to case.
         pr = {"number": 1, "headRefOid": head.upper(), "reviewDecision": None,
               "latestOpinionatedReviews": {"nodes": [
                   review("now", "APPROVED"), review("old", "APPROVED", "b" * 40),
