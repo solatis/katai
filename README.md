@@ -1,15 +1,17 @@
 # katai
 
 katai is a staged workflow for three coding agents: Claude Code, Codex and pi.
-A piece of work moves through five stages: the seed, which shapes the work,
-the plan, the build, the postmortem and the merge. It moves as a unit, the set
-of issues that you start together, each with its own pull request. You type
-`kt-start` or `kt-start-next` yourself, which run the seed. Both go on into
-the plan stage by themselves, and the plan stage goes on into the build once
-you approve the plans. The build shows you the code of each pull request for
-review, its build review. It goes on into the postmortem once you approved the
-build review of every pull request of the unit and every head is green, and
-the postmortem goes on into the merge once the unit's postmortem ends:
+katai moves a piece of work through five stages: the seed, which shapes the
+work, the plan, the build, the postmortem and the merge. It moves as a unit,
+the set of issues that you start together, each with its own pull request. You
+type `kt-start` or `kt-start-next` yourself, which run the seed. Both go on
+into the plan stage by themselves, and the plan stage goes on into the build
+once you approve the plans. The build shows you the code of each pull request
+for review, its build review. It goes on into the postmortem once you approved
+the build review of every pull request of the unit and every head is green,
+which means that the checks of the latest commit of each pull request passed.
+The postmortem goes on into the merge once the unit's postmortem ends, with a
+record of its lessons or without one:
 
 | Command                   | What it does                                                                                                                                                                                                                                                                                |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -54,16 +56,20 @@ step:
   it wrote no record. The merge is the last stage, and its closing lines end
   the unit's work.
 
-Each approval of a build review marks its plan `Status: reviewed`, and the
-merge lands only the pull requests whose plans read so. A model never opens a
-stage on its own, such as on a chat message or by the skill's name. Only you,
-by typing its command, and these steps open one. Where the handover plugin
-below is installed and the session has its tool, each of these steps first
-hands the session over to a fresh one, so that the next stage starts from what
-is on disk and not from the earlier stage's whole exploration. `kt-plan`,
-`kt-build`, `kt-postmortem` and `kt-merge` resume a stage that stopped, and
-you may type `kt-merge` for a reviewed issue, whose build review you approved,
-while the rest of its unit still waits.
+Each approval of a build review sets the `Status:` line at the top of its plan
+to `reviewed`, and the merge lands only the pull requests whose plans read so.
+A model never opens a stage on its own, such as on a chat message or by the
+skill's name. Only you, by typing its command, and these steps open one: the
+last step of a stage prints the next stage's command, and the session runs
+that command and no other. Where the handover plugin below is installed and
+the session has its tool, each of these steps first hands the session over to
+a fresh one, so that the next stage starts from what is on disk and not from
+the earlier stage's whole exploration. `kt-plan`, `kt-build`, `kt-postmortem`
+and `kt-merge` resume a stage that stopped, and you may type `kt-merge` for a
+reviewed issue, whose build review you approved, while the rest of its unit
+still waits. Such an issue merges before the postmortem of its unit, which
+still runs once the unit is ready, and `kt-start` names it where its unit's
+pull requests all merged first.
 
 The installer writes these folders:
 
@@ -176,14 +182,14 @@ repository at the same time. `kt-merge` removes it after the unit's last
 merge, and keeps it where it holds changes.
 
 A unit of work is the set of issues that one `kt-start` started together. Once
-you approved the build reviews of a unit, before its merge, katai lists the
-lessons that the remarks on your reviews suggest and asks you which to
-capture. It then drafts those with their evidence, the lines you remarked on
-before and after their fix and, where a clear one exists, a direction for the
-fix. It writes the draft to the repository's `lessons/` as the unit's record,
-without showing it to you first. It changes no rule. You read the records of
-several units together and decide which rules change, so that no rule swings
-on the remarks of a single unit.
+you approved the build reviews of a unit and every head is green, before its
+merge, katai lists the lessons that the remarks on your reviews suggest and
+asks you which to capture. It then drafts those with their evidence, the lines
+you remarked on before and after their fix and, where a clear one exists, a
+direction for the fix. It writes the draft to the repository's `lessons/` as
+the unit's record, without showing it to you first. It changes no rule. You
+read the records of several units together and decide which rules change, so
+that no rule swings on the remarks of a single unit.
 
 That folder lies outside the project, and the review watch of `kt-github`
 keeps its state in `~/.cache/gh-pr-watch`, or below `XDG_CACHE_HOME` where
