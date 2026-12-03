@@ -187,7 +187,7 @@ def unit_values(state, facts):
     """Return the values that the steps of the postmortem name: the unit,
     the lessons folder, the files of the unit there, the task script and
     the standards."""
-    unit = facts.get("unit") or "<unit>"
+    unit = facts["unit"]
     lessons = labelled(state, "lessons")
     return {
         "unit": unit,
