@@ -34,7 +34,8 @@ def unread(state):
 
 
 def heading(name):
-    """Return the line that `render_step` prints above the step name."""
+    """Return the first line that `render_step` prints for the step name,
+    `# <stage>: <the step's title>`."""
     return "# %s: %s" % (step.STAGE, step.STEPS[name].title)
 
 
@@ -68,7 +69,8 @@ SITUATIONS = {
     "two waiting units": (a_state(["u", "w"]), {"unit": "u"}),
     "a later step of a run": (a_state(["u"]), {"unit": "u", "last_step": "candidates"}),
     # The fresh read of `after` failed, so it found no waiting unit, while the
-    # run is still the unit u's.
+    # run is still the unit u's. `last_step` names `record`, the step before
+    # `after`, so the row is no first step of a run.
     "a lessons folder that the fresh read could not read": (
         unread(a_state()),
         {"unit": "u", "last_step": "record"}),
@@ -87,6 +89,8 @@ class StepsTest(unittest.TestCase):
                     self.assertEqual(step.parse_args(argv)[0], o.step)
 
     def test_a_step_that_only_open_prints_is_refused(self):
+        # `candidates` is a row of STEPS, and `open` prints it as the first
+        # step of a unit, but no outcome leads to it.
         for name in ("stop", "unit", "candidates", "nothing"):
             with self.subTest(name):
                 with self.assertRaises(step.StepError):
@@ -121,7 +125,9 @@ class StepsTest(unittest.TestCase):
 
     def test_the_rules_print_above_the_first_step_of_a_run_and_no_later_one(self):
         # A parts function gives the names of the files of `steps/` that the
-        # step prints, in order: `rules` and the step's own part.
+        # step prints, in order: `rules`, the text that the postmortem changes
+        # no rule file, and the step's own part. The frame is no part, and
+        # `printed` puts it above the first step itself.
         for name in ("candidates", "pick", "draft", "record"):
             with self.subTest(name):
                 first, facts = SITUATIONS["a unit without candidates"]
@@ -157,6 +163,7 @@ class MainTest(unittest.TestCase):
 
     def read(self, cwd, home):
         """Return the State of the lessons folder of the test, as `open` reads it."""
+        # The test made the folder, so its read gives no reason.
         waiting, candidates, _ = lessons_of(self.lessons)
         return a_state(waiting, candidates, lessons=self.lessons)
 
@@ -192,7 +199,8 @@ class MainTest(unittest.TestCase):
         # u and w wait when `open` reads the folder. While u's postmortem
         # runs, w's handed file goes and v's comes, so only a fresh read at
         # `after` names v. The test does not delete u's own handed file, as
-        # the session would, and `after` still leads past u.
+        # the session would, and `after` still leads past u, because
+        # `next_unit` leaves out the run's unit.
         for unit in ("u", "w"):
             self.hand(unit)
         status, out, _ = self.call("open", "--unit", "u")
@@ -207,8 +215,9 @@ class MainTest(unittest.TestCase):
     def test_after_leads_to_no_unit_that_holds_the_owner_s_answer(self):
         # Both units have the owner's answer and keep their files, as after a
         # draft that answers one line. The `after` of each names the other
-        # and leads to neither, so the subagent that drafts the record does
-        # not run in a loop.
+        # and leads to neither. Were it to lead to the other, that unit would
+        # resume at its draft, run the subagent of the draft again, and its
+        # `after` would lead back to the first unit, without end.
         for unit in ("u", "w"):
             self.hand(unit)
             self.answer(unit)
@@ -220,7 +229,7 @@ class MainTest(unittest.TestCase):
                 self.assertIn(heading("after"), out)
                 self.assertNotIn("## Next", out)
                 # `after-next.md` lists the waiting units with the owner's
-                # answer as bullets.
+                # answer as bullets, each on a line of its own.
                 self.assertIn("- " + other, out)
 
     def test_after_names_why_the_lessons_folder_could_not_be_read(self):
