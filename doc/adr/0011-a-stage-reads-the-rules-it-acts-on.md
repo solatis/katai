@@ -93,7 +93,7 @@ session reads nothing about the other styles. The postmortem is a task that
 a script of the postmortem stage writes for its subagent.
 
 With the merge converted, the workflow skill and the root scripts ended, and
-the frame and the steps of the four stages hold their sentences.
+the frame and the steps of each stage hold their sentences.
 
 ## Rejected alternatives
 
