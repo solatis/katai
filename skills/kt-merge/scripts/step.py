@@ -92,7 +92,8 @@ SHORT_HEAD = re.compile(r"[0-9a-f]{7,40}")
 # A pick is the function of an outcome that decides whether the outcome
 # applies. These values tell the picks of the end of a run, `none_ready` and
 # `nothing_left`, whether they apply where a pull request waits or where
-# none waits, so that a call shows which of the two it asks for.
+# none waits. They are words and not True and False, so that a call such as
+# `none_ready(SOME_WAIT)` reads as the case it picks.
 SOME_WAIT, NONE_WAIT = "some wait", "none waits"
 # The skills that a plan's `Steps:` line names for the merge, for the
 # tracker, for pull requests and for CI. The line reads, for example,
@@ -258,12 +259,12 @@ def checks_answer(pull, rule, has_ci):
     # reads.
     if "checks passed" not in rule or pull["checks"] == "SUCCESS":
         return None
-    # A head without any check waits only where CI may still start one. The
-    # watcher that the step `wait` starts for the checks reports a head on
-    # which no check appeared, and the owner decides.
-    # Such a head has no failed check, so the owner cannot overrule it as
-    # one: its stop has a condition of its own, and the plan's rule needs
-    # another line.
+    # A head without any check stops where the repository has no CI. It has
+    # no failed check, so the owner cannot overrule it as one, and the
+    # plan's rule needs another line. Where the repository has CI, the head
+    # waits below, and the watcher of the step `wait` reports a head on
+    # which no check appeared. The session then tells the owner, as `wait.md`
+    # says, and the owner decides what follows.
     if pull["checks"] == "none" and not has_ci:
         return Stopped(NO_CHECKS, "no check on the head, and the repository has no CI to "
                        "run one")
@@ -299,7 +300,8 @@ def review_answer(pull, plan, rule):
     if "approved" in rule and not pull["approvers"]:
         return Waiting(APPROVAL, "an approval of the head")
     # `with_rule` of state.py, which parses the plan's line, refused this word
-    # on a plan without a `Reviewer:` line.
+    # on a plan without a `Reviewer:` line. The line names one login, as the
+    # plan stage's `write.md` gives it.
     if "approved by reviewer" in rule and not approves(plan["Reviewer"], pull):
         return Waiting(REVIEWER, "an approval of the head by %s" % plan["Reviewer"])
     return None
@@ -317,6 +319,10 @@ def merge_state_answer(pull, style, has_ci):
     if pull["merge"] in MERGEABLE:
         return None
     if pull["merge"] == "BLOCKED":
+        # The merge state does not say whether the failed check is one that
+        # the host requires, so the failed check stops the pull request even
+        # where a missing review is what blocks it. A stop wins over a wait,
+        # and the owner may overrule the check.
         if pull["checks"] not in NOT_FINAL + ("SUCCESS",):
             return Stopped(CHECKS, "checks %s on the head, and the host blocks the merge"
                            % pull["checks"])
@@ -468,8 +474,9 @@ def judged(state, facts):
         else:
             # Each issue is judged with the overrules that `open` received for
             # it. `open` runs before the owner answers any merge style, so a
-            # plan without one is judged with no style, and the base counts
-            # as landing in `ready_or_reason` itself.
+            # plan without one is judged with no style. `landing` starts
+            # empty, because the base condition of `ready_or_reason` accepts
+            # the base branch itself.
             answer = ready_or_reason(plan, state, landing,
                                      overrules=overrules_of(facts, slug_of(plan)))
         kind = answer_kind(answer)
@@ -1428,7 +1435,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
     # it from the run file.
     #
     # 1. We get the state and the facts recorded so far, and parse the
-    #    owner's overrules once, where they enter the call.
+    #    owner's overrules once per call, where they enter it: from the
+    #    option of `open`, or from the run file.
     # 2. A step that judges a pull request replaces the pull requests and the
     #    local heads by a fresh read. A read that fails prints one line, and
     #    the run file stays as it was, so the same command runs it again.
