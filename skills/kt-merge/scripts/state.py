@@ -33,9 +33,12 @@ from collections import namedtuple
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 # The skill of the standards, beside this one by the same relative path in
-# the clone and in an install, and its step check.
+# the clone and in an install, its step check, and `handover_tools`, which
+# is imported from its scripts folder.
 STANDARDS = os.path.join(os.path.dirname(os.path.dirname(SCRIPTS)), "kt-standards")
 CHECK_STEPS = os.path.join(STANDARDS, "scripts", "check_steps.py")
+sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
+import handover_tools  # noqa: E402
 # The step check denies the mark of an opening bracket, the word owner and a
 # comma, which carries a date of a decision, because a comment does not say
 # who decided something. It also denies the paths of the record folder
@@ -132,7 +135,9 @@ Stop = namedtuple("Stop", "reason")
 #   last line of its step check.
 # - worktrees holds the path of every worktree that git lists, also one on a
 #   detached head.
-State = namedtuple("State", "by_label plans branches pulls step_checks worktrees")
+# - handover_tools maps each installed agent whose install recorded a
+#   handover tool to that tool.
+State = namedtuple("State", "by_label plans branches pulls step_checks worktrees handover_tools")
 
 
 # ---------------------------------------------------------------------------
@@ -951,10 +956,15 @@ def held_and_gone(plans, local_branches, worktrees):
 def read_state(call, pool, checkout, github, home):
     """Read what the merge acts on and return it as a State.
 
-    github is (host, "owner/repo") of origin. The network calls run side by
-    side in the pool, and the local reads run while they wait.
+    github is (host, "owner/repo") of origin. The manifest of the install is
+    read first. The network calls then run side by side in the pool, and the
+    local reads run while they wait.
     """
     host, repo = github
+    # A manifest of another shape means a broken install, so its Stop comes
+    # at once, before any merge, and names the manifest's path. `failure`
+    # cuts the reason at REASON_CHARS, which an install's short path fits.
+    tools = handover_tools.read_handover_tools(home)
     # The fetch starts first and is waited for before the branches are read,
     # so that the count of the base against origin is that of now.
     fetch = pool.submit(call, "git", "fetch", "--quiet", "origin")
@@ -1016,7 +1026,7 @@ def read_state(call, pool, checkout, github, home):
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", pulls_reason)) if reason])
     return State(label_values(lines), plans, branches, open_pulls, step_checks,
-                 [t.path for t in checkout.worktrees])
+                 [t.path for t in checkout.worktrees], tools)
 
 
 def state_or_stop(cwd, home, execute=run):

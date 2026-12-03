@@ -46,6 +46,26 @@ class StepTextsTest(unittest.TestCase):
 
 
 class TextsOfTheCloneTest(unittest.TestCase):
+    def test_each_skill_that_reaches_the_postmortem_allows_its_scripts(self):
+        # Each row holds a skill that runs the merge's script, kt-merge
+        # included, and the path by which it runs it, as each stage builds
+        # the next stage's path from the path its own script ran by. The
+        # postmortem's task script lies beside its step script.
+        rows = {"kt-merge": "{{skill_dir}}/scripts/step.py",
+                "kt-build": "{{skill_dir}}/../kt-merge/scripts/step.py",
+                "kt-plan": "{{skill_dir}}/../kt-build/../kt-merge/scripts/step.py",
+                "kt-start": "{{skill_dir}}/../kt-plan/../kt-build/../kt-merge/scripts/step.py",
+                "kt-start-next": "{{skill_dir}}/../kt-start/../kt-plan/../kt-build/../kt-merge"
+                                 "/scripts/step.py"}
+        for skill, script in rows.items():
+            with self.subTest(skill):
+                with open(os.path.join(SKILLS, skill, "SKILL.md")) as f:
+                    text = f.read()
+                postmortem = step.postmortem_script(script)
+                task = os.path.join(os.path.dirname(postmortem), "postmortem_task.py")
+                for path in (postmortem, task):
+                    self.assertIn('Bash(python3 "%s" *)' % path, text)
+
     def test_every_check_file_name_of_the_step_texts_is_taken(self):
         # The names that the texts of the plan and the build stages and the
         # checks of the standards give the files of an issue in the plans

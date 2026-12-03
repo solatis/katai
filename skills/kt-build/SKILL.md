@@ -3,7 +3,7 @@ name: kt-build
 description: Open the build stage -- per issue, in landing order, cut the branch, land the commits its approved plan lists with their comments and document rows, run the checks, push and open the pull request and watch its CI; then show one review per pull request, bottom of a stack first, post the build-stage message, and open the merge stage once every plan of the unit is reviewed and every head is green. The plan stage runs the build's step script after the owner approves the plans, and the owner types `kt-build` to resume a unit. No model opens it otherwise.
 disable-model-invocation: true
 argument-hint: "[item, branch or unit slug ... | all plans]"
-allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-merge/scripts/step.py" *)
+allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-merge/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-merge/../kt-postmortem/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-merge/../kt-postmortem/scripts/postmortem_task.py" *)
 ---
 
 # kt-build -- the build stage

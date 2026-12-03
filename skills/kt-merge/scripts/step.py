@@ -4,14 +4,14 @@
     step.py open [--issues WORDS] [--unit SLUG]
     step.py <step> --issue SLUG [--merge-style STYLE] [--kept yes]
     step.py worktree | hand-unit --unit SLUG
-    step.py wait | closing
+    step.py wait | closing | handover
 
 `open` reads the repository, keeps what it read in a run file and prints the
 pull requests of the run in landing order, each ready, waiting or stopped
 with its reason, or a stop. Every later call names the step that the last
 one ended with and the issue or the unit it is for, and prints that step.
-`wait` and `closing` act on every issue that `open` recorded, so they take
-neither. A step's text is put together from the part files in `steps/`,
+`wait`, `closing` and `handover` act on every issue that `open` recorded,
+so they take neither. A step's text is put together from the part files in `steps/`,
 and it ends with the command of each way the step can end. A step that the
 issue has no use for, such as the release lines of a plan that lands on the
 base alone, is left out, and the command names the next step that applies.
@@ -32,6 +32,8 @@ from collections import namedtuple
 
 from state import (NOTE_PATH, PLAN_SUFFIX, STATE_FOLDER, Stop, from_json, git_out, read_fresh,
                    runner, state_or_stop, to_json)
+# `state` puts the scripts folder of kt-standards on the path.
+import handover_tools  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -960,6 +962,57 @@ def unit_values(state, facts):
     }
 
 
+def handed_any(state, facts):
+    """Return {} where this run handed a unit to the postmortem stage, else
+    None."""
+    return {} if listed(facts, "handed") else None
+
+
+def postmortem_script(script):
+    """Return the path of the postmortem stage's step script, in the folder
+    `kt-postmortem` beside the merge's skill folder. script is the path that
+    this script ran by.
+
+    The path keeps the prefix that script was run by, `..` included. Each
+    skill that runs the merge's script, the build, plan and seed skills
+    included, names the postmortem's path in that form in its
+    `allowed-tools` line, so the agent approves the postmortem's commands in
+    the same session as the merge's.
+    """
+    return os.path.join(os.path.dirname(os.path.dirname(script)), "..", "kt-postmortem",
+                        "scripts", "step.py")
+
+
+def handover_parts(state, facts):
+    """Return the parts of the step `handover`: the handover where the
+    install recorded a tool for it, and in every case the way on in this
+    session, which a session without such a tool takes."""
+    return ["handover"] + (["handover-tool"] if state.handover_tools else []) + ["handover-here"]
+
+
+def handover_values(state, facts):
+    """Return the values of the step `handover`: the units this run handed
+    with their handed files, the lessons folder, the checkout, the handover
+    tools, and the postmortem stage's step script in two forms.
+
+    A session after a handover has no skill open and runs the resolved path,
+    which the permission rules that the installer writes approve. `main`
+    prints the step only where the run handed a unit.
+    """
+    units = listed(facts, "handed")
+    script = postmortem_script(facts["script"])
+    # The handover opens the postmortem of the first handed unit, and the
+    # postmortem's step `after` goes on to the others by their handed files.
+    return {"unit": units[0] if units else "<unit>", "units": ", ".join(units) or "none",
+            "handed": bullets([handed_file(state, u) for u in units]),
+            "lessons_folder": labelled(state, "lessons"),
+            "checkout": labelled(state, "checkout"),
+            "handover_tools": handover_tools.tools_entry(state.handover_tools),
+            # The installer normalises the paths of its rules the same way,
+            # by their text and without following links.
+            "postmortem_script": script, "resolved_postmortem_script": os.path.normpath(script)}
+
+
 def closing_values(state, facts):
     """Return the values of the closing lines: what the run landed and
     handed, the kept worktrees, the owner's open pull requests and the
@@ -1154,14 +1207,22 @@ STEPS = {
         Outcome("a watcher reported", "open", (KEEP_ISSUES, KEEP_UNIT, KEEP_OVERRULE), same_run),
         OVERRULED,
     ), None),
-    "closing": Step("the closing lines", fixed_parts("closing"), closing_values, (OVERRULED,),
-                    None),
+    # Without a handed unit the closing lines end the turn, unless the owner
+    # overrules a stop.
+    "closing": Step("the closing lines", fixed_parts("closing"), closing_values, (
+        OVERRULED,
+        Outcome("the run handed a unit to the postmortem stage", "handover", (), handed_any),
+    ), None),
+    # The last step: its text names the postmortem's command, which the
+    # session runs after the handover or in this session.
+    "handover": Step("hand the units to the postmortem stage", handover_parts, handover_values,
+                     (), None),
 }
 OPEN_OPTIONS = (KEEP_ISSUES, KEEP_UNIT, KEEP_OVERRULE)
 # The steps of a completed unit take the unit, the steps that act on the
 # whole run take neither, and every other later step takes the issue.
 UNIT_STEPS = ("worktree", "hand-unit")
-RUN_STEPS = ("wait", "closing")
+RUN_STEPS = ("wait", "closing", "handover")
 
 
 def next_step(name, state, facts):
@@ -1227,7 +1288,9 @@ def render_step(name, state, facts, texts, script):
     placeholder that the step gives no value.
     """
     step = STEPS[name]
-    values = step.placeholders(state, facts)
+    # The step `handover` builds the postmortem's path from the path this
+    # script ran by.
+    values = step.placeholders(state, {**facts, "script": script})
     parts = step.parts(state, facts)
     missing = [p for p in parts if p not in texts]
     if missing:
@@ -1304,11 +1367,17 @@ def read_run(path):
 
 def checked_call(state, facts, step):
     """Refuse a call whose issue or unit is not one of the run's. The steps
-    that act on the whole run, `wait` and `closing`, carry neither.
+    that act on the whole run, `wait`, `closing` and `handover`, carry
+    neither.
 
     Raises StepError that names `open`, because the run file then belongs to
-    another run of the stage in this checkout.
+    another run of the stage in this checkout. Raises StepError for a call
+    of `handover` in a run that handed no unit, because the postmortem stage
+    then has no unit to open.
     """
+    if step == "handover" and not listed(facts, "handed"):
+        raise StepError("the run in this checkout handed no unit to the postmortem stage; "
+                        "end it at the closing lines")
     if step in UNIT_STEPS:
         if facts.get("unit") not in {unit_of_plan(p) for p in state.plans}:
             raise StepError("the run in this checkout holds no unit %s; run `open` to start "
