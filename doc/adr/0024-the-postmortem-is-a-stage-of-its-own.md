@@ -4,13 +4,13 @@ Date: 2026-12-03
 
 ## Context
 
-The merge stage ran the postmortem of a unit as the tail of its run: after
-the last pull request of a unit, its steps `candidates`, `pick`, `draft`,
-`record` and `after-unit` ran in the merge's run, with the merge's run file,
-the file where a stage's `open` keeps what it read for the later calls of
-the run, as their state. Since [0022](0022-a-stage-opens-the-next-stage-of-its-unit.md)
-each stage opens the next stage of its unit, through a handover where the
-install recorded a tool
+The merge stage ran the postmortem of a unit as the tail of its run: after the
+last pull request of a unit, its steps `candidates`, `pick`, `draft`, `record`
+and `after-unit` ran in the merge's run, with the merge's run file as their
+state. A run file is where a stage's `open` keeps the State, what it read, and
+the facts, the values that the later calls of the run add. Since
+[0022](0022-a-stage-opens-the-next-stage-of-its-unit.md) each stage opens the
+next stage of its unit, through a handover where the install recorded a tool
 ([0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)). The owner
 asked that the chain run on to the postmortem the same way, and named the
 skill `kt-postmortem` (owner, 2026-12-03).
@@ -100,10 +100,8 @@ changes no rule, stay as [0001](0001-postmortem-records-lessons.md) says.
   already holds the postmortem's files.
 - The removal of the unit's worktree in the postmortem. Rejected: the
   postmortem would act on git, which none of its steps does.
-- The units done recorded in the facts of the postmortem's run. A run file
-  holds the State, what `open` read, and the facts, the values that the
-  calls of the run add. Rejected: `open --unit <next>`
-  starts a new run, which drops them.
+- Recording the units done in the facts of the postmortem's run. Rejected:
+  `open --unit <next>` starts a new run, which drops them.
 - Reading the merge's run file for the repository's values. Rejected: the
   next `kt-merge open` in the checkout overwrites it, a `kt-postmortem`
   typed in another checkout finds another file, and the file belongs to
@@ -128,9 +126,9 @@ changes no rule, stay as [0001](0001-postmortem-records-lessons.md) says.
   typing `kt-postmortem`.
 - A unit whose draft answered one line waits until the owner types
   `kt-postmortem <unit>`.
-- A session cleared after the merge printed the `cleanup` of a unit's last
-  plan and before the session deleted it or ran the next call leaves a
-  handed file beside a plan that may still stay. The postmortem of that unit
-  then runs before the unit is complete.
+- If a session is cleared after the merge printed `cleanup` for a unit's
+  last plan, but before the session deleted the plan or ran the next call,
+  the handed file stays even if the plan is kept. The postmortem of that
+  unit then runs before the unit is complete.
 - `kt-start` with no argument lists work in flight from the plans and the
   pull requests, and shows no unit that waits for its postmortem.
