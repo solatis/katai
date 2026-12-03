@@ -475,16 +475,31 @@ def matches_branch(pattern, name):
     """Return whether a classic protection rule's pattern, such as
     `release/*`, names the branch name."""
     # GitHub matches with fnmatch and FNM_PATHNAME, so `*` and `?` never
-    # match a `/`: `release/*` names `release/1.x` and not `release/1/x`.
-    parts = re.split(r"(\*|\?)", pattern)
+    # match a `/`: `release/*` names `release/1.x` and not `release/1/x`. A
+    # class such as `[0-9]` matches one character, and `[!...]` negates it.
+    parts = re.split(r"(\*|\?|\[[^\]]*\])", pattern)
     wild = {"*": "[^/]*", "?": "[^/]"}
-    return re.fullmatch("".join(wild.get(p) or re.escape(p) for p in parts), name) is not None
+
+    def piece(p):
+        if p.startswith("[") and p.endswith("]") and len(p) > 2:
+            return "[" + ("^" + p[2:-1] if p[1] == "!" else p[1:-1]) + "]"
+        return wild.get(p) or re.escape(p)
+    return re.fullmatch("".join(piece(p) for p in parts), name) is not None
 
 
-def pattern_rank(pattern):
-    """Return the key by which the most specific pattern sorts first: an
-    exact name, then the longest pattern."""
-    return ("*" in pattern or "?" in pattern, -len(pattern))
+def is_wildcard(pattern):
+    """Return whether a pattern holds one of the special characters that
+    GitHub names for branch rules: `*`, `?` or `]`."""
+    return any(c in pattern for c in "*?]")
+
+
+def rule_rank(rule):
+    """Return the key by which the classic rule that GitHub applies sorts
+    first: a rule that names the branch exactly before a rule of a special
+    character, and among them the rule created first."""
+    # GitHub numbers its records in the order it creates them, and the
+    # GraphQL API gives no creation time for a protection rule.
+    return is_wildcard(rule.get("pattern") or ""), rule.get("databaseId") or 0
 
 
 # The phrases of the `host rule:` line for the requirements that both a
@@ -510,10 +525,11 @@ def approvals_phrase(count):
 def classic_requirements(protection_rules, base):
     """Return what the classic protection rule of the base requires before a
     merge, one phrase per requirement, or [] where no rule covers the base."""
-    # Where several patterns name the base, GitHub applies the most specific
-    # rule, such as `main` over `*`.
+    # Where several patterns name the base, GitHub applies a rule that names
+    # the base exactly, such as `main` over `*`, and among rules of the same
+    # kind the one created first.
     covering = [r for r in protection_rules if matches_branch(r.get("pattern") or "", base)]
-    rule = min(covering, key=lambda r: pattern_rank(r.get("pattern") or ""), default=None)
+    rule = min(covering, key=rule_rank, default=None)
     if rule is None:
         return []
     return [phrase for wanted, phrase in (
@@ -930,8 +946,8 @@ PROTECTION_QUERY = """
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     branchProtectionRules(first: 100) { nodes {
-      pattern requiresStatusChecks requiredStatusCheckContexts requiresApprovingReviews
-      requiredApprovingReviewCount requiresCodeOwnerReviews requiresConversationResolution
+      pattern databaseId requiresStatusChecks requiredStatusCheckContexts
+      requiresApprovingReviews requiredApprovingReviewCount requiresCodeOwnerReviews requiresConversationResolution
       requiresCommitSignatures requiresLinearHistory } }
   }
 }"""

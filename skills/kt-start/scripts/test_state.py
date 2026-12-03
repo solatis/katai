@@ -191,9 +191,14 @@ class HostRuleTest(unittest.TestCase):
             "an exact name over a wildcard": (
                 ([{**classic, "pattern": "*"}, {"pattern": "main", "requiresLinearHistory": True}],
                  None), ([], None), "linear history"),
-            "the longest of two wildcards": (
-                ([{"pattern": "m*", "requiresCommitSignatures": True},
-                  {"pattern": "ma*", "requiresLinearHistory": True}], None), ([], None),
+            # GitHub applies the wildcard rule created first, whatever the
+            # order of the list.
+            "the older of two wildcards": (
+                ([{"pattern": "ma*", "databaseId": 9, "requiresCommitSignatures": True},
+                  {"pattern": "m*", "databaseId": 4, "requiresLinearHistory": True}], None),
+                ([], None), "linear history"),
+            "a class of characters": (
+                ([{"pattern": "[lm]ain", "requiresLinearHistory": True}], None), ([], None),
                 "linear history"),
             "a rule katai does not know": (([], None), ([{"type": "merge_queue"}], None),
                                            "rule merge_queue"),
