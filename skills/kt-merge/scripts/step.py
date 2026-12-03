@@ -644,10 +644,11 @@ def has_release_lines(state, facts):
     return bool(release_lines(plan_of_issue(state, facts) or {}, state))
 
 
-def skill_of(step_line, plan):
-    """Return the skill that the plan's `Steps:` line names for a step, or
-    None where it names none."""
-    m = step_line.search(plan.get("Steps") or "")
+def skill_of(step_pattern, plan):
+    """Return the skill that the plan's `Steps:` line names for the step
+    that step_pattern finds, such as TRACKER_STEP, or None where it names
+    none."""
+    m = step_pattern.search(plan.get("Steps") or "")
     return m.group(1) if m and m.group(1) != "none" else None
 
 
