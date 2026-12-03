@@ -962,10 +962,14 @@ def read_state(call, pool, checkout, github, home):
     """
     host, repo = github
     # A manifest of another shape means a broken install. The read raises
-    # HandoverError, which `state_or_stop` turns into a Stop that names the
-    # manifest's path. It is read first, so that the stage stops before the
-    # fetch and the calls of GitHub start. `failure` cuts the reason at
-    # REASON_CHARS, which an install's short path fits.
+    # HandoverError, whose message opens with the manifest's path, and
+    # `state_or_stop` turns it into the Stop `state: unknown (HandoverError:
+    # <path>: ...)`. `failure` cuts the reason after REASON_CHARS, 120
+    # characters, and the path below a home, such as
+    # `/home/<user>/.local/state/katai/install.json`, ends well before that.
+    # The test of a manifest of another shape checks that the path is in
+    # the Stop. The manifest is read first, so that the stage stops before
+    # the fetch and the calls of GitHub start.
     tools = handover_tools.read_handover_tools(home)
     # The fetch starts first and is waited for before the branches are read,
     # so that the count of the base against origin is that of now.
