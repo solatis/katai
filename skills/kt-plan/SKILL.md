@@ -14,13 +14,16 @@ argument, where the owner gave one, names the unit: a slug of a unit whose
 seed report or draft plans are in the plans folder.
 
 The `allowed-tools` line also names the step scripts of the build and the
-merge, because this session runs the build after the owner approves the plans,
-and the build runs the merge after the owner approves its reviews. The agent
-approves a command whose text matches a pattern of that line. Each stage
-builds the next stage's path from the path its own script ran by, so the
-build's script runs as `<this skill>/../kt-build/scripts/step.py` and the
-merge's as `<this skill>/../kt-build/../kt-merge/scripts/step.py`, and the
-line names each path in that form.
+merge and the two scripts of the postmortem stage, because this session runs
+the build after the owner approves the plans, the build runs the merge after
+the owner approves its reviews, and the merge runs the postmortem after its
+closing lines. The agent approves a command whose text matches a pattern of
+that line. Each stage builds the next stage's path from the path its own
+script ran by, so the build's script runs as
+`<this skill>/../kt-build/scripts/step.py`, the merge's as
+`<this skill>/../kt-build/../kt-merge/scripts/step.py`, and the postmortem's
+as `<this skill>/../kt-build/../kt-merge/../kt-postmortem/scripts/<script>`,
+and the line names each path in that form.
 
 Run this command, with `--unit <slug>` where the argument names a unit:
 
