@@ -178,7 +178,9 @@ def in_flight(state):
     seed report that no plan names, each open pull request that no plan
     names, and each unit that waits for its postmortem and has no plan
     left."""
-    units = {p.get("Unit") for p in state.plans}
+    # A plan without a `Unit:` line is a unit of its own under its slug, as
+    # the build reads it, so its seed report is the slug's.
+    units = {unit_of_plan(p) for p in state.plans}
     heads = {p.get("Branch") for p in state.plans}
     entries = [(p["file"],) + stage_of(p, state.branches, state.pulls, state.waiting)
                for p in state.plans]
@@ -192,9 +194,8 @@ def in_flight(state):
                  "the owner decides") for p in pulls if p["head"] not in heads]
     # A typed `kt-merge` may land a unit that the build marked before its
     # postmortem ran, and its plans are then gone while its handed file stays.
-    plan_units = {unit_of_plan(p) for p in state.plans}
     entries += [("unit %s" % u, "postmortem, its pull requests merged",
-                 "kt-postmortem %s" % u) for u in state.waiting if u not in plan_units]
+                 "kt-postmortem %s" % u) for u in state.waiting if u not in units]
     return entries
 
 

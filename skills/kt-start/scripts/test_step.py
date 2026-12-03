@@ -243,6 +243,10 @@ class InFlightAndLeftoversTest(unittest.TestCase):
                 {"plans": [a], "seed_reports": ["u-seed.md"]}, ["a-plan.md"], []),
             "a seed report that no plan names": (
                 {"seed_reports": ["v-seed.md"]}, ["v-seed.md"], []),
+            # A plan without a `Unit:` line is the unit of its slug.
+            "a seed report of a plan without a unit": (
+                {"plans": [{**plan("solo"), "Unit": None}], "seed_reports": ["solo-seed.md"]},
+                ["solo-plan.md"], []),
             "a pull request that a plan names": (
                 {"plans": [a], "pulls": [pull(3, "a")]}, ["a-plan.md"], []),
             "a pull request that no plan names": (
