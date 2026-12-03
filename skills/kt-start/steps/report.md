@@ -93,7 +93,8 @@ Orientation section is omitted the same way where the seed gathered none.
   the orientation. Each list closes with its Verify step, which is not
   counted as a commit.
 
-A Where section, for example:
+A Where section, for example. Its `merge when:` line holds the merge
+rule:
 
 ```
 unit: upload-retries
@@ -112,7 +113,8 @@ release-2.x: never, settled by owner, 2026-03-02
 reviewer: none, settled by owner, 2026-03-02
 ```
 
-The `merge when:` line holds the merge rule, a value asked once.
+The merge rule is a value asked once, so its line carries
+`settled by owner, <date>` as its source, as every value asked once does.
 
 ## The two writes
 
