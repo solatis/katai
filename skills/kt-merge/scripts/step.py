@@ -287,10 +287,10 @@ def merge_state_answer(pull, style):
     """Return None where the host takes the merge, Waiting where its block
     is a check that is not final, or the Stopped of its merge state."""
     # GitHub's merge state names no cause, so a block is read against the
-    # checks of the same read. The states are tested as a chain of cases, and
-    # the first that applies returns. A review that the host requires and
-    # nobody gave also blocks, and `review_answer` already made the pull
-    # request wait for it before this chain runs.
+    # checks and the review decision of the same read. The states are tested
+    # as a chain of cases, and the first that applies returns. Under BLOCKED a
+    # failed check comes first, because it stops the pull request whatever
+    # else is missing.
     if pull["merge"] in MERGEABLE:
         return None
     # A check that the host does not require failed. The host would merge,
@@ -299,13 +299,15 @@ def merge_state_answer(pull, style):
         return Stopped(CHECKS, "checks %s on the head, which the host does not block on"
                        % pull["checks"])
     if pull["merge"] == "BLOCKED":
+        if pull["checks"] not in NOT_FINAL + ("SUCCESS",):
+            return Stopped(CHECKS, "checks %s on the head, and the host blocks the merge"
+                           % pull["checks"])
         # A check that the host requires may still pass.
         if pull["checks"] in NOT_FINAL:
             return Waiting(CHECKS, "checks %s on the head, and the host blocks the merge"
                            % pull["checks"])
-        if pull["checks"] != "SUCCESS":
-            return Stopped(CHECKS, "checks %s on the head, and the host blocks the merge"
-                           % pull["checks"])
+        if pull["review"] == "REVIEW_REQUIRED":
+            return Waiting(REVIEW, "a review that the host requires")
         # Another protection of the base blocks, which GitHub's merge state
         # does not name.
         return Stopped(BLOCKED, "merge state BLOCKED, with no check or review behind it")
@@ -333,11 +335,14 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
     in the run, style the merge style the owner answered in this run where
     the plan names none, and overrules the owner's Overrules of this issue.
     """
-    # Every condition of the plan's merge rule must hold, and the first that
-    # fails is the answer. A Stopped whose condition the owner overruled on
-    # the pull request's head does not stop it, and the chain goes on, so a
-    # push after the owner's words asks again. The plan, the rule and the
-    # head have their places for a reason, which each note says.
+    # Every condition of the plan's merge rule must hold. The plan, the rule
+    # and the head are tested first, and each of them stops the pull request
+    # before anything else is read, for the reason its note gives. Every
+    # other condition is judged, and a stop wins over a wait: the first
+    # Stopped is the answer, else the first Waiting, so that a pull request
+    # never waits for a condition while another one already stops it. A
+    # Stopped whose condition the owner overruled on the pull request's head
+    # counts as met, so a push after the owner's words asks again.
     #
     # A pull request without a plan is not this stage's, and nothing else is
     # read for it.
@@ -368,7 +373,8 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
         else Stopped(BASE, "its base %s is neither the base nor a branch that lands before it"
                      % pull["base"]),
     )
-    return next((a for a in answers if a and not overruled(a, pull, overrules)), None)
+    failed = [a for a in answers if a and not overruled(a, pull, overrules)]
+    return next((a for a in failed if isinstance(a, Stopped)), None) or next(iter(failed), None)
 
 
 def parse_overrule(text):

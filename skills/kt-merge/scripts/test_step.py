@@ -256,6 +256,13 @@ class ReadyOrReasonTest(unittest.TestCase):
             "a base that lands nowhere before it": (
                 a_state([plan("b", base="x")], pulls=[pull(2, "b", base="x")]),
                 (stop, step.BASE)),
+            # A stop wins over a wait that comes before it in the chain.
+            "no check yet and a conflict": (
+                a_state([a], pulls=[pull(1, "a", checks="none", merge="DIRTY")],
+                        ci="buildkite"), (stop, step.MERGE_STATE)),
+            "checks running and findings of the step check": (
+                a_state([a], pulls=[pull(1, "a", checks="PENDING")], ci="buildkite",
+                        checks={"1": "check_steps: 2 findings"}), (stop, step.STEP_CHECK)),
             # The rows below carry the owner's overrule as a third column.
             "an overruled failed check": (
                 a_state([a], pulls=[pull(1, "a", checks="FAILURE")], ci="buildkite"), None,
