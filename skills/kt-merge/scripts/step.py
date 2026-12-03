@@ -786,8 +786,7 @@ def issue_answer(state, facts):
         return waits_with_parent(plan["Base"])
     landed = set(listed(facts, "landed"))
     branches = [p.get("Branch") for p in state.plans if slug_of(p) in landed]
-    return ready_or_reason(plan, state, [labelled(state, "base")] + branches,
-                           merge_style_of(state, facts),
+    return ready_or_reason(plan, state, branches, merge_style_of(state, facts),
                            overrules_of(facts, facts.get("issue") or ""))
 
 
