@@ -56,10 +56,8 @@ FRESH_STEPS = ("review", "message")
 # `<n>-<release>`, and a slug such as `42-hotfix` could meet such a name.
 WORKTREE_PREFIX = "unit-"
 # Where the build of an issue starts: the name of its first step, or why it
-# has none. PAST is the start of an issue whose plan reads `reviewed`, unless
-# the checks of its open pull request read red. No step of the build runs for
-# such an issue. The checks tell nothing of when the head turned red, so a
-# head that was already red at the approval also leads back to its CI.
+# has none. PAST is the start of an issue whose plan reads `reviewed`. No step
+# of the build runs for such an issue.
 BRANCH, CI, REVIEW, HALTED, MERGED, PAST = "branch", "ci", "review", "halted", "merged", "past"
 # The plan's `Status:` once the owner approved the plans, which the plan
 # stage writes, and once the owner approved the build review of its pull
@@ -231,19 +229,17 @@ def start_of(plan, state, worktree, run_branches=()):
     run_branches are the branches of the run's plans, which the run may cut
     before this one."""
     # The first case that applies returns. The statuses come before the
-    # branch is read, and of the reviewed plan's branch only the checks of
-    # its pull request are read. A branch that two plans name or that another
+    # branch is read, and for a reviewed plan the function reads only the
+    # checks of its pull request. A branch that two plans name or that another
     # checkout holds comes before its pull request, and the checks come
     # before the review, each for the reason in the note at its case. A
     # branch that the unit's worktree holds goes on, because the step script
     # switches that worktree from branch to branch.
     name = plan.get("Branch")
     pull = pull_of(name, state)
-    # A reviewed plan is tested first, because its build is over and nothing
-    # else of its branch is read again. A head that ended red goes on through
-    # the cases below to the CI of its head, whose fix the owner reviews
-    # again. A head whose runs still go stays past the build, and the
-    # build-stage message names it until a later run finds it green or red.
+    # A reviewed plan is tested first, because its build is over. A red head,
+    # red before or after the approval, goes on to its CI and a new review,
+    # and a running head stays past the build until a later run reads it.
     if plan.get("Status") == REVIEWED_STATUS and not (pull and pull["checks"] in RED):
         return Start(PAST, "the owner approved its build review, and it waits for the "
                            "merge, which the build opens once the unit is ready")
@@ -418,9 +414,10 @@ def first_past_issue_when_all_past_or_merged(state, facts):
     starts = starts_of(state, facts)
     # The message is for a past issue, because the step `message` checks out
     # the branch of its issue, and the branch of a merged pull request may be
-    # deleted from this clone. A run of merged issues alone ends at the list
-    # of issues, which names the command of each.
+    # deleted from this clone.
     past = [slug for slug, at in starts if at == PAST]
+    # A run of merged issues alone gives None and ends at the list of issues,
+    # which names the command of each.
     return past[0] if past and all(at in (PAST, MERGED) for _, at in starts) else None
 
 
@@ -431,9 +428,9 @@ def plans_to_merge(state, facts):
     unit = unit_of_run(state, facts)
     # For a pull request that merged outside the stages, the merge closes its
     # item and deletes its plan, whatever the plan's status, so such a plan
-    # does not hold back the unit. Where the branches could not be read, no plan counts as merged,
-    # and such a plan holds back the unit, because nothing shows that it
-    # merged.
+    # does not hold back the unit.
+    # Where the branches could not be read, no plan counts as merged, so a
+    # plan that merged holds back the unit, because nothing shows its merge.
     merged = {b["name"] for b in state.branches or [] if b["state"] == "merged"}
     return [p for p in state.plans
             if unit_of_plan(p) == unit and p.get("Branch") not in merged]
@@ -698,9 +695,7 @@ def handover_values(state, facts):
     only where `checked_ready` finds every one of those plans reviewed and
     green.
 
-    The session runs the merge's step script by the path that the build ran
-    by, which the `allowed-tools` lines of the build, plan and seed skills
-    approve. A session after a handover has no skill open and runs the
+    A session after a handover has no skill open and runs the
     resolved path, which the permission rules that the installer writes
     approve.
     """
@@ -1284,8 +1279,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     # 4. We write the status that the call sets into the plan's file and into
     #    the state, before the step is put together, because the step reads
     #    the statuses: the lines of the message's issues and the test whether
-    #    the unit is ready for the merge. The run file then records the new status,
-    #    so that a later call and the plans folder agree. A write that fails
+    #    the unit is ready for the merge. The run file then records the new
+    #    status, so that a later call and the plans folder agree. A write that fails
     #    prints one line, and the same command writes the status again.
     # 5. We put the step together, and record the state and the facts in the
     #    run file.
