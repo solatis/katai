@@ -262,6 +262,20 @@ class MainTest(unittest.TestCase):
         self.assertIn(heading("pick"), out)
         self.assertIn(os.path.join(self.lessons, "u-candidates.md"), out)
 
+    def test_a_stop_removes_the_run_of_its_unit_and_no_other(self):
+        # u and w each have a run. The lessons folder then cannot be read,
+        # and `open --unit u` stops, which removes u's run and keeps w's.
+        for unit in ("u", "w"):
+            self.hand(unit)
+            self.call("open", "--unit", unit)
+        read = self.read
+        self.read = lambda cwd, home: unread(read(cwd, home))
+        status, out, _ = self.call("open", "--unit", "u")
+        self.assertEqual(status, 0)
+        self.assertIn(heading("stop"), out)
+        self.assertFalse(os.path.exists(step.run_path(self.root, "u", self.home)))
+        self.assertTrue(os.path.exists(step.run_path(self.root, "w", self.home)))
+
     def test_an_open_that_asks_which_unit_starts_no_run_of_a_unit(self):
         # With two units waiting, `open` asks the owner, and a step of either
         # unit is refused until `open --unit` names one.
