@@ -24,7 +24,16 @@ import os
 import re
 import signal
 import subprocess
+import sys
 from collections import namedtuple
+
+# The skill kt-standards lies beside this one, by the same relative path in
+# the clone and in an install, and `handover_tools` is imported from its
+# scripts folder.
+STANDARDS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "kt-standards")
+sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
+import handover_tools  # noqa: E402
 
 # The lines a stage stops on.
 NO_REPOSITORY = "no repository of its own"
@@ -95,7 +104,9 @@ Stop = namedtuple("Stop", "reason")
 # - pulls holds one mapping per open pull request of the owner: its number,
 #   head, base, head SHA, checks, merge state, review decision, and the counts
 #   of threads and comments. It is None where they could not be read.
-State = namedtuple("State", "by_label plans branches pulls")
+# - handover_tools maps each installed agent whose install recorded a
+#   handover tool to that tool.
+State = namedtuple("State", "by_label plans branches pulls handover_tools")
 
 
 # ---------------------------------------------------------------------------
@@ -802,7 +813,10 @@ def read_state(call, pool, checkout, github, home):
              + [unknown(label, reason) for label, reason in
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", pulls_reason)) if reason])
-    return State(label_values(lines), plans, branches, open_pulls)
+    # A manifest of another shape raises HandoverError, which `state_or_stop`
+    # turns into a Stop whose reason names the manifest's path.
+    tools = handover_tools.read_handover_tools(home)
+    return State(label_values(lines), plans, branches, open_pulls, tools)
 
 
 def state_or_stop(cwd, home, execute=run):

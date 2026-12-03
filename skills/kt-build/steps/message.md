@@ -22,8 +22,18 @@ pushed head, and any superseded heads, or the local checks that ran when
 there is no CI; who took the pull request and CI steps, such as
 "pull request: <skill>" or "CI: gh pr checks"; the command
 `git diff <base>...<branch>`. After the issues, one line naming the local
-services the build started and removed, or "none". Then one line saying the
-merge waits for the owner to type `kt-merge`.
+services the build started and removed, or "none". Then one last line on the
+merge of the unit.
 
-Then wait. Do not ask whether to merge; the owner types `kt-merge` when they
-are ready.
+The plans of the unit that hold its merge back, each with its reason:
+
+{{held_back}}
+
+Where that is "none", the last line says that the merge of the unit opens
+next, and the step `handover` follows. Where every plan of the unit merged,
+the last line says so. Else the last line names each of those issues with
+its reason. An issue whose runs are still going opens the merge later: once
+they are green, `kt-build` for the unit comes straight to this message and
+goes on to the merge. Any other reason is the owner's decision, and the
+owner may type `kt-merge` for a reviewed issue meanwhile. Where no step
+follows, end your turn, and do not ask whether to merge.

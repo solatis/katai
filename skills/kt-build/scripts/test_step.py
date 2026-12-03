@@ -21,14 +21,15 @@ from test_state import git_in  # noqa: E402
 TOP = "/r"
 
 
-def a_state(plans=(), branches=(), pulls=(), ci="none", sync="0 0"):
+def a_state(plans=(), branches=(), pulls=(), ci="none", sync="0 0", tools=None):
     """Return a State with the values that the steps decide on, and others as
-    the read gives them."""
+    the read gives them. tools maps an agent to its handover tool, and by
+    default no agent has one."""
     by_label = {"checkout": [TOP + " (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "plans": ["/h/plans"], "lessons": ["/h/lessons"], "base": ["main"],
                 "base vs origin": [sync], "tracked changes": ["0"], "ci": [ci],
                 "records": ["none"], "worktrees": ["/h/worktrees"]}
-    return State(by_label, list(plans), list(branches), list(pulls))
+    return State(by_label, list(plans), list(branches), list(pulls), tools or {})
 
 
 def plan(name, base="main", status="approved", unit="u", steps="CI none", style="squash"):
@@ -77,6 +78,8 @@ SITUATIONS = {
     "a plan without a merge style": (a_state(plans=[plan("a", style=None)]), {"issue": "a"}),
     "a reviewed plan": (a_state(plans=[plan("a", status="reviewed"), plan("b", base="a")]),
                         {"issue": "b"}),
+    "a handover tool recorded": (a_state(plans=[plan("a")], tools={"claude": "tool-h"}),
+                                 {"issue": "a"}),
 }
 
 
@@ -104,6 +107,9 @@ class StepsTest(unittest.TestCase):
             "no CI": (step.ci_parts, ["where", "ci-local", "ci"]),
             "a CI that could not be read": (step.ci_parts, ["where", "ci-unknown", "ci"]),
             "two units": (step.issues_parts, ["issues", "issues-units"]),
+            "a handover tool recorded": (step.handover_parts,
+                                         ["handover", "handover-tool", "handover-here"]),
+            "a plan on the base": (step.handover_parts, ["handover", "handover-here"]),
         }
         for name, (parts, expected) in cases.items():
             with self.subTest(name):
@@ -203,6 +209,74 @@ class StatusTest(unittest.TestCase):
         text = "Status: approved\nUnit: u\n\n# 4. Design\n\nStatus: draft | approved\n"
         self.assertEqual(step.with_status(text, "reviewed"),
                          "Status: reviewed\nUnit: u\n\n# 4. Design\n\nStatus: draft | approved\n")
+
+
+class MergeTest(unittest.TestCase):
+    def test_the_unit_is_ready_for_the_merge_only_when_every_head_is_reviewed_and_green(self):
+        # Each row holds the plans, the branches and the open pull requests
+        # of unit u, the repository's CI, and the issue that the outcome to
+        # the merge names for a call of issue a, or None where the unit is
+        # not ready.
+        a, b = plan("a", status="reviewed"), plan("b", base="a", status="reviewed")
+        green = [pull(1, "a"), pull(2, "b")]
+        cases = {
+            "every plan reviewed, heads green": ([a, b], [], green, "none", "a"),
+            "one plan still approved": ([a, plan("b", base="a")], [], green, "none", None),
+            "a reviewed plan whose head went red": (
+                [a, b], [], [pull(1, "a"), pull(2, "b", "FAILURE")], "none", None),
+            "a reviewed plan whose runs still go": (
+                [a, b], [], [pull(1, "a"), pull(2, "b", "PENDING")], "none", None),
+            "a reviewed plan without an open pull request": ([a, b], [], [pull(1, "a")],
+                                                             "none", None),
+            "a plan merged outside the stages beside a reviewed green one": (
+                [a, plan("b", base="a")], [branch("b", "merged", 2, local=False)],
+                [pull(1, "a")], "none", "a"),
+            "no checks where the repository has no CI": (
+                [a, b], [], [pull(1, "a", "none"), pull(2, "b", "none")], "none", "a"),
+            "no checks where the repository has CI": (
+                [a, b], [], [pull(1, "a", "none"), pull(2, "b", "none")], "buildkite", None),
+            "no plan left to merge": (
+                [plan("a")], [branch("a", "merged", 1, local=False)], [], "none", None),
+        }
+        for name, (plans, branches, pulls, ci, issue) in cases.items():
+            with self.subTest(name):
+                state = a_state(plans=plans, branches=branches, pulls=pulls, ci=ci)
+                self.assertEqual(step.unit_ready(state, {"issue": "a", "unit": "u"}), issue)
+
+    def test_a_run_whose_issues_are_all_past_goes_to_the_message(self):
+        # Each row holds the statuses of plans a and b, and whether the list
+        # of issues leads to the message.
+        cases = {"every issue past": (("reviewed", "reviewed"), True),
+                 "one issue still to review": (("reviewed", "approved"), False)}
+        texts = step.read_texts(step.STEPS_FOLDER)
+        for name, (statuses, to_message) in cases.items():
+            with self.subTest(name):
+                state = a_state(plans=[plan("a", status=statuses[0]),
+                                       plan("b", base="a", status=statuses[1])],
+                                branches=[branch("a", "open", 1), branch("b", "open", 2)],
+                                pulls=[pull(1, "a"), pull(2, "b")])
+                text = step.render_step("issues", state, {"unit": "u"}, texts, "s.py")
+                self.assertEqual("every issue of the run is past the build"
+                                 in next_commands(text), to_message)
+
+    def test_the_handover_names_the_resolved_merge_script(self):
+        # The build's script runs by a path with `..` in it, as the plan
+        # stage runs it, and the merge's path keeps that prefix.
+        script = "/s/kt-plan/../kt-build/scripts/step.py"
+        cases = {"a tool recorded": ({"claude": "tool-h"}, True), "no tool": ({}, False)}
+        texts = step.read_texts(step.STEPS_FOLDER)
+        for name, (tools, with_tool) in cases.items():
+            with self.subTest(name):
+                state = a_state(plans=[plan("a", status="reviewed")], pulls=[pull(1, "a")],
+                                tools=tools)
+                text = step.render_step("handover", state, {"issue": "a", "unit": "u"},
+                                        texts, script)
+                here = 'python3 "/s/kt-plan/../kt-build/../kt-merge/scripts/step.py" ' \
+                       'open --unit u'
+                self.assertIn(here, text)
+                self.assertEqual('python3 "/s/kt-merge/scripts/step.py" open --unit u' in text,
+                                 with_tool)
+                self.assertEqual("tool-h" in text, with_tool)
 
 
 class UnitTest(unittest.TestCase):
@@ -449,11 +523,12 @@ class MainTest(unittest.TestCase):
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["message"].title), out)
         self.assertNotIn("## Next", out)
 
-    def test_the_approvals_mark_the_plans(self):
+    def test_the_approvals_mark_the_plans_and_open_the_handover(self):
         # Plans a and b, b stacked on a, have open pull requests with green
         # heads, so `open` starts both at their review. The test runs the
         # printed command of each approval in landing order and reads the
-        # plans' files after each.
+        # plans' files after each. The message then leads to the handover,
+        # whose call is accepted.
         self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")],
                                           branches=[branch("a", "open", 1),
                                                     branch("b", "open", 2)],
@@ -465,10 +540,12 @@ class MainTest(unittest.TestCase):
                           "approved, and the next pull request waits for its review")
         self.assertEqual((self.status_on_disk("a"), self.status_on_disk("b")),
                          ("reviewed", "approved"))
-        self.follow(out, "the owner answered the review",
-                    "approved, and no pull request waits for its review")
+        out = self.follow(out, "the owner answered the review",
+                          "approved, and no pull request waits for its review")
         self.assertEqual((self.status_on_disk("a"), self.status_on_disk("b")),
                          ("reviewed", "reviewed"))
+        out = self.follow(out, "the message is written, and the unit is ready for the merge")
+        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["handover"].title), out)
 
     def follow(self, out, *path):
         """Run the printed command of each outcome of path in turn, from the
@@ -581,9 +658,10 @@ class MainTest(unittest.TestCase):
         # was filled in.
         state = a_state(plans=[plan("a"), plan("zq-branch", base="a")])
         facts = {"issue": "zq-branch", "unit": "u"}
-        # A stop, the list of issues and the message are no steps of one issue.
+        # A stop, the list of issues, the message and the handover are no
+        # steps of one issue.
         for name, s in step.STEPS.items():
-            if name in ("stop", "issues", "message"):
+            if name in ("stop", "issues", "message", "handover"):
                 continue
             with self.subTest(name):
                 text = step.render_step(name, state, facts, texts, "s.py")

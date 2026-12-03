@@ -1,9 +1,9 @@
 ---
 name: kt-build
-description: Open the build stage -- per issue, in landing order, cut the branch, land the commits its approved plan lists with their comments and document rows, run the checks, push and open the pull request and watch its CI; then show one review per pull request, bottom of a stack first, and post the build-stage message. The plan stage runs the build's step script after the owner approves the plans, and the owner types `kt-build` to resume a unit. No model opens it otherwise.
+description: Open the build stage -- per issue, in landing order, cut the branch, land the commits its approved plan lists with their comments and document rows, run the checks, push and open the pull request and watch its CI; then show one review per pull request, bottom of a stack first, post the build-stage message, and open the merge stage once every plan of the unit is reviewed and every head is green. The plan stage runs the build's step script after the owner approves the plans, and the owner types `kt-build` to resume a unit. No model opens it otherwise.
 disable-model-invocation: true
 argument-hint: "[item, branch or unit slug ... | all plans]"
-allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *)
+allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-merge/scripts/step.py" *)
 ---
 
 # kt-build -- the build stage
@@ -15,9 +15,9 @@ unit. The owner's argument,
 where the owner gave one, names the issues: an item, a branch, or a unit's
 slug for all of its issues. Words that name every plan, such as "all plans",
 take every plan of the plans folder. The issue of a plan that is neither
-approved nor reviewed then stops, and the others go on. Without an argument the issues are those of
-every approved plan, and of every reviewed plan, whose build review the
-owner approved and whose issue is past the build.
+approved nor reviewed then stops, and the others go on. Without an argument
+the issues are those of every approved plan, and of every reviewed plan,
+whose build review the owner approved and whose issue is past the build.
 
 Run this command. Where the argument names issues, add
 `--issues "<the item, branch or slug words>"` after `open`, and where it names

@@ -12,5 +12,7 @@ holds none.
 
 Report each issue that stops, with its reason, and each that merged outside
 the stages, with the command its line names. The owner decides on those.
-Where no issue starts, this is the last step of the turn: say so, and end
-your turn.
+An issue past the build has nothing left to build or review, and where every
+issue of the run is past it, the run goes on to the build-stage message.
+Where no issue starts and some issue is not past the build, this is the last
+step of the turn: say so, and end your turn.

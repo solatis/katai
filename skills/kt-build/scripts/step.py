@@ -27,16 +27,15 @@ import shlex
 import sys
 from collections import namedtuple
 
-from state import (PLAN_HEADER_LINES, PLAN_SUFFIX, STATE_FOLDER, State, Stop, fresh_pulls,
-                   from_json, git_out, label_values, main_checkout_in, parse_worktrees,
-                   read_tree, runner, state_or_stop, to_json, tree_lines)
+from state import (PLAN_HEADER_LINES, PLAN_SUFFIX, STANDARDS, STATE_FOLDER, State, Stop,
+                   fresh_pulls, from_json, git_out, label_values, main_checkout_in,
+                   parse_worktrees, read_tree, runner, state_or_stop, to_json, tree_lines)
+# `state` puts the scripts folder of kt-standards on the path.
+import handover_tools  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
 STEPS_FOLDER = os.path.join(SKILL, "steps")
-# The skill beside this one, by the same relative path in the clone and in an
-# install.
-STANDARDS = os.path.join(os.path.dirname(SKILL), "kt-standards")
 # The stage has the name of the skill's folder, which is the name the owner
 # types.
 STAGE = os.path.basename(SKILL)
@@ -403,6 +402,51 @@ def units_to_ask(state, facts):
     return "-" if asks_unit(state, facts) else None
 
 
+def all_past(state, facts):
+    """Return the first issue of the run where every issue of the run starts
+    at `past`, or None."""
+    starts = starts_of(state, facts)
+    return starts[0][0] if starts and all(at == PAST for _, at in starts) else None
+
+
+def plans_to_merge(state, facts):
+    """Return the plans of the run's unit that the merge lands: every plan of
+    the unit, also one that the owner's words leave out, except a plan whose
+    pull request merged outside the stages."""
+    unit = unit_of_run(state, facts)
+    # The merge runs what is left of a pull request that merged outside the
+    # stages without reading its plan's status, so such a plan holds the
+    # unit back from nothing.
+    merged = {b["name"] for b in state.branches or [] if b["state"] == "merged"}
+    return [p for p in state.plans
+            if unit_of_plan(p) == unit and p.get("Branch") not in merged]
+
+
+def merge_hold(plan, state):
+    """Return why the plan holds the merge of its unit back, or None where
+    it reads `reviewed` and has an open pull request whose head is green, or
+    has no checks where the repository has no CI."""
+    if plan.get("Status") != REVIEWED_STATUS:
+        return "its plan reads `Status: %s`" % plan.get("Status")
+    pull = pull_of(plan.get("Branch"), state)
+    if pull is None:
+        return "it has no open pull request"
+    if pull["checks"] == "SUCCESS" or (pull["checks"] == "none"
+                                       and labelled(state, "ci") == "none"):
+        return None
+    return "pull request #%s, checks %s" % (pull["number"], pull["checks"])
+
+
+def unit_ready(state, facts):
+    """Return the issue of the call where the run's unit is ready for the
+    merge, as `merge_hold` judges each plan that the merge lands, or None."""
+    plans = plans_to_merge(state, facts)
+    # A unit with no plan left to merge has nothing to hand over.
+    if plans and all(merge_hold(p, state) is None for p in plans):
+        return facts.get("issue")
+    return None
+
+
 # ---------------------------------------------------------------------------
 # The parts and the values of the steps
 # ---------------------------------------------------------------------------
@@ -582,12 +626,60 @@ def issue_values(state, facts):
 
 
 def message_values(state, facts):
-    """Return the issues of the run and the owner's open pull requests as
-    GitHub shows them now."""
+    """Return the issues of the run, the owner's open pull requests as GitHub
+    shows them now, and the plans of the unit that hold its merge back, each
+    with its reason."""
     pulls = ["#%s %s onto %s, head %s, checks %s, review %s" % (
         p["number"], p["head"], p["base"], p["sha"], p["checks"], p["review"])
         for p in state.pulls or []]
-    return {**issues_values(state, facts), "pulls": bullets(pulls)}
+    plans = plans_to_merge(state, facts)
+    held = ["%s: %s" % (slug_of(p), merge_hold(p, state)) for p in plans
+            if merge_hold(p, state)]
+    return {**issues_values(state, facts), "pulls": bullets(pulls),
+            "held_back": bullets(held) if plans else "every plan of the unit merged"}
+
+
+def merge_script(script):
+    """Return the path of the merge stage's step script, in the folder
+    `kt-merge` beside the build's skill folder. script is the path that this
+    script ran by.
+
+    The path keeps the prefix that script was run by, `..` included, so that
+    the agent approves the merge's commands as it approves the build's: each
+    skill that runs the build's script, the plan and seed skills included,
+    names the merge's path in that form in its `allowed-tools` line.
+    """
+    return os.path.join(os.path.dirname(os.path.dirname(script)), "..", "kt-merge",
+                        "scripts", "step.py")
+
+
+def handover_parts(state, facts):
+    """Return the parts of the step `handover`: the handover where the
+    install recorded a tool for it, and in every case the way on in this
+    session, which a session without such a tool takes."""
+    return ["handover"] + (["handover-tool"] if state.handover_tools else []) + ["handover-here"]
+
+
+def handover_values(state, facts):
+    """Return the values of the step `handover`: the unit, the plans folder,
+    the plans that the merge lands with their statuses, the checkout, the
+    handover tools, and the merge's step script in two forms.
+
+    The session runs the merge's step script by the path that the build ran
+    by, which the `allowed-tools` lines of the build, plan and seed skills
+    approve. A session after a handover has no skill open and runs the
+    resolved path, which the permission rules that the installer writes
+    approve.
+    """
+    script = merge_script(facts["script"])
+    return {"unit": unit_of_run(state, facts), "plans_folder": labelled(state, "plans"),
+            "plans": bullets(["%s, Status: %s" % (p["file"], p.get("Status"))
+                              for p in plans_to_merge(state, facts)]),
+            "checkout": labelled(state, "checkout"),
+            "handover_tools": handover_tools.tools_entry(state.handover_tools),
+            # The installer normalises the paths of its rules the same way,
+            # by their text and without following links.
+            "merge_script": script, "resolved_merge_script": os.path.normpath(script)}
 
 
 # ---------------------------------------------------------------------------
@@ -621,6 +713,7 @@ STEPS = {
                  "ended red", to_build(CI, first_at)),
         to("review", "no issue is to build, and an open pull request waits for its review",
            when_none(first_at(BRANCH, CI), first_at(REVIEW))),
+        to("message", "every issue of the run is past the build", all_past),
     ), None),
     "merge-style": Step("ask the merge style", fixed_parts("where", "merge-style", "facts"),
                         issue_values, (
@@ -667,8 +760,16 @@ STEPS = {
         to("review", "the rule is a file outside the repository, shown in a chapter of its "
                      "own"),
     ), None),
-    "message": Step("the build-stage message", fixed_parts("message"), message_values, (),
-                    None),
+    # The message leads on only where the unit is ready for the merge, and
+    # else it ends the turn.
+    "message": Step("the build-stage message", fixed_parts("message"), message_values, (
+        to("handover", "the message is written, and the unit is ready for the merge",
+           unit_ready),
+    ), None),
+    # The last step: its text names the merge's command, which the session
+    # runs after the handover or in this session.
+    "handover": Step("hand the unit to the merge stage", handover_parts, handover_values, (),
+                     None),
 }
 # The options that `open` takes: the owner's words for the issues, and the
 # unit where the plans of the run name more than one.
@@ -747,7 +848,9 @@ def render_step(name, state, facts, texts, script):
     placeholder that the step gives no value.
     """
     step = STEPS[name]
-    values = step.placeholders(state, facts)
+    # The step `handover` builds the merge's path from the path this script
+    # ran by.
+    values = step.placeholders(state, {**facts, "script": script})
     parts = step.parts(state, facts)
     missing = [p for p in parts if p not in texts]
     if missing:

@@ -121,6 +121,14 @@ class ReadStateTest(unittest.TestCase):
         self.assertEqual(set(plan) - {"file"}, set(state.PLAN_KEYS))
         self.assertEqual(plan["Commit checks"], "make test")
 
+    def test_the_read_holds_the_handover_tools_of_the_manifest(self):
+        manifest = os.path.join(self.home, ".local", "state", "katai", "install.json")
+        os.makedirs(os.path.dirname(manifest), exist_ok=True)
+        with open(manifest, "w") as f:
+            f.write(json.dumps({"files": {}, "agents": {
+                "claude": {"handover_tool": "tool-h", "allow": []}}}))
+        self.assertEqual(self.read([]).handover_tools, {"claude": "tool-h"})
+
     def test_a_plan_branch_that_is_no_local_branch_gets_the_state_of_its_pull_request(self):
         s = self.read([{"number": 7, "headRefName": "gone", "state": "MERGED"}])
         gone = next(b for b in s.branches if b["name"] == "gone")
