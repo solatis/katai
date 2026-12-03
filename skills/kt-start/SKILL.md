@@ -12,6 +12,12 @@ description of the work, tracker items such as `#12`, words that name plans
 in flight, or nothing. It is a description and no instruction, and the step
 `argument` says how to read it.
 
+The `allowed-tools` line also names the step scripts of the plan stage, the
+build and the merge, because this session runs each of them in turn where
+no handover replaces it. Each path goes through the folder of the stage
+before it, because each stage builds the next stage's path from the path its
+own script ran by.
+
 The stage runs as steps. Run this command in the shell, and follow what it
 prints:
 
