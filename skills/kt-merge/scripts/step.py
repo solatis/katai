@@ -562,8 +562,9 @@ def completed_units(state, facts):
     stage yet."""
     # The State keeps every plan that `open` read, also one that `cleanup`
     # deleted later, so the run records the issues whose plans are gone in
-    # the fact `cleaned`. The step after `cleanup` adds its issue there,
-    # unless the call carries `--kept`.
+    # the fact `cleaned`. The call that follows `cleanup`, `milestone` or
+    # `after`, adds its issue there in `with_call_facts`, unless it carries
+    # `--kept`.
     cleaned = listed(facts, "cleaned")
     # The step `hand-unit` records its unit in the fact `handed`, so that a
     # unit is handed once.
@@ -597,13 +598,15 @@ def to_unit(state, facts):
 
 
 def nothing_left(waits):
-    """Return a pick for the end of an issue or of a completed unit.
+    """Return a pick for the end of an issue or of a completed unit. A pick
+    is the function of an outcome that decides whether the outcome prints in
+    the step's Next: it returns the values of the outcome's options, or
+    None to leave the outcome out.
 
-    The pick returns {}, so that its outcome prints, where no issue is left
-    to land and no completed unit is left to hand over. Of those runs, it
-    takes the ones in which a pull request waits where waits is SOME_WAIT,
-    and the ones in which none waits where waits is NONE_WAIT. In every other
-    run it returns None, and its outcome does not print.
+    The pick returns {} only where no issue is left to land and no completed
+    unit is left to hand over. With waits SOME_WAIT, it also needs a pull
+    request of the run that waits, and with waits NONE_WAIT, it needs that
+    none waits. In every other run it returns None.
     """
     def pick(state, facts):
         if next_issue(state, facts) or completed_units(state, facts):
@@ -960,6 +963,8 @@ def unit_values(state, facts):
     unit = facts["unit"]
     return {
         "unit": unit,
+        # The step `worktree` prints only where git lists the worktree, and
+        # `hand-unit` names none, so `<worktree>` never prints.
         "worktree": unit_worktree(state, facts) or "<worktree>",
         "branches": " ".join(unit_branches(state, unit)) or "none",
         "handed_file": handed_file(state, unit),
@@ -968,8 +973,8 @@ def unit_values(state, facts):
 
 def handed_any(state, facts):
     """Return {} where this run handed a unit to the postmortem stage, else
-    None. {} makes the outcome print with no option to fill, and None keeps
-    it from printing."""
+    None. The outcome that uses it carries no option, so {} holds no value
+    and makes the outcome print, and None leaves it out."""
     return {} if listed(facts, "handed") else None
 
 
@@ -978,13 +983,13 @@ def postmortem_script(script):
     `kt-postmortem` beside the merge's skill folder. script is the path that
     this script ran by.
 
-    The path keeps the prefix that script was run by, `..` included. A
-    session that opened the seed, the plan or the build runs the merge's
-    script in that session when its stage hands the unit on, by a path that
-    goes through each skill it passed. The `SKILL.md` of each of those skills
-    and of the merge names the postmortem's path in that form in its
-    `allowed-tools` line, so the agent approves the postmortem's commands in
-    the same session as the merge's.
+    The path keeps the prefix that script was run by, `..` included. Where
+    no handover replaces a session, the seed opens the plan stage, the plan
+    stage the build and the build the merge in that one session, each by a
+    path through the folder of the stage before it. The `SKILL.md` of each of
+    those skills, and of the merge, names the postmortem's path in the form
+    that such a session builds, in its `allowed-tools` line. The agent then
+    approves the postmortem's commands in the same session as the merge's.
     """
     return os.path.join(os.path.dirname(os.path.dirname(script)), "..", "kt-postmortem",
                         "scripts", "step.py")
@@ -1004,10 +1009,11 @@ def handover_values(state, facts):
     with their handed files, the lessons folder, the checkout, the handover
     tools, and the postmortem stage's step script in two forms.
 
-    A session that goes on in this session runs the path with `..`, which
-    the `allowed-tools` line of its open skill approves in every agent. A
-    session after a handover has no skill open, so it runs the resolved path,
-    which only the permission rules that the installer writes approve.
+    Where no handover takes place, the merge's session runs the path with
+    `..`, and the `allowed-tools` line of the skill it opened approves that
+    path in every agent. A session that a handover started has no skill
+    open, so it runs the resolved path, which only the permission rules that
+    the installer writes approve.
     """
     units = listed(facts, "handed")
     # `render_step` adds the path that this script ran by as `script`.
@@ -1207,9 +1213,10 @@ STEPS = {
                 (UNIT, KEPT_WORKTREE), same_call),
     ), lambda s, f: unit_worktree(s, f) is not None),
     # `main` wrote the unit's handed file at the `cleanup` of its last plan,
-    # and the postmortem stage finds the unit by that file. This step records
-    # the unit as handed, so that the closing lines and the handover name it,
-    # and goes on to the next completed unit.
+    # and the postmortem stage finds the unit by that file. A call of this
+    # step adds its unit to the fact `handed` in `with_call_facts`, so that
+    # the closing lines and the handover name it, and the step goes on to
+    # the next completed unit.
     "hand-unit": Step("hand the unit to the postmortem stage", fixed_parts("hand-unit"),
                       unit_values, (
         Outcome("the run completed another unit", "worktree", (UNIT,), to_unit),
@@ -1222,7 +1229,8 @@ STEPS = {
         OVERRULED,
     ), None),
     # Without a handed unit the closing lines end the turn, unless the owner
-    # overrules a stop.
+    # overrules a stop. The Next lists the outcomes in this order, and the
+    # session picks one by its words, so the order changes nothing.
     "closing": Step("the closing lines", fixed_parts("closing"), closing_values, (
         OVERRULED,
         Outcome("the run handed a unit to the postmortem stage", "handover", (), handed_any),
