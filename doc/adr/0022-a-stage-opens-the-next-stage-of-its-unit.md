@@ -35,14 +35,15 @@ plan stage opens the build, and the build opens the merge.
   that still reads `draft` without a word, so the statuses go to disk before
   the handover.
 - The build opens the merge when the owner approved the build review of the
-  unit's last pull request, every plan of the unit that did not merge
-  outside the stages reads `Status: reviewed`, and the open pull request of
-  each has a green head, or no checks where the repository has no CI. "The
-  purpose of the merge phase would be the merge all the PRs that have been
-  created during the build phase" (owner, 2026-12-03). The build's step
-  `message` leads to its step `handover` only then, which runs the merge's
-  step script with `open --unit <unit>`. Otherwise the build-stage message
-  names each issue that holds the merge back, and the stage ends.
+  unit's last pull request, every plan of the unit that did not merge outside
+  the stages reads `Status: reviewed`, and the open pull request of each has a
+  green head, or no checks where the repository has no CI. "The purpose of the
+  merge phase would be the merge all the PRs that have been created during the
+  build phase" (owner, 2026-12-03). The build's step `message` leads to its
+  step `handover` only then, which runs the merge's step script with
+  `open --unit <unit>`, which it passes for the same reason as the plan stage.
+  Otherwise the build-stage message names each issue that holds the merge
+  back, and the stage ends.
 - The build's step script writes `Status: reviewed` itself. The commands of
   the step `answer` that follow an approval carry `--reviewed <issue>`, and
   the call with that option writes the status into the plan's file and into
@@ -62,14 +63,14 @@ plan stage opens the build, and the build opens the merge.
 - The build takes a reviewed plan as past the build, and builds and reviews it
   no more, unless the checks of its open pull request read red. Such a head
   takes its issue back to the CI of its head and to its review, which sets the
-  status back to `approved`. A run whose issues are past the build or merged
-  outside the stages, one at least past the build, goes straight to the
-  message. From there it goes to the merge only where every head is green, and
-  else the message names the heads whose runs still go. A run of merged issues
-  alone ends at the list of issues. `kt-start` with no argument names
-  `kt-merge` for a reviewed plan, and `kt-build` for one whose open pull
-  request's checks read red. The plan stage counts a unit whose plans read
-  `approved` or `reviewed` as through its stage.
+  status back to `approved`. A run whose issues are all past the build or
+  merged outside the stages, where at least one is past the build, goes
+  straight to the message. From there it goes to the merge only where every
+  head is green, and else the message names the heads whose runs still go. A
+  run of merged issues alone ends at the list of issues. `kt-start` with no
+  argument names `kt-merge` for a reviewed plan, and `kt-build` for one whose
+  open pull request's checks read red. The plan stage counts a unit whose
+  plans read `approved` or `reviewed` as through its stage.
 - The next stage is reached by the path of its step script, built from the
   path that the current stage's script ran by, as record 0020 describes. The
   build and merge skills keep their gate, `disable-model-invocation: true`,
