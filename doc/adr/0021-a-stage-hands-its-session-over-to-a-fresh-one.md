@@ -27,8 +27,9 @@ A stage hands its session over to a fresh one where its work is done and the
 next stage reads its input from disk. The seed's step `handover`, after the
 report, hands the unit to the plan stage, the plan stage's step `handover`,
 after the approval of its plans, hands the unit to the build, and the
-build's step `handover`, after the message of a reviewed unit, hands the
-unit to the merge, each through a handover (owner, 2026-12-03).
+build's step `handover`, after the message of a unit whose plans all read
+`Status: reviewed` and whose heads are all green, hands the unit to the
+merge, each through a handover (owner, 2026-12-03).
 
 - The installer, for Claude Code, checks the plugin, offers to install it,
   and records its tool in the manifest, or none
@@ -49,8 +50,9 @@ unit to the merge, each through a handover (owner, 2026-12-03).
   path, the plans folder, the issues of the report and the leftovers; for the
   plan stage, the unit, the checkout, the plans folder and the message that
   the plan stage writes after the approval; for the build, the unit, the
-  checkout, the plans folder and the build-stage message. It suggests what may help, such as
-  what the owner was already told and where (owner, 2026-12-03).
+  checkout, the plans folder and the build-stage message, the build's report
+  to the owner on each pull request of its run. It suggests what may help,
+  such as what the owner was already told and where (owner, 2026-12-03).
 - The handover ends with a block that the step prints and the session copies
   word for word. It tells the next turn that it must show the owner the
   message and run the next stage's script for the unit before anything
