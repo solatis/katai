@@ -1197,8 +1197,8 @@ STEPS = {
         Outcome("git refused, because the worktree holds changes", "hand-unit",
                 (UNIT, KEPT_WORKTREE), same_call),
     ), lambda s, f: unit_worktree(s, f) is not None),
-    # `main` writes the unit's handed file before this step prints, and the
-    # postmortem stage finds the unit by that file.
+    # `main` wrote the unit's handed file at the `cleanup` of its last plan,
+    # and the postmortem stage finds the unit by that file.
     "hand-unit": Step("hand the unit to the postmortem stage", fixed_parts("hand-unit"),
                       unit_values, (
         Outcome("the run completed another unit", "worktree", (UNIT,), to_next_unit),
@@ -1519,6 +1519,18 @@ def with_fresh(state, pulls, heads):
     return state._replace(pulls=pulls, branches=branches)
 
 
+def unit_that_cleanup_completes(state, facts):
+    """Return the unit of the call's issue where every other plan of that
+    unit is cleaned in this run, so that the deletion of the issue's plan
+    completes the unit, else None."""
+    plan = plan_of_issue(state, facts)
+    if not plan:
+        return None
+    cleaned = ",".join(listed(facts, "cleaned") + [facts["issue"]])
+    unit = unit_of_plan(plan)
+    return unit if unit in completed_units(state, {**facts, "cleaned": cleaned}) else None
+
+
 def write_handed_file(path, text):
     """Write the text of a handed file at path, and create its folder where
     it does not exist."""
@@ -1548,11 +1560,13 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh, t
     #    the run file stays as it was, so the same command runs it again.
     # 3. We add the facts of this call. A `land` whose fresh read finds its
     #    pull request waiting adds its issue to the waiting issues, because
-    #    the outcomes of the step read them. A `hand-unit` writes the unit's
-    #    handed file before the run file records the unit as handed, so that
-    #    a session cleared between the two still finds the unit on disk. We
-    #    record the facts, or remove the run file where the step stops the
-    #    run.
+    #    the outcomes of the step read them. The `cleanup` of the last plan
+    #    of a unit writes the unit's handed file before the session deletes
+    #    that plan, because once the plan is gone, no `open` of the merge
+    #    finds the unit, and a session cleared before `hand-unit` would lose
+    #    it. A call that says `cleanup` kept the plan removes that file
+    #    again, because the unit is not complete. We record the facts, or
+    #    remove the run file where the step stops the run.
     # 4. We print the step only after the run file is written.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
@@ -1587,10 +1601,12 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh, t
         facts = with_found_wait(state, facts, step)
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
-        if name == "hand-unit":
-            unit = facts["unit"]
-            write_handed_file(handed_file(state, unit),
-                              handed_text(unit, unit_branches(state, unit), today))
+        completed = unit_that_cleanup_completes(state, facts) if facts.get("issue") else None
+        if name == "cleanup" and completed:
+            write_handed_file(handed_file(state, completed),
+                              handed_text(completed, unit_branches(state, completed), today))
+        if call_facts.get("kept") and completed and os.path.exists(handed_file(state, completed)):
+            os.remove(handed_file(state, completed))
         if name == "stop" and os.path.exists(path):
             os.remove(path)
         elif name != "stop":

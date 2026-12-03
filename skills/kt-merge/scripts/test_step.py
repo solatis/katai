@@ -700,7 +700,7 @@ class MainTest(unittest.TestCase):
             self.assertEqual(f.read(), "Unit: u\nDate: 2026-12-03\nBranch: a\nBranch: b\n")
 
     def test_a_plan_that_cleanup_kept_completes_no_unit(self):
-        self.state = a_state([plan("a")], pulls=[pull(1, "a")])
+        self.state = a_state([plan("a")], pulls=[pull(1, "a")], lessons=self.lessons)
         self.call("open")
         _, out, _ = self.call("cleanup", "--issue", "a")
         command = next_commands(out)["the plan stays, with its rows listed to the owner"]
@@ -708,6 +708,21 @@ class MainTest(unittest.TestCase):
         steps = [argv_of(c)[0] for c in next_commands(out).values()]
         self.assertNotIn("hand-unit", steps)
         self.assertIn("closing", steps)
+        # The handed file that `cleanup` wrote goes with the kept plan.
+        self.assertFalse(os.path.exists(os.path.join(self.lessons, "u" + step.HANDED_SUFFIX)))
+
+    def test_the_cleanup_of_the_last_plan_of_a_unit_writes_its_handed_file(self):
+        # The file is there before the session deletes the last plan, so a
+        # session cleared before `hand-unit` still leaves the unit to the
+        # postmortem stage. The cleanup of a, whose unit still holds b, writes
+        # none.
+        handed = os.path.join(self.lessons, "u" + step.HANDED_SUFFIX)
+        self.call("open")
+        self.call("cleanup", "--issue", "a")
+        self.assertFalse(os.path.exists(handed))
+        self.call("after", "--issue", "a")
+        self.call("cleanup", "--issue", "b")
+        self.assertTrue(os.path.exists(handed))
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.call("open", "--issues", "b")
