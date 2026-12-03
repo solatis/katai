@@ -10,9 +10,8 @@ The owner's answer on the review of {{issue}} is one of these.
   {{issue}} `reviewed`. The status names no commit, and the merge checks only
   that GitHub's head of the pull request is the head of the local branch. A
   commit pushed after that command therefore lands without a second review,
-  which katai accepts, so run the command only once the branch holds every
-  commit that the owner should see. Do not edit the plan's `Status:` line
-  yourself, because the step script writes it. Go on to the next pull request.
+  which katai accepts. Do not edit the plan's `Status:` line yourself, because
+  the step script writes it. Go on to the next pull request.
 - A reply that does not approve: the owner's change requests.
 - The owner writes that a rule changes now.
 
