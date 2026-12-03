@@ -71,11 +71,21 @@ This file is for agents that change katai itself.
   `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-merge/` is the merge stage in that form. Its reader runs the step
   check of each open pull request, its step `land` has one part per merge
-  style, its step `worktree` removes the unit's worktree after the unit's
-  last merge, and `tasks/` holds the task of the postmortem, which
-  `scripts/postmortem_task.py` writes into a file for the subagent
-  `subagents/kt-postmortem.md`. Its tests are in its `scripts/`:
+  style, and after the unit's last merge its step `worktree` removes the
+  unit's worktree and its step `hand-unit` hands the unit to the postmortem
+  stage. After its closing lines, the step `handover` hands the session over
+  where the install recorded a handover tool, with a text that ends by
+  running the step script of `kt-postmortem` for the first handed unit, or
+  runs that script in the same session, so `kt-merge` needs `kt-postmortem`
+  beside it (record 0024). Its tests are in its `scripts/`:
   `python3 -m unittest` in that folder.
+- `skills/kt-postmortem/` is the postmortem stage in that form. The merge
+  opens it for each unit whose last pull request it landed, and the owner
+  types it to resume. It finds a unit by `<unit>-handed.md` in the lessons
+  folder, and resumes at the pick or the draft from `<unit>-candidates.md`.
+  `tasks/` holds the task of its reader, which `scripts/postmortem_task.py`
+  writes into a file for the subagent `subagents/kt-remark-reader.md`. Its
+  tests are in its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-github/` holds the commands of the pull-request and merge
   steps, and its watchers of checks and reviews in `scripts/`. The model also
   loads it when pull-request work comes up outside a stage, and another
