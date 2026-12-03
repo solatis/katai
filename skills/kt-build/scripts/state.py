@@ -783,10 +783,12 @@ def read_state(call, pool, checkout, github, home):
     """
     host, repo = github
     # The manifest is read before any call of git or GitHub starts, because
-    # a manifest of another shape stops the stage. It raises HandoverError,
-    # which `state_or_stop` turns into a Stop. The Stop's reason opens with
-    # the manifest's path, and `failure` cuts the reason after REASON_CHARS,
-    # so a path longer than that limit loses its end.
+    # a manifest of another shape stops the stage, as it stops the plan
+    # stage. It raises HandoverError, which `state_or_stop` turns into a
+    # Stop whose reason opens with the manifest's path. `failure` cuts the
+    # reason after REASON_CHARS. katai accepts that a longer path loses its
+    # end, because an install keeps the manifest at a short path below the
+    # home folder.
     tools = handover_tools.read_handover_tools(home)
     # The fetch starts first and is waited for before the branches are read,
     # because the build cuts a branch from what the fetch brought.
