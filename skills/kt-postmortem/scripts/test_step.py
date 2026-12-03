@@ -214,7 +214,7 @@ class MainTest(unittest.TestCase):
             self.hand(unit)
         _, out, _ = self.call("open")
         self.assertIn(heading("unit"), out)
-        status, _, err = self.call("candidates", "--unit", "u")
+        status, _, err = self.call("pick", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertIn("open", err)
 
