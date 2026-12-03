@@ -56,10 +56,10 @@ FRESH_STEPS = ("review", "message")
 # `<n>-<release>`, and a slug such as `42-hotfix` could meet such a name.
 WORKTREE_PREFIX = "unit-"
 # Where the build of an issue starts: the name of its first step, or why it
-# has none. PAST is the start of an issue whose plan reads `reviewed` and
-# whose head's checks do not read red now, which no step of the build runs
-# again. The checks of a head that was red when the owner approved it read
-# red too, and they also lead back to its CI.
+# has none. PAST is the start of an issue whose plan reads `reviewed`, unless
+# the checks of its open pull request read red. No step of the build runs for
+# such an issue. The checks tell nothing of when the head turned red, so a
+# head that was already red at the approval also leads back to its CI.
 BRANCH, CI, REVIEW, HALTED, MERGED, PAST = "branch", "ci", "review", "halted", "merged", "past"
 # The plan's `Status:` once the owner approved the plans, which the plan
 # stage writes, and once the owner approved the build review of its pull
@@ -230,8 +230,9 @@ def start_of(plan, state, worktree, run_branches=()):
     where it does not start. worktree is the folder of the unit's build, and
     run_branches are the branches of the run's plans, which the run may cut
     before this one."""
-    # The first case that applies returns. The statuses come before anything
-    # of the branch is read, a branch that two plans name or that another
+    # The first case that applies returns. The statuses come before the
+    # branch is read, and of the reviewed plan's branch only the checks of
+    # its pull request are read. A branch that two plans name or that another
     # checkout holds comes before its pull request, and the checks come
     # before the review, each for the reason in the note at its case. A
     # branch that the unit's worktree holds goes on, because the step script
@@ -244,7 +245,8 @@ def start_of(plan, state, worktree, run_branches=()):
     # again. A head whose runs still go stays past the build, and the
     # build-stage message names it until a later run finds it green or red.
     if plan.get("Status") == REVIEWED_STATUS and not (pull and pull["checks"] in RED):
-        return Start(PAST, "the owner approved its build review, and it waits for `kt-merge`")
+        return Start(PAST, "the owner approved its build review, and it waits for the "
+                           "merge, which the build opens once the unit is ready")
     # Nothing of a plan that is neither approved nor reviewed, such as a
     # draft, is built.
     if plan.get("Status") not in (APPROVED_STATUS, REVIEWED_STATUS):
@@ -427,9 +429,9 @@ def plans_to_merge(state, facts):
     the unit, also one that the owner's words leave out, except a plan whose
     pull request merged outside the stages."""
     unit = unit_of_run(state, facts)
-    # The merge finishes a pull request that merged outside the stages
-    # whatever its plan's status, so such a plan does not hold back the
-    # unit. Where the branches could not be read, no plan counts as merged,
+    # For a pull request that merged outside the stages, the merge closes its
+    # item and deletes its plan, whatever the plan's status, so such a plan
+    # does not hold back the unit. Where the branches could not be read, no plan counts as merged,
     # and such a plan holds back the unit, because nothing shows that it
     # merged.
     merged = {b["name"] for b in state.branches or [] if b["state"] == "merged"}
@@ -446,6 +448,9 @@ def merge_hold(plan, state):
     pull = pull_of(plan.get("Branch"), state)
     if pull is None:
         return "it has no open pull request"
+    # A CI that could not be read counts as CI here, as the merge counts it,
+    # so a head without checks holds the merge back. `start_of` still shows
+    # such a head for review, where the owner sees its checks as none.
     if pull["checks"] == "SUCCESS" or (pull["checks"] == "none"
                                        and labelled(state, "ci") == "none"):
         return None
@@ -839,8 +844,8 @@ def filled_option(opt, issue, facts):
     """Return an option of an outcome's command with the value that the run
     gives it. The issue option takes issue, the issue the outcome is for.
     The option `--reviewed` takes the call's own issue, whose review the
-    owner approved. The owner's words for the issues pass on from the call, now
-    required."""
+    owner approved. The option `--issues` takes the owner's words that the
+    call carried, and the next command requires it."""
     if opt.name == "issue":
         return opt._replace(value=issue)
     if opt.name == "reviewed":
@@ -1201,10 +1206,10 @@ def status_change(step, plan, facts):
     `approved`, and `approved` for the plan whose review the step `review`
     shows while the plan reads `reviewed`."""
     slug = slug_of(plan)
-    # A plan that reads another status, such as one without a `Status:`
-    # line, has no build review that the owner could approve, because its
-    # issue stops at the list of issues.
     if slug == facts.get("reviewed"):
+        # A plan that reads another status, such as one without a `Status:`
+        # line, gets none, because its issue stops at the list of issues and
+        # has no build review that the owner could approve.
         return REVIEWED_STATUS if plan.get("Status") == APPROVED_STATUS else None
     # A review shown again, as after a red run, waits for an approval that
     # the owner has not given yet, and the merge lands no plan meanwhile.
@@ -1256,9 +1261,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     Returns 2 with one line `kt-build: <reason>` on stderr when the call is
     refused, the step cannot be printed, the pull requests cannot be read
     again, a plan's status cannot be written, the unit's worktree cannot be
-    brought to the issue's branch or the run file cannot be written. read reads the repository, fresh reads the
-    owner's open pull requests and enter brings the worktree to the branch,
-    and a test passes functions of its own.
+    brought to the issue's branch or the run file cannot be written. read
+    reads the repository, fresh reads the owner's open pull requests and enter
+    brings the worktree to the branch, and a test passes functions of its own.
     """
     # `open` reads the state from the repository, and every later call reads
     # it from the run file of the main checkout and the unit, so that two
