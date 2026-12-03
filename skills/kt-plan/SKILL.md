@@ -13,6 +13,12 @@ after its report, in its own session or through a handover. The owner's
 argument, where the owner gave one, names the unit: a slug of a unit whose
 seed report or draft plans are in the plans folder.
 
+The `allowed-tools` line also names the step scripts of the build and the
+merge, because this session runs the build after the owner approves the
+plans, and the build runs the merge after the owner approves its reviews.
+Each path goes through the folder of the stage before it, because each
+stage builds the next stage's path from the path its own script ran by.
+
 Run this command, with `--unit <slug>` where the argument names a unit:
 
 ```
