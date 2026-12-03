@@ -21,11 +21,13 @@ that the step script read. Read it with
 merged one means "merged outside the stages", and the owner types
 `kt-merge <item>`, which runs what is left.
 
-A plan that reads `Status: reviewed` waits for the merge, whatever its pull
-request shows, and its command is `kt-merge <item>`. The build stage writes
-that status when the owner approves the build review. An open pull request
-whose plan reads `approved` waits for the build at its checks and reviews,
-and its command is `kt-build <item>`.
+A plan that reads `Status: reviewed` waits for the merge, and its command is
+`kt-merge <item>`, also where its pull request is closed. The build stage
+writes that status when the owner approves the build review. Two cases come
+first. A pull request that merged outside the stages reads as merged, and an
+open pull request whose head ended red waits for the build, which takes the
+issue back to its CI and its review. Any other open pull request waits for
+the build at its checks and reviews, and its command is `kt-build <item>`.
 
 When the argument holds only work in flight, reply with exactly three
 sections, each a `# Name` heading:
