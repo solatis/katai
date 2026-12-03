@@ -1,11 +1,13 @@
 # Lessons and rule changes
 
-This file is a rule file of the standards beside it. Three readers read it
-whole. The step of `kt-build` that changes a rule reads it. The postmortem
-stage and the subagent that reads the owner's remarks for it read it. A
-session in katai's own clone reads it when the owner asks for a rule to
-change, before a rule file changes on a remark or a lesson, and before the
-lessons folder is read or written.
+This file is a rule file of the standards beside it. These read it whole:
+
+- the step of `kt-build` that changes a rule;
+- the postmortem stage;
+- the subagent that reads the owner's remarks for the postmortem;
+- a session in katai's own clone, at three moments: when the owner asks for
+  a rule to change, before a rule file changes on a remark or a lesson, and
+  before the session reads or writes the lessons folder.
 
 ## Lessons
 
