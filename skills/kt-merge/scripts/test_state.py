@@ -154,6 +154,8 @@ class WithRuleTest(unittest.TestCase):
             "the words of the line": ({"Merge when": "host rule, checks passed,  approved"},
                                       "none", ["host rule", "checks passed", "approved"]),
             "no line and no CI": ({}, "none", ["host rule"]),
+            # An empty line asks for `host rule` alone, and CI adds nothing,
+            # because only a plan without the line gets the default.
             "an empty line": ({"Merge when": ""}, "buildkite", ["host rule"]),
             "a line without `host rule`, with a word twice": (
                 {"Merge when": "approved, approved"}, "none", ["host rule", "approved"]),
@@ -180,10 +182,12 @@ class PullRequestTest(unittest.TestCase):
 
         def review(login, state, oid=head):
             return {"state": state, "commit": {"oid": oid}, "author": {"login": login}}
-        # GitHub's latest opinionated review of each reviewer: an approval of
-        # the head, an approval of an older commit, which may have replaced a
-        # change request of the same reviewer, a change request, and a change
-        # request that replaced an earlier approval of the head. The head
+        # GitHub keeps the latest review of each reviewer that approves or
+        # requests changes. Here they are an approval of the head, an
+        # approval of an older commit, a change request, and a change request
+        # that replaced an earlier approval of the head. The approval of the
+        # older commit may have replaced a change request of the same
+        # reviewer. The head
         # comes in upper case to show that the commits compare without
         # regard to case.
         pr = {"number": 1, "headRefOid": head.upper(), "reviewDecision": None,
