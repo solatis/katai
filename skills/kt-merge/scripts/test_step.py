@@ -113,20 +113,20 @@ SITUATIONS = {
         a_state([plan("a")], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]), {"issue": "a"}),
     "an overruled issue": (
         a_state([plan("a")], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
-                ci="buildkite"), {"issue": "a", "overrule": "a:checks:" + HEAD[:12]}),
+                ci="buildkite"), step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})),
     "an overruled issue under a fast-forward": (
         a_state([plan("a", style="fast-forward")],
                 pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")], ci="buildkite"),
-        {"issue": "a", "overrule": "a:checks:" + HEAD[:12]}),
+        step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})),
     "an overruled check whose re-run passed, with another block": (
         a_state([plan("a")], pulls=[pull(1, "a", checks="SUCCESS", merge="BLOCKED")],
-                ci="buildkite"), {"issue": "a", "overrule": "a:checks:" + HEAD[:12]}),
+                ci="buildkite"), step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})),
     "an overruled check whose re-run still runs": (
         a_state([plan("a")], pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED")],
-                ci="buildkite"), {"issue": "a", "overrule": "a:checks:" + HEAD[:12]}),
+                ci="buildkite"), step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})),
     "an overruled check that the host does not block on": (
         a_state([plan("a")], pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
-                ci="buildkite"), {"issue": "a", "overrule": "a:checks:" + HEAD[:12]}),
+                ci="buildkite"), step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})),
 }
 
 
@@ -500,7 +500,7 @@ class NextStepTest(unittest.TestCase):
                 with self.assertRaises(step.StepError):
                     step.parse_overrule(text)
         with self.assertRaises(step.StepError):
-            step.with_call_facts({}, {"overrule": "a:review:" + HEAD}, "open")
+            step.with_overrules({"overrule": "a:review:" + HEAD})
 
 
 class IssueFilesTest(unittest.TestCase):

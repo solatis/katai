@@ -395,11 +395,20 @@ def parse_overrule(text):
     return Overrule(slug, OVERRULABLE[word], head.lower())
 
 
+def with_overrules(facts):
+    """Return the facts with the overrules of the option `--overrule`, which
+    the facts keep as text joined by commas, parsed into the list
+    `overrules`.
+
+    Raises StepError where a value is not an overrule that the stage takes.
+    """
+    return {**facts, "overrules": [parse_overrule(t) for t in listed(facts, "overrule")]}
+
+
 def overrules_of(facts, slug):
-    """Return the owner's Overrules of the issue slug, from the overrules
-    that `open` received, joined by commas."""
-    found = [parse_overrule(t) for t in listed(facts, "overrule")]
-    return [o for o in found if o.slug == slug]
+    """Return the owner's Overrules of the issue slug, from the facts that
+    `with_overrules` parsed."""
+    return [o for o in facts.get("overrules", []) if o.slug == slug]
 
 
 def waits_with_parent(parent):
@@ -1269,13 +1278,10 @@ def with_call_facts(facts, call_facts, step):
     added to the issues done, and the unit of `after-unit` added to the
     units whose postmortem ran.
 
-    Raises StepError where a merge style or an overrule of the call is not
-    one that the stage takes.
+    Raises StepError where the merge style of the call is not one that the
+    stage takes.
     """
     facts = {**facts, **call_facts}
-    # An overrule is checked where it enters, so that a later step trusts it.
-    for text in listed(facts, "overrule"):
-        parse_overrule(text)
     if "merge_style" in facts:
         if not valid_style(facts["merge_style"]):
             raise StepError("--merge-style is one of %s" % ", ".join(sorted(STYLE_PARTS)))
@@ -1327,7 +1333,9 @@ def facts_to_record(name, facts):
         # holds a comma would show as two entries in the closing lines.
         added["kept_worktrees"] = add("kept_worktrees", kept)
     # The call's own fact goes, so that the next call does not add it again.
-    return {k: v for k, v in {**facts, **added}.items() if k != "kept_worktree"}
+    # The parsed overrules go too, because the run file keeps their text.
+    return {k: v for k, v in {**facts, **added}.items()
+            if k not in ("kept_worktree", "overrules")}
 
 
 def with_fresh(state, pulls, heads):
@@ -1349,7 +1357,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
     # `open` reads the state from the repository, and every later call reads
     # it from the run file.
     #
-    # 1. We get the state and the facts recorded so far.
+    # 1. We get the state and the facts recorded so far, and parse the
+    #    owner's overrules once, where they enter the call.
     # 2. A step that judges a pull request replaces the pull requests and the
     #    local heads by a fresh read. A read that fails prints one line, and
     #    the run file stays as it was, so the same command runs it again.
@@ -1367,10 +1376,12 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
         # 1. get the state
         if step == "open":
             state, facts = read(cwd, home), {}
+            call_facts = with_overrules(call_facts)
             if not stop_reason(state, call_facts):
                 facts = {"order": ",".join("%s:%s" % e for e in order_of(state, call_facts))}
         else:
-            state, facts = read_run(path)
+            state, recorded = read_run(path)
+            facts = with_overrules(recorded)
 
         # 2. read GitHub again
         if step in FRESH_STEPS:
