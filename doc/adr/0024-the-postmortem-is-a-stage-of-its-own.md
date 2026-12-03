@@ -39,25 +39,31 @@ changes no rule, stay as [0001](0001-postmortem-records-lessons.md) says.
 - The record of a unit, `<unit>.md`, lies in the same folder, so the record
   of a unit such as `x-handed` has the name of a handed file of `x`. The
   postmortem therefore takes a file as a handed file, or as a candidates
-  file, only where its `Unit:` line names the slug before the file's
-  suffix.
+  file, only where its first line is `Unit:` with the slug before the file's
+  suffix. The reader's candidates open with that line, as the form in its
+  task `postmortem-candidates.md` gives them.
 - The merge hands over once, after its closing lines, with every unit that
   the run handed. Its step `closing` leads to its step `handover` where the
   run handed a unit, and that step opens the postmortem stage for the first
   handed unit. A handover replaces the session, so a handover at the first
   completed unit would cut off the pull requests that the run still lands.
-- The postmortem's step `after` reads the lessons folder again before it
-  prints. It leads to `open --unit <next>` for the first waiting unit other
-  than the run's, of those whose candidates file holds no answer of the
-  owner yet, or it ends the stage. `open` keeps no facts of an earlier run,
-  so the lessons folder is the list of the units left. Where the draft's
-  reader answers one line, the unit keeps its handed file and its
-  candidates file with the owner's answer. Were `after` to lead to such
-  units, two of them would each lead to the other, and each would run the
-  reader again. `after` names them instead, and the owner resumes each with
-  `kt-postmortem <unit>`. Where the fresh read fails,
-  `after` names the reason and ends the stage. Each unit's line for the
-  owner is posted at its `after`.
+- The postmortem's step `after` posts the unit's line for the owner: the
+  path of the record with its counts of lessons and decisions, or the
+  one-line answer that left the unit without a record. It then reads the
+  lessons folder again. Of the units that wait, other than the run's, it
+  leads to `open --unit <next>` for the first one whose candidates file
+  holds no answer of the owner, or else it ends the stage. `open` keeps no
+  facts of an earlier run, so the lessons folder is the list of the units
+  left.
+- The draft is the second pass of the reader, which writes the record from
+  the owner's pick. Where it answers one line, `no draft` or `no record`,
+  the unit keeps its handed file and its candidates file with the owner's
+  answer, and `kt-postmortem <unit>` resumes it at the draft. Were `after`
+  to lead to such a unit, two of them would form a cycle: the draft of each
+  answers one line again, and its `after` leads to the other, which still
+  waits. `after` therefore names such units, and the owner resumes each by
+  typing `kt-postmortem <unit>`. Where the read of the lessons folder at
+  `after` fails, `after` names the reason and ends the stage.
 - The postmortem stage resumes from the lessons folder. A candidates file
   without `## Owner's answer` resumes at the pick. One whose answer holds
   the line `Picked: none` resumes at the record, which writes the record of
@@ -94,8 +100,9 @@ changes no rule, stay as [0001](0001-postmortem-records-lessons.md) says.
   already holds the postmortem's files.
 - The removal of the unit's worktree in the postmortem. Rejected: the
   postmortem would act on git, which none of its steps does.
-- The units done recorded in the facts of the postmortem's run, the values
-  that its run file keeps beside the State. Rejected: `open --unit <next>`
+- The units done recorded in the facts of the postmortem's run. A run file
+  holds the State, what `open` read, and the facts, the values that the
+  calls of the run add. Rejected: `open --unit <next>`
   starts a new run, which drops them.
 - Reading the merge's run file for the repository's values. Rejected: the
   next `kt-merge open` in the checkout overwrites it, a `kt-postmortem`
@@ -114,10 +121,11 @@ changes no rule, stay as [0001](0001-postmortem-records-lessons.md) says.
 - The postmortem of the first unit starts only after the whole merge run.
 - A merge run that hands a unit and then waits for pull requests ends its
   turn at the step `wait`, and its closing lines tell the owner to type
-  `kt-postmortem`. The unit's handed file stays in the lessons folder. The
-  run that a watcher's report opens again starts its facts anew, so it hands
-  nothing over for that unit, and the owner opens its postmortem by typing
-  `kt-postmortem`.
+  `kt-postmortem`. The unit's handed file stays in the lessons folder. When
+  a watcher reports, the merge's `open` starts a new run, whose facts no
+  longer name the units that the earlier run handed. That run therefore
+  hands nothing over for the unit, and the owner opens its postmortem by
+  typing `kt-postmortem`.
 - A unit whose draft answered one line waits until the owner types
   `kt-postmortem <unit>`.
 - A session cleared after the merge printed the `cleanup` of a unit's last
