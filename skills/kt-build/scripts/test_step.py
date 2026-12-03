@@ -250,7 +250,8 @@ class MergeTest(unittest.TestCase):
         for name, (plans, branches, pulls, ci, issue) in cases.items():
             with self.subTest(name):
                 state = a_state(plans=plans, branches=branches, pulls=pulls, ci=ci)
-                self.assertEqual(step.unit_ready(state, {"issue": "a", "unit": "u"}), issue)
+                self.assertEqual(
+                    step.issue_when_unit_ready(state, {"issue": "a", "unit": "u"}), issue)
 
     def test_a_run_whose_issues_are_all_past_or_merged_goes_to_the_message(self):
         # Each row holds, for plans a and b, the status of each plan and

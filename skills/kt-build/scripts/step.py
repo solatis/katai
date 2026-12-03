@@ -447,7 +447,7 @@ def merge_hold(plan, state):
     return "pull request #%s, checks %s" % (pull["number"], pull["checks"])
 
 
-def unit_ready(state, facts):
+def issue_when_unit_ready(state, facts):
     """Return the issue of the call where the run's unit is ready for the
     merge, as `merge_hold` judges each plan that the merge lands, or None."""
     plans = plans_to_merge(state, facts)
@@ -774,7 +774,7 @@ STEPS = {
     # else it ends the turn.
     "message": Step("the build-stage message", fixed_parts("message"), message_values, (
         to("handover", "the message is written, and the unit is ready for the merge",
-           unit_ready),
+           issue_when_unit_ready),
     ), None),
     # The last step: its text names the merge's command, which the session
     # runs after the handover or in this session.
