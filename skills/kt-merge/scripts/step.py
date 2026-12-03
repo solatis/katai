@@ -935,16 +935,17 @@ def unit_branches(state, unit):
 
 
 def unit_values(state, facts):
-    """Return the values that the steps of a completed unit name: the unit,
-    its worktree and its branches."""
+    """Return the value that the step `unit-completed` names: the unit."""
+    return {"unit": facts["unit"]}
+
+
+def worktree_values(state, facts):
+    """Return the values that the step `worktree` names: the unit, its
+    worktree and its branches. The step applies only where git lists the
+    worktree."""
     unit = facts["unit"]
-    return {
-        "unit": unit,
-        # The step `worktree` prints only where git lists the worktree, and
-        # `unit-completed` names none, so `<worktree>` never prints.
-        "worktree": unit_worktree(state, facts) or "<worktree>",
-        "branches": " ".join(unit_branches(state, unit)) or "none",
-    }
+    return {"unit": unit, "worktree": unit_worktree(state, facts),
+            "branches": " ".join(unit_branches(state, unit)) or "none"}
 
 
 def closing_values(state, facts):
@@ -1122,7 +1123,8 @@ STEPS = {
     "milestone": Step("close a completed milestone", fixed_parts("milestone"), issue_values,
                       go_on(), has_milestones),
     "after": Step("go on", fixed_parts("after"), issue_values, go_on(), None),
-    "worktree": Step("remove the unit's worktree", fixed_parts("worktree"), unit_values, (
+    "worktree": Step("remove the unit's worktree", fixed_parts("worktree"),
+                     worktree_values, (
         Outcome("the worktree is removed", "unit-completed", (UNIT,), same_call),
         Outcome("git refused, because the worktree holds changes", "unit-completed",
                 (UNIT, KEPT_WORKTREE), same_call),
