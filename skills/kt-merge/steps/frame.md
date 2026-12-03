@@ -99,8 +99,8 @@ conversation.
   repository other than katai's own clone never edits katai.
 - A lesson stays in the lessons folder and is never committed into a
   repository. It is input for a later change of documentation, code or
-  structure, and a memory note, a note that the coding agent keeps across
-  sessions, holds no lesson of its own.
+  structure. Write no lesson into a memory note, a note that the coding
+  agent keeps across sessions. Such a note may point at a rule.
 
 ## Output
 
