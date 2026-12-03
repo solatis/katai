@@ -61,9 +61,9 @@ This file is for agents that change katai itself.
   branch to branch. The worktree is `unit-<slug>` in `worktrees/` of katai's
   state folder, unless a checkout already holds a branch of the unit. The
   script marks a plan `Status: reviewed` when the owner approves its build
-  review. Its step `handover` follows the build-stage message, the build's
-  report to the owner on each pull request of the run, where every plan of the
-  unit is reviewed and every head is green. It hands the session over where
+  review. The build-stage message is the build's report to the owner on each
+  pull request of the run. After it, where every plan of the unit is reviewed
+  and every head is green, the step `handover` hands the session over where
   the install recorded a handover tool, with a text that ends by running the
   step script of `kt-merge` for the unit, or runs that script in the same
   session. So `kt-build` needs `kt-merge` beside it, and `kt-standards` for
