@@ -52,7 +52,7 @@ no record of another unit and no remark made in another repository.
 The postmortem runs in two passes. The first sorts every mark and returns
 the candidate lessons, a class or a place each, with a one-sentence
 assessment, under one line on what went right and one on what went wrong.
-The merge stage asks the owner which to capture, as one checklist with no
+The postmortem stage asks the owner which to capture, as one checklist with no
 recommendation and nothing picked in advance, and the owner may correct an
 assessment in words.
 
@@ -69,18 +69,18 @@ words and the after. A direction names no file, quotes no sentence to
 replace and sets no number, so the draft holds no proposed rule text. A
 lesson gets no direction where its marks could be answered by two changes
 that pull apart, or where an opposite mark of the unit stands against the
-change. The merge stage writes the draft to
+change. The postmortem stage writes the draft to
 `~/.local/state/katai/<host>/<owner>/<repo>/lessons/<unit>.md` as the
 second pass returned it, and the owner does not review it (owner,
 2026-12-02). The pick decides which lessons the second pass works out in
 full. Where the second pass answers one line instead of a draft, such as
 `no draft` where the owner's answer is missing from `<unit>-candidates.md`,
-the merge stage writes no record. It keeps the candidates file for a rerun
-by hand, and it deletes the task file of the second pass, which a rerun
-writes again (owner, 2026-12-02). The closing lines of the merge name the
-line that the pass answered. Without the review, the closing lines are the
-only place where the owner sees such a line. The merge stage asks nothing
-about rules.
+the postmortem stage writes no record. It keeps the candidates file for a
+rerun, which `kt-postmortem <unit>` resumes at the second pass, and it
+deletes the task file of the second pass, which a rerun writes again (owner,
+2026-12-02). The postmortem's step `after` names the line that the pass
+answered. Without the review, that line is the only place where the owner
+sees it. The postmortem stage asks nothing about rules.
 
 A lesson stays in the lessons folder and is never committed into a
 repository. It is input for a later change of documentation, code or
@@ -148,11 +148,11 @@ folder and the postmortem carries it into the record.
 
 ## Consequences
 
-- A merge no longer ends with questions about rules, and no rules pull
-  request comes out of a merge. It ends with a checklist of lessons, and
-  no question to the owner follows it.
+- A postmortem asks no question about rules, and no rules pull request
+  comes out of it. It asks one checklist of lessons, and no question to the
+  owner follows it.
 - Where the second pass answers one line, the owner runs the postmortem
-  again by hand.
+  again with `kt-postmortem <unit>`.
 - A postmortem reads one unit, so its cost does not grow with the number of
   repositories, records or installed skills.
 - A class that spans units shows only when the later session reads the

@@ -19,7 +19,8 @@ A stage whose work is done opens the next stage of its unit, through a
 handover where the install recorded a tool and the session has it
 ([0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)), and else in
 the same session (owner, 2026-12-03). The seed opens the plan stage, the
-plan stage opens the build, and the build opens the merge.
+plan stage opens the build, the build opens the merge, and the merge opens
+the postmortem stage.
 
 - The plan stage opens the build. Its step `approve` sets each plan's
   `Status:` to `approved` and deletes the seed report, and its step
@@ -73,11 +74,19 @@ plan stage opens the build, and the build opens the merge.
   plans read `approved` or `reviewed` as through its stage.
 - The next stage is reached by the path of its step script, built from the
   path that the current stage's script ran by, as record 0020 describes. The
-  build and merge skills keep their gate, `disable-model-invocation: true`,
-  so no model opens them by their name. Each skill whose session can reach
-  the next stage names that path in its `allowed-tools` lines: the plan
-  skill and the seed's two skills name the build's, and the build skill, the
-  plan skill and the seed's two skills name the merge's.
+  build, merge and postmortem skills keep their gate,
+  `disable-model-invocation: true`, so no model opens them by their name.
+  Each skill whose session can reach the next stage names that path in its
+  `allowed-tools` lines: the plan skill and the seed's two skills name the
+  build's; the build skill, the plan skill and the seed's two skills name
+  the merge's; and the merge skill and each of those name the postmortem's
+  step script and task script.
+- The merge opens the postmortem stage once, after the closing lines of a
+  run that completed a unit, for the first unit that the run completed. Its
+  step `handover` runs the postmortem's step script with `open --unit
+<unit>`, and the postmortem goes on to the other units by the files that
+  mark them in the lessons folder, as
+  [0024](0024-the-postmortem-is-a-stage-of-its-own.md) says.
 - The plan's `Status:` line is the state of an issue across the stages:
   `draft` when the plan stage writes the plan, `approved` when the owner
   approved the plans, and `reviewed` when the owner approved the build
@@ -88,7 +97,7 @@ plan stage opens the build, and the build opens the merge.
 
 ## Rejected alternatives
 
-- Lifting the build or merge skill's gate. Rejected, as record 0020 rejected
+- Lifting the build, merge or postmortem skill's gate. Rejected, as record 0020 rejected
   it for the plan skill: the model would then open a stage on a chat
   message.
 - Reading the approval back from the owner's review channel. Rejected by the

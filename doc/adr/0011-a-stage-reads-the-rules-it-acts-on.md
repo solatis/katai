@@ -90,7 +90,7 @@ script, and the step that lands a pull request asks it again from a fresh
 read, because a squash rebases each child and pushes it. That step has one
 part per merge style, picked by the plan's `Merge style:` line, so the
 session reads nothing about the other styles. The postmortem is a task that
-a script of the merge writes for its subagent.
+a script of the postmortem stage writes for its subagent.
 
 With the merge converted, the workflow skill and the root scripts ended, and
 the frame and the steps of the four stages hold their sentences.

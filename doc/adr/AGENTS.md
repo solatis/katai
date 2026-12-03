@@ -37,3 +37,4 @@ same commit, as "Changing a rule" in `skills/kt-standards/rule-changes.md` asks.
 | [0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)           | A stage hands its session over to a fresh one where the install recorded a handover tool                                         |
 | [0022](0022-a-stage-opens-the-next-stage-of-its-unit.md)                | A stage opens the next stage of its unit, by the path of its step script, and the plan's `Status:` line is the state of an issue |
 | [0023](0023-the-merge-waits-on-the-project-s-merge-rule.md)             | The merge waits on the project's merge rule, and the owner may overrule a failed check                                           |
+| [0024](0024-the-postmortem-is-a-stage-of-its-own.md)                    | The postmortem is a stage of its own, which the merge opens for each unit it completes                                           |

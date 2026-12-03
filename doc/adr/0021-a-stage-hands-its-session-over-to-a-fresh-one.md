@@ -29,7 +29,9 @@ report, hands the unit to the plan stage, the plan stage's step `handover`,
 after the approval of its plans, hands the unit to the build, and the
 build's step `handover`, after the message of a unit whose plans all read
 `Status: reviewed` and whose heads are all green, hands the unit to the
-merge, each through a handover (owner, 2026-12-03).
+merge, and the merge's step `handover`, after the closing lines of a run
+that completed a unit, hands the completed units to the postmortem stage,
+each through a handover (owner, 2026-12-03).
 
 - The installer, for Claude Code, checks the plugin, offers to install it,
   and records its tool in the manifest, or none
@@ -57,7 +59,8 @@ merge, each through a handover (owner, 2026-12-03).
   plan stage, the unit, the checkout, the plans folder and the message that
   the plan stage writes after the approval; for the build, the unit, the
   checkout, the plans folder and the build-stage message, the build's report
-  to the owner on each pull request of its run. It suggests what may help,
+  to the owner on each pull request of its run; for the merge, the handed
+  units, the checkout, the lessons folder and the closing lines. It suggests what may help,
   such as what the owner was already told and where (owner, 2026-12-03).
 - The handover ends with a block that the step prints and the session copies
   word for word. It tells the next turn that it must show the owner the
@@ -65,8 +68,9 @@ merge, each through a handover (owner, 2026-12-03).
   else, by the path that the written permission rules approve (owner,
   2026-12-03).
 - A fact that the next stage needs goes into its state on disk first, the
-  seed report for the plan stage and the plans for the build and the merge,
-  never only
+  seed report for the plan stage, the plans for the build and the merge, and
+  the handed file of each unit in the lessons folder for the postmortem
+  ([0024](0024-the-postmortem-is-a-stage-of-its-own.md)), never only
   into the handover, because a stage that the owner types later reads only
   that state (owner, 2026-12-03).
 - The stage's message to the owner goes into the handover, and the next turn
