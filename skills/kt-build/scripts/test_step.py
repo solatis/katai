@@ -587,6 +587,16 @@ class MainTest(unittest.TestCase):
                           "no issue is left to build, and a pull request waits for its review")
         self.assertEqual(self.status_on_disk("a"), "approved")
 
+    def test_a_review_shown_again_after_an_approval_sets_the_plan_back(self):
+        # The approval of a is a fact of one call. A later review of a in the
+        # same run, as after a redirect, sets a back to approved.
+        self.call("open")
+        self.call("review", "--issue", "b", "--approved", "a", "--unit", "u")
+        self.assertEqual(self.status_on_disk("a"), "reviewed")
+        status, _, err = self.call("review", "--issue", "a", "--unit", "u")
+        self.assertEqual(status, 0, err)
+        self.assertEqual(self.status_on_disk("a"), "approved")
+
     def test_an_unwritable_plan_gives_one_line(self):
         self.call("open")
         path = step.run_path(self.root, "u", self.home)
