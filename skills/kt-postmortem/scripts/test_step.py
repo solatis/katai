@@ -27,6 +27,12 @@ def a_state(waiting=(), candidates=None, rule_pulls=(), lessons="/h/lessons"):
     return State(by_label, list(waiting), dict(candidates or {}), list(rule_pulls))
 
 
+def unread(state):
+    """Return state with the line that a failed read of the lessons folder
+    gives, `lessons unread: unknown (<reason>)`, here with the reason x."""
+    return state._replace(by_label={**state.by_label, LESSONS_UNREAD: ["unknown (x)"]})
+
+
 def heading(name):
     """Return the line that `render_step` prints above the step name."""
     return "# %s: %s" % (step.STAGE, step.STEPS[name].title)
@@ -64,7 +70,7 @@ SITUATIONS = {
     # The fresh read of `after` failed, so it found no waiting unit, while the
     # run is still the unit u's.
     "a lessons folder that the fresh read could not read": (
-        a_state()._replace(by_label={**a_state().by_label, LESSONS_UNREAD: ["unknown (x)"]}),
+        unread(a_state()),
         {"unit": "u", "last_step": "record"}),
 }
 
@@ -107,8 +113,7 @@ class StepsTest(unittest.TestCase):
             "candidates without a handed file": (a_state([], {"u": "picked"}), {}, "stop"),
             "no waiting unit": (a_state(), {}, "stop"),
             "a lessons folder that cannot be read": (
-                a_state(["u"])._replace(by_label={**a_state().by_label,
-                                                  LESSONS_UNREAD: ["unknown (x)"]}), {}, "stop"),
+                unread(a_state(["u"])), {}, "stop"),
         }
         for name, (state, facts, expected) in cases.items():
             with self.subTest(name):
