@@ -409,7 +409,7 @@ def units_to_ask(state, facts):
     return "-" if asks_unit(state, facts) else None
 
 
-def first_past_issue_when_rest_merged(state, facts):
+def first_past_issue_when_all_past_or_merged(state, facts):
     """Return the first issue of the run that starts at `past`, where every
     issue of the run starts at `past` or merged outside the stages, or
     None."""
@@ -741,7 +741,7 @@ STEPS = {
         to("review", "no issue is to build, and an open pull request waits for its review",
            when_none(first_at(BRANCH, CI), first_at(REVIEW))),
         to("message", "every issue of the run is past the build or merged",
-           first_past_issue_when_rest_merged),
+           first_past_issue_when_all_past_or_merged),
     ), None),
     "merge-style": Step("ask the merge style", fixed_parts("where", "merge-style", "facts"),
                         issue_values, (

@@ -281,7 +281,7 @@ class MergeTest(unittest.TestCase):
                     pulls += [] if merged else [pull(n, slug)]
                 state = a_state(plans=plans, branches=branches, pulls=pulls)
                 self.assertEqual(
-                    step.first_past_issue_when_rest_merged(state, {"unit": "u"}), issue)
+                    step.first_past_issue_when_all_past_or_merged(state, {"unit": "u"}), issue)
 
     def test_the_handover_names_the_resolved_merge_script(self):
         # The build's script runs by a path with `..` in it, as the plan
