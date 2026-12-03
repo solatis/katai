@@ -83,10 +83,11 @@ class TextsOfTheCloneTest(unittest.TestCase):
 
     def run_task(self, which):
         """Return the text of the task that `postmortem_task.main` writes for
-        the pass that which names, `candidates` or `draft`. It reads the State from the run file of the postmortem stage
-        and the model of the judge role from the file of models, so the test
-        writes both. Each call checks the `model:` line, because that line
-        is part of what each pass prints."""
+        the pass that which names, `candidates` or `draft`. It reads the State
+        from the run file of the postmortem stage and the model of the judge
+        role from the file of models, so the test writes both. Each call
+        checks the `model:` line, because that line is part of what each pass
+        prints."""
         state = a_state(["u"], rule_pulls=["#9 (rules-x)"])
         # The folder of the test stands for both the checkout and the home.
         path = step.run_path(self.root, self.root)
