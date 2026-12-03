@@ -467,8 +467,8 @@ def read_run(path):
         with open(path) as f:
             data = json.load(f)
     except FileNotFoundError:
-        raise StepError("no run of %s for this unit in this checkout; run `open` first"
-                        % STAGE)
+        raise StepError("no run of %s for this unit in this checkout, %s; run `open` first"
+                        % (STAGE, path))
     except ValueError as e:
         raise StepError("the run file %s is no JSON (%s); run `open` again" % (path, e))
     try:
