@@ -171,12 +171,15 @@ class FirstAndNextStepTest(unittest.TestCase):
         text = step.render_step("handover", state, {"unit": "u"}, texts,
                                 "/s/kt-start/../kt-plan/scripts/step.py")
         self.assertIn("- a-plan.md", text)
-        self.assertIn("`tool-h` (claude)", text)
-        # The session in this turn runs the build by the path the plan stage
-        # ran by, and the handover names the path without `..`.
+        handover, here = text.split("## Go on in this session")
+        self.assertIn("`tool-h` (claude)", handover)
+        # The handover names the path without `..`, which the written
+        # permission rules approve, and the session in this turn runs the
+        # build by the path the plan stage ran by.
+        self.assertIn('python3 "/s/kt-build/scripts/step.py" open --unit u', handover)
         self.assertIn('python3 "/s/kt-start/../kt-plan/../kt-build/scripts/step.py" open --unit u',
-                      text)
-        self.assertIn('python3 "/s/kt-build/scripts/step.py" open --unit u', text)
+                      here)
+        self.assertNotIn("/s/kt-build/scripts/step.py", here)
 
     def test_each_tracker_evidence_gives_how_items_are_made(self):
         cases = {
@@ -248,6 +251,20 @@ class MainTest(unittest.TestCase):
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, "a-plan.md"), "w") as f:
             f.write("Status: %s\nUnit: u\nBranch: a\nBase: main\n" % status)
+
+    def test_the_handover_takes_only_the_plans_of_its_unit(self):
+        # A draft plan of another unit lies beside the approved plan of the
+        # unit u, and the handover lists only the plan of u.
+        folder = os.path.join(self.root, "plans")
+        self.write_plan(folder, "approved")
+        with open(os.path.join(folder, "b-plan.md"), "w") as f:
+            f.write("Status: draft\nUnit: other\nBranch: b\nBase: main\n")
+        self.state = a_state(seed_reports=[report()], plans_folder=folder)
+        self.call("open")
+        status, out, err = self.call("handover", "--unit", "u")
+        self.assertEqual(status, 0, err)
+        self.assertIn("- a-plan.md", out)
+        self.assertNotIn("b-plan.md", out)
 
     def test_the_handover_refuses_plans_that_are_not_approved_on_disk(self):
         # Each row writes the plans folder as the approval left it, or leaves
