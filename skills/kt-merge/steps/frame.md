@@ -92,14 +92,12 @@ conversation.
 - An earlier approval is read back from the owner's review channel, never
   from memory of having seen it.
 
-## Lessons and rules
+## Rules
 
-- No stage asks the owner for a rule change, and a stage that runs in a
-  repository other than katai's own clone never edits katai.
-- A lesson stays in the lessons folder and is never committed into a
-  repository. It is input for a later change of documentation, code or
-  structure. Write no lesson into a memory note, a note that the coding
-  agent keeps across sessions. Such a note may point at a rule.
+No stage asks the owner for a rule change, and a stage that runs in a
+repository other than katai's own clone never edits katai. A remark that the
+owner makes during the merge changes no rule, and the merge records no lesson,
+because the postmortem stage records the lessons of a unit.
 
 ## Output
 
