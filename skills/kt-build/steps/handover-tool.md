@@ -2,13 +2,14 @@
 
 A handover replaces this conversation with a text that you write, and the
 next turn starts from that text alone, in a fresh session of the same owner.
-The install of katai recorded the tool that does it, one entry per agent
-in the form `<tool>` (<agent>): {{handover_tools}}. The entry of the agent
-you run in names your tool. Where that tool is among your tools, write the
-handover and call the tool with it, as the only and last call of your
-response. Write no message to the owner before the call. The call replaces
-the conversation, so the owner would not see that message, and the next
-turn shows the owner the message instead.
+The install of katai recorded the tool that does it. Each entry of this
+list names one tool in backticks and its agent in brackets:
+{{handover_tools}}. The entry of the agent you run in names your tool. Where
+that tool is among your tools, write the handover and call the tool with it,
+as the only and last call of your response. Write no message to the owner
+before the call. The call replaces the conversation, so the owner would not
+see that message, and the next turn shows the owner the build-stage message
+instead.
 
 The handover holds:
 
@@ -22,11 +23,13 @@ It may also hold what this session knows and the plans do not need: what the
 owner was already told or asked, and where, such as a thread of the owner's
 review channel, so that the merge asks nothing twice and reports in the same
 place. It may hold what the owner said about how to work that no instruction
-file holds. It holds no fact that the merge needs beyond where to find it,
-the unit, the checkout and the plans folder, because the merge reads every
-such fact from the plans and from GitHub.
+file holds. Of the facts that the merge needs, it holds only the unit, the
+checkout and the plans folder, because the merge reads every other fact from
+the plans and from GitHub.
 
-It ends with this block, word for word:
+It ends with this block, word for word. The block names the merge's script by
+its path without `..`, because the next turn opens no skill, and the
+permission rules that the install wrote approve that path.
 
 ```
 NEXT -- you MUST do this now, before anything else:
@@ -43,11 +46,12 @@ gives the build-stage message with two pull requests, says in two sentences
 that the unit makes uploads retry, says that the reviews were approved in a
 thread of the owner's review channel, and ends with the block.
 
-Incorrect: the owner named a release line for one issue in its review, the
-handover carries it, and no plan's `Lands on:` line does, so a merge in a
-cleared session lands the issue on the base alone. Or: the handover ends
-with "continue with the merge", and the next turn reads the pull requests
-before it runs the merge stage.
+Incorrect: the owner named a release line for one issue in its review, and
+the handover carries it. The plan's `Lands on:` line, which names the
+branches that the issue lands on, does not, so a merge in a cleared session
+lands the issue on the base alone. Or: the handover ends with "continue with
+the merge", and the next turn reads the pull requests before it runs the merge
+stage.
 
 Where the tool is not among your tools, go on in this session as the next
 section says.
