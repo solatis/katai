@@ -73,18 +73,22 @@ This file is for agents that change katai itself.
   check of each open pull request, its step `land` has one part per merge
   style, and after the unit's last merge its step `worktree` removes the
   unit's worktree and its step `hand-unit` hands the unit to the postmortem
-  stage. After its closing lines, the step `handover` hands the session over
+  stage. After its closing lines, the report to the owner at the end of a
+  merge run, the step `handover` hands the session over
   where the install recorded a handover tool, with a text that ends by
   running the step script of `kt-postmortem` for the first handed unit, or
   runs that script in the same session, so `kt-merge` needs `kt-postmortem`
   beside it (record 0024). Its tests are in its `scripts/`:
   `python3 -m unittest` in that folder.
 - `skills/kt-postmortem/` is the postmortem stage in that form. The merge
-  opens it for each unit whose last pull request it landed, and the owner
-  types it to resume. It finds a unit by `<unit>-handed.md` in the lessons
-  folder, which the merge writes at the `cleanup` of the unit's last plan,
-  and resumes at the pick, the draft or the record from
-  `<unit>-candidates.md`.
+  opens it once after a run that handed a unit, for the first handed unit,
+  and its step `after` goes on to the other units that wait. The owner types
+  it to resume. It finds a unit by `<unit>-handed.md` in the lessons folder,
+  which the merge writes when it prints its step `cleanup`, the step that
+  deletes a plan, for the unit's last plan. It resumes from
+  `<unit>-candidates.md` at the step where the owner picks the lessons, the
+  step where the reader drafts the record, or the step that writes the
+  record.
   `tasks/` holds the task of its reader, which `scripts/postmortem_task.py`
   writes into a file for the subagent `subagents/kt-remark-reader.md`. Its
   tests are in its `scripts/`: `python3 -m unittest` in that folder.
