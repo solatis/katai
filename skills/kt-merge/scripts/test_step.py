@@ -411,7 +411,7 @@ class NextStepTest(unittest.TestCase):
 
     def test_a_kept_worktree_is_named_at_the_close(self):
         state, facts = SITUATIONS["a completed unit with its worktree"]
-        recorded = step.facts_to_record("candidates", state,
+        recorded = step.facts_to_record("candidates",
                                         {**facts, "kept_worktree": "/h/worktrees/unit-u"})
         self.assertNotIn("kept_worktree", recorded)
         self.assertEqual(step.closing_values(state, recorded)["kept_worktrees"],
@@ -419,9 +419,9 @@ class NextStepTest(unittest.TestCase):
 
     def test_a_land_that_finds_its_pull_request_waiting_records_it(self):
         state, facts = SITUATIONS["a waiting pull request"]
-        self.assertEqual(step.facts_to_record("land", state, facts)["waiting"], "a")
+        self.assertEqual(step.with_found_wait(state, facts, "land")["waiting"], "a")
         ready, facts = SITUATIONS["a squash"]
-        self.assertNotIn("waiting", step.facts_to_record("land", ready, facts))
+        self.assertNotIn("waiting", step.with_found_wait(ready, facts, "land"))
         # The child of the waiting issue waits with it, although `open`
         # recorded it as ready.
         child = {"order": "a:ready,b:ready", "issue": "b", "waiting": "a"}
@@ -581,6 +581,20 @@ class MainTest(unittest.TestCase):
         self.assertEqual(facts["order"], "a:ready,b:ready")
         self.assertEqual(argv_of(next_commands(out)["the first pull request lands"])[:3],
                          ["land", "--issue", "a"])
+
+    def test_a_land_of_the_last_issue_that_waits_leads_to_the_wait(self):
+        self.state = a_state([plan("a")], pulls=[pull(1, "a")], ci="buildkite")
+        self.call("open")
+        self.fresh = (([pull(1, "a", checks="PENDING")], {"a": HEAD}), None)
+        _, out, _ = self.call("land", "--issue", "a")
+        commands = next_commands(out)
+        words = "the fresh read stopped this pull request or found it waiting, and "
+        self.assertIn(words + "only pull requests that wait are left", commands)
+        self.assertNotIn(words + "nothing is left", commands)
+        status, out, _ = self.call(*argv_of(commands[words + "only pull requests that wait "
+                                                          "are left"]))
+        self.assertEqual(status, 0)
+        self.assertIn("- a: waits on checks PENDING", out)
 
     def test_a_land_judges_the_pull_requests_of_the_fresh_read(self):
         self.call("open")

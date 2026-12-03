@@ -1274,14 +1274,25 @@ def with_call_facts(facts, call_facts, step):
     return facts
 
 
-def facts_to_record(name, state, facts):
+def with_found_wait(state, facts, step):
+    """Return the facts with the issue of a `land` whose fresh read finds its
+    pull request waiting added to the waiting issues."""
+    # The outcomes of `land` read the waiting issues, so the issue is added
+    # before the step prints. `next_issue` then passes it by, and the step
+    # `wait` watches it.
+    waiting = listed(facts, "waiting")
+    if step != "land" or facts["issue"] in waiting \
+            or not isinstance(issue_answer(state, facts), Waiting):
+        return facts
+    return {**facts, "waiting": ",".join(waiting + [facts["issue"]])}
+
+
+def facts_to_record(name, facts):
     """Return the facts that the run file keeps after the step name printed.
 
-    A `release-lines`, `builds` or `item` step records its issue as landed,
-    and a `land` whose fresh read finds its pull request waiting records the
-    issue as waiting. A call that names a kept worktree, which only the
-    outcome "git refused" of `worktree` carries, adds it to the kept
-    worktrees.
+    A `release-lines`, `builds` or `item` step records its issue as landed.
+    A call that names a kept worktree, which only the outcome "git refused"
+    of `worktree` carries, adds it to the kept worktrees.
     """
     def add(key, value):
         return ",".join(listed(facts, key) + ([value] if value not in listed(facts, key)
@@ -1289,10 +1300,6 @@ def facts_to_record(name, state, facts):
     added = {}
     if name in ("release-lines", "builds", "item") and facts.get("issue"):
         added["landed"] = add("landed", facts["issue"])
-    # `next_issue` passes the waiting issue by, and the step `wait` watches
-    # it.
-    if name == "land" and isinstance(issue_answer(state, facts), Waiting):
-        added["waiting"] = add("waiting", facts["issue"])
     # The kept worktree reaches the closing lines through the run file, so
     # that a session whose conversation was cleared still names it.
     kept = facts.get("kept_worktree")
@@ -1327,8 +1334,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
     # 2. A step that judges a pull request replaces the pull requests and the
     #    local heads by a fresh read. A read that fails prints one line, and
     #    the run file stays as it was, so the same command runs it again.
-    # 3. We add the facts of this call and record them, or remove the run file
-    #    where the step stops the run.
+    # 3. We add the facts of this call, among them an issue whose pull request
+    #    `land` finds waiting, which the step's outcomes read. We record them,
+    #    or remove the run file where the step stops the run.
     # 4. We print the step only after the run file is written.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
@@ -1357,12 +1365,13 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
         facts = with_call_facts(facts, call_facts, step)
         if step != "open":
             checked_call(state, facts, step)
+        facts = with_found_wait(state, facts, step)
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
         if name == "stop" and os.path.exists(path):
             os.remove(path)
         elif name != "stop":
-            write_run(path, state, facts_to_record(name, state, facts))
+            write_run(path, state, facts_to_record(name, facts))
     except (StepError, OSError) as e:
         print("%s: %s" % (STAGE, e), file=sys.stderr)
         return 2
