@@ -5,11 +5,17 @@ earlier run of this unit:
 - Where the owner picked no lesson, the header lines of the candidates,
   `Picked: none`, and the lessons as one line each under "Not picked".
 
-Then delete {{candidates_file}}, and `{{unit}}-asked.md` in {{lessons_folder}},
-whose entries the candidates carry as lessons and the record therefore
-carries, picked or not, the task file, {{task_file}}, and last
-{{handed_file}}, because the unit no longer waits for its postmortem. A
-session cut off before that last delete leaves the unit waiting, and
+Then delete these files, in this order:
+
+1. {{candidates_file}};
+2. `{{unit}}-asked.md` in {{lessons_folder}}, where it exists. Its entries
+   are among the candidates' lessons, so the record carries them, picked or
+   not;
+3. the task file, {{task_file}};
+4. last, {{handed_file}}, because the unit no longer waits for its
+   postmortem.
+
+A session cut off before the last delete leaves the unit waiting, and
 `kt-postmortem {{unit}}` then runs its postmortem again.
 
 Incorrect: you rewrite a direction of the draft before you write the record,
