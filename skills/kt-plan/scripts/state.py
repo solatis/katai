@@ -689,7 +689,7 @@ def read_state(call, pool, checkout, github, home, since):
                 note_line(note)]
              + ([unknown("plan", plans_reason)] if plans_reason else []))
     # A manifest of another shape raises HandoverError, which `state_or_stop`
-    # turns into a Stop that names the manifest.
+    # turns into a Stop whose reason opens with the manifest's path.
     tools = handover_tools.read_handover_tools(home)
     return State(label_values(lines), plans, seed_reports, note, tools)
 
