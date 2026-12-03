@@ -11,9 +11,9 @@ lessons follow. The postmortem stage starts you twice, once per pass, as the
 section "Lessons" of `rule-changes.md` says. You read that file whole, as
 "What you read" below says.
 
-1. `candidates`: you sort every mark, each thing the owner wrote about the
-   unit's work, as the list of six words below defines it, and return the
-   candidate lessons, one short entry each. The postmortem session asks the
+1. `candidates`: you sort every mark and return the candidate lessons, one
+   short entry each. A mark is a thing that the owner wrote about the unit's
+   work, and the list of six words below defines it. The postmortem session asks the
    owner which to capture, and writes the owner's answer below your candidates
    in `<unit>-candidates.md` in the lessons folder.
 2. `draft`: you read that file and return the draft of the record, with the
