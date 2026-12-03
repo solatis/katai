@@ -15,9 +15,13 @@ from state import HANDED_SUFFIX, LESSONS_UNREAD, State, Stop, lessons_of  # noqa
 
 
 def a_state(waiting=(), candidates=None, rule_pulls=(), lessons="/h/lessons"):
-    """Return a State with the values that the steps decide on, and others as
-    the read gives them. waiting holds the units with a handed file, and
-    candidates maps a unit to the state of its candidates file."""
+    """Return a State as `state_or_stop` would read it: the values that the
+    steps decide on from the arguments, and the checkout, the repository and
+    the ownership as fixed lines that only the frame prints. waiting holds
+    the units with a handed file, the file by which the merge marks a unit
+    for its postmortem, and candidates maps a unit to the state of its
+    candidates file. lessons is the path of the lessons folder, which the
+    steps name in the paths of the unit's files."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "lessons": [lessons]}
     return State(by_label, list(waiting), dict(candidates or {}), list(rule_pulls))
@@ -29,6 +33,8 @@ def heading(name):
 
 
 def next_commands(text):
+    """Return the commands of the section `## Next` of a printed step, by
+    the words of their outcome, or {} where the step has no such section."""
     commands = {}
     for line in text.split("## Next", 1)[-1].splitlines():
         if line.startswith("- "):
@@ -38,12 +44,16 @@ def next_commands(text):
 
 
 def argv_of(command):
+    """Return the arguments of a printed command after `python3 "<script>"`,
+    with "x" for each `<name>` that the session would fill in."""
     return ["x" if w.startswith("<") else w for w in shlex.split(command)[2:]]
 
 
 # Each row holds a situation by name: its State and its facts, the values
-# that the run file keeps for a call, such as its unit. A row without
-# `last_step` stands for the first step of a run.
+# that the run file, the file where `open` keeps what it read, holds for a
+# call, such as its unit. A row without `last_step` stands for the first step
+# of a run. The tests of the texts in test_texts.py render every step in
+# every row.
 SITUATIONS = {
     "a unit without candidates": (a_state(["u"]), {"unit": "u"}),
     "candidates without the owner's answer": (a_state(["u"], {"u": "unanswered"}),
@@ -51,6 +61,8 @@ SITUATIONS = {
     "candidates with the owner's answer": (a_state(["u"], {"u": "picked"}), {"unit": "u"}),
     "two waiting units": (a_state(["u", "w"]), {"unit": "u"}),
     "a later step of a run": (a_state(["u"]), {"unit": "u", "last_step": "candidates"}),
+    # The fresh read of `after` failed, so it found no waiting unit, while the
+    # run is still the unit u's.
     "a lessons folder that the fresh read could not read": (
         a_state()._replace(by_label={**a_state().by_label, LESSONS_UNREAD: ["unknown (x)"]}),
         {"unit": "u", "last_step": "record"}),
@@ -62,6 +74,8 @@ class StepsTest(unittest.TestCase):
         for name, s in step.STEPS.items():
             for o in s.outcomes:
                 with self.subTest(step=name, outcome=o.words):
+                    # `open` is no row of STEPS, and an outcome may lead to
+                    # it, as the outcome of the question which unit does.
                     self.assertIn(o.step, list(step.STEPS) + ["open"])
                     argv = argv_of(step.command("s.py", o.step, o.options))
                     self.assertEqual(step.parse_args(argv)[0], o.step)
@@ -88,7 +102,8 @@ class StepsTest(unittest.TestCase):
                                                  {"unit": "w"}, "pick"),
             "a named unit without a handed file or candidates": (a_state(["u"]), {"unit": "x"},
                                                                  "stop"),
-            # A candidates file names no unit without the unit's handed file.
+            # The unit u has a candidates file and no handed file, so no unit
+            # waits.
             "candidates without a handed file": (a_state([], {"u": "picked"}), {}, "stop"),
             "no waiting unit": (a_state(), {}, "stop"),
             "a lessons folder that cannot be read": (
@@ -100,6 +115,8 @@ class StepsTest(unittest.TestCase):
                 self.assertEqual(step.first_step(state, facts), expected)
 
     def test_the_rules_print_above_the_first_step_of_a_run_and_no_later_one(self):
+        # A parts function gives the names of the files of `steps/` that the
+        # step prints, in order: `rules` and the step's own part.
         for name in ("candidates", "pick", "draft", "record"):
             with self.subTest(name):
                 first, facts = SITUATIONS["a unit without candidates"]
@@ -111,7 +128,8 @@ class StepsTest(unittest.TestCase):
 class MainTest(unittest.TestCase):
     # A State that the test builds from the lessons folder of the test stands
     # for the read of the repository, and the run file lies in a home folder
-    # of the test. `after` reads that lessons folder itself.
+    # of the test. The step `after` reads that folder again through
+    # self.fresh, which a test replaces to make that read fail.
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="kt-postmortem-")
         self.addCleanup(shutil.rmtree, self.root)
@@ -168,8 +186,8 @@ class MainTest(unittest.TestCase):
     def test_after_leads_to_the_next_unit_that_the_folder_holds_now(self):
         # u and w wait when `open` reads the folder. While u's postmortem
         # runs, w's handed file goes and v's comes, so only a fresh read at
-        # `after` names v. u's own handed file stays, as after an answer of
-        # one line, and `after` passes it.
+        # `after` names v. The test does not delete u's own handed file, as
+        # the session would, and `after` still leads past u.
         for unit in ("u", "w"):
             self.hand(unit)
         status, out, _ = self.call("open", "--unit", "u")
@@ -184,7 +202,8 @@ class MainTest(unittest.TestCase):
     def test_after_leads_to_no_unit_that_holds_the_owner_s_answer(self):
         # Both units have the owner's answer and keep their files, as after a
         # draft that answers one line. The `after` of each names the other
-        # and leads to neither, so the reader does not run in a loop.
+        # and leads to neither, so the subagent that drafts the record does
+        # not run in a loop.
         for unit in ("u", "w"):
             self.hand(unit)
             self.answer(unit)
@@ -195,6 +214,8 @@ class MainTest(unittest.TestCase):
                                       "`no record`"])
                 self.assertIn(heading("after"), out)
                 self.assertNotIn("## Next", out)
+                # `after-next.md` lists the waiting units with the owner's
+                # answer as bullets.
                 self.assertIn("- " + other, out)
 
     def test_after_names_why_the_lessons_folder_could_not_be_read(self):
@@ -216,12 +237,15 @@ class MainTest(unittest.TestCase):
         _, out, _ = self.call("open")
         self.assertIn(heading("unit"), out)
         status, _, err = self.call("pick", "--unit", "u")
+        # `main` refuses the call with exit status 2 and one line on stderr,
+        # which tells the session to run `open`.
         self.assertEqual(status, 2)
         self.assertIn("open", err)
 
     def test_a_call_for_another_unit_is_refused(self):
         self.hand("u")
         self.call("open")
+        # `checked_unit` refuses a unit other than the run's.
         status, out, err = self.call("pick", "--unit", "other")
         self.assertEqual(status, 2)
         self.assertEqual(out, "")
