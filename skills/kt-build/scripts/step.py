@@ -27,9 +27,9 @@ import shlex
 import sys
 from collections import namedtuple
 
-from state import (PLAN_SUFFIX, STATE_FOLDER, State, Stop, fresh_pulls, from_json, git_out,
-                   label_values, main_checkout_in, parse_worktrees, read_tree, runner,
-                   state_or_stop, to_json, tree_lines)
+from state import (PLAN_HEADER_LINES, PLAN_SUFFIX, STATE_FOLDER, State, Stop, fresh_pulls,
+                   from_json, git_out, label_values, main_checkout_in, parse_worktrees,
+                   read_tree, runner, state_or_stop, to_json, tree_lines)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -56,8 +56,13 @@ FRESH_STEPS = ("review", "message")
 # `<n>-<release>`, and a slug such as `42-hotfix` could meet such a name.
 WORKTREE_PREFIX = "unit-"
 # Where the build of an issue starts: the name of its first step, or why it
-# has none.
-BRANCH, CI, REVIEW, HALTED, MERGED = "branch", "ci", "review", "halted", "merged"
+# has none. PAST is the start of an issue whose build review the owner
+# approved, which no step of the build runs again.
+BRANCH, CI, REVIEW, HALTED, MERGED, PAST = "branch", "ci", "review", "halted", "merged", "past"
+# The plan's `Status:` once the owner approved the build review of its pull
+# request. The plan stage writes the statuses before it, `draft` and
+# `approved`.
+REVIEWED_STATUS = "reviewed"
 Start = namedtuple("Start", "at reason")
 # Every issue whose build ran or runs in this stage gets a review, bottom of
 # a stack first.
@@ -145,12 +150,15 @@ def named_by(plan, words):
 
 
 def run_plans(state, facts):
-    """Return the plans of the run. Without words, they are the approved
-    plans. The word `all` takes every plan, and other words take the plans
-    they name. Where the call names a unit, only that unit's plans stay."""
+    """Return the plans of the run. Without words, they are the approved and
+    the reviewed plans. The word `all` takes every plan, and other words take
+    the plans they name. Where the call names a unit, only that unit's plans
+    stay."""
     words = [w for w in re.split(r"[\s,]+", facts.get("issues", "")) if w]
     if not words:
-        plans = [p for p in state.plans if p.get("Status") == "approved"]
+        # A reviewed plan stays in the run, so that its issue is listed as past
+        # the build and a later call for it is an issue of the run.
+        plans = [p for p in state.plans if p.get("Status") in ("approved", REVIEWED_STATUS)]
     elif "all" in words:
         plans = list(state.plans)
     else:
@@ -220,14 +228,18 @@ def start_of(plan, state, worktree, run_branches=()):
     where it does not start. worktree is the folder of the unit's build, and
     run_branches are the branches of the run's plans, which the run may cut
     before this one."""
-    # The first case that applies returns. The draft plan, the branch that
-    # two plans name, the branch that a checkout other than the unit's
-    # worktree holds and the checks of an open pull request have their places
-    # for a reason. A branch that the unit's worktree holds goes on, because
-    # the step script switches that worktree from branch to branch.
+    # The first case that applies returns. The reviewed plan, the plan that
+    # is not approved, the branch that two plans name, the branch that a
+    # checkout other than the unit's worktree holds and the checks of an open
+    # pull request have their places for a reason. A branch that the unit's
+    # worktree holds goes on, because the step script switches that worktree
+    # from branch to branch.
     name = plan.get("Branch")
-    # A draft plan is tested first, because nothing of an unapproved plan is
-    # built.
+    # A reviewed plan is tested first, because its build is over and nothing
+    # of its branch is read again.
+    if plan.get("Status") == REVIEWED_STATUS:
+        return Start(PAST, "the owner approved its build review, and it waits for `kt-merge`")
+    # Nothing of a plan that is not approved, such as a draft, is built.
     if plan.get("Status") != "approved":
         return Start(HALTED, "the plan is not approved")
     # A branch that a second plan names is a stop before anything of the
@@ -476,7 +488,7 @@ def stop_reason(state, facts):
     if state.by_label.get("plan"):
         return "the plans folder could not be read: plan: %s" % state.by_label["plan"][0]
     if not run_plans(state, facts):
-        return "no plan of the plans folder is named, or none is approved"
+        return "no plan of the plans folder is named, or none is approved or reviewed"
     if unit_of_run(state, facts) and labelled(state, "worktrees") == "unknown":
         return "the folder of katai's worktrees could not be read"
     if unit_of_run(state, facts) and worktree_of(state, facts) is None:
@@ -502,7 +514,8 @@ def issue_line(plan, start):
     return "%s: branch %s on %s, item %s; %s (%s)" % (
         slug_of(plan), plan.get("Branch"), plan.get("Base"), item_of(plan) or "none",
         {BRANCH: "starts at the commits", CI: "starts at the CI of its head",
-         REVIEW: "starts at its review", HALTED: "stops", MERGED: "merged"}[start.at],
+         REVIEW: "starts at its review", HALTED: "stops", MERGED: "merged",
+         PAST: "past the build"}[start.at],
         start.reason)
 
 
@@ -588,6 +601,8 @@ UNIT = Option("unit", value=None, optional=False)
 KEEP_ISSUES = Option("issues", value=None, optional=True)
 ISSUE = Option("issue", value=None, optional=False)
 MERGE_STYLE = Option("merge-style", value=None, optional=False)
+# The issue whose review the owner approved, which the call marks reviewed.
+APPROVED = Option("approved", value=None, optional=False)
 
 
 def to(step, words, issue=current, options=(ISSUE,)):
@@ -637,9 +652,9 @@ STEPS = {
     ), None),
     "answer": Step("the owner's answer", fixed_parts("where", "answer"), issue_values, (
         to("review", "approved, and the next pull request waits for its review",
-           after_current(*REVIEWED)),
-        Outcome("approved, and no pull request waits for its review", "message", (ISSUE,),
-                when_none(after_current(*REVIEWED), current)),
+           after_current(*REVIEWED), options=(ISSUE, APPROVED)),
+        Outcome("approved, and no pull request waits for its review", "message",
+                (ISSUE, APPROVED), when_none(after_current(*REVIEWED), current)),
         to("redirect", "the owner asked for changes"),
         to("rule-change", "the owner wrote that a rule changes now"),
     ), None),
@@ -709,10 +724,12 @@ def outcome_lines(step, state, facts, script):
         # An outcome that leads to `open` names it as it is, because `open`
         # is no step of the table and prints the first step itself.
         name = o.step if o.step == "open" else next_step(o.step, state, target)
-        # The issue option takes the issue the outcome is for. The owner's
-        # words for the issues pass on, now required, where the call carried
-        # them, and are left out where it did not.
+        # The issue option takes the issue the outcome is for, and the
+        # approval takes the call's own issue, whose review the owner
+        # approved. The owner's words for the issues pass on, now required,
+        # where the call carried them, and are left out where it did not.
         options = [opt._replace(value=issue) if opt.name == "issue"
+                   else opt._replace(value=facts["issue"]) if opt.name == "approved"
                    else opt._replace(value=facts["issues"], optional=False)
                    if opt.name == "issues" and facts.get("issues") else opt
                    for opt in o.options if opt.name != "issues" or facts.get("issues")]
@@ -1012,8 +1029,52 @@ def with_call_facts(facts, call_facts):
 def facts_to_record(name, facts):
     """Return the facts that the run file keeps after the step name printed:
     once a review was shown, a later `ci` goes on to the review of its own
-    issue, as after a redirect."""
-    return {**facts, **({"in_review": "yes"} if name == "review" else {})}
+    issue, as after a redirect. The approval of the call is left out, because
+    the call wrote its status, and a later review of that issue sets the
+    status back."""
+    kept = {k: v for k, v in facts.items() if k != "approved"}
+    return {**kept, **({"in_review": "yes"} if name == "review" else {})}
+
+
+def status_change(step, plan, facts):
+    """Return the status that a call of step sets on the plan, or None:
+    `reviewed` for the plan that the call's `--approved` names, and
+    `approved` for the plan whose review the step `review` shows while the
+    plan reads `reviewed`."""
+    slug = slug_of(plan)
+    if slug == facts.get("approved"):
+        return REVIEWED_STATUS if plan.get("Status") != REVIEWED_STATUS else None
+    # A review shown again, as after a red run, waits for an approval that
+    # the owner has not given yet, and the merge lands no plan meanwhile.
+    if step == "review" and slug == facts.get("issue") and \
+            plan.get("Status") == REVIEWED_STATUS:
+        return "approved"
+    return None
+
+
+def with_status(text, status):
+    """Return the text of a plan with its `Status:` header line set to
+    status, and every other line as it was."""
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines[:PLAN_HEADER_LINES]):
+        # Only the header's line changes, as the read of the header takes it,
+        # because the plan's body may quote a `Status:` line.
+        if line.partition(":")[0] == "Status":
+            ending = line[len(line.rstrip("\r\n")):]
+            lines[i] = "Status: %s%s" % (status, ending)
+            break
+    return "".join(lines)
+
+
+def write_status(folder, plan, status):
+    """Write status into the plan's file in folder, and return the plan with
+    that status. Raises OSError where the file cannot be read or written."""
+    path = os.path.join(folder, plan["file"])
+    with open(path) as f:
+        text = f.read()
+    with open(path, "w") as f:
+        f.write(with_status(text, status))
+    return {**plan, "Status": status}
 
 
 def with_tree(state, run_in, worktree):
@@ -1031,8 +1092,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
 
     Returns 2 with one line `kt-build: <reason>` on stderr when the call is
     refused, the step cannot be printed, the pull requests cannot be read
-    again, the unit's worktree cannot be brought to the issue's branch or the
-    run file cannot be written. read reads the repository, fresh reads the
+    again, a plan's status cannot be written, the unit's worktree cannot be
+    brought to the issue's branch or the run file cannot be written. read reads the repository, fresh reads the
     owner's open pull requests and enter brings the worktree to the branch,
     and a test passes functions of its own.
     """
@@ -1048,13 +1109,18 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     #    state by a fresh read. A read that fails prints one line with the
     #    reason, and the run file stays as it was, so that the same command
     #    runs the step again.
-    # 3. A step of an issue brings the unit's worktree to the issue's branch
+    # 3. We write the status that the call sets into the plan's file and into
+    #    the state, before the step is put together, because the issues'
+    #    starts read the statuses. The run file then records the new status,
+    #    so that a later call and the plans folder agree. A write that fails
+    #    prints one line, and the same command writes the status again.
+    # 4. A step of an issue brings the unit's worktree to the issue's branch
     #    before anything is recorded. A refusal leaves the run as it was, and
     #    the same command runs the step again once the worktree holds no
     #    change.
-    # 4. We put the step together, and record the state and the facts in the
+    # 5. We put the step together, and record the state and the facts in the
     #    run file.
-    # 5. We print the step only after the run file is written, and print
+    # 6. We print the step only after the run file is written, and print
     #    nothing where a call was refused.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
@@ -1088,6 +1154,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         facts = with_call_facts(facts, call_facts)
         if step != "open":
             checked_issue(state, facts, facts["issue"])
+        if facts.get("approved"):
+            checked_issue(state, facts, facts["approved"])
 
         # 2. read the pull requests again
         if step in FRESH_STEPS:
@@ -1097,7 +1165,14 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
                                 "same command again" % reason)
             state = state._replace(pulls=pulls)
 
-        # 3. enter the unit's worktree
+        # 3. write the status
+        if step != "open":
+            folder = labelled(state, "plans")
+            changes = [(p, status_change(step, p, facts)) for p in state.plans]
+            state = state._replace(plans=[write_status(folder, p, status) if status else p
+                                          for p, status in changes])
+
+        # 4. enter the unit's worktree
         if step != "open":
             plan = plan_of_issue(state, facts)
             # `open` stopped where the unit has no single worktree. A plan
@@ -1108,7 +1183,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
             if reason:
                 raise StepError(reason)
 
-        # 4. put the step together and record it
+        # 5. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
         # A stop writes no run file, and removes the run file of its unit, so
@@ -1125,7 +1200,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         print("%s: %s" % (STAGE, e), file=sys.stderr)
         return 2
 
-    # 5. print
+    # 6. print
     sys.stdout.write(text)
     return 0
 

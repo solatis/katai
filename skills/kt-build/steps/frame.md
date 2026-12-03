@@ -67,8 +67,9 @@ the unit. The step script only adds the unit's worktree from it.
 
 A chat message ("go", "ok", "yes", "proceed") opens no stage, whatever its
 wording: it answers a question inside this stage, or it is a remark on what
-this stage produced. An approval of a review approves that review and opens
-no stage either.
+this stage produced. An approval of a review approves that review, and the
+step script marks the issue's plan `reviewed`. The approval opens no stage
+either.
 
 ## Branches and commits
 

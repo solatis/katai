@@ -5,7 +5,13 @@ The owner's answer on the review of {{issue}} is one of these.
   until it reports 0 findings, push, start CI for the head and restack. The
   approval covers the reviewed head and the commits that apply its remarks,
   and the build-stage message lists those commits with
-  `git diff <reviewed head>..{{branch}}`. Go on to the next pull request.
+  `git diff <reviewed head>..{{branch}}`. Run the command of the approval
+  only after those commits are pushed, because that command marks the plan
+  of {{issue}} `reviewed`, and the status then covers the pushed head. The
+  status names no commit, and the merge checks that GitHub's head of the
+  pull request is the head of the local branch. Do not edit the plan's
+  `Status:` line yourself, because the step script writes it. Go on to the
+  next pull request.
 - A reply that does not approve: the owner's change requests.
 - The owner writes that a rule changes now.
 

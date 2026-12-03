@@ -75,6 +75,8 @@ SITUATIONS = {
                                     {"issue": "a"}),
     "two units": (a_state(plans=[plan("a"), plan("b", unit="w")]), {"issue": "a"}),
     "a plan without a merge style": (a_state(plans=[plan("a", style=None)]), {"issue": "a"}),
+    "a reviewed plan": (a_state(plans=[plan("a", status="reviewed"), plan("b", base="a")]),
+                        {"issue": "b"}),
 }
 
 
@@ -116,6 +118,7 @@ class StartOfTest(unittest.TestCase):
         a = plan("a")
         here, there = TOP, "/elsewhere"
         cases = {
+            "a reviewed plan": (a_state(plans=[plan("a", status="reviewed")]), step.PAST),
             "a draft plan": (a_state(plans=[plan("a", status="draft")]), step.HALTED),
             "no branch and no pull request": (a_state(plans=[a]), step.BRANCH),
             "no local branch and a merged pull request": (
@@ -165,10 +168,41 @@ class StartOfTest(unittest.TestCase):
             "a branch in another worktree, with an open pull request": (
                 a_state(plans=[a], branches=[branch("a", "open", 4, worktree=there)],
                         pulls=[pull(4, "a")]), step.HALTED),
+            "a reviewed plan whose branch another worktree holds": (
+                a_state(plans=[plan("a", status="reviewed")],
+                        branches=[branch("a", "open", 4, worktree=there)],
+                        pulls=[pull(4, "a")]), step.PAST),
         }
         for name, (state, at) in cases.items():
             with self.subTest(name):
                 self.assertEqual(step.start_of(state.plans[0], state, TOP).at, at)
+
+
+class StatusTest(unittest.TestCase):
+    def test_each_call_sets_the_status_of_its_case(self):
+        # Each row holds the step of the call, its facts, the status of plan
+        # a, and the status that the call sets on each plan that it changes.
+        # Plan b reads approved in every row.
+        cases = {
+            "the approval of a": ("review", {"issue": "b", "approved": "a"}, "approved",
+                                  {"a": "reviewed"}),
+            "the approval of the last issue": ("message", {"issue": "a", "approved": "a"},
+                                               "approved", {"a": "reviewed"}),
+            "a review of a reviewed plan": ("review", {"issue": "a"}, "reviewed",
+                                            {"a": "approved"}),
+            "a review of an approved plan": ("review", {"issue": "a"}, "approved", {}),
+            "a step that sets nothing": ("ci", {"issue": "a"}, "reviewed", {}),
+        }
+        for name, (at, facts, status, expected) in cases.items():
+            with self.subTest(name):
+                plans = [plan("a", status=status), plan("b", base="a")]
+                changes = {step.slug_of(p): step.status_change(at, p, facts) for p in plans}
+                self.assertEqual({k: v for k, v in changes.items() if v}, expected)
+
+    def test_the_status_line_of_the_header_changes_and_no_other(self):
+        text = "Status: approved\nUnit: u\n\n# 4. Design\n\nStatus: draft | approved\n"
+        self.assertEqual(step.with_status(text, "reviewed"),
+                         "Status: reviewed\nUnit: u\n\n# 4. Design\n\nStatus: draft | approved\n")
 
 
 class UnitTest(unittest.TestCase):
@@ -355,13 +389,28 @@ class MainTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         self.home = os.path.join(self.root, "home")
         os.makedirs(self.home)
-        self.state = a_state(plans=[plan("a"), plan("b", "a")])
+        self.plans = os.path.join(self.root, "plans")
+        os.makedirs(self.plans)
+        self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")]))
         self.fresh = ([], None)
         # The scratch folder is no repository, so `enter` of `main` is the
         # stand-in `self.enter`. It records what main asks for, changes no
         # folder, and returns the reason of a refusal where a test sets one.
         self.refusal = None
         self.entered = []
+
+    def on_disk(self, state):
+        """Write each plan of state as a file of the test's plans folder, and
+        return state with that folder, where a call writes the statuses."""
+        for p in state.plans:
+            with open(os.path.join(self.plans, p["file"]), "w") as f:
+                f.write("".join("%s: %s\n" % (k, v) for k, v in p.items() if k != "file"))
+        return state._replace(by_label={**state.by_label, "plans": [self.plans]})
+
+    def status_on_disk(self, name):
+        """Return the `Status:` that the file of plan name holds."""
+        with open(os.path.join(self.plans, name + "-plan.md")) as f:
+            return reader.plan_header(f.read())["Status"]
 
     def call(self, *argv):
         """Run main with argv and return the status, stdout and stderr."""
@@ -399,6 +448,50 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["message"].title), out)
         self.assertNotIn("## Next", out)
+
+    def test_the_approvals_mark_the_plans(self):
+        # Plans a and b, b stacked on a, have open pull requests with green
+        # heads, so `open` starts both at their review. The test runs the
+        # printed command of each approval in landing order and reads the
+        # plans' files after each.
+        self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")],
+                                          branches=[branch("a", "open", 1),
+                                                    branch("b", "open", 2)],
+                                          pulls=[pull(1, "a"), pull(2, "b")]))
+        self.fresh = ([pull(1, "a"), pull(2, "b")], None)
+        _, out, _ = self.call("open")
+        out = self.follow(out, "no issue is to build, and an open pull request waits for its "
+                               "review", "the owner answered the review",
+                          "approved, and the next pull request waits for its review")
+        self.assertEqual((self.status_on_disk("a"), self.status_on_disk("b")),
+                         ("reviewed", "approved"))
+        self.follow(out, "the owner answered the review",
+                    "approved, and no pull request waits for its review")
+        self.assertEqual((self.status_on_disk("a"), self.status_on_disk("b")),
+                         ("reviewed", "reviewed"))
+
+    def follow(self, out, *path):
+        """Run the printed command of each outcome of path in turn, from the
+        step that out holds, and return what the last call printed."""
+        for words in path:
+            status, out, err = self.call(*argv_of(next_commands(out)[words]))
+            self.assertEqual(status, 0, err)
+        return out
+
+    def test_an_unwritable_plan_gives_one_line(self):
+        self.call("open")
+        path = step.run_path(self.root, "u", self.home)
+        with open(path) as f:
+            before = f.read()
+        # The plans folder is a file, so the plan's file cannot be opened.
+        shutil.rmtree(self.plans)
+        open(self.plans, "w").close()
+        status, out, err = self.call("review", "--issue", "b", "--approved", "a", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(len(err.splitlines()), 1)
+        with open(path) as f:
+            self.assertEqual(f.read(), before)
 
     def test_a_plan_without_a_merge_style_is_asked_it_before_its_branch(self):
         self.state = a_state(plans=[plan("a", style=None)])
