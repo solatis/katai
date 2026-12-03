@@ -356,12 +356,12 @@ def pull_request(pr, login):
     # A change request stands on whatever commit it was given, until its
     # reviewer approves or the request is dismissed.
     change_requesters = [printable(dig(r, "author", "login") or "") for r in opinions
-               if r.get("state") == "CHANGES_REQUESTED"]
+                         if r.get("state") == "CHANGES_REQUESTED"]
     return {
         "number": pr.get("number"),
         "head": printable(pr.get("headRefName") or ""),
         "base": printable(pr.get("baseRefName") or ""),
-        "sha": (pr.get("headRefOid") or "")[:12],
+        "sha": full_sha[:12],
         "full_sha": full_sha,
         "checks": dig(head, "statusCheckRollup", "state") or "none",
         "merge": pr.get("mergeStateStatus") or "none",
@@ -817,7 +817,7 @@ def parse_tips(listing, bases):
 def pull_request_commits(pr, tips):
     """Return (base commit, head commit) of a pull request, each None where it is not known."""
     base = tips.get(pr.get("base") or "")
-    head = (pr.get("full_sha") or "").lower()
+    head = pr.get("full_sha") or ""
     return base, (head if COMMIT_NAME.fullmatch(head) else None)
 
 
