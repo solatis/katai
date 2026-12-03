@@ -5,26 +5,26 @@ The owner's answer on the review of {{issue}} is one of these.
   until it reports 0 findings, push, start CI for the head and restack. The
   approval covers the reviewed head and the commits that apply its remarks,
   and the build-stage message lists those commits with
-  `git diff <reviewed head>..{{branch}}`. Run the command of the approval
-  only after those commits are pushed, because that command marks the plan
-  of {{issue}} `reviewed`. The status names no commit, and the merge checks
-  only that GitHub's head of the pull request is the head of the local
-  branch. A commit pushed after that command therefore lands without a
-  second review. Do not edit the plan's
-  `Status:` line yourself, because the step script writes it. Go on to the
-  next pull request.
+  `git diff <reviewed head>..{{branch}}`. Run the command of the approval only
+  after those commits are pushed, because that command marks the plan of
+  {{issue}} `reviewed`. The status names no commit, and the merge checks only
+  that GitHub's head of the pull request is the head of the local branch. A
+  commit pushed after that command therefore lands without a second review,
+  which katai accepts, so run the command only once the branch holds every
+  commit that the owner should see. Do not edit the plan's `Status:` line
+  yourself, because the step script writes it. Go on to the next pull request.
 - A reply that does not approve: the owner's change requests.
 - The owner writes that a rule changes now.
 
-The owner's approval ends the review of an issue whose pushed head is its
-reviewed head, or that head and the commits that apply the remarks of its
-approval. After the last approval of the run the step script goes on to the
-build-stage message, also while runs are still going, and the message names
-each head that is not green yet. The merge of the unit opens only once every
-head is green, or, without CI, its local checks passed on that head. Local
-tests passing is no green head when CI exists, however small the change. A
-head that ends red after its approval takes its issue back to its CI and its
-review in the next run of the build.
+The review of an issue is over once the owner approved it and the pushed head
+holds the reviewed head and, after it, only the commits that apply the
+approval's remarks. After the last approval of the run the step script goes on
+to the build-stage message, also while runs are still going, and the message
+names each head that is not green yet. The merge of the unit opens only once
+every head is green, or, without CI, its local checks passed on that head.
+Local tests passing is no green head when CI exists, however small the change.
+A head that ends red after its approval takes its issue back to its CI and its
+review the next time `kt-build` runs for the unit.
 
 Correct: `cache-expiry` and `cache-metrics` are built and pushed, metrics
 stacked on expiry, two CI watches running. You show the expiry review; the
