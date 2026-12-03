@@ -311,8 +311,9 @@ def approved_plans(state, unit):
 
     Raises StepError that names the step `approve` where the plans folder
     could not be read, where the unit has no plan, or where a plan of the
-    unit reads another status, because a build opened on such plans halts
-    each of them.
+    unit reads another status, because the build that the handover opens
+    takes only the unit's approved plans and leaves out the others without a
+    word.
     """
     if state.by_label.get("plan"):
         raise StepError("the plans folder could not be read: %s; approve the plans as the "
