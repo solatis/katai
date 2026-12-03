@@ -60,6 +60,24 @@ class FakeGh:
         return isolated(args, cwd, seconds, env)
 
 
+class ReadCheckoutTest(unittest.TestCase):
+    def test_a_git_that_cannot_start_is_a_failed_read_and_no_missing_repository(self):
+        # The folder on PATH holds a file `git` that may not run, so the
+        # command fails to start.
+        folder = tempfile.mkdtemp(prefix="nogit-")
+        self.addCleanup(shutil.rmtree, folder)
+        with open(os.path.join(folder, "git"), "w") as f:
+            f.write("")
+        os.chmod(os.path.join(folder, "git"), 0o600)
+
+        def call(*args):
+            return state.run(list(args), folder, 5, {"PATH": folder})
+
+        checkout, stop = state.read_checkout(call, "/nonexistent-home")
+        self.assertIsNone(checkout)
+        self.assertNotEqual(stop, state.NO_REPOSITORY)
+
+
 class LessonsTest(unittest.TestCase):
     def test_the_lessons_folder_names_the_waiting_units_and_their_answers(self):
         # Each row holds the files of the lessons folder, the units that wait

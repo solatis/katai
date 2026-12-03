@@ -340,10 +340,13 @@ def run(args, cwd, seconds, env=None):
         p = subprocess.Popen(args, cwd=cwd, env=full_env,
                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, start_new_session=True)
+    # A reason that opens with the program's name and a colon is one that
+    # the program wrote, and `read_checkout` reads `git:` as git's refusal, so
+    # a command that cannot start words its reason another way.
     except FileNotFoundError:
         return None, "", "%s not found" % args[0]
     except OSError as e:
-        return None, "", "%s: %s" % (args[0], e.strerror or e)
+        return None, "", "%s could not start: %s" % (args[0], e.strerror or e)
     try:
         out, err = p.communicate(timeout=seconds)
     except subprocess.TimeoutExpired:
