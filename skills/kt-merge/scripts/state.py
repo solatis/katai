@@ -198,9 +198,10 @@ def plans_dir(home, host, repo):
 
 
 def state_lines(home, host, repo):
-    """Return the lines of the three folders of the repository's katai folder."""
+    """Return the lines of the two folders of the repository's katai folder
+    that the merge reads: the plans and the worktrees."""
     return ["%s: %s" % (name, os.path.join(state_dir(home, host, repo), name))
-            for name in ("plans", "lessons", "worktrees")]
+            for name in ("plans", "worktrees")]
 
 
 def same_path(a, b):

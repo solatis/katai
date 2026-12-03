@@ -18,15 +18,14 @@ HEAD = "a" * 40
 
 
 def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestones="0 open",
-            tracked="0", sync="0 0", worktrees=("/r",), lessons="/h/lessons"):
+            tracked="0", sync="0 0", worktrees=("/r",)):
     """Return a State with the values that the steps decide on, and others as
     the read gives them. Where no branches are given, each plan gets a local
     branch at HEAD. Each plan gets its merge rule as the read parses it.
     worktrees holds the folders that git lists, the main checkout `/r` alone
-    where the test names no other. lessons is the lessons folder, which a
-    test that looks into it places in its own folder."""
+    where the test names no other."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
-                "plans": ["/h/plans"], "lessons": [lessons], "base": ["main"],
+                "plans": ["/h/plans"], "base": ["main"],
                 "base vs origin": [sync], "tracked changes": [tracked], "ci": [ci],
                 "milestones": [milestones], "worktrees": ["/h/worktrees"]}
     if branches is None:
@@ -624,15 +623,14 @@ class MainTest(unittest.TestCase):
     # A State that the test built stands for the read of the repository, and
     # the pair `self.fresh` stands for the fresh read: the open pull requests
     # and the local heads, then the reason of a failed read, here None. The
-    # run file and the lessons folder lie in folders of the test.
+    # run file lies in a folder of the test.
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="kt-merge-")
         self.addCleanup(shutil.rmtree, self.root)
         self.home = os.path.join(self.root, "home")
         os.makedirs(self.home)
-        self.lessons = os.path.join(self.root, "lessons")
         self.state = a_state([plan("a"), plan("b", "a")],
-                             pulls=[pull(1, "a"), pull(2, "b", base="a")], lessons=self.lessons)
+                             pulls=[pull(1, "a"), pull(2, "b", base="a")])
         self.fresh = ((self.state.pulls, {"a": HEAD, "b": HEAD}), None)
 
     def call(self, *argv):
@@ -665,7 +663,7 @@ class MainTest(unittest.TestCase):
         self.assertEqual(list(next_commands(out)), ["the owner overruled a stop"])
 
     def test_a_plan_that_cleanup_kept_completes_no_unit(self):
-        self.state = a_state([plan("a")], pulls=[pull(1, "a")], lessons=self.lessons)
+        self.state = a_state([plan("a")], pulls=[pull(1, "a")])
         self.call("open")
         _, out, _ = self.call("cleanup", "--issue", "a")
         command = next_commands(out)["the plan stays, with its rows listed to the owner"]
