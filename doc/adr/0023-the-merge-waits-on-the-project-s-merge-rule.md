@@ -8,9 +8,11 @@ The merge stage judged each pull request by a fixed set of conditions: the
 head, the checks where the repository has CI, a review decision of
 `APPROVED` or none, a merge state under which GitHub merges (`CLEAN` or
 `HAS_HOOKS`), the step check of the standards, which counts the findings in
-the change's comments, and the base. The first condition that failed stopped the pull request, also where
-time alone would meet it, such as checks that still ran or a review that
-nobody gave yet. The owner then typed `kt-merge` again later.
+the change's comments, and a base branch that is the base or the branch of
+a pull request that lands before it. The first condition that failed
+stopped the pull request, also where time alone would meet it, such as
+checks that still ran or a review that nobody gave yet. The owner then
+typed `kt-merge` again later.
 
 A repository has its own conditions under which a pull request may land,
 and GitHub carries only those that its branch protection enforces. The owner
@@ -24,30 +26,37 @@ prepared" (owner, 2026-12-03).
 
 - The merge rule is a fixed set of conditions that the merge script checks.
   The host's merge state and review decision carry what the protection of
-  the base requires, and the merge reads them first. A project adds the
-  conditions that its host does not enforce (owner, 2026-12-03). The words
+  the base requires, and the merge reads them for every pull request. A
+  project adds the conditions that its host does not enforce (owner,
+  2026-12-03). The words
   of a plan's `Merge when:` line are `host rule`, the host's protection,
   and any of `checks passed`, `approved`, `approved by reviewer` and
   `threads resolved`. `host rule` is part of every rule, and `with_rule`
   adds it where the line leaves it out. `RULE_WORDS` of the merge's
-  `state.py` holds the words, and a test pins them to the merge rule's
-  bullet in the seed's text of the values asked once, `asked-once.md`,
-  because record 0011 forbids code that stages share.
+  `state.py` holds the words, and the seed offers the same words to the
+  owner in its text of the values asked once, `asked-once.md`. A test fails
+  where the two lists differ, because record 0011 forbids code that stages
+  share.
 - The project seed asks the merge rule once and writes it into the local
   note. It shows the owner its `host rule:` value, a line that lists what
   the host requires on the base today, such as
-  `checks passed (ci), approved (1)`. The seed reads that line from two
-  sources. GraphQL gives the classic protection rules, and of those that
-  name the base, GitHub applies a rule that names it exactly, and among
-  rules of the same kind the one created first. The rulesets of the base
-  give the rest. Where no classic rule names the base and the list of
-  rulesets is empty, the base requires nothing. A call that fails, or an
+  `checks passed (ci), approved (1)`. The value and the rule word share
+  their name: the value is the seed's reading of the protection, and the
+  word asks the merge to read that protection again when it runs. The seed
+  reads the value from two sources. GraphQL gives the classic protection
+  rules. Of those whose pattern names the base, GitHub applies one that
+  names the base exactly before one that holds a special character such as
+  `*`, and among rules of the same kind the one created first. The
+  rulesets of the base give their own requirements beside it. Where no
+  classic rule names the base and the list of rulesets is empty, the base
+  requires nothing. A call that fails, or an
   answer without the list of rules, makes its source unknown. The seed
   recommends the rule `host rule`, with `checks passed` where the
   repository has CI, and the merge state and the review decision carry the
   protection again when the merge runs. Each unit's seed carries the rule
-  into the report's Where, and each plan carries it on its `Merge when:`
-  line, which the merge reads, as record 0014 says.
+  into the Where section of its report, which lists the values that the
+  unit rests on, and each plan carries it on its `Merge when:` line, which
+  the merge reads, as record 0014 says.
 - `with_rule` of the merge's `state.py` parses each plan's line once, where
   the plans are read. A word that katai does not know, and
   `approved by reviewer` on a plan without a `Reviewer:` line, are a
@@ -66,9 +75,14 @@ prepared" (owner, 2026-12-03).
   that lands before it in the run. It also stops on the merge state
   `BLOCKED` where the same read shows no failed or running check and no
   missing required review behind the block, also where the repository has
-  no CI that could run a check. The merge state `UNSTABLE` shows a check
-  that the host does not require, the host merges it, and that check counts
-  only under `checks passed`.
+  no CI that could run a check. A failed check behind a `BLOCKED` merge
+  state stops the pull request also where a missing review blocks it,
+  because the merge state does not say whether the host requires that
+  check. Under `checks passed`, a head without any check in a repository
+  without CI stops on a condition of its own, which the owner cannot
+  overrule, because it has no failed check. GitHub merges a pull request
+  whose merge state is `UNSTABLE`, which shows a check that the host does
+  not require, and that check counts only under `checks passed`.
 - A pull request stacked on the branch of another one, its child, waits
   where its parent waits and stops where its parent stops.
 - Only a condition whose change a watcher reports waits. A wait still
@@ -88,16 +102,17 @@ prepared" (owner, 2026-12-03).
   statuses of any CI. The github skill's review watcher watches reviews. A
   watcher's report leads to `open`, which reads the repository again, runs
   the step checks again and records the run's landing order anew, with
-  what each pull request is. Before the wait starts its watchers, the
+  whether each pull request is ready, waiting, stopped or merged outside
+  the stages. Before the wait starts its watchers, the
   session posts to the owner, as one message, the closing lines of what the
   run landed so far.
 - The owner may overrule a failed check and unresolved threads, and nothing
   else, by saying so in the conversation (owner, 2026-12-03). A missing
   required review makes the merge wait and merge when woken. `OVERRULABLE`
-  of the merge's `step.py` is the one home of that list. The session passes
-  the owner's words to `open` as its option
-  `--overrule <slug>:<condition>:<head>`, which judges the run anew, so a
-  child of an overruled parent lands in the same run, and which binds the
+  of the merge's `step.py` is the one home of that list. The session turns
+  the owner's words into the option `--overrule <slug>:<condition>:<head>`
+  of `open`. `open` judges the run anew with it, so a child of an overruled
+  parent lands in the same run, and the option binds the
   overrule to the head that the owner saw.
 - Under a squash or a merge commit, an overrule that passes a `BLOCKED`
   merge state lands with the host's admin override, by the github skill's
@@ -139,8 +154,9 @@ prepared" (owner, 2026-12-03).
   the child would not land in the run.
 - After a watcher's report, a call of the step `pulls` that judges the
   pull requests of a fresh read. Rejected: that call keeps the step checks
-  of the first `open`, so a commit pushed during the wait could land on an
-  old line of 0 findings.
+  of the first `open`. A commit pushed during the wait could then land
+  without a step check of its own, on the line of 0 findings of the earlier
+  head.
 - `gh-watch.sh` for every check. Rejected: it polls only GitHub's own runs
   and reports no run where the checks are statuses of another CI.
 - Reading only the classic protection rules of the base. Rejected: a
@@ -163,8 +179,11 @@ prepared" (owner, 2026-12-03).
   updates it, and a force-push asks for the approval again.
 - A head on which no check has registered yet waits, and the watch of the
   github skill, `gh pr checks`, then reports at once that no check
-  reported, which stops the wait. A repository whose CI posts no status to
-  GitHub waits on nothing that a watcher can see, and the owner is told.
+  reported, which stops the wait. The session then tells the owner, as the
+  step `wait` says, and runs no `open` for it, so the pull request does
+  not wait again until the owner acts. In a repository whose CI posts no
+  status to GitHub, every head shows no check, so each such wait ends the
+  same way.
 - GitHub's merge state names no cause, so the admin override of a blocked
   check also passes every other protection behind the block, such as
   required signatures. The step that lands it tells the owner so.
