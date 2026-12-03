@@ -31,17 +31,17 @@ the note's. The source of a value decides how it is put:
 - An instruction file or the owner's own configuration states the value.
   The owner has settled the value already, so the project seed does not
   ask it, and the note gets no sentence for it.
-- A value of history suggests it, such as the `merge:`, `approvals:`,
-  `recent:`, `ci:`, `host rule:` and `release candidates:` values, or the
-  `milestones:`, `issues:` and `item keys:` values of the tracker. The
-  `host rule:` value is read from GitHub's protection of the base today,
-  and not from history, and it suggests the merge rule in the same way.
-  The question names that reading and recommends it, and the owner
-  confirms or corrects it.
+- A value that the step script read suggests it: a value of history, such
+  as the `merge:`, `approvals:`, `recent:`, `ci:` and `release candidates:`
+  values, or the `milestones:`, `issues:` and `item keys:` values of the
+  tracker, or the `host rule:` value, which reads GitHub's protection of
+  the base today and suggests the merge rule. The question names that
+  reading and recommends it, and the owner confirms or corrects it.
 - Nothing gives the value. The project seed asks it with the choices that
   "The values asked once" gives it.
 
-The values of history that the step script read:
+The values that the step script read, the values of history and the
+`host rule:` value:
 
 {{values}}
 
