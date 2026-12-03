@@ -14,7 +14,8 @@ import step  # noqa: E402
 from state import HANDED_SUFFIX, LESSONS_UNREAD, State, Stop, lessons_of  # noqa: E402
 
 
-def a_state(waiting=(), candidates=None, rule_pulls=(), lessons="/h/lessons", tools=None):
+def a_state(waiting=(), candidates=None, rule_pulls=(), lessons="/h/lessons", tools=None,
+            unit_statuses=None):
     """Return a State as `state_or_stop` would read it: the values that the
     steps decide on from the arguments, and the checkout, the repository, the
     plans folder and the ownership as fixed lines. waiting holds the units
@@ -22,11 +23,12 @@ def a_state(waiting=(), candidates=None, rule_pulls=(), lessons="/h/lessons", to
     postmortem, and candidates maps a unit to the state of its candidates
     file. lessons is the path of the lessons folder, which the steps name in
     the paths of the unit's files. tools maps an agent to its handover tool,
-    and by default no agent has one."""
+    and by default no agent has one. unit_statuses maps a unit to the
+    statuses of its plans, and by default the plans folder holds none."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "plans": ["/h/plans"], "lessons": [lessons]}
     return State(by_label, list(waiting), dict(candidates or {}), list(rule_pulls),
-                 tools or {})
+                 tools or {}, dict(unit_statuses or {}))
 
 
 def unread(state):
@@ -113,6 +115,17 @@ class StepsTest(unittest.TestCase):
                                                  {"unit": "w"}, "pick"),
             "a named unit without a handed file or candidates": (a_state(["u"]), {"unit": "x"},
                                                                  "handover"),
+            "a named unit without a handed file whose plans are reviewed": (
+                a_state(unit_statuses={"x": ["reviewed", "reviewed"]}), {"unit": "x"},
+                "handover"),
+            # The build of x is not done, and the merge would land its open
+            # pull requests.
+            "a named unit without a handed file whose plan is approved": (
+                a_state(unit_statuses={"x": ["reviewed", "approved"]}), {"unit": "x"}, "stop"),
+            "a named unit without a handed file and an unread plans folder": (
+                a_state()._replace(by_label={**a_state().by_label,
+                                             "plans unread": ["unknown (x)"]}),
+                {"unit": "x"}, "stop"),
             # The unit u has a candidates file and no handed file, so no unit
             # waits.
             "candidates without a handed file": (a_state([], {"u": "picked"}), {}, "stop"),
@@ -123,6 +136,10 @@ class StepsTest(unittest.TestCase):
         for name, (state, facts, expected) in cases.items():
             with self.subTest(name):
                 self.assertEqual(step.first_step(state, facts), expected)
+
+    def test_a_unit_whose_build_is_not_done_stops_with_the_build_s_command(self):
+        state = a_state(unit_statuses={"x": ["approved"]})
+        self.assertIn("kt-build x", step.stop_reason(state, {"unit": "x"}))
 
     def test_the_handover_names_the_resolved_merge_script(self):
         # The postmortem's script runs by a path with `..` in it, as the

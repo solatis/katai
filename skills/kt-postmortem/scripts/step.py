@@ -35,8 +35,8 @@ import re
 import sys
 from collections import namedtuple
 
-from state import (CANDIDATES_SUFFIX, HANDED_SUFFIX, LESSONS_UNREAD, STANDARDS, STATE_FOLDER,
-                   Stop, from_json, git_out, runner, state_or_stop, to_json)
+from state import (CANDIDATES_SUFFIX, HANDED_SUFFIX, LESSONS_UNREAD, PLANS_UNREAD, STANDARDS,
+                   STATE_FOLDER, Stop, from_json, git_out, runner, state_or_stop, to_json)
 # `state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
 
@@ -120,9 +120,21 @@ def stop_reason(state, facts):
         return "the lessons folder could not be read: %s" % labelled(state, LESSONS_UNREAD)
     # `first_step` asks which unit before this, where several wait and the
     # call named none, so None here means that no unit waits.
-    if the_unit(state, facts) is None:
+    unit = the_unit(state, facts)
+    if unit is None:
         return ("no unit waits for its postmortem in %s; the build marks a unit there once "
                 "every plan of the unit reads `Status: reviewed`" % labelled(state, "lessons"))
+    # A unit without a handed file goes on to its merge, and the merge would
+    # land the open pull requests of plans that are not reviewed yet. Such a
+    # plan means that the unit's build is not done.
+    if unit not in state.waiting:
+        if state.by_label.get(PLANS_UNREAD):
+            return "the plans folder could not be read: %s" % labelled(state, PLANS_UNREAD)
+        unreviewed = [s for s in state.unit_statuses.get(unit, []) if s != "reviewed"]
+        if unreviewed:
+            return ("the unit %s has no handed file, and %d of its plans do not read "
+                    "`Status: reviewed`, so its build is not done; `kt-build %s` resumes it"
+                    % (unit, len(unreviewed), unit))
     return None
 
 
@@ -319,9 +331,10 @@ def first_step(state, facts):
     if stop_reason(state, facts):
         return "stop"
     # A named unit without a handed file has had its postmortem, as after its
-    # record or its `no record`, or the build never marked it. Its merge is
-    # the next stage in each case, and the merge stops on its own where the
-    # unit has no plan left.
+    # record or its `no record`, or the build never marked it. Where every
+    # plan of the unit reads reviewed, which `stop_reason` tested, its merge
+    # is the next stage, and the merge stops on its own where the unit has no
+    # plan left.
     if no_handed_file(state, facts):
         return "handover"
     # A candidates file resumes where the owner's answer leaves it: at the

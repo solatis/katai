@@ -2,6 +2,7 @@
 the build's step script and through the task script."""
 
 import contextlib
+import importlib.util
 import io
 import os
 import re
@@ -28,6 +29,28 @@ def write_models(home):
         f.write('{"files": {"/x": {"sha256": "0", "agents": ["pi"]}}}')
     with open(os.path.join(folder, "models.json"), "w") as f:
         f.write('{"pi": {"judge": "p/strong"}}')
+
+
+def build_modules():
+    """Return the build's `state` and `step` modules of the clone, loaded by
+    their paths under names of their own. The build's step script imports
+    `state`, which is this skill's module by that name, so the build's
+    `state` stands under that name while its step script loads, and this
+    skill's module stands there again afterwards."""
+    folder = os.path.join(SKILLS, "kt-build", "scripts")
+    modules = []
+    for name in ("state", "step"):
+        spec = importlib.util.spec_from_file_location("build_" + name,
+                                                      os.path.join(folder, name + ".py"))
+        modules.append(importlib.util.module_from_spec(spec))
+    own = sys.modules["state"]
+    sys.modules["state"] = modules[0]
+    try:
+        for module in modules:
+            module.__spec__.loader.exec_module(module)
+    finally:
+        sys.modules["state"] = own
+    return modules
 
 
 class StepTextsTest(unittest.TestCase):
@@ -105,6 +128,20 @@ class TextsOfTheCloneTest(unittest.TestCase):
             with self.subTest(name):
                 found = re.search(r'^%s = "([^"]+)"$' % name, build, re.M)
                 self.assertEqual(found.group(1), getattr(postmortem_state, name))
+
+    def test_the_unit_of_a_plan_is_the_builds(self):
+        # The texts are a plan with a `Unit:` line, one without, one whose
+        # line is empty, and one that names the key twice.
+        build_state, build_step = build_modules()
+        plans = {"a-plan.md": "Status: reviewed\nUnit: u\n",
+                 "solo-plan.md": "Status: approved\n",
+                 "b-plan.md": "Unit:\nStatus: reviewed\n",
+                 "c-plan.md": "Unit: u\nUnit: w\n"}
+        for name, text in plans.items():
+            with self.subTest(name):
+                built = build_step.unit_of_plan({"file": name,
+                                                 **build_state.plan_header(text)})
+                self.assertEqual(postmortem_state.plan_unit_and_status(name, text)[0], built)
 
     def run_task(self, which):
         """Return the text of the task that `postmortem_task.main` writes for

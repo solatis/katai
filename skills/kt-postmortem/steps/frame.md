@@ -44,7 +44,8 @@ the owner opens again resumes where the files of the lessons folder show the
 postmortem stands, at the owner's pick, at the draft or at the record. At the
 end of the unit's postmortem, also where it wrote no record, the stage opens
 the merge of the unit. A run opened for a unit that has no handed file goes to
-the merge of that unit at once.
+the merge of that unit at once where every plan of the unit reads
+`Status: reviewed`, and stops otherwise, because the unit's build is not done.
 
 The state comes from the lessons folder and from GitHub, never from the
 conversation. The stage writes files in the lessons folder only: the

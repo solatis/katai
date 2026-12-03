@@ -94,6 +94,26 @@ class LessonsTest(unittest.TestCase):
         self.assertEqual(candidates, {"a": "picked", "b": "unanswered", "c": "picked none",
                                       "e": "unanswered"})
 
+    def test_the_plans_folder_gives_the_statuses_of_each_unit(self):
+        # Each row holds the files of the plans folder and the statuses of
+        # each unit that they give.
+        rows = {
+            "two plans of one unit": (
+                {"a-plan.md": "Status: reviewed\nUnit: u\n",
+                 "b-plan.md": "Status: approved\nUnit: u\n"}, {"u": ["reviewed", "approved"]}),
+            # The build takes the slug of a plan without a `Unit:` line, or
+            # with an empty one, as its unit.
+            "a plan without a unit": ({"solo-plan.md": "Status: reviewed\n"},
+                                      {"solo": ["reviewed"]}),
+            "a plan with an empty unit": ({"solo-plan.md": "Status: reviewed\nUnit:\n"},
+                                          {"solo": ["reviewed"]}),
+            "a seed report and a check file": (
+                {"u-seed.md": "Unit: u\n", "a-audit.md": "Status: x\n"}, {}),
+        }
+        for name, (files, expected) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(state.unit_statuses_of(sorted(files), files.get), expected)
+
     def test_only_the_rules_pull_requests_are_kept(self):
         prs = [{"number": 3, "headRefName": "rules-steps"}, {"number": 4, "headRefName": "fix-x"},
                {"number": 5, "headRefName": "my-rules-x"}]
@@ -125,6 +145,15 @@ class ReadStateTest(unittest.TestCase):
         self.assertEqual(s.by_label["plans"], [os.path.join(os.path.dirname(lessons), "plans")])
         self.assertEqual(s.by_label["checkout"], [os.path.realpath(self.work) + " (main)"])
         self.assertEqual((s.waiting, s.rule_pulls), ([], ["#3 (rules-steps)"]))
+
+    def test_the_read_holds_the_statuses_of_the_plans(self):
+        plans = os.path.join(self.home, ".local", "state", "katai", "github.com", "owner",
+                             "repo", "plans")
+        os.makedirs(plans)
+        with open(os.path.join(plans, "a-plan.md"), "w") as f:
+            f.write("Status: reviewed\nUnit: u\n")
+        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        self.assertEqual(s.unit_statuses, {"u": ["reviewed"]})
 
     def write_manifest(self, text):
         """Write the manifest of the install below the home folder and return its path."""

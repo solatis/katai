@@ -93,6 +93,11 @@ HANDED_SUFFIX = "-handed.md"
 # file's unit. The build's step script writes it into the handed file by its
 # own `UNIT_LINE`, and a test pins this copy to that one.
 UNIT_LINE = "Unit: %s"
+# The ending of a plan's file in the plans folder, and the count of its first
+# lines that hold its header, as the build's state.py reads them. A test pins
+# the unit that a plan gives here to the build's `unit_of_plan`.
+PLAN_SUFFIX = "-plan.md"
+PLAN_HEADER_LINES = 20
 # The ending of the file of a unit's candidate lessons, the lessons that the
 # reader proposes and the owner picks from, which the step `candidates`
 # writes.
@@ -112,8 +117,10 @@ Worktree = namedtuple("Worktree", "path bare")
 # Why the stage cannot run here: the stop line of the read, or the reason the
 # read itself failed. It holds no other value, because none was read.
 Stop = namedtuple("Stop", "reason")
-# The label of why the lessons folder could not be read.
+# The labels of why the lessons folder and the plans folder could not be
+# read.
 LESSONS_UNREAD = "lessons unread"
+PLANS_UNREAD = "plans unread"
 # What the postmortem stage decides on.
 # - by_label maps a label, such as "checkout", "github", "owner", "plans" or
 #   "lessons", to its values in the order they were read.
@@ -127,7 +134,10 @@ LESSONS_UNREAD = "lessons unread"
 #   be read.
 # - handover_tools maps each installed agent whose install recorded a
 #   handover tool to that tool.
-State = namedtuple("State", "by_label waiting candidates rule_pulls handover_tools")
+# - unit_statuses maps each unit with a plan in the plans folder to the
+#   `Status:` of each of its plans, in the order of their files.
+State = namedtuple("State", "by_label waiting candidates rule_pulls handover_tools"
+                   " unit_statuses")
 
 
 # ---------------------------------------------------------------------------
@@ -257,6 +267,31 @@ def waiting_and_candidates(names, read):
             if names_unit(text, unit):
                 candidates[unit] = answer_of(text)
     return waiting, candidates
+
+
+def plan_unit_and_status(name, text):
+    """Return the unit and the status of the plan whose file is name and
+    whose text is text: its `Unit:` line, or its slug where the line is
+    missing or empty, and its `Status:` line, or None."""
+    values = {}
+    for line in text.splitlines()[:PLAN_HEADER_LINES]:
+        key, sep, value = line.partition(":")
+        # The first line that names a key gives its value, as in the build.
+        if sep and key in ("Unit", "Status") and key not in values:
+            values[key] = value.strip()
+    return values.get("Unit") or name[: -len(PLAN_SUFFIX)], values.get("Status")
+
+
+def unit_statuses_of(names, read):
+    """Return the statuses of the plans of each unit. names are the names of
+    the plans folder's files, and read is a function that returns the text of
+    one file by its name, or None."""
+    statuses = {}
+    for name in names:
+        if name.endswith(PLAN_SUFFIX):
+            unit, status = plan_unit_and_status(name, read(name) or "")
+            statuses.setdefault(unit, []).append(status)
+    return statuses
 
 
 def rule_pulls_of(prs):
@@ -449,6 +484,17 @@ def read_lessons(folder):
         return None, "%s: %s" % (folder, e.strerror or e)
 
 
+def read_unit_statuses(folder):
+    """Return (the statuses of the plans of each unit, reason) of the plans
+    folder. Where the folder was read, reason is None. Where it was not,
+    there is no unit, and reason says why."""
+    # The plans folder is listed as the lessons folder is, by its files.
+    names, reason = read_lessons(folder)
+    if names is None:
+        return {}, reason
+    return unit_statuses_of(names, lambda n: read_file(os.path.join(folder, n))), None
+
+
 def lessons_of(folder):
     """Return (the waiting units, the states of the candidates files,
     reason) of the lessons folder. Where the folder was read, reason is
@@ -506,15 +552,18 @@ def read_state(call, checkout, github, home):
     waiting, candidates, lessons_reason = lessons_of(lessons)
     rules, rules_reason = read_rule_pulls(call, repo)
     login = read_login(call)
-    # The postmortem reads no plan. The step `handover` names the plans
-    # folder for the merge, which it opens.
+    # The postmortem reads only the units and statuses of the plans, to
+    # judge whether a unit without a handed file is ready for its merge. The
+    # step `handover` names the plans folder for the merge, which it opens.
+    plans = os.path.join(folder, "plans")
+    statuses, plans_reason = read_unit_statuses(plans)
     lines = ([format_checkout(checkout.top, checkout.main), "github: " + repo, "host: " + host,
-              "plans: " + os.path.join(folder, "plans"), "lessons: " + lessons,
-              owner_line(login, repo)]
+              "plans: " + plans, "lessons: " + lessons, owner_line(login, repo)]
              + [unknown(label, reason) for label, reason in
-                ((LESSONS_UNREAD, lessons_reason), ("rule pull requests", rules_reason))
+                ((LESSONS_UNREAD, lessons_reason), (PLANS_UNREAD, plans_reason),
+                 ("rule pull requests", rules_reason))
                 if reason])
-    return State(label_values(lines), waiting, candidates, rules, tools)
+    return State(label_values(lines), waiting, candidates, rules, tools, statuses)
 
 
 def state_or_stop(cwd, home, execute=run):
