@@ -1,14 +1,15 @@
 ## Hand the session over
 
-A handover replaces this conversation with a text that you write, and the
-next turn starts from that text alone, in a fresh session of the same owner.
-The install of katai recorded the tool that does it. Each entry of this
-list names one tool in backticks and its agent in brackets:
-{{handover_tools}}. The entry of the agent you run in names your tool. Where
-that tool is among your tools, write the handover and call the tool with it,
-as the only and last call of your response. Write no message to the owner
-before the call. The call replaces the conversation, so the owner would not
-see that message, and the next turn shows the owner the build-stage message
+A handover replaces this conversation with a text that you write, and the next
+turn starts from that text alone, in a fresh session of the same owner. The
+install of katai recorded the tool that does it. Each entry of this list names
+one tool in backticks and its agent in brackets: {{handover_tools}}. The entry
+of the agent you run in names your tool. Where that tool is among your tools,
+write the handover and call the tool with it, as the only and last call of
+your response. Write no message to the owner before the call, and do not post
+the build-stage message that the step `message` wrote, because the handover
+carries it. The call replaces the conversation, so the owner would not see
+that message, and the next turn shows the owner the build-stage message
 instead.
 
 The handover holds:
@@ -46,12 +47,12 @@ gives the build-stage message with two pull requests, says in two sentences
 that the unit makes uploads retry, says that the reviews were approved in a
 thread of the owner's review channel, and ends with the block.
 
-Incorrect: the owner named a release line for one issue in its review, and
-the handover carries it. The plan's `Lands on:` line, which names the
-branches that the issue lands on, does not, so a merge in a cleared session
-lands the issue on the base alone. Or: the handover ends with "continue with
-the merge", and the next turn reads the pull requests before it runs the merge
-stage.
+Incorrect: the owner named a release line for one issue in its review. The
+handover carries the release line, but the plan's `Lands on:` line, which
+lists the branches that the issue lands on, does not name it. A merge in a
+cleared session then lands the issue on the base alone. Or: the handover ends
+with "continue with the merge", and the next turn reads the pull requests
+before it runs the merge stage.
 
 Where the tool is not among your tools, go on in this session as the next
 section says.
