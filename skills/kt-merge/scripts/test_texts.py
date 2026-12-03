@@ -83,12 +83,15 @@ class TextsOfTheCloneTest(unittest.TestCase):
         self.assertEqual(set(step.issue_files("x", sorted(names))), names)
 
     def test_the_rule_words_are_the_seed_s_words(self):
-        # The merge rule's bullet in the seed's text of the values asked once
-        # names each word of a plan's `Merge when:` line in backticks, and the
-        # `host rule:` value of the seed's read, which ends in a colon, is no
-        # word of the line.
+        # kt-start's `asked-once.md` lists the values that the seed asks
+        # once, one bullet each. The bullet of the merge rule names each word
+        # of a plan's `Merge when:` line in backticks. It also names the
+        # seed's values `host rule:` and `ci:`, which end in a colon and are
+        # no words of the line.
         with open(os.path.join(SKILLS, "kt-start", "steps", "asked-once.md")) as f:
             bullets = f.read().split("\n- ")
+        # A bullet that no longer opens with these words fails the test here,
+        # so the test is changed with it.
         bullet = next(b for b in bullets if b.startswith("The merge rule,"))
         words = [w for w in re.findall(r"`([^`]+)`", bullet) if not w.endswith(":")]
         self.assertEqual(sorted(set(words)), sorted(merge_state.RULE_WORDS))
