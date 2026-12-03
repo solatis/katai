@@ -1,10 +1,11 @@
 # Lessons and rule changes
 
-This file is a rule file of the standards beside it. It is read whole by the
-step of `kt-build` that changes a rule, by the postmortem stage and its
-reader, and by a session in katai's own clone: when the owner asks for a
-rule to change, before a rule file changes on a remark or a lesson, and
-before the lessons folder is read or written.
+This file is a rule file of the standards beside it. Three readers read it
+whole. The step of `kt-build` that changes a rule reads it. The postmortem
+stage and the subagent that reads the owner's remarks for it read it. A
+session in katai's own clone reads it when the owner asks for a rule to
+change, before a rule file changes on a remark or a lesson, and before the
+lessons folder is read or written.
 
 ## Lessons
 
@@ -160,4 +161,4 @@ review, and the session caps every comment at two lines in the next commit.
 One review is a place, the cap reaches comments the remarks were not about,
 and the sentence sets a quantity. Or: the postmortem's record names a class
 whose home is katai, and the postmortem session opens a rules pull request
-against katai's clone from the repository it merged in.
+against katai's clone from the repository whose unit it ran.
