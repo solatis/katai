@@ -20,11 +20,12 @@ The review of an issue is over once the owner approved it and the pushed head
 holds the reviewed head and, after it, only the commits that apply the
 approval's remarks. After the last approval of the run the step script goes on
 to the build-stage message, also while runs are still going, and the message
-names each head that is not green yet. The merge of the unit opens only once
-every head is green, or, without CI, its local checks passed on that head.
-Local tests passing is no green head when CI exists, however small the change.
-A head that ends red after its approval takes its issue back to its CI and its
-review the next time `kt-build` runs for the unit.
+names each head that is not green yet. The build opens the merge of the unit
+only once every head is green, or has no checks where the repository has no
+CI. Without CI, the local checks of a head pass before its review. Local tests
+passing is no green head when CI exists, however small the change. A head that
+ends red after its approval takes its issue back to its CI and its review the
+next time `kt-build` runs for the unit.
 
 Correct: `cache-expiry` and `cache-metrics` are built and pushed, metrics
 stacked on expiry, two CI watches running. You show the expiry review; the
