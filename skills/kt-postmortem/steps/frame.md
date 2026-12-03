@@ -47,8 +47,8 @@ the merge of the unit. A run opened for a unit that has no handed file goes to
 the merge of that unit at once where every plan of the unit reads
 `Status: reviewed`, and stops otherwise, because the unit's build is not done.
 
-The state comes from the lessons folder and from GitHub, never from the
-conversation. The stage writes files in the lessons folder only: the
+The state comes from the lessons folder, the plans folder and GitHub, never
+from the conversation. The stage writes files in the lessons folder only: the
 candidates, the task file of its reader, which each pass writes again, and the
 unit's record. When the record is written, it deletes the unit's other files
 there, as the step `record` lists them. On the reader's `no record` at the
