@@ -346,7 +346,8 @@ def handover_values(state, facts):
     unit's approved plans, the checkout, the handover tools, and the build's
     step script in two forms.
 
-    The session runs `build_script` by the path the plan stage ran by, which
+    The session runs the build's step script by the path that the plan stage
+    ran by, which
     the `allowed-tools` lines of the plan and seed skills approve. A session
     after a handover has no skill open and runs the resolved path, which the
     permission rules that the installer writes approve.
@@ -668,9 +669,8 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     # alone.
     #
     # 1. We get the state and the facts recorded so far. `open` starts a run
-    #    with the unit it is for. The step `handover` reads the plans folder
-    #    again, because the approval wrote the plans' statuses after `open`
-    #    read them.
+    #    with the unit it is for. The steps of FRESH_PLANS_STEPS read the
+    #    plans folder again.
     # 2. We add the facts of this call to the ones recorded.
     # 3. We put the step together, and record in the run file which step it
     #    was.
