@@ -103,6 +103,7 @@ checkout: linked worktree, main checkout /src/widget -- checkout:
 owner: shared -- owner:
 base: main -- base:
 merge style: squash -- merge style:
+merge when: host rule, checks passed -- settled by owner, 2026-03-02
 names: branch ab-<n>/<slug>, PR title "AB-<n> - <title>" -- recent: #812, #809, #806
 tracker: AB keys, no skill covers it; the owner makes each item, settled by owner, 2026-03-02
 checks per commit: make fmt -- AGENTS.md:14

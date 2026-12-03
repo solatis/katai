@@ -16,6 +16,7 @@ PR title: <PR title>
 Lands on: <base>, <release line>, ...
 Reviewer: <login>
 Merge style: squash | fast-forward | merge commit
+Merge when: host rule[, checks passed][, approved][, approved by reviewer][, threads resolved]
 Commit checks: <commands> | none
 PR body: <what the body holds, and its source>
 Invoked: <skill> | none
@@ -38,6 +39,8 @@ Steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <
   the seed report's answer, else the login that `approvals: {{approvals}}`
   counts most often. With none of these, or with the answer "nobody", the
   line is absent.
+- `Merge when:` the seed report's `merge when:` line, without its source.
+  The merge stage judges the issue's pull request against these conditions.
 - `Merge style:`, `Commit checks:` and `PR body:` the seed report's lines for
   the merge style, the checks each commit runs and the pull request body,
   without the source after `--` that the seed report gives each value. What
