@@ -498,7 +498,9 @@ def rule_rank(rule):
     first: a rule that names the branch exactly before a rule of a special
     character, and among them the rule created first."""
     # GitHub numbers its records in the order it creates them, and the
-    # GraphQL API gives no creation time for a protection rule.
+    # GraphQL API gives no creation time for a protection rule. The query
+    # asks every rule for its `databaseId`, and `or 0` only keeps a rule
+    # without one comparable with the others.
     return is_wildcard(rule.get("pattern") or ""), rule.get("databaseId") or 0
 
 
