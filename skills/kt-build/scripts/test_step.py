@@ -844,15 +844,19 @@ class MainTest(unittest.TestCase):
         with open(path) as f:
             self.assertEqual(f.read(), before)
 
+    @unittest.skipIf(os.geteuid() == 0, "root writes into a folder that permits no write")
     def test_a_handed_file_that_cannot_be_written_leaves_the_run(self):
-        # A folder stands where the handed file goes, so its write fails
-        # after the read of the record found none. The run file then holds
-        # what `open` wrote, and the same command can write the file again.
+        # The lessons folder permits reads and no writes, so the reads of the
+        # record and of the handed file's path find no file, and the write
+        # that follows fails. The run file then holds what `open` wrote, and
+        # the same command can write the file again.
         self.state = self.on_disk(a_state(plans=[plan("a", status="reviewed")],
                                           branches=[branch("a", "open", 1)],
                                           pulls=[pull(1, "a")]))
         self.fresh = ([pull(1, "a")], None)
-        os.makedirs(os.path.join(self.lessons, "u" + step.HANDED_SUFFIX))
+        os.makedirs(self.lessons)
+        os.chmod(self.lessons, 0o500)
+        self.addCleanup(os.chmod, self.lessons, 0o700)
         self.call("open")
         path = step.run_path(self.root, "u", self.home)
         with open(path) as f:
@@ -861,6 +865,9 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertEqual(out, "")
         self.assertEqual(len(err.splitlines()), 1)
+        # The line names the handed file's path, so the write failed, and no
+        # read of the record or of that path.
+        self.assertIn(os.path.join(self.lessons, "u" + step.HANDED_SUFFIX), err)
         with open(path) as f:
             self.assertEqual(f.read(), before)
 
