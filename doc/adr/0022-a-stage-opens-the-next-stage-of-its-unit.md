@@ -59,15 +59,17 @@ plan stage opens the build, and the build opens the merge.
 - The status names no commit. The merge checks that GitHub's head of the
   pull request is the head of the local branch, and a commit pushed after
   the approval lands without a second review (owner, 2026-12-03).
-- The build takes a reviewed plan as past the build, and builds and reviews
-  it no more, unless its head ended red after the approval. Such a head
-  takes its issue back to the CI of its head and to its review, which sets
-  the status back to `approved`. A run whose issues are past the build or
-  merged outside the stages, one at least past the build, goes straight to
-  the message and from there to the merge. A run of merged issues alone ends
-  at the list of issues. `kt-start` with no argument names `kt-merge` for a
-  reviewed plan whose head did not end red, and the plan stage counts a unit whose
-  plans read `approved` or `reviewed` as through its stage.
+- The build takes a reviewed plan as past the build, and builds and reviews it
+  no more, unless the checks of its open pull request read red. Such a head
+  takes its issue back to the CI of its head and to its review, which sets the
+  status back to `approved`. A run whose issues are past the build or merged
+  outside the stages, one at least past the build, goes straight to the
+  message. From there it goes to the merge only where every head is green, and
+  else the message names the heads whose runs still go. A run of merged issues
+  alone ends at the list of issues. `kt-start` with no argument names
+  `kt-merge` for a reviewed plan, and `kt-build` for one whose open pull
+  request's checks read red. The plan stage counts a unit whose plans read
+  `approved` or `reviewed` as through its stage.
 - The next stage is reached by the path of its step script, built from the
   path that the current stage's script ran by, as record 0020 describes. The
   build and merge skills keep their gate, `disable-model-invocation: true`,
