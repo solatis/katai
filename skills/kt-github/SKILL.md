@@ -92,6 +92,12 @@ gh pr checks <n>            # in the foreground, again while it exits 8
 | 1    | A check failed, or no check reported (`no checks reported` on stderr). |
 | 8    | Without `--watch`: a check is still pending.                           |
 
+`gh pr checks --help` names exit 8 as "Checks pending". The command does
+not wait for a first check: where none has reported on the head yet, both
+forms exit 1 at once with `no checks reported`. The foreground form
+returns at once, so run it again after a pause that fits the agent's limit
+for one command, such as `sleep 30`, while it exits 8.
+
 ## Watching reviews
 
 ```
@@ -227,8 +233,9 @@ gh pr view <n> --json state -q .state        # must be MERGED
 
 GitHub marks the PR merged when its head commit becomes reachable from the
 base. A push rejected by a ruleset (required status checks, linear history)
-is reported, never forced. A push has no admin override, so an overrule of
-a blocked check cannot land by a fast-forward. A branch that is no longer a
+is reported, never forced. A push takes no flag that makes GitHub pass a
+protection that rejects it, so an overrule of a check that blocks the push
+cannot land by a fast-forward. A branch that is no longer a
 fast-forward is rebased first (Review follow-ups) and its checks run again
 on the new head before the push.
 
