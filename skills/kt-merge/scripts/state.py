@@ -409,7 +409,10 @@ def with_rule(plan, ci):
     if "approved by reviewer" in words and not plan.get("Reviewer"):
         return {**plan, "rule error": "the merge rule names `approved by reviewer`, and the "
                                       "plan has no `Reviewer:` line"}
-    return {**plan, "rule": words}
+    # `host rule` is part of every rule, because the merge judges the host's
+    # merge state of every pull request, so a line that leaves it out, or an
+    # empty line, gets it first. A word that the line repeats counts once.
+    return {**plan, "rule": list(dict.fromkeys(["host rule"] + words))}
 
 
 def record_folder(paths):

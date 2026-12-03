@@ -153,6 +153,9 @@ class WithRuleTest(unittest.TestCase):
             "the words of the line": ({"Merge when": "host rule, checks passed,  approved"},
                                       "none", ["host rule", "checks passed", "approved"]),
             "no line and no CI": ({}, "none", ["host rule"]),
+            "an empty line": ({"Merge when": ""}, "buildkite", ["host rule"]),
+            "a line without `host rule`, with a word twice": (
+                {"Merge when": "approved, approved"}, "none", ["host rule", "approved"]),
             "no line with CI": ({}, "buildkite", ["host rule", "checks passed"]),
             # A CI that could not be read counts as CI, so that no check is
             # left out.
