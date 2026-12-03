@@ -487,6 +487,26 @@ def pattern_rank(pattern):
     return ("*" in pattern or "?" in pattern, -len(pattern))
 
 
+# The phrases of the `host rule:` line for the requirements that both a
+# classic rule and a ruleset can hold, so that `format_host_rule` shows a
+# requirement of both sources once.
+CODE_OWNER_REVIEW = "code owner review"
+THREADS_RESOLVED = "threads resolved"
+SIGNED_COMMITS = "signed commits"
+LINEAR_HISTORY = "linear history"
+
+
+def checks_phrase(contexts):
+    """Return the phrase of the checks that the base requires, by their
+    names."""
+    return "checks passed (%s)" % ", ".join(printable(c) for c in contexts)
+
+
+def approvals_phrase(count):
+    """Return the phrase of the count of approvals that the base requires."""
+    return "approved (%d)" % count
+
+
 def classic_requirements(protection_rules, base):
     """Return what the classic protection rule of the base requires before a
     merge, one phrase per requirement, or [] where no rule covers the base."""
@@ -496,15 +516,15 @@ def classic_requirements(protection_rules, base):
     rule = min(covering, key=lambda r: pattern_rank(r.get("pattern") or ""), default=None)
     if rule is None:
         return []
-    checks = ", ".join(printable(c) for c in rule.get("requiredStatusCheckContexts") or [])
     return [phrase for wanted, phrase in (
-        (rule.get("requiresStatusChecks"), "checks passed (%s)" % checks),
+        (rule.get("requiresStatusChecks"),
+         checks_phrase(rule.get("requiredStatusCheckContexts") or [])),
         (rule.get("requiresApprovingReviews"),
-         "approved (%d)" % (rule.get("requiredApprovingReviewCount") or 0)),
-        (rule.get("requiresCodeOwnerReviews"), "code owner review"),
-        (rule.get("requiresConversationResolution"), "threads resolved"),
-        (rule.get("requiresCommitSignatures"), "signed commits"),
-        (rule.get("requiresLinearHistory"), "linear history")) if wanted]
+         approvals_phrase(rule.get("requiredApprovingReviewCount") or 0)),
+        (rule.get("requiresCodeOwnerReviews"), CODE_OWNER_REVIEW),
+        (rule.get("requiresConversationResolution"), THREADS_RESOLVED),
+        (rule.get("requiresCommitSignatures"), SIGNED_COMMITS),
+        (rule.get("requiresLinearHistory"), LINEAR_HISTORY)) if wanted]
 
 
 def ruleset_requirements(rules):
@@ -516,17 +536,17 @@ def ruleset_requirements(rules):
         kind, values = r.get("type"), r.get("parameters") or {}
         if kind == "pull_request":
             count = values.get("required_approving_review_count") or 0
-            phrases += ["approved (%d)" % count] if count else []
-            phrases += ["code owner review"] if values.get("require_code_owner_review") else []
-            phrases += (["threads resolved"] if values.get("required_review_thread_resolution")
+            phrases += [approvals_phrase(count)] if count else []
+            phrases += [CODE_OWNER_REVIEW] if values.get("require_code_owner_review") else []
+            phrases += ([THREADS_RESOLVED] if values.get("required_review_thread_resolution")
                         else [])
         elif kind == "required_status_checks":
-            checks = [dig(c, "context") or "" for c in values.get("required_status_checks") or []]
-            phrases.append("checks passed (%s)" % ", ".join(printable(c) for c in checks))
+            phrases.append(checks_phrase([dig(c, "context") or ""
+                                          for c in values.get("required_status_checks") or []]))
         elif kind == "required_signatures":
-            phrases.append("signed commits")
+            phrases.append(SIGNED_COMMITS)
         elif kind == "required_linear_history":
-            phrases.append("linear history")
+            phrases.append(LINEAR_HISTORY)
         # These rules guard the branch itself, its creation, its deletion and
         # a push that rewrites it, and no pull request's merge.
         elif kind not in ("creation", "deletion", "non_fast_forward"):
