@@ -1,5 +1,5 @@
 ---
-name: kt-postmortem
+name: kt-remark-reader
 description: Reads the owner's remarks on the reviews of one merged katai unit and returns its candidate lessons or the draft of its lessons record, without changing any file.
 access: all
 ---

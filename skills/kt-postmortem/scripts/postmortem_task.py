@@ -36,7 +36,7 @@ from role_models import RoleError, read_model_line  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 TASKS = os.path.join(os.path.dirname(SCRIPTS), "tasks")
-SUBAGENT = "kt-postmortem"
+SUBAGENT = "kt-remark-reader"
 PASSES = ("candidates", "draft")
 # The postmortem judges the owner's remarks on a unit's reviews, so it runs on
 # the model of the judge role (ADR-0018).
