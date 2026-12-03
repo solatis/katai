@@ -142,7 +142,7 @@ Stop = namedtuple("Stop", "reason")
 # - handover_tools maps each installed agent whose install recorded a
 #   handover tool to that tool.
 # - waiting holds the units with a handed file in the lessons folder, in the
-#   order of their files.
+#   order of their files. It is None where the folder could not be read.
 State = namedtuple("State", "by_label plans seed_reports branches pulls note model_lines"
                    " roles_without_model handover_tools waiting")
 # The roles in which the seed's scouts run.
@@ -1196,16 +1196,16 @@ def waiting_units(names, read):
 
 
 def read_waiting(folder):
-    """Return the units with a handed file in the lessons folder, in the
-    order of their files. A folder that does not exist, or cannot be read,
-    gives none."""
+    """Return (the units with a handed file in the lessons folder, in the
+    order of their files, None), or (None, reason) where the folder cannot be
+    read. A folder that does not exist yet holds no handed file."""
     try:
         names = sorted(os.listdir(folder))
-    # A unit then reads as not waiting, and the seed names `kt-merge` for its
-    # reviewed plans, which still lands them.
-    except OSError:
-        return []
-    return waiting_units(names, lambda n: read_file(os.path.join(folder, n)))
+    except FileNotFoundError:
+        return [], None
+    except OSError as e:
+        return None, "%s: %s" % (folder, e.strerror or e)
+    return waiting_units(names, lambda n: read_file(os.path.join(folder, n))), None
 
 
 def exclude_state(result):
@@ -1344,7 +1344,7 @@ def read_state(call, pool, checkout, github, home, since):
     tree = read_tree(call)
     local_branches, branches_reason = read_local_branches(call, base)
     plans, seed_reports, plans_reason = read_plans(plans_dir(home, host, repo))
-    waiting = read_waiting(lessons_dir(home, host, repo))
+    waiting, waiting_reason = read_waiting(lessons_dir(home, host, repo))
     docs = read_docs(call, checkout.top)
     note = read_note(call, checkout)
     # A file of models that cannot be read raises RoleError, which
@@ -1385,7 +1385,8 @@ def read_state(call, pool, checkout, github, home, since):
              + docs + [note_line(note)]
              + [unknown(label, reason) for label, reason in
                 (("branch", branches_reason), ("plan", plans_reason),
-                 ("pull request", mine_reason)) if reason])
+                 ("pull request", mine_reason), ("handed files", waiting_reason))
+                if reason])
     return State(label_values(lines), plans, seed_reports, branches, pulls, note, model_lines,
                  unset, tools, waiting)
 

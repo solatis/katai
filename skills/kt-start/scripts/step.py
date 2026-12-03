@@ -155,6 +155,13 @@ def stage_of(plan, branches, pulls, waiting):
     # the approval, takes the issue back to the build, which starts it at its
     # CI.
     if plan.get("Status") == "reviewed" and not (pull and pull["checks"] in RED):
+        # Without the handed files, nothing tells the two stages apart.
+        # `kt-postmortem` opens the merge itself where no postmortem waits, so
+        # its command serves in both cases once the folder can be read.
+        if waiting is None:
+            return ("postmortem or merge, unknown because the lessons folder could not be "
+                    "read", "kt-postmortem %s once the lessons folder can be read"
+                    % unit_of_plan(plan))
         # The build marks the unit when its last plan reads reviewed, and the
         # postmortem opens the merge when it ends, so the merge comes after.
         if unit_of_plan(plan) in waiting:
@@ -194,8 +201,11 @@ def in_flight(state):
                  "the owner decides") for p in pulls if p["head"] not in heads]
     # A typed `kt-merge` may land a unit that the build marked before its
     # postmortem ran, and its plans are then gone while its handed file stays.
+    if state.waiting is None:
+        entries.append(("handed files", "unknown, because the lessons folder could not be read",
+                        "the owner decides"))
     entries += [("unit %s" % u, "postmortem, its pull requests merged",
-                 "kt-postmortem %s" % u) for u in state.waiting if u not in units]
+                 "kt-postmortem %s" % u) for u in state.waiting or [] if u not in units]
     return entries
 
 

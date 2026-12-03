@@ -274,7 +274,17 @@ class LessonsTest(unittest.TestCase):
                 "a folder that does not exist": (os.path.join(root, "missing"), [])}
         for name, (folder, expected) in rows.items():
             with self.subTest(name):
-                self.assertEqual(state.read_waiting(folder), expected)
+                self.assertEqual(state.read_waiting(folder), (expected, None))
+
+    def test_a_lessons_folder_that_cannot_be_read_gives_its_reason(self):
+        # A file stands where the folder goes, so listing it fails.
+        root = tempfile.mkdtemp(prefix="lessons-")
+        self.addCleanup(shutil.rmtree, root)
+        path = os.path.join(root, "lessons")
+        open(path, "w").close()
+        units, reason = state.read_waiting(path)
+        self.assertIsNone(units)
+        self.assertIn(path, reason)
 
 
 class LabelValuesTest(unittest.TestCase):

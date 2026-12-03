@@ -32,7 +32,8 @@ def a_state(note=NOTE, milestones="0 open", plans=(), seed_reports=(), branches=
                 "plans": [plans_folder], "lessons": ["/h/lessons"], "milestones": [milestones],
                 "tracked changes": [tracked], "base vs origin": [sync], "merge style": ["squash"]}
     return State(by_label, list(plans), list(seed_reports), list(branches), list(pulls), note,
-                 dict(MODEL_LINES), dict(unset or {}), dict(tools or {}), list(waiting))
+                 dict(MODEL_LINES), dict(unset or {}), dict(tools or {}),
+                 None if waiting is None else list(waiting))
 
 
 # The Issues section of a seed report, as the step `report` asks for it.
@@ -220,7 +221,11 @@ class StageOfTest(unittest.TestCase):
                  "a reviewed plan without a unit, whose slug waits": (
                      no_unit, "SUCCESS", ["a"], "kt-postmortem a"),
                  "a red head of a waiting unit": (
-                     plan("a", status="reviewed"), "FAILURE", ["u"], "kt-build a")}
+                     plan("a", status="reviewed"), "FAILURE", ["u"], "kt-build a"),
+                 # None stands for a lessons folder that could not be read.
+                 "a reviewed plan and an unread lessons folder": (
+                     plan("a", status="reviewed"), "SUCCESS", None, "kt-postmortem u once the "
+                     "lessons folder can be read")}
         for name, (p, checks, waiting, expected) in cases.items():
             with self.subTest(name):
                 command = step.stage_of(p, [branch("a", "open", number=5, commits=2)],
@@ -263,6 +268,7 @@ class InFlightAndLeftoversTest(unittest.TestCase):
             # after a typed `kt-merge`, while the unit u still has its plan.
             "a waiting unit without a plan": (
                 {"plans": [a], "waiting": ["u", "w"]}, ["a-plan.md", "unit w"], []),
+            "an unread lessons folder": ({"waiting": None}, ["handed files"], []),
         }
         for name, (lists, in_flight, leftovers) in cases.items():
             with self.subTest(name):
