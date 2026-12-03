@@ -24,19 +24,21 @@ these.
 ## What this stage does
 
 This stage opens when the owner types `kt-merge`, and only then, and that
-command is the owner's yes on the code. Per pull request in landing order, it
-lands each one whose checks, reviews and merge state meet its plan's merge
-rule, the plan's `Merge when:` line, by the plan's merge style,
+command is the owner's yes on the code. Per pull request in landing order,
+it lands each one whose checks, reviews and merge state meet its plan's
+merge rule, the plan's `Merge when:` line, by the plan's merge style,
 carries it to the release lines its plan names, closes or reports its
 tracker item, deletes the plan and closes the milestone it completes. A pull
 request that waits for checks or a review that may still come lands once a
-watcher reports them. After the last pull request of a unit it runs the postmortem. It
-never merges a head that is not the reviewed head, or one that its merge
-rule does not accept, except where the owner overrules a failed check or
-unresolved threads in words. A step may end with the command `open` of the
-step script, such as after a watcher's report. That command reads the
-repository again and goes on with the stage that the owner opened, so it
-needs no new `kt-merge` from the owner.
+watcher, a command of the skill that takes the step, reports them. After the
+last pull request of a unit it runs the postmortem, which lists the lessons
+that the owner's remarks on the unit's reviews suggest. It never merges a
+head that is not the reviewed head, or one that its merge rule does not
+accept, except where the owner overrules a failed check or unresolved
+threads in words. A step may end with the command `open` of the step script,
+such as after a watcher's report. That command reads the repository again
+and goes on with the stage that the owner opened, so it needs no new
+`kt-merge` from the owner.
 
 The state comes from GitHub, the plans folder and this checkout, never from
 the conversation: a build-stage message that says green is a claim, and
