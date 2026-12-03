@@ -215,6 +215,16 @@ class HostRuleTest(unittest.TestCase):
                          "host rule: checks passed (ci), approved (1), threads resolved")
 
 
+class ReadHostRuleTest(unittest.TestCase):
+    def test_an_answer_without_the_rules_is_unknown_and_not_nothing_required(self):
+        # gh answers the GraphQL query with data that holds no repository,
+        # and the rulesets with an empty list.
+        def call(*args):
+            return (0, json.dumps({"data": {}}), "") if "graphql" in args else (0, "[]", "")
+        self.assertEqual(state.read_host_rule(call, "owner/repo", "main"),
+                         "host rule: classic rules unknown (gh returned no protection rules)")
+
+
 class LabelValuesTest(unittest.TestCase):
     def test_a_value_keeps_a_colon(self):
         values = state.label_values(["recent: #3 fix \"feat(x): y\"", "recent: #2 a", "ci: none"])

@@ -944,7 +944,13 @@ def read_host_rule(call, repo, base):
         return unknown("host rule", "base unknown")
     owner, name = repo.split("/")
     data, rules_reason = graphql(call, PROTECTION_QUERY, owner=owner, name=name)
-    rules = nodes(dig(data, "repository", "branchProtectionRules")) if data else None
+    connection = dig(data, "repository", "branchProtectionRules")
+    rules = nodes(connection) if isinstance(connection, dict) else None
+    # An answer without the list of rules, such as one without the
+    # repository, says nothing about the base, so it counts as a call that
+    # failed and not as a base without rules.
+    if rules is None and rules_reason is None:
+        rules_reason = "gh returned no protection rules"
     sets, sets_reason = gh_json(call, "api", "repos/%s/rules/branches/%s" % (repo, base))
     # GitHub answers a list of rules, and any other answer counts as a call
     # that failed.
