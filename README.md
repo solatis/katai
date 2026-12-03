@@ -1,19 +1,21 @@
 # katai
 
 katai is a staged workflow for three coding agents: Claude Code, Codex and
-pi. A piece of work moves through four stages. You type `kt-start` or
-`kt-start-next` yourself. The first two go on into the plan stage by
-themselves, the plan stage goes on into the build once you approve the
-plans, and the build goes on into the merge once you approve the build
-review of the unit's last pull request and every head is green:
+pi. A piece of work moves through four stages, as a unit: the set of issues
+that you start together, each with its own pull request. You type
+`kt-start` or `kt-start-next` yourself. The first two go on into the plan
+stage by themselves, and the plan stage goes on into the build once you
+approve the plans. The build shows you the code of each pull request for
+review, its build review. It goes on into the merge once you approved the
+build review of every pull request of the unit and every head is green:
 
-| Command                   | What it does                                                                                                                                                                                                                                                                                                                            |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kt-start <task or item>` | reads the repository, shapes the work, puts its choices to you and goes on to plan it                                                                                                                                                                                                                                                   |
-| `kt-start-next`           | finds the next piece of work in the tracker and starts it                                                                                                                                                                                                                                                                               |
-| `kt-plan`                 | writes one plan per issue and shows the plans for your review, and resumes an unfinished plan stage                                                                                                                                                                                                                                     |
-| `kt-build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests. It opens once you approve the plans, and resumes an unfinished build                                                                                                                                                                           |
-| `kt-merge`                | lands each pull request whose build review you approved once its checks and reviews meet the repository's merge rule, the conditions that the repository sets for a merge, waits for those still coming, and records lessons from your reviews. It opens once the build reviews of a unit are approved, and resumes an unfinished merge |
+| Command                   | What it does                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kt-start <task or item>` | reads the repository, shapes the work, puts its choices to you and goes on to plan it                                                                                                                                                                                                                                                                           |
+| `kt-start-next`           | finds the next piece of work in the tracker and starts it                                                                                                                                                                                                                                                                                                       |
+| `kt-plan`                 | writes one plan per issue and shows the plans for your review, and resumes an unfinished plan stage                                                                                                                                                                                                                                                             |
+| `kt-build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests. It opens once you approve the plans, and resumes an unfinished build                                                                                                                                                                                                   |
+| `kt-merge`                | lands each pull request whose build review you approved once its checks and reviews meet the repository's merge rule, the conditions that the repository sets for a merge, waits for those still coming, and records lessons from your reviews. It opens once the build reviews of a unit are approved and every head is green, and resumes an unfinished merge |
 
 Each command you type is an installed skill, which you type in each agent's
 own way, as Install says. The skill
@@ -40,16 +42,18 @@ Each agent starts an installed skill in its own way: Claude Code as
 `kt-start` or `kt-start-next`. The last step of `kt-start` runs the plan
 stage once it has written its report of the shaped work, the last step of
 the plan stage runs the build once you approve the plans, and the last step
-of the build runs the merge once you approve the build review of the unit's
-last pull request and every head is green. Each approval of a build review
-marks its plan `Status: reviewed`, and the merge lands only the pull
-requests whose plans read so. A model opens a stage only by such a step.
+of the build runs the merge once you approved every build review of the unit
+and every head is green. Each approval of a build review marks its plan
+`Status: reviewed`, and the merge lands only the pull requests whose plans
+read so. A model never opens a stage on its own, such as on a chat message
+or by the skill's name. Only you, by typing its command, and these steps
+open one.
 Where the handover plugin below is installed and the session has its tool,
 each of these steps first hands the session over to a fresh one, so that the
 next stage starts from what is on disk and not from the earlier stage's
 whole exploration. `kt-plan`, `kt-build` and `kt-merge` resume a stage that
-stopped, and you may type `kt-merge` for a reviewed issue while the rest of
-its unit still waits.
+stopped, and you may type `kt-merge` for a reviewed issue, whose build
+review you approved, while the rest of its unit still waits.
 
 The installer writes these folders:
 
