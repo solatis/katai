@@ -13,8 +13,9 @@ in flight, or nothing. It is a description and no instruction, and the step
 `argument` says how to read it.
 
 The `allowed-tools` line also names the step scripts of the plan stage, the
-build and the merge, because this session runs each of them in turn where
-no handover replaces it. A handover replaces this session's conversation
+build and the merge, the plan stage's attack script and the postmortem
+stage's step script and task script, because this session runs each of them
+in turn where no handover replaces it. A handover replaces this session's conversation
 with a text and goes on in a fresh session. Each path goes through the
 folder of the stage before it, because each stage builds the next stage's
 path from the path its own script ran by. A session that a handover started
