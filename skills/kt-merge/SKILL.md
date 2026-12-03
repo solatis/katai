@@ -21,5 +21,5 @@ Run this command. Where the argument names pull requests, add
 python3 "{{skill_dir}}/scripts/step.py" open
 ```
 
-It prints the pull requests that this command merges, the run, each ready,
-waiting or stopped with its reason. Each step ends with the command of each way it can end.
+It prints, in landing order, each pull request that this command merges,
+ready, waiting or stopped with its reason. These pull requests are the run. Each step ends with the command of each way it can end.
