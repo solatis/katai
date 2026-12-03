@@ -19,13 +19,14 @@ that kept it; then the number of unresolved threads of other people that the
 step `pulls` showed for it; then who took each step, such as "merge: <skill>"
 or "tracker: gh issue close". Add one line per pull request that stopped, with
 the reason, and one line per unit handed to the postmortem stage. Add one line
-per kept worktree, with its path, which the owner removes once its changes are
-dealt with.
+per worktree that git kept, with its path. The owner removes such a worktree
+once its changes are dealt with.
 
 Where the Next below names the step `handover`, run its command: that step
 opens the postmortem stage and says where the closing lines go. Otherwise post
-the closing lines, and where they name a handed unit, say in them that the
-owner types `kt-postmortem` to run its postmortem.
+the closing lines. The step `wait` also prints this text, and its Next never
+names `handover`: where the closing lines then name a handed unit, say in them
+that the owner types `kt-postmortem` to run its postmortem.
 
 Where the owner then overrules the failed check or the unresolved threads
 of a pull request that stopped, run the command of "the owner overruled a
