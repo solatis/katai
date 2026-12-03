@@ -79,8 +79,8 @@ the postmortem stage.
   Each skill whose session can reach the next stage names that path in its
   `allowed-tools` lines: the plan skill and the seed's two skills name the
   build's; the build skill, the plan skill and the seed's two skills name
-  the merge's; and the merge skill and each of those name the postmortem's
-  step script and task script.
+  the merge's; and the merge skill, the build skill, the plan skill and the
+  seed's two skills name the postmortem's step script and task script.
 - The merge opens the postmortem stage once, after the closing lines of a
   run that completed a unit, for the first unit that the run completed. Its
   step `handover` runs the postmortem's step script with `open --unit
