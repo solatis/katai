@@ -89,7 +89,7 @@ class StepsTest(unittest.TestCase):
                 self.assertEqual(step.first_step(state, facts), expected)
 
     def test_the_rules_print_above_the_first_step_of_a_run_alone(self):
-        for name in ("candidates", "pick", "draft"):
+        for name in ("candidates", "pick", "draft", "record"):
             with self.subTest(name):
                 first, facts = SITUATIONS["a unit without candidates"]
                 self.assertEqual(step.STEPS[name].parts(first, facts), ["rules", name])

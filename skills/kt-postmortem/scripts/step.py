@@ -152,8 +152,9 @@ def fixed_parts(*names):
 def opening_parts(name):
     """Return a parts function that gives the rules above the part name in
     the first step of a run, and the part name alone in every later step."""
-    # A run opens at the candidates, the pick or the draft, by where the
-    # unit's postmortem stands, and the rules hold for each of them. Only
+    # A run opens at the candidates, the pick, the draft or the record, by
+    # where the unit's postmortem stands, and the rules hold for each of
+    # them. Only
     # the first step of a run carries no `last_step`.
     return lambda state, facts: (["rules"] if "last_step" not in facts else []) + [name]
 
@@ -246,7 +247,7 @@ STEPS = {
         Outcome("the reader answered one line, `no draft` or `no record`", "after", (UNIT,),
                 same_unit),
     )),
-    "record": Step("write the record", fixed_parts("record"), unit_values, (
+    "record": Step("write the record", opening_parts("record"), unit_values, (
         Outcome("the record is written", "after", (UNIT,), same_unit),
     )),
     # The next waiting unit goes through `open`, which holds the rule of
