@@ -865,8 +865,8 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertEqual(out, "")
         self.assertEqual(len(err.splitlines()), 1)
-        # The line names the handed file's path, so the write failed, and no
-        # read of the record or of that path.
+        # The line names the handed file's path, so the write failed and
+        # neither read did.
         self.assertIn(os.path.join(self.lessons, "u" + step.HANDED_SUFFIX), err)
         with open(path) as f:
             self.assertEqual(f.read(), before)

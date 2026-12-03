@@ -754,10 +754,8 @@ def handover_values(state, facts):
     return {"unit": unit, "plans_folder": labelled(state, "plans"),
             "plans": bullets([p["file"] for p in plans_to_merge(state, facts)]),
             "lessons_folder": labelled(state, "lessons"),
-            # `checked_ready` refuses the step in a run without a unit, so
-            # `<unit>` never prints.
-            "handed_file": handed_file(state, unit or "<unit>"),
-            "record_file": os.path.join(labelled(state, "lessons"), (unit or "<unit>") + ".md"),
+            "handed_file": handed_file(state, unit),
+            "record_file": os.path.join(labelled(state, "lessons"), unit + ".md"),
             "checkout": labelled(state, "checkout"),
             "handover_tools": handover_tools.tools_entry(state.handover_tools),
             # The installer normalises the paths of its rules the same way,

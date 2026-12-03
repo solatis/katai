@@ -27,8 +27,13 @@ class StepTextsTest(unittest.TestCase):
     def test_every_step_fills_in_every_state(self):
         for situation, (state, facts) in SITUATIONS.items():
             facts = {**facts, "issues": "all"}
-            # A step that the issue has no use for is never printed for it.
-            for name in {step.next_step(n, state, facts) for n in step.STEPS}:
+            # A step that the issue has no use for is never printed for it,
+            # and `checked_ready` refuses the step `handover` in a run without
+            # a unit.
+            names = {step.next_step(n, state, facts) for n in step.STEPS}
+            if step.unit_of_run(state, facts) is None:
+                names.discard("handover")
+            for name in names:
                 with self.subTest(situation=situation, step=name):
                     self.assertTrue(step.render_step(name, state, facts, self.texts, "s.py"))
 
