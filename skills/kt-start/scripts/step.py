@@ -199,11 +199,11 @@ def in_flight(state):
                         "the owner decides"))
     entries += [("pull request #%s (%s)" % (p["number"], p["head"]), "outside the stages",
                  "the owner decides") for p in pulls if p["head"] not in heads]
-    # A typed `kt-merge` may land a unit that the build marked before its
-    # postmortem ran, and its plans are then gone while its handed file stays.
     if state.waiting is None:
         entries.append(("handed files", "unknown, because the lessons folder could not be read",
                         "the owner decides"))
+    # A typed `kt-merge` may land a unit that the build marked before its
+    # postmortem ran, and its plans are then gone while its handed file stays.
     entries += [("unit %s" % u, "postmortem, its pull requests merged",
                  "kt-postmortem %s" % u) for u in state.waiting or [] if u not in units]
     return entries
