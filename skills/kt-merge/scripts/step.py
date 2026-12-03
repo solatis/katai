@@ -82,9 +82,9 @@ NOT_FINAL = ("PENDING", "EXPECTED", "none")
 # owner saw: the full commit or a prefix of it.
 Overrule = namedtuple("Overrule", "slug condition head")
 # The conditions that the owner may overrule in words, by the word that the
-# option `--overrule` names each. The owner chose this list (ADR-0023): a
-# missing review that the host requires waits for the review, and every
-# other condition stops.
+# option `--overrule` names each. The list is ADR-0023's: a missing review
+# that the host requires waits for the review, and every other condition
+# stops.
 OVERRULABLE = {"checks": CHECKS, "threads": THREADS}
 # The shortest prefix of a commit that an overrule may name, as git shortens
 # a commit by default.
@@ -261,13 +261,12 @@ def checks_answer(pull, rule, has_ci):
         return None
     # A head without any check stops where the repository has no CI. It has
     # no failed check, so the owner cannot overrule it as one, and the
-    # plan's rule needs another line. Where the repository has CI, the head
-    # waits below, and the watcher of the step `wait` reports a head on
-    # which no check appeared. The session then tells the owner, as `wait.md`
-    # says, and the owner decides what follows.
+    # plan's rule needs another line.
     if pull["checks"] == "none" and not has_ci:
         return Stopped(NO_CHECKS, "no check on the head, and the repository has no CI to "
                        "run one")
+    # With CI, a head without any check waits, and the step `wait` tells the
+    # owner where its watcher sees no check appear, as `wait.md` says.
     if pull["checks"] in NOT_FINAL:
         return Waiting(CHECKS, "checks %s on the head" % pull["checks"])
     return Stopped(CHECKS, "checks %s on the head" % pull["checks"])
@@ -283,11 +282,11 @@ def review_answer(pull, plan, rule):
     """Return None where the reviews meet the rule, Waiting where a review
     is still missing, or the Stopped of a change request."""
     # The reviews are tested as a chain of cases, and the first that applies
-    # returns. A change request comes first, because no approval by another
-    # reviewer lifts it.
+    # returns. A change request comes first.
     #
-    # The review decision reads `none` where the host requires no review, so
-    # a change request is read from the reviews too.
+    # No approval by another reviewer lifts a change request. The review
+    # decision reads `none` where the host requires no review, so a change
+    # request is read from the reviews too.
     if pull["change_requesters"] or pull["review"] == "CHANGES_REQUESTED":
         return Stopped(CHANGES, "changes requested by %s" % (
             ", ".join(pull["change_requesters"]) or "a reviewer"))
@@ -314,8 +313,7 @@ def merge_state_answer(pull, style, has_ci):
     # GitHub's merge state names no cause, so a block is read against the
     # checks and the review decision of the same read. The states are tested
     # as a chain of cases, and the first that applies returns. Under BLOCKED a
-    # failed check comes first, because it stops the pull request whatever
-    # else is missing.
+    # failed check comes first.
     if pull["merge"] in MERGEABLE:
         return None
     if pull["merge"] == "BLOCKED":
@@ -362,15 +360,20 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
     in the run, style the merge style the owner answered in this run where
     the plan names none, and overrules the owner's Overrules of this issue.
     """
-    # Every condition of the plan's merge rule must hold. A missing plan, a
-    # rule error and a head that differs each stop the pull request before
-    # any other condition is read, and the comment at each test says why.
-    # Every other condition is judged, and a stop wins over a wait: the first
-    # Stopped is the answer, else the first Waiting, so that a pull request
-    # never waits for a condition while another one already stops it. A
-    # Stopped whose condition the owner overruled on the pull request's head
-    # counts as met, so a push after the owner's words asks again.
+    # Every condition of the plan's merge rule must hold.
     #
+    # 1. We test the plan, the rule and the head, each of which stops the
+    #    pull request before any other condition is read, for the reason
+    #    that the note at its test gives.
+    # 2. We read what the other conditions need: the rule, the style, the
+    #    CI, the threads and the line of the step check.
+    # 3. We judge every other condition.
+    # 4. We pick the first Stopped that the owner did not overrule on the
+    #    pull request's head, else the first Waiting, so that a pull request
+    #    never waits while another condition already stops it. An overrule
+    #    binds the head, so a push after the owner's words asks again.
+
+    # 1. test the plan, the rule and the head
     # A pull request without a plan is not this stage's, and nothing else is
     # read for it.
     pull = pull_of(plan, state) if plan else None
@@ -385,6 +388,7 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
     if not branch or not branch.get("head") or branch["head"] != pull["full_sha"]:
         return Stopped(HEAD_DIFFERS, "the head on GitHub, %s, is not the local branch's head"
                        % pull["sha"])
+    # 2. read the inputs of the rule
     rule = plan["rule"]
     style = valid_style(plan.get("Merge style")) or style
     # The `ci:` line reads `none` where the repository has no CI. A line that
@@ -398,6 +402,8 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
     # the change's comments, and kept its last line, such as
     # `check_steps: 0 findings in 3 files at abc1234`.
     check = (state.step_checks or {}).get(str(pull["number"]), "no line of the step check")
+
+    # 3. judge every condition
     answers = (
         checks_answer(pull, rule, has_ci),
         review_answer(pull, plan, rule),
@@ -408,6 +414,7 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
         else Stopped(BASE, "its base %s is neither the base nor a branch that lands before it"
                      % pull["base"]),
     )
+    # 4. pick the answer
     failed = [a for a in answers if a and not overruled(a, pull, overrules)]
     return next((a for a in failed if isinstance(a, Stopped)), None) or next(iter(failed), None)
 
@@ -458,6 +465,8 @@ def judged(state, facts):
     waits, or the Stopped that stops it. A stop reaches every plan stacked on
     a stopped one, and a wait every plan stacked on a waiting one."""
     ordered = landing_order(run_plans(state, facts))
+    # `landing` starts empty, because the base condition of `ready_or_reason`
+    # accepts the base branch itself.
     answers, landing, stopped, waiting = [], [], set(), set()
     for plan in ordered:
         if merged_outside(plan, state):
@@ -474,9 +483,7 @@ def judged(state, facts):
         else:
             # Each issue is judged with the overrules that `open` received for
             # it. `open` runs before the owner answers any merge style, so a
-            # plan without one is judged with no style. `landing` starts
-            # empty, because the base condition of `ready_or_reason` accepts
-            # the base branch itself.
+            # plan without one is judged with no style.
             answer = ready_or_reason(plan, state, landing,
                                      overrules=overrules_of(facts, slug_of(plan)))
         kind = answer_kind(answer)
