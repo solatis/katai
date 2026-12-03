@@ -20,7 +20,9 @@ line of one that is not says which failed:
   `approved` stops its pull request, and the owner's way past it is the
   build review.
 - Its head SHA on GitHub is the local branch's head, so the code that lands
-  is the code that was pushed and reviewed.
+  is the code that was pushed. A commit pushed after the owner approved the
+  build review lands without a second review, because the status names no
+  commit.
 - Under `checks passed`, every check on that head passed. A check that
   still runs waits. A head without any check waits where the repository has
   CI, which may not have started, and stops where it has none.
@@ -76,9 +78,7 @@ a conflict, a head that differs, findings of the step check and every other
 block are never overruled, and a review that the host requires waits.
 
 The plans' statuses say which pull requests the owner approved in the
-build's review, so this stage asks the owner nothing about them. A status
-names no commit, and the head that lands is the head of the local branch,
-which the third condition above compares with GitHub's. Other people's
-unresolved review threads are listed to the owner with their pull request.
-Under `threads resolved` they stop it. Otherwise the merge goes on, unless
-the host itself requires resolved threads, whose `BLOCKED` stops it.
+build's review, so this stage asks the owner nothing about them. Other
+people's unresolved review threads are listed to the owner with their pull
+request. Under `threads resolved` they stop it. Otherwise the merge goes on,
+unless the host itself requires resolved threads, whose `BLOCKED` stops it.
