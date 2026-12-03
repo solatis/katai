@@ -32,7 +32,8 @@ prepared" (owner, 2026-12-03).
   record 0011 forbids code that stages share.
 - The project seed asks the merge rule once and writes it into the local
   note. Its recommendation is the `host rule:` value, which the seed reads
-  from the classic protection rules of the base through GraphQL and from
+  from the classic protection rule that GitHub applies to the base, the
+  most specific one whose pattern names it, through GraphQL, and from
   the rulesets of the base, with `checks passed` where the repository has
   CI. No classic rule that covers the base and an empty list of rulesets
   mean that the base requires nothing, and only a call that fails makes its
@@ -47,15 +48,23 @@ prepared" (owner, 2026-12-03).
   judged by `host rule`, with `checks passed` where the repository has CI.
 - What waits: checks that are not final, also where only the host requires
   them and its merge state reads `BLOCKED`, and a review that the host
-  requires or that the rule adds and that nobody gave yet. What stops: a
-  failed check, a change request by any reviewer, a conflict, a merge state
-  `BLOCKED` with nothing behind it that the read can name, an `UNKNOWN`
-  merge state after the read asked twice, a head that differs from the local
-  branch, findings of the step check, unresolved threads under
-  `threads resolved`, a `rule error`, and a base that lands nowhere before
-  it. A child waits where its parent waits and stops where its parent
-  stops. Only a condition that a watcher can report as met waits, so that
-  no wait is endless by construction.
+  requires or that the rule adds and that nobody gave yet. A head without
+  any check waits only where the repository has CI that may still start
+  one. What stops: a failed check, a change request by any reviewer, a
+  conflict, a merge state `BLOCKED` with nothing behind it that the read can
+  name, also where no CI runs a check, an `UNKNOWN` merge state after the
+  read asked twice, a head that differs from the local branch, findings of
+  the step check, unresolved threads under `threads resolved`, a
+  `rule error`, and a base that lands nowhere before it. A merge state
+  `UNSTABLE`, which shows a check that the host does not require, is one
+  that the host merges, and that check counts only under `checks passed`.
+  A child waits where its parent waits and stops where its parent stops.
+  Only a condition that a watcher can report as met waits, so that no wait
+  is endless by construction.
+- Every condition is judged, and a stop wins over a wait: where one
+  condition stops a pull request and another makes it wait, it stops. A
+  pull request then never waits for a check while a conflict or findings of
+  the step check already stop it, which no watcher would report.
 - An approval counts only where it was given on the pull request's head,
   because a restack moves the head and an approval of an older head
   approves no code that would land.
