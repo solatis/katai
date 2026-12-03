@@ -1,6 +1,6 @@
 ---
 name: kt-merge
-description: Open the merge stage -- per pull request in landing order, land each one that GitHub would accept by its plan's merge style, carry it to its release lines, close or report its tracker item, delete the plan, close the milestone it completes, and after the last pull request of a unit run the postmortem and write the lessons record, which changes no rule. The owner types it after reviewing the code, and the command is the owner's yes on the code.
+description: Open the merge stage -- per pull request in landing order, land each one that its plan's merge rule accepts by its plan's merge style, wait for the checks and reviews that can still come, carry it to its release lines, close or report its tracker item, delete the plan, close the milestone it completes, and after the last pull request of a unit run the postmortem and write the lessons record, which changes no rule. The owner types it after reviewing the code, and the command is the owner's yes on the code.
 disable-model-invocation: true
 argument-hint: "[item, pull request or branch ...]"
 allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{skill_dir}}/scripts/postmortem_task.py" *)
@@ -21,5 +21,5 @@ Run this command. Where the argument names pull requests, add
 python3 "{{skill_dir}}/scripts/step.py" open
 ```
 
-It prints the pull requests of the run, each ready or stopped with its
-reason. Each step ends with the command of each way it can end.
+It prints the pull requests of the run, each ready, waiting or stopped with
+its reason. Each step ends with the command of each way it can end.
