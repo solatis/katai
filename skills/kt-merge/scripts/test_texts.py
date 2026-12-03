@@ -83,8 +83,8 @@ class TextsOfTheCloneTest(unittest.TestCase):
         self.assertEqual(set(step.issue_files("x", sorted(names))), names)
 
     def test_the_rule_words_are_the_seed_s_words(self):
-        # kt-start's `asked-once.md` lists the values that the seed asks
-        # once, one bullet each. The bullet of the merge rule names each word
+        # kt-start's `asked-once.md` lists the values that the seed, the stage
+        # that starts a unit, asks once, one bullet each. The bullet of the merge rule names each word
         # of a plan's `Merge when:` line in backticks. It also names the
         # seed's values `host rule:` and `ci:`, which end in a colon and are
         # no words of the line.
