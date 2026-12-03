@@ -41,10 +41,10 @@ SKILL = os.path.dirname(SCRIPTS)
 STEPS_FOLDER = os.path.join(SKILL, "steps")
 # The ending of the file in the lessons folder that marks a completed unit as
 # waiting for its postmortem, `<unit>-handed.md`. The postmortem stage finds
-# a unit by it, and a test of that stage pins its copy to this one.
+# a unit by it.
 HANDED_SUFFIX = "-handed.md"
 # The first line of a handed file, which names its unit. The postmortem stage
-# tells a handed file by it, and a test pins its copy to this one.
+# tells a handed file by it.
 UNIT_LINE = "Unit: %s"
 # The stage has the name of the skill's folder, which is the name the owner
 # types.

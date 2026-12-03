@@ -1,6 +1,7 @@
 """Tests of step.py, with States that the tests build."""
 
 import contextlib
+import datetime
 import io
 import itertools
 import json
@@ -19,6 +20,8 @@ from state import State, Stop  # noqa: E402
 from test_state import git_in  # noqa: E402
 
 TOP = "/r"
+# The date that a handed file of `MainTest` carries.
+TODAY = datetime.date(2026, 12, 3)
 
 
 def a_state(plans=(), branches=(), pulls=(), ci="none", sync="0 0", tools=None):
@@ -283,9 +286,9 @@ class MergeTest(unittest.TestCase):
                 self.assertEqual(
                     step.first_past_issue_when_all_past_or_merged(state, {"unit": "u"}), issue)
 
-    def test_the_handover_names_the_resolved_merge_script(self):
+    def test_the_handover_names_the_resolved_postmortem_script(self):
         # The build's script runs by a path with `..` in it, as the plan
-        # stage runs it, and the merge's path keeps that prefix.
+        # stage runs it, and the postmortem's path keeps that prefix.
         script = "/s/kt-plan/../kt-build/scripts/step.py"
         cases = {"a tool recorded": ({"claude": "tool-h"}, True), "no tool": ({}, False)}
         texts = step.read_texts(step.STEPS_FOLDER)
@@ -296,12 +299,12 @@ class MergeTest(unittest.TestCase):
                 text = step.render_step("handover", state, {"issue": "a", "unit": "u"},
                                         texts, script)
                 # The texts of the step add `open --unit` and the unit after
-                # each path of the merge's script.
-                here = 'python3 "/s/kt-plan/../kt-build/../kt-merge/scripts/step.py" ' \
+                # each path of the postmortem's script.
+                here = 'python3 "/s/kt-plan/../kt-build/../kt-postmortem/scripts/step.py" ' \
                        'open --unit u'
                 self.assertIn(here, text)
-                self.assertEqual('python3 "/s/kt-merge/scripts/step.py" open --unit u' in text,
-                                 with_tool)
+                self.assertEqual('python3 "/s/kt-postmortem/scripts/step.py" open --unit u'
+                                 in text, with_tool)
                 self.assertEqual("tool-h" in text, with_tool)
 
 
@@ -491,6 +494,9 @@ class MainTest(unittest.TestCase):
         os.makedirs(self.home)
         self.plans = os.path.join(self.root, "plans")
         os.makedirs(self.plans)
+        # The lessons folder does not exist until a call writes a handed file
+        # into it, as in a repository whose first unit is built.
+        self.lessons = os.path.join(self.root, "lessons")
         self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")]))
         # The fresh read gives the pull requests and the reason of a failed
         # read, which is None where it read them.
@@ -503,13 +509,24 @@ class MainTest(unittest.TestCase):
 
     def on_disk(self, state):
         """Write each plan of state as a file of the test's plans folder, and
-        return state with that folder, where a call writes the statuses.
+        return state with that folder, where a call writes the statuses, and
+        with the test's lessons folder, where a call writes a handed file.
         Each file holds the plan's header lines alone, which is all that
         `plan_header` reads."""
         for p in state.plans:
             with open(os.path.join(self.plans, p["file"]), "w") as f:
                 f.write("".join("%s: %s\n" % (k, v) for k, v in p.items() if k != "file"))
-        return state._replace(by_label={**state.by_label, "plans": [self.plans]})
+        return state._replace(by_label={**state.by_label, "plans": [self.plans],
+                                        "lessons": [self.lessons]})
+
+    def handed_on_disk(self):
+        """Return the text of the unit u's handed file, or None where the
+        lessons folder holds none."""
+        path = os.path.join(self.lessons, "u" + step.HANDED_SUFFIX)
+        if not os.path.exists(path):
+            return None
+        with open(path) as f:
+            return f.read()
 
     def status_on_disk(self, name):
         """Return the `Status:` that the file of plan name holds."""
@@ -523,7 +540,7 @@ class MainTest(unittest.TestCase):
             status = step.main(list(argv), cwd=self.root, home=self.home,
                                read=lambda cwd, home: self.state,
                                fresh=lambda cwd, home: self.fresh,
-                               enter=self.enter)
+                               enter=self.enter, today=TODAY)
         return status, out.getvalue(), err.getvalue()
 
     def enter(self, run_in, main, worktree, branch, start):
@@ -557,8 +574,9 @@ class MainTest(unittest.TestCase):
         # Plans a and b, b stacked on a, have open pull requests with green
         # heads, so `open` starts both at their review. The test runs the
         # printed command of each approval in landing order and reads the
-        # plans' files after each. The message then leads to the step
-        # `handover`, and the call of that step prints it.
+        # plans' files after each. The approval of b prints the message,
+        # which writes the unit's handed file. The message then leads to the
+        # step `handover`, and the call of that step prints it.
         self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")],
                                           branches=[branch("a", "open", 1),
                                                     branch("b", "open", 2)],
@@ -574,7 +592,9 @@ class MainTest(unittest.TestCase):
                           "approved, and no pull request waits for its review")
         self.assertEqual((self.status_on_disk("a"), self.status_on_disk("b")),
                          ("reviewed", "reviewed"))
-        out = self.follow(out, "the message is written, and the unit is ready for the merge")
+        self.assertEqual(self.handed_on_disk(),
+                         "Unit: u\nDate: 2026-12-03\nBranch: a\nBranch: b\n")
+        out = self.follow(out, "the message is written, and the unit is ready for its postmortem")
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["handover"].title), out)
 
     def follow(self, out, *path):
@@ -719,6 +739,58 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertEqual(out, "")
         self.assertIn("message", err)
+        self.assertIsNone(self.handed_on_disk())
+
+    def test_the_message_of_a_reviewed_unit_writes_its_handed_file(self):
+        # Each row holds the statuses of plans a and b, the first line of the
+        # file `u.md` where the lessons folder holds one, and the handed file
+        # that the message writes, or None. The heads of the pull requests
+        # are still running, which holds no mark back.
+        handed = "Unit: u\nDate: 2026-12-03\nBranch: a\nBranch: b\n"
+        rows = {
+            "every plan reviewed": (("reviewed", "reviewed"), None, handed),
+            "a plan not reviewed": (("reviewed", "approved"), None, None),
+            "the unit's record exists": (("reviewed", "reviewed"), "Unit: u", None),
+            # A file `u.md` whose first line names another unit is no record
+            # of u, as where u is `w-handed` and the file is w's handed file.
+            "a file of another unit": (("reviewed", "reviewed"), "Unit: w", handed),
+        }
+        running = [pull(1, "a", "PENDING"), pull(2, "b", "PENDING")]
+        for name, ((status_a, status_b), record, expected) in rows.items():
+            with self.subTest(name):
+                shutil.rmtree(self.lessons, ignore_errors=True)
+                if record:
+                    os.makedirs(self.lessons)
+                    with open(os.path.join(self.lessons, "u.md"), "w") as f:
+                        f.write(record + "\n")
+                self.state = self.on_disk(a_state(
+                    plans=[plan("a", status=status_a), plan("b", "a", status=status_b)],
+                    branches=[branch("a", "open", 1), branch("b", "open", 2)], pulls=running))
+                self.fresh = (running, None)
+                self.call("open")
+                status, _, err = self.call("message", "--issue", "a", "--unit", "u")
+                self.assertEqual(status, 0, err)
+                self.assertEqual(self.handed_on_disk(), expected)
+
+    def test_a_handed_file_that_cannot_be_written_leaves_the_run(self):
+        # A folder stands where the handed file goes, so its write fails
+        # after the read of the record found none. The run file then holds
+        # what `open` wrote, and the same command can write the file again.
+        self.state = self.on_disk(a_state(plans=[plan("a", status="reviewed")],
+                                          branches=[branch("a", "open", 1)],
+                                          pulls=[pull(1, "a")]))
+        self.fresh = ([pull(1, "a")], None)
+        os.makedirs(os.path.join(self.lessons, "u" + step.HANDED_SUFFIX))
+        self.call("open")
+        path = step.run_path(self.root, "u", self.home)
+        with open(path) as f:
+            before = f.read()
+        status, out, err = self.call("message", "--issue", "a", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(len(err.splitlines()), 1)
+        with open(path) as f:
+            self.assertEqual(f.read(), before)
 
     def test_a_refused_entry_leaves_the_plans(self):
         # Every step of an issue enters the unit's worktree before it writes

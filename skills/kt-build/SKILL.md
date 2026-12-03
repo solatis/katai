@@ -1,9 +1,9 @@
 ---
 name: kt-build
-description: Open the build stage -- per issue, in landing order, cut the branch, land the commits its approved plan lists with their comments and document rows, run the checks, push and open the pull request and watch its CI; then show one review per pull request, bottom of a stack first, post the build-stage message, and open the merge stage once every plan of the unit is reviewed and every head is green. The plan stage runs the build's step script after the owner approves the plans, and the owner types `kt-build` to resume a unit. No model opens it otherwise.
+description: Open the build stage -- per issue, in landing order, cut the branch, land the commits its approved plan lists with their comments and document rows, run the checks, push and open the pull request and watch its CI; then show one review per pull request, bottom of a stack first, post the build-stage message, and open the postmortem stage once every plan of the unit is reviewed and every head is green, which opens the merge after the unit's postmortem. The plan stage runs the build's step script after the owner approves the plans, and the owner types `kt-build` to resume a unit. No model opens it otherwise.
 disable-model-invocation: true
 argument-hint: "[item, branch or unit slug ... | all plans]"
-allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-merge/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-merge/../kt-postmortem/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-merge/../kt-postmortem/scripts/postmortem_task.py" *)
+allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-postmortem/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-postmortem/scripts/postmortem_task.py" *)
 ---
 
 # kt-build -- the build stage
@@ -33,10 +33,9 @@ python3 "{{skill_dir}}/scripts/step.py" open
 It prints the issues of the run and where each starts. Each step ends with
 the command of each way it can end.
 
-The `allowed-tools` line also names the merge's step script, because this
-session runs the merge once the unit is ready, and the merge runs the
-postmortem stage's step script and task script after its closing lines. Each
-stage builds the next stage's path from the path its own script ran by, so
-the merge's script runs as `<this skill>/../kt-merge/scripts/step.py` and the
-postmortem's as `<this skill>/../kt-merge/../kt-postmortem/scripts/<script>`,
-and the line names each path in that form.
+The `allowed-tools` line also names the postmortem stage's step script and
+task script, because this session runs the postmortem once the unit is ready.
+Each stage builds the next stage's path from the path its own script ran by,
+so the postmortem's scripts run as
+`<this skill>/../kt-postmortem/scripts/<script>`, and the line names each
+path in that form.

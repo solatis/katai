@@ -1,5 +1,5 @@
 """Tests of the texts of `kt-postmortem` against the table of steps, against
-the merge's step script and through the task script."""
+the build's step script and through the task script."""
 
 import contextlib
 import io
@@ -71,14 +71,14 @@ class TextsOfTheCloneTest(unittest.TestCase):
         self.root = tempfile.mkdtemp(prefix="kt-postmortem-texts-")
         self.addCleanup(shutil.rmtree, self.root)
 
-    def test_the_form_of_the_handed_file_is_the_merges(self):
-        # The merge's step script writes the handed file, and this stage
+    def test_the_form_of_the_handed_file_is_the_builds(self):
+        # The build's step script writes the handed file, and this stage
         # finds a unit by its name and its `Unit:` line.
-        with open(os.path.join(SKILLS, "kt-merge", "scripts", "step.py")) as f:
-            merge = f.read()
+        with open(os.path.join(SKILLS, "kt-build", "scripts", "step.py")) as f:
+            build = f.read()
         for name in ("HANDED_SUFFIX", "UNIT_LINE"):
             with self.subTest(name):
-                found = re.search(r'^%s = "([^"]+)"$' % name, merge, re.M)
+                found = re.search(r'^%s = "([^"]+)"$' % name, build, re.M)
                 self.assertEqual(found.group(1), getattr(postmortem_state, name))
 
     def run_task(self, which):

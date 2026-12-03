@@ -19,6 +19,7 @@ A call that cannot be printed, such as a step that no outcome leads to, exits
 was.
 """
 
+import datetime
 import hashlib
 import json
 import os
@@ -42,6 +43,13 @@ STEPS_FOLDER = os.path.join(SKILL, "steps")
 STAGE = os.path.basename(SKILL)
 # The run files of every repository lie in one folder of katai's state folder.
 RUNS = STATE_FOLDER + ("runs",)
+# The ending of the file in the lessons folder that marks a reviewed unit as
+# waiting for its postmortem, `<unit>-handed.md`. The postmortem stage finds
+# the unit by it, and a test of that stage pins its copy to this one.
+HANDED_SUFFIX = "-handed.md"
+# The first line of a handed file, which names its unit. The record of a
+# unit, `<unit>.md` in the same folder, opens with the same line.
+UNIT_LINE = "Unit: %s"
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
@@ -473,6 +481,24 @@ def issue_when_unit_ready(state, facts):
     return None
 
 
+def unit_to_mark(state, facts, head):
+    """Return the run's unit where every plan that the merge lands reads
+    `Status: reviewed` and head, the first line of the unit's record as
+    `record_head` read it, does not name the unit, else None."""
+    unit = unit_of_run(state, facts)
+    plans = plans_to_merge(state, facts)
+    # Only the statuses count, and the heads do not, because the merge lands
+    # every reviewed plan. A unit whose runs still go is then marked before
+    # the owner can type `kt-merge` for it.
+    if not plans or any(p.get("Status") != REVIEWED_STATUS for p in plans):
+        return None
+    # A unit with a record has had its postmortem. A `kt-build` typed after
+    # the record comes to the message again, and a second mark would ask the
+    # owner for a second pick. Only the first line names the record's unit,
+    # because the record of a unit `x-handed` is the handed file of `x`.
+    return None if head == UNIT_LINE % unit else unit
+
+
 # ---------------------------------------------------------------------------
 # The parts and the values of the steps
 # ---------------------------------------------------------------------------
@@ -666,19 +692,31 @@ def message_values(state, facts):
             "held_back": bullets(held) if plans else "every plan of the unit merged"}
 
 
-def merge_script(script):
-    """Return the path of the merge stage's step script, in the folder
-    `kt-merge` beside the build's skill folder. script is the path that this
-    script ran by.
+def postmortem_script(script):
+    """Return the path of the postmortem stage's step script, in the folder
+    `kt-postmortem` beside the build's skill folder. script is the path that
+    this script ran by.
 
     The path keeps the prefix that script was run by, `..` included. Each
     skill that runs the build's script, the plan and seed skills included,
-    names the merge's path in that form in its `allowed-tools` line, so the
-    agent approves the merge's commands in the same session as the
+    names the postmortem's path in that form in its `allowed-tools` line, so
+    the agent approves the postmortem's commands in the same session as the
     build's.
     """
-    return os.path.join(os.path.dirname(os.path.dirname(script)), "..", "kt-merge",
+    return os.path.join(os.path.dirname(os.path.dirname(script)), "..", "kt-postmortem",
                         "scripts", "step.py")
+
+
+def handed_file(state, unit):
+    """Return the path of the file that marks the unit for its postmortem."""
+    return os.path.join(labelled(state, "lessons"), unit + HANDED_SUFFIX)
+
+
+def handed_text(unit, branches, today):
+    """Return the text of the handed file of unit: its `Unit:` line, the
+    date and one line per branch."""
+    return "".join([UNIT_LINE % unit + "\n", "Date: %s\n" % today.isoformat()]
+                   + ["Branch: %s\n" % b for b in branches])
 
 
 def handover_parts(state, facts):
@@ -690,23 +728,29 @@ def handover_parts(state, facts):
 
 def handover_values(state, facts):
     """Return the values of the step `handover`: the unit, the plans folder,
-    the files of the plans that the merge lands, the checkout, the handover
-    tools, and the merge's step script in two forms. `main` prints the step
-    only where `checked_ready` finds every one of those plans reviewed and
-    green.
+    the files of the plans that the merge lands, the lessons folder, the
+    unit's handed file, the checkout, the handover tools, and the postmortem
+    stage's step script in two forms. `main` prints the step only where
+    `checked_ready` finds every one of those plans reviewed and green.
 
     A session after a handover has no skill open and runs the
     resolved path, which the permission rules that the installer writes
     approve.
     """
-    script = merge_script(facts["script"])
-    return {"unit": unit_of_run(state, facts), "plans_folder": labelled(state, "plans"),
+    unit = unit_of_run(state, facts)
+    script = postmortem_script(facts["script"])
+    return {"unit": unit, "plans_folder": labelled(state, "plans"),
             "plans": bullets([p["file"] for p in plans_to_merge(state, facts)]),
+            "lessons_folder": labelled(state, "lessons"),
+            # `checked_ready` refuses the step in a run without a unit, so
+            # `<unit>` never prints.
+            "handed_file": handed_file(state, unit or "<unit>"),
             "checkout": labelled(state, "checkout"),
             "handover_tools": handover_tools.tools_entry(state.handover_tools),
             # The installer normalises the paths of its rules the same way,
             # by their text and without following links.
-            "merge_script": script, "resolved_merge_script": os.path.normpath(script)}
+            "postmortem_script": script,
+            "resolved_postmortem_script": os.path.normpath(script)}
 
 
 # ---------------------------------------------------------------------------
@@ -788,16 +832,17 @@ STEPS = {
         to("review", "the rule is a file outside the repository, shown in a chapter of its "
                      "own"),
     ), None),
-    # The message leads on only where the unit is ready for the merge, and
-    # else it ends the turn.
+    # The message leads on only where the unit is ready for its postmortem
+    # and its merge, and else it ends the turn.
     "message": Step("the build-stage message", fixed_parts("message"), message_values, (
-        to("handover", "the message is written, and the unit is ready for the merge",
+        to("handover", "the message is written, and the unit is ready for its postmortem",
            issue_when_unit_ready),
     ), None),
-    # The last step: its text names the merge's command, which the session
-    # runs after the handover or in this session.
-    "handover": Step("hand the unit to the merge stage", handover_parts, handover_values, (),
-                     None),
+    # The last step: its text names the postmortem's command, which the
+    # session runs after the handover or in this session. The postmortem
+    # opens the merge of the unit when the unit's postmortem ends.
+    "handover": Step("hand the unit to the postmortem stage", handover_parts, handover_values,
+                     (), None),
 }
 # The options that `open` takes: the owner's words for the issues, and the
 # unit where the plans of the run name more than one.
@@ -1240,6 +1285,25 @@ def write_status(folder, plan, status):
     return {**plan, "Status": status}
 
 
+def record_head(state, unit):
+    """Return the first line of the unit's record, `<unit>.md` in the lessons
+    folder, or None where the file does not exist. Raises OSError where the
+    file cannot be read."""
+    try:
+        with open(os.path.join(labelled(state, "lessons"), unit + ".md")) as f:
+            return f.readline().rstrip("\r\n")
+    except FileNotFoundError:
+        return None
+
+
+def write_handed_file(path, text):
+    """Write the text of a handed file at path, and create its folder where
+    it does not exist."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+
+
 def with_tree(state, run_in, worktree):
     """Return state with the counts of changes of the unit's worktree, or
     with counts of zero where no worktree exists yet or the run has no unit.
@@ -1250,15 +1314,17 @@ def with_tree(state, run_in, worktree):
 
 
 def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
-         enter=enter_issue):
+         enter=enter_issue, today=None):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-build: <reason>` on stderr when the call is
     refused, the step cannot be printed, the pull requests cannot be read
-    again, a plan's status cannot be written, the unit's worktree cannot be
-    brought to the issue's branch or the run file cannot be written. read
-    reads the repository, fresh reads the owner's open pull requests and enter
-    brings the worktree to the branch, and a test passes functions of its own.
+    again, a plan's status or the unit's handed file cannot be written, the
+    unit's worktree cannot be brought to the issue's branch or the run file
+    cannot be written. read reads the repository, fresh reads the owner's
+    open pull requests and enter brings the worktree to the branch, and a
+    test passes functions of its own. today is the date that a handed file
+    carries.
     """
     # `open` reads the state from the repository, and every later call reads
     # it from the run file of the main checkout and the unit, so that two
@@ -1279,16 +1345,21 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     # 4. We write the status that the call sets into the plan's file and into
     #    the state, before the step is put together, because the step reads
     #    the statuses: the lines of the message's issues and the test whether
-    #    the unit is ready for the merge. The run file then records the new
-    #    status, so that a later call and the plans folder agree. A write
+    #    the unit is ready for its postmortem. The run file then records the
+    #    new status, so that a later call and the plans folder agree. A write
     #    that fails prints one line, and the same command writes the status
     #    again.
     # 5. We put the step together, and record the state and the facts in the
-    #    run file.
+    #    run file. A message whose unit `unit_to_mark` names writes the
+    #    unit's handed file first, so that a postmortem that the owner types
+    #    in a cleared session finds the unit, also where the chain stops at
+    #    the message. A write that fails leaves the run file as it was, and
+    #    the same command writes the handed file again.
     # 6. We print the step only after the run file is written, and print
     #    nothing where a call was refused.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
+    today = today or datetime.date.today()
     script = invoked_path(sys.argv[0])
     try:
         # `main` parses before it reads or writes the run file, so that a
@@ -1355,6 +1426,11 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         # 5. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
+        marked = (unit_to_mark(state, facts, record_head(state, unit_of_run(state, facts)))
+                  if name == "message" else None)
+        if marked:
+            branches = [p["Branch"] for p in plans_to_merge(state, facts) if p.get("Branch")]
+            write_handed_file(handed_file(state, marked), handed_text(marked, branches, today))
         # A stop writes no run file, and removes the run file of its unit, so
         # that a later call names `open`. The runs of other units belong to
         # other sessions and stay. A run without a unit has no run file.

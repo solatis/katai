@@ -1,13 +1,20 @@
-"""Tests of the texts of `kt-build` against the table of steps."""
+"""Tests of the texts of `kt-build` against the table of steps, and against
+the scripts and texts of other skills in the clone that the build hands its
+unit to."""
 
+import importlib.util
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
-from test_step import SITUATIONS  # noqa: E402
+from test_step import SITUATIONS, a_state, plan  # noqa: E402
+
+SKILLS = os.path.dirname(step.SKILL)
 
 
 class StepTextsTest(unittest.TestCase):
@@ -41,6 +48,61 @@ class StepTextsTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertIsNone(plugin.search(text))
 
+
+
+def postmortem_state():
+    """Return the postmortem stage's `state.py` of the clone as a module.
+    It is loaded by its path under a name of its own, because the build's
+    own `state` module already holds the name `state`."""
+    path = os.path.join(SKILLS, "kt-postmortem", "scripts", "state.py")
+    spec = importlib.util.spec_from_file_location("postmortem_state", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class TextsOfTheCloneTest(unittest.TestCase):
+    def test_each_skill_that_reaches_the_postmortem_allows_its_scripts(self):
+        # Each row holds a skill whose session runs the build's script,
+        # kt-build included, and the path by which it runs it. The build
+        # builds the postmortem's path from that path.
+        rows = {"kt-build": "{{skill_dir}}/scripts/step.py",
+                "kt-plan": "{{skill_dir}}/../kt-build/scripts/step.py",
+                "kt-start": "{{skill_dir}}/../kt-plan/../kt-build/scripts/step.py",
+                "kt-start-next": "{{skill_dir}}/../kt-start/../kt-plan/../kt-build/scripts/step.py"}
+        for skill, script in rows.items():
+            with self.subTest(skill):
+                with open(os.path.join(SKILLS, skill, "SKILL.md")) as f:
+                    text = f.read()
+                postmortem = step.postmortem_script(script)
+                # The postmortem's task script lies beside its step script.
+                task = os.path.join(os.path.dirname(postmortem), "postmortem_task.py")
+                for path in (postmortem, task):
+                    self.assertIn('Bash(python3 "%s" *)' % path, text)
+
+    def test_the_record_form_is_the_postmortems(self):
+        # The build reads the first line of the unit's record and asks
+        # whether it names the unit, and the postmortem's `names_unit` asks
+        # the same of a whole file. The unit is `x-handed`, whose record has
+        # the name of the handed file of a unit `x`. Each row is the text of
+        # that file.
+        names_unit = postmortem_state().names_unit
+        unit = "x-handed"
+        rows = {"a record of the unit": "Unit: x-handed\nDate: 2026-12-03\n",
+                "a record of another unit": "Unit: w\n",
+                "the handed file of x": "Unit: x\nDate: 2026-12-03\nBranch: a\n",
+                "an empty file": ""}
+        root = tempfile.mkdtemp(prefix="kt-build-texts-")
+        self.addCleanup(shutil.rmtree, root)
+        state = a_state(plans=[plan("a", status="reviewed", unit=unit)])
+        state = state._replace(by_label={**state.by_label, "lessons": [root]})
+        for name, text in rows.items():
+            with self.subTest(name):
+                with open(os.path.join(root, unit + ".md"), "w") as f:
+                    f.write(text)
+                head = step.record_head(state, unit)
+                marked = step.unit_to_mark(state, {"unit": unit}, head)
+                self.assertEqual(marked is None, names_unit(text, unit))
 
 if __name__ == "__main__":
     unittest.main()

@@ -83,11 +83,11 @@ RULES_PREFIX = "rules-"
 
 # The ending of the file that marks a unit, the issues that one seed, the
 # first stage of katai, started together, as waiting for its postmortem, a
-# copy of `HANDED_SUFFIX` of the merge's step script, which writes the file.
+# copy of `HANDED_SUFFIX` of the build's step script, which writes the file.
 # A test pins the two.
 HANDED_SUFFIX = "-handed.md"
 # The first line of a handed file and of a candidates file, which names the
-# file's unit. The merge's step script writes it into the handed file by its
+# file's unit. The build's step script writes it into the handed file by its
 # own `UNIT_LINE`, and a test pins this copy to that one.
 UNIT_LINE = "Unit: %s"
 # The ending of the file of a unit's candidate lessons, the lessons that the
@@ -234,7 +234,8 @@ def waiting_and_candidates(names, read):
     of one file by its name."""
     waiting, candidates = [], {}
     for name in names:
-        # `<unit>-handed.md` marks a unit that the merge completed.
+        # `<unit>-handed.md` marks a unit whose plans the build marked
+        # reviewed.
         if name.endswith(HANDED_SUFFIX):
             unit = name[: -len(HANDED_SUFFIX)]
             # The record of a unit, the file of its lessons, is `<unit>.md`,

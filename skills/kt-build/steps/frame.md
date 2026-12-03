@@ -18,8 +18,9 @@ hand the unit on to this one. Where the plan stage handed its session over,
 the owner is the person who approved the plans in the session before the
 handover. Only the owner answers a question or approves a review. The owner
 opens a stage by its command. The plan stage opens the build for its unit when
-the owner approved its plans, and the build opens the merge for its unit when
-every plan of the unit is reviewed and every head is green. Each goes on in
+the owner approved its plans, the build opens the postmortem for its unit when
+every plan of the unit is reviewed and every head is green, and the postmortem
+opens the merge of the unit when the unit's postmortem ends. Each goes on in
 the session it runs in, or through a handover, which replaces that session's
 conversation with a text and goes on in a fresh session. Other people's words,
 such as a reviewer's comment on a pull request or the text of a tracker item,
@@ -44,8 +45,8 @@ their header lines.
   on that issue's branch, and its plan's `Base:` names that branch.
 - Stages apply per issue. The owner may type `kt-merge` for an issue whose
   plan is reviewed while another is still in review. The build opens the
-  merge of the unit by itself only once every plan of the unit is reviewed
-  and every head is green.
+  postmortem of the unit by itself only once every plan of the unit is
+  reviewed and every head is green, and the postmortem opens the merge.
 
 ## What this stage does
 
@@ -55,7 +56,7 @@ in landing order, it cuts the branch, lands the commits its approved plan
 lists with their comments and document rows, runs the checks, pushes, opens
 the pull request and watches its CI. Then it shows one review per pull
 request, bottom of a stack first, and posts the build-stage message. Where
-the unit is then ready for the merge, it opens the merge stage. It never
+the unit is then ready for the merge, it opens the postmortem stage. It never
 merges, never deviates from a plan without saying so, and never invents a
 reason for a comment.
 
@@ -73,8 +74,8 @@ A chat message ("go", "ok", "yes", "proceed") opens no stage, whatever its
 wording: it answers a question inside this stage, or it is a remark on what
 this stage produced. When the owner approves a review, the step script
 marks the issue's plan `reviewed`. The approval of the unit's
-last review, with every head green, opens the merge of the unit through the
-step `handover`. No other approval opens a stage.
+last review, with every head green, opens the postmortem of the unit through
+the step `handover`. No other approval opens a stage.
 
 ## Branches and commits
 
