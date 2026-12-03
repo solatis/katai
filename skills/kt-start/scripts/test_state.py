@@ -237,10 +237,7 @@ class HostRuleTest(unittest.TestCase):
 class ReadHostRuleTest(unittest.TestCase):
     def test_an_answer_without_the_rules_is_unknown_and_not_nothing_required(self):
         # gh answers the GraphQL query with data that holds no repository,
-        # and the rulesets with an empty list. The read calls `call("gh",
-        # "api", "graphql", ...)` for the query, and each answer is (exit
-        # status, stdout, stderr). `graphql` takes the value of "data" from
-        # stdout, so the read sees data without a repository.
+        # and the rulesets with an empty list.
         def call(*args):
             return (0, json.dumps({"data": {}}), "") if "graphql" in args else (0, "[]", "")
         self.assertEqual(state.read_host_rule(call, "owner/repo", "main"),
