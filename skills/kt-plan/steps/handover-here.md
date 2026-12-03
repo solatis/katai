@@ -8,5 +8,5 @@ python3 "{{build_script}}" open --unit {{unit}}
 ```
 
 From there the build stage's frame, the text that every step of the build
-rests on, holds, and the plan stage's limits on
-what it writes no longer apply.
+rests on, holds, and the plan stage's limits on what it writes, such as no
+branch and no commit, no longer apply.
