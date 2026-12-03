@@ -22,22 +22,25 @@ the same session (owner, 2026-12-03).
 - The plan stage opens the build. Its step `approve` sets each plan's
   `Status:` to `approved` and deletes the seed report, and its step
   `handover` then runs the build's step script with `open --unit <unit>`.
-  `--unit` keeps the approved plans of that unit, where the words of
-  `--issues` would also match the item, branch or slug of another unit's
-  plan.
+  The build's `open` takes `--unit` and keeps the approved plans of that
+  unit. The words of `--issues` would also match the item, branch or slug of
+  another unit's plan.
 - The step `handover` reads the plans folder again and refuses to print
   until every plan of the unit reads `Status: approved` on disk, as the
-  seed's step refuses before its report is written. The build halts every
-  issue of a plan that is not approved, so the state goes to disk before
+  seed's step refuses before its report is written. The build that
+  `--unit` opens takes only the unit's approved plans and leaves out a plan
+  that still reads `draft` without a word, so the statuses go to disk before
   the handover.
 - The next stage is reached by the path of its step script, built from the
   path that the current stage's script ran by, as record 0020 describes. The
-  build skill keeps its gate, so no model opens it by its name. Each skill
+  build skill keeps its gate, `disable-model-invocation: true`, so no model
+  opens it by its name. Each skill
   whose session can reach the build names that path in its `allowed-tools`
   lines: the plan skill, and the seed's two skills, whose sessions run the
   plan stage.
 - The plan's `Status:` line is the state of an issue across the stages, and
-  the plan stage's plan shape says what each value means (owner,
+  the plan stage's text that gives the form of a plan says what each value
+  means (owner,
   2026-12-03).
 
 ## Rejected alternatives
@@ -60,6 +63,7 @@ the same session (owner, 2026-12-03).
 - Building a path from the path a script ran by departs from rule 10 of
   `code.md` for each stage that opens the next, as `AGENTS.md` records.
 - A session that came in through a handover runs the plan script by its
-  resolved path. Where it then has no handover tool, the build's path holds
+  resolved path. Where it then has no handover tool, as when the owner turns
+  the plugin off after the seed handed over, the build's path holds
   `..`, which no written permission rule names, and the agent asks once
   before the command.
