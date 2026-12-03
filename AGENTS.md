@@ -79,26 +79,27 @@ This file is for agents that change katai itself.
   the run. The merge is the last stage and opens no other. Its tests are in
   its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-postmortem/` is the postmortem stage in that form. The build
-  opens it for a unit once every plan of the unit reads `Status: reviewed`
-  and every head is green, and the owner types it to resume. It finds a
-  unit by `<unit>-handed.md` in the lessons folder, which the build writes
-  when it prints its step `message` for a unit whose plans all read
-  `Status: reviewed` and whose record is absent. Opened for a named unit
-  without that file, it goes to its step `handover`. It keeps one run file
-  per checkout and unit. It resumes from `<unit>-candidates.md`, the file of
-  the unit's candidate lessons and the owner's answer to them, at the step
+  opens it for a unit once every plan of the unit reads `Status: reviewed` and
+  every head is green, and the owner types it to resume. It finds a unit by
+  `<unit>-handed.md` in the lessons folder, which the build writes when it
+  prints its step `message` for a unit whose plans all read `Status: reviewed`
+  and whose record is absent. Opened for a named unit without that file, it
+  goes to its step `handover` where every plan of the unit reads
+  `Status: reviewed`, and stops where its build is not done. It keeps one run
+  file per checkout and unit. It resumes from `<unit>-candidates.md`, the file
+  of the unit's candidate lessons and the owner's answer to them, at the step
   where the owner picks the lessons, the step where the reader drafts the
-  record, or the step that writes the record. After the unit's postmortem,
-  its step `handover` hands the session over where the install recorded a
-  handover tool, with a text that ends by running the step script of
-  `kt-merge` for the unit, or runs that script in the same session, so
-  `kt-postmortem` needs `kt-merge` beside it (record 0024).
-  `tasks/` holds the task of its reader, which `scripts/postmortem_task.py`
-  writes into a file for the subagent `subagents/kt-remark-reader.md`.
-  `scripts/postmortem_task.py` imports `reader_task.py` and `role_models.py`
-  of `kt-standards`, and `scripts/state.py` imports its `handover_tools.py`,
-  so it needs that skill beside it. Its tests are in its
-  `scripts/`: `python3 -m unittest` in that folder.
+  record, or the step that writes the record. After the unit's postmortem, its
+  step `handover` hands the session over where the install recorded a handover
+  tool, with a text that ends by running the step script of `kt-merge` for the
+  unit, or runs that script in the same session, so `kt-postmortem` needs
+  `kt-merge` beside it (record 0024). `tasks/` holds the task of its reader,
+  which `scripts/postmortem_task.py` writes into a file for the subagent
+  `subagents/kt-remark-reader.md`. `scripts/postmortem_task.py` imports
+  `reader_task.py` and `role_models.py` of `kt-standards`, and
+  `scripts/state.py` imports its `handover_tools.py`, so it needs that skill
+  beside it. Its tests are in its `scripts/`: `python3 -m unittest` in that
+  folder.
 - `skills/kt-github/` holds the commands of the pull-request and merge
   steps, and its watchers of checks and reviews in `scripts/`. The model also
   loads it when pull-request work comes up outside a stage, and another
