@@ -56,7 +56,8 @@ FRESH_STEPS = ("review", "message")
 WORKTREE_PREFIX = "unit-"
 # Where the build of an issue starts: the name of its first step, or why it
 # has none. PAST is the start of an issue whose build review the owner
-# approved, which no step of the build runs again.
+# approved and whose head did not end red since, which no step of the build
+# runs again.
 BRANCH, CI, REVIEW, HALTED, MERGED, PAST = "branch", "ci", "review", "halted", "merged", "past"
 # The plan's `Status:` once the owner approved the build review of its pull
 # request. The plan stage writes the statuses before it, `draft` and
@@ -228,18 +229,22 @@ def start_of(plan, state, worktree, run_branches=()):
     run_branches are the branches of the run's plans, which the run may cut
     before this one."""
     # The first case that applies returns. The reviewed plan, the plan that
-    # is not approved, the branch that two plans name, the branch that a
-    # checkout other than the unit's worktree holds and the checks of an open
-    # pull request have their places for a reason. A branch that the unit's
+    # is neither approved nor reviewed, the branch that two plans name, the
+    # branch that a checkout other than the unit's worktree holds and the
+    # checks of an open pull request have their places for a reason. A branch that the unit's
     # worktree holds goes on, because the step script switches that worktree
     # from branch to branch.
     name = plan.get("Branch")
+    pull = pull_of(name, state)
     # A reviewed plan is tested first, because its build is over and nothing
-    # of its branch is read again.
-    if plan.get("Status") == REVIEWED_STATUS:
+    # else of its branch is read again. A head that ended red after the
+    # approval goes on through the cases below to the CI of its head, whose
+    # fix the owner reviews again.
+    if plan.get("Status") == REVIEWED_STATUS and not (pull and pull["checks"] in RED):
         return Start(PAST, "the owner approved its build review, and it waits for `kt-merge`")
-    # Nothing of a plan that is not approved, such as a draft, is built.
-    if plan.get("Status") != "approved":
+    # Nothing of a plan that is neither approved nor reviewed, such as a
+    # draft, is built.
+    if plan.get("Status") not in ("approved", REVIEWED_STATUS):
         return Start(HALTED, "the plan is not approved")
     # A branch that a second plan names is a stop before anything of the
     # branch is read, because no step can tell the two issues apart.
@@ -254,7 +259,6 @@ def start_of(plan, state, worktree, run_branches=()):
     if branch and branch["worktree"] and worktree and \
             os.path.realpath(branch["worktree"]) != os.path.realpath(worktree):
         return Start(HALTED, "the worktree %s holds the branch %s" % (branch["worktree"], name))
-    pull = pull_of(name, state)
     # The checks of an open pull request are tested before its review,
     # because a head whose runs are still going or ended red is watched or
     # fixed and not reviewed, and one on which nothing ran stops.

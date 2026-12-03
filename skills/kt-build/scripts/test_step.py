@@ -125,6 +125,12 @@ class StartOfTest(unittest.TestCase):
         here, there = TOP, "/elsewhere"
         cases = {
             "a reviewed plan": (a_state(plans=[plan("a", status="reviewed")]), step.PAST),
+            "a reviewed plan whose head ended red": (
+                a_state(plans=[plan("a", status="reviewed")], branches=[branch("a", "open", 4)],
+                        pulls=[pull(4, "a", "FAILURE")]), step.CI),
+            "a reviewed plan whose runs still go": (
+                a_state(plans=[plan("a", status="reviewed")], branches=[branch("a", "open", 4)],
+                        pulls=[pull(4, "a", "PENDING")]), step.PAST),
             "a draft plan": (a_state(plans=[plan("a", status="draft")]), step.HALTED),
             "no branch and no pull request": (a_state(plans=[a]), step.BRANCH),
             "no local branch and a merged pull request": (
@@ -554,6 +560,20 @@ class MainTest(unittest.TestCase):
             status, out, err = self.call(*argv_of(next_commands(out)[words]))
             self.assertEqual(status, 0, err)
         return out
+
+    def test_a_reviewed_plan_whose_head_ended_red_goes_back_to_its_review(self):
+        # Plan a reads reviewed, and its head ended red after the approval.
+        # `open` starts it at its CI, and the review that follows sets it
+        # back to approved on disk.
+        red = [pull(1, "a", "FAILURE")]
+        self.state = self.on_disk(a_state(plans=[plan("a", status="reviewed")],
+                                          branches=[branch("a", "open", 1)], pulls=red))
+        self.fresh = ([pull(1, "a")], None)
+        _, out, _ = self.call("open")
+        out = self.follow(out, "the first issue to build has an open pull request whose runs "
+                               "are going or ended red",
+                          "no issue is left to build, and a pull request waits for its review")
+        self.assertEqual(self.status_on_disk("a"), "approved")
 
     def test_an_unwritable_plan_gives_one_line(self):
         self.call("open")
