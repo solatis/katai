@@ -58,14 +58,6 @@ def parts_of(pass_name):
     return ["postmortem.md", "postmortem-%s.md" % pass_name, "postmortem-end.md"]
 
 
-def main_checkout(state):
-    """Return the main checkout of the repository, which the reader opens."""
-    # The line reads `<top> (main)` or `<top> (linked, main <main>)`.
-    value = labelled(state, "checkout")
-    linked = value.partition(" (linked, main ")[2]
-    return linked[:-1] if linked else value.rpartition(" (main)")[0]
-
-
 def values_of(state, unit, pass_name):
     """Return the values of the task's placeholders, from the State of the
     postmortem's run file."""
@@ -77,7 +69,7 @@ def values_of(state, unit, pass_name):
     rules = (", ".join(state.rule_pulls) or "none") if state.rule_pulls is not None \
         else labelled(state, "rule pull requests")
     return {"unit": unit, "pass": pass_name, "owner": labelled(state, "owner"),
-            "main_checkout": main_checkout(state),
+            "main_checkout": labelled(state, "main"),
             "lessons_folder": labelled(state, "lessons"), "standards": STANDARDS,
             "rule_pulls": rules}
 

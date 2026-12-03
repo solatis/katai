@@ -144,6 +144,7 @@ class ReadStateTest(unittest.TestCase):
         self.assertEqual(s.by_label["lessons"], [lessons])
         self.assertEqual(s.by_label["plans"], [os.path.join(os.path.dirname(lessons), "plans")])
         self.assertEqual(s.by_label["checkout"], [os.path.realpath(self.work) + " (main)"])
+        self.assertEqual(s.by_label["main"], [os.path.realpath(self.work)])
         self.assertEqual((s.waiting, s.rule_pulls), ([], ["#3 (rules-steps)"]))
 
     def test_the_read_holds_the_statuses_of_the_plans(self):

@@ -25,7 +25,8 @@ def a_state(waiting=(), candidates=None, rule_pulls=(), lessons="/h/lessons", to
     the paths of the unit's files. tools maps an agent to its handover tool,
     and by default no agent has one. unit_statuses maps a unit to the
     statuses of its plans, and by default the plans folder holds none."""
-    by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
+    by_label = {"checkout": ["/r (main)"], "main": ["/r"], "github": ["owner/repo"],
+                "owner": ["own"],
                 "plans": ["/h/plans"], "lessons": [lessons]}
     return State(by_label, list(waiting), dict(candidates or {}), list(rule_pulls),
                  tools or {}, dict(unit_statuses or {}))

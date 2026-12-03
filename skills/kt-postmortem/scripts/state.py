@@ -122,8 +122,9 @@ Stop = namedtuple("Stop", "reason")
 LESSONS_UNREAD = "lessons unread"
 PLANS_UNREAD = "plans unread"
 # What the postmortem stage decides on.
-# - by_label maps a label, such as "checkout", "github", "owner", "plans" or
-#   "lessons", to its values in the order they were read.
+# - by_label maps a label, such as "checkout", "main", "github", "owner",
+#   "plans" or "lessons", to its values in the order they were read. "main"
+#   is the folder of the main checkout, which the reader opens.
 # - waiting holds the units with a handed file in the lessons folder, in the
 #   order of their files.
 # - candidates maps each unit with a candidates file to "unanswered" where
@@ -558,7 +559,8 @@ def read_state(call, checkout, github, home):
     plans = os.path.join(folder, "plans")
     statuses, plans_reason = read_unit_statuses(plans)
     lines = ([format_checkout(checkout.top, checkout.main), "github: " + repo, "host: " + host,
-              "plans: " + plans, "lessons: " + lessons, owner_line(login, repo)]
+              "main: " + checkout.main, "plans: " + plans, "lessons: " + lessons,
+              owner_line(login, repo)]
              + [unknown(label, reason) for label, reason in
                 ((LESSONS_UNREAD, lessons_reason), (PLANS_UNREAD, plans_reason),
                  ("rule pull requests", rules_reason))
