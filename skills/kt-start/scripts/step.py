@@ -459,8 +459,9 @@ def position(plan, state):
 def resume_values(state, facts):
     """Return the position and the next command of each issue in flight, as
     the lines the session shows."""
-    # `in_flight` gives the plans first, in their order, and then the seed
-    # reports and the pull requests that no plan names.
+    # `in_flight` gives the plans first, in their order, and then the entries
+    # that no plan names: seed reports, pull requests, and units that wait for
+    # their postmortem.
     entries = in_flight(state)
     positions = [position(p, state) + "; stage: " + stage
                  for p, (_, stage, _) in zip(state.plans, entries)]
