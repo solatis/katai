@@ -59,8 +59,15 @@ This file is for agents that change katai itself.
   every issue of a unit, the set of issues that the plans' `Unit:` line ties
   together, in one worktree of the unit, and switches that worktree from
   branch to branch. The worktree is `unit-<slug>` in `worktrees/` of katai's
-  state folder, unless a checkout already holds a branch of the unit. Its
-  tests are in its `scripts/`: `python3 -m unittest` in that folder.
+  state folder, unless a checkout already holds a branch of the unit. The
+  script marks a plan `Status: reviewed` when the owner approves its build
+  review. Its step `handover`, after the message of a unit whose plans are
+  all reviewed and whose heads are green, hands the session over where the
+  install recorded a handover tool, with a text that ends by running the
+  step script of `kt-merge` for the unit, or runs that script in the same
+  session. So `kt-build` needs `kt-merge` beside it, and `kt-standards` for
+  `handover_tools.py` (record 0022). Its tests are in its `scripts/`:
+  `python3 -m unittest` in that folder.
 - `skills/kt-merge/` is the merge stage in that form. Its reader runs the step
   check of each open pull request, its step `land` has one part per merge
   style, its step `worktree` removes the unit's worktree after the unit's
@@ -172,8 +179,8 @@ that repository's instruction file.
 - A stage that opens the next one builds the path of the next stage's scripts
   from the path its own script was run by, so that the `allowed-tools` lines
   of the skill that the owner typed in the session approve them. The seed
-  builds the path of the plan stage's scripts, and the plan stage builds the
-  path of the build's. The paths of the scripts of `kt-standards` stay real
+  builds the path of the plan stage's scripts, the plan stage builds the path
+  of the build's, and the build builds the path of the merge's. The paths of the scripts of `kt-standards` stay real
   paths, because no `allowed-tools` line names them. This departs from rule 10
   of `code.md`, one convention per concern, until a change moves every stage
   to one form, in which either every stage builds the next stage's path from
