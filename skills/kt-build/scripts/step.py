@@ -60,10 +60,10 @@ WORKTREE_PREFIX = "unit-"
 # approved and whose head did not end red since, which no step of the build
 # runs again.
 BRANCH, CI, REVIEW, HALTED, MERGED, PAST = "branch", "ci", "review", "halted", "merged", "past"
-# The plan's `Status:` once the owner approved the build review of its pull
-# request. The plan stage writes the statuses before it, `draft` and
-# `approved`.
-REVIEWED_STATUS = "reviewed"
+# The plan's `Status:` once the owner approved the plans, which the plan
+# stage writes, and once the owner approved the build review of its pull
+# request, which this stage writes.
+APPROVED_STATUS, REVIEWED_STATUS = "approved", "reviewed"
 Start = namedtuple("Start", "at reason")
 # Every issue whose build ran or runs in this stage gets a review, bottom of
 # a stack first.
@@ -159,7 +159,7 @@ def run_plans(state, facts):
     if not words:
         # A reviewed plan stays in the run, so that its issue is listed as past
         # the build and a later call for it is an issue of the run.
-        plans = [p for p in state.plans if p.get("Status") in ("approved", REVIEWED_STATUS)]
+        plans = [p for p in state.plans if p.get("Status") in (APPROVED_STATUS, REVIEWED_STATUS)]
     elif "all" in words:
         plans = list(state.plans)
     else:
@@ -245,7 +245,7 @@ def start_of(plan, state, worktree, run_branches=()):
         return Start(PAST, "the owner approved its build review, and it waits for `kt-merge`")
     # Nothing of a plan that is neither approved nor reviewed, such as a
     # draft, is built.
-    if plan.get("Status") not in ("approved", REVIEWED_STATUS):
+    if plan.get("Status") not in (APPROVED_STATUS, REVIEWED_STATUS):
         return Start(HALTED, "the plan is not approved")
     # A branch that a second plan names is a stop before anything of the
     # branch is read, because no step can tell the two issues apart.
@@ -1161,7 +1161,7 @@ def status_change(step, plan, facts):
     # the owner has not given yet, and the merge lands no plan meanwhile.
     if step == "review" and slug == facts.get("issue") and \
             plan.get("Status") == REVIEWED_STATUS:
-        return "approved"
+        return APPROVED_STATUS
     return None
 
 
