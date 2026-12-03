@@ -44,7 +44,7 @@ plan stage opens the build, and the build opens the merge.
   step script with `open --unit <unit>`. Otherwise the build-stage message
   names each issue that holds the merge back, and the stage ends.
 - The build's step script writes `Status: reviewed` itself. The commands of
-  the step `answer` that follow an approval carry `--approved <issue>`, and
+  the step `answer` that follow an approval carry `--reviewed <issue>`, and
   the call with that option writes the status into the plan's file and into
   the run's state before it prints. A call that shows the review of a
   reviewed plan again, as after a red run, sets the status back to
@@ -62,10 +62,11 @@ plan stage opens the build, and the build opens the merge.
 - The build takes a reviewed plan as past the build, and builds and reviews
   it no more, unless its head ended red after the approval. Such a head
   takes its issue back to the CI of its head and to its review, which sets
-  the status back to `approved`. A run whose issues are all past the build
-  or merged outside the stages goes straight to the message and from there
-  to the merge. `kt-start` with no argument names
-  `kt-merge` for a reviewed plan, and the plan stage counts a unit whose
+  the status back to `approved`. A run whose issues are past the build or
+  merged outside the stages, one at least past the build, goes straight to
+  the message and from there to the merge. A run of merged issues alone ends
+  at the list of issues. `kt-start` with no argument names `kt-merge` for a
+  reviewed plan whose head did not end red, and the plan stage counts a unit whose
   plans read `approved` or `reviewed` as through its stage.
 - The next stage is reached by the path of its step script, built from the
   path that the current stage's script ran by, as record 0020 describes. The
@@ -103,9 +104,11 @@ plan stage opens the build, and the build opens the merge.
   Rejected: two sources of the yes, and a merge that the build opens has no
   typed command.
 - The session writing `Status: reviewed`, and the step `message` reading the
-  plans folder again. Rejected: a fresh read without reviewed plans in the
-  run broke the call of the step `handover`, and the step script holds the
-  state, so it writes the status where its table of steps decides it.
+  plans folder again. Rejected: the build took only approved plans into its
+  run, so after a fresh read the run held no reviewed plan. The call of the
+  step `handover` then named an issue that was no issue of the run, and the
+  step script refused it. The step script holds the state, so it writes the
+  status where its table of steps decides it.
 
 ## Consequences
 
