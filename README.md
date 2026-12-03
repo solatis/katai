@@ -51,8 +51,9 @@ step:
 - The plan stage runs the build once you approve the plans.
 - The build runs the merge once you approved every build review of the unit
   and every head is green.
-- The merge runs the postmortem once it landed the last pull request of a
-  unit.
+- The merge runs the postmortem after the closing lines of a run that
+  landed the last pull request of a unit, once the run has landed every
+  pull request it could.
 
 Each approval of a build review marks its plan `Status: reviewed`, and the
 merge lands only the pull requests whose plans read so. A model never opens a
