@@ -505,7 +505,8 @@ class NextStepTest(unittest.TestCase):
         pending, _ = SITUATIONS["a waiting pull request"]
         self.assertEqual(step.none_ready(step.SOME_WAIT)(pending, {}), {})
         self.assertIsNone(step.none_ready(step.NONE_WAIT)(pending, {}))
-        # `state` is still the completed unit's State, here with a stopped.
+        # `state` is still the completed unit's State, here with a stopped
+        # issue in the order.
         stopped = {"order": "a:stopped"}
         self.assertIsNone(step.none_ready(step.SOME_WAIT)(state, stopped))
         self.assertEqual(step.none_ready(step.NONE_WAIT)(state, stopped), {})
@@ -731,9 +732,9 @@ class MainTest(unittest.TestCase):
     def test_a_land_judges_the_pull_requests_of_the_fresh_read(self):
         # The first `open` writes a run file on the State of `setUp`. The
         # second one replaces it with a State whose rule asks for passed
-        # checks, so the first adds nothing to the land. The fresh read of
-        # `land` shows a failed check on a's pull request, which is the only
-        # one that `land` judges.
+        # checks, so nothing that the first `open` recorded decides the
+        # `land` call. The fresh read of `land` shows a failed check on a's
+        # pull request, which is the only one that `land` judges.
         self.call("open")
         self.fresh = (([pull(1, "a", checks="FAILURE")], {"a": HEAD}), None)
         # The read parses each plan's merge rule with the `ci:` value, so a
