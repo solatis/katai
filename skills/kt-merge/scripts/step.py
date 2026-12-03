@@ -983,13 +983,10 @@ def postmortem_script(script):
     `kt-postmortem` beside the merge's skill folder. script is the path that
     this script ran by.
 
-    The path keeps the prefix that script was run by, `..` included. Where
-    no handover replaces a session, the seed opens the plan stage, the plan
-    stage the build and the build the merge in that one session, each by a
-    path through the folder of the stage before it. The `SKILL.md` of each of
-    those skills, and of the merge, names the postmortem's path in the form
-    that such a session builds, in its `allowed-tools` line. The agent then
-    approves the postmortem's commands in the same session as the merge's.
+    The path keeps the prefix that script was run by, `..` included. A
+    session that ran the seed, the plan or the build runs the merge by a path
+    through their folders, and the `allowed-tools` lines of those skills and
+    of the merge name the postmortem's path in that form (ADR-0022).
     """
     return os.path.join(os.path.dirname(os.path.dirname(script)), "..", "kt-postmortem",
                         "scripts", "step.py")
