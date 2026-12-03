@@ -50,11 +50,11 @@ This file is for agents that change katai itself.
   the task of the attack on a plan, which `scripts/attack_task.py` fills and
   writes into a file. `kt-plan` runs the audits of a plan through
   `reader_task.py` of `kt-standards`, so it needs that skill beside it. Its
-  step `handover`, after the approval of the plans, hands the session over
-  where the install recorded a handover tool, with a text that ends by
-  running the step script of `kt-build` for the unit, or runs that script in
-  the same session, so `kt-plan` needs that skill beside it too (record
-  0022). Its tests are in its `scripts/`: `python3 -m unittest` in that
+  step `handover`, after the approval of the plans, runs the step script of
+  `kt-build` for the unit: either the session hands itself over, where the
+  install recorded a handover tool, with a text that ends by running that
+  script, or it runs that script in the same session. So `kt-plan` needs
+  `kt-build` beside it too (record 0022). Its tests are in its `scripts/`: `python3 -m unittest` in that
   folder.
 - `skills/kt-build/` is the build stage in that form. Its step script builds
   every issue of a unit, the set of issues that the plans' `Unit:` line ties
@@ -172,11 +172,12 @@ that repository's instruction file.
   of `code.md`, one convention per concern (owner, 2026-12-02).
 - A stage that opens the next one builds the path of the next stage's
   scripts from the path its own script was run by, so that the
-  `allowed-tools` lines of the open skill approve them: the seed for the plan
-  stage, and the plan stage for the build. The paths of the scripts of
-  `kt-standards` stay real paths, because no `allowed-tools` line names
-  them. This departs from rule 10 of `code.md`, one convention per concern,
-  until a change moves every stage to the first form (approved with the plan
+  `allowed-tools` lines of the skill that the owner typed in the session
+  approve them: the seed for the plan stage, and the plan stage for the
+  build. The paths of the scripts of `kt-standards` stay real paths, because
+  no `allowed-tools` line names them. This departs from rule 10 of
+  `code.md`, one convention per concern, until a change moves every stage to
+  one of the two forms (approved with the plan
   of the seed's handoff, 2026-12-02, and with the plans of the stage
   handoffs, 2026-12-03).
 - An edit in a `kt-` folder reaches an agent when
