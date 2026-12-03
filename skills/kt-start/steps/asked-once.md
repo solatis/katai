@@ -1,38 +1,47 @@
 ## The values asked once
 
-The values of a repository that every unit rests on are asked once and written into the local
-note. The project seed puts them to the owner before the repository's first
-unit, all but who outside the repository uses its code and a unit's step skill
-that differs from the note's, which only a unit raises. A unit's seed asks
-each value of the list that no instruction file, sentence of the local note,
-skill whose description covers the value's step, or plan in flight gives, and
-that the values the step script read do not settle on their own. A `release
-candidates:` value, for example, names a branch but does not say whether it
-takes merges. Where those values show history's answer, it is the
-recommendation. The step skills are the exception to the covering skill: their
-item below says when they are asked. "Where the answers go" says where each
-answer is written, so that no later unit asks it again.
+The values of a repository that every unit rests on are asked once and
+written into the local note, `<main checkout>/.katai/AGENTS.md`, which the
+frame describes. The project seed puts them to the owner before the
+repository's first unit. Only a unit raises two of them, and the project
+seed does not ask those: who outside the repository uses its code, and a
+step skill of the unit that differs from the note's. A unit's seed asks a
+value of the list only where nothing else gives it: no instruction file, no
+sentence of the local note, no skill whose description covers the value's
+step and no plan in flight. The values that the step script read must also
+leave it open. A `release candidates:` value, for example, names a branch
+but does not say whether it takes merges. Where those values show
+history's answer, it is the recommendation. The step skills depart from
+the rule that a covering skill gives a value: their item below says when
+they are asked. "Where the answers go" says where each answer is written,
+so that no later unit asks it again.
 
 - The base, where the instruction files name none. The recommendation is
   the branch the `base:` value names.
 - The merge style, where neither the instruction files nor the skill the
   owner invoked name one. The choices are squash, fast-forward and merge
-  commit, in that order. The recommendation is the style the `merge:` line
+  commit, in that order. The `merge:` line counts the styles by which the
+  merged pull requests landed, and the recommendation is the style it
   counts most, and there is none where it counts no pull request. A unit's
   seed asks it only where the `merge style:` value, which names the style
   that more than half of those pull requests show, reads `unknown`.
 - The merge rule, the conditions under which a pull request lands, which
-  the report's Where gives as its `merge when:` line. The choices are
-  `host rule`, which is always part of it, and any of `checks passed`,
-  `approved`, `approved by reviewer` and `threads resolved`. `host rule`
-  is what GitHub's protection of the base requires. `checks passed` asks
-  for every check on the head to pass. `approved` asks for an approval of
-  the head by anyone, and `approved by reviewer` for one by the plan's
-  reviewer. `threads resolved` asks that no review thread of another person
-  is open. The question shows the `host rule:` value, the line of what the
-  host already requires on the base. The recommendation is `host rule`,
-  with `checks passed` where the `ci:` value shows CI, also where the host
-  requires checks, because the host requires only the checks it names.
+  the report's Where gives as its `merge when:` line. The rule always holds
+  `host rule`, which the owner cannot drop, and the choices add any of
+  `checks passed`, `approved`, `approved by reviewer` and
+  `threads resolved`. `host rule` is what GitHub's protection of the base
+  requires, by its classic protection rules and its rulesets.
+  `checks passed` asks for every check on the head to pass. `approved` asks
+  for an approval of the head by anyone. `approved by reviewer` asks for
+  one by the reviewer that the plan's `Reviewer:` line names, from the
+  reviewer value below. `threads resolved` asks that no review thread is
+  open that a person other than the signed-in user started, bots left out.
+  The question shows the `host rule:` value, the line of what the host
+  already requires on the base. The recommendation is `host rule`, and
+  `checks passed` where the `ci:` value shows CI. It holds `checks passed`
+  also where the host requires checks, because the host requires only the
+  checks that its rules name, or none by name, and `checks passed` asks for
+  every check on the head.
 - Each release candidate that the instruction files and the covering skills
   do not name. One question per candidate, with three choices in this
   order: "takes every merge", "only when named at the plan review" and
