@@ -82,7 +82,9 @@ This file is for agents that change katai itself.
 - `skills/kt-postmortem/` is the postmortem stage in that form. The merge
   opens it for each unit whose last pull request it landed, and the owner
   types it to resume. It finds a unit by `<unit>-handed.md` in the lessons
-  folder, and resumes at the pick or the draft from `<unit>-candidates.md`.
+  folder, which the merge writes at the `cleanup` of the unit's last plan,
+  and resumes at the pick, the draft or the record from
+  `<unit>-candidates.md`.
   `tasks/` holds the task of its reader, which `scripts/postmortem_task.py`
   writes into a file for the subagent `subagents/kt-remark-reader.md`. Its
   tests are in its `scripts/`: `python3 -m unittest` in that folder.
