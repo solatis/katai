@@ -22,7 +22,8 @@ def a_state(plans=(), seed_reports=(), owner="own", root_agents="Layout",
             milestones="0 open", issues="0 in 90 days", item_keys=NO_KEYS, tools=None,
             plans_folder="/h/plans"):
     """Return a State with the values that the steps decide on, and others as
-    the read gives them."""
+    the read gives them. tools maps an agent, such as `claude`, to the
+    handover tool that its install recorded."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": [owner],
                 "plans": [plans_folder], "milestones": [milestones], "issues": [issues],
                 "item keys": [item_keys], "approvals": ["someone 3, none 1"],
@@ -88,6 +89,7 @@ SITUATIONS = {
         a_state(plans=[plan("a")], seed_reports=[report()]), {"drafts": "yes"}),
     "a handover tool recorded": (a_state(seed_reports=[report()], tools={"claude": "tool-h"}),
                                  {}),
+    "no handover tool recorded": (a_state(seed_reports=[report()]), {}),
 }
 
 
@@ -119,7 +121,7 @@ class StepsTest(unittest.TestCase):
             "a run that opened at the seed report": (step.review_parts, ["review"]),
             "a handover tool recorded": (step.handover_parts,
                                          ["handover", "handover-tool", "handover-here"]),
-            "no tracker": (step.handover_parts, ["handover", "handover-here"]),
+            "no handover tool recorded": (step.handover_parts, ["handover", "handover-here"]),
         }
         for name, (parts, expected) in cases.items():
             with self.subTest(name):
@@ -171,11 +173,15 @@ class FirstAndNextStepTest(unittest.TestCase):
         text = step.render_step("handover", state, {"unit": "u"}, texts,
                                 "/s/kt-start/../kt-plan/scripts/step.py")
         self.assertIn("- a-plan.md", text)
+        # `handover-here.md`, the last part, opens with this heading, so
+        # `handover` holds the parts before it.
         handover, here = text.split("## Go on in this session")
+        # `tools_entry` writes each recorded tool as `<tool>` (<agent>).
         self.assertIn("`tool-h` (claude)", handover)
-        # The handover names the path without `..`, which the written
-        # permission rules approve, and the session in this turn runs the
-        # build by the path the plan stage ran by.
+        # The handover names the path without `..`, which the permission
+        # rules that the installer writes into the agent's settings approve,
+        # and the session in this turn runs the build by the path the plan
+        # stage ran by.
         self.assertIn('python3 "/s/kt-build/scripts/step.py" open --unit u', handover)
         self.assertIn('python3 "/s/kt-start/../kt-plan/../kt-build/scripts/step.py" open --unit u',
                       here)
@@ -267,8 +273,9 @@ class MainTest(unittest.TestCase):
         self.assertNotIn("b-plan.md", out)
 
     def test_the_handover_refuses_plans_that_are_not_approved_on_disk(self):
-        # Each row writes the plans folder as the approval left it, or leaves
-        # it out, and the step names the step approve on stderr.
+        # Each row prepares the plans folder in one way that the approval may
+        # have left it, and the step refuses with a line that names the step
+        # approve.
         folder = os.path.join(self.root, "plans")
         cases = {
             "a plan still draft": lambda: self.write_plan(folder, "draft"),
@@ -279,6 +286,7 @@ class MainTest(unittest.TestCase):
         for name, prepare in cases.items():
             with self.subTest(name):
                 shutil.rmtree(folder, ignore_errors=True)
+                # The row before may have left a file where the folder goes.
                 if os.path.isfile(folder):
                     os.remove(folder)
                 prepare()
@@ -287,6 +295,9 @@ class MainTest(unittest.TestCase):
                 status, out, err = self.call("handover", "--unit", "u")
                 self.assertEqual(status, 2)
                 self.assertEqual(out, "")
+                # Each refusal ends by naming the step that the session goes
+                # back to, as "as the step approve says", whatever its
+                # reason.
                 self.assertRegex(err, r"\bstep approve\b")
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
