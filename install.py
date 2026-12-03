@@ -822,7 +822,9 @@ def write_settings(path, settings):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     temporary = path + ".katai.tmp"
     with open(temporary, "w") as f:
-        json.dump(settings, f, indent=2)
+        # The person's own values may hold any text, which stays as it was
+        # written and is not escaped.
+        json.dump(settings, f, indent=2, ensure_ascii=False)
         f.write("\n")
     # The rename leaves the old file whole where the process stops before it.
     os.replace(temporary, path)
