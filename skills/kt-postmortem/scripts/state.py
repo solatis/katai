@@ -3,9 +3,9 @@
 `kt-postmortem`.
 
 The postmortem stage is the part of katai's workflow, opened by the skill
-`kt-postmortem`, that records the lessons of a merged unit of work. Its
-values come from git, from GitHub through `gh`, and from the repository's
-lessons folder, the folder outside every checkout where katai keeps the
+`kt-postmortem`, that records the lessons of a reviewed unit of work. Its
+values come from git, from GitHub through `gh`, from the install's manifest
+and from the repository's lessons folder, the folder outside every checkout where katai keeps the
 lessons of the repository's units. `state_or_stop` returns them as a State,
 or a Stop where the stage cannot run here: a folder in no git checkout, a
 checkout whose top folder is the home folder, as where git keeps the whole
@@ -22,13 +22,16 @@ import os
 import re
 import signal
 import subprocess
+import sys
 from collections import namedtuple
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 # The skill of the standards, beside this one by the same relative path in
 # the clone and in an install. The step script and the task script import it
-# from here.
+# from here, and the read imports `handover_tools` from its scripts folder.
 STANDARDS = os.path.join(os.path.dirname(os.path.dirname(SCRIPTS)), "kt-standards")
+sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
+import handover_tools  # noqa: E402
 
 # The lines a stage stops on.
 NO_REPOSITORY = "no repository of its own"
@@ -112,7 +115,7 @@ Stop = namedtuple("Stop", "reason")
 # The label of why the lessons folder could not be read.
 LESSONS_UNREAD = "lessons unread"
 # What the postmortem stage decides on.
-# - by_label maps a label, such as "checkout", "github", "owner" or
+# - by_label maps a label, such as "checkout", "github", "owner", "plans" or
 #   "lessons", to its values in the order they were read.
 # - waiting holds the units with a handed file in the lessons folder, in the
 #   order of their files.
@@ -122,7 +125,9 @@ LESSONS_UNREAD = "lessons unread"
 # - rule_pulls holds "#<n> (<branch>)" for each of the owner's open pull
 #   requests whose branch starts with `rules-`, or None where they could not
 #   be read.
-State = namedtuple("State", "by_label waiting candidates rule_pulls")
+# - handover_tools maps each installed agent whose install recorded a
+#   handover tool to that tool.
+State = namedtuple("State", "by_label waiting candidates rule_pulls handover_tools")
 
 
 # ---------------------------------------------------------------------------
@@ -491,16 +496,25 @@ def read_state(call, checkout, github, home):
     github is (host, "owner/repo") of origin.
     """
     host, repo = github
-    lessons = os.path.join(state_dir(home, host, repo), "lessons")
+    # A manifest of another shape means a broken install. Its HandoverError
+    # opens with the manifest's path, and `state_or_stop` turns it into a Stop
+    # whose reason, cut at REASON_CHARS, still holds that path, so a broken
+    # install shows before the postmortem's work.
+    tools = handover_tools.read_handover_tools(home)
+    folder = state_dir(home, host, repo)
+    lessons = os.path.join(folder, "lessons")
     waiting, candidates, lessons_reason = lessons_of(lessons)
     rules, rules_reason = read_rule_pulls(call, repo)
     login = read_login(call)
+    # The postmortem reads no plan. The step `handover` names the plans
+    # folder for the merge, which it opens.
     lines = ([format_checkout(checkout.top, checkout.main), "github: " + repo, "host: " + host,
-              "lessons: " + lessons, owner_line(login, repo)]
+              "plans: " + os.path.join(folder, "plans"), "lessons: " + lessons,
+              owner_line(login, repo)]
              + [unknown(label, reason) for label, reason in
                 ((LESSONS_UNREAD, lessons_reason), ("rule pull requests", rules_reason))
                 if reason])
-    return State(label_values(lines), waiting, candidates, rules)
+    return State(label_values(lines), waiting, candidates, rules, tools)
 
 
 def state_or_stop(cwd, home, execute=run):

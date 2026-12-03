@@ -71,6 +71,22 @@ class TextsOfTheCloneTest(unittest.TestCase):
         self.root = tempfile.mkdtemp(prefix="kt-postmortem-texts-")
         self.addCleanup(shutil.rmtree, self.root)
 
+    def test_each_skill_that_reaches_the_merge_allows_its_script(self):
+        # Each row holds a skill whose session runs the postmortem's script,
+        # kt-postmortem included, and the path by which it runs it. The
+        # postmortem builds the merge's path from that path.
+        rows = {"kt-postmortem": "{{skill_dir}}/scripts/step.py",
+                "kt-build": "{{skill_dir}}/../kt-postmortem/scripts/step.py",
+                "kt-plan": "{{skill_dir}}/../kt-build/../kt-postmortem/scripts/step.py",
+                "kt-start": "{{skill_dir}}/../kt-plan/../kt-build/../kt-postmortem/scripts/step.py",
+                "kt-start-next": "{{skill_dir}}/../kt-start/../kt-plan/../kt-build/"
+                                 "../kt-postmortem/scripts/step.py"}
+        for skill, script in rows.items():
+            with self.subTest(skill):
+                with open(os.path.join(SKILLS, skill, "SKILL.md")) as f:
+                    text = f.read()
+                self.assertIn('Bash(python3 "%s" *)' % step.merge_script(script), text)
+
     def test_the_form_of_the_handed_file_is_the_builds(self):
         # The build's step script writes the handed file, and this stage
         # finds a unit by its name and its `Unit:` line.
@@ -90,7 +106,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
         prints."""
         state = a_state(["u"], rule_pulls=["#9 (rules-x)"])
         # The folder of the test stands for both the checkout and the home.
-        path = step.run_path(self.root, self.root)
+        path = step.run_path(self.root, "u", self.root)
         step.write_run(path, state, {"unit": "u"})
         out = os.path.join(self.root, "task.md")
         write_models(self.root)
@@ -106,7 +122,8 @@ class TextsOfTheCloneTest(unittest.TestCase):
             return f.read()
 
     def test_a_file_of_models_that_cannot_be_read_writes_no_task(self):
-        step.write_run(step.run_path(self.root, self.root), a_state(["u"]), {"unit": "u"})
+        step.write_run(step.run_path(self.root, "u", self.root), a_state(["u"]),
+                       {"unit": "u"})
         write_models(self.root)
         # A list where the object of agents goes is refused, although it is
         # JSON.

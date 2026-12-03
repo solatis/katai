@@ -4,21 +4,24 @@
     step.py open [--unit SLUG]
     step.py <step> --unit SLUG
 
-`open` reads the repository, keeps what it read in a run file and prints the
-first step that the lessons folder calls for. The lessons folder is the
-folder outside every checkout where katai keeps the lessons of the
+`open` reads the repository, keeps what it read in a run file of the unit and
+prints the first step that the lessons folder calls for. The lessons folder
+is the folder outside every checkout where katai keeps the lessons of the
 repository's units, and the files there say which units wait for their
-postmortem and how far each got. `first_step` picks one of three:
+postmortem and how far each got. `first_step` picks one of four:
 
 - the step `stop`, where the stage cannot run here or no unit waits;
 - the step `unit`, which asks the owner which unit, where several units
   wait and the call named none;
+- the step `handover`, which opens the merge of a named unit that does not
+  wait;
 - else the step where the unit's postmortem stands.
 
 Every later call names the step that the last one ended with and the unit,
-and prints that step. A
-step's text is put together from the part files in `steps/`, and it ends
-with the command of each way the step can end.
+and prints that step. A step's text is put together from the part files in
+`steps/`, and it ends with the command of each way the step can end. The
+step `after` tells the owner how the unit's postmortem ended, and the step
+`handover` after it opens the merge of the unit.
 
 A call that cannot be printed, such as a step that no outcome leads to, exits
 2 with one line `kt-postmortem: <reason>` on stderr and leaves the run file
@@ -33,8 +36,9 @@ import sys
 from collections import namedtuple
 
 from state import (CANDIDATES_SUFFIX, HANDED_SUFFIX, LESSONS_UNREAD, STANDARDS, STATE_FOLDER,
-                   Stop, from_json, git_out, lessons_of, runner, state_or_stop, to_json,
-                   unknown_value)
+                   Stop, from_json, git_out, runner, state_or_stop, to_json)
+# `state` puts the scripts folder of kt-standards on the path.
+import handover_tools  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -51,9 +55,6 @@ PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 # `open` prints the frame, the text of `steps/frame.md`, above the first step
 # of a run. These two steps print without it, because they work on no unit.
 FRAMELESS = ("stop", "unit")
-# `after` reads the lessons folder again before it prints, because the steps
-# `candidates` and `record` delete files there after `open` read it.
-FRESH_STEPS = ("after",)
 
 
 class StepError(Exception):
@@ -105,9 +106,9 @@ def bullets(lines):
 def the_unit(state, facts):
     """Return the unit the run is for, or None. It is the unit that the call
     named, or else the only unit with a handed file, where exactly one has
-    one. A handed file is the file in the lessons folder by which the merge
+    one. A handed file is the file in the lessons folder by which the build
     marks a unit as waiting for its postmortem. The candidates files name no
-    unit here, because the stage runs only for a unit with a handed file."""
+    unit here, because a postmortem runs only for a unit with a handed file."""
     return facts.get("unit") or (state.waiting[0] if len(state.waiting) == 1 else None)
 
 
@@ -117,45 +118,23 @@ def stop_reason(state, facts):
         return state.reason
     if state.by_label.get(LESSONS_UNREAD):
         return "the lessons folder could not be read: %s" % labelled(state, LESSONS_UNREAD)
-    unit = the_unit(state, facts)
     # `first_step` asks which unit before this, where several wait and the
     # call named none, so None here means that no unit waits.
-    if unit is None:
-        return ("no unit waits for its postmortem in %s; the merge marks a unit there after "
-                "its last pull request" % labelled(state, "lessons"))
-    # A unit without a handed file has had its postmortem, or the merge has
-    # not completed it.
-    if unit not in state.waiting:
-        return ("the unit %s does not wait for its postmortem: %s holds no %s%s"
-                % (unit, labelled(state, "lessons"), unit, HANDED_SUFFIX))
+    if the_unit(state, facts) is None:
+        return ("no unit waits for its postmortem in %s; the build marks a unit there once "
+                "every plan of the unit reads `Status: reviewed`" % labelled(state, "lessons"))
     return None
-
-
-def answered_units(state, facts):
-    """Return the waiting units other than the run's whose candidates file
-    holds the owner's answer, which `kt-postmortem <unit>` resumes."""
-    return [u for u in state.waiting if u != facts.get("unit")
-            and state.candidates.get(u) in ("picked", "picked none")]
-
-
-def next_unit(state, facts):
-    """Return {"unit": <slug>} of the first unit other than the run's that
-    has a handed file and no answer of the owner, from the lessons folder as
-    `after` read it again, or None. The outcome that uses it leads to
-    `open --unit <slug>`, so that `first_step` picks where that unit
-    resumes."""
-    # A unit with the owner's answer is left out. Where the subagent of the
-    # step `draft` answers one line, `no draft` or `no record`, the unit keeps
-    # its handed file and its candidates file. Two such units would then each
-    # lead `after` to the other, and each would run that subagent again.
-    others = [u for u in state.waiting if u != facts.get("unit")
-              and u not in answered_units(state, facts)]
-    return {"unit": others[0]} if others else None
 
 
 def same_unit(state, facts):
     """Return the unit of the run, for an outcome that stays with it."""
     return {"unit": facts.get("unit")}
+
+
+def no_handed_file(state, facts):
+    """Return whether the run's unit has no handed file, which `open` finds
+    for a unit whose postmortem ended or that the build never marked."""
+    return the_unit(state, facts) not in state.waiting
 
 
 # ---------------------------------------------------------------------------
@@ -177,15 +156,6 @@ def opening_parts(name):
     # them. `main` writes `last_step` into the run file after each step, so
     # only the first step of a run has facts without it.
     return lambda state, facts: (["rules"] if "last_step" not in facts else []) + [name]
-
-
-def after_parts(state, facts):
-    """Return the parts of the step `after`: the line of the unit's outcome
-    for the owner, then the part that leads to the next unit, or the reason
-    that the lessons folder could not be read again."""
-    # The fresh read of `after` puts that reason under LESSONS_UNREAD,
-    # and its list of waiting units is then empty, so no command follows.
-    return ["after", "after-unread" if state.by_label.get(LESSONS_UNREAD) else "after-next"]
 
 
 def stop_values(state, facts):
@@ -224,13 +194,56 @@ def unit_values(state, facts):
     }
 
 
-def after_values(state, facts):
-    """Return the values of the step `after`: those of the unit, the waiting
-    units with the owner's answer, to which no command leads, and why the
-    lessons folder could not be read again, or "none"."""
-    return {**unit_values(state, facts), "answered": bullets(answered_units(state, facts)),
-            "reason": labelled(state, LESSONS_UNREAD) if state.by_label.get(LESSONS_UNREAD)
-            else "none"}
+def merge_script(script):
+    """Return the path of the merge stage's step script, in the folder
+    `kt-merge` beside the postmortem's skill folder. script is the path that
+    this script ran by.
+
+    The path keeps the prefix that script was run by, `..` included. Each
+    skill that runs the postmortem's script, the build, plan and seed skills
+    included, names the merge's path in that form in its `allowed-tools`
+    line, so the agent approves the merge's commands in the same session as
+    the postmortem's.
+    """
+    return os.path.join(os.path.dirname(os.path.dirname(script)), "..", "kt-merge",
+                        "scripts", "step.py")
+
+
+def handover_parts(state, facts):
+    """Return the parts of the step `handover`: the part that hands the
+    session over, where the install recorded a handover tool, and in every
+    case the part that goes on in this session. A tool can be recorded and
+    still be missing from the session, as where the owner turned its plugin
+    off, and the session then takes the second part."""
+    return ["handover"] + (["handover-tool"] if state.handover_tools else []) + ["handover-here"]
+
+
+def handover_values(state, facts):
+    """Return the values of the step `handover`: the unit, the message for
+    the owner, the plans folder, the checkout, the handover tools, and the
+    merge's step script in two forms.
+
+    Where no handover takes place, the session runs the path with `..`,
+    which the `allowed-tools` line of the skill it opened approves. A session
+    that a handover started has no skill open, so it runs the resolved path,
+    which only the permission rules that the installer writes approve.
+    """
+    # `render_step` adds the path that this script ran by as `script`.
+    script = merge_script(facts["script"])
+    unit = facts["unit"]
+    # `main` writes `last_step` into the run file after each step, so a run
+    # without it is one that `open` started at this step, for a unit whose
+    # postmortem ran no step in this run.
+    message = ("the line of the step `after` on how the postmortem of %s ended" % unit
+               if "last_step" in facts else
+               "one line that says that the unit %s has no postmortem waiting, because the "
+               "lessons folder holds no handed file of it" % unit)
+    return {"unit": unit, "message": message, "plans_folder": labelled(state, "plans"),
+            "checkout": labelled(state, "checkout"),
+            "handover_tools": handover_tools.tools_entry(state.handover_tools),
+            # The installer normalises the paths of its rules the same way,
+            # by their text and without following links.
+            "merge_script": script, "resolved_merge_script": os.path.normpath(script)}
 
 
 # ---------------------------------------------------------------------------
@@ -268,12 +281,15 @@ STEPS = {
     "record": Step("write the record", opening_parts("record"), unit_values, (
         Outcome("the record is written", "after", (UNIT,), same_unit),
     )),
-    # The next waiting unit goes through `open`, which holds the rule of
-    # where a unit resumes. Where no unit waits, the step prints no outcome,
-    # and the stage ends.
-    "after": Step("after the postmortem", after_parts, after_values, (
-        Outcome("another unit waits for its postmortem", "open", (UNIT,), next_unit),
+    # Every way the postmortem ends leads on to the merge, a one-line draft
+    # too, because the merge needs nothing of the postmortem.
+    "after": Step("after the postmortem", fixed_parts("after"), unit_values, (
+        Outcome("the owner was told how the postmortem ended", "handover", (UNIT,),
+                same_unit),
     )),
+    # The last step: its text names the merge's command, which the session
+    # runs after the handover or in this session.
+    "handover": Step("open the merge of the unit", handover_parts, handover_values, ()),
 }
 # The steps that the command of an outcome names. `open` prints the others,
 # `stop`, `unit` and `candidates`, from the state that it reads.
@@ -287,8 +303,9 @@ def first_step(state, facts):
     """Return the name of the step that `open` prints, for the State of the
     repository or the Stop that the read returned."""
     # The cases are tested in order, and the first that applies returns. A Stop
-    # comes first, and the question which unit comes before the stops of one
-    # unit.
+    # comes first, the question which unit comes before the stops of one
+    # unit, and a unit without a handed file goes to the merge only after
+    # those stops.
     #
     # A Stop is tested first, by its type, because it holds no other value.
     if isinstance(state, Stop):
@@ -297,8 +314,16 @@ def first_step(state, facts):
     # of a unit is read.
     if not facts.get("unit") and len(state.waiting) > 1:
         return "unit"
+    # A lessons folder that could not be read shows no handed file, so its
+    # stop comes before the test of the handed file.
     if stop_reason(state, facts):
         return "stop"
+    # A named unit without a handed file has had its postmortem, as after its
+    # record or its `no record`, or the build never marked it. Its merge is
+    # the next stage in each case, and the merge stops on its own where the
+    # unit has no plan left.
+    if no_handed_file(state, facts):
+        return "handover"
     # A candidates file resumes where the owner's answer leaves it: at the
     # pick without an answer, at the record where the answer picks no
     # lesson, and at the draft where it picks lessons. The reader then does
@@ -399,17 +424,6 @@ def invoked_path(argv0):
 # The run file and the call
 # ---------------------------------------------------------------------------
 
-def with_fresh_lessons(state, waiting, candidates, reason):
-    """Return the State with the waiting units and the candidates of a fresh
-    read of the lessons folder, and with reason under LESSONS_UNREAD
-    where that read failed. by_label holds a list of values per label, as
-    `label_values` of state.py gives it."""
-    by_label = {k: v for k, v in state.by_label.items() if k != LESSONS_UNREAD}
-    if reason:
-        by_label[LESSONS_UNREAD] = [unknown_value(reason)]
-    return state._replace(by_label=by_label, waiting=waiting, candidates=candidates)
-
-
 def checkout_top(cwd):
     """Return the top folder of the checkout that cwd is in, or cwd where git
     finds none."""
@@ -417,27 +431,31 @@ def checkout_top(cwd):
     return top.strip() if top else cwd
 
 
-def run_path(top, home):
-    """Return the run file of this stage for the checkout at top."""
-    # Two worktrees of one repository run the same stage side by side, and
-    # each gets a file of its own. Sixteen hex characters keep the file name
-    # short, and two checkouts of one machine meet the same name only by
+def run_path(top, unit, home):
+    """Return the run file of this stage for the unit, in the checkout at
+    top."""
+    # Two sessions that build two units of one repository hand both units
+    # over in one checkout, and each postmortem keeps a run of its own. The
+    # digest keeps the name short and free of any character that a path or
+    # a slug may hold. Sixteen hex characters meet the same name only by
     # chance.
-    digest = hashlib.sha256(os.path.realpath(top).encode()).hexdigest()[:16]
+    key = "%s\0%s" % (os.path.realpath(top), unit)
+    digest = hashlib.sha256(key.encode()).hexdigest()[:16]
     return os.path.join(home, *RUNS, "%s-%s.json" % (STAGE, digest))
 
 
 def read_run(path):
     """Return the State and the facts that the run file holds.
 
-    Raises StepError that names `open` when no stage was opened in this
-    checkout.
+    Raises StepError that names `open` when no stage was opened for the unit
+    in this checkout.
     """
     try:
         with open(path) as f:
             data = json.load(f)
     except FileNotFoundError:
-        raise StepError("no run of %s in this checkout; run `open` first" % STAGE)
+        raise StepError("no run of %s for this unit in this checkout; run `open` first"
+                        % STAGE)
     except ValueError as e:
         raise StepError("the run file %s is no JSON (%s); run `open` again" % (path, e))
     try:
@@ -447,19 +465,14 @@ def read_run(path):
         raise StepError("the run file %s cannot be read (%s); run `open` again" % (path, e))
 
 
-def checked_unit(facts, unit):
-    """Refuse a call that names another unit than the facts of the run file
-    hold, or that names none.
+def checked_unit(unit):
+    """Refuse a call after `open` that names no unit.
 
-    Raises StepError that names `open`, because the run file then belongs to
-    another run of the stage in this checkout, or to a run that asked which
-    unit, and every step after `open` acts on one.
+    Raises StepError, because the run file of a call is the unit's, and
+    every step after `open` acts on one unit.
     """
     if not unit:
         raise StepError("every step after `open` takes `--unit <slug>`")
-    if unit != facts.get("unit"):
-        raise StepError("the run in this checkout is for the unit %s, not %s; run `open` "
-                        "to start again" % (facts.get("unit") or "none", unit))
 
 
 def write_run(path, state, facts):
@@ -513,22 +526,22 @@ def parse_args(argv):
     return step, facts
 
 
-def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=lessons_of):
+def main(argv=None, cwd=None, home=None, read=state_or_stop):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-postmortem: <reason>` on stderr when the call
     is refused, the step cannot be printed or the run file cannot be
-    written. read reads the repository, as `state_or_stop` does, and fresh
-    reads the lessons folder again, as `lessons_of` does. A test passes
-    functions of its own.
+    written. read reads the repository, as `state_or_stop` does, and a test
+    passes a function of its own.
     """
     # `open` reads the state from the repository, and every later call reads
-    # it from the run file, whose path follows from the checkout's folder
-    # alone.
+    # it from the run file of the checkout and the unit, so that two units
+    # handed over in one checkout keep two runs.
     #
-    # 1. We get the state and the facts. `open` starts a run with the unit it
-    #    is for. Every later call names the unit that the run file holds,
-    #    and the steps of FRESH_STEPS read the lessons folder again.
+    # 1. We get the state and the facts. `open` derives the unit the run is
+    #    for before the path of the run file, which needs the unit, and keeps
+    #    no run where it asks which unit or finds none. Every later call
+    #    names its unit, which gives the run file.
     # 2. We put the step together, and record in the run file which step it
     #    was, so that `opening_parts` prints the part `rules` above the first
     #    step of a run and above no later one.
@@ -542,26 +555,25 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=lessons_of):
         # `main` parses before it reads or writes the run file, so that a
         # misspelled step or option leaves the run as it was.
         step, call_facts = parse_args(sys.argv[1:] if argv is None else argv)
-        path = run_path(checkout_top(cwd), home)
+        top = checkout_top(cwd)
 
         # 1. get the state
         if step == "open":
             state = read(cwd, home)
             facts = opening_facts(state, call_facts)
         else:
-            state, facts = read_run(path)
-            checked_unit(facts, call_facts.get("unit"))
-            if step in FRESH_STEPS:
-                # The read of `open` always gives the folder under `lessons`.
-                state = with_fresh_lessons(state, *fresh(labelled(state, "lessons")))
+            checked_unit(call_facts.get("unit"))
+            state, facts = read_run(run_path(top, call_facts["unit"], home))
+        path = run_path(top, facts["unit"], home) if facts.get("unit") else None
 
         # 2. put the step together and record it
         name, text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         # A stop writes no run file and removes the run file of an earlier
-        # run, so that a later call names `open`.
-        if name == "stop" and os.path.exists(path):
+        # run of its unit, so that a later call names `open`. The question
+        # which unit has no unit and keeps no run.
+        if name == "stop" and path and os.path.exists(path):
             os.remove(path)
-        elif name != "stop":
+        elif name != "stop" and path:
             write_run(path, state, {**facts, "last_step": name})
     except (StepError, OSError) as e:
         print("%s: %s" % (STAGE, e), file=sys.stderr)
@@ -570,7 +582,6 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=lessons_of):
     # 3. print
     sys.stdout.write(text)
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

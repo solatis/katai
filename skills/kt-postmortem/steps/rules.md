@@ -1,5 +1,5 @@
-The merge landed the last pull request of the unit {{unit}}, so the unit is
-complete, and its postmortem runs now. Read `{{standards}}/rule-changes.md`
+The owner approved the build review of each pull request of the unit
+{{unit}}, so its postmortem runs now. Read `{{standards}}/rule-changes.md`
 whole before the steps of the postmortem. "Lessons" and "Changing a rule" are
 its sections.
 

@@ -122,8 +122,34 @@ class ReadStateTest(unittest.TestCase):
         self.assertEqual(s.by_label["github"], ["owner/repo"])
         self.assertEqual(s.by_label["owner"], ["own"])
         self.assertEqual(s.by_label["lessons"], [lessons])
+        self.assertEqual(s.by_label["plans"], [os.path.join(os.path.dirname(lessons), "plans")])
         self.assertEqual(s.by_label["checkout"], [os.path.realpath(self.work) + " (main)"])
         self.assertEqual((s.waiting, s.rule_pulls), ([], ["#3 (rules-steps)"]))
+
+    def write_manifest(self, text):
+        """Write the manifest of the install below the home folder and return its path."""
+        path = os.path.join(self.home, ".local", "state", "katai", "install.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+        return path
+
+    def test_the_read_holds_the_handover_tools_of_the_manifest(self):
+        # The manifest has the shape that the installer writes. The read takes
+        # only `handover_tool` of each agent, and the test writes the other
+        # fields so that the manifest is one that an install leaves.
+        self.write_manifest(json.dumps({"files": {}, "agents": {
+            "claude": {"handover_tool": "tool-h", "allow": []}}}))
+        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        self.assertEqual(s.handover_tools, {"claude": "tool-h"})
+
+    def test_a_manifest_of_another_shape_stops_the_stage_with_its_path(self):
+        # The agent's entry lacks `handover_tool`, which every entry of an
+        # install's manifest holds.
+        path = self.write_manifest('{"agents": {"claude": {}}}')
+        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        self.assertIsInstance(s, state.Stop)
+        self.assertIn(path, s.reason)
 
     def test_an_origin_on_no_github_host_is_a_stop(self):
         # gh has no login for the host, as FakeGh answers.

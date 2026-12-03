@@ -6,9 +6,9 @@
 The task is put together from the parts in `tasks/` of this skill: the part
 both passes share, the part of the pass, and the end. The values of the
 repository, such as the lessons folder and whether the repository is the
-owner's own, come from the run file of the postmortem stage in this
-checkout, the file in katai's state folder where the stage's `open` keeps
-what it read. The command therefore holds the unit, the pass and the file
+owner's own, come from the run file of the postmortem stage for the unit
+in this checkout, the file in katai's state folder where the stage's `open`
+keeps what it read. The command therefore holds the unit, the pass and the file
 only.
 
 The script then prints four lines, which start the reader with a fresh
@@ -20,7 +20,7 @@ context:
   the model that the agent runs its judging subagents on;
 - the prompt that the session passes to the subagent.
 
-A call without a run of the postmortem stage in this checkout, a file of
+A call without a run of the postmortem stage for the unit in this checkout, a file of
 models that cannot be read, or a task that cannot be filled or written,
 exits 2 with one line `postmortem_task: <reason>` on stderr and prints no
 line that starts a reader.
@@ -103,7 +103,7 @@ def main(argv=None, cwd=None, home=None):
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
     try:
-        state, _ = read_run(run_path(checkout_top(cwd), home))
+        state, _ = read_run(run_path(checkout_top(cwd), args.unit, home))
         text = ""
         for name in parts_of(args.pass_name):
             with open(os.path.join(TASKS, name), encoding="utf-8") as f:
