@@ -134,12 +134,9 @@ def stage_of(plan, branches, pulls):
     # branch still holds commits and would read as partly landed.
     if branch and branch["state"] == "merged":
         return "merged outside the stages", "kt-merge %s, which runs what is left" % item
-    # A reviewed plan comes after the merged pull request and before the open
-    # one. Its issue waits for the merge, also where its pull request is
-    # closed, because the merge stage reports a pull request that it cannot
-    # land. A head whose checks read red takes the issue back to the build,
-    # whose step script starts it at its CI, whether the head turned red
-    # before or after the approval.
+    # Its issue waits for the merge, also with a closed pull request, which
+    # the merge reports. A red head, red before or after the approval, takes
+    # the issue back to the build, which starts it at its CI.
     if plan.get("Status") == "reviewed" and not (pull and pull["checks"] in RED):
         return "merge, the build review approved", "kt-merge %s" % item
     # A plan that reaches this case with an open pull request is not reviewed,
