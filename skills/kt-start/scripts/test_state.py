@@ -195,11 +195,14 @@ class HostRuleTest(unittest.TestCase):
                 ([{**classic, "pattern": "*"}, {"pattern": "main", "requiresLinearHistory": True}],
                  None), ([], None), "linear history"),
             # GitHub applies the wildcard rule created first, whatever the
-            # order of the list.
+            # order of the list. GitHub numbers its records in the order it
+            # creates them, so the rule of `databaseId` 4 is the older one.
             "the older of two wildcards": (
                 ([{"pattern": "ma*", "databaseId": 9, "requiresCommitSignatures": True},
                   {"pattern": "m*", "databaseId": 4, "requiresLinearHistory": True}], None),
                 ([], None), "linear history"),
+            # A rule may require checks without naming one, and a pull
+            # request with no approval, a count of 0, which needs no phrase.
             "checks without names and no approval": (
                 ([{"pattern": "main", "requiresStatusChecks": True,
                    "requiresApprovingReviews": True, "requiredApprovingReviewCount": 0}], None),
@@ -222,7 +225,8 @@ class HostRuleTest(unittest.TestCase):
                 self.assertEqual(state.format_host_rule(protection_rules, rulesets, "main"),
                                  "host rule: " + expected)
         # GitHub's `*` matches no `/`, so `release/*` names `release/1` and
-        # no branch below it, such as `release/1/x`.
+        # no branch below it, such as `release/1/x`. The rule `*` names
+        # neither branch, because both hold a `/`.
         nested = ([{**classic, "pattern": "release/*"}, {**classic, "pattern": "*"}], None)
         self.assertEqual(state.format_host_rule(nested, ([], None), "release/1/x"),
                          "host rule: nothing required")
@@ -233,7 +237,10 @@ class HostRuleTest(unittest.TestCase):
 class ReadHostRuleTest(unittest.TestCase):
     def test_an_answer_without_the_rules_is_unknown_and_not_nothing_required(self):
         # gh answers the GraphQL query with data that holds no repository,
-        # and the rulesets with an empty list.
+        # and the rulesets with an empty list. The read calls `call("gh",
+        # "api", "graphql", ...)` for the query, and each answer is (exit
+        # status, stdout, stderr). `graphql` takes the value of "data" from
+        # stdout, so the read sees data without a repository.
         def call(*args):
             return (0, json.dumps({"data": {}}), "") if "graphql" in args else (0, "[]", "")
         self.assertEqual(state.read_host_rule(call, "owner/repo", "main"),
