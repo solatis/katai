@@ -1,5 +1,6 @@
-Read the candidates of {{unit}} from {{candidates_file}}, which the reader
-returned in the step before, also where this session did not see them.
+Read the candidates of {{unit}} from {{candidates_file}}, where the step
+`candidates` wrote them. A session that resumes at this step has not seen the
+reader's answer.
 
 Ask the owner which lessons of {{unit}} to capture, in one question where the
 owner picks several, one choice per lesson: its number and heading as the
