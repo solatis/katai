@@ -66,6 +66,15 @@ class StepTextsTest(unittest.TestCase):
                 self.assertIsNone(plugin.search(text))
 
 
+    def test_the_handover_in_this_session_lifts_the_rule_of_the_frame(self):
+        # The frame forbids the writes that the merge makes. A session that
+        # goes on into the merge without a handover still holds the frame,
+        # so the part quotes the frame's rule to lift it.
+        rule = re.search(r"It (changes no tracked file,[^.]*)\.", self.texts["frame"])
+        quoted = " ".join(self.texts["handover-here"].split())
+        self.assertIn('"%s"' % " ".join(rule.group(1).split()), quoted)
+
+
 class TextsOfTheCloneTest(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="kt-postmortem-texts-")
