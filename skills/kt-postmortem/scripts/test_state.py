@@ -24,13 +24,15 @@ def git_in(repo, *args):
 
 
 def isolated(args, cwd, seconds, env):
-    """Run a command as `state.run` does, with the user's git configuration left out."""
+    """Run a command as `state.run` does, with the user's git configuration left out.
+    The read calls it through FakeGh, while the setup calls `git_in`, which
+    fails the test at once where git fails."""
     return state.run(args, cwd, seconds, dict(env or {}, **ISOLATED))
 
 
 class FakeGh:
-    """Answers the gh calls of the read from fixed data: a login and the
-    owner's open pull requests that `prs` holds.
+    """Answers the gh calls of `state_or_stop`, the read under test, from
+    fixed data: a login and the owner's open pull requests that `prs` holds.
 
     Every other command runs for real, with the user's git configuration left
     out.
@@ -40,10 +42,14 @@ class FakeGh:
         self.prs = list(prs)
 
     def answer(self, args):
+        # The login is the owner part of ADDRESS, so the read gives
+        # `owner: own`.
         if args[:2] == ["api", "user"]:
             return 0, "owner\n", ""
         if args[:2] == ["pr", "list"]:
             return 0, json.dumps(self.prs), ""
+        # `gh config get` for a host other than github.com reaches this
+        # answer, so such a host has no login, as an origin on GitLab has.
         return 1, "", "fake gh: no answer for %s\n" % " ".join(args)
 
     def execute(self, args, cwd, seconds, env):
@@ -54,10 +60,13 @@ class FakeGh:
 
 class LessonsTest(unittest.TestCase):
     def test_the_lessons_folder_names_the_waiting_units_and_their_answers(self):
+        # The candidates files hold the reader's lessons, such as
+        # `- L1. Place: x`, which the read does not parse, and the owner's
+        # answer below its heading.
         files = {
             "a-handed.md": "Unit: a\n",
-            # The record of the unit `x-handed`, whose `Unit:` line names
-            # that unit and not `x`.
+            # The record of the unit `x-handed`, the file of its lessons, whose
+            # `Unit:` line names that unit and not `x`.
             "x-handed.md": "Unit: x-handed\n",
             # The record of the unit `y-candidates`, which is no candidates
             # file of `y`.
@@ -69,6 +78,7 @@ class LessonsTest(unittest.TestCase):
             "c-handed.md": "Unit: c\n",
             "c-candidates.md": "Unit: c\n- L1. Place: x\n\n## Owner's answer\n\n2026-12-03\n"
                                "Picked: none\n",
+            # The record of the unit a, which ends in neither suffix.
             "a.md": "Unit: a\n",
         }
         waiting, candidates = state.waiting_and_candidates(files, files.get)
@@ -107,6 +117,7 @@ class ReadStateTest(unittest.TestCase):
         self.assertEqual((s.waiting, s.rule_pulls), ([], ["#3 (rules-steps)"]))
 
     def test_an_origin_on_no_github_host_is_a_stop(self):
+        # gh has no login for the host, as FakeGh answers.
         git_in(self.work, "remote", "set-url", "origin", "git@gitlab.example:owner/repo.git")
         s = state.state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertEqual(s, state.Stop(state.NO_GITHUB))
