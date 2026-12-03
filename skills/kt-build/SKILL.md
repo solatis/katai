@@ -32,3 +32,11 @@ python3 "{{skill_dir}}/scripts/step.py" open
 
 It prints the issues of the run and where each starts. Each step ends with
 the command of each way it can end.
+
+The `allowed-tools` line also names the merge's step script, because this
+session runs the merge once the unit is ready, and the merge runs the
+postmortem stage's step script and task script after its closing lines. Each
+stage builds the next stage's path from the path its own script ran by, so
+the merge's script runs as `<this skill>/../kt-merge/scripts/step.py` and the
+postmortem's as `<this skill>/../kt-merge/../kt-postmortem/scripts/<script>`,
+and the line names each path in that form.
