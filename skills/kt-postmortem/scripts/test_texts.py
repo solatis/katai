@@ -40,6 +40,9 @@ class StepTextsTest(unittest.TestCase):
     def test_every_step_fills_in_every_state(self):
         for situation, (state, facts) in SITUATIONS.items():
             for name in step.STEPS:
+                # "s.py" stands for the path that the step script ran by. The
+                # commands show it, and this test checks only that each
+                # placeholder gets a value.
                 with self.subTest(situation=situation, step=name):
                     self.assertTrue(step.render_step(name, state, facts, self.texts, "s.py"))
 
@@ -52,6 +55,10 @@ class StepTextsTest(unittest.TestCase):
         self.assertEqual(set(self.texts) - used, set())
 
     def test_no_text_names_a_plugin_skill_or_a_path_variable(self):
+        # A `kt:` name is the name of a skill in one agent's plugin form, and
+        # `${CLAUDE_` and `{{skill_dir}}` are filled in only in a SKILL.md. A
+        # step text is printed as it is in every agent, where such a name
+        # would reach the session unfilled.
         plugin = re.compile(r"`/?kt:|\$\{CLAUDE_|\{\{skill_dir\}\}")
         for name, text in self.texts.items():
             with self.subTest(name):
@@ -74,7 +81,13 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 self.assertEqual(found.group(1), getattr(postmortem_state, name))
 
     def run_task(self, which):
+        """Return the task that `postmortem_task.main` writes for the pass
+        which. It reads the State from the run file of the postmortem stage
+        and the model of the judge role from the file of models, so the test
+        writes both. Each call checks the `model:` line, because that line
+        is part of what each pass prints."""
         state = a_state(["u"], rule_pulls=["#9 (rules-x)"])
+        # The folder of the test stands for both the checkout and the home.
         path = step.run_path(self.root, self.root)
         step.write_run(path, state, {"unit": "u"})
         out = os.path.join(self.root, "task.md")
@@ -84,6 +97,8 @@ class TextsOfTheCloneTest(unittest.TestCase):
             status = postmortem_task.main(["u", which, "--out", out], cwd=self.root,
                                           home=self.root)
         self.assertEqual(status, 0)
+        # The line names the role, then each installed agent with the model
+        # of that role, here pi and the model that write_models gives it.
         self.assertIn("model: judge -- pi p/strong", printed.getvalue())
         with open(out) as f:
             return f.read()
