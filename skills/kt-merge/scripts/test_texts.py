@@ -1,5 +1,5 @@
-"""Tests of the texts of `kt-merge` against the table of steps and against the
-texts of the clone that write into the plans folder."""
+"""Tests of the texts of `kt-merge` against the table of steps, and against
+texts of other skills in the clone that the merge depends on."""
 
 import os
 import re
@@ -55,8 +55,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
         # Each row names a skill whose session can run the merge's script,
         # kt-merge included, and the path by which that session runs it. Each
         # stage builds the next stage's path from the path that its own script
-        # ran by, so the postmortem's path keeps the same prefix. The
-        # postmortem's task script lies beside its step script.
+        # ran by, so the postmortem's path keeps the same prefix.
         rows = {"kt-merge": "{{skill_dir}}/scripts/step.py",
                 "kt-build": "{{skill_dir}}/../kt-merge/scripts/step.py",
                 "kt-plan": "{{skill_dir}}/../kt-build/../kt-merge/scripts/step.py",
@@ -68,6 +67,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 with open(os.path.join(SKILLS, skill, "SKILL.md")) as f:
                     text = f.read()
                 postmortem = step.postmortem_script(script)
+                # The postmortem's task script lies beside its step script.
                 task = os.path.join(os.path.dirname(postmortem), "postmortem_task.py")
                 for path in (postmortem, task):
                     self.assertIn('Bash(python3 "%s" *)' % path, text)
