@@ -582,8 +582,10 @@ def format_host_rule(protection_rules, rulesets, base):
     sets, sets_reason = rulesets
     required = ((classic_requirements(rules, base) if rules is not None else [])
                 + (ruleset_requirements(sets) if sets is not None else []))
-    # A requirement that both sources name, such as an approval that a rule
-    # and a ruleset both ask for, shows once.
+    # A requirement that both sources name in the same words, such as an
+    # approval that a rule and a ruleset both ask for, shows once. Two counts
+    # of approvals both show, such as `approved (1), approved (2)`, because
+    # GitHub applies each source, so the larger count decides.
     required = list(dict.fromkeys(required))
     # A source whose call failed is unknown in the line, and the other
     # source still counts. GitHub answers no rule and an empty list where the
@@ -945,6 +947,8 @@ def read_merged(call, repo, base):
     return nodes(dig(data, "repository", "pullRequests")), None
 
 
+# The query reads at most 100 classic rules, the most that GitHub gives for
+# one page, and a repository with more loses the rest.
 PROTECTION_QUERY = """
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
@@ -970,6 +974,8 @@ def read_host_rule(call, repo, base):
     # failed and not as a base without rules.
     if rules is None and rules_reason is None:
         rules_reason = "gh returned no protection rules"
+    # GitHub reads a base with a `/` in this path as one branch name: for
+    # `release/1.95` it answers the rulesets of that branch.
     sets, sets_reason = gh_json(call, "api", "repos/%s/rules/branches/%s" % (repo, base))
     # GitHub answers a list of rules, and any other answer counts as a call
     # that failed.
