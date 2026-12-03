@@ -1152,12 +1152,15 @@ def facts_to_record(name, facts):
 
 def status_change(step, plan, facts):
     """Return the status that a call of step sets on the plan, or None:
-    `reviewed` for the plan that the call's `--approved` names, and
-    `approved` for the plan whose review the step `review` shows while the
-    plan reads `reviewed`."""
+    `reviewed` for the plan that the call's `--approved` names while it reads
+    `approved`, and `approved` for the plan whose review the step `review`
+    shows while the plan reads `reviewed`."""
     slug = slug_of(plan)
+    # A plan that reads another status, such as one without a `Status:`
+    # line, has no build review that the owner could approve, because its
+    # issue stops at the list of issues.
     if slug == facts.get("approved"):
-        return REVIEWED_STATUS if plan.get("Status") != REVIEWED_STATUS else None
+        return REVIEWED_STATUS if plan.get("Status") == APPROVED_STATUS else None
     # A review shown again, as after a red run, waits for an approval that
     # the owner has not given yet, and the merge lands no plan meanwhile.
     if step == "review" and slug == facts.get("issue") and \

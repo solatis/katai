@@ -203,6 +203,8 @@ class StatusTest(unittest.TestCase):
             "a review of a reviewed plan": ("review", {"issue": "a"}, "reviewed",
                                             {"a": "approved"}),
             "a review of an approved plan": ("review", {"issue": "a"}, "approved", {}),
+            "the approval of a plan that is not approved": (
+                "review", {"issue": "b", "approved": "a"}, "draft", {}),
             # A redirect of b leads to b's review, which leaves a reviewed.
             "a review of another issue beside a reviewed plan": (
                 "review", {"issue": "b"}, "reviewed", {}),
