@@ -198,10 +198,11 @@ def answer_of(text):
 
 def waiting_and_candidates(names, read):
     """Return the units that wait for their postmortem and the state of each
-    candidates file, from the names of the lessons folder's files and a
-    function that reads one file by its name."""
+    candidates file, from the names of the lessons folder's files, in the
+    order the units come in, and a function that reads one file by its
+    name."""
     waiting, candidates = [], {}
-    for name in sorted(names):
+    for name in names:
         # `<unit>-handed.md` marks a unit that the merge completed, and
         # `<unit>-candidates.md` holds the reader's candidates, with the
         # owner's answer below its heading once the owner picked.
