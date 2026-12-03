@@ -36,9 +36,16 @@ class StepTextsTest(unittest.TestCase):
     # that step.
     def setUp(self):
         self.texts = step.read_texts(step.STEPS_FOLDER)
+        # The step `handover` reads the plans folder, which holds an approved
+        # plan of the unit here.
+        self.plans = tempfile.mkdtemp(prefix="kt-plan-plans-")
+        self.addCleanup(shutil.rmtree, self.plans)
+        with open(os.path.join(self.plans, "a-plan.md"), "w") as f:
+            f.write("Status: approved\nUnit: u\nBranch: a\nBase: main\n")
 
     def test_every_step_fills_in_every_state(self):
         for situation, (state, facts) in SITUATIONS.items():
+            state = state._replace(by_label={**state.by_label, "plans": [self.plans]})
             facts = {**facts, "unit": "u"}
             # A step that a run has no use for is never printed in it.
             for name in {step.next_step(n, state, facts) for n in step.STEPS}:
@@ -61,6 +68,19 @@ class StepTextsTest(unittest.TestCase):
 
 
 class TextsOfTheCloneTest(unittest.TestCase):
+    def test_each_skill_that_reaches_the_build_allows_its_script(self):
+        # Each row holds a skill beside kt-plan and the path by which it runs
+        # the plan stage's script; the plan stage builds the build's path
+        # from that path.
+        rows = {"kt-plan": "{{skill_dir}}/scripts/step.py",
+                "kt-start": "{{skill_dir}}/../kt-plan/scripts/step.py",
+                "kt-start-next": "{{skill_dir}}/../kt-start/../kt-plan/scripts/step.py"}
+        for skill, script in rows.items():
+            with self.subTest(skill):
+                with open(os.path.join(os.path.dirname(step.SKILL), skill, "SKILL.md")) as f:
+                    text = f.read()
+                self.assertIn('Bash(python3 "%s" *)' % step.build_script(script), text)
+
     def test_the_report_text_of_kt_start_holds_what_the_reader_looks_for(self):
         with open(REPORT_TEXT) as f:
             text = f.read()

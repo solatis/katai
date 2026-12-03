@@ -19,15 +19,16 @@ NO_KEYS = "branches none, titles none"
 
 
 def a_state(plans=(), seed_reports=(), owner="own", root_agents="Layout",
-            milestones="0 open", issues="0 in 90 days", item_keys=NO_KEYS):
+            milestones="0 open", issues="0 in 90 days", item_keys=NO_KEYS, tools=None,
+            plans_folder="/h/plans"):
     """Return a State with the values that the steps decide on, and others as
     the read gives them."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": [owner],
-                "plans": ["/h/plans"], "milestones": [milestones], "issues": [issues],
+                "plans": [plans_folder], "milestones": [milestones], "issues": [issues],
                 "item keys": [item_keys], "approvals": ["someone 3, none 1"],
                 "root AGENTS.md": [root_agents],
                 "local note": ["/r/.katai/AGENTS.md (excluded no)"]}
-    return State(by_label, list(plans), list(seed_reports), NOTE)
+    return State(by_label, list(plans), list(seed_reports), NOTE, dict(tools or {}))
 
 
 def plan(name, status="draft", unit="u"):
@@ -85,6 +86,8 @@ SITUATIONS = {
         a_state(seed_reports=[report()], owner="shared"), {}),
     "a run that opened at draft plans": (
         a_state(plans=[plan("a")], seed_reports=[report()]), {"drafts": "yes"}),
+    "a handover tool recorded": (a_state(seed_reports=[report()], tools={"claude": "tool-h"}),
+                                 {}),
 }
 
 
@@ -114,6 +117,9 @@ class StepsTest(unittest.TestCase):
                 step.answers_parts, ["answers", "facts"]),
             "a run that opened at draft plans": (step.review_parts, ["review-resume", "review"]),
             "a run that opened at the seed report": (step.review_parts, ["review"]),
+            "a handover tool recorded": (step.handover_parts,
+                                         ["handover", "handover-tool", "handover-here"]),
+            "no tracker": (step.handover_parts, ["handover", "handover-here"]),
         }
         for name, (parts, expected) in cases.items():
             with self.subTest(name):
@@ -158,6 +164,23 @@ class FirstAndNextStepTest(unittest.TestCase):
             with self.subTest(o.words):
                 self.assertEqual(argv_of(commands[o.words])[0],
                                  step.next_step(o.step, state, {"unit": "u"}))
+
+    def test_the_handover_shows_the_plans_and_names_both_forms_of_the_build_script(self):
+        folder = tempfile.mkdtemp(prefix="kt-plan-plans-")
+        self.addCleanup(shutil.rmtree, folder)
+        with open(os.path.join(folder, "a-plan.md"), "w") as f:
+            f.write("Status: approved\nUnit: u\nBranch: a\nBase: main\n")
+        state = a_state(tools={"claude": "tool-h"}, plans_folder=folder)
+        texts = step.read_texts(step.STEPS_FOLDER)
+        text = step.render_step("handover", state, {"unit": "u"}, texts,
+                                "/s/kt-start/../kt-plan/scripts/step.py")
+        self.assertIn("- a-plan.md", text)
+        self.assertIn("`tool-h` (claude)", text)
+        # The session in this turn runs the build by the path the plan stage
+        # ran by, and the handover names the path without `..`.
+        self.assertIn('python3 "/s/kt-start/../kt-plan/../kt-build/scripts/step.py" open --unit u',
+                      text)
+        self.assertIn('python3 "/s/kt-build/scripts/step.py" open --unit u', text)
 
     def test_each_tracker_evidence_gives_how_items_are_made(self):
         cases = {
@@ -209,14 +232,49 @@ class MainTest(unittest.TestCase):
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
         path = ["each issue has its item", "the rules are read, and each conflict is asked",
                 "each plan is written", "each answer is written down", "each plan is checked",
-                "the owner answered the review", "the owner approved"]
+                "the owner answered the review", "the owner approved",
+                "the plans are approved and the message is written"]
+        # The step `handover` reads the plans folder, where the approval has
+        # set the unit's plan to approved.
+        folder = os.path.join(self.root, "plans")
+        self.write_plan(folder, "approved")
+        self.state = a_state(seed_reports=[report()], issues="4 in 90 days", plans_folder=folder)
         status, out, _ = self.call("open")
         for words in path:
             self.assertEqual(status, 0)
             status, out, _ = self.call(*argv_of(next_commands(out)[words]))
         self.assertEqual(status, 0)
-        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["approve"].title), out)
+        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["handover"].title), out)
         self.assertNotIn("## Next", out)
+
+    def write_plan(self, folder, status):
+        """Write a plan of the unit u with the status into folder."""
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "a-plan.md"), "w") as f:
+            f.write("Status: %s\nUnit: u\nBranch: a\nBase: main\n" % status)
+
+    def test_the_handover_refuses_plans_that_are_not_approved_on_disk(self):
+        # Each row writes the plans folder as the approval left it, or leaves
+        # it out, and the step names the step approve on stderr.
+        folder = os.path.join(self.root, "plans")
+        cases = {
+            "a plan still draft": lambda: self.write_plan(folder, "draft"),
+            "no plan of the unit": lambda: os.makedirs(folder, exist_ok=True),
+            # A file where the folder should be cannot be listed.
+            "a folder that cannot be read": lambda: open(folder, "w").close(),
+        }
+        for name, prepare in cases.items():
+            with self.subTest(name):
+                shutil.rmtree(folder, ignore_errors=True)
+                if os.path.isfile(folder):
+                    os.remove(folder)
+                prepare()
+                self.state = a_state(seed_reports=[report()], plans_folder=folder)
+                self.call("open")
+                status, out, err = self.call("handover", "--unit", "u")
+                self.assertEqual(status, 2)
+                self.assertEqual(out, "")
+                self.assertIn("approve", err)
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.state = a_state(seed_reports=[report("a"), report("b")])

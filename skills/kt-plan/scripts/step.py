@@ -26,15 +26,14 @@ import re
 import sys
 from collections import namedtuple
 
-from state import (STATE_FOLDER, State, Stop, from_json, git_out, runner, state_or_stop,
-                   to_json)
+from state import (STANDARDS, STATE_FOLDER, State, Stop, from_json, git_out, read_plans,
+                   runner, state_or_stop, to_json)
+# `state` puts the scripts folder of kt-standards on the path.
+import handover_tools  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
 STEPS_FOLDER = os.path.join(SKILL, "steps")
-# The skill beside this one, by the same relative path in the clone and in an
-# install.
-STANDARDS = os.path.join(os.path.dirname(SKILL), "kt-standards")
 # The stage has the name of the skill's folder, which is the name the owner
 # types.
 STAGE = os.path.basename(SKILL)
@@ -70,8 +69,8 @@ Outcome = namedtuple("Outcome", "words step options")
 # One step: its title, the function that gives the parts of its text in
 # order, the function that gives the value of each placeholder in them, its
 # outcomes, and the function that says whether the step is part of this run,
-# or None for a step that always is. A step without outcomes ends the
-# stage's turn.
+# or None for a step that always is. A step without outcomes is the last of
+# the stage's run.
 Step = namedtuple("Step", "title parts placeholders outcomes applies")
 
 
@@ -291,6 +290,71 @@ def plan_values(state, facts):
     }
 
 
+def build_script(script):
+    """Return the path of the build stage's step script, in the folder
+    `kt-build` beside the plan stage's skill folder. script is the path that
+    this script ran by.
+
+    The path keeps the prefix that script was run by, `..` included, so that
+    the agent approves the build's commands as it approves the plan stage's.
+    """
+    return os.path.join(os.path.dirname(os.path.dirname(script)), "..", "kt-build",
+                        "scripts", "step.py")
+
+
+def approved_plans(folder, unit):
+    """Return the file names of the unit's plans in folder, each of which
+    reads `Status: approved`.
+
+    Raises StepError that names the step `approve` where the folder cannot be
+    read, where the unit has no plan, or where a plan of the unit reads
+    another status, because a build opened on such plans halts each of them.
+    """
+    plans, _, reason = read_plans(folder)
+    if reason:
+        raise StepError("the plans folder could not be read (%s); approve the plans as the "
+                        "step approve says" % reason)
+    mine = [p for p in plans if p.get("Unit") == unit]
+    if not mine:
+        raise StepError("no plan of %s in %s; approve the plans as the step approve says"
+                        % (unit, folder))
+    left = [p["file"] for p in mine if p.get("Status") != "approved"]
+    if left:
+        raise StepError("%s not approved on disk; set the Status lines as the step approve "
+                        "says" % ", ".join(left))
+    return [p["file"] for p in mine]
+
+
+def handover_parts(state, facts):
+    """Return the parts of the step `handover`: the handover where the
+    install recorded a tool for it, and in every case the way on in this
+    session, which a session without such a tool takes."""
+    return ["handover"] + (["handover-tool"] if state.handover_tools else []) + ["handover-here"]
+
+
+def handover_values(state, facts):
+    """Return the values of the step `handover`: those of `plan_values`, the
+    unit's approved plans, the checkout, the handover tools, and the build's
+    step script in two forms.
+
+    The session runs `build_script` by the path the plan stage ran by, which
+    the `allowed-tools` lines of the plan and seed skills approve. A session
+    after a handover has no skill open and runs the resolved path, which the
+    permission rules that the installer writes approve.
+
+    Raises StepError that names the step `approve` where a plan of the unit
+    does not read `Status: approved` on disk.
+    """
+    script = build_script(facts["script"])
+    values = plan_values(state, facts)
+    # The run file holds the plans as `open` read them, before the approval
+    # wrote their statuses, so the plans folder is read again.
+    plans = approved_plans(values["plans_folder"], values["unit"])
+    return {**values, "plans": bullets(plans), "checkout": labelled(state, "checkout"),
+            "handover_tools": handover_tools.tools_entry(state.handover_tools),
+            "build_script": script, "resolved_build_script": os.path.normpath(script)}
+
+
 # ---------------------------------------------------------------------------
 # The steps
 # ---------------------------------------------------------------------------
@@ -332,7 +396,15 @@ STEPS = {
         Outcome("a redirect changes the shape of a plan", "write", (UNIT,)),
         Outcome("a redirect changes no shape", "check", (UNIT,)),
     ), None),
-    "approve": Step("approve and report", fixed_parts("approve"), plan_values, (), None),
+    # The approval writes the statuses and deletes the seed report before the
+    # handover, which checks the statuses on disk.
+    "approve": Step("approve and report", fixed_parts("approve"), plan_values, (
+        Outcome("the plans are approved and the message is written", "handover", (UNIT,)),
+    ), None),
+    # The last step: its text names the build's command, which the session
+    # runs after the handover or in this session.
+    "handover": Step("hand the unit to the build stage", handover_parts, handover_values, (),
+                     None),
 }
 # The options that `open` takes. The step `unit` leads back to `open` with
 # the unit named.
@@ -414,8 +486,8 @@ def render_step(name, state, facts, texts, script):
         raise StepError("no part %s in the steps folder" % ", ".join(missing))
     body = "\n\n".join(fill(texts[p].strip("\n"), values) for p in parts)
     text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
-    # A last step has no "Next": it ends the stage's turn, and its text names
-    # the command the owner types.
+    # A last step has no "Next": its text names what comes after the stage,
+    # such as the command that the owner types or that the session runs.
     if step.outcomes:
         text += "\n## Next\n\n" + "\n".join(
             "- %s: `%s`" % (o.words, command(

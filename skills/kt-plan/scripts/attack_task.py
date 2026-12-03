@@ -27,10 +27,8 @@ import sys
 from state import section_lines
 from step import STANDARDS, StepError, fill
 
-# The skill beside this one has the same relative path in the clone and in
-# an install (AGENTS.md, Layout), so `role_models` and `reader_task` of
-# kt-standards are imported from its scripts folder.
-sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
+# `state` put the scripts folder of kt-standards on the path, so
+# `reader_task` and `role_models` are imported from there.
 from reader_task import dispatch_lines  # noqa: E402
 from role_models import RoleError, read_model_line  # noqa: E402
 

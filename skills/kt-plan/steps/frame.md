@@ -64,8 +64,9 @@ and from a linked worktree.
 
 A chat message ("go", "ok", "yes", "proceed") opens no stage, whatever its
 wording: it answers a question inside this stage, or it is a remark on what
-this stage produced. An approval of the review approves the plans and opens
-no stage either.
+this stage produced. An approval of the review approves the plans, and the
+stage's last step then opens the build of the unit, through a handover or in
+this session.
 
 ## Asking and reviews
 

@@ -1,0 +1,11 @@
+## Go on in this session
+
+Reply to the owner with the plan-stage message. Then run this command in the
+same turn, and follow what it prints:
+
+```
+python3 "{{build_script}}" open --unit {{unit}}
+```
+
+From there the build stage's frame holds, and the plan stage's limits on
+what it writes no longer apply.

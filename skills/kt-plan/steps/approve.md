@@ -5,8 +5,8 @@ cleared session reads them as approved, and delete the seed report,
 `<slug>-plan-audit-tests-task.md` in {{plans_folder}}. The attack's answer,
 `<slug>-plan-attack.md`, stays for the merge.
 
-Then post the plan-stage message and wait. It goes to the conversation and
-is exactly:
+Then write the plan-stage message. The step `handover` says where it goes,
+and the stage does not wait. It is exactly:
 
 - one line per issue in landing order with its item (or "no item"), its
   branch and its plan's path
@@ -17,7 +17,7 @@ is exactly:
 - the sentences written into the local note, with where
 - the open questions the plans recorded, each with the recommendation the
   approval has now settled
-- one line saying the build waits for the owner to type `kt-build`
+- one line saying that the build of the unit opens next
 
 Correct: the seed report names two issues, `cache-expiry` and
 `cache-metrics`, which stacks on it. The repository's history shows GitHub
@@ -26,7 +26,7 @@ the seed report's title, then issue #42 with `Depends on #41`. You read the
 rule files, write both plans, check them, show both in one review and end
 your turn. The owner approves with one remark about a sketch; you rewrite
 that sketch, run the step check on that plan, set both statuses to
-approved, delete the seed report, post the message and wait.
+approved, delete the seed report, write the message and run the next step.
 
 Incorrect: the owner approves the plans and you create the first branch
 because the plans are approved. Or: you show each plan in its own review, so
