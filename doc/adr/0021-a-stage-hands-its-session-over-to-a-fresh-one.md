@@ -44,6 +44,12 @@ merge, each through a handover (owner, 2026-12-03).
   session. A script cannot see the session's tools, and a plugin may be
   disabled after the install, so the session's tool list decides (owner,
   2026-12-03).
+- A manifest of another shape stops the stage that reads it, at once and
+  before its work. It means a broken install, which is repaired before a
+  stage hands over, so it shows at the start and not after a whole build
+  (owner, 2026-12-03). The Stop names the manifest's path, and the stage cuts
+  its reason at the length of a stop line, which the short path of an
+  install fits.
 - The session writes the handover itself, because the step script cannot know
   all that this session holds. The step names what the handover must hold,
   with the values it read: for the seed, the unit, the checkout, the report's
@@ -71,6 +77,9 @@ merge, each through a handover (owner, 2026-12-03).
 
 ## Rejected alternatives
 
+- Reading a manifest of another shape as one that records no tool, so that
+  the session goes on without a handover. Rejected by the owner: the broken
+  install would show only after the stage's work (owner, 2026-12-03).
 - Wording per agent that the installer writes into a stage text. The plugin
   is not the agent, and record 0016 rejected a text rendered per agent
   (owner, 2026-12-03).
