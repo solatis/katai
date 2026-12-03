@@ -43,7 +43,7 @@ SITUATIONS = {
     "a unit without candidates": (a_state(["u"]), {"unit": "u"}),
     "candidates without the owner's answer": (a_state(["u"], {"u": "unanswered"}),
                                               {"unit": "u"}),
-    "candidates with the owner's answer": (a_state(["u"], {"u": "answered"}), {"unit": "u"}),
+    "candidates with the owner's answer": (a_state(["u"], {"u": "picked"}), {"unit": "u"}),
     "two waiting units": (a_state(["u", "w"]), {"unit": "u"}),
     "a later step of a run": (a_state(["u"]), {"unit": "u", "last_step": "candidates"}),
 }
@@ -66,15 +66,17 @@ class StepsTest(unittest.TestCase):
             "one waiting unit": (a_state(["u"]), {}, "candidates"),
             "candidates without the owner's answer": (
                 a_state(["u"], {"u": "unanswered"}), {}, "pick"),
-            "candidates with the owner's answer": (a_state(["u"], {"u": "answered"}), {},
+            "candidates with the owner's answer": (a_state(["u"], {"u": "picked"}), {},
                                                    "draft"),
+            "an answer that picks no lesson": (a_state(["u"], {"u": "picked none"}), {},
+                                               "record"),
             "two waiting units without one named": (a_state(["u", "w"]), {}, "unit"),
             "two waiting units with one named": (a_state(["u", "w"], {"w": "unanswered"}),
                                                  {"unit": "w"}, "pick"),
             "a named unit without a handed file or candidates": (a_state(["u"]), {"unit": "x"},
                                                                  "stop"),
             # A candidates file names no unit without the unit's handed file.
-            "candidates without a handed file": (a_state([], {"u": "answered"}), {}, "stop"),
+            "candidates without a handed file": (a_state([], {"u": "picked"}), {}, "stop"),
             "no waiting unit": (a_state(), {}, "stop"),
             "a lessons folder that cannot be read": (
                 a_state(["u"])._replace(by_label={"lesson": ["unknown (x)"]}), {}, "stop"),

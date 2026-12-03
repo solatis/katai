@@ -79,6 +79,9 @@ CANDIDATES_SUFFIX = "-candidates.md"
 # The heading below which the step `pick` appends the owner's answer to the
 # candidates.
 ANSWER_HEADING = "## Owner's answer"
+# The line of the owner's answer where the owner picked no lesson, which the
+# step `pick` writes in place of the numbers picked.
+PICKED_NONE = "Picked: none"
 
 Checkout = namedtuple("Checkout", "top main")
 # One entry of `git worktree list`.
@@ -91,8 +94,9 @@ Stop = namedtuple("Stop", "reason")
 #   "lessons", to its values in the order they were read.
 # - waiting holds the units with a handed file in the lessons folder, in the
 #   order of their files.
-# - candidates maps each unit with a candidates file to "answered" where the
-#   file holds the owner's answer, else to "unanswered".
+# - candidates maps each unit with a candidates file to "unanswered" where
+#   the file holds no answer of the owner, "picked none" where the answer
+#   picks no lesson, and "picked" where it picks lessons.
 # - rule_pulls holds "#<n> (<branch>)" for each of the owner's open pull
 #   requests whose branch starts with `rules-`, or None where they could not
 #   be read.
@@ -181,6 +185,15 @@ def names_unit(text, unit):
     return UNIT_LINE % unit in (text or "").splitlines()
 
 
+def answer_of(text):
+    """Return the state of a candidates file: "unanswered", "picked none" or
+    "picked"."""
+    before, heading, answer = text.partition(ANSWER_HEADING)
+    if not heading:
+        return "unanswered"
+    return "picked none" if PICKED_NONE in answer.splitlines() else "picked"
+
+
 def waiting_and_candidates(names, read):
     """Return the units that wait for their postmortem and the state of each
     candidates file, from the names of the lessons folder's files and a
@@ -201,7 +214,7 @@ def waiting_and_candidates(names, read):
             unit = name[: -len(CANDIDATES_SUFFIX)]
             text = read(name)
             if names_unit(text, unit):
-                candidates[unit] = "answered" if ANSWER_HEADING in text else "unanswered"
+                candidates[unit] = answer_of(text)
     return waiting, candidates
 
 

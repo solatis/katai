@@ -62,13 +62,17 @@ class LessonsTest(unittest.TestCase):
             # that unit and not `x`.
             "x-handed.md": "Unit: x-handed\nPicked: none\n",
             "b-handed.md": "Unit: b\n",
-            "a-candidates.md": "Unit: a\n- L1. Place: x\n\n## Owner's answer\n\n2026-12-03: L1\n",
+            "a-candidates.md": "Unit: a\n- L1. Place: x\n\n## Owner's answer\n\n2026-12-03\n"
+                               "Picked: L1\n",
             "b-candidates.md": "Unit: b\n- L1. Place: x\n",
+            "c-handed.md": "Unit: c\n",
+            "c-candidates.md": "Unit: c\n- L1. Place: x\n\n## Owner's answer\n\n2026-12-03\n"
+                               "Picked: none\n",
             "a.md": "Unit: a\n",
         }
         waiting, candidates = state.waiting_and_candidates(files, files.get)
-        self.assertEqual(waiting, ["a", "b"])
-        self.assertEqual(candidates, {"a": "answered", "b": "unanswered"})
+        self.assertEqual(waiting, ["a", "b", "c"])
+        self.assertEqual(candidates, {"a": "picked", "b": "unanswered", "c": "picked none"})
 
     def test_only_the_rules_pull_requests_are_kept(self):
         prs = [{"number": 3, "headRefName": "rules-steps"}, {"number": 4, "headRefName": "fix-x"},

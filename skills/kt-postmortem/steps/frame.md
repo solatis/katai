@@ -35,7 +35,7 @@ the pick. The merge marks a unit that waits for its postmortem with a file
 `<unit>-handed.md` in the lessons folder, and this stage deletes that file
 once the unit's record is written. A run that the owner opens again resumes
 where the files of the lessons folder show the postmortem stands, at the
-owner's pick or at the draft.
+owner's pick, at the draft or at the record.
 
 The state comes from the lessons folder and from GitHub, never from the
 conversation. The stage writes files in the lessons folder only. It changes

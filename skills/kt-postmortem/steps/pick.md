@@ -11,5 +11,7 @@ The two summary lines and the decisions are listed in the question's context
 and are not picked.
 
 Append the answer to {{candidates_file}} under `## Owner's answer`: the date,
-the numbers picked, and the owner's words as they came. Where the owner picked
-none, the record step writes the record of no pick.
+a line `Picked: <the numbers picked>`, or `Picked: none` where the owner picked
+no lesson, and the owner's words as they came. Where the owner picked none,
+the record step writes the record of no pick. `kt-postmortem {{unit}}` reads
+that line to resume at the draft or at the record.

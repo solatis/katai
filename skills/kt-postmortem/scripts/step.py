@@ -247,11 +247,13 @@ def first_step(state, facts):
         return "unit"
     if stop_reason(state, facts):
         return "stop"
-    # A candidates file with the owner's answer resumes at the draft, and one
-    # without it at the pick, so that the reader does not run again and the
-    # owner's pick is kept.
+    # A candidates file resumes where the owner's answer leaves it: at the
+    # pick without an answer, at the record where the answer picks no
+    # lesson, and at the draft where it picks lessons. The reader then does
+    # not run again, and the owner's pick is kept.
     found = state.candidates.get(the_unit(state, facts))
-    return {"answered": "draft", "unanswered": "pick"}.get(found, "candidates")
+    return {"unanswered": "pick", "picked none": "record",
+            "picked": "draft"}.get(found, "candidates")
 
 
 def opening_facts(state, facts):
