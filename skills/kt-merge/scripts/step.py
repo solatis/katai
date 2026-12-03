@@ -748,7 +748,7 @@ def pull_line(plan, answer, state):
     if kind == "waiting":
         return "%s: %s, waits on %s%s" % (slug_of(plan), head, answer.detail, threads)
     word = overrule_word(answer.condition) if kind == "stopped" else None
-    if word and pull:
+    if word:
         return "%s: %s, stopped: %s, which the owner may overrule as `%s:%s:%s`%s" % (
             slug_of(plan), head, answer.detail, slug_of(plan), word, pull["sha"], threads)
     if kind == "stopped":
