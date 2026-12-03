@@ -379,7 +379,7 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
     #    never waits while another condition already stops it. An overrule
     #    binds the head, so a push after the owner's words asks again.
 
-    # 1. test the plan, its status, the rule and the head
+    # 1. test the plan, status, rule and head
     # A pull request without a plan is not this stage's, and nothing else is
     # read for it.
     pull = pull_of(plan, state) if plan else None
