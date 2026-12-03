@@ -33,20 +33,20 @@ hands it the unit, and only then. The owner's yes on the code is each plan's
 `Status: reviewed`. Per pull request in landing order, it lands each one whose
 checks, reviews and merge state meet its plan's merge rule, the plan's
 `Merge when:` line, by the plan's merge style, carries it to the release lines
-its plan names, closes or reports its tracker item, deletes the plan and closes
-the milestone it completes. A pull request that waits for checks or a review
-that may still come lands once a watcher reports them. The watcher is a
+its plan names, closes or reports its tracker item, deletes the plan and
+closes the milestone it completes. A pull request that waits for checks or a
+review that may still come lands once a watcher reports them. The watcher is a
 command of the skill that takes the merge step, the one that the plan's
 `Steps:` line names after `merge`. After the last pull request of a unit it
-removes the unit's worktree. The merge is the last stage of a unit, and its
-closing lines end the run. It never merges a head that is not the head of the
-local branch, or one that its merge rule does not accept, except where the
-owner overrules a failed check or unresolved threads in words. A step may end
-with the command `open` of the step script, such as after a watcher's report.
-That command reads the repository again and prints the run from its first
-step, the list of pull requests. It goes on with this stage, whether the owner
-or the postmortem stage opened it, so it needs no new `kt-merge` from the
-owner.
+removes the unit's worktree, and keeps it where git refuses because it holds
+changes. The merge is the last stage of a unit, and its closing lines end the
+run. It never merges a head that is not the head of the local branch, or one
+that its merge rule does not accept, except where the owner overrules a failed
+check or unresolved threads in words. A step may end with the command `open`
+of the step script, such as after a watcher's report. That command reads the
+repository again and prints the run from its first step, the list of pull
+requests. It goes on with this stage, whether the owner or the postmortem
+stage opened it, so it needs no new `kt-merge` from the owner.
 
 The state comes from GitHub, the plans folder and this checkout, never from
 the conversation: a build-stage message that says green is a claim, and
