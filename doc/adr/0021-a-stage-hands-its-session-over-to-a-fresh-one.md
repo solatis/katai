@@ -24,14 +24,17 @@ in the prompt box. A `claude -p` run is not supported (owner, 2026-12-03).
 ## Decision
 
 A stage hands its session over to a fresh one where its work is done and the
-next stage reads its input from disk. The seed's step `handover`, after the
-report, hands the unit to the plan stage, the plan stage's step `handover`,
-after the approval of its plans, hands the unit to the build, and the
-build's step `handover`, after the message of a unit whose plans all read
-`Status: reviewed` and whose heads are all green, hands the unit to the
-merge, and the merge's step `handover`, after the closing lines of a run
-that completed a unit, hands the completed units to the postmortem stage,
-each through a handover (owner, 2026-12-03).
+next stage reads its input from disk. Four stages have a step `handover`,
+and each hands over through a handover (owner, 2026-12-03):
+
+- the seed, after its report, hands the unit to the plan stage;
+- the plan stage, after the approval of its plans, hands the unit to the
+  build;
+- the build, after the message of a unit whose plans all read
+  `Status: reviewed` and whose heads are all green, hands the unit to the
+  merge;
+- the merge, after the closing lines of a run that completed a unit, hands
+  the completed units to the postmortem stage.
 
 - The installer, for Claude Code, checks the plugin, offers to install it,
   and records its tool in the manifest, or none
