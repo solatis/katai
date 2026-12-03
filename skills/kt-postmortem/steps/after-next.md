@@ -1,8 +1,8 @@
 Some other units may wait for their postmortem with the owner's pick already
-made. A unit waits so when the subagent of its step `draft` answered one
-line, `no draft` or `no record`. No command below leads to such a unit. Name
-each in the same message, with the command `kt-postmortem <unit>` that
-resumes it. These units, or "none":
+made. Such a unit has the owner's pick and no record, because the subagent of
+its step `draft` answered one line, `no draft` or `no record`. No command
+below leads to such a unit. Name each in the same message, with the command
+`kt-postmortem <unit>` that resumes it. These units, or "none":
 
 {{answered}}
 
