@@ -150,7 +150,8 @@ class StepsTest(unittest.TestCase):
                         self.assertEqual(step.parse_args(argv)[0], o.step)
 
     def test_the_owner_s_pick_of_the_pull_requests_is_asked_for_in_the_command(self):
-        state, facts = SITUATIONS["a squash"]
+        state, _ = SITUATIONS["a squash"]
+        # The run was opened without the owner's words for the issues.
         text = step.render_step("pulls", state, {}, step.read_texts(step.STEPS_FOLDER), "s.py")
         command = next_commands(text)["the owner picked which pull requests to merge"]
         self.assertIn("--issues <issues>", command)
