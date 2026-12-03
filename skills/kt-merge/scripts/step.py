@@ -71,9 +71,14 @@ Stopped = namedtuple("Stopped", "condition detail")
 # change.
 Waiting = namedtuple("Waiting", "condition detail")
 # The conditions are distinct tags, and their values have no order.
+# NOT_REVIEWED says that the plan's `Status:` is not `reviewed`, so the owner
+# has not approved the build review of its pull request.
 (NO_PLAN, HEAD_DIFFERS, CHECKS, REVIEW, MERGE_STATE, STEP_CHECK, BASE,
  PARENT_STOPPED, CHANGES, APPROVAL, REVIEWER, THREADS, RULE_ERROR, BLOCKED,
- PARENT_WAITS, NO_CHECKS) = range(16)
+ PARENT_WAITS, NO_CHECKS, NOT_REVIEWED) = range(17)
+# The plan's `Status:` once the owner approved the build review of its pull
+# request, which the build stage writes.
+REVIEWED_STATUS = "reviewed"
 # The check states of GitHub's rollup that a watcher can still see pass.
 # `none` is the word that `pull_request` of state.py gives a head where
 # GitHub names no rollup, because no check has reported on it yet.
@@ -360,11 +365,12 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
     in the run, style the merge style the owner answered in this run where
     the plan names none, and overrules the owner's Overrules of this issue.
     """
-    # Every condition of the plan's merge rule must hold.
+    # Every condition of the plan's merge rule must hold, and the owner must
+    # have approved the build review of the pull request.
     #
-    # 1. We test the plan, the rule and the head, each of which stops the
-    #    pull request before any other condition is read, for the reason
-    #    that the note at its test gives.
+    # 1. We test the plan, its status, the rule and the head, each of which
+    #    stops the pull request before any other condition is read, for the
+    #    reason that the note at its test gives.
     # 2. We read what the other conditions need: the rule, the style, the
     #    CI, the threads and the line of the step check.
     # 3. We judge every other condition.
@@ -373,12 +379,17 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
     #    never waits while another condition already stops it. An overrule
     #    binds the head, so a push after the owner's words asks again.
 
-    # 1. test the plan, the rule and the head
+    # 1. test the plan, its status, the rule and the head
     # A pull request without a plan is not this stage's, and nothing else is
     # read for it.
     pull = pull_of(plan, state) if plan else None
     if not plan or not pull:
         return Stopped(NO_PLAN, "no open pull request of a plan")
+    # The status is the owner's yes on the code, which no rule and no
+    # overrule stands in for, so it is tested before the rule is read.
+    if plan.get("Status") != REVIEWED_STATUS:
+        return Stopped(NOT_REVIEWED, "its plan reads `Status: %s`, and the owner approves its "
+                       "build review in the build stage" % plan.get("Status"))
     # A rule that cannot be judged stops before any condition is read.
     if "rule error" in plan:
         return Stopped(RULE_ERROR, plan["rule error"])

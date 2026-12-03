@@ -14,6 +14,11 @@ line of one that is not says which failed:
 - Its plan is in the plans folder, its pull request is open, and the plan's
   `Merge when:` line holds only the words above. A pull request with no
   plan is not this stage's to merge.
+- Its plan reads `Status: reviewed`. The build stage writes that status when
+  the owner approves the build review of the pull request, and sets it back
+  to `approved` when it shows the review again. A plan that reads
+  `approved` stops its pull request, and the owner's way past it is the
+  build review.
 - Its head SHA on GitHub is the local branch's head, so the code that lands
   is the code that was pushed and reviewed.
 - Under `checks passed`, every check on that head passed. A check that
@@ -66,14 +71,14 @@ commit. Run the command of "the owner overruled a stop" under Next, with
 the run holds: {{overrules}}. The merge opens again and judges the run anew,
 so the pull requests stacked on the overruled one land in the same run. An
 overrule holds only for the head it names, so after a push the owner has to
-overrule the new head again. A change request, a conflict, a head that
-differs, findings of the step check and every other block are never
-overruled, and a review that the host requires waits.
+overrule the new head again. A plan that is not reviewed, a change request,
+a conflict, a head that differs, findings of the step check and every other
+block are never overruled, and a review that the host requires waits.
 
-These are the pull requests whose pushed head the owner approved in the
-build's review, read back from the owner's review channel. Where the channel
-cannot show an approval, such as this conversation in a cleared session, ask
-the owner which of them to merge before the first one lands. Other people's
+The plans' statuses say which pull requests the owner approved in the
+build's review, so this stage asks the owner nothing about them. A status
+names no commit, and the head that lands is the head of the local branch,
+which the third condition above compares with GitHub's. Other people's
 unresolved review threads are listed to the owner with their pull request.
 Under `threads resolved` they stop it. Otherwise the merge goes on, unless
 the host itself requires resolved threads, whose `BLOCKED` stops it.
