@@ -185,6 +185,16 @@ class HostRuleTest(unittest.TestCase):
             "both sources": (([classic], None), ([review, {"type": "required_signatures"}], None),
                              "checks passed (ci), approved (1), threads resolved,"
                              " code owner review, signed commits"),
+            # GitHub's `*` does not cross a `/`.
+            "a pattern of one level": (([{**classic, "pattern": "*"}], None), ([], None),
+                                       "checks passed (ci), approved (1), threads resolved"),
+            "an exact name over a wildcard": (
+                ([{**classic, "pattern": "*"}, {"pattern": "main", "requiresLinearHistory": True}],
+                 None), ([], None), "linear history"),
+            "the longest of two wildcards": (
+                ([{"pattern": "m*", "requiresCommitSignatures": True},
+                  {"pattern": "ma*", "requiresLinearHistory": True}], None), ([], None),
+                "linear history"),
             "a rule katai does not know": (([], None), ([{"type": "merge_queue"}], None),
                                            "rule merge_queue"),
             "the classic rules unread": (
@@ -197,6 +207,12 @@ class HostRuleTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(state.format_host_rule(protection_rules, rulesets, "main"),
                                  "host rule: " + expected)
+        # A base below a folder is named by a pattern of its own level only.
+        nested = ([{**classic, "pattern": "release/*"}, {**classic, "pattern": "*"}], None)
+        self.assertEqual(state.format_host_rule(nested, ([], None), "release/1/x"),
+                         "host rule: nothing required")
+        self.assertEqual(state.format_host_rule(nested, ([], None), "release/1"),
+                         "host rule: checks passed (ci), approved (1), threads resolved")
 
 
 class LabelValuesTest(unittest.TestCase):

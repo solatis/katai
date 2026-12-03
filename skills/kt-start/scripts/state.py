@@ -20,7 +20,6 @@ its label.
 
 import concurrent.futures
 import datetime
-import fnmatch
 import json
 import os
 import re
@@ -472,13 +471,29 @@ def format_approvals(prs):
     return "approvals: " + ", ".join(parts + ["none %d" % sum(1 for a in approvers if not a)])
 
 
+def matches_branch(pattern, name):
+    """Return whether a classic protection rule's pattern, such as
+    `release/*`, names the branch name."""
+    # GitHub matches with fnmatch and FNM_PATHNAME, so `*` and `?` never
+    # match a `/`: `release/*` names `release/1.x` and not `release/1/x`.
+    parts = re.split(r"(\*|\?)", pattern)
+    wild = {"*": "[^/]*", "?": "[^/]"}
+    return re.fullmatch("".join(wild.get(p) or re.escape(p) for p in parts), name) is not None
+
+
+def pattern_rank(pattern):
+    """Return the key by which the most specific pattern sorts first: an
+    exact name, then the longest pattern."""
+    return ("*" in pattern or "?" in pattern, -len(pattern))
+
+
 def classic_requirements(protection_rules, base):
     """Return what the classic protection rule of the base requires before a
     merge, one phrase per requirement, or [] where no rule covers the base."""
-    # A classic rule names its branches by a pattern, such as `release/*`, so
-    # the rule of the base is the one whose pattern matches its name.
-    rule = next((r for r in protection_rules
-                 if fnmatch.fnmatchcase(base, r.get("pattern") or "")), None)
+    # Where several patterns name the base, GitHub applies the most specific
+    # rule, such as `main` over `*`.
+    covering = [r for r in protection_rules if matches_branch(r.get("pattern") or "", base)]
+    rule = min(covering, key=lambda r: pattern_rank(r.get("pattern") or ""), default=None)
     if rule is None:
         return []
     checks = ", ".join(printable(c) for c in rule.get("requiredStatusCheckContexts") or [])
