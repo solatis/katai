@@ -62,37 +62,44 @@ class FakeGh:
 
 class LessonsTest(unittest.TestCase):
     def test_the_lessons_folder_names_the_waiting_units_and_their_answers(self):
-        # The candidates files hold the reader's lessons, such as
-        # `- L1. Place: x`, which the read does not parse, and the owner's
-        # answer below its heading.
-        files = {
-            "a-handed.md": "Unit: a\n",
-            # The record of the unit `x-handed`, the file of its lessons, whose
-            # `Unit:` line names that unit and not `x`.
-            "x-handed.md": "Unit: x-handed\n",
-            # The record of the unit `y-candidates`, which is no candidates
-            # file of `y`.
-            "y-candidates.md": "Unit: y-candidates\n",
-            "b-handed.md": "Unit: b\n",
-            "a-candidates.md": "Unit: a\n- L1. Place: x\n\n## Owner's answer\n\n2026-12-03\n"
-                               "Picked: L1\n",
-            "b-candidates.md": "Unit: b\n- L1. Place: x\n",
-            "c-handed.md": "Unit: c\n",
-            "c-candidates.md": "Unit: c\n- L1. Place: x\n\n## Owner's answer\n\n2026-12-03\n"
-                               "Picked: none\n",
-            # The record of the unit a, which ends in neither suffix.
-            "a.md": "Unit: a\n",
-            # A `Unit:` line below the first line names no unit.
-            "d-handed.md": "Date: 2026-12-03\nUnit: d\n",
+        # Each row holds the files of the lessons folder, the units that wait
+        # and the state of each candidates file. The candidates files hold
+        # the reader's lessons, such as `- L1. Place: x`, which the read does
+        # not parse, and the owner's answer below its heading.
+        answer = "Unit: %s\n- L1. Place: x\n\n## Owner's answer\n\n2026-12-03\nPicked: %s\n"
+        rows = {
+            "a handed file": ({"a-handed.md": "Unit: a\n"}, ["a"], {}),
+            # The record of the unit `x-handed` names that unit and not `x`.
+            "the record of a unit x-handed": ({"x-handed.md": "Unit: x-handed\n"}, [], {}),
+            # The record of the unit `y-candidates` is no candidates file of y.
+            "the record of a unit y-candidates": (
+                {"y-candidates.md": "Unit: y-candidates\n"}, [], {}),
+            "candidates that pick lessons": (
+                {"a-handed.md": "Unit: a\n", "a-candidates.md": answer % ("a", "L1")},
+                ["a"], {"a": "picked"}),
+            "candidates without an answer": (
+                {"b-handed.md": "Unit: b\n", "b-candidates.md": "Unit: b\n- L1. Place: x\n"},
+                ["b"], {"b": "unanswered"}),
+            "candidates that pick none": (
+                {"c-handed.md": "Unit: c\n", "c-candidates.md": answer % ("c", "none")},
+                ["c"], {"c": "picked none"}),
+            # The record of the unit a ends in neither suffix.
+            "a record": ({"a.md": "Unit: a\n"}, [], {}),
+            "a Unit line below the first line": ({"d-handed.md": "Date: 2026-12-03\nUnit: d\n"},
+                                                 [], {}),
             # A lesson that quotes the heading inside its own line holds no
             # answer of the owner.
-            "e-handed.md": "Unit: e\n",
-            "e-candidates.md": "Unit: e\n- L1. Place: a line of `## Owner's answer`\n",
+            "the heading inside a lesson": (
+                {"e-handed.md": "Unit: e\n",
+                 "e-candidates.md": "Unit: e\n- L1. Place: a line of `## Owner's answer`\n"},
+                ["e"], {"e": "unanswered"}),
+            "two handed files": ({"b-handed.md": "Unit: b\n", "a-handed.md": "Unit: a\n"},
+                                 ["a", "b"], {}),
         }
-        waiting, candidates = state.waiting_and_candidates(files, files.get)
-        self.assertEqual(waiting, ["a", "b", "c", "e"])
-        self.assertEqual(candidates, {"a": "picked", "b": "unanswered", "c": "picked none",
-                                      "e": "unanswered"})
+        for name, (files, waiting, candidates) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(state.waiting_and_candidates(sorted(files), files.get),
+                                 (waiting, candidates))
 
     def test_the_plans_folder_gives_the_statuses_of_each_unit(self):
         # Each row holds the files of the plans folder and the statuses of
