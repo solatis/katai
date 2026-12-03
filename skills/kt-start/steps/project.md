@@ -34,8 +34,8 @@ the note's. The source of a value decides how it is put:
 - A value of history suggests it, such as the `merge:`, `approvals:`,
   `recent:`, `ci:`, `host rule:` and `release candidates:` values, or the
   `milestones:`, `issues:` and `item keys:` values of the tracker. The
-  `host rule:` value says what the host already requires on the base
-  before a merge.
+  `host rule:` value is read from GitHub's protection of the base today,
+  and not from history, and it suggests the merge rule in the same way.
   The question names that reading and recommends it, and the owner
   confirms or corrects it.
 - Nothing gives the value. The project seed asks it with the choices that
