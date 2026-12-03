@@ -47,9 +47,10 @@ class StepTextsTest(unittest.TestCase):
 
 class TextsOfTheCloneTest(unittest.TestCase):
     def test_each_skill_that_reaches_the_postmortem_allows_its_scripts(self):
-        # Each row holds a skill that runs the merge's script, kt-merge
-        # included, and the path by which it runs it, as each stage builds
-        # the next stage's path from the path its own script ran by. The
+        # Each row names a skill whose session can run the merge's script,
+        # kt-merge included, and the path by which that session runs it. Each
+        # stage builds the next stage's path from the path that its own script
+        # ran by, so the postmortem's path keeps the same prefix. The
         # postmortem's task script lies beside its step script.
         rows = {"kt-merge": "{{skill_dir}}/scripts/step.py",
                 "kt-build": "{{skill_dir}}/../kt-merge/scripts/step.py",
