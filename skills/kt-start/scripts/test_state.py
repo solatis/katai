@@ -171,6 +171,9 @@ class HostRuleTest(unittest.TestCase):
         review = {"type": "pull_request",
                   "parameters": {"required_approving_review_count": 1,
                                  "require_code_owner_review": True}}
+        # Each row gives the classic rules and the rulesets as
+        # `format_host_rule` takes them, each a pair of the data and the
+        # reason its call failed, then the line after `host rule: `.
         rows = {
             "no rule and no ruleset": (([], None), ([], None), "nothing required"),
             "a rule of another branch": (([{**classic, "pattern": "release/*"}], None),
@@ -204,6 +207,8 @@ class HostRuleTest(unittest.TestCase):
             "a class of characters": (
                 ([{"pattern": "[lm]ain", "requiresLinearHistory": True}], None), ([], None),
                 "linear history"),
+            # `merge_queue` stands for any type of rule that katai does not
+            # map to a phrase.
             "a rule katai does not know": (([], None), ([{"type": "merge_queue"}], None),
                                            "rule merge_queue"),
             "the classic rules unread": (
@@ -216,7 +221,8 @@ class HostRuleTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(state.format_host_rule(protection_rules, rulesets, "main"),
                                  "host rule: " + expected)
-        # A base below a folder is named by a pattern of its own level only.
+        # GitHub's `*` matches no `/`, so `release/*` names `release/1` and
+        # no branch below it, such as `release/1/x`.
         nested = ([{**classic, "pattern": "release/*"}, {**classic, "pattern": "*"}], None)
         self.assertEqual(state.format_host_rule(nested, ([], None), "release/1/x"),
                          "host rule: nothing required")
