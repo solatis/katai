@@ -878,23 +878,33 @@ def closing_values(state, facts):
             "pulls": bullets(pulls), "overrules": facts.get("overrule") or "none"}
 
 
+def watch_of(plan, answer):
+    """Return what watches the Waiting answer of the plan's pull request:
+    ("checks", skill) or ("reviews", skill), or None for a pull request that
+    waits for its parent, whose watch reports it."""
+    if answer.condition == PARENT_WAITS:
+        return None
+    pulls_skill = skill_of(PULLS_STEP, plan) or "kt-github"
+    # The pull-request skill watches the checks where the plan names no CI
+    # skill, because GitHub's view of a pull request's checks holds the
+    # statuses of any CI.
+    if answer.condition == CHECKS:
+        return "checks", skill_of(CI_STEP, plan) or pulls_skill
+    return "reviews", pulls_skill
+
+
 def wait_line(plan, answer):
     """Return the line of one pull request of the step `wait`: what it waits
     on and the watch that reports it, or that it no longer waits."""
     slug = slug_of(plan)
-    pulls_skill = skill_of(PULLS_STEP, plan) or "kt-github"
     kind = answer_kind(answer)
     if kind != "waiting":
         return "%s: %s" % (slug, "ready now" if kind == "ready"
                            else "stopped now: " + answer.detail)
-    if answer.condition == PARENT_WAITS:
+    watch = watch_of(plan, answer)
+    if watch is None:
         return "%s: %s, and its parent's watch reports it" % (slug, answer.detail)
-    # The pull-request skill watches the checks where the plan names no CI
-    # skill, because GitHub's view of a pull request's checks holds the
-    # statuses of any CI.
-    watch = ("checks by `%s`" % (skill_of(CI_STEP, plan) or pulls_skill)
-             if answer.condition == CHECKS else "reviews by `%s`" % pulls_skill)
-    return "%s: waits on %s; watch: %s" % (slug, answer.detail, watch)
+    return "%s: waits on %s; watch: %s by `%s`" % (slug, answer.detail, *watch)
 
 
 def wait_values(state, facts):

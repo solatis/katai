@@ -57,9 +57,10 @@ def pull(number, head, base="main", checks="SUCCESS", merge=None, review="APPROV
     no merge state, it is the one GitHub reports where the base requires
     nothing: UNSTABLE for a failed or running check, else CLEAN."""
     merge = merge or ("UNSTABLE" if checks in ("FAILURE", "PENDING") else "CLEAN")
-    return {"number": number, "head": head, "base": base, "sha": full_sha[:12], "full_sha": full_sha,
-            "checks": checks, "merge": merge, "review": review, "threads": threads,
-            "comments": 0, "approvers": list(approvers), "change_requesters": list(change_requesters)}
+    return {"number": number, "head": head, "base": base, "sha": full_sha[:12],
+            "full_sha": full_sha, "checks": checks, "merge": merge, "review": review,
+            "threads": threads, "comments": 0, "approvers": list(approvers),
+            "change_requesters": list(change_requesters)}
 
 
 def next_commands(text):
@@ -74,6 +75,9 @@ def next_commands(text):
 def argv_of(command):
     return ["x" if w.startswith("<") else w for w in shlex.split(command)[2:]]
 
+
+# The facts of a call on issue `a` whose failed check the owner overruled.
+OVERRULED_A = step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})
 
 # Each row holds a situation by name: its State and its facts.
 SITUATIONS = {
@@ -113,20 +117,20 @@ SITUATIONS = {
         a_state([plan("a")], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]), {"issue": "a"}),
     "an overruled issue": (
         a_state([plan("a")], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
-                ci="buildkite"), step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})),
+                ci="buildkite"), OVERRULED_A),
     "an overruled issue under a fast-forward": (
         a_state([plan("a", style="fast-forward")],
                 pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")], ci="buildkite"),
-        step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})),
+        OVERRULED_A),
     "an overruled check whose re-run passed, with another block": (
         a_state([plan("a")], pulls=[pull(1, "a", checks="SUCCESS", merge="BLOCKED")],
-                ci="buildkite"), step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})),
+                ci="buildkite"), OVERRULED_A),
     "an overruled check whose re-run still runs": (
         a_state([plan("a")], pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED")],
-                ci="buildkite"), step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})),
+                ci="buildkite"), OVERRULED_A),
     "an overruled check that the host does not block on": (
         a_state([plan("a")], pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
-                ci="buildkite"), step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})),
+                ci="buildkite"), OVERRULED_A),
 }
 
 
@@ -146,8 +150,6 @@ class StepsTest(unittest.TestCase):
         self.assertEqual(last, {"stop"})
 
     def test_each_parts_function_returns_the_parts_of_its_situation(self):
-        def waiting(state, facts):
-            return step.wait_values(state, facts)["waiting"]
         cases = {
             "a squash": (step.land_parts, ["land-squash", "handing"]),
             "a fast-forward": (step.land_parts, ["land-fast-forward", "handing"]),
@@ -170,14 +172,6 @@ class StepsTest(unittest.TestCase):
                 step.land_parts, ["land-squash", "handing"]),
             "an overruled check whose re-run still runs": (
                 step.land_parts, ["land-squash", "handing"]),
-            "a waiting pull request": (
-                waiting, "- a: waits on checks PENDING on the head; watch: checks by `kt-github`"
-                         "\n- b: it stacks on a, which waits, and its parent's watch reports it"),
-            "a waiting pull request with a CI skill": (
-                waiting, "- a: waits on checks PENDING on the head; watch: checks by `ci-skill`"),
-            "a pull request that waits for a review": (
-                waiting, "- a: waits on a review that the host requires; watch: reviews by "
-                         "`kt-github`"),
         }
         for name, (parts, expected) in cases.items():
             with self.subTest(name):
@@ -189,6 +183,29 @@ def overrule(word, head=HEAD[:12]):
     """Return the owner's Overrule of the condition that word names, on the
     issue `a` and the head given."""
     return step.Overrule("a", step.OVERRULABLE[word], head)
+
+
+class WaitTest(unittest.TestCase):
+    def test_each_waiting_pull_request_names_its_watch(self):
+        # Each row holds the waiting pull requests of a situation: the slug,
+        # the condition it waits on, and what watches it.
+        cases = {
+            "a waiting pull request": [("a", step.CHECKS, ("checks", "kt-github")),
+                                       ("b", step.PARENT_WAITS, None)],
+            "a waiting pull request with a CI skill": [("a", step.CHECKS,
+                                                        ("checks", "ci-skill"))],
+            "a pull request that waits for a review": [("a", step.REVIEW,
+                                                        ("reviews", "kt-github"))],
+        }
+        for name, expected in cases.items():
+            with self.subTest(name):
+                state, facts = SITUATIONS[name]
+                found = []
+                for slug in step.waiting_issues(state, facts):
+                    plan = next(p for p in state.plans if step.slug_of(p) == slug)
+                    answer = step.issue_answer(state, {**facts, "issue": slug})
+                    found.append((slug, answer.condition, step.watch_of(plan, answer)))
+                self.assertEqual(found, expected)
 
 
 class ReadyOrReasonTest(unittest.TestCase):
