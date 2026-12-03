@@ -17,17 +17,22 @@ The handover holds:
 - the path of the lessons folder;
 - the closing lines.
 
-It may also hold what this session knows and the lessons folder does not
-need: where the owner's review channel keeps the reviews of the handed units,
-such as the thread of each, so that the postmortem's reader finds the
-owner's remarks, and what the owner was already told. Of the facts that the
-postmortem needs, it holds only the units, the checkout and the lessons
-folder, because the postmortem reads every other fact from the lessons folder
-and from GitHub.
+The block at its end opens the postmortem of the first handed unit,
+`{{unit}}`, and the postmortem's step `after` leads to the others by their
+handed files.
+
+It may also hold what this session knows and no file holds: where the owner's
+review channel keeps the reviews of the handed units, such as the thread of
+each, which saves the postmortem's reader a search, and what the owner was
+already told. The postmortem needs no fact beyond the units, the checkout and
+the lessons folder. It reads every other fact from the lessons folder, from
+GitHub and from the owner's review channel.
 
 It ends with this block, word for word. The block names the postmortem's
-script by its path without `..`, because the next turn opens no skill, and the
-permission rules that the install wrote approve that path.
+script by its path without `..`. The next turn opens no skill, so no
+`allowed-tools` line approves its commands. The install wrote one permission
+rule per such line into the agent's settings, with the path resolved, and
+those rules approve the path in that form.
 
 ```
 NEXT -- you MUST do this now, before anything else:
@@ -49,5 +54,6 @@ Incorrect: the handover ends with "continue with the postmortem", and the
 next turn reads the reviews before it runs the postmortem stage. Or: you start
 the postmortem's reader in this session before the handover.
 
-Where the tool is not among your tools, go on in this session as the next
-section says.
+Where the tool is not among your tools, go on in this session as the section
+"Go on in this session" below says. The step prints that section after this
+one in every case.
