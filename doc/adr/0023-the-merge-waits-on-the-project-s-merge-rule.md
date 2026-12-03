@@ -175,13 +175,15 @@ prepared" (owner, 2026-12-03).
   it. The closing lines after a wait name only what landed after it.
 - A pull request whose base moved under a squash stops until the owner
   updates it, and a force-push asks for the approval again.
-- A head on which no check has registered yet waits, and the watch of the
-  github skill, `gh pr checks`, then reports at once that no check
-  reported, which stops the wait. The session then tells the owner, as the
-  step `wait` says, and runs no `open` for it, so the pull request does
-  not wait again until the owner acts. In a repository whose CI posts no
-  status to GitHub, every head shows no check, so each such wait ends the
-  same way.
+- A head on which no check has registered yet waits. The watch of the
+  github skill runs `gh pr checks`, which reports at once that no check
+  reported, so the watch runs it again for up to 120 seconds while it
+  says so, and only then reports that no check reported (owner,
+  2026-12-03). That report stops the wait. The session then tells the
+  owner, as the step `wait` says, and runs no `open` for it, so the pull
+  request does not wait again until the owner acts. In a repository whose
+  CI posts no status to GitHub, every head shows no check, so each such
+  wait ends the same way after 120 seconds.
 - GitHub's merge state names no cause, so the admin override of a blocked
   check also passes every other protection behind the block, such as
   required signatures. The step that lands it tells the owner so.
