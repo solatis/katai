@@ -2,16 +2,17 @@
 
 katai is a staged workflow for three coding agents: Claude Code, Codex and
 pi. A piece of work moves through four stages. You open `kt-start` or
-`kt-start-next`, `kt-build` and `kt-merge` with your own command, and the
-first two go on into the plan stage by themselves:
+`kt-start-next` and `kt-merge` with your own command. The first two go on
+into the plan stage by themselves, and the plan stage goes on into the build
+once you approve the plans:
 
-| Command                   | What it does                                                                                        |
-| ------------------------- | --------------------------------------------------------------------------------------------------- |
-| `kt-start <task or item>` | reads the repository, shapes the work, puts its choices to you and goes on to plan it               |
-| `kt-start-next`           | finds the next piece of work in the tracker and starts it                                           |
-| `kt-plan`                 | writes one plan per issue and shows the plans for your review, and resumes an unfinished plan stage |
-| `kt-build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests             |
-| `kt-merge`                | lands each approved pull request and records lessons from your reviews                              |
+| Command                   | What it does                                                                                                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kt-start <task or item>` | reads the repository, shapes the work, puts its choices to you and goes on to plan it                                                                          |
+| `kt-start-next`           | finds the next piece of work in the tracker and starts it                                                                                                      |
+| `kt-plan`                 | writes one plan per issue and shows the plans for your review, and resumes an unfinished plan stage                                                            |
+| `kt-build`                | lands the commits, runs the checks of code, tests and comments, opens the pull requests; it opens after you approve the plans, and resumes an unfinished build |
+| `kt-merge`                | lands each approved pull request and records lessons from your reviews                                                                                         |
 
 Each command you type is an installed skill, which you type in each agent's
 own way, as Install says. The skill
@@ -35,12 +36,14 @@ python3 install.py install claude codex pi
 
 Each agent starts an installed skill in its own way: Claude Code as
 `/kt-start`, Codex as `$kt-start`, and pi as `/skill:kt-start`. You start
-`kt-start` or `kt-start-next`, `kt-build` and `kt-merge`. The last step of
-`kt-start` runs the plan stage once it has written its report of the shaped
-work, and a model opens no other stage on its own. Where the handover plugin
-below is installed, that step first hands the session over to a fresh one,
-so that the plan stage starts from the report and not from the seed's whole
-exploration.
+`kt-start` or `kt-start-next`, and `kt-merge`. The last step of `kt-start`
+runs the plan stage once it has written its report of the shaped work, and
+the last step of the plan stage runs the build once you approve the plans. A
+model opens a stage only by such a step. Where the handover plugin below is
+installed, each of these steps first hands the session over to a fresh one,
+so that the next stage starts from what is on disk and not from the earlier
+stage's whole exploration. `kt-plan` and `kt-build` resume a stage that
+stopped.
 
 The installer writes these folders:
 
