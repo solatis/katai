@@ -79,7 +79,8 @@ def argv_of(command):
 # The facts of a call on issue `a` whose failed check the owner overruled.
 OVERRULED_A = step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})
 
-# Each row holds a situation by name: its State and its facts. A row with
+# Each row holds a situation by name: its State and its facts, the values
+# that the run file keeps for a call, such as its issue. A row with
 # `ci="buildkite"` gives the repository CI, so that a plan without a
 # `Merge when:` line gets the rule `host rule, checks passed`.
 SITUATIONS = {
@@ -158,6 +159,8 @@ class StepsTest(unittest.TestCase):
 
     def test_a_new_overrule_keeps_the_overrules_that_the_run_holds(self):
         state, facts = SITUATIONS["an overruled issue"]
+        # The overrule is the one outcome of `closing`, so its line comes
+        # first.
         command = step.outcome_lines(step.STEPS["closing"], state, facts, "s.py")[0]
         self.assertIn("--overrule 'a:checks:%s,<overrule>'" % HEAD[:12], command)
         fresh = step.outcome_lines(step.STEPS["closing"], state, {"issue": "a"}, "s.py")[0]
@@ -181,8 +184,8 @@ class StepsTest(unittest.TestCase):
             "an overruled issue under a fast-forward": (
                 step.land_parts, ["land-fast-forward", "land-overrule", "handing"]),
             # The host merges an UNSTABLE pull request by the plain merge
-            # command, and the admin override passes only a block of the
-            # host.
+            # command. Only a pull request that the host blocks needs the
+            # admin override, the host's merge past its own protection.
             "an overruled check that the host does not block on": (
                 step.land_parts, ["land-squash", "handing"]),
             # The part of the admin override prints only where the overruled
@@ -199,8 +202,8 @@ class StepsTest(unittest.TestCase):
                 self.assertEqual(parts(state, facts), expected)
 
 
-# The head that an overrule names by default is the 12 characters that the
-# line of a pull request shows, a prefix of the pull request's head.
+# The head that an overrule names by default is the 12 characters of the
+# head that `pull_line` prints for a pull request, a prefix of its commit.
 def overrule(word, head=HEAD[:12]):
     """Return the owner's Overrule of the condition that word names, on the
     issue `a` and the head given."""
@@ -274,8 +277,6 @@ class ReadyOrReasonTest(unittest.TestCase):
             "a change request under a review decision of none": (
                 a_state([a], pulls=[pull(1, "a", review="none", change_requesters=["x"])]),
                 (stop, step.CHANGES)),
-            # `pull_request` leaves an approval of an older head out of the
-            # approvers, so no approver is left.
             # `pull_request` of state.py leaves an approval of an older head
             # out of the approvers, as `PullRequestTest` there shows, so this
             # row holds no approver.
@@ -302,7 +303,9 @@ class ReadyOrReasonTest(unittest.TestCase):
             "threads outside the rule": (a_state([a], pulls=[pull(1, "a", threads=2)]), None),
             "BEHIND under a squash": (a_state([a], pulls=[pull(1, "a", merge="BEHIND")]),
                                       (stop, step.MERGE_STATE)),
-            # The step that lands it asks the style first and judges again.
+            # Where the plan names no style, the step `merge-style` asks the
+            # owner before `land`, and `land` judges the pull request again
+            # with the answer.
             "BEHIND where no style is known yet": (
                 a_state([plan("a", style=None)], pulls=[pull(1, "a", merge="BEHIND")]), None),
             "BEHIND under a fast-forward": (
@@ -330,15 +333,15 @@ class ReadyOrReasonTest(unittest.TestCase):
             "BLOCKED with no check and no CI": (
                 a_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="none")]),
                 (stop, step.BLOCKED)),
-            # With CI the default rule would add `checks passed`, whose
-            # answer is the same wait, so the row names `host rule` alone to
-            # show the wait of the merge state.
+            # With CI the default rule adds `checks passed`, which would give
+            # the same wait from the checks. The row names `host rule` alone,
+            # so that the wait comes from the merge state.
             "BLOCKED with no check yet and CI": (
                 a_state([plan("a", when="host rule")],
                         pulls=[pull(1, "a", merge="BLOCKED", checks="none")], ci="buildkite"),
                 (wait, step.CHECKS)),
-            # The same read shows no failed or running check and no missing
-            # review behind the block.
+            # The pull request of the row has passed checks and no missing
+            # review, so nothing that the read shows explains the block.
             "BLOCKED with nothing behind it": (
                 a_state([a], pulls=[pull(1, "a", merge="BLOCKED")]), (stop, step.BLOCKED)),
             "findings of the step check": (
@@ -413,8 +416,9 @@ class ReadyOrReasonTest(unittest.TestCase):
         # requests, with each stopped by a failed check or waiting on a
         # running one in turn: exactly the ones above it stop or wait too,
         # each for its parent.
-        # Each shape maps a branch to its base, and its second map gives for
-        # each marked branch the branches that stop or wait with it.
+        # Each shape maps a branch to its base. Its second map gives for each
+        # marked branch the branches that stop or wait, the marked one
+        # included, as a string of one-letter branch names.
         shapes = {"chain": ({"a": "main", "b": "a", "c": "b", "d": "c"},
                             {"a": "abcd", "b": "bcd", "c": "cd", "d": "d"}),
                   "tree": ({"a": "main", "b": "a", "c": "a", "d": "b"},
@@ -509,7 +513,8 @@ class NextStepTest(unittest.TestCase):
         two = a_state([plan("a"), plan("c", unit="w")], pulls=[pull(1, "a"), pull(3, "c")])
         facts = {"order": "a:ready,c:ready", "issue": "c", "cleaned": "a,c", "unit": "u"}
         self.assertEqual(step.to_next_unit(two, facts), {"unit": "w"})
-        # A run that landed nothing goes to the step `closing`.
+        # In a run that landed nothing, the pick of the outcome that leads to
+        # the step `closing` applies.
         self.assertEqual(step.nothing_left(step.NONE_WAIT)(state, {"order": "a:stopped",
                                                                   "issue": "a"}), {})
         # A completed unit passes the removal of its worktree, where git lists
@@ -724,10 +729,11 @@ class MainTest(unittest.TestCase):
         self.assertIn("- a: waits on checks PENDING", out)
 
     def test_a_land_judges_the_pull_requests_of_the_fresh_read(self):
-        # The first `open` runs on the State of `setUp`. The second one opens
-        # the run again on a State whose rule asks for passed checks, and the
-        # fresh read of `land` shows the check of a failed; `land` reads
-        # only a's pull request.
+        # The first `open` writes a run file on the State of `setUp`. The
+        # second one replaces it with a State whose rule asks for passed
+        # checks, so the first adds nothing to the land. The fresh read of
+        # `land` shows a failed check on a's pull request, which is the only
+        # one that `land` judges.
         self.call("open")
         self.fresh = (([pull(1, "a", checks="FAILURE")], {"a": HEAD}), None)
         # The read parses each plan's merge rule with the `ci:` value, so a
