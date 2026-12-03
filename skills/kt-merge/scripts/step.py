@@ -387,7 +387,8 @@ def parse_overrule(text):
     slug, _, rest = text.strip().partition(":")
     word, _, head = rest.partition(":")
     if not slug or not SHORT_HEAD.fullmatch(head.lower()):
-        raise StepError("--overrule takes <slug>:<condition>:<head>, with the head's commit")
+        raise StepError("--overrule takes <slug>:<condition>:<head>, with the head's commit, "
+                        "and no %s" % text)
     if word not in OVERRULABLE:
         raise StepError("the owner may overrule only %s, and no %s" % (
             " and ".join(OVERRULABLE), word))
