@@ -5,16 +5,17 @@
 The postmortem stage is the part of katai's workflow, opened by the skill
 `kt-postmortem`, that records the lessons of a reviewed unit of work. Its
 values come from git, from GitHub through `gh`, from the install's manifest
-and from the repository's lessons folder, the folder outside every checkout where katai keeps the
-lessons of the repository's units. `state_or_stop` returns them as a State,
+and from the repository's lessons folder and plans folder. The lessons folder
+lies outside every checkout and holds the lessons of the repository's units. `state_or_stop` returns them as a State,
 or a Stop where the stage cannot run here: a folder in no git checkout, a
 checkout whose top folder is the home folder, as where git keeps the whole
 home folder and every project below it, a bare main checkout, an origin on
 no GitHub host, or a failure of the read itself. The read changes no file and
 writes nothing to git. It keeps the text that GitHub returns, such as branch
-names, as data that it never runs. Each value is one `<label>: <value>` line
-of the State, and a value that it cannot read is `<label>: unknown
-(<reason>)`.
+names, as data that it never runs. The State holds the single values as
+`<label>: <value>` lines, a value that it cannot read as `<label>: unknown
+(<reason>)`, and the lists and maps of the read, such as the waiting units, in
+fields of their own.
 """
 
 import json
