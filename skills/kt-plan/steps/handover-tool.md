@@ -20,11 +20,11 @@ The handover holds:
 
 It may also hold what this session knows and the plans do not need: what the
 owner was already told or asked, and where, such as a thread of the owner's
-review channel, so that the build asks nothing twice and shows its reviews
-in the same place; and what the owner said about how to work that no
-instruction file holds. It holds no fact that the build needs beyond where
-to find it, the unit, the checkout and the plans folder, because the build
-reads every such fact from the plans.
+review channel, so that the build asks nothing twice and shows its reviews in
+the same place. It may hold what the owner said about how to work that no
+instruction file holds. It holds no fact that the build needs beyond where to
+find it, the unit, the checkout and the plans folder, because the build reads
+every such fact from the plans.
 
 It ends with this block, word for word:
 
