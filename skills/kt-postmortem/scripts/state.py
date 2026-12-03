@@ -476,10 +476,10 @@ def read_rule_pulls(call, repo):
     return rule_pulls_of([p for p in prs if isinstance(p, dict)]), None
 
 
-def read_lessons(folder):
-    """Return (the names of the files of the lessons folder, None), or
-    (None, reason) where it cannot be read. A folder that does not exist yet
-    holds no file."""
+def read_file_names(folder):
+    """Return (the sorted names of the files of folder, None), or (None,
+    reason) where it cannot be read. A folder that does not exist yet holds
+    no file."""
     try:
         names = os.listdir(folder)
         return sorted(n for n in names if os.path.isfile(os.path.join(folder, n))), None
@@ -493,8 +493,7 @@ def read_unit_statuses(folder):
     """Return (the statuses of the plans of each unit, reason) of the plans
     folder. Where the folder was read, reason is None. Where it was not,
     there is no unit, and reason says why."""
-    # The plans folder is listed as the lessons folder is, by its files.
-    names, reason = read_lessons(folder)
+    names, reason = read_file_names(folder)
     if names is None:
         return {}, reason
     return unit_statuses_of(names, lambda n: read_file(os.path.join(folder, n))), None
@@ -505,7 +504,7 @@ def lessons_of(folder):
     reason) of the lessons folder. Where the folder was read, reason is
     None. Where it was not, there is no unit and no candidates file, and
     reason says why."""
-    names, reason = read_lessons(folder)
+    names, reason = read_file_names(folder)
     if names is None:
         return [], {}, reason
     waiting, candidates = waiting_and_candidates(
