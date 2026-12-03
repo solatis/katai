@@ -8,11 +8,12 @@ plan now, in the section it belongs to, before anything below. Such a fact
 is one the plans already rest on, such as a value the owner gave in the
 review; a new decision goes to the owner first.
 
-The owner's message is the message that the step `approve` wrote. The plans
-of the unit, each read from the plans folder as approved:
+The plan-stage message, which the step `approve` wrote, is the message for
+the owner. The plans of the unit, each read from the plans folder as
+approved:
 
 {{plans}}
 
-Where the handover stops, such as when the session ends before the build's
-first step, `kt-start` with no argument lists each approved plan as waiting
-for `kt-build`.
+Where the chain stops before the build's first step, as when a handover
+fails or the session ends, `kt-start` with no argument lists each approved
+plan as waiting for `kt-build`.
