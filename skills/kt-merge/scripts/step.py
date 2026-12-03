@@ -1117,10 +1117,11 @@ def outcome_lines(step, state, facts, script):
         for opt in o.options:
             value = values.get(opt.name) or (facts.get("issues") if opt.name == "issues"
                                              else None)
-            # The owner's words for the issues pass on where the call carried
-            # them, and they and an optional option without a value are left
-            # out where it did not.
-            if (opt.name == "issues" or opt.optional) and not value:
+            # An optional option without a value is left out, such as the
+            # owner's earlier pick of the issues where the call carried none.
+            # An option that the outcome needs shows as `<name>` for the
+            # session to fill in.
+            if opt.optional and not value:
                 continue
             options.append(opt._replace(value=value, optional=opt.optional and not value))
         lines.append("- %s: `%s`" % (o.words, command(script, name, options)))

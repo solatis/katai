@@ -145,6 +145,12 @@ class StepsTest(unittest.TestCase):
                     if o.step != "open":
                         self.assertEqual(step.parse_args(argv)[0], o.step)
 
+    def test_the_owner_s_pick_of_the_pull_requests_is_asked_for_in_the_command(self):
+        state, facts = SITUATIONS["a squash"]
+        text = step.render_step("pulls", state, {}, step.read_texts(step.STEPS_FOLDER), "s.py")
+        command = next_commands(text)["the owner picked which pull requests to merge"]
+        self.assertIn("--issues <issues>", command)
+
     def test_only_a_last_step_has_no_outcome(self):
         last = {n for n, s in step.STEPS.items() if not s.outcomes}
         self.assertEqual(last, {"stop"})
