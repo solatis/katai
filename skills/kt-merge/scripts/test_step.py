@@ -151,6 +151,13 @@ class StepsTest(unittest.TestCase):
         command = next_commands(text)["the owner picked which pull requests to merge"]
         self.assertIn("--issues <issues>", command)
 
+    def test_a_new_overrule_keeps_the_overrules_that_the_run_holds(self):
+        state, facts = SITUATIONS["an overruled issue"]
+        command = step.outcome_lines(step.STEPS["closing"], state, facts, "s.py")[0]
+        self.assertIn("--overrule 'a:checks:%s,<overrule>'" % HEAD[:12], command)
+        fresh = step.outcome_lines(step.STEPS["closing"], state, {"issue": "a"}, "s.py")[0]
+        self.assertIn("--overrule <overrule>", fresh)
+
     def test_only_a_last_step_has_no_outcome(self):
         last = {n for n, s in step.STEPS.items() if not s.outcomes}
         self.assertEqual(last, {"stop"})

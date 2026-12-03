@@ -968,8 +968,13 @@ def same_run(state, facts):
 
 def new_overrule(state, facts):
     """Return the owner's pick and the unit of the run, for the outcome that
-    opens the run again with the overrules that the owner's words give."""
-    return {"issues": facts.get("issues"), "unit": facts.get("unit"), "overrule": None}
+    opens the run again with one more overrule, which the owner's words
+    give: the overrules that the run holds, then `<overrule>` for the
+    session to fill in."""
+    held = listed(facts, "overrule")
+    # Without an overrule held, the option shows as `<overrule>` by itself.
+    return {"issues": facts.get("issues"), "unit": facts.get("unit"),
+            "overrule": ",".join(held + ["<overrule>"]) if held else None}
 
 
 # The outcome of a step that shows stopped pull requests, where the owner
