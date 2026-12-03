@@ -42,6 +42,9 @@ STEPS_FOLDER = os.path.join(SKILL, "steps")
 # waiting for its postmortem, `<unit>-handed.md`. The postmortem stage finds
 # a unit by it, and a test of that stage pins its copy to this one.
 HANDED_SUFFIX = "-handed.md"
+# The first line of a handed file, which names its unit. The postmortem stage
+# tells a handed file by it, and a test pins its copy to this one.
+UNIT_LINE = "Unit: %s"
 # The stage has the name of the skill's folder, which is the name the owner
 # types.
 STAGE = os.path.basename(SKILL)
@@ -945,7 +948,7 @@ def handed_file(state, unit):
 def handed_text(unit, branches, today):
     """Return the text of the handed file of unit: its `Unit:` line, the
     date and one line per branch."""
-    return "".join(["Unit: %s\n" % unit, "Date: %s\n" % today.isoformat()]
+    return "".join([UNIT_LINE % unit + "\n", "Date: %s\n" % today.isoformat()]
                    + ["Branch: %s\n" % b for b in branches])
 
 

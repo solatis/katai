@@ -69,6 +69,10 @@ RULES_PREFIX = "rules-"
 # copy of `HANDED_SUFFIX` of the merge's step script, which writes the file.
 # A test pins the two.
 HANDED_SUFFIX = "-handed.md"
+# The line that names the unit of a handed file or a candidates file, a copy
+# of `UNIT_LINE` of the merge's step script, which writes the handed file. A
+# test pins the two.
+UNIT_LINE = "Unit: %s"
 # The ending of the file of a unit's candidate lessons, which the step
 # `candidates` writes.
 CANDIDATES_SUFFIX = "-candidates.md"
@@ -177,7 +181,7 @@ def format_checkout(top, main):
 
 def names_unit(text, unit):
     """Return whether a line of text is `Unit: <unit>`."""
-    return ("Unit: " + unit) in (text or "").splitlines()
+    return UNIT_LINE % unit in (text or "").splitlines()
 
 
 def waiting_and_candidates(names, read):
