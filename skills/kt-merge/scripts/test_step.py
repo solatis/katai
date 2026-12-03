@@ -400,7 +400,7 @@ class ReadyOrReasonTest(unittest.TestCase):
             # stops the pull request where an overrule passes the check.
             "an approved plan under an overrule": (
                 a_state([plan("a", status="approved")],
-                        pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
+                        pulls=[pull(1, "a", checks="FAILURE")],
                         ci="buildkite"), (stop, step.NOT_REVIEWED), overrule("checks")),
         }
         # A row of two columns gives no overrule, and a row of three gives
