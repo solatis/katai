@@ -482,6 +482,12 @@ def issue_when_unit_ready(state, facts):
     return None
 
 
+def names_the_unit(head, unit):
+    """Return whether head, the first line of a file of the lessons folder,
+    or None for a file that does not exist, names unit."""
+    return head == UNIT_LINE % unit
+
+
 def unit_to_mark(state, facts, head):
     """Return the run's unit where every plan that the merge lands reads
     `Status: reviewed` and head, the first line of the unit's record as
@@ -497,7 +503,7 @@ def unit_to_mark(state, facts, head):
     # the record comes to the message again, and a second mark would ask the
     # owner for a second pick. Only the first line names the record's unit,
     # because the record of a unit `x-handed` is the handed file of `x`.
-    return None if head == UNIT_LINE % unit else unit
+    return None if names_the_unit(head, unit) else unit
 
 
 # ---------------------------------------------------------------------------
@@ -721,18 +727,23 @@ def handed_text(unit, branches, today):
 
 
 def handover_parts(state, facts):
-    """Return the parts of the step `handover`: the handover where the
-    install recorded a tool for it, and in every case the way on in this
-    session, which a session without such a tool takes."""
-    return ["handover"] + (["handover-tool"] if state.handover_tools else []) + ["handover-here"]
+    """Return the parts of the step `handover`: what the postmortem finds of
+    the unit, the handover where the install recorded a tool for it, and in
+    every case the way on in this session, which a session without such a
+    tool takes."""
+    # The step `message` records whether the unit's record exists, and then
+    # it wrote no handed file, so the postmortem goes on to the merge at once.
+    found = "handover-recorded" if facts.get("recorded") == "yes" else "handover-marked"
+    return (["handover", found] + (["handover-tool"] if state.handover_tools else [])
+            + ["handover-here"])
 
 
 def handover_values(state, facts):
     """Return the values of the step `handover`: the unit, the plans folder,
     the files of the plans that the merge lands, the lessons folder, the
-    unit's handed file, the checkout, the handover tools, and the postmortem
-    stage's step script in two forms. `main` prints the step only where
-    `checked_ready` finds every one of those plans reviewed and green.
+    unit's handed file and record, the checkout, the handover tools, and the
+    postmortem stage's step script in two forms. `main` prints the step only
+    where `checked_ready` finds every one of those plans reviewed and green.
 
     A session after a handover has no skill open and runs the
     resolved path, which the permission rules that the installer writes
@@ -746,6 +757,7 @@ def handover_values(state, facts):
             # `checked_ready` refuses the step in a run without a unit, so
             # `<unit>` never prints.
             "handed_file": handed_file(state, unit or "<unit>"),
+            "record_file": os.path.join(labelled(state, "lessons"), (unit or "<unit>") + ".md"),
             "checkout": labelled(state, "checkout"),
             "handover_tools": handover_tools.tools_entry(state.handover_tools),
             # The installer normalises the paths of its rules the same way,
@@ -1447,8 +1459,13 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         # 5. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
-        marked = (unit_to_mark(state, facts, record_head(state, unit_of_run(state, facts)))
-                  if name == "message" else None)
+        marked = None
+        if name == "message":
+            head = record_head(state, unit_of_run(state, facts))
+            # The step `handover` reads the fact to say whether the unit's
+            # postmortem already ran.
+            facts = {**facts, "recorded": "yes" if names_the_unit(head, unit) else "no"}
+            marked = unit_to_mark(state, facts, head)
         if marked:
             branches = [p["Branch"] for p in plans_to_merge(state, facts) if p.get("Branch")]
             target = handed_file(state, marked)

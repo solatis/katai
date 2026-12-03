@@ -83,6 +83,10 @@ SITUATIONS = {
                         {"issue": "b"}),
     "a handover tool recorded": (a_state(plans=[plan("a")], tools={"claude": "tool-h"}),
                                  {"issue": "a"}),
+    # The step `message` found the unit's record, so the postmortem already
+    # ran.
+    "a recorded unit": (a_state(plans=[plan("a", status="reviewed")]),
+                        {"issue": "a", "recorded": "yes"}),
 }
 
 
@@ -111,8 +115,12 @@ class StepsTest(unittest.TestCase):
             "a CI that could not be read": (step.ci_parts, ["where", "ci-unknown", "ci"]),
             "two units": (step.issues_parts, ["issues", "issues-units"]),
             "a handover tool recorded": (step.handover_parts,
-                                         ["handover", "handover-tool", "handover-here"]),
-            "a plan on the base": (step.handover_parts, ["handover", "handover-here"]),
+                                         ["handover", "handover-marked", "handover-tool",
+                                          "handover-here"]),
+            "a plan on the base": (step.handover_parts,
+                                   ["handover", "handover-marked", "handover-here"]),
+            "a recorded unit": (step.handover_parts,
+                                ["handover", "handover-recorded", "handover-here"]),
         }
         for name, (parts, expected) in cases.items():
             with self.subTest(name):
@@ -771,6 +779,28 @@ class MainTest(unittest.TestCase):
                 status, _, err = self.call("message", "--issue", "a", "--unit", "u")
                 self.assertEqual(status, 0, err)
                 self.assertEqual(self.handed_on_disk(), expected)
+
+    def test_the_handover_of_a_recorded_unit_names_its_record(self):
+        # The unit's postmortem wrote its record, and a head that ended red
+        # took the unit back through its review to the message. The message
+        # writes no handed file, and the handover names the record.
+        self.state = self.on_disk(a_state(plans=[plan("a", status="reviewed")],
+                                          branches=[branch("a", "open", 1)],
+                                          pulls=[pull(1, "a")]))
+        self.fresh = ([pull(1, "a")], None)
+        os.makedirs(self.lessons)
+        record = os.path.join(self.lessons, "u.md")
+        with open(record, "w") as f:
+            f.write("Unit: u\n")
+        self.call("open")
+        _, out, _ = self.call("message", "--issue", "a", "--unit", "u")
+        self.assertIsNone(self.handed_on_disk())
+        status, out, err = self.call(
+            *argv_of(next_commands(out)["the message is written, and the unit is ready for "
+                                        "its postmortem"]))
+        self.assertEqual(status, 0, err)
+        self.assertIn(record, out)
+        self.assertNotIn(os.path.join(self.lessons, "u" + step.HANDED_SUFFIX), out)
 
     def test_a_handed_file_over_the_file_of_another_unit_is_refused(self):
         # `u-handed.md` is also the name of the record of a unit `u-handed`,
