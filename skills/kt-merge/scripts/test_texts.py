@@ -13,7 +13,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postmortem_task  # noqa: E402
 import step  # noqa: E402
-import state  # noqa: E402
+import state as merge_state  # noqa: E402
 from test_step import SITUATIONS, a_state, plan, pull  # noqa: E402
 
 SKILLS = os.path.dirname(step.SKILL)
@@ -91,7 +91,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
             bullets = f.read().split("\n- ")
         bullet = next(b for b in bullets if b.startswith("The merge rule,"))
         words = [w for w in re.findall(r"`([^`]+)`", bullet) if not w.endswith(":")]
-        self.assertEqual(sorted(set(words)), sorted(state.RULE_WORDS))
+        self.assertEqual(sorted(set(words)), sorted(merge_state.RULE_WORDS))
 
     def run_task(self, which):
         state = a_state([plan("a")], pulls=[pull(1, "a"), pull(9, "rules-x")])

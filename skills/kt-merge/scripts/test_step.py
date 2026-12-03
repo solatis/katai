@@ -215,9 +215,9 @@ class WaitTest(unittest.TestCase):
                 state, facts = SITUATIONS[name]
                 found = []
                 for slug in step.waiting_issues(state, facts):
-                    plan = next(p for p in state.plans if step.slug_of(p) == slug)
+                    waiting = next(p for p in state.plans if step.slug_of(p) == slug)
                     answer = step.issue_answer(state, {**facts, "issue": slug})
-                    found.append((slug, answer.condition, step.watch_of(plan, answer)))
+                    found.append((slug, answer.condition, step.watch_of(waiting, answer)))
                 self.assertEqual(found, expected)
 
 
@@ -375,12 +375,14 @@ class ReadyOrReasonTest(unittest.TestCase):
         # requests, with each stopped by a failed check or waiting on a
         # running one in turn: exactly the ones above it stop or wait too,
         # each for its parent.
-        chain = {"a": "main", "b": "a", "c": "b", "d": "c"}
-        tree = {"a": "main", "b": "a", "c": "a", "d": "b"}
-        expected = {id(chain): {"a": "abcd", "b": "bcd", "c": "cd", "d": "d"},
-                    id(tree): {"a": "abcd", "b": "bd", "c": "c", "d": "d"}}
+        # Each shape maps a branch to its base, and its second map gives for
+        # each marked branch the branches that stop or wait with it.
+        shapes = {"chain": ({"a": "main", "b": "a", "c": "b", "d": "c"},
+                            {"a": "abcd", "b": "bcd", "c": "cd", "d": "d"}),
+                  "tree": ({"a": "main", "b": "a", "c": "a", "d": "b"},
+                           {"a": "abcd", "b": "bd", "c": "c", "d": "d"})}
         kinds = {"FAILURE": step.PARENT_STOPPED, "PENDING": step.PARENT_WAITS}
-        for shape in (chain, tree):
+        for shape, expected in shapes.values():
             for marked in shape:
                 for checks, parent in kinds.items():
                     for order in itertools.permutations(shape):
@@ -392,7 +394,7 @@ class ReadyOrReasonTest(unittest.TestCase):
                                      for i, n in enumerate(order, 1)]
                             state = a_state(plans, pulls=pulls, ci="buildkite")
                             out = {p["Branch"]: a for p, a in step.judged(state, {}) if a}
-                            above = set(expected[id(shape)][marked])
+                            above = set(expected[marked])
                             self.assertEqual(set(out), above)
                             self.assertEqual({n for n, a in out.items()
                                               if a.condition == parent}, above - {marked})
@@ -456,7 +458,7 @@ class NextStepTest(unittest.TestCase):
                 self.assertIsNone(step.nothing_left(step.NONE_WAIT)(state, waiting))
         # `pulls` with nothing ready leads to the wait where a pull request
         # waits, and to the closing lines where none does.
-        pending, facts = SITUATIONS["a waiting pull request"]
+        pending, _ = SITUATIONS["a waiting pull request"]
         self.assertEqual(step.none_ready(step.SOME_WAIT)(pending, {}), {})
         self.assertIsNone(step.none_ready(step.NONE_WAIT)(pending, {}))
         stopped = {"order": "a:stopped"}
