@@ -193,6 +193,17 @@ class MainTest(unittest.TestCase):
         self.assertIn("Permission denied", out)
         self.assertNotIn("## Next", out)
 
+    def test_an_open_that_asks_which_unit_holds_no_unit(self):
+        # With two units waiting, `open` asks the owner, and a step of either
+        # unit is refused until `open --unit` names one.
+        for unit in ("u", "w"):
+            self.hand(unit)
+        _, out, _ = self.call("open")
+        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["unit"].title), out)
+        status, _, err = self.call("candidates", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertIn("open", err)
+
     def test_a_call_for_another_unit_is_refused(self):
         self.hand("u")
         self.call("open")

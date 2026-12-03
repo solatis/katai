@@ -61,6 +61,9 @@ class LessonsTest(unittest.TestCase):
             # The record of the unit `x-handed`, whose `Unit:` line names
             # that unit and not `x`.
             "x-handed.md": "Unit: x-handed\nPicked: none\n",
+            # The record of the unit `y-candidates`, which is no candidates
+            # file of `y`.
+            "y-candidates.md": "Unit: y-candidates\nPicked: none\n",
             "b-handed.md": "Unit: b\n",
             "a-candidates.md": "Unit: a\n- L1. Place: x\n\n## Owner's answer\n\n2026-12-03\n"
                                "Picked: L1\n",
