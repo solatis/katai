@@ -28,8 +28,9 @@ import sys
 from collections import namedtuple
 
 from state import (PLAN_HEADER_LINES, PLAN_SUFFIX, STANDARDS, STATE_FOLDER, State, Stop,
-                   fresh_pulls, from_json, git_out, label_values, main_checkout_in,
-                   parse_worktrees, read_tree, runner, state_or_stop, to_json, tree_lines)
+                   fresh_pulls, from_json, git_out, header_key, label_values,
+                   main_checkout_in, parse_worktrees, read_tree, runner, state_or_stop,
+                   to_json, tree_lines)
 # `state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
 
@@ -1171,7 +1172,7 @@ def with_status(text, status):
     for i, line in enumerate(lines[:PLAN_HEADER_LINES]):
         # Only the header's line changes, as the read of the header takes it,
         # because the plan's body may quote a `Status:` line.
-        if line.partition(":")[0] == "Status":
+        if header_key(line) == "Status":
             ending = line[len(line.rstrip("\r\n")):]
             lines[i] = "Status: %s%s" % (status, ending)
             break

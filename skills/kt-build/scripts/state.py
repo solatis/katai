@@ -333,13 +333,20 @@ def pull_request(pr, login):
     }
 
 
+def header_key(line):
+    """Return the key of a plan's header line, the text before its first
+    colon, or None for a line without a colon."""
+    key, sep, _ = line.partition(":")
+    return key if sep else None
+
+
 def plan_header(text):
     """Return the header values of a plan by key, from the first line that names each key."""
     values = {}
     for line in text.splitlines()[:PLAN_HEADER_LINES]:
-        key, sep, value = line.partition(":")
-        if sep and key in PLAN_KEYS and key not in values:
-            values[key] = value.strip()
+        key = header_key(line)
+        if key in PLAN_KEYS and key not in values:
+            values[key] = line.partition(":")[2].strip()
     return values
 
 
