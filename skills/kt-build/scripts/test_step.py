@@ -603,7 +603,7 @@ class MainTest(unittest.TestCase):
     def test_a_review_shown_again_after_an_approval_sets_the_plan_back(self):
         # The command of a's approval shows b's review and marks a reviewed,
         # and the run file does not keep that option. A later review of a in
-        # the same run, as after a redirect, sets a back to approved.
+        # the same run, as after its head ended red, sets a back to approved.
         self.call("open")
         self.call("review", "--issue", "b", "--reviewed", "a", "--unit", "u")
         self.assertEqual(self.status_on_disk("a"), "reviewed")
