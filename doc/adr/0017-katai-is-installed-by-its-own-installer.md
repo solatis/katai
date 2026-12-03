@@ -93,9 +93,32 @@ and Codex does not read it.
 After an install, the installer prints the settings that the agent needs
 so that katai can keep its files outside the project and reach GitHub:
 `permissions.additionalDirectories` in Claude Code, and the sandbox's
-`writable_roots` and `network_access` in Codex. It changes no settings
-file, because a settings file is the person's and a wrong edit there breaks
-the agent. A run of Codex 0.172.0 on 2026-12-01 showed both sides: without
+`writable_roots` and `network_access` in Codex. It writes none of them,
+because each opens a folder or the network, which the person decides.
+
+The installer writes one key of one settings file: for Claude Code, one
+rule per entry of the skills' `allowed-tools` lines, with each path through
+another skill's folder resolved, into `permissions.allow` of
+`settings.json`. A skill's `allowed-tools` approve its commands only while
+the skill is open, and after a handover
+([0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)) no skill is
+open, so without the rules each command of the next stage asks. The
+manifest records, per agent, the rules that the install added, and leaves
+out a rule that the file held before, so that an uninstall removes exactly
+katai's rules and keeps the person's. A settings file that is no JSON object
+stops the install before it writes anything into it. The file is written
+back as JSON with two-space indent, in its own order of keys.
+
+For Claude Code the installer also checks the handover plugin with
+`claude plugin list --json`. Where it is missing or disabled, it asks on a
+terminal whether to install it, and runs `claude plugin marketplace add`
+and `claude plugin install`, or `claude plugin enable`, on yes. Without a
+terminal and in a dry run it asks nothing and prints those commands, and
+under `--home` it runs no command of the agent, because the agent's plugins
+live in the real configuration. The manifest records the plugin's tool, or
+none, per agent, where `handover_tools.py` of kt-standards reads it. An
+uninstall leaves the plugin installed, because it is the person's after the
+install. A run of Codex 0.172.0 on 2026-12-01 showed both sides: without
 the settings, a command in the sandbox could neither write the state
 folder nor reach GitHub, and with them it could.
 
@@ -137,9 +160,16 @@ starts the subagent ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)
   next install forgot the option
   ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)).
 
-- An edit of `~/.claude/settings.json` and `~/.codex/config.toml`, which
-  touches files that katai does not own and cannot take back by its
-  manifest.
+- An edit of `~/.claude/settings.json` and `~/.codex/config.toml` for the
+  folders and the network, which opens what the person decides. The
+  permission rules of Claude Code are written, because the manifest records
+  each rule that the install added and the uninstall takes back exactly
+  those, which answers the reason that an edit could not be taken back.
+- Printing the permission rules for the person to paste. Without them every
+  command of a stage after a handover asks, and a printed line is easy to
+  miss (owner, 2026-12-03).
+- Looser `allowed-tools` lines. They approve and restrict nothing, and they
+  hold only while their skill is open.
 - A mode bit per file in the manifest, for two shell scripts.
 
 - Claude Code's plugin and marketplace. Only Claude Code and Codex read it,
@@ -178,6 +208,11 @@ starts the subagent ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)
 ## Consequences
 
 A new agent needs code where its subagent file has a third form.
+
+The installer runs `claude` for the handover plugin, and an install of
+Claude Code on a machine without that command records no tool and leaves the
+handover off. A rule in `settings.json` approves a stage's script in every
+session, also where no stage is open.
 
 The manifest lies outside the folders it describes, so a person who
 deletes it loses the record of what katai wrote. Codex and pi share their

@@ -28,6 +28,8 @@ from collections import namedtuple
 
 from state import (NOTE_PATH, PLAN_SUFFIX, SEED_SUFFIX, STANDARDS, STATE_FOLDER, State, Stop,
                    from_json, note_case, state_or_stop, to_json)
+# `state` puts the scripts folder of kt-standards on the path.
+import handover_tools  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -37,6 +39,9 @@ STEPS_FOLDER = os.path.join(SKILL, "steps")
 STAGE = os.path.basename(SKILL)
 # The run files of every repository lie in one folder of katai's state folder.
 RUNS = STATE_FOLDER + ("runs",)
+# The heading of the seed report's section that the step `handover` shows the
+# owner.
+ISSUES_HEADING = "# Issues"
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
@@ -325,10 +330,62 @@ def plan_script(script):
                         "scripts", "step.py")
 
 
-def report_values(state, facts):
-    """Return the values of the step `report`: those of `in_flight_values`,
-    and the plan stage's step script, which the report hands the unit to."""
-    return {**in_flight_values(state, facts), "plan_script": plan_script(facts["script"])}
+def report_section(text, heading):
+    """Return the lines of the report's section under heading, up to the
+    next heading of its level, stripped, or None where the report has no
+    such section."""
+    lines = text.split("\n")
+    if heading not in lines:
+        return None
+    start = lines.index(heading) + 1
+    end = next((i for i in range(start, len(lines)) if lines[i].startswith("# ")), len(lines))
+    return "\n".join(lines[start:end]).strip("\n")
+
+
+def written_issues(path):
+    """Return the Issues section of the seed report at path.
+
+    Raises StepError that names the step `report` where the report is not
+    written or has no Issues section, because the handover shows what the
+    report holds.
+    """
+    try:
+        with open(path) as f:
+            text = f.read()
+    except OSError as e:
+        raise StepError("no seed report at %s (%s); write it as the step report says"
+                        % (path, e.strerror))
+    issues = report_section(text, ISSUES_HEADING)
+    if not issues:
+        raise StepError("the seed report %s has no section %s; write it as the step report says"
+                        % (path, ISSUES_HEADING))
+    return issues
+
+
+def handover_parts(state, facts):
+    """Return the parts of the step `handover`: the handover where the
+    install recorded a tool for it, and in every case the way on in this
+    session, which a session without such a tool takes."""
+    return ["handover"] + (["handover-tool"] if state.handover_tools else []) + ["handover-here"]
+
+
+def handover_values(state, facts):
+    """Return the values of the step `handover`: those of `in_flight_values`,
+    the seed report's path and its issues, the handover tools, and the plan
+    stage's step script in two forms.
+
+    The session runs `plan_script` by the path the seed ran by, which the
+    `allowed-tools` lines of the seed's skills approve. A session after a
+    handover has no skill open and runs the resolved path, which the
+    permission rules that the installer writes approve.
+    """
+    values = in_flight_values(state, facts)
+    report = os.path.join(values["plans_folder"], values["unit"] + SEED_SUFFIX)
+    script = plan_script(facts["script"])
+    return {**values, "checkout": labelled(state, "checkout"), "seed_report": report,
+            "issues": written_issues(report),
+            "handover_tools": handover_tools.tools_entry(state.handover_tools),
+            "plan_script": script, "resolved_plan_script": os.path.normpath(script)}
 
 
 def position(plan, state):
@@ -479,7 +536,10 @@ STEPS = {
         Outcome("an answer gave an issue a new direction", "shape", ()),
         Outcome("the choices are settled", "report", ()),
     )),
-    "report": Step("write the seed report", fixed_parts("report"), report_values, ()),
+    "report": Step("write the seed report", fixed_parts("report"), paths_values, (
+        Outcome("the report and the note are written", "handover", (UNIT,)),
+    )),
+    "handover": Step("hand the unit to the plan stage", handover_parts, handover_values, ()),
 }
 
 
@@ -501,7 +561,7 @@ def render_step(name, state, facts, texts, script):
     """
     step = STEPS[name]
     # A placeholders function reads the path that this script was run by from
-    # the facts, as `report_values` does for the plan stage's step script.
+    # the facts, as `handover_values` does for the plan stage's step script.
     values = step.placeholders(state, {**facts, "script": script})
     parts = step.parts(state, facts)
     missing = [p for p in parts if p not in texts]
@@ -510,8 +570,8 @@ def render_step(name, state, facts, texts, script):
     body = "\n\n".join(fill(texts[p].strip("\n"), values) for p in parts)
     text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
     # A last step has no "Next", because it either ends the stage's turn or
-    # names the next command in its own text, as the step `report` names the
-    # plan stage's `open`.
+    # names the next command in its own text, as the step `handover` names
+    # the plan stage's `open`.
     if step.outcomes:
         text += "\n## Next\n\n" + "\n".join(
             "- %s: `%s`" % (o.words, command(script, o.step, o.options)) for o in step.outcomes

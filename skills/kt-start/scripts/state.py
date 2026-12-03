@@ -29,11 +29,12 @@ import sys
 from collections import Counter, namedtuple
 
 # The skill beside this one, by the same relative path in the clone and in an
-# install (AGENTS.md, Layout). `role_models` of kt-standards is imported from
-# its scripts folder.
+# install (AGENTS.md, Layout). `role_models` and `handover_tools` of
+# kt-standards are imported from its scripts folder.
 STANDARDS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))), "kt-standards")
 sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
+import handover_tools  # noqa: E402
 import role_models  # noqa: E402
 
 # The lines a stage stops on. The home directory counts as no repository of
@@ -133,8 +134,10 @@ Stop = namedtuple("Stop", "reason")
 #   line that `role_models` gives each.
 # - roles_without_model maps each installed agent that has roles without a
 #   model to those roles.
+# - handover_tools maps each installed agent whose install recorded a
+#   handover tool to that tool.
 State = namedtuple("State", "by_label plans seed_reports branches pulls note model_lines"
-                   " roles_without_model")
+                   " roles_without_model handover_tools")
 # The roles in which the seed's scouts run.
 SCOUT_ROLES = ("explore", "trace")
 
@@ -1137,6 +1140,9 @@ def read_state(call, pool, checkout, github, home, since):
     # scouts and the step `models` both need the file.
     installs, user_models = role_models.read_models(home)
     model_lines, unset = scout_models(installs, user_models)
+    # The same manifest records the handover tools, and a manifest that
+    # cannot be read stops the stage as above.
+    tools = handover_tools.read_handover_tools(home)
     fetched = fetch.result()
     # A list that could not be read stays None, so that it shows as unknown
     # and not as empty.
@@ -1168,7 +1174,7 @@ def read_state(call, pool, checkout, github, home, since):
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", mine_reason)) if reason])
     return State(label_values(lines), plans, seed_reports, branches, pulls, note, model_lines,
-                 unset)
+                 unset, tools)
 
 
 def state_or_stop(cwd, home, today, execute=run):

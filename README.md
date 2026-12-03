@@ -37,7 +37,10 @@ Each agent starts an installed skill in its own way: Claude Code as
 `/kt-start`, Codex as `$kt-start`, and pi as `/skill:kt-start`. You start
 `kt-start` or `kt-start-next`, `kt-build` and `kt-merge`. The last step of
 `kt-start` runs the plan stage once it has written its report of the shaped
-work, and a model opens no other stage on its own.
+work, and a model opens no other stage on its own. Where the handover plugin
+below is installed, that step first hands the session over to a fresh one,
+so that the plan stage starts from the report and not from the seed's whole
+exploration.
 
 The installer writes these folders:
 
@@ -63,6 +66,23 @@ It records every file it wrote in `~/.local/state/katai/install.json`.
 - `--home <folder>` installs below a scratch folder, the manifest included,
   and reads none of the three variables, so that you can try an install
   without touching your configuration.
+
+For Claude Code the installer does two more things:
+
+- It writes one permission rule per script that a skill's `allowed-tools`
+  names into `permissions.allow` of `~/.claude/settings.json`, so that a
+  stage's commands run without asking also in a session where no skill is
+  open, as after a handover. It records the rules it added, and
+  `uninstall` removes exactly those. A rule you had before stays yours.
+- It checks for the handover plugin,
+  [solatis/claude-code-handover](https://github.com/solatis/claude-code-handover),
+  which hands a session over to a fresh one between two stages and so saves
+  the tokens of the earlier stage's exploration. Where the plugin is missing
+  or disabled, the installer asks whether to install it and runs
+  `claude plugin` on yes. Without a terminal, in a dry run and under
+  `--home`, it asks nothing and prints the commands. It records the
+  plugin's tool, and a stage hands its session over only where a tool is
+  recorded and the session has it. `uninstall` leaves the plugin installed.
 
 pi has no subagents of its own. katai's subagents need the extension
 `@mjakl/pi-subagent`, which you install first, with
@@ -151,8 +171,9 @@ settings that the agent needs. In Claude Code,
 tools, and the review watch needs nothing, because it runs as a shell
 command, which that setting does not limit. In Codex, the sandbox's
 `writable_roots` opens both folders, and `network_access` lets `gh` reach
-GitHub. The installer changes no settings file itself, because the file is
-yours.
+GitHub. The installer leaves those settings to you, because they open
+folders and the network, and changes a settings file only for the
+permission rules of Claude Code above.
 
 ## How katai fits a repository
 

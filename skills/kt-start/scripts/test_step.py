@@ -3,12 +3,14 @@
 import contextlib
 import datetime
 import io
+import json
 import os
 import shlex
 import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
@@ -22,13 +24,17 @@ MODEL_LINES = {"explore": "model: explore -- claude haiku", "trace": "model: tra
 
 
 def a_state(note=NOTE, milestones="0 open", plans=(), seed_reports=(), branches=(), pulls=(),
-            tracked="0", sync="0 0", unset=None):
+            tracked="0", sync="0 0", unset=None, tools=None, plans_folder="/h/plans"):
     """Return a State with the values that the steps decide on, and others as the read gives them."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
-                "plans": ["/h/plans"], "lessons": ["/h/lessons"], "milestones": [milestones],
+                "plans": [plans_folder], "lessons": ["/h/lessons"], "milestones": [milestones],
                 "tracked changes": [tracked], "base vs origin": [sync], "merge style": ["squash"]}
     return State(by_label, list(plans), list(seed_reports), list(branches), list(pulls), note,
-                 dict(MODEL_LINES), dict(unset or {}))
+                 dict(MODEL_LINES), dict(unset or {}), dict(tools or {}))
+
+
+# The Issues section of a seed report, as the step `report` asks for it.
+ISSUES = ("# Issues\n\n1. Retry uploads   (new)\n     slug: retry   branch: retry   base: main\n\n")
 
 
 def plan(name, status="approved", branch=None, base="main", unit="u", item="none"):
@@ -63,6 +69,7 @@ SITUATIONS = {
         a_state(note=NOTE._replace(text=None, earlier_text="old\n")), {"note_moved": "yes"}),
     "no open milestone": (a_state(), {}),
     "a role without a model": (a_state(unset={"pi": ["explore", "trace"]}), {}),
+    "a handover tool recorded": (a_state(tools={"claude": "tool-h"}), {}),
 }
 
 
@@ -251,6 +258,9 @@ class StepTextsTest(unittest.TestCase):
     def setUp(self):
         self.texts = step.read_texts(step.STEPS_FOLDER)
 
+    # The step `handover` reads the Issues section of the seed report, which
+    # no situation writes, so the read returns the section of ISSUES.
+    @mock.patch.object(step, "written_issues", lambda path: ISSUES)
     def test_every_step_fills_in_every_situation(self):
         for name in step.STEPS:
             situations = ({"a Stop": (Stop("no GitHub origin"), {})} if name == "stop"
@@ -344,9 +354,11 @@ class MainTest(unittest.TestCase):
         _, out, _ = self.call("report")
         self.assertIn("/h/plans/upload-retries-seed.md", out)
 
-    def test_the_printed_commands_of_one_path_lead_to_the_report(self):
+    def test_the_printed_commands_of_one_path_lead_to_the_handover(self):
         # The path of a description: the argument, the context, the shape,
-        # the challenge round and the report.
+        # the challenge round, the report and the handover, which reads the
+        # report from the plans folder.
+        self.state = a_state(plans_folder=os.path.join(self.home, "plans"))
         path = ["the argument describes new work", "the context of the unit is loaded",
                 "each issue is shaped, and the unit has its slug", "the choices are settled"]
         status, out, _ = self.call("open")
@@ -355,7 +367,60 @@ class MainTest(unittest.TestCase):
             status, out, _ = self.call(*argv_of(next_commands(out)[words]))
         self.assertEqual(status, 0)
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["report"].title), out)
+        self.write_report(self.unit_of_run())
+        status, out, err = self.call(*argv_of(next_commands(out)["the report and the note are written"]))
+        self.assertEqual(status, 0, err)
+        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["handover"].title), out)
         self.assertNotIn("## Next", out)
+
+    def unit_of_run(self):
+        """Return the unit's slug that the run file of this checkout holds."""
+        with open(step.run_path(self.root, self.home)) as f:
+            return json.load(f)["facts"]["unit"]
+
+    def write_report(self, unit, issues=ISSUES):
+        """Write the seed report of unit into the plans folder of the State."""
+        folder = self.state.by_label["plans"][0]
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, unit + "-seed.md"), "w") as f:
+            f.write("# Where\n\nunit: %s\n\n# Brief\n\nB.\n\n%s# Decisions\n\nnone\n"
+                    % (unit, issues))
+
+    def test_the_handover_shows_the_issues_and_names_the_resolved_plan_script(self):
+        # Each row holds the handover tools that the install recorded, and
+        # whether the step prints the handover.
+        cases = {"a tool recorded": ({"claude": "tool-h"}, True), "no tool": ({}, False)}
+        for name, (tools, handed) in cases.items():
+            with self.subTest(name):
+                self.state = a_state(tools=tools, plans_folder=os.path.join(self.home, "plans"))
+                self.call("open")
+                self.call("challenge", "--unit", "u")
+                self.write_report("u")
+                status, out, err = self.call("handover", "--unit", "u")
+                self.assertEqual(status, 0, err)
+                self.assertIn("1. Retry uploads", out)
+                self.assertEqual("`tool-h` (claude)" in out, handed)
+                self.assertEqual("NEXT -- you MUST do this now" in out, handed)
+                # The command of the session that goes on runs the plan
+                # script by the path the seed ran by.
+                self.assertIn('open --unit u', out)
+                if handed:
+                    resolved = os.path.normpath(step.plan_script(step.invoked_path(sys.argv[0])))
+                    self.assertIn('python3 "%s" open --unit u' % resolved, out)
+                    self.assertNotIn("/../", resolved)
+
+    def test_a_handover_without_a_written_report_names_the_step_report(self):
+        self.state = a_state(plans_folder=os.path.join(self.home, "plans"))
+        self.call("open")
+        self.call("challenge", "--unit", "u")
+        status, out, err = self.call("handover", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertIn("report", err)
+        self.assertEqual(out, "")
+        self.write_report("u", issues="")
+        status, _, err = self.call("handover", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertIn("# Issues", err)
 
     def test_a_call_without_open_names_open(self):
         status, out, err = self.call("shape")

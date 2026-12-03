@@ -18,7 +18,7 @@ gets no implementation of katai (owner, 2026-11-30).
 ## Decision
 
 katai serves Claude Code, Codex and pi. Its texts speak of four things that
-an agent has, and of nothing else:
+an agent has, of one optional thing below, and of nothing else:
 
 - A skill that the owner types. Claude Code reads a skill from
   `~/.claude/skills/<name>/SKILL.md` and types it `/name`. Codex and pi read
@@ -45,6 +45,15 @@ an agent has, and of nothing else:
   the owner's review channel. The postmortem's reader is such a subagent,
   and the owner accepted this, because pi matters less than the other two
   agents.
+
+One more thing is optional: a handover, which replaces the session's
+conversation with a text that the session writes and starts a fresh session
+from it ([0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)). A
+stage text names no tool for it. The step script prints the tool that the
+installer recorded for each agent, as `role_models.py` prints the agents'
+models, and the session hands over only where it has that tool. Without it
+the stage goes on in the same session, as it would without a handover, so
+the handover adds no text per agent.
 
 A text that names only these four needs no wording per agent. A text that
 tells the owner to type a skill names the skill, and each agent's form of

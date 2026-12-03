@@ -10,7 +10,11 @@ This file is for agents that change katai itself.
   records what it wrote in one manifest. Its profile of each agent says where
   the agent reads skills and subagents, and in which form. It also holds the
   agent's default model for each role of the subagents (explore, trace and
-  judge, record 0018), which each install records in the manifest. A skill's
+  judge, record 0018), which each install records in the manifest. For
+  Claude Code it also writes the permission rules of the skills'
+  `allowed-tools` lines into the agent's settings and offers the handover
+  plugin, and the manifest records the rules and the plugin's tool (record
+  0017). A skill's
   folder has the name the skill is installed and typed under, so that a script
   that reaches another skill by `../kt-<name>/` finds it in the clone and in
   an install. The installer fills the skill's installed path in for
@@ -30,9 +34,11 @@ This file is for agents that change katai itself.
   whose work is the stage's.
 - `skills/kt-start/` is the seed stage in that form, which `kt-start` runs.
   `skills/kt-start-next/` holds only the second command of the seed, which
-  runs the step script of `kt-start` with `--next yes`. The step `report` of
-  `kt-start` ends by running the step script of `kt-plan` for the unit, so
-  `kt-start` needs that skill beside it. The step `project` of
+  runs the step script of `kt-start` with `--next yes`. The step `handover` of
+  `kt-start`, after the report, hands the session over where the install
+  recorded a handover tool, with a text that ends by running the step script
+  of `kt-plan` for the unit, or runs that script in the same session, so
+  `kt-start` needs that skill beside it (record 0021). The step `project` of
   `kt-start` is the project seed, which runs once in a repository, before the
   seed of its first piece of work, and writes the repository's local note.
   `subagents/` of `kt-start` holds the seed's scouts, `kt-locator.md`,
@@ -82,9 +88,11 @@ This file is for agents that change katai itself.
   `tasks/audit-reconcile.md` holds how an audit reconciles a change against
   its plan.
 - `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
-  part list `change_parts.py`, `reader_task.py`, and `role_models.py`. That
-  script prints the line that names each installed agent's model for a role,
-  and keeps the user's own models in `~/.local/state/katai/models.json`.
+  part list `change_parts.py`, `reader_task.py`, `role_models.py` and
+  `handover_tools.py`. `role_models.py` prints the line that names each
+  installed agent's model for a role, and keeps the user's own models in
+  `~/.local/state/katai/models.json`. `handover_tools.py` returns the
+  handover tool that the manifest records for each installed agent.
   Each folder of scripts holds its tests:
   `python3 -m unittest` in that folder.
 - `skills/kt-codebase-analysis/` runs when the owner types it or asks for
@@ -115,8 +123,10 @@ author. A sentence belongs in katai only if a stranger with a GitHub
 repository could use it unchanged.
 
 - No company, no person, no private repository. katai's author and its
-  repository are named only where a file needs them: the copyright line of
-  `LICENSE` and the clone command of `README.md`.
+  repositories are named only where a file needs them: the copyright line of
+  `LICENSE`, the clone command of `README.md`, and a plugin of a coding agent
+  that `install.py` offers, which `install.py`, `README.md` and the decision
+  records may name, and no stage text.
 - No tracker product other than GitHub, and no id of a real item. An
   example may invent a key, such as `AB-123`, to show a form that carries
   one.
@@ -127,9 +137,11 @@ repository could use it unchanged.
   records and the README, because a stage text speaks only of the four things
   that every agent has: a skill the owner types, a shell command whose output
   is read, a skill by its name, and a subagent by its name, on a model that
-  the session passes when it starts the subagent. `role_models.py` prints
-  the names of agents in the model line of a role, because it reads them
-  from the installer's manifest and no stage text holds them.
+  the session passes when it starts the subagent, and of one that only some
+  agents have, a handover (record 0021). `role_models.py` prints the names of
+  agents in the model line of a role, and the seed's step script prints the
+  handover tool of each agent through `handover_tools.py`, because both read
+  them from the installer's manifest and no stage text holds them.
 - No outside skill by name. A stage hands a step to the skill the owner
   invoked or the one whose description covers the step, and gives it the
   values in words, so that the skill needs to know no katai file, header
