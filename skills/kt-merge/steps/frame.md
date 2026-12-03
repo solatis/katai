@@ -95,11 +95,12 @@ conversation.
 
 ## Lessons and rules
 
-- No stage asks the owner for a rule change, and a stage in another
-  repository never edits katai.
+- No stage asks the owner for a rule change, and a stage that runs in a
+  repository other than katai's own clone never edits katai.
 - A lesson stays in the lessons folder and is never committed into a
   repository. It is input for a later change of documentation, code or
-  structure, and a memory note holds no lesson of its own.
+  structure, and a memory note, a note that the coding agent keeps across
+  sessions, holds no lesson of its own.
 
 ## Output
 
