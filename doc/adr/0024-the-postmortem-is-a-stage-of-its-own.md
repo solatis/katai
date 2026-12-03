@@ -27,11 +27,14 @@ changes no rule, stay as [0001](0001-postmortem-records-lessons.md) says.
   reads no code, and the removal acts on git, which no step of the
   postmortem does.
 - The merge's step script writes `<unit>-handed.md` into the lessons folder
-  when it prints `hand-unit`, before the run file records the unit as
-  handed. Its first line is `Unit: <unit>`, followed by the date and one
-  line per branch of the unit. The plans of the unit are deleted by then,
-  so the handed file is what tells a cleared session that the unit waits
-  for its postmortem. A file counts as a handed file, or as a candidates
+  when it prints the step `cleanup` of the unit's last plan, before the
+  session deletes that plan. Once the plan is gone, no `open` of the merge
+  finds the unit, so the handed file is what tells a cleared session that
+  the unit waits for its postmortem, also where the session ends before
+  `hand-unit`. A call that says `cleanup` kept the plan removes the file
+  again, because the unit is not complete. Its first line is
+  `Unit: <unit>`, followed by the date and one line per branch of the
+  unit. A file counts as a handed file, or as a candidates
   file, only where its `Unit:` line names the slug of its name, because the
   record `<unit>.md` of a unit such as `x-handed` lies in the same folder.
 - The merge hands over once, after its closing lines, with every unit that
@@ -41,12 +44,19 @@ changes no rule, stay as [0001](0001-postmortem-records-lessons.md) says.
   completed unit would cut off the pull requests that the run still lands.
 - The postmortem's step `after` reads the lessons folder again before it
   prints, and leads to `open --unit <next>` for a waiting unit other than
-  the run's, or ends the stage. `open` keeps no facts of an earlier run, so
-  the lessons folder is the list of the units left. Each unit's line for the
+  the run's whose candidates file holds no answer of the owner, or ends the
+  stage. `open` keeps no facts of an earlier run, so the lessons folder is
+  the list of the units left. A unit with the owner's answer keeps its
+  files after a draft that answers one line, so two such units would lead
+  to one another without end. `after` names them instead, and the owner
+  resumes each with `kt-postmortem <unit>`. Where the fresh read fails,
+  `after` names the reason and ends the stage. Each unit's line for the
   owner is posted at its `after`.
 - The postmortem stage resumes from the lessons folder. A candidates file
-  without `## Owner's answer` resumes at the pick, one with it at the draft,
-  and a unit without one starts at the candidates. A one-line answer of the
+  without `## Owner's answer` resumes at the pick. One whose answer holds
+  the line `Picked: none` resumes at the record, which writes the record of
+  no pick without the reader, and one whose answer picks lessons resumes at
+  the draft. A unit without a candidates file starts at the candidates. A one-line answer of the
   draft keeps the candidates file and the handed file, so that
   `kt-postmortem <unit>` resumes at the draft. The step `record`, and the
   `no record` answer of the candidates, delete the handed file.
@@ -97,7 +107,11 @@ changes no rule, stay as [0001](0001-postmortem-records-lessons.md) says.
   turn at the step `wait`, and its closing lines tell the owner to type
   `kt-postmortem`. The run that a watcher's report opens again starts its
   facts anew, so it hands nothing over for that unit.
-- Where the draft answers one line for two waiting units in turn, the step
-  `after` of each leads to the other, and the reader runs again each time.
+- A unit whose draft answered one line waits until the owner types
+  `kt-postmortem <unit>`.
+- A session cleared after the merge printed the `cleanup` of a unit's last
+  plan and before the session deleted it or ran the next call leaves a
+  handed file beside a plan that may still stay. The postmortem of that unit
+  then runs before the unit is complete.
 - `kt-start` with no argument lists work in flight from the plans and the
   pull requests, and shows no unit that waits for its postmortem.
