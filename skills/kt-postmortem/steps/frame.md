@@ -34,24 +34,27 @@ This stage opens when the owner types `kt-postmortem`, or when the build hands
 it the unit whose build reviews the owner approved, and only then. It runs the
 postmortem of one unit: a reader that has not seen this session lists the
 lessons that the owner's remarks on the unit's reviews suggest, the owner
-picks which to capture, and the reader drafts the unit's record from the
-pick. The build marks a unit that waits for its postmortem with a file
+picks which to capture, and the reader drafts the unit's record from the pick.
+The build marks a unit that waits for its postmortem with a file
 `<unit>-handed.md` in the lessons folder, the folder outside every checkout
 where katai keeps the lessons of the repository, once every plan of the unit
 reads `Status: reviewed`. This stage deletes that file once the unit's record
-is written. A run that the owner opens again resumes where the files of the
-lessons folder show the postmortem stands, at the owner's pick, at the draft
-or at the record. At the end of the unit's postmortem, also where it wrote no
-record, the stage opens the merge of the unit. A run opened for a unit that
-has no handed file goes to the merge of that unit at once.
+is written, or once its reader answers `no record` for the unit. A run that
+the owner opens again resumes where the files of the lessons folder show the
+postmortem stands, at the owner's pick, at the draft or at the record. At the
+end of the unit's postmortem, also where it wrote no record, the stage opens
+the merge of the unit. A run opened for a unit that has no handed file goes to
+the merge of that unit at once.
 
 The state comes from the lessons folder and from GitHub, never from the
 conversation. The stage writes files in the lessons folder only: the
 candidates, the task files of its reader and the unit's record. When the
 record is written, it deletes the unit's other files there, as the step
-`record` lists them. Only its step `handover` may also add to a plan a fact
-that the merge needs. It changes no tracked file, writes no rule file, makes
-no commit, and posts nothing on GitHub.
+`record` lists them. On `no record` the step `candidates` deletes the task
+file and the handed file, and `<unit>-asked.md` stays for a later postmortem
+of the unit. Only its step `handover` may also add to a plan a fact that the
+merge needs. It changes no tracked file, writes no rule file, makes no commit,
+and posts nothing on GitHub.
 
 A chat message ("go", "ok", "yes", "proceed") opens no stage, whatever its
 wording: it answers a question inside this stage, or it is a remark on what
