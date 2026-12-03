@@ -72,7 +72,7 @@ class StepsTest(unittest.TestCase):
                 with self.assertRaises(step.StepError):
                     step.parse_args([name, "--unit", "u"])
 
-    def test_open_resumes_where_the_lessons_folder_stands(self):
+    def test_open_prints_the_step_that_the_files_of_the_lessons_folder_call_for(self):
         # Each row holds a State, the facts of `open` and the step it prints.
         cases = {
             "a Stop of the read": (Stop("no GitHub origin"), {}, "stop"),
@@ -99,7 +99,7 @@ class StepsTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(step.first_step(state, facts), expected)
 
-    def test_the_rules_print_above_the_first_step_of_a_run_alone(self):
+    def test_the_rules_print_above_the_first_step_of_a_run_and_no_later_one(self):
         for name in ("candidates", "pick", "draft", "record"):
             with self.subTest(name):
                 first, facts = SITUATIONS["a unit without candidates"]
@@ -122,9 +122,10 @@ class MainTest(unittest.TestCase):
         os.makedirs(self.lessons)
 
     def hand(self, unit):
-        """Write the handed file of unit, as the merge writes it."""
+        """Write the handed file of unit with the `Unit:` line, the one line of
+        it that the stage reads."""
         with open(os.path.join(self.lessons, unit + HANDED_SUFFIX), "w") as f:
-            f.write("Unit: %s\nDate: 2026-12-03\nBranch: %s\n" % (unit, unit))
+            f.write("Unit: %s\n" % unit)
 
     def answer(self, unit):
         """Write the candidates file of unit with an answer that picks L1."""
@@ -176,7 +177,7 @@ class MainTest(unittest.TestCase):
         os.remove(os.path.join(self.lessons, "w" + HANDED_SUFFIX))
         self.hand("v")
         out = self.walk(out, ["the reader returned candidates", "the owner picked no lesson",
-                                 "the record is written"])
+                              "the record is written"])
         command = next_commands(out)["another unit waits for its postmortem"]
         self.assertEqual(argv_of(command), ["open", "--unit", "v"])
 
@@ -191,7 +192,7 @@ class MainTest(unittest.TestCase):
             with self.subTest(unit):
                 _, out, _ = self.call("open", "--unit", unit)
                 out = self.walk(out, ["the reader answered one line, `no draft` or "
-                                         "`no record`"])
+                                      "`no record`"])
                 self.assertIn(heading("after"), out)
                 self.assertNotIn("## Next", out)
                 self.assertIn("- " + other, out)
@@ -207,7 +208,7 @@ class MainTest(unittest.TestCase):
         self.assertIn("Permission denied", out)
         self.assertNotIn("## Next", out)
 
-    def test_an_open_that_asks_which_unit_holds_no_unit(self):
+    def test_an_open_that_asks_which_unit_starts_no_run_of_a_unit(self):
         # With two units waiting, `open` asks the owner, and a step of either
         # unit is refused until `open --unit` names one.
         for unit in ("u", "w"):
