@@ -14,7 +14,8 @@ one line that starts with `no record`. Do not tell it which remarks you think
 matter, so that it does not sort them the way the session that built the code
 sees them.
 
-On `no record`, keep that line for the closing lines, and go on with its
+On `no record`, delete {{handed_file}}, because the unit no longer waits for
+its postmortem, keep that line for the step `after`, and go on with its
 command below. Otherwise write the candidates as they came into
-{{candidates_file}}, and create the folder where it does not exist. The file
-is how a cleared session finds where the postmortem stands.
+{{candidates_file}}. The file is how a cleared session finds where the
+postmortem stands: `kt-postmortem {{unit}}` resumes at the pick.

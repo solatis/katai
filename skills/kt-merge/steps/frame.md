@@ -37,8 +37,9 @@ deletes the plan and closes the milestone it completes. A pull request that
 waits for checks or a review that may still come lands once a watcher reports
 them. The watcher is a command of the skill that takes the merge step, the one
 that the plan's `Steps:` line names after `merge`. After the last pull request
-of a unit it runs the postmortem, which lists the lessons that the owner's
-remarks on the unit's reviews suggest. It never merges a head that is not the
+of a unit it removes the unit's worktree and hands the unit to the postmortem
+stage, which lists the lessons that the owner's remarks on the unit's reviews
+suggest. It never merges a head that is not the
 head of the local branch, or one that its merge rule does not accept, except
 where the owner overrules a failed check or unresolved threads in words. A
 step may end with the command `open` of the step script, such as after a

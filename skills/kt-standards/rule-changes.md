@@ -1,8 +1,8 @@
 # Lessons and rule changes
 
 This file is a rule file of the standards beside it. It is read whole by the
-step of `kt-build` that changes a rule, by the merge stage and its
-postmortem, and by a session in katai's own clone: when the owner asks for a
+step of `kt-build` that changes a rule, by the postmortem stage and its
+reader, and by a session in katai's own clone: when the owner asks for a
 rule to change, before a rule file changes on a remark or a lesson, and
 before the lessons folder is read or written.
 
@@ -20,7 +20,7 @@ before the lessons folder is read or written.
 - After the unit's last pull request has merged, the postmortem reads that
   unit alone. It sums up what went right and what went wrong, and sorts the
   owner's marks on the unit's reviews into candidate lessons, a class or a
-  place each, with a one-sentence assessment. The merge stage asks the
+  place each, with a one-sentence assessment. The postmortem stage asks the
   owner which to capture, as a checklist. The postmortem then drafts the
   record: each picked lesson with its evidence and a before and after taken
   from the work, and for a class also the rule that covers it, what failed
@@ -159,5 +159,5 @@ Incorrect: the owner writes "too much prose" at three doc comments in one
 review, and the session caps every comment at two lines in the next commit.
 One review is a place, the cap reaches comments the remarks were not about,
 and the sentence sets a quantity. Or: the postmortem's record names a class
-whose home is katai, and the merge session opens a rules pull request
+whose home is katai, and the postmortem session opens a rules pull request
 against katai's clone from the repository it merged in.

@@ -7,16 +7,16 @@ is {{lessons_folder}}.
 
 You read what the owner remarked while this unit was planned, built and
 reviewed, and you sum it up: what went right, what went wrong and which
-lessons follow. The merge stage starts you twice, as "Lessons" says, which
+lessons follow. The postmortem stage starts you twice, as "Lessons" says, which
 you read below:
 
 1. `candidates`: you sort every mark and return the candidate lessons, one
-   short entry each. The merge session asks the owner which to capture, and
+   short entry each. The postmortem session asks the owner which to capture, and
    writes the owner's answer below your candidates in
    `<unit>-candidates.md` in the lessons folder.
 2. `draft`: you read that file and return the draft of the record, with the
    lessons the owner picked worked out in full: the evidence, a before
-   and after, and a direction where a clear one exists. The merge session
+   and after, and a direction where a clear one exists. The postmortem session
    writes your draft as the record.
 
 The owner picks, for the reason "Lessons" gives, so each candidate states

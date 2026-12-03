@@ -6,16 +6,17 @@
 The task is put together from the parts in `tasks/` of this skill: the part
 both passes share, the part of the pass, and the end. The values of the
 repository, such as the lessons folder and whether the repository is the
-owner's own, come from the run file of the merge stage in this checkout, so
-the command holds the unit, the pass and the file only. The script then
-prints the task's file, the subagent's name, the model line of the judge
-role and the one line that the caller passes to it, which starts the reader
-with a fresh context.
+owner's own, come from the run file of the postmortem stage in this
+checkout, so the command holds the unit, the pass and the file only. The
+script then prints the task's file, the subagent's name, the model line of
+the judge role and the one line that the caller passes to it, which starts
+the reader with a fresh context.
 
-A call without a run of the merge in this checkout, a file of models that
-cannot be read, or a task that cannot be filled or written, exits 2 with one
-line `postmortem_task: <reason>` on stderr and prints no line that starts a
-reader. """
+A call without a run of the postmortem stage in this checkout, a file of
+models that cannot be read, or a task that cannot be filled or written,
+exits 2 with one line `postmortem_task: <reason>` on stderr and prints no
+line that starts a reader.
+"""
 
 import argparse
 import os
@@ -51,13 +52,15 @@ def parts_of(pass_name):
 
 def values_of(state, unit, pass_name):
     """Return the values of the task's placeholders, from the State of the
-    merge's run file."""
-    rules = ["#%s (%s)" % (p["number"], p["head"]) for p in state.pulls or []
-             if p["head"].startswith("rules-")]
+    postmortem's run file."""
+    # Where the read could not list the owner's pull requests, the task says
+    # why, so that the reader does not take the list as empty.
+    rules = (", ".join(state.rule_pulls) or "none") if state.rule_pulls is not None \
+        else labelled(state, "rule pull requests")
     return {"unit": unit, "pass": pass_name, "owner": labelled(state, "owner"),
             "main_checkout": main_checkout(state),
             "lessons_folder": labelled(state, "lessons"), "standards": STANDARDS,
-            "rule_pulls": ", ".join(rules) or "none"}
+            "rule_pulls": rules}
 
 
 def parse_args(argv):

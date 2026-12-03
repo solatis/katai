@@ -32,7 +32,7 @@ where shared:
   to keep items or milestones through one. A seed that runs before the
   commit lands reads the code from the tree, as every seed does, and finds
   the commit in the plan in flight, so it gathers nothing twice.
-- A lesson goes into the lessons folder only, which the merge stage writes.
+- A lesson goes into the lessons folder only, which the postmortem stage writes.
 - A rule of a skill the owner invoked stays in the seed report and the
   plans, because the next unit may run without that skill. So does the
   skill that takes a step for one unit, on its `steps:` line.

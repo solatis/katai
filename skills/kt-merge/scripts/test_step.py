@@ -1,6 +1,7 @@
 """Tests of step.py, with States that the tests build."""
 
 import contextlib
+import datetime
 import io
 import itertools
 import os
@@ -15,17 +16,20 @@ import step  # noqa: E402
 from state import State, Stop, with_rule  # noqa: E402
 
 HEAD = "a" * 40
+# The date that a call of `main` passes for the handed file.
+TODAY = datetime.date(2026, 12, 3)
 
 
 def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestones="0 open",
-            tracked="0", sync="0 0", worktrees=("/r",)):
+            tracked="0", sync="0 0", worktrees=("/r",), lessons="/h/lessons"):
     """Return a State with the values that the steps decide on, and others as
     the read gives them. Where no branches are given, each plan gets a local
     branch at HEAD. Each plan gets its merge rule as the read parses it.
     worktrees holds the folders that git lists, the main checkout `/r` alone
-    where the test names no other."""
+    where the test names no other. lessons is the lessons folder, which a
+    test that writes a handed file places in its own folder."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
-                "plans": ["/h/plans"], "lessons": ["/h/lessons"], "base": ["main"],
+                "plans": ["/h/plans"], "lessons": [lessons], "base": ["main"],
                 "base vs origin": [sync], "tracked changes": [tracked], "ci": [ci],
                 "milestones": [milestones], "worktrees": ["/h/worktrees"]}
     if branches is None:
@@ -495,10 +499,10 @@ class NextStepTest(unittest.TestCase):
         state, facts = SITUATIONS["a completed unit"]
         facts = {**facts, "order": "a:ready"}
         self.assertEqual(step.to_unit(state, facts), {"unit": "u"})
-        # The unit's postmortem is still to run, until the fact
-        # `postmortems` names the unit.
+        # The unit is still to be handed to the postmortem stage, until the
+        # fact `handed` names it.
         self.assertIsNone(step.nothing_left(step.NONE_WAIT)(state, facts))
-        done = {**facts, "postmortems": "u"}
+        done = {**facts, "handed": "u"}
         self.assertIsNone(step.to_unit(state, done))
         self.assertEqual(step.nothing_left(step.NONE_WAIT)(state, done), {})
         self.assertIsNone(step.nothing_left(step.SOME_WAIT)(state, done))
@@ -519,7 +523,7 @@ class NextStepTest(unittest.TestCase):
         stopped = {"order": "a:stopped"}
         self.assertIsNone(step.none_ready(step.SOME_WAIT)(state, stopped))
         self.assertEqual(step.none_ready(step.NONE_WAIT)(state, stopped), {})
-        # Two units: the second follows the postmortem of the first.
+        # Two units: the second is handed after the first.
         two = a_state([plan("a"), plan("c", unit="w")], pulls=[pull(1, "a"), pull(3, "c")])
         facts = {"order": "a:ready,c:ready", "issue": "c", "cleaned": "a,c", "unit": "u"}
         self.assertEqual(step.to_next_unit(two, facts), {"unit": "w"})
@@ -528,23 +532,23 @@ class NextStepTest(unittest.TestCase):
         self.assertEqual(step.nothing_left(step.NONE_WAIT)(state, {"order": "a:stopped",
                                                                   "issue": "a"}), {})
         # A completed unit passes the removal of its worktree, where git lists
-        # one at `<worktrees>/unit-<slug>`, and goes to its postmortem where it
-        # lists none.
+        # one at `<worktrees>/unit-<slug>`, and goes to the step that hands it
+        # to the postmortem stage where it lists none.
         # `next_step` starts at the step that an outcome names and gives the
         # first that applies.
         with_tree, facts = SITUATIONS["a completed unit with its worktree"]
         self.assertEqual(step.next_step("worktree", with_tree, facts), "worktree")
-        self.assertEqual(step.next_step("worktree", state, facts), "candidates")
+        self.assertEqual(step.next_step("worktree", state, facts), "hand-unit")
         # The command of that outcome carries the unit.
         self.assertEqual(step.parse_args(["worktree", "--unit", "u"]),
                          ("worktree", {"unit": "u"}))
 
     def test_a_kept_worktree_is_named_at_the_close(self):
         state, facts = SITUATIONS["a completed unit with its worktree"]
-        # The outcome "git refused" of `worktree` leads to `candidates` with
+        # The outcome "git refused" of `worktree` leads to `hand-unit` with
         # the fact `kept_worktree`, which the run file keeps among
         # `kept_worktrees`.
-        recorded = step.facts_to_record("candidates",
+        recorded = step.facts_to_record("hand-unit",
                                         {**facts, "kept_worktree": "/h/worktrees/unit-u"})
         self.assertNotIn("kept_worktree", recorded)
         self.assertEqual(step.closing_values(state, recorded)["kept_worktrees"],
@@ -619,14 +623,15 @@ class IssueFilesTest(unittest.TestCase):
 class MainTest(unittest.TestCase):
     # A State that the test built stands for the read of the repository, a
     # pair that the test holds stands for the fresh read, and the run file
-    # lies in a home folder of the test.
+    # and the lessons folder lie in folders of the test.
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="kt-merge-")
         self.addCleanup(shutil.rmtree, self.root)
         self.home = os.path.join(self.root, "home")
         os.makedirs(self.home)
+        self.lessons = os.path.join(self.root, "lessons")
         self.state = a_state([plan("a"), plan("b", "a")],
-                             pulls=[pull(1, "a"), pull(2, "b", base="a")])
+                             pulls=[pull(1, "a"), pull(2, "b", base="a")], lessons=self.lessons)
         self.fresh = ((self.state.pulls, {"a": HEAD, "b": HEAD}), None)
 
     def call(self, *argv):
@@ -634,25 +639,25 @@ class MainTest(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             status = step.main(list(argv), cwd=self.root, home=self.home,
                                read=lambda cwd, home: self.state,
-                               fresh=lambda cwd, home: self.fresh)
+                               fresh=lambda cwd, home: self.fresh, today=TODAY)
         return status, out.getvalue(), err.getvalue()
 
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
-        # Issues a and b of one unit land in order, and the postmortem of the
-        # unit runs with a pick of no lesson, before the closing lines.
+        # Issues a and b of one unit land in order, and the unit is handed to
+        # the postmortem stage before the closing lines.
         path = ["the first pull request lands", "the pull request landed",
                 "the builds run", "the plan is deleted",
                 "the issue is done, and the next pull request lands",
                 "the pull request landed", "the builds run", "the plan is deleted",
-                "the issue is done, and the run completed a unit",
-                "the reader returned candidates", "the owner picked no lesson",
-                "the record is written", "no unit is left"]
+                "the issue is done, and the run completed a unit", "no unit is left"]
         status, out, _ = self.call("open")
         for words in path:
             self.assertEqual(status, 0, out)
             status, out, _ = self.call(*argv_of(next_commands(out)[words]))
         self.assertEqual(status, 0)
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["closing"].title), out)
+        with open(os.path.join(self.lessons, "u" + step.HANDED_SUFFIX)) as f:
+            self.assertEqual(f.read(), "Unit: u\nDate: 2026-12-03\nBranch: a\nBranch: b\n")
 
     def test_a_plan_that_cleanup_kept_completes_no_unit(self):
         self.state = a_state([plan("a")], pulls=[pull(1, "a")])
@@ -661,7 +666,7 @@ class MainTest(unittest.TestCase):
         command = next_commands(out)["the plan stays, with its rows listed to the owner"]
         _, out, _ = self.call(*argv_of(command))
         steps = [argv_of(c)[0] for c in next_commands(out).values()]
-        self.assertNotIn("candidates", steps)
+        self.assertNotIn("hand-unit", steps)
         self.assertIn("closing", steps)
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
@@ -674,7 +679,7 @@ class MainTest(unittest.TestCase):
 
     def test_a_call_for_another_unit_is_refused(self):
         self.call("open")
-        status, _, err = self.call("candidates", "--unit", "other")
+        status, _, err = self.call("hand-unit", "--unit", "other")
         self.assertEqual(status, 2)
         self.assertIn("open", err)
 

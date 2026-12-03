@@ -1,0 +1,167 @@
+"""Tests of step.py, with States that the tests build."""
+
+import contextlib
+import io
+import os
+import shlex
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import step  # noqa: E402
+from state import HANDED_SUFFIX, State, Stop  # noqa: E402
+
+
+def a_state(waiting=(), candidates=None, rule_pulls=(), lessons="/h/lessons"):
+    """Return a State with the values that the steps decide on, and others as
+    the read gives them. waiting holds the units with a handed file, and
+    candidates maps a unit to the state of its candidates file."""
+    by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
+                "lessons": [lessons]}
+    return State(by_label, list(waiting), dict(candidates or {}), list(rule_pulls))
+
+
+def next_commands(text):
+    commands = {}
+    for line in text.split("## Next", 1)[-1].splitlines():
+        if line.startswith("- "):
+            words, _, command = line[2:].partition(": `")
+            commands[words] = command.rstrip("`")
+    return commands
+
+
+def argv_of(command):
+    return ["x" if w.startswith("<") else w for w in shlex.split(command)[2:]]
+
+
+# Each row holds a situation by name: its State and its facts, the values
+# that the run file keeps for a call, such as its unit. A row without
+# `last_step` stands for the first step of a run.
+SITUATIONS = {
+    "a unit without candidates": (a_state(["u"]), {"unit": "u"}),
+    "candidates without the owner's answer": (a_state(["u"], {"u": "unanswered"}),
+                                              {"unit": "u"}),
+    "candidates with the owner's answer": (a_state(["u"], {"u": "answered"}), {"unit": "u"}),
+    "two waiting units": (a_state(["u", "w"]), {"unit": "u"}),
+    "a later step of a run": (a_state(["u"]), {"unit": "u", "last_step": "candidates"}),
+}
+
+
+class StepsTest(unittest.TestCase):
+    def test_every_outcome_names_a_step_and_its_command_is_taken(self):
+        for name, s in step.STEPS.items():
+            for o in s.outcomes:
+                with self.subTest(step=name, outcome=o.words):
+                    self.assertIn(o.step, list(step.STEPS) + ["open"])
+                    options = [opt._replace(value="x") for opt in o.options]
+                    argv = argv_of(step.command("s.py", o.step, options))
+                    self.assertEqual(step.parse_args(argv)[0], o.step)
+
+    def test_open_resumes_where_the_lessons_folder_stands(self):
+        # Each row holds a State, the facts of `open` and the step it prints.
+        cases = {
+            "a Stop of the read": (Stop("no GitHub origin"), {}, "stop"),
+            "one waiting unit": (a_state(["u"]), {}, "candidates"),
+            "candidates without the owner's answer": (
+                a_state(["u"], {"u": "unanswered"}), {}, "pick"),
+            "candidates with the owner's answer": (a_state(["u"], {"u": "answered"}), {},
+                                                   "draft"),
+            "two waiting units without one named": (a_state(["u", "w"]), {}, "unit"),
+            "two waiting units with one named": (a_state(["u", "w"], {"w": "unanswered"}),
+                                                 {"unit": "w"}, "pick"),
+            "a named unit without a handed file or candidates": (a_state(["u"]), {"unit": "x"},
+                                                                 "stop"),
+            # A candidates file names no unit without the unit's handed file.
+            "candidates without a handed file": (a_state([], {"u": "answered"}), {}, "stop"),
+            "no waiting unit": (a_state(), {}, "stop"),
+            "a lessons folder that cannot be read": (
+                a_state(["u"])._replace(by_label={"lesson": ["unknown (x)"]}), {}, "stop"),
+        }
+        for name, (state, facts, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(step.first_step(state, facts), expected)
+
+    def test_the_rules_print_above_the_first_step_of_a_run_alone(self):
+        for name in ("candidates", "pick", "draft"):
+            with self.subTest(name):
+                first, facts = SITUATIONS["a unit without candidates"]
+                self.assertEqual(step.STEPS[name].parts(first, facts), ["rules", name])
+                later, facts = SITUATIONS["a later step of a run"]
+                self.assertEqual(step.STEPS[name].parts(later, facts), [name])
+
+
+class MainTest(unittest.TestCase):
+    # A State that the test builds from the lessons folder of the test stands
+    # for the read of the repository, and the run file lies in a home folder
+    # of the test. `after` reads that lessons folder itself.
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="kt-postmortem-")
+        self.addCleanup(shutil.rmtree, self.root)
+        self.home = os.path.join(self.root, "home")
+        self.lessons = os.path.join(self.root, "lessons")
+        os.makedirs(self.home)
+        os.makedirs(self.lessons)
+
+    def hand(self, unit):
+        """Write the handed file of unit, as the merge writes it."""
+        with open(os.path.join(self.lessons, unit + HANDED_SUFFIX), "w") as f:
+            f.write("Unit: %s\nDate: 2026-12-03\nBranch: %s\n" % (unit, unit))
+
+    def call(self, *argv):
+        waiting = sorted(n[: -len(HANDED_SUFFIX)] for n in os.listdir(self.lessons)
+                         if n.endswith(HANDED_SUFFIX))
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = step.main(list(argv), cwd=self.root, home=self.home,
+                               read=lambda cwd, home: a_state(waiting, lessons=self.lessons))
+        return status, out.getvalue(), err.getvalue()
+
+    def walk(self, out, path):
+        """Run the command of each outcome of path in turn, from the step that
+        out printed, and return the last call's status and output."""
+        for words in path:
+            status, out, _ = self.call(*argv_of(next_commands(out)[words]))
+            self.assertEqual(status, 0, out)
+        return status, out
+
+    def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
+        # The postmortem of one unit, whose owner picks no lesson, ends at
+        # `after` with no command.
+        path = ["the reader returned candidates", "the owner picked no lesson",
+                "the record is written"]
+        self.hand("u")
+        status, out, _ = self.call("open")
+        self.assertEqual(status, 0)
+        status, out = self.walk(out, path)
+        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["after"].title), out)
+        self.assertNotIn("## Next", out)
+
+    def test_after_leads_to_the_next_unit_that_the_folder_holds_now(self):
+        # u and w wait when `open` reads the folder. While u's postmortem
+        # runs, w's handed file goes and v's comes, so only a fresh read at
+        # `after` names v. u's own handed file stays, as after an answer of
+        # one line, and `after` passes it.
+        for unit in ("u", "w"):
+            self.hand(unit)
+        status, out, _ = self.call("open", "--unit", "u")
+        self.assertEqual(status, 0)
+        os.remove(os.path.join(self.lessons, "w" + HANDED_SUFFIX))
+        self.hand("v")
+        _, out = self.walk(out, ["the reader returned candidates", "the owner picked no lesson",
+                                 "the record is written"])
+        command = next_commands(out)["another unit waits for its postmortem"]
+        self.assertEqual(argv_of(command), ["open", "--unit", "v"])
+
+    def test_a_call_for_another_unit_is_refused(self):
+        self.hand("u")
+        self.call("open")
+        status, out, err = self.call("pick", "--unit", "other")
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertIn("open", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

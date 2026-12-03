@@ -6,7 +6,10 @@ earlier run of this unit:
   `Picked: none`, and the lessons as one line each under "Not picked".
 
 Then delete {{candidates_file}}, `{{unit}}-asked.md` in {{lessons_folder}},
-whose entries the record now carries, and the task file, {{task_file}}.
+whose entries the record now carries, the task file, {{task_file}}, and last
+{{handed_file}}, because the unit no longer waits for its postmortem. A
+session cut off before that last delete leaves the unit waiting, and
+`kt-postmortem {{unit}}` then runs its postmortem again.
 
 Incorrect: you rewrite a direction of the draft before you write the record,
 so the record holds a sentence that neither the owner nor the reader wrote.

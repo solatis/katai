@@ -1,3 +1,6 @@
+Read the candidates of {{unit}} from {{candidates_file}}, which the reader
+returned in the step before, also where this session did not see them.
+
 Ask the owner which lessons of {{unit}} to capture, in one question where the
 owner picks several, one choice per lesson: its number and heading as the
 label, its assessment and marks as the description. Below the choices, say

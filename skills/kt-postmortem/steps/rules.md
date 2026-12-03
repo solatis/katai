@@ -1,6 +1,6 @@
-This run deleted the last plan of the unit {{unit}}, so the unit is complete,
-and its postmortem runs now. Read `{{standards}}/rule-changes.md` whole before
-the steps of the postmortem. "Lessons" and "Changing a rule" are its
+The merge landed the last pull request of the unit {{unit}}, so the unit is
+complete, and its postmortem runs now. Read `{{standards}}/rule-changes.md`
+whole before the steps of the postmortem. "Lessons" and "Changing a rule" are its
 sections.
 
 Change no rule file: not katai's, not this repository's instruction files,

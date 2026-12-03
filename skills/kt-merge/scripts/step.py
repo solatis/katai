@@ -3,7 +3,7 @@
 
     step.py open [--issues WORDS] [--unit SLUG]
     step.py <step> --issue SLUG [--merge-style STYLE] [--kept yes]
-    step.py <postmortem step> --unit SLUG
+    step.py worktree | hand-unit --unit SLUG
     step.py wait | closing
 
 `open` reads the repository, keeps what it read in a run file and prints the
@@ -21,6 +21,7 @@ A call that cannot be printed, such as a step that no outcome leads to, exits
 was.
 """
 
+import datetime
 import hashlib
 import json
 import os
@@ -29,13 +30,16 @@ import shlex
 import sys
 from collections import namedtuple
 
-from state import (NOTE_PATH, PLAN_SUFFIX, STANDARDS, STATE_FOLDER, Stop, from_json, git_out,
-                   read_fresh, runner, state_or_stop, to_json)
+from state import (NOTE_PATH, PLAN_SUFFIX, STATE_FOLDER, Stop, from_json, git_out, read_fresh,
+                   runner, state_or_stop, to_json)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
 STEPS_FOLDER = os.path.join(SKILL, "steps")
-POSTMORTEM_TASK = os.path.join(SCRIPTS, "postmortem_task.py")
+# The ending of the file in the lessons folder that marks a completed unit as
+# waiting for its postmortem, `<unit>-handed.md`. The postmortem stage finds
+# a unit by it, and a test of that stage pins its copy to this one.
+HANDED_SUFFIX = "-handed.md"
 # The stage has the name of the skill's folder, which is the name the owner
 # types.
 STAGE = os.path.basename(SKILL)
@@ -548,12 +552,15 @@ def next_issue(state, facts):
 
 def completed_units(state, facts):
     """Return the units of which this run deleted the last plan, in the order
-    they completed, and which have had no postmortem in this run yet."""
+    they completed, and which this run has not handed to the postmortem
+    stage yet."""
     # An issue counts as cleaned once the step after its `cleanup` ran without
     # `--kept`, which the facts of the run record, because the plans of the
     # State are those that `open` read.
     cleaned = listed(facts, "cleaned")
-    done = listed(facts, "postmortems")
+    # The step `hand-unit` records its unit in the fact `handed`, so that a
+    # unit is handed once.
+    done = listed(facts, "handed")
     units = []
     for slug in cleaned:
         unit = next((unit_of_plan(p) for p in state.plans if slug_of(p) == slug), None)
@@ -572,8 +579,8 @@ def to_next(step):
 
 
 def to_unit(state, facts):
-    """Return the first unit to run the postmortem for, where no issue is
-    left."""
+    """Return the first completed unit to hand to the postmortem stage, where
+    no issue is left."""
     if next_issue(state, facts):
         return None
     units = completed_units(state, facts)
@@ -581,10 +588,11 @@ def to_unit(state, facts):
 
 
 def nothing_left(waits):
-    """Return a pick for the end of an issue or of a postmortem. The pick
-    applies, with {}, where no issue is left to land and no unit needs its
-    postmortem, and where waits is SOME_WAIT and a pull request waits, or
-    waits is NONE_WAIT and none waits. Otherwise it returns None."""
+    """Return a pick for the end of an issue or of a completed unit. The pick
+    applies, with {}, where no issue is left to land and no completed unit
+    is left to hand over, and where waits is SOME_WAIT and a pull request
+    waits, or waits is NONE_WAIT and none waits. Otherwise it returns
+    None."""
     def pick(state, facts):
         if next_issue(state, facts) or completed_units(state, facts):
             return None
@@ -593,8 +601,8 @@ def nothing_left(waits):
 
 
 def to_next_unit(state, facts):
-    """Return the next unit to run the postmortem for, after the current
-    one."""
+    """Return the next completed unit to hand to the postmortem stage, after
+    the current one."""
     units = [u for u in completed_units(state, facts) if u != facts.get("unit")]
     return {"unit": units[0]} if units else None
 
@@ -920,34 +928,48 @@ def unit_worktree(state, facts):
     return path if os.path.realpath(path) in listed_paths else None
 
 
+def unit_branches(state, unit):
+    """Return the branches of the unit's plans, in the order of the plans."""
+    # The State holds the plans as `open` read them, also those that a later
+    # `cleanup` deleted.
+    return [p.get("Branch") for p in state.plans if unit_of_plan(p) == unit and p.get("Branch")]
+
+
+def handed_file(state, unit):
+    """Return the path of the file that marks the unit for its postmortem."""
+    return os.path.join(labelled(state, "lessons"), unit + HANDED_SUFFIX)
+
+
+def handed_text(unit, branches, today):
+    """Return the text of the handed file of unit: its `Unit:` line, the
+    date and one line per branch."""
+    return "".join(["Unit: %s\n" % unit, "Date: %s\n" % today.isoformat()]
+                   + ["Branch: %s\n" % b for b in branches])
+
+
 def unit_values(state, facts):
-    """Return the values that the steps of the postmortem and of the unit's
-    worktree name."""
+    """Return the values that the steps of a completed unit name: the unit,
+    its worktree, its branches and the file that marks it for its
+    postmortem."""
     unit = facts.get("unit") or "<unit>"
-    lessons = labelled(state, "lessons")
     return {
         "unit": unit,
         "worktree": unit_worktree(state, facts) or "<worktree>",
-        # The State holds the plans as `open` read them, also those that a
-        # later `cleanup` deleted.
-        "branches": " ".join(p.get("Branch") for p in state.plans
-                             if unit_of_plan(p) == facts.get("unit") and p.get("Branch"))
-                    or "none",
-        "lessons_folder": lessons,
-        "postmortem_task": POSTMORTEM_TASK,
-        "task_file": os.path.join(lessons, unit + "-postmortem-task.md"),
-        "candidates_file": os.path.join(lessons, unit + "-candidates.md"),
-        "record_file": os.path.join(lessons, unit + ".md"),
-        "standards": STANDARDS,
+        "branches": " ".join(unit_branches(state, facts.get("unit"))) or "none",
+        "handed_file": handed_file(state, unit),
     }
 
 
 def closing_values(state, facts):
+    """Return the values of the closing lines: what the run landed and
+    handed, the kept worktrees, the owner's open pull requests and the
+    overrules."""
     pulls = ["#%s %s onto %s, head %s, checks %s, %s open threads of other people" % (
         p["number"], p["head"], p["base"], p["sha"], p["checks"], p["threads"])
         for p in state.pulls or []]
+    handed = ["%s, marked by %s" % (u, handed_file(state, u)) for u in listed(facts, "handed")]
     return {"landed": ", ".join(listed(facts, "landed")) or "none",
-            "postmortems": ", ".join(listed(facts, "postmortems")) or "none",
+            "handed": bullets(handed),
             "kept_worktrees": ", ".join(listed(facts, "kept_worktrees")) or "none",
             "pulls": bullets(pulls), "overrules": facts.get("overrule") or "none"}
 
@@ -1024,8 +1046,8 @@ KEPT_WORKTREE = Option("kept-worktree", value=None, optional=False)
 
 def go_on(words="the issue is done"):
     """Return the outcomes of the end of an issue: the next issue, the
-    postmortem of a completed unit, the wait for the pull requests that
-    wait, or the closing lines."""
+    worktree of a completed unit, the wait for the pull requests that wait,
+    or the closing lines."""
     return (Outcome(words + ", and the next pull request lands", "merge-style", (ISSUE,),
                     to_next("merge-style")),
             Outcome(words + ", and the next plan merged outside the stages", "outside", (ISSUE,),
@@ -1115,28 +1137,14 @@ STEPS = {
                       go_on(), has_milestones),
     "after": Step("go on", fixed_parts("after"), issue_values, go_on(), None),
     "worktree": Step("remove the unit's worktree", fixed_parts("worktree"), unit_values, (
-        Outcome("the worktree is removed", "candidates", (UNIT,), same_call),
-        Outcome("git refused, because the worktree holds changes", "candidates",
+        Outcome("the worktree is removed", "hand-unit", (UNIT,), same_call),
+        Outcome("git refused, because the worktree holds changes", "hand-unit",
                 (UNIT, KEPT_WORKTREE), same_call),
     ), lambda s, f: unit_worktree(s, f) is not None),
-    "candidates": Step("the postmortem: candidates", fixed_parts("rules", "candidates"),
-                       unit_values, (
-        Outcome("the reader returned candidates", "pick", (UNIT,), same_call),
-        Outcome("the reader answered `no record`", "after-unit", (UNIT,), same_call),
-    ), None),
-    "pick": Step("the postmortem: the owner picks", fixed_parts("pick"), unit_values, (
-        Outcome("the owner picked lessons", "draft", (UNIT,), same_call),
-        Outcome("the owner picked no lesson", "record", (UNIT,), same_call),
-    ), None),
-    "draft": Step("the postmortem: the draft", fixed_parts("draft"), unit_values, (
-        Outcome("the reader returned the draft", "record", (UNIT,), same_call),
-        Outcome("the reader answered one line, `no draft` or `no record`", "after-unit",
-                (UNIT,), same_call),
-    ), None),
-    "record": Step("the postmortem: write the record", fixed_parts("record"), unit_values, (
-        Outcome("the record is written", "after-unit", (UNIT,), same_call),
-    ), None),
-    "after-unit": Step("go on after the postmortem", fixed_parts("after"), unit_values, (
+    # `main` writes the unit's handed file before this step prints, and the
+    # postmortem stage finds the unit by that file.
+    "hand-unit": Step("hand the unit to the postmortem stage", fixed_parts("hand-unit"),
+                      unit_values, (
         Outcome("the run completed another unit", "worktree", (UNIT,), to_next_unit),
         Outcome("no unit is left, and pull requests wait", "wait", (), nothing_left(SOME_WAIT)),
         Outcome("no unit is left", "closing", (), nothing_left(NONE_WAIT)),
@@ -1150,10 +1158,9 @@ STEPS = {
                     None),
 }
 OPEN_OPTIONS = (KEEP_ISSUES, KEEP_UNIT, KEEP_OVERRULE)
-# The removal of the unit's worktree and the steps of the postmortem take the
-# unit, the steps that act on the whole run take neither, and every other
-# later step takes the issue.
-UNIT_STEPS = ("worktree", "candidates", "pick", "draft", "record", "after-unit")
+# The steps of a completed unit take the unit, the steps that act on the
+# whole run take neither, and every other later step takes the issue.
+UNIT_STEPS = ("worktree", "hand-unit")
 RUN_STEPS = ("wait", "closing")
 
 
@@ -1370,8 +1377,8 @@ def parse_args(argv):
 def with_call_facts(facts, call_facts, step):
     """Return the recorded facts with those of a call added: the owner's
     merge style kept for its issue, the issue of a step after `cleanup`
-    added to the issues done, and the unit of `after-unit` added to the
-    units whose postmortem ran.
+    added to the issues done, and the unit of `hand-unit` added to the
+    units handed to the postmortem stage.
 
     Raises StepError where the merge style of the call is not one that the
     stage takes.
@@ -1387,10 +1394,10 @@ def with_call_facts(facts, call_facts, step):
     if step in ("milestone", "after") and not kept \
             and facts["issue"] not in listed(facts, "cleaned"):
         facts["cleaned"] = ",".join(listed(facts, "cleaned") + [facts["issue"]])
-    # `after-unit` counts its unit's postmortem as run, so that its outcomes
-    # see which units are left.
-    if step == "after-unit" and facts["unit"] not in listed(facts, "postmortems"):
-        facts["postmortems"] = ",".join(listed(facts, "postmortems") + [facts["unit"]])
+    # `hand-unit` counts its unit as handed, so that its outcomes see which
+    # units are left.
+    if step == "hand-unit" and facts["unit"] not in listed(facts, "handed"):
+        facts["handed"] = ",".join(listed(facts, "handed") + [facts["unit"]])
     return facts
 
 
@@ -1440,14 +1447,24 @@ def with_fresh(state, pulls, heads):
     return state._replace(pulls=pulls, branches=branches)
 
 
-def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
+def write_handed_file(state, unit, today):
+    """Write the handed file of the unit into the lessons folder, which it
+    creates where it does not exist."""
+    path = handed_file(state, unit)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(handed_text(unit, unit_branches(state, unit), today))
+
+
+def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh, today=None):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-merge: <reason>` on stderr when the call is
-    refused, the step cannot be printed, GitHub cannot be read again or the
-    run file cannot be written. read reads the repository and fresh reads
-    the open pull requests and the local heads again, and a test passes
-    functions of its own.
+    refused, the step cannot be printed, GitHub cannot be read again, or the
+    run file or a handed file cannot be written. read reads the repository
+    and fresh reads the open pull requests and the local heads again, and a
+    test passes functions of its own. today is the date that a handed file
+    carries.
     """
     # `open` reads the state from the repository, and every later call reads
     # it from the run file.
@@ -1460,11 +1477,15 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
     #    the run file stays as it was, so the same command runs it again.
     # 3. We add the facts of this call. A `land` whose fresh read finds its
     #    pull request waiting adds its issue to the waiting issues, because
-    #    the outcomes of the step read them. We record the facts, or remove
-    #    the run file where the step stops the run.
+    #    the outcomes of the step read them. A `hand-unit` writes the unit's
+    #    handed file before the run file records the unit as handed, so that
+    #    a session cleared between the two still finds the unit on disk. We
+    #    record the facts, or remove the run file where the step stops the
+    #    run.
     # 4. We print the step only after the run file is written.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
+    today = today or datetime.date.today()
     script = invoked_path(sys.argv[0])
     try:
         step, call_facts = parse_args(sys.argv[1:] if argv is None else argv)
@@ -1495,6 +1516,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
         facts = with_found_wait(state, facts, step)
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
+        if name == "hand-unit":
+            write_handed_file(state, facts["unit"], today)
         if name == "stop" and os.path.exists(path):
             os.remove(path)
         elif name != "stop":
