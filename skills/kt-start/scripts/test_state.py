@@ -244,6 +244,30 @@ class ReadHostRuleTest(unittest.TestCase):
                          "host rule: classic rules unknown (gh returned no protection rules)")
 
 
+class LessonsTest(unittest.TestCase):
+    def test_the_lessons_folder_names_the_units_that_wait_for_their_postmortem(self):
+        root = tempfile.mkdtemp(prefix="lessons-")
+        self.addCleanup(shutil.rmtree, root)
+        files = {
+            "a-handed.md": "Unit: a\nDate: 2026-12-03\nBranch: a\n",
+            # The record of the unit `x-handed`, whose `Unit:` line names that
+            # unit and not `x`.
+            "x-handed.md": "Unit: x-handed\n",
+            "b-handed.md": "Unit: b\n",
+            # The record of the unit a and its candidates name no waiting
+            # unit.
+            "a.md": "Unit: a\n",
+            "a-candidates.md": "Unit: a\n",
+        }
+        for name, text in files.items():
+            with open(os.path.join(root, name), "w") as f:
+                f.write(text)
+        self.assertEqual(state.read_waiting(root), ["a", "b"])
+        # A folder that does not exist, as before the first unit's build
+        # review, gives no unit.
+        self.assertEqual(state.read_waiting(os.path.join(root, "missing")), [])
+
+
 class LabelValuesTest(unittest.TestCase):
     def test_a_value_keeps_a_colon(self):
         values = state.label_values(["recent: #3 fix \"feat(x): y\"", "recent: #2 a", "ci: none"])

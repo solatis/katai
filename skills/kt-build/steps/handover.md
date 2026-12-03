@@ -20,5 +20,6 @@ owner. The step read these plans of the unit, each of which reads
 
 The chain is the sequence of stages that open one another. Where it stops
 before the postmortem's first step, as when a handover fails or the session
-ends, `kt-postmortem {{unit}}` opens the postmortem of the unit by its handed
-file.
+ends, `kt-start` with no argument names `kt-postmortem {{unit}}` for the
+unit's reviewed plans, and that command opens the postmortem by the unit's
+handed file.

@@ -45,7 +45,8 @@ STAGE = os.path.basename(SKILL)
 RUNS = STATE_FOLDER + ("runs",)
 # The ending of the file in the lessons folder that marks a reviewed unit as
 # waiting for its postmortem, `<unit>-handed.md`. The postmortem stage finds
-# the unit by it, and a test of that stage pins its copy to this one.
+# the unit by it, and the seed names `kt-postmortem <unit>` for a unit that
+# has it. The tests of both stages pin their copies to this one.
 HANDED_SUFFIX = "-handed.md"
 # The first line of a handed file, which names its unit. The record of a
 # unit, `<unit>.md` in the same folder, opens with the same line.

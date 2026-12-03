@@ -105,6 +105,11 @@ RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
 # folder.
 PLAN_SUFFIX = "-plan.md"
 SEED_SUFFIX = "-seed.md"
+# The ending and the first line of the file in the lessons folder that marks
+# a unit as waiting for its postmortem, copies of those of the build's step
+# script, which writes the file. A test pins the copies to the build's.
+HANDED_SUFFIX = "-handed.md"
+UNIT_LINE = "Unit: %s"
 
 Checkout = namedtuple("Checkout", "top main worktrees")
 # The local note of the main checkout. Its text is None where the file does not
@@ -136,8 +141,10 @@ Stop = namedtuple("Stop", "reason")
 #   model to those roles.
 # - handover_tools maps each installed agent whose install recorded a
 #   handover tool to that tool.
+# - waiting holds the units with a handed file in the lessons folder, in the
+#   order of their files.
 State = namedtuple("State", "by_label plans seed_reports branches pulls note model_lines"
-                   " roles_without_model handover_tools")
+                   " roles_without_model handover_tools waiting")
 # The roles in which the seed's scouts run.
 SCOUT_ROLES = ("explore", "trace")
 
@@ -1167,6 +1174,24 @@ def read_plans(folder):
     return plans, [n for n in names if n.endswith(SEED_SUFFIX)], None
 
 
+def read_waiting(folder):
+    """Return the units with a handed file in the lessons folder, in the
+    order of their files. A folder that does not exist, or cannot be read,
+    gives none."""
+    try:
+        names = sorted(os.listdir(folder))
+    # A unit then reads as not waiting, and the seed names `kt-merge` for its
+    # reviewed plans, which still lands them.
+    except OSError:
+        return []
+    units = [n[: -len(HANDED_SUFFIX)] for n in names if n.endswith(HANDED_SUFFIX)]
+    # The record of a unit `x-handed` is `x-handed.md`, so only a first line
+    # `Unit: x` makes the file the handed file of `x`.
+    return [u for u in units
+            if (read_file(os.path.join(folder, u + HANDED_SUFFIX)) or "").splitlines()[:1]
+            == [UNIT_LINE % u]]
+
+
 def exclude_state(result):
     """Return "yes" where `git check-ignore -q` found its path ignored and "no" where it did not.
 
@@ -1303,6 +1328,7 @@ def read_state(call, pool, checkout, github, home, since):
     tree = read_tree(call)
     local_branches, branches_reason = read_local_branches(call, base)
     plans, seed_reports, plans_reason = read_plans(plans_dir(home, host, repo))
+    waiting = read_waiting(os.path.join(state_dir(home, host, repo), "lessons"))
     docs = read_docs(call, checkout.top)
     note = read_note(call, checkout)
     # A file of models that cannot be read raises RoleError, which
@@ -1345,7 +1371,7 @@ def read_state(call, pool, checkout, github, home, since):
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", mine_reason)) if reason])
     return State(label_values(lines), plans, seed_reports, branches, pulls, note, model_lines,
-                 unset, tools)
+                 unset, tools, waiting)
 
 
 def state_or_stop(cwd, home, today, execute=run):

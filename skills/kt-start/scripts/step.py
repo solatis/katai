@@ -96,6 +96,14 @@ def item_of(plan):
     return plan["file"][: -len(PLAN_SUFFIX)] if item == "none" else item
 
 
+def unit_of_plan(plan):
+    """Return the plan's `Unit:`, or its slug where it has none, as the
+    build reads a plan's unit."""
+    # The build writes `<slug>-handed.md` for a plan without a `Unit:` line,
+    # so the seed matches the waiting units by the same rule.
+    return plan.get("Unit") or plan["file"][: -len(PLAN_SUFFIX)]
+
+
 def branch_and_pull(plan, branches, pulls):
     """Return the branch of a plan, and its open pull request, each None
     where there is none."""
@@ -111,13 +119,16 @@ def branch_and_pull(plan, branches, pulls):
 RED = ("FAILURE", "ERROR")
 
 
-def stage_of(plan, branches, pulls):
+def stage_of(plan, branches, pulls, waiting):
     """Return the stage that an issue in flight is at, and the command the
-    owner types next, from its plan, its branch and its pull request."""
+    owner types next, from its plan, its branch, its pull request and the
+    units that wait for their postmortem."""
     # The cases are the stages of an issue in flight, and the first that
     # applies returns. The draft plan comes first, the merged pull request
     # before the reviewed plan, and the reviewed plan before the open pull
-    # request, for the reasons in the notes at each.
+    # request, for the reasons in the notes at each. A reviewed plan waits
+    # for the postmortem where its unit has a handed file, and else for the
+    # merge.
     item = item_of(plan)
     # A draft plan comes first, because no branch is cut before its plan is
     # approved.
@@ -134,10 +145,16 @@ def stage_of(plan, branches, pulls):
     # branch still holds commits and would read as partly landed.
     if branch and branch["state"] == "merged":
         return "merged outside the stages", "kt-merge %s, which runs what is left" % item
-    # Its issue waits for the merge, also with a closed pull request, which
-    # the merge reports. A red head, red before or after the approval, takes
-    # the issue back to the build, which starts it at its CI.
+    # Its issue waits for the postmortem or the merge, also with a closed
+    # pull request, which the merge reports. A red head, red before or after
+    # the approval, takes the issue back to the build, which starts it at its
+    # CI.
     if plan.get("Status") == "reviewed" and not (pull and pull["checks"] in RED):
+        # The build marks the unit when its last plan reads reviewed, and the
+        # postmortem opens the merge when it ends, so the merge comes after.
+        if unit_of_plan(plan) in waiting:
+            return ("postmortem, the build review approved",
+                    "kt-postmortem %s" % unit_of_plan(plan))
         return "merge, the build review approved", "kt-merge %s" % item
     # A plan that reaches this case with an open pull request is not reviewed,
     # or its head ended red, so the pull request waits for the build's checks
@@ -157,7 +174,8 @@ def in_flight(state):
     names."""
     units = {p.get("Unit") for p in state.plans}
     heads = {p.get("Branch") for p in state.plans}
-    entries = [(p["file"],) + stage_of(p, state.branches, state.pulls) for p in state.plans]
+    entries = [(p["file"],) + stage_of(p, state.branches, state.pulls, state.waiting)
+               for p in state.plans]
     pulls = state.pulls or []
     entries += [(r, "plan waits", "kt-plan") for r in state.seed_reports
                 if r[: -len(SEED_SUFFIX)] not in units]

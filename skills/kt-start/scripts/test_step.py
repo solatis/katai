@@ -24,13 +24,15 @@ MODEL_LINES = {"explore": "model: explore -- claude haiku", "trace": "model: tra
 
 
 def a_state(note=NOTE, milestones="0 open", plans=(), seed_reports=(), branches=(), pulls=(),
-            tracked="0", sync="0 0", unset=None, tools=None, plans_folder="/h/plans"):
-    """Return a State with the values that the steps decide on, and others as the read gives them."""
+            tracked="0", sync="0 0", unset=None, tools=None, plans_folder="/h/plans",
+            waiting=()):
+    """Return a State with the values that the steps decide on, and others as the read gives them.
+    waiting holds the units with a handed file in the lessons folder."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "plans": [plans_folder], "lessons": ["/h/lessons"], "milestones": [milestones],
                 "tracked changes": [tracked], "base vs origin": [sync], "merge style": ["squash"]}
     return State(by_label, list(plans), list(seed_reports), list(branches), list(pulls), note,
-                 dict(MODEL_LINES), dict(unset or {}), dict(tools or {}))
+                 dict(MODEL_LINES), dict(unset or {}), dict(tools or {}), list(waiting))
 
 
 # The Issues section of a seed report, as the step `report` asks for it.
@@ -191,7 +193,32 @@ class StageOfTest(unittest.TestCase):
         }
         for name, (p, branches, pulls, expected) in cases.items():
             with self.subTest(name):
-                self.assertEqual(step.stage_of(p, branches, pulls)[0], expected)
+                self.assertEqual(step.stage_of(p, branches, pulls, [])[0], expected)
+
+    def test_a_reviewed_plan_whose_unit_waits_names_the_postmortem(self):
+        # Each row holds a plan, its pull request's checks, the units with a
+        # handed file, and the command that the stage names. The unit of the
+        # plans is u, which `plan` gives each plan.
+        no_unit = {**plan("a", status="reviewed"), "Unit": None}
+        cases = {
+            "a reviewed plan of a waiting unit": (
+                plan("a", status="reviewed"), "SUCCESS", ["u"], "kt-postmortem u"),
+            "a reviewed plan of another waiting unit": (
+                plan("a", status="reviewed"), "SUCCESS", ["w"], "kt-merge a"),
+            "a reviewed plan whose unit does not wait": (
+                plan("a", status="reviewed"), "SUCCESS", [], "kt-merge a"),
+            # The build writes `<slug>-handed.md` for a plan without a
+            # `Unit:` line.
+            "a reviewed plan without a unit, whose slug waits": (
+                no_unit, "SUCCESS", ["a"], "kt-postmortem a"),
+            "a red head of a waiting unit": (
+                plan("a", status="reviewed"), "FAILURE", ["u"], "kt-build a"),
+        }
+        for name, (p, checks, waiting, expected) in cases.items():
+            with self.subTest(name):
+                command = step.stage_of(p, [branch("a", "open", number=5, commits=2)],
+                                        [{**pull(5, "a"), "checks": checks}], waiting)[1]
+                self.assertEqual(command.split(",")[0], expected)
 
     def test_the_command_names_the_item_or_the_slug(self):
         cases = {
@@ -200,7 +227,7 @@ class StageOfTest(unittest.TestCase):
         }
         for name, (p, expected) in cases.items():
             with self.subTest(name):
-                self.assertEqual(step.stage_of(p, [], [])[1], expected)
+                self.assertEqual(step.stage_of(p, [], [], [])[1], expected)
 
     def test_an_open_pull_request_names_the_stage_its_status_waits_for(self):
         cases = {"a reviewed plan": ("reviewed", "kt-merge a"),
@@ -209,13 +236,13 @@ class StageOfTest(unittest.TestCase):
             with self.subTest(name):
                 command = step.stage_of(plan("a", status=status),
                                         [branch("a", "open", number=5, commits=2)],
-                                        [pull(5, "a")])[1]
+                                        [pull(5, "a")], [])[1]
                 # The command names the stage's skill and the item first, and
                 # may add what the stage resumes at.
                 self.assertEqual(command.split(",")[0], expected)
 
     def test_a_list_that_could_not_be_read_gives_an_unknown_stage(self):
-        self.assertTrue(step.stage_of(plan("a"), None, [])[0].startswith("unknown"))
+        self.assertTrue(step.stage_of(plan("a"), None, [], [])[0].startswith("unknown"))
 
 
 class InFlightAndLeftoversTest(unittest.TestCase):
