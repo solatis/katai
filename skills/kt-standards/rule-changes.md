@@ -20,7 +20,8 @@ This file is a rule file of the standards beside it. These read it whole:
   during the unit, as "Changing a rule" says, `<unit>-candidates.md`, the
   postmortem's candidate lessons and the owner's pick while the record is
   made, and `<unit>-handed.md`, which the build writes once every plan of the
-  unit reads `Status: reviewed` and the postmortem deletes with the record.
+  unit reads `Status: reviewed` and the postmortem deletes with the record, or
+  at its step `candidates` where its reader answers `no record`.
 - Once the owner approved the build review of each pull request of the unit,
   before its merge, the postmortem reads that unit alone. It sums up what went
   right and what went wrong, and sorts the owner's marks on the unit's reviews
