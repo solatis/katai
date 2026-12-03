@@ -257,6 +257,9 @@ STEPS = {
         Outcome("another unit waits for its postmortem", "open", (UNIT,), next_unit),
     )),
 }
+# The steps that the command of an outcome names. `open` prints the others,
+# `stop`, `unit` and `candidates`, from the state that it reads.
+CALLED_STEPS = {out.step for s in STEPS.values() for out in s.outcomes} - {"open"}
 # The options that `open` takes. The step `unit` leads back to `open` with
 # the unit named.
 OPEN_OPTIONS = (Option("unit", value=None, optional=True),)
@@ -464,16 +467,13 @@ def parse_args(argv):
     call that no step prints.
 
     Returns the step and the facts. Raises StepError for a step that no
-    outcome leads to and that no command names, and for an option that no
-    outcome carries.
+    outcome leads to, and for an option that no outcome carries.
     """
     if not argv:
         raise StepError("name a step, such as `open`")
     step, rest = argv[0], argv[1:]
-    # The frameless steps, `stop` and `unit`, are the steps that only `open`
-    # prints, and no call names them.
-    if step != "open" and (step not in STEPS or step in FRAMELESS):
-        raise StepError("no step %s that a call names" % step)
+    if step != "open" and step not in CALLED_STEPS:
+        raise StepError("no step %s that a call names; run `open`" % step)
     allowed = allowed_options(step)
     if len(rest) % 2 or not all(w.startswith("--") for w in rest[::2]):
         raise StepError("options come as `--<fact> <value>` pairs")

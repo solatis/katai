@@ -62,6 +62,12 @@ class StepsTest(unittest.TestCase):
                     argv = argv_of(step.command("s.py", o.step, options))
                     self.assertEqual(step.parse_args(argv)[0], o.step)
 
+    def test_a_step_that_only_open_prints_is_refused(self):
+        for name in ("stop", "unit", "candidates", "nothing"):
+            with self.subTest(name):
+                with self.assertRaises(step.StepError):
+                    step.parse_args([name, "--unit", "u"])
+
     def test_open_resumes_where_the_lessons_folder_stands(self):
         # Each row holds a State, the facts of `open` and the step it prints.
         cases = {
