@@ -1,5 +1,10 @@
 Write the record of {{unit}}, {{record_file}}, replacing a record from an
-earlier run of this unit:
+earlier run of this unit. Where that file exists and its first line is not
+`Unit: {{unit}}`, it is the file of another unit: the handed file or the
+candidates of a unit `x` has the name of the record of a unit `x-handed` or
+`x-candidates`. Write nothing then, tell the owner that the two units' files
+share that name, and end your turn, because the owner decides how to keep them
+apart. The record holds:
 
 - Where the owner picked lessons, the draft as the reader returned it.
 - Where the owner picked no lesson, the header lines of the candidates,
