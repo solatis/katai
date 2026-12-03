@@ -89,8 +89,9 @@ Whether a pull request may merge is one function of the merge's step
 script, and the step that lands a pull request asks it again from a fresh
 read, because a squash rebases each child and pushes it. That step has one
 part per merge style, picked by the plan's `Merge style:` line, so the
-session reads nothing about the other styles. The postmortem is a task that
-a script of the postmortem stage writes for its subagent.
+session reads nothing about the other styles. The postmortem is a stage of
+its own ([0024](0024-the-postmortem-is-a-stage-of-its-own.md)), and a script
+of that stage writes the task of its subagent into a file.
 
 Once the merge also ran as steps, the skill `skills/workflow/SKILL.md`,
 which had held the rules of every stage, and the scripts at the clone's root
