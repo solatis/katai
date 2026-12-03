@@ -10,6 +10,6 @@ override, and this part is not printed for it.
   admin override, so the owner pushes the base or changes the style.
 - A refusal of the host, such as for an owner without admin rights, is a
   stop. Report it.
-- After a merge with the admin override, go on with the steps of the merge
-  style above that follow its merge command: verify, retarget the children
-  and delete the branch.
+- After a merge with the admin override, go on with every step of the
+  merge style above that follows its merge command, such as the check of
+  the merge, the retarget and rebase of the children, and the cleanup.
