@@ -13,8 +13,10 @@ the draft as the subagent returned it. Where the subagent answers one line,
 `no draft` or `no record`, write no record, and keep {{candidates_file}} and
 {{handed_file}}, so that `kt-postmortem {{unit}}` resumes at this step. The
 reader answers `no draft` where the owner's answer is missing from the
-candidates file. The candidates pass found remarks, so a `no record` here
-means that the reader could not read them now, and a later resume may.
+candidates file. The candidates pass found the owner's remarks on the unit's
+reviews, so a `no record` here means that this pass could not reach them,
+as where the session cannot reach the owner's review channel, and a later
+resume may reach them.
 Delete the task file, {{task_file}}: the command above writes it again when
 this step runs again. Keep the line for the step `after`, which tells the
 owner that the record of {{unit}} was not written and why.
