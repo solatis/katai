@@ -151,9 +151,9 @@ def stop_reason(state, facts):
         return ("no seed report and no draft plan of %s in the plans folder; the seed "
                 "of the unit comes first" % (unit or "any unit"))
     # A plan that reads `approved` or `reviewed` is through this stage, and
-    # the build writes `reviewed`. The approval writes each status and then
-    # deletes the seed report, so a session that ended after the statuses
-    # and before the deletion leaves the report behind.
+    # the build writes `reviewed`. The step `approve` writes each status and
+    # then deletes the seed report, so a session that ended after the
+    # statuses and before the deletion leaves the report behind.
     if plans and all(p.get("Status") in ("approved", "reviewed") for p in plans):
         left = (" The seed report %s is still there, because an approval was cut off: delete "
                 "it." % report["file"]) if report else ""
