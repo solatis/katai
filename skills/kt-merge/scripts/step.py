@@ -1516,13 +1516,12 @@ def with_fresh(state, pulls, heads):
     return state._replace(pulls=pulls, branches=branches)
 
 
-def write_handed_file(state, unit, today):
-    """Write the handed file of the unit into the lessons folder, which it
-    creates where it does not exist."""
-    path = handed_file(state, unit)
+def write_handed_file(path, text):
+    """Write the text of a handed file at path, and create its folder where
+    it does not exist."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
-        f.write(handed_text(unit, unit_branches(state, unit), today))
+        f.write(text)
 
 
 def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh, today=None):
@@ -1586,7 +1585,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh, t
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
         if name == "hand-unit":
-            write_handed_file(state, facts["unit"], today)
+            unit = facts["unit"]
+            write_handed_file(handed_file(state, unit),
+                              handed_text(unit, unit_branches(state, unit), today))
         if name == "stop" and os.path.exists(path):
             os.remove(path)
         elif name != "stop":
