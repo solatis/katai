@@ -187,7 +187,7 @@ class PullRequestTest(unittest.TestCase):
         found = state.pull_request(pr, "someone")
         self.assertEqual(found["review"], "none")
         self.assertEqual(found["approvers"], ["now"])
-        self.assertEqual(found["changes"], ["asks", "turned"])
+        self.assertEqual(found["change_requesters"], ["asks", "turned"])
 
 
 @unittest.skipUnless(shutil.which("git") and shutil.which("sh"), "git or sh is not on PATH")

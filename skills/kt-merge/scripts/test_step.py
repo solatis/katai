@@ -52,14 +52,14 @@ def branch(name, state="open", number=None, head=HEAD, local=True):
 
 
 def pull(number, head, base="main", checks="SUCCESS", merge=None, review="APPROVED",
-         full_sha=HEAD, approvers=(), changes=(), threads=0):
+         full_sha=HEAD, approvers=(), change_requesters=(), threads=0):
     """Return an open pull request as the read gives it. Where the test names
     no merge state, it is the one GitHub reports where the base requires
     nothing: UNSTABLE for a failed or running check, else CLEAN."""
     merge = merge or ("UNSTABLE" if checks in ("FAILURE", "PENDING") else "CLEAN")
     return {"number": number, "head": head, "base": base, "sha": full_sha[:12], "full_sha": full_sha,
             "checks": checks, "merge": merge, "review": review, "threads": threads,
-            "comments": 0, "approvers": list(approvers), "changes": list(changes)}
+            "comments": 0, "approvers": list(approvers), "change_requesters": list(change_requesters)}
 
 
 def next_commands(text):
@@ -223,7 +223,7 @@ class ReadyOrReasonTest(unittest.TestCase):
             "a review that is required": (
                 a_state([a], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]), (wait, step.REVIEW)),
             "a change request under a review decision of none": (
-                a_state([a], pulls=[pull(1, "a", review="none", changes=["x"])]),
+                a_state([a], pulls=[pull(1, "a", review="none", change_requesters=["x"])]),
                 (stop, step.CHANGES)),
             # `pull_request` leaves an approval of an older head out of the
             # approvers, so no approver is left.
@@ -310,7 +310,7 @@ class ReadyOrReasonTest(unittest.TestCase):
                                          review="REVIEW_REQUIRED")], ci="buildkite"),
                 (wait, step.REVIEW), overrule("checks")),
             "an overruled check and a change request": (
-                a_state([a], pulls=[pull(1, "a", checks="FAILURE", changes=["x"])],
+                a_state([a], pulls=[pull(1, "a", checks="FAILURE", change_requesters=["x"])],
                         ci="buildkite"), (stop, step.CHANGES), overrule("checks")),
             "an overruled check and a conflict": (
                 a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="DIRTY")],

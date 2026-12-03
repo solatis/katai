@@ -269,9 +269,9 @@ def review_answer(pull, plan, rule):
     #
     # A change request stops, also one that the review decision does not
     # show.
-    if pull["changes"] or pull["review"] == "CHANGES_REQUESTED":
+    if pull["change_requesters"] or pull["review"] == "CHANGES_REQUESTED":
         return Stopped(CHANGES, "changes requested by %s" % (
-            ", ".join(pull["changes"]) or "a reviewer"))
+            ", ".join(pull["change_requesters"]) or "a reviewer"))
     # The host requires a review that nobody gave yet.
     if pull["review"] == "REVIEW_REQUIRED":
         return Waiting(REVIEW, "a review that the host requires")

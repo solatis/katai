@@ -355,7 +355,7 @@ def pull_request(pr, login):
                  and (dig(r, "commit", "oid") or "").lower() == full_sha]
     # A change request stands on whatever commit it was given, until its
     # reviewer approves or the request is dismissed.
-    changes = [printable(dig(r, "author", "login") or "") for r in opinions
+    change_requesters = [printable(dig(r, "author", "login") or "") for r in opinions
                if r.get("state") == "CHANGES_REQUESTED"]
     return {
         "number": pr.get("number"),
@@ -369,7 +369,7 @@ def pull_request(pr, login):
         "threads": open_threads(pr, login),
         "comments": comments_after(pr, pushed, login),
         "approvers": approvers,
-        "changes": changes,
+        "change_requesters": change_requesters,
     }
 
 
