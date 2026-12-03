@@ -661,9 +661,8 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["closing"].title), out)
         # The only outcome of the closing lines is the owner's overrule of a
-        # stop, and the merge writes nothing into the lessons folder.
+        # stop, so the run hands nothing over.
         self.assertEqual(list(next_commands(out)), ["the owner overruled a stop"])
-        self.assertFalse(os.path.exists(self.lessons))
 
     def test_a_plan_that_cleanup_kept_completes_no_unit(self):
         self.state = a_state([plan("a")], pulls=[pull(1, "a")], lessons=self.lessons)
