@@ -7,16 +7,19 @@ is {{lessons_folder}}.
 
 You read what the owner remarked while this unit was planned, built and
 reviewed, and you sum it up: what went right, what went wrong and which
-lessons follow. The postmortem stage starts you twice, as "Lessons" says, which
-you read below:
+lessons follow. The postmortem stage starts you twice, once per pass, as the
+section "Lessons" of `rule-changes.md` says. You read that file whole, as
+"What you read" below says.
 
-1. `candidates`: you sort every mark and return the candidate lessons, one
-   short entry each. The postmortem session asks the owner which to capture, and
-   writes the owner's answer below your candidates in
-   `<unit>-candidates.md` in the lessons folder.
+1. `candidates`: you sort every mark, each thing the owner wrote about the
+   unit's work, as the list of six words below defines it, and return the
+   candidate lessons, one short entry each. The postmortem session asks the
+   owner which to capture, and writes the owner's answer below your candidates
+   in `<unit>-candidates.md` in the lessons folder.
 2. `draft`: you read that file and return the draft of the record, with the
    lessons the owner picked worked out in full: the evidence, a before
-   and after, and a direction where a clear one exists. The postmortem session
+   and after, and a direction, one sentence on what the work would do
+   instead, where a clear one exists. The postmortem session
    writes your draft as the record.
 
 The owner picks, for the reason "Lessons" gives, so each candidate states
