@@ -84,10 +84,10 @@ class TextsOfTheCloneTest(unittest.TestCase):
 
     def test_the_rule_words_are_the_seed_s_words(self):
         # kt-start's `asked-once.md` lists the values that the seed, the stage
-        # that starts a unit, asks once, one bullet each. The bullet of the merge rule names each word
-        # of a plan's `Merge when:` line in backticks. It also names the
-        # seed's values `host rule:` and `ci:`, which end in a colon and are
-        # no words of the line.
+        # that starts a unit, asks once, one bullet each. The bullet of the
+        # merge rule names each word of a plan's `Merge when:` line in
+        # backticks. It also names values of the seed that end in a colon,
+        # such as `host rule:` and `ci:`, which are no words of the line.
         with open(os.path.join(SKILLS, "kt-start", "steps", "asked-once.md")) as f:
             bullets = f.read().split("\n- ")
         # A bullet that no longer opens with these words fails the test here,
