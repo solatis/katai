@@ -125,8 +125,8 @@ class StepsTest(unittest.TestCase):
 
     def test_the_rules_print_above_the_first_step_of_a_run_and_no_later_one(self):
         # A parts function gives the names of the files of `steps/` that the
-        # step prints, in order: `rules`, the text that the postmortem changes
-        # no rule file, and the step's own part. The frame is no part, and
+        # step prints, in order: `rules`, the text that says the postmortem
+        # changes no rule file, and the step's own part. The frame is no part, and
         # `printed` puts it above the first step itself.
         for name in ("candidates", "pick", "draft", "record"):
             with self.subTest(name):
