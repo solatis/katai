@@ -682,8 +682,10 @@ def handover_parts(state, facts):
 
 def handover_values(state, facts):
     """Return the values of the step `handover`: the unit, the plans folder,
-    the files of the plans that the merge lands, which all read `reviewed`
-    here, the checkout, the handover tools, and the merge's step script in two forms.
+    the files of the plans that the merge lands, the checkout, the handover
+    tools, and the merge's step script in two forms. `main` prints the step
+    only where `checked_ready` finds every one of those plans reviewed and
+    green.
 
     The session runs the merge's step script by the path that the build ran
     by, which the `allowed-tools` lines of the build, plan and seed skills
@@ -1093,6 +1095,22 @@ def checked_issue(state, facts, issue):
                         "`open` to start again" % issue)
 
 
+def checked_ready(state, facts):
+    """Refuse a call of the step `handover` where the run's unit is not
+    ready for the merge, as `merge_hold` judges each plan that the merge
+    lands.
+
+    Raises StepError that names the step `message`, which prints the
+    handover's command only for a ready unit and names each plan that holds
+    the merge back.
+    """
+    plans = plans_to_merge(state, facts)
+    held = ["%s: %s" % (slug_of(p), merge_hold(p, state)) for p in plans if merge_hold(p, state)]
+    if not plans or held:
+        raise StepError("the unit %s is not ready for the merge (%s); run the step `message`"
+                        % (unit_of_run(state, facts), "; ".join(held) or "no plan to merge"))
+
+
 def write_run(path, state, facts):
     """Write the State and the facts as the run file."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -1296,6 +1314,10 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
             checked_issue(state, facts, facts["issue"])
         if facts.get("reviewed"):
             checked_issue(state, facts, facts["reviewed"])
+        # The step `handover` reads the pull requests that the step `message`
+        # recorded, which judged the unit ready when it printed the command.
+        if step == "handover":
+            checked_ready(state, facts)
 
         # 2. read the pull requests again
         if step in FRESH_STEPS:

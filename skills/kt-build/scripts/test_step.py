@@ -710,6 +710,16 @@ class MainTest(unittest.TestCase):
         with open(path) as f:
             self.assertEqual(f.read(), before)
 
+    def test_a_handover_of_a_unit_that_is_not_ready_is_refused(self):
+        # Plans a and b read approved, so the unit is not ready for the
+        # merge, and a call of the step `handover` that no message printed
+        # names the step `message`.
+        self.call("open")
+        status, out, err = self.call("handover", "--issue", "a", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertIn("message", err)
+
     def test_a_refused_entry_leaves_the_plans(self):
         # Every step of an issue enters the unit's worktree before it writes
         # a status, the review too.
