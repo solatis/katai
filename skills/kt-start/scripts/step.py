@@ -104,8 +104,10 @@ def branch_and_pull(plan, branches, pulls):
     return branch, pull
 
 
-# The words of GitHub for checks that ended red, as the build stage's step
-# script reads them.
+# The words of GitHub for checks that ended red, in the combined state of the
+# checks on a head that the read gives as `checks`. The build stage's step
+# script holds the same words, and each stage keeps its own copy, because a
+# stage shares no code with another stage (ADR-0011).
 RED = ("FAILURE", "ERROR")
 
 
@@ -135,8 +137,9 @@ def stage_of(plan, branches, pulls):
     # A reviewed plan comes after the merged pull request and before the open
     # one. Its issue waits for the merge, also where its pull request is
     # closed, because the merge stage reports a pull request that it cannot
-    # land. A head that ended red after the approval takes the issue back to
-    # the build, whose step script starts it at its CI.
+    # land. A head whose checks read red takes the issue back to the build,
+    # whose step script starts it at its CI, whether the head turned red
+    # before or after the approval.
     if plan.get("Status") == "reviewed" and not (pull and pull["checks"] in RED):
         return "merge, the build review approved", "kt-merge %s" % item
     # A plan that reaches this case with an open pull request is not reviewed,
