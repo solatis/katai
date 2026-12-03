@@ -122,6 +122,8 @@ class ReadStateTest(unittest.TestCase):
         self.assertEqual(plan["Commit checks"], "make test")
 
     def test_the_read_holds_the_handover_tools_of_the_manifest(self):
+        # The manifest has the shape that the installer writes, in which
+        # `allow` holds the permission rules of an agent's install.
         manifest = os.path.join(self.home, ".local", "state", "katai", "install.json")
         os.makedirs(os.path.dirname(manifest), exist_ok=True)
         with open(manifest, "w") as f:
