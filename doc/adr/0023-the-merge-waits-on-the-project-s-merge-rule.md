@@ -41,13 +41,11 @@ prepared" (owner, 2026-12-03).
   note. It shows the owner its `host rule:` value, a line that lists what
   the host requires on the base today, such as
   `checks passed (ci), approved (1)`. The value and the rule word share
-  their name: the value is the seed's reading of the protection, and the
+  their name. The value is the seed's reading of the protection, and the
   word asks the merge to read that protection again when it runs. The seed
   reads the value from two sources. GraphQL gives the classic protection
-  rules. Of those whose pattern names the base, GitHub applies one that
-  names the base exactly before one that holds a special character such as
-  `*`, and among rules of the same kind the one created first. The
-  rulesets of the base give their own requirements beside it. Where no
+  rules, and the rulesets of the base give their own requirements beside
+  them. Where no
   classic rule names the base and the list of rulesets is empty, the base
   requires nothing. A call that fails, or an
   answer without the list of rules, makes its source unknown. The seed
@@ -88,8 +86,8 @@ prepared" (owner, 2026-12-03).
 - Only a condition whose change a watcher reports waits. A wait still
   lasts as long as nobody acts, such as for a review that nobody gives,
   because the wait has no time limit.
-- Every condition is judged, and a stop wins over a wait: where one
-  condition stops a pull request and another makes it wait, it stops. A
+- Every condition is judged. Where one condition stops a pull request and
+  another makes it wait, it stops. A
   pull request then never waits for a check while a conflict or findings of
   the step check already stop it, which no watcher would report.
 - An approval counts only where it was given on the pull request's head,
