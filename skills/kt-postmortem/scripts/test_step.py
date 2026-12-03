@@ -141,6 +141,18 @@ class StepsTest(unittest.TestCase):
         state = a_state(unit_statuses={"x": ["approved"]})
         self.assertIn("kt-build x", step.stop_reason(state, {"unit": "x"}))
 
+    def test_the_handover_carries_the_line_of_after_only_after_it(self):
+        # A run that went through `after` hands over its line, and a run that
+        # `open` started at `handover` says that the unit has no postmortem
+        # waiting. Each row holds the facts and whether the message names the
+        # step `after`.
+        rows = {"after the record": ({"unit": "u", "last_step": "after"}, True),
+                "opened at the handover": ({"unit": "u"}, False)}
+        for name, (facts, after) in rows.items():
+            with self.subTest(name):
+                message = step.handover_values(a_state(), {**facts, "script": "s.py"})["message"]
+                self.assertEqual("step `after`" in message, after)
+
     def test_the_handover_names_the_resolved_merge_script(self):
         # The postmortem's script runs by a path with `..` in it, as the
         # build runs it, and the merge's path keeps that prefix.
