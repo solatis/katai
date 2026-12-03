@@ -185,14 +185,16 @@ class PullRequestTest(unittest.TestCase):
         # GitHub keeps the latest review of each reviewer that approves or
         # requests changes. Here they are an approval of the head, an
         # approval of an older commit, a change request, and a change request
-        # that replaced an earlier approval of the head. The approval of the
-        # older commit may have replaced a change request of the same
-        # reviewer. The head
-        # comes in upper case to show that the commits compare without
-        # regard to case.
-        pr = {"number": 1, "headRefOid": head.upper(), "reviewDecision": None,
+        # that replaced an earlier approval of the head.
+        pr = {"number": 1,
+              # The head comes in upper case to show that the commits compare
+              # without regard to case.
+              "headRefOid": head.upper(), "reviewDecision": None,
               "latestOpinionatedReviews": {"nodes": [
-                  review("now", "APPROVED"), review("old", "APPROVED", "b" * 40),
+                  review("now", "APPROVED"),
+                  # This approval of an older commit may have replaced a
+                  # change request of the same reviewer.
+                  review("old", "APPROVED", "b" * 40),
                   review("asks", "CHANGES_REQUESTED", "b" * 40),
                   review("turned", "CHANGES_REQUESTED")]}}
         found = state.pull_request(pr, "someone")
