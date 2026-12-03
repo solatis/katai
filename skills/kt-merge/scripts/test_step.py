@@ -570,7 +570,9 @@ class NextStepTest(unittest.TestCase):
                 state, facts = SITUATIONS[name]
                 text = step.render_step("handover", state, facts, texts, "/s/kt-merge/scripts/s.py")
                 self.assertEqual("tool-h" in text, with_tool)
-                # The way on in this session prints in either case.
+                # `handover-here.md`, the part that goes on in this session,
+                # prints the postmortem's command with `open --unit` and the
+                # first handed unit in either case.
                 self.assertIn('python3 "/s/kt-merge/../kt-postmortem/scripts/step.py" '
                               'open --unit u', text)
 
@@ -662,9 +664,10 @@ class IssueFilesTest(unittest.TestCase):
 
 
 class MainTest(unittest.TestCase):
-    # A State that the test built stands for the read of the repository, a
-    # pair that the test holds stands for the fresh read, and the run file
-    # and the lessons folder lie in folders of the test.
+    # A State that the test built stands for the read of the repository, and
+    # the pair `self.fresh` stands for the fresh read: the open pull requests
+    # and the local heads, then the reason of a failed read, here None. The
+    # run file and the lessons folder lie in folders of the test.
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="kt-merge-")
         self.addCleanup(shutil.rmtree, self.root)
@@ -684,8 +687,11 @@ class MainTest(unittest.TestCase):
         return status, out.getvalue(), err.getvalue()
 
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
-        # Issues a and b of one unit land in order, the unit is handed to the
-        # postmortem stage, and the closing lines lead to the handover.
+        # Issues a and b of the unit u, which `plan` gives each plan, land in
+        # order, the unit is handed to the postmortem stage, and the closing
+        # lines lead to the handover. Each entry is the words of an outcome,
+        # as the step's `## Next` prints them. "no unit is left" ends the
+        # step `hand-unit` where no other completed unit waits to be handed.
         path = ["the first pull request lands", "the pull request landed",
                 "the builds run", "the plan is deleted",
                 "the issue is done, and the next pull request lands",
@@ -711,7 +717,8 @@ class MainTest(unittest.TestCase):
         steps = [argv_of(c)[0] for c in next_commands(out).values()]
         self.assertNotIn("hand-unit", steps)
         self.assertIn("closing", steps)
-        # The handed file that `cleanup` wrote goes with the kept plan.
+        # `cleanup` wrote the handed file, and the call of the outcome that
+        # keeps the plan removed it, because the unit is not complete.
         self.assertFalse(os.path.exists(os.path.join(self.lessons, "u" + step.HANDED_SUFFIX)))
 
     def test_the_cleanup_of_the_last_plan_of_a_unit_writes_its_handed_file(self):
@@ -723,6 +730,7 @@ class MainTest(unittest.TestCase):
         self.call("open")
         self.call("cleanup", "--issue", "a")
         self.assertFalse(os.path.exists(handed))
+        # `after` records a as cleaned, so that b's plan is the unit's last.
         self.call("after", "--issue", "a")
         self.call("cleanup", "--issue", "b")
         self.assertTrue(os.path.exists(handed))
@@ -739,6 +747,8 @@ class MainTest(unittest.TestCase):
         self.call("open")
         status, _, err = self.call("hand-unit", "--unit", "other")
         self.assertEqual(status, 2)
+        # The refusal tells the session to run `open`, which starts a run of
+        # the unit it names.
         self.assertIn("open", err)
 
     def test_a_handover_of_a_run_that_handed_no_unit_is_refused(self):
@@ -746,6 +756,7 @@ class MainTest(unittest.TestCase):
         status, out, err = self.call("handover")
         self.assertEqual(status, 2)
         self.assertEqual(out, "")
+        # The refusal tells the session to end the run at the closing lines.
         self.assertIn("closing", err)
 
     def test_a_call_without_open_names_open(self):
