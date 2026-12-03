@@ -340,11 +340,10 @@ def invoked_path(argv0):
 # The run file and the call
 # ---------------------------------------------------------------------------
 
-def with_fresh_lessons(state):
-    """Return the State with the waiting units and the candidates of the
-    lessons folder as it is now, and the reason under the label `lesson`
-    where it cannot be read."""
-    waiting, candidates, reason = lessons_of(labelled(state, "lessons"))
+def with_fresh_lessons(state, waiting, candidates, reason):
+    """Return the State with the waiting units and the candidates of a fresh
+    read of the lessons folder, and with reason under the label `lesson`
+    where that read failed."""
     by_label = {k: v for k, v in state.by_label.items() if k != "lesson"}
     if reason:
         by_label["lesson"] = [unknown_value(reason)]
@@ -455,13 +454,14 @@ def parse_args(argv):
     return step, facts
 
 
-def main(argv=None, cwd=None, home=None, read=state_or_stop):
+def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=lessons_of):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-postmortem: <reason>` on stderr when the call
     is refused, the step cannot be printed or the run file cannot be
-    written. read reads the repository, as `state_or_stop` does, and a test
-    passes a function that returns a State of its own.
+    written. read reads the repository, as `state_or_stop` does, and fresh
+    reads the lessons folder again, as `lessons_of` does. A test passes
+    functions of its own.
     """
     # `open` reads the state from the repository, and every later call reads
     # it from the run file, whose path follows from the checkout's folder
@@ -492,7 +492,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop):
             state, facts = read_run(path)
             checked_unit(facts, call_facts.get("unit"))
             if step in FRESH_STEPS:
-                state = with_fresh_lessons(state)
+                state = with_fresh_lessons(state, *fresh(labelled(state, "lessons")))
 
         # 2. add the facts
         facts = {**facts, **call_facts}
