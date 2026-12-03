@@ -76,17 +76,19 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
   postmortem ends. The merge needs nothing of the postmortem, so a draft that
   the reader could not write holds no merge back.
 - The postmortem stage, opened for a named unit that has no handed file,
-  prints its step `handover` and opens the merge of that unit where every
-  plan of the unit reads `Status: reviewed`. Such a unit has its record or
-  its `no record` answer, or the build never marked it, and in each case the
-  merge is the next stage. The merge stops on its own where the unit has no
-  plan left. Where a plan of the unit reads another status, the unit's build
-  is not done, and the stage stops with the command `kt-build <unit>`,
-  because the merge would land the open pull requests of plans that the
-  owner has not reviewed. The stage reads the unit and the status of each
-  plan for this. Opened with no unit where none waits, the
-  stage stops, and a stop of the read, such as a lessons folder that cannot
-  be read, stops it as well.
+  prints its step `handover` and opens the merge of that unit where every plan
+  of the unit reads `Status: reviewed`. Such a unit has its record or its
+  `no record` answer, or the build never marked it, and in each case the merge
+  is the next stage. The merge stops on its own where the unit has no plan
+  left. Where a plan of the unit reads another status, the unit's build is not
+  done, so its next stage is the build, and the stage stops with the command
+  `kt-build <unit>`. The merge would only stop each such plan as not reviewed.
+  The stage reads the unit and the status of each plan for this. Opened with
+  no unit where none waits, the stage stops, and a stop of the read, such as a
+  lessons folder that cannot be read, stops it as well.
+- The installer needs no change for the new skill, because it installs every
+  `skills/kt-*` folder and writes the permission rules from the
+  `allowed-tools` lines.
 - The postmortem keeps one run file per checkout and unit. Two sessions that
   build two units of one repository hand both units over in one checkout,
   and each postmortem keeps its own run. `open` writes no run file where it
