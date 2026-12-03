@@ -47,8 +47,10 @@ def heading(name):
 def next_commands(text):
     """Return the commands of the section `## Next` of a printed step, by
     the words of their outcome, or {} where the step has no such section."""
+    if "\n## Next\n" not in text:
+        return {}
     commands = {}
-    for line in text.split("## Next", 1)[-1].splitlines():
+    for line in text.split("\n## Next\n", 1)[1].splitlines():
         if line.startswith("- "):
             words, _, command = line[2:].partition(": `")
             commands[words] = command.rstrip("`")
