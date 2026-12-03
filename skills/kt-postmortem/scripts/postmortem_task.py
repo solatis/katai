@@ -11,11 +11,14 @@ checkout, the file in katai's state folder where the stage's `open` keeps
 what it read. The command therefore holds the unit, the pass and the file
 only.
 
-The script then prints four lines: the path of the task's file, the name of
-the subagent, the line of the models that each installed agent gives the
-judge role, the role of the subagents that judge a change, and the prompt
-that the session passes to the subagent, which starts the reader with a
-fresh context.
+The script then prints four lines, which start the reader with a fresh
+context:
+
+- the path of the task's file;
+- the name of the subagent;
+- the model line of the judge role, which names, for each installed agent,
+  the model that the agent runs its judging subagents on;
+- the prompt that the session passes to the subagent.
 
 A call without a run of the postmortem stage in this checkout, a file of
 models that cannot be read, or a task that cannot be filled or written,
@@ -27,8 +30,9 @@ import argparse
 import os
 import sys
 
-# `fill`, `read_run` and the run file's place come from the step script in
-# this folder, so that the skill holds each once.
+# `fill`, `read_run`, the run file's place and STANDARDS come from the step
+# script in this folder, so that the skill holds each once. The step script
+# takes STANDARDS from state.py.
 from step import STANDARDS, StepError, checkout_top, fill, labelled, read_run, run_path
 
 # The skill beside this one has the same relative path in the clone and in
