@@ -65,10 +65,10 @@ The frame and the step `project` of `kt-start` hold the rule.
 A stage other than the start sees no workflow fact that its plan does not
 carry. A plan written before this change has no `Merge style:` line, so the
 build and the merge ask the owner for the style once and write the answer
-into the note and the plan. The merge lands a plan without a `Merge when:`
-line where what the host's protection of the base requires holds, and
-where its checks passed in a repository with CI, as it did before the line
-existed (record 0023).
+into the note and the plan. A plan without a `Merge when:` line
+lands, as before the line existed, once the host's protection of the base
+lets it merge and, in a repository with CI, its checks passed (record
+0023).
 Where only the note says that a met milestone
 closes without asking, the merge stage now asks the owner before it closes
 one.
