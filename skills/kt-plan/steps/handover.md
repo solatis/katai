@@ -6,10 +6,10 @@ owner types later in a cleared session reads the same plans. So where this
 session holds a fact that the build needs and a plan lacks, add it to that
 plan now, in the section it belongs to, before anything below. Such a fact
 is one the plans already rest on, such as a value the owner gave in the
-review; a new decision goes to the owner first.
+review. A new decision goes to the owner first.
 
-The plan-stage message, which the step `approve` wrote, is the message for
-the owner. The plans of the unit, each read from the plans folder as
+The plan-stage message, which the step `approve` wrote, is the message for the
+owner. The step read these plans of the unit from the plans folder, each as
 approved:
 
 {{plans}}
