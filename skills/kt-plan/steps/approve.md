@@ -5,8 +5,8 @@ cleared session reads them as approved, and delete the seed report,
 `<slug>-plan-audit-tests-task.md` in {{plans_folder}}. The attack's answer,
 `<slug>-plan-attack.md`, stays for the merge.
 
-Then write the plan-stage message. The step `handover` says where it goes,
-and the stage does not wait for the owner: it goes on to that step. It is exactly:
+Then write the plan-stage message. The step `handover` says where it goes, and
+the stage does not wait for the owner: it goes on to that step. It is exactly:
 
 - one line per issue in landing order with its item (or "no item"), its
   branch and its plan's path
