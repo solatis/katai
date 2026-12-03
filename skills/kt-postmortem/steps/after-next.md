@@ -1,5 +1,6 @@
-These other units wait with the owner's answer, as after a draft that
-answered one line: {{answered}}. Name each in the same message, with the
+These other units wait for their postmortem, and the owner has already
+picked their lessons. A unit waits so after its draft's reader answered one
+line, `no draft` or `no record`: {{answered}}. Name each in the same message, with the
 command `kt-postmortem <unit>` that resumes it, because no command below
 leads to it.
 
