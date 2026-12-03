@@ -17,9 +17,10 @@ This file is a rule file of the standards beside it. These read it whole:
   The first stage that writes a file there creates the folder.
 - It holds one record per unit, `<unit>.md`. Until the record is written
   it may hold `<unit>-asked.md`, the katai rule changes the owner asked for
-  during the unit, as "Changing a rule" says, and `<unit>-candidates.md`, the
+  during the unit, as "Changing a rule" says, `<unit>-candidates.md`, the
   postmortem's candidate lessons and the owner's pick while the record is
-  made.
+  made, and `<unit>-handed.md`, which the merge writes when the unit's last
+  plan is deleted and the postmortem deletes with the record.
 - After the unit's last pull request has merged, the postmortem reads that
   unit alone. It sums up what went right and what went wrong, and sorts the
   owner's marks on the unit's reviews into candidate lessons, a class or a
