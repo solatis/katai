@@ -554,10 +554,13 @@ class NextStepTest(unittest.TestCase):
                          ("worktree", {"unit": "u"}))
 
     def test_the_closing_leads_to_the_handover_only_where_a_unit_was_handed(self):
-        for name, expected in (("a completed unit", None), ("a handed unit", {})):
+        for name, expected in (("a completed unit", False), ("a handed unit", True)):
             with self.subTest(name):
                 state, facts = SITUATIONS[name]
-                self.assertEqual(step.handed_any(state, facts), expected)
+                lines = step.outcome_lines(step.STEPS["closing"], state, facts, "s.py")
+                steps = [argv_of(c)[0] for c in next_commands("## Next\n" + "\n".join(lines))
+                         .values()]
+                self.assertEqual("handover" in steps, expected)
 
     def test_the_handover_names_the_tool_only_where_one_is_recorded(self):
         texts = step.read_texts(step.STEPS_FOLDER)
