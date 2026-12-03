@@ -2,9 +2,10 @@ The pull request of {{issue}} as GitHub shows it now: {{pull}}. The entry
 check, read again from that state and from the local branches: {{ready}}.
 Where it waits or is stopped, land nothing. Report a stop and its reason
 to the owner. A pull request that waits is left to the step `wait`, which
-watches it. The pull requests stacked on it wait or stop with it. Go on with
-the command of the way the fresh read left it, the read of GitHub and of
-the local branches that the step script made again before this step.
+watches it. The pull requests stacked on it wait or stop with it. Before
+this step, the step script read GitHub and the local branches again, and
+that fresh read gives the entry check above. Go on with the command of the
+way it left the pull request.
 
 The branch is {{branch}}, the base {{base}}, and the checkout {{checkout}}.
 The skill that takes the merge is {{merge_skill}}.
