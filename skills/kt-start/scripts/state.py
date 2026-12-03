@@ -497,10 +497,12 @@ def rule_rank(rule):
     """Return the key by which the classic rule that GitHub applies sorts
     first: a rule that names the branch exactly before a rule of a special
     character, and among them the rule created first."""
-    # GitHub numbers its records in the order it creates them, and the
-    # GraphQL API gives no creation time for a protection rule. The query
-    # asks every rule for its `databaseId`, and `or 0` only keeps a rule
-    # without one comparable with the others.
+    # The GraphQL API gives no creation time for a protection rule, so the
+    # order of creation is read from `databaseId`. This rests on the
+    # assumption that GitHub gives the ids in the order it creates the
+    # rules, which no GitHub document states. The query asks every rule for
+    # its `databaseId`, and `or 0` only keeps a rule without one comparable
+    # with the others.
     return is_wildcard(rule.get("pattern") or ""), rule.get("databaseId") or 0
 
 
