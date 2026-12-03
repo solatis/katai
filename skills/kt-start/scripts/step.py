@@ -433,11 +433,11 @@ def context_values(state, facts):
 def project_values(state, facts):
     """Return the values that the project seed recommends from, the exclude
     file, and the command to type again."""
-    # The labels are the values of the read that suggest an answer: the base
-    # and the merge style, the values of history that the part `project`
-    # names, and the `host rule:` value, the line of what the host requires
-    # on the base today, which the question of the merge rule shows the
-    # owner.
+    # The labels name the values of the read that suggest an answer to a
+    # question of the project seed. The base and the merge style come first,
+    # then the values of history that the part `project` names. The
+    # `host rule:` value is the line of what the host requires on the base
+    # today, and the question of the merge rule shows it to the owner.
     history = ["%s: %s" % (label, v)
                for label in ("base", "merge style", "merge", "recent", "ci", "host rule",
                              "milestones", "issues", "item keys", "release candidates",
