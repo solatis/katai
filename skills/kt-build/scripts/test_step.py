@@ -772,6 +772,31 @@ class MainTest(unittest.TestCase):
                 self.assertEqual(status, 0, err)
                 self.assertEqual(self.handed_on_disk(), expected)
 
+    def test_a_handed_file_over_the_file_of_another_unit_is_refused(self):
+        # `u-handed.md` is also the name of the record of a unit `u-handed`,
+        # whose first line names that unit. The message refuses to replace
+        # it, and the run file holds what `open` wrote.
+        self.state = self.on_disk(a_state(plans=[plan("a", status="reviewed")],
+                                          branches=[branch("a", "open", 1)],
+                                          pulls=[pull(1, "a")]))
+        self.fresh = ([pull(1, "a")], None)
+        os.makedirs(self.lessons)
+        record = os.path.join(self.lessons, "u" + step.HANDED_SUFFIX)
+        with open(record, "w") as f:
+            f.write("Unit: u-handed\n")
+        self.call("open")
+        path = step.run_path(self.root, "u", self.home)
+        with open(path) as f:
+            before = f.read()
+        status, out, err = self.call("message", "--issue", "a", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(len(err.splitlines()), 1)
+        with open(record) as f:
+            self.assertEqual(f.read(), "Unit: u-handed\n")
+        with open(path) as f:
+            self.assertEqual(f.read(), before)
+
     def test_a_handed_file_that_cannot_be_written_leaves_the_run(self):
         # A folder stands where the handed file goes, so its write fails
         # after the read of the record found none. The run file then holds

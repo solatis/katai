@@ -1286,15 +1286,34 @@ def write_status(folder, plan, status):
     return {**plan, "Status": status}
 
 
-def record_head(state, unit):
-    """Return the first line of the unit's record, `<unit>.md` in the lessons
-    folder, or None where the file does not exist. Raises OSError where the
-    file cannot be read."""
+def first_line(path):
+    """Return the first line of the file at path, or None where the file does
+    not exist. Raises OSError where the file cannot be read."""
     try:
-        with open(os.path.join(labelled(state, "lessons"), unit + ".md")) as f:
+        with open(path) as f:
             return f.readline().rstrip("\r\n")
     except FileNotFoundError:
         return None
+
+
+def record_head(state, unit):
+    """Return the first line of the unit's record, `<unit>.md` in the lessons
+    folder, or None where the file does not exist."""
+    return first_line(os.path.join(labelled(state, "lessons"), unit + ".md"))
+
+
+def checked_handed_target(path, head, unit):
+    """Refuse to write the handed file of unit at path where a file is there
+    and head, its first line, does not name the unit.
+
+    Raises StepError that names the file, because the record of a unit such
+    as `x-handed` has the name of the handed file of `x`, and the write
+    would replace it.
+    """
+    if head is not None and head != UNIT_LINE % unit:
+        raise StepError("%s is the file of another unit (first line %r), and the handed file "
+                        "of %s would replace it; the owner decides, and the same command "
+                        "writes the handed file once that path is free" % (path, head, unit))
 
 
 def write_handed_file(path, text):
@@ -1354,8 +1373,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     #    run file. A message whose unit `unit_to_mark` names writes the
     #    unit's handed file first, so that a postmortem that the owner types
     #    in a cleared session finds the unit, also where the chain stops at
-    #    the message. A write that fails leaves the run file as it was, and
-    #    the same command writes the handed file again.
+    #    the message. A write that fails, or that `checked_handed_target`
+    #    refuses because another unit's file has that name, leaves the run
+    #    file as it was, and the same command writes the handed file again.
     # 6. We print the step only after the run file is written, and print
     #    nothing where a call was refused.
     cwd = cwd or os.getcwd()
@@ -1431,7 +1451,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
                   if name == "message" else None)
         if marked:
             branches = [p["Branch"] for p in plans_to_merge(state, facts) if p.get("Branch")]
-            write_handed_file(handed_file(state, marked), handed_text(marked, branches, today))
+            target = handed_file(state, marked)
+            checked_handed_target(target, first_line(target), marked)
+            write_handed_file(target, handed_text(marked, branches, today))
         # A stop writes no run file, and removes the run file of its unit, so
         # that a later call names `open`. The runs of other units belong to
         # other sessions and stay. A run without a unit has no run file.
