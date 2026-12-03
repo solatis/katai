@@ -103,6 +103,15 @@ class TextsOfTheCloneTest(unittest.TestCase):
         self.root = tempfile.mkdtemp(prefix="kt-postmortem-texts-")
         self.addCleanup(shutil.rmtree, self.root)
 
+    def test_the_skill_allows_its_own_scripts(self):
+        # The owner types `kt-postmortem`, whose session runs the step script
+        # and the task script by the skill's own folder.
+        with open(os.path.join(step.SKILL, "SKILL.md")) as f:
+            text = f.read()
+        for script in ("step.py", "postmortem_task.py"):
+            with self.subTest(script):
+                self.assertIn('Bash(python3 "{{skill_dir}}/scripts/%s" *)' % script, text)
+
     def test_each_skill_that_reaches_the_merge_allows_its_script(self):
         # Each row holds a skill whose session runs the postmortem's script,
         # kt-postmortem included, and the path by which it runs it. The
