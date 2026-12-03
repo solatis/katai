@@ -46,16 +46,16 @@ This file is for agents that change katai itself.
   works and whether something holds at every site of a set. The step `scouts`
   says when the seed sends one. The tests of `kt-start` are in its `scripts/`:
   `python3 -m unittest` in that folder.
-- `skills/kt-plan/` is the plan stage in that form. `tasks/attack-plan.md` is
-  the task of the attack on a plan, which `scripts/attack_task.py` fills and
-  writes into a file. `kt-plan` runs the audits of a plan through
+- `skills/kt-plan/` is the plan stage in that form. `tasks/attack-plan.md`
+  is the task of the attack on a plan, which `scripts/attack_task.py` fills
+  and writes into a file. `kt-plan` runs the audits of a plan through
   `reader_task.py` of `kt-standards`, so it needs that skill beside it. Its
   step `handover`, after the approval of the plans, runs the step script of
   `kt-build` for the unit: either the session hands itself over, where the
   install recorded a handover tool, with a text that ends by running that
   script, or it runs that script in the same session. So `kt-plan` needs
-  `kt-build` beside it too (record 0022). Its tests are in its `scripts/`: `python3 -m unittest` in that
-  folder.
+  `kt-build` beside it too (record 0022). Its tests are in its `scripts/`:
+  `python3 -m unittest` in that folder.
 - `skills/kt-build/` is the build stage in that form. Its step script builds
   every issue of a unit, the set of issues that the plans' `Unit:` line ties
   together, in one worktree of the unit, and switches that worktree from
@@ -177,9 +177,9 @@ that repository's instruction file.
   build. The paths of the scripts of `kt-standards` stay real paths, because
   no `allowed-tools` line names them. This departs from rule 10 of
   `code.md`, one convention per concern, until a change moves every stage to
-  one of the two forms (approved with the plan
-  of the seed's handoff, 2026-12-02, and with the plans of the stage
-  handoffs, 2026-12-03).
+  one form: every next stage's path built from the current stage's, or every
+  path real (approved with the plan of the seed's handoff, 2026-12-02, and
+  with the plans of the stage handoffs, 2026-12-03).
 - An edit in a `kt-` folder reaches an agent when
   `python3 install.py install <agent>` runs again from the clone.
 - A sentence that several stages follow stands in the frame of each, and a
