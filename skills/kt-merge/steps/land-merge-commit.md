@@ -3,7 +3,8 @@ check, read again from that state and from the local branches: {{ready}}.
 Where it waits or is stopped, land nothing. Report a stop and its reason
 to the owner. A pull request that waits is left to the step `wait`, which
 watches it. The pull requests stacked on it wait or stop with it. Go on with
-the command of the way the fresh read left it.
+the command of the way the fresh read left it, the read of GitHub and of
+the local branches that the step script made again before this step.
 
 The branch is {{branch}}, the base {{base}}, and the checkout {{checkout}}.
 The skill that takes the merge is {{merge_skill}}.
