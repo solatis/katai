@@ -756,8 +756,8 @@ STEPS = {
     "answer": Step("the owner's answer", fixed_parts("where", "answer"), issue_values, (
         to("review", "approved, and the next pull request waits for its review",
            after_current(*REVIEWED), options=(ISSUE, APPROVED)),
-        Outcome("approved, and no pull request waits for its review", "message",
-                (ISSUE, APPROVED), when_none(after_current(*REVIEWED), current)),
+        to("message", "approved, and no pull request waits for its review",
+           when_none(after_current(*REVIEWED), current), options=(ISSUE, APPROVED)),
         to("redirect", "the owner asked for changes"),
         to("rule-change", "the owner wrote that a rule changes now"),
     ), None),
