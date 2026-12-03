@@ -17,5 +17,6 @@ owner. The step read these plans of the unit, each of which reads
 
 The chain is the sequence of stages that open one another. Where it stops
 before the merge's first step, as when a handover fails or the session ends,
-`kt-start` with no argument lists each reviewed plan whose head did not end
-red as waiting for `kt-merge`.
+`kt-start` with no argument lists each reviewed plan as waiting for
+`kt-merge`, except one whose open pull request's checks read red, which
+waits for `kt-build`.
