@@ -10,9 +10,10 @@
 pull requests of the run in landing order, each ready, waiting or stopped
 with its reason, or a stop. Every later call names the step that the last
 one ended with and the issue or the unit it is for, and prints that step.
-`wait`, `closing` and `handover` act on every issue that `open` recorded,
-so they take neither. A step's text is put together from the part files in `steps/`,
-and it ends with the command of each way the step can end. A step that the
+`wait`, `closing` and `handover` act on the whole run, the issues that
+`open` recorded and the units that the run handed, so they take neither an
+issue nor a unit. A step's text is put together from the part files in
+`steps/`, and it ends with the command of each way the step can end. A step that the
 issue has no use for, such as the release lines of a plan that lands on the
 base alone, is left out, and the command names the next step that applies.
 
@@ -559,15 +560,18 @@ def completed_units(state, facts):
     """Return the units of which this run deleted the last plan, in the order
     they completed, and which this run has not handed to the postmortem
     stage yet."""
-    # An issue counts as cleaned once the step after its `cleanup` ran without
-    # `--kept`, which the facts of the run record, because the plans of the
-    # State are those that `open` read.
+    # The State keeps every plan that `open` read, also one that `cleanup`
+    # deleted later, so the run records the issues whose plans are gone in
+    # the fact `cleaned`. The step after `cleanup` adds its issue there,
+    # unless the call carries `--kept`.
     cleaned = listed(facts, "cleaned")
     # The step `hand-unit` records its unit in the fact `handed`, so that a
     # unit is handed once.
     done = listed(facts, "handed")
     units = []
     for slug in cleaned:
+        # `checked_call` admits only an issue of the run's plans, so every
+        # cleaned slug has its plan here, and the default None never applies.
         unit = next((unit_of_plan(p) for p in state.plans if slug_of(p) == slug), None)
         rest = [p for p in state.plans if unit_of_plan(p) == unit and slug_of(p) not in cleaned]
         if unit and not rest and unit not in units + done:
@@ -593,11 +597,14 @@ def to_unit(state, facts):
 
 
 def nothing_left(waits):
-    """Return a pick for the end of an issue or of a completed unit. The pick
-    applies, with {}, where no issue is left to land and no completed unit
-    is left to hand over, and where waits is SOME_WAIT and a pull request
-    waits, or waits is NONE_WAIT and none waits. Otherwise it returns
-    None."""
+    """Return a pick for the end of an issue or of a completed unit.
+
+    The pick returns {}, so that its outcome prints, where no issue is left
+    to land and no completed unit is left to hand over. Of those runs, it
+    takes the ones in which a pull request waits where waits is SOME_WAIT,
+    and the ones in which none waits where waits is NONE_WAIT. In every other
+    run it returns None, and its outcome does not print.
+    """
     def pick(state, facts):
         if next_issue(state, facts) or completed_units(state, facts):
             return None
@@ -927,7 +934,8 @@ def unit_worktree(state, facts):
 
 
 def unit_branches(state, unit):
-    """Return the branches of the unit's plans, in the order of the plans."""
+    """Return the branches of the unit's plans, in the order of the plans.
+    A plan file without a `Branch:` line names no branch, and adds none."""
     # The State holds the plans as `open` read them, also those that a later
     # `cleanup` deleted.
     return [p.get("Branch") for p in state.plans if unit_of_plan(p) == unit and p.get("Branch")]
@@ -960,7 +968,8 @@ def unit_values(state, facts):
 
 def handed_any(state, facts):
     """Return {} where this run handed a unit to the postmortem stage, else
-    None."""
+    None. {} makes the outcome print with no option to fill, and None keeps
+    it from printing."""
     return {} if listed(facts, "handed") else None
 
 
@@ -969,9 +978,11 @@ def postmortem_script(script):
     `kt-postmortem` beside the merge's skill folder. script is the path that
     this script ran by.
 
-    The path keeps the prefix that script was run by, `..` included. Each
-    skill that runs the merge's script, the build, plan and seed skills
-    included, names the postmortem's path in that form in its
+    The path keeps the prefix that script was run by, `..` included. A
+    session that opened the seed, the plan or the build runs the merge's
+    script in that session when its stage hands the unit on, by a path that
+    goes through each skill it passed. The `SKILL.md` of each of those skills
+    and of the merge names the postmortem's path in that form in its
     `allowed-tools` line, so the agent approves the postmortem's commands in
     the same session as the merge's.
     """
@@ -980,9 +991,11 @@ def postmortem_script(script):
 
 
 def handover_parts(state, facts):
-    """Return the parts of the step `handover`: the handover where the
-    install recorded a tool for it, and in every case the way on in this
-    session, which a session without such a tool takes."""
+    """Return the parts of the step `handover`: the part that hands the
+    session over, where the install recorded a handover tool, and in every
+    case the part that goes on in this session. A tool can be recorded and
+    still be missing from the session, as where the owner turned its plugin
+    off, and the session then takes the second part."""
     return ["handover"] + (["handover-tool"] if state.handover_tools else []) + ["handover-here"]
 
 
@@ -991,14 +1004,18 @@ def handover_values(state, facts):
     with their handed files, the lessons folder, the checkout, the handover
     tools, and the postmortem stage's step script in two forms.
 
-    A session after a handover has no skill open and runs the resolved path,
-    which the permission rules that the installer writes approve. `main`
-    prints the step only where the run handed a unit.
+    A session that goes on in this session runs the path with `..`, which
+    the `allowed-tools` line of its open skill approves in every agent. A
+    session after a handover has no skill open, so it runs the resolved path,
+    which only the permission rules that the installer writes approve.
     """
     units = listed(facts, "handed")
+    # `render_step` adds the path that this script ran by as `script`.
     script = postmortem_script(facts["script"])
     # The handover opens the postmortem of the first handed unit, and the
     # postmortem's step `after` goes on to the others by their handed files.
+    # `checked_call` refuses the step in a run that handed none, so `<unit>`
+    # prints only where the texts test renders the step in such a run.
     return {"unit": units[0] if units else "<unit>", "units": ", ".join(units) or "none",
             "handed": bullets([handed_file(state, u) for u in units]),
             "lessons_folder": labelled(state, "lessons"),
@@ -1191,7 +1208,9 @@ STEPS = {
                 (UNIT, KEPT_WORKTREE), same_call),
     ), lambda s, f: unit_worktree(s, f) is not None),
     # `main` wrote the unit's handed file at the `cleanup` of its last plan,
-    # and the postmortem stage finds the unit by that file.
+    # and the postmortem stage finds the unit by that file. This step records
+    # the unit as handed, so that the closing lines and the handover name it,
+    # and goes on to the next completed unit.
     "hand-unit": Step("hand the unit to the postmortem stage", fixed_parts("hand-unit"),
                       unit_values, (
         Outcome("the run completed another unit", "worktree", (UNIT,), to_unit),
