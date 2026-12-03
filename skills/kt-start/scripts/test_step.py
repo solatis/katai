@@ -205,7 +205,8 @@ class StageOfTest(unittest.TestCase):
                  "an approved plan": ("approved", "kt-build a")}
         for name, (status, expected) in cases.items():
             with self.subTest(name):
-                command = step.stage_of(plan("a", status=status), [branch("a", "open", 5, 2)],
+                command = step.stage_of(plan("a", status=status),
+                                        [branch("a", "open", number=5, commits=2)],
                                         [pull(5, "a")])[1]
                 # The command names the stage's skill and the item first, and
                 # may add what the stage resumes at.
