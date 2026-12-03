@@ -2,25 +2,29 @@
 
 A handover replaces this conversation with a text that you write, and the
 next turn starts from that text alone, in a fresh session of the same owner.
-The install of katai recorded the tool that does it: {{handover_tools}}.
-Where that tool is among your tools, write the handover and call the tool
-with it, as the only and last call of your response. Write no message to the
-owner before the call, because the call replaces it, and the next turn
-gives the owner that message.
+The install of katai recorded the tool that does it, one entry per agent
+in the form `<tool>` (<agent>): {{handover_tools}}. The entry of the agent
+you run in names your tool. Where that tool is among your tools, write the
+handover and call the tool with it, as the only and last call of your
+response. Write no message to the owner before the call. The call replaces
+the conversation, so the owner would not see that message, and the next
+turn shows the owner the message instead.
 
 The handover holds:
 
 - the unit's slug, `{{unit}}`, and the checkout, {{checkout}};
 - the path of the plans folder;
 - the plan-stage message;
-- two or three sentences on what the unit is, from the plans' Outcomes.
+- two or three sentences on what the unit is, from the Outcome section of
+  the plans.
 
 It may also hold what this session knows and the plans do not need: what
 the owner was already told or asked, and where, such as a thread of the
 owner's review channel, so that the build asks nothing twice and shows its
 reviews in the same place; and what the owner said about how to work that no
-instruction file holds. It holds no fact that the build needs, because that
-fact is in the plans.
+instruction file holds. Beyond the unit and the checkout, it holds no fact
+that the build needs, because the build reads every such fact from the
+plans.
 
 It ends with this block, word for word:
 
@@ -39,9 +43,9 @@ gives the plan-stage message with two issues, says in two sentences that the
 unit makes uploads retry, says that the plans were approved in a thread of
 the owner's review channel, and ends with the block.
 
-Incorrect: the handover holds a reviewer's login that the owner named in
-the review, and no plan's `Reviewer:` line does, so a build in a cleared
-session opens the pull request without it. Or: the handover ends with
+Incorrect: the owner named a reviewer in the review of the plans, the
+handover carries that login, and no plan's `Reviewer:` line does, so a
+build in a cleared session opens the pull request without a reviewer. Or: the handover ends with
 "continue with the build", and the next turn reads the plans and the code
 before it runs the build stage.
 
