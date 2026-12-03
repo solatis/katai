@@ -535,8 +535,8 @@ class NextStepTest(unittest.TestCase):
         self.assertEqual(step.none_ready(step.NONE_WAIT)(state, stopped), {})
         # Two units: the second is handed after the first.
         two = a_state([plan("a"), plan("c", unit="w")], pulls=[pull(1, "a"), pull(3, "c")])
-        facts = {"order": "a:ready,c:ready", "issue": "c", "cleaned": "a,c", "unit": "u"}
-        self.assertEqual(step.to_unit(two, {**facts, "handed": "u"}), {"unit": "w"})
+        facts = {"order": "a:ready,c:ready", "issue": "c", "cleaned": "a,c", "handed": "u"}
+        self.assertEqual(step.to_unit(two, facts), {"unit": "w"})
         # In a run that landed nothing, the pick of the outcome that leads to
         # the step `closing` applies.
         self.assertEqual(step.nothing_left(step.NONE_WAIT)(state, {"order": "a:stopped",

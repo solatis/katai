@@ -571,10 +571,10 @@ def completed_units(state, facts):
     units = []
     for slug in cleaned:
         # `checked_call` admits only an issue of the run's plans, so every
-        # cleaned slug has its plan here, and the default None never applies.
-        unit = next((unit_of_plan(p) for p in state.plans if slug_of(p) == slug), None)
+        # cleaned slug has its plan here.
+        unit = next(unit_of_plan(p) for p in state.plans if slug_of(p) == slug)
         rest = [p for p in state.plans if unit_of_plan(p) == unit and slug_of(p) not in cleaned]
-        if unit and not rest and unit not in units + done:
+        if not rest and unit not in units + done:
             units.append(unit)
     return units
 
@@ -1014,9 +1014,8 @@ def handover_values(state, facts):
     script = postmortem_script(facts["script"])
     # The handover opens the postmortem of the first handed unit, and the
     # postmortem's step `after` goes on to the others by their handed files.
-    # `checked_call` refuses the step in a run that handed none, so `<unit>`
-    # prints only where the texts test renders the step in such a run.
-    return {"unit": units[0] if units else "<unit>", "units": ", ".join(units) or "none",
+    # `checked_call` refuses the step in a run that handed none.
+    return {"unit": units[0], "units": ", ".join(units),
             "handed": bullets([handed_file(state, u) for u in units]),
             "lessons_folder": labelled(state, "lessons"),
             "checkout": labelled(state, "checkout"),
