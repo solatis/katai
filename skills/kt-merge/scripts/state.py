@@ -32,9 +32,9 @@ import sys
 from collections import namedtuple
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
-# The skill of the standards, beside this one by the same relative path in
-# the clone and in an install, its step check, and `handover_tools`, which
-# is imported from its scripts folder.
+# The skill kt-standards lies beside this one, by the same relative path in
+# the clone and in an install. The read runs its step check, and imports
+# `handover_tools` from its scripts folder.
 STANDARDS = os.path.join(os.path.dirname(os.path.dirname(SCRIPTS)), "kt-standards")
 CHECK_STEPS = os.path.join(STANDARDS, "scripts", "check_steps.py")
 sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
@@ -961,9 +961,11 @@ def read_state(call, pool, checkout, github, home):
     local reads run while they wait.
     """
     host, repo = github
-    # A manifest of another shape means a broken install, so its Stop comes
-    # at once, before any merge, and names the manifest's path. `failure`
-    # cuts the reason at REASON_CHARS, which an install's short path fits.
+    # A manifest of another shape means a broken install. The read raises
+    # HandoverError, which `state_or_stop` turns into a Stop that names the
+    # manifest's path. It is read first, so that the stage stops before the
+    # fetch and the calls of GitHub start. `failure` cuts the reason at
+    # REASON_CHARS, which an install's short path fits.
     tools = handover_tools.read_handover_tools(home)
     # The fetch starts first and is waited for before the branches are read,
     # so that the count of the base against origin is that of now.
