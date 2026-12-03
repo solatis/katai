@@ -73,7 +73,7 @@ Waiting = namedtuple("Waiting", "condition detail")
 # The conditions are distinct tags, and their values have no order.
 (NO_PLAN, HEAD_DIFFERS, CHECKS, REVIEW, MERGE_STATE, STEP_CHECK, BASE,
  PARENT_STOPPED, CHANGES, APPROVAL, REVIEWER, THREADS, RULE_ERROR, BLOCKED,
- PARENT_WAITS) = range(15)
+ PARENT_WAITS, NO_CHECKS) = range(16)
 # The check states of GitHub's rollup that a watcher can still see pass.
 # `none` is the word that `pull_request` of state.py gives a head where
 # GitHub names no rollup, because no check has reported on it yet.
@@ -261,8 +261,12 @@ def checks_answer(pull, rule, has_ci):
     # A head without any check waits only where CI may still start one. The
     # watcher that the step `wait` starts for the checks reports a head on
     # which no check appeared, and the owner decides.
+    # Such a head has no failed check, so the owner cannot overrule it as
+    # one: its stop has a condition of its own, and the plan's rule needs
+    # another line.
     if pull["checks"] == "none" and not has_ci:
-        return Stopped(CHECKS, "no check on the head, and the repository has no CI")
+        return Stopped(NO_CHECKS, "no check on the head, and the repository has no CI to "
+                       "run one")
     if pull["checks"] in NOT_FINAL:
         return Waiting(CHECKS, "checks %s on the head" % pull["checks"])
     return Stopped(CHECKS, "checks %s on the head" % pull["checks"])

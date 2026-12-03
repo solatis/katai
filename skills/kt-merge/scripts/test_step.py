@@ -256,7 +256,7 @@ class ReadyOrReasonTest(unittest.TestCase):
             "no CI": (a_state([a], pulls=[pull(1, "a", checks="none")]), None),
             "`checks passed` and no CI": (
                 a_state([plan("a", when="host rule, checks passed")],
-                        pulls=[pull(1, "a", checks="none")]), (stop, step.CHECKS)),
+                        pulls=[pull(1, "a", checks="none")]), (stop, step.NO_CHECKS)),
             # The rule `host rule` leaves the checks to the host, and GitHub
             # shows a check that the host does not require as the merge
             # state UNSTABLE.
@@ -380,6 +380,12 @@ class ReadyOrReasonTest(unittest.TestCase):
                 a_state([a], branches=[branch("a", head="b" * 40)],
                         pulls=[pull(1, "a", checks="FAILURE")], ci="buildkite"),
                 (stop, step.HEAD_DIFFERS), overrule("checks")),
+            # A head without checks in a repository without CI has no failed
+            # check to overrule.
+            "an overrule of checks that no CI runs": (
+                a_state([plan("a", when="host rule, checks passed")],
+                        pulls=[pull(1, "a", checks="none")]), (stop, step.NO_CHECKS),
+                overrule("checks")),
             "an overrule of another head": (
                 a_state([a], pulls=[pull(1, "a", checks="FAILURE")], ci="buildkite"),
                 (stop, step.CHECKS), overrule("checks", "b" * 12)),
