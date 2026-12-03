@@ -401,6 +401,12 @@ def overrules_of(facts, slug):
     return [o for o in found if o.slug == slug]
 
 
+def waits_with_parent(parent):
+    """Return the Waiting of a plan stacked on the branch parent, whose pull
+    request waits."""
+    return Waiting(PARENT_WAITS, "it stacks on %s, which waits" % parent)
+
+
 def judged(state, facts):
     """Return each plan of the run in landing order with None where it may
     merge, "outside" where it merged outside the stages, Waiting where it
@@ -417,7 +423,7 @@ def judged(state, facts):
         if plan.get("Base") in stopped:
             answer = Stopped(PARENT_STOPPED, "it stacks on %s, which stopped" % plan.get("Base"))
         elif plan.get("Base") in waiting:
-            answer = Waiting(PARENT_WAITS, "it stacks on %s, which waits" % plan.get("Base"))
+            answer = waits_with_parent(plan.get("Base"))
         else:
             # Each issue is judged with the overrules that `open` received for
             # it.
@@ -763,7 +769,7 @@ def issue_answer(state, facts):
     waiting = {p.get("Branch") for p in state.plans
                if slug_of(p) in waiting_issues(state, facts)}
     if plan.get("Base") in waiting:
-        return Waiting(PARENT_WAITS, "it stacks on %s, which waits" % plan["Base"])
+        return waits_with_parent(plan["Base"])
     landed = set(listed(facts, "landed"))
     branches = [p.get("Branch") for p in state.plans if slug_of(p) in landed]
     return ready_or_reason(plan, state, [labelled(state, "base")] + branches,
