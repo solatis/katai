@@ -1174,6 +1174,22 @@ def read_plans(folder):
     return plans, [n for n in names if n.endswith(SEED_SUFFIX)], None
 
 
+def names_unit(text, unit):
+    """Return whether the first line of text is `Unit: <unit>`. text is None
+    for a file that could not be read, which names no unit."""
+    return (text or "").splitlines()[:1] == [UNIT_LINE % unit]
+
+
+def waiting_units(names, read):
+    """Return the units with a handed file, in the order of names, the names
+    of the lessons folder's files. read is a function that returns the text
+    of one file by its name, or None."""
+    units = [n[: -len(HANDED_SUFFIX)] for n in names if n.endswith(HANDED_SUFFIX)]
+    # The record of a unit `x-handed` is `x-handed.md`, so only a first line
+    # `Unit: x` makes the file the handed file of `x`.
+    return [u for u in units if names_unit(read(u + HANDED_SUFFIX), u)]
+
+
 def read_waiting(folder):
     """Return the units with a handed file in the lessons folder, in the
     order of their files. A folder that does not exist, or cannot be read,
@@ -1184,12 +1200,7 @@ def read_waiting(folder):
     # reviewed plans, which still lands them.
     except OSError:
         return []
-    units = [n[: -len(HANDED_SUFFIX)] for n in names if n.endswith(HANDED_SUFFIX)]
-    # The record of a unit `x-handed` is `x-handed.md`, so only a first line
-    # `Unit: x` makes the file the handed file of `x`.
-    return [u for u in units
-            if (read_file(os.path.join(folder, u + HANDED_SUFFIX)) or "").splitlines()[:1]
-            == [UNIT_LINE % u]]
+    return waiting_units(names, lambda n: read_file(os.path.join(folder, n)))
 
 
 def exclude_state(result):
