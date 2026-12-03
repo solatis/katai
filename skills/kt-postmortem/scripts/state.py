@@ -253,10 +253,8 @@ def waiting_and_candidates(names, read):
 
 def rule_pulls_of(prs):
     """Return "#<n> (<branch>)" for each pull request of prs whose branch
-    starts with `rules-`, in their order. The number is an integer of gh's
-    JSON and cannot start a line, and the branch is text, which `printable`
-    cleans."""
-    return ["#%s (%s)" % (p.get("number"), printable(p.get("headRefName") or ""))
+    starts with `rules-`, in their order."""
+    return [printable("#%s (%s)" % (p.get("number"), p.get("headRefName")))
             for p in prs if (p.get("headRefName") or "").startswith(RULES_PREFIX)]
 
 
