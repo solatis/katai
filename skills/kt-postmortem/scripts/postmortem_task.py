@@ -7,10 +7,15 @@ The task is put together from the parts in `tasks/` of this skill: the part
 both passes share, the part of the pass, and the end. The values of the
 repository, such as the lessons folder and whether the repository is the
 owner's own, come from the run file of the postmortem stage in this
-checkout, so the command holds the unit, the pass and the file only. The
-script then prints the task's file, the subagent's name, the model line of
-the judge role and the one line that the caller passes to it, which starts
-the reader with a fresh context.
+checkout, the file in katai's state folder where the stage's `open` keeps
+what it read. The command therefore holds the unit, the pass and the file
+only.
+
+The script then prints four lines: the path of the task's file, the name of
+the subagent, the line of the models that each installed agent gives the
+judge role, the role of the subagents that judge a change, and the prompt
+that the session passes to the subagent, which starts the reader with a
+fresh context.
 
 A call without a run of the postmortem stage in this checkout, a file of
 models that cannot be read, or a task that cannot be filled or written,
@@ -60,8 +65,11 @@ def main_checkout(state):
 def values_of(state, unit, pass_name):
     """Return the values of the task's placeholders, from the State of the
     postmortem's run file."""
-    # Where the read could not list the owner's pull requests, the task says
-    # why, so that the reader does not take the list as empty.
+    # The rules pull requests are the owner's open pull requests whose branch
+    # starts with `rules-`, which carry a change of a rule. Where the read
+    # could not list them, `read_state` put `unknown (<reason>)` under the
+    # label `rule pull requests`, and the task gives that line, so that the
+    # reader does not take the list as empty.
     rules = (", ".join(state.rule_pulls) or "none") if state.rule_pulls is not None \
         else labelled(state, "rule pull requests")
     return {"unit": unit, "pass": pass_name, "owner": labelled(state, "owner"),
