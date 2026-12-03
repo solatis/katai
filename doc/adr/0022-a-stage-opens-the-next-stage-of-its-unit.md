@@ -17,7 +17,8 @@ the plans opens the build", and so on for the later stages (owner,
 A stage whose work is done opens the next stage of its unit, through a
 handover where the install recorded a tool and the session has it
 ([0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)), and else in
-the same session (owner, 2026-12-03).
+the same session (owner, 2026-12-03). The seed opens the plan stage, and the
+plan stage opens the build.
 
 - The plan stage opens the build. Its step `approve` sets each plan's
   `Status:` to `approved` and deletes the seed report, and its step
