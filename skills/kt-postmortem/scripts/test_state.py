@@ -25,8 +25,10 @@ def git_in(repo, *args):
 
 def isolated(args, cwd, seconds, env):
     """Run a command as `state.run` does, with the user's git configuration left out.
-    The read calls it through FakeGh, while the setup calls `git_in`, which
-    fails the test at once where git fails."""
+    The read under test runs its commands through an execute function of
+    `state.run`'s form, which returns git's failure as a value, and FakeGh
+    passes git to this one. The setup runs `git_in` instead, which raises
+    where git fails, so that a broken setup fails the test at its line."""
     return state.run(args, cwd, seconds, dict(env or {}, **ISOLATED))
 
 
