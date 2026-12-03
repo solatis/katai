@@ -211,6 +211,11 @@ def plans_dir(home, host, repo):
     return os.path.join(state_dir(home, host, repo), "plans")
 
 
+def lessons_dir(home, host, repo):
+    """Return the lessons folder of a repository, inside the repository's katai folder."""
+    return os.path.join(state_dir(home, host, repo), "lessons")
+
+
 def state_lines(home, host, repo):
     """Return the lines of the three folders of the repository's katai folder."""
     return ["%s: %s" % (name, os.path.join(state_dir(home, host, repo), name))
@@ -1339,7 +1344,7 @@ def read_state(call, pool, checkout, github, home, since):
     tree = read_tree(call)
     local_branches, branches_reason = read_local_branches(call, base)
     plans, seed_reports, plans_reason = read_plans(plans_dir(home, host, repo))
-    waiting = read_waiting(os.path.join(state_dir(home, host, repo), "lessons"))
+    waiting = read_waiting(lessons_dir(home, host, repo))
     docs = read_docs(call, checkout.top)
     note = read_note(call, checkout)
     # A file of models that cannot be read raises RoleError, which
