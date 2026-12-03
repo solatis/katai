@@ -4,11 +4,11 @@ Date: 2026-11-29
 
 ## Context
 
-After the last pull request of a unit merges, the postmortem reads the
-owner's remarks on the unit's reviews. It used to turn the recurring ones
-into proposals, ask the owner, and land the accepted ones at once: a rules
-pull request against katai's clone or the repository, or an edit to the
-owner's own configuration.
+Once the owner approved the build review of each pull request of a unit, and
+before its merge, the postmortem reads the owner's remarks on the unit's
+reviews. It used to turn the recurring ones into proposals, ask the owner, and
+land the accepted ones at once: a rules pull request against katai's clone or
+the repository, or an edit to the owner's own configuration.
 
 Two things went wrong with that. A rule rewritten after each unit is weighed
 against one unit's remarks, and an agent that rewrites rules one unit at a

@@ -19,8 +19,9 @@ A stage whose work is done opens the next stage of its unit, through a
 handover where the install recorded a tool and the session has it
 ([0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)), and else in
 the same session (owner, 2026-12-03). The seed opens the plan stage, the
-plan stage opens the build, the build opens the merge, and the merge opens
-the postmortem stage.
+plan stage opens the build, the build opens the postmortem stage, and the
+postmortem opens the merge, as
+[0024](0024-the-postmortem-is-a-stage-of-its-own.md) orders them.
 
 - The plan stage opens the build. Its step `approve` sets each plan's
   `Status:` to `approved` and deletes the seed report, and its step
@@ -35,13 +36,14 @@ the postmortem stage.
   `--unit` opens takes only the unit's approved plans and leaves out a plan
   that still reads `draft` without a word, so the statuses go to disk before
   the handover.
-- The build opens the merge when the owner approved the build review of the
-  unit's last pull request, every plan of the unit that did not merge outside
-  the stages reads `Status: reviewed`, and the open pull request of each has a
-  green head, or no checks where the repository has no CI. "The purpose of the
-  merge phase would be the merge all the PRs that have been created during the
-  build phase" (owner, 2026-12-03). The build's step `message` leads to its
-  step `handover` only then, which runs the merge's step script with
+- The build opens the postmortem stage when the owner approved the build
+  review of the unit's last pull request, every plan of the unit that did not
+  merge outside the stages reads `Status: reviewed`, and the open pull request
+  of each has a green head, or no checks where the repository has no CI. "The
+  purpose of the merge phase would be the merge all the PRs that have been
+  created during the build phase" (owner, 2026-12-03), so the unit's
+  readiness is that of its merge. The build's step `message` leads to its
+  step `handover` only then, which runs the postmortem's step script with
   `open --unit <unit>`, which it passes for the same reason as the plan stage.
   Otherwise the build-stage message names each issue that holds the merge
   back, and the stage ends.
@@ -66,27 +68,30 @@ the postmortem stage.
   takes its issue back to the CI of its head and to its review, which sets the
   status back to `approved`. A run whose issues are all past the build or
   merged outside the stages, where at least one is past the build, goes
-  straight to the message. From there it goes to the merge only where every
-  head is green, and else the message names the heads whose runs still go. A
-  run of merged issues alone ends at the list of issues. `kt-start` with no
-  argument names `kt-merge` for a reviewed plan, and `kt-build` for one whose
-  open pull request's checks read red. The plan stage counts a unit whose
-  plans read `approved` or `reviewed` as through its stage.
+  straight to the message. From there it goes to the postmortem only where
+  every head is green, and else the message names the heads whose runs still
+  go. A run of merged issues alone ends at the list of issues. `kt-start` with
+  no argument names `kt-postmortem <unit>` for a reviewed plan whose unit
+  waits for its postmortem, `kt-merge` for any other reviewed plan, and
+  `kt-build` for one whose open pull request's checks read red. The plan stage
+  counts a unit whose plans read `approved` or `reviewed` as through its
+  stage.
 - The next stage is reached by the path of its step script, built from the
   path that the current stage's script ran by, as record 0020 describes. The
   build, merge and postmortem skills keep their gate,
   `disable-model-invocation: true`, so no model opens them by their name.
   Each skill whose session can reach the next stage names that path in its
-  `allowed-tools` lines: the plan skill and the seed's two skills name the
-  build's; the build skill, the plan skill and the seed's two skills name
-  the merge's; and the merge skill, the build skill, the plan skill and the
-  seed's two skills name the postmortem's step script and task script.
-- The merge opens the postmortem stage once, after the closing lines of a
-  run that handed a unit, where no pull request is left waiting, for the
-  first unit that the run handed. Its step `handover` runs the postmortem's
-  step script with `open --unit <unit>`, and the postmortem goes on to the
-  other units by the files that mark them in the lessons folder, as
-  [0024](0024-the-postmortem-is-a-stage-of-its-own.md) says.
+  `allowed-tools` lines. The plan skill and the seed's two skills name the
+  build's path. The build skill, the plan skill and the seed's two skills
+  name the postmortem's step script and task script through the build's
+  folder. The postmortem skill, the build skill, the plan skill and the
+  seed's two skills name the merge's step script through the postmortem's
+  folder.
+- The postmortem stage opens the merge of its unit when the unit's
+  postmortem ends. Its step `handover` runs the merge's step script with
+  `open --unit <unit>`, as
+  [0024](0024-the-postmortem-is-a-stage-of-its-own.md) says. The merge is the
+  last stage of a unit and opens no other.
 - The plan's `Status:` line is the state of an issue across the stages:
   `draft` when the plan stage writes the plan, `approved` when the owner
   approved the plans, and `reviewed` when the owner approved the build
@@ -128,7 +133,7 @@ the postmortem stage.
   that the chain has not reached. The owner may type `kt-merge` for a
   reviewed issue while another issue of its unit still waits.
 - An issue whose review the owner approved waits for the rest of its unit
-  before the merge opens by itself.
+  before the postmortem and the merge open by themselves.
 - A pull request that the owner reviewed outside the build stage stops in
   the merge until the build stage sets its plan's status.
 - A stage needs the next stage's skill beside it, as an install of katai has
