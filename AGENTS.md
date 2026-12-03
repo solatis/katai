@@ -10,7 +10,11 @@ This file is for agents that change katai itself.
   records what it wrote in one manifest. Its profile of each agent says where
   the agent reads skills and subagents, and in which form. It also holds the
   agent's default model for each role of the subagents (explore, trace and
-  judge, record 0018), which each install records in the manifest. A skill's
+  judge, record 0018), which each install records in the manifest. For
+  Claude Code it also writes the permission rules of the skills'
+  `allowed-tools` lines into the agent's settings and offers the handover
+  plugin, and the manifest records the rules and the plugin's tool (record
+  0017). A skill's
   folder has the name the skill is installed and typed under, so that a script
   that reaches another skill by `../kt-<name>/` finds it in the clone and in
   an install. The installer fills the skill's installed path in for
@@ -82,9 +86,11 @@ This file is for agents that change katai itself.
   `tasks/audit-reconcile.md` holds how an audit reconciles a change against
   its plan.
 - `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
-  part list `change_parts.py`, `reader_task.py`, and `role_models.py`. That
-  script prints the line that names each installed agent's model for a role,
-  and keeps the user's own models in `~/.local/state/katai/models.json`.
+  part list `change_parts.py`, `reader_task.py`, `role_models.py` and
+  `handover_tools.py`. `role_models.py` prints the line that names each
+  installed agent's model for a role, and keeps the user's own models in
+  `~/.local/state/katai/models.json`. `handover_tools.py` returns the
+  handover tool that the manifest records for each installed agent.
   Each folder of scripts holds its tests:
   `python3 -m unittest` in that folder.
 - `skills/kt-codebase-analysis/` runs when the owner types it or asks for
@@ -115,8 +121,10 @@ author. A sentence belongs in katai only if a stranger with a GitHub
 repository could use it unchanged.
 
 - No company, no person, no private repository. katai's author and its
-  repository are named only where a file needs them: the copyright line of
-  `LICENSE` and the clone command of `README.md`.
+  repositories are named only where a file needs them: the copyright line of
+  `LICENSE`, the clone command of `README.md`, and a plugin of a coding agent
+  that `install.py` offers, which `install.py`, `README.md` and the decision
+  records may name, and no stage text.
 - No tracker product other than GitHub, and no id of a real item. An
   example may invent a key, such as `AB-123`, to show a form that carries
   one.

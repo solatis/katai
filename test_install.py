@@ -14,10 +14,12 @@ import unittest
 
 import install
 
-# `role_models` of kt-standards reads the defaults that an install records.
+# `role_models` and `handover_tools` of kt-standards read what an install
+# records.
 # This test stays in the clone, so the script is reached by its path there.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "skills", "kt-standards", "scripts"))
+import handover_tools  # noqa: E402
 import role_models  # noqa: E402
 
 
@@ -379,16 +381,135 @@ class DecideChangesTest(unittest.TestCase):
                 written(H_OLD, "pi")),
         }
         pi = {"judge": install.SESSION}
+        pi_record = install.AgentRecord(None, [])
         for name, (before, change, defaults, after) in cases.items():
             with self.subTest(name):
-                recorded = install.Manifest({"/p": before} if before else {},
-                                            {"pi": pi, "codex": {"trace": "old"}})
-                result = install.next_manifest(recorded, [change], "codex", defaults)
+                recorded = install.Manifest(
+                    {"/p": before} if before else {}, {"pi": pi, "codex": {"trace": "old"}},
+                    {"pi": pi_record, "codex": install.AgentRecord("old-tool", ["old"])})
+                # An install passes the agent's record with its defaults, and
+                # an uninstall passes None for both.
+                record = install.AgentRecord("t", ["r"]) if defaults is not None else None
+                result = install.next_manifest(recorded, [change], "codex", defaults, record)
                 self.assertEqual(result.files, {"/p": after} if after else {})
-                # An install replaces codex's entry with its defaults, and an
-                # uninstall drops it.
+                # An install replaces codex's entries with its defaults and its
+                # record, and an uninstall drops them.
                 codex = {"codex": defaults} if defaults is not None else {}
                 self.assertEqual(result.installs, {"pi": pi, **codex})
+                codex_record = {"codex": record} if record is not None else {}
+                self.assertEqual(result.agents, {"pi": pi_record, **codex_record})
+
+
+def fake_plugins(listings, answer):
+    """Return Plugins whose `run` answers each `plugin list` with the next of
+    listings and every other command with status 0, and whose `ask` returns
+    answer, with the list of the commands that ran and the questions asked."""
+    ran, asked = [], []
+    queue = list(listings)
+
+    def run(argv):
+        ran.append(argv)
+        if argv[1:3] == ["plugin", "list"]:
+            listing = queue.pop(0)
+            return (1, "", "no claude\n") if listing is None else (0, listing, "")
+        return 0, "", ""
+
+    def ask(question):
+        asked.append(question)
+        return answer
+
+    return install.Plugins(run, ask), ran, asked
+
+
+HANDOVER = install.PROFILES["claude"].handover
+ENABLED = json.dumps([{"id": HANDOVER.plugin, "enabled": True}])
+DISABLED = json.dumps([{"id": HANDOVER.plugin, "enabled": False}])
+MISSING = json.dumps([{"id": "other@other", "enabled": True}])
+
+
+class HandoverPluginTest(unittest.TestCase):
+    def test_each_listing_gives_its_state(self):
+        cases = {"enabled": (ENABLED, "enabled"), "disabled": (DISABLED, "disabled"),
+                 "missing": (MISSING, "missing"), "an empty list": ("[]", "missing")}
+        for name, (listing, state) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(install.plugin_state(listing, HANDOVER.plugin), state)
+
+    def test_a_listing_that_is_no_list_of_plugins_is_refused(self):
+        for listing in ("no json", "{}", "[1]"):
+            with self.subTest(listing):
+                with self.assertRaises(install.InstallError):
+                    install.plugin_state(listing, HANDOVER.plugin)
+
+    def test_each_case_of_the_check_gives_its_tool_and_its_commands(self):
+        add = ["claude", "plugin", "marketplace", "add", HANDOVER.marketplace]
+        add_plugin = ["claude", "plugin", "install", HANDOVER.plugin]
+        enable = ["claude", "plugin", "enable", HANDOVER.plugin]
+        # Each row holds the listings, the answer, whether it is a dry run,
+        # the tool returned, the commands run other than the lists, and
+        # whether a question was asked.
+        cases = {
+            "enabled": ([ENABLED], True, False, HANDOVER.tool, [], False),
+            "missing, and yes": ([MISSING, ENABLED], True, False, HANDOVER.tool,
+                                 [add, add_plugin], True),
+            "disabled, and yes": ([DISABLED, ENABLED], True, False, HANDOVER.tool, [enable], True),
+            "missing, and no": ([MISSING], False, False, None, [], True),
+            "missing, and no terminal": ([MISSING], None, False, None, [], True),
+            "missing, in a dry run": ([MISSING], True, True, None, [], False),
+            "missing, and still missing after yes": ([MISSING, MISSING], True, False, None,
+                                                     [add, add_plugin], True),
+            "a list that fails": ([None], True, False, None, [], False),
+        }
+        for name, (listings, answer, dry_run, tool, commands, asks) in cases.items():
+            with self.subTest(name):
+                plugins, ran, asked = fake_plugins(listings, answer)
+                out = io.StringIO()
+                self.assertEqual(install.checked_handover("claude", HANDOVER, plugins, dry_run, out),
+                                 tool)
+                self.assertEqual([c for c in ran if c[1:3] != ["plugin", "list"]], commands)
+                self.assertEqual(bool(asked), asks)
+                # Where the plugin stays off after a question or in a dry
+                # run, the commands that would turn it on are printed.
+                if tool is None and listings[0] is not None and (answer is not True or dry_run):
+                    self.assertIn(" ".join(install.plugin_commands(
+                        HANDOVER, install.plugin_state(listings[0], HANDOVER.plugin))[-1]),
+                        out.getvalue())
+
+
+class AllowRulesTest(unittest.TestCase):
+    def test_the_rules_of_each_skill_are_resolved_and_kept_once(self):
+        root = "/h/skills"
+        start = b'---\nname: kt-s\nallowed-tools: Bash(python3 "/h/skills/kt-s/scripts/step.py" *)' \
+                b', Bash(python3 "/h/skills/kt-s/../kt-p/scripts/step.py" *)\n---\n'
+        nxt = b'---\nname: kt-n\nallowed-tools: Bash(python3 "/h/skills/kt-n/../kt-s/scripts/step.py" *)\n---\n'
+        rendered = {root + "/kt-s/SKILL.md": start, root + "/kt-n/SKILL.md": nxt,
+                    root + "/kt-s/steps/SKILL.md": b"not front matter",
+                    "/h/agents/kt-y.md": b"---\nallowed-tools: Bash(x)\n---\n"}
+        self.assertEqual(install.allow_rules(rendered, root), [
+            'Bash(python3 "/h/skills/kt-p/scripts/step.py" *)',
+            'Bash(python3 "/h/skills/kt-s/scripts/step.py" *)',
+        ])
+
+    def test_each_change_of_the_rules_keeps_the_persons_own(self):
+        # Each row holds the rules present, wanted and recorded as katai's,
+        # and the rules added, removed and owned after the change.
+        cases = {
+            "a first install": (["p"], ["a", "b"], [], (["a", "b"], [], ["a", "b"])),
+            "a rule the person had": (["a"], ["a", "b"], [], (["b"], [], ["b"])),
+            "an install again": (["a", "b"], ["a", "b"], ["a", "b"], ([], [], ["a", "b"])),
+            "a rule katai no longer wants": (["a", "b"], ["a"], ["a", "b"], ([], ["b"], ["a"])),
+            "an uninstall": (["a", "b", "p"], [], ["a", "b"], ([], ["a", "b"], [])),
+            "a recorded rule the person removed": (["a"], [], ["a", "b"], ([], ["a"], [])),
+        }
+        for name, (present, wanted, recorded, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(install.allow_change(present, wanted, recorded), expected)
+
+    def test_the_settings_keep_every_other_key(self):
+        settings = {"model": "m", "permissions": {"deny": ["d"], "allow": ["p", "a"]}}
+        self.assertEqual(install.with_allow_rules(settings, ["b"], ["a"]),
+                         {"model": "m", "permissions": {"deny": ["d"], "allow": ["p", "b"]}})
+        self.assertEqual(install.with_allow_rules({"permissions": {"allow": ["a"]}}, [], ["a"]), {})
 
 
 # EXPLORER has another name than SUBAGENT_SOURCE, so that the two install
@@ -481,6 +602,47 @@ class InstallRoundTripTest(unittest.TestCase):
         self.assertEqual(self.run_installer("install", "claude")[0], 0)
         self.assertEqual(role_models.read_models(self.home)[0],
                          {"claude": install.PROFILES["claude"].default_models})
+
+    def test_the_rules_of_the_skills_go_into_the_settings_and_leave_with_the_uninstall(self):
+        self.write(os.path.join(self.source, "skills", "kt-a", "SKILL.md"),
+                   b'---\nname: kt-a\nallowed-tools: Bash(python3 "{{skill_dir}}/scripts/a.py" *)'
+                   b'\n---\n\nRun\n')
+        settings_file = os.path.join(self.home, ".claude", "settings.json")
+        rule = 'Bash(python3 "%s" *)' % os.path.join(self.home, ".claude", "skills", "kt-a",
+                                                    "scripts", "a.py")
+        self.write(settings_file, json.dumps({"model": "m", "permissions": {"allow": ["p"]}}).encode())
+        status, out, _ = self.run_installer("install", "claude")
+        self.assertEqual(status, 0)
+        self.assertIn("claude: allow " + rule, out)
+        with open(settings_file) as f:
+            self.assertEqual(json.load(f), {"model": "m", "permissions": {"allow": ["p", rule]}})
+        self.assertEqual(install.read_manifest(os.path.join(self.home, *install.MANIFEST_PATH))
+                         .agents["claude"].allow, [rule])
+        self.assertEqual(self.run_installer("uninstall", "claude")[0], 0)
+        with open(settings_file) as f:
+            self.assertEqual(json.load(f), {"model": "m", "permissions": {"allow": ["p"]}})
+
+    def test_settings_that_are_no_json_object_stop_the_install(self):
+        self.write(os.path.join(self.home, ".claude", "settings.json"), b"[]")
+        status, _, err = self.run_installer("install", "claude")
+        self.assertEqual(status, 2)
+        self.assertIn("settings.json", err)
+
+    def test_handover_tools_reads_the_tool_that_the_install_records(self):
+        out, err = io.StringIO(), io.StringIO()
+        args = install.parse_args(["install", "claude", "codex", "--home", self.home])
+        plugins, _, _ = fake_plugins([ENABLED], True)
+        self.assertEqual(install.install_agents(args, self.source, "/nonexistent", {}, out, err,
+                                                plugins), 0)
+        self.assertEqual(handover_tools.read_handover_tools(self.home), {"claude": HANDOVER.tool})
+        self.assertEqual(self.run_installer("uninstall", "claude")[0], 0)
+        self.assertEqual(handover_tools.read_handover_tools(self.home), {})
+
+    def test_an_install_without_plugins_checks_no_handover(self):
+        status, out, _ = self.run_installer("install", "claude")
+        self.assertEqual(status, 0)
+        self.assertIn("claude: the handover plugin is not checked", out)
+        self.assertEqual(handover_tools.read_handover_tools(self.home), {})
 
     def test_a_conflict_writes_nothing_for_its_agent(self):
         self.write(os.path.join(self.home, ".claude", "skills", "kt-a", "SKILL.md"), b"mine\n")

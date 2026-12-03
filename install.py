@@ -7,8 +7,11 @@ The agents are `claude`, `codex` and `pi`. Each has a profile that says where
 the agent reads skills and subagents, and in which form it reads a subagent.
 An install copies each folder `skills/kt-*` of the clone that holds this
 file, fills the skill's own path into its `SKILL.md`, and writes each
-subagent of the skill into the agent's folder for subagents. An uninstall is
-an install of nothing, so it removes what an install wrote.
+subagent of the skill into the agent's folder for subagents. For an agent
+whose profile names them, it also writes the permission rules of the skills'
+`allowed-tools` lines into the agent's settings, and offers the handover
+plugin (record 0021). An uninstall is an install of nothing, so it removes
+what an install wrote, and it leaves the plugin installed.
 """
 
 import argparse
@@ -17,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from collections import namedtuple
 
@@ -77,6 +81,14 @@ READ, RUN, ALL = "read", "run", "all"
 # A subagent's name becomes a file name in the agent's folder, so it holds
 # only lowercase letters, digits and hyphens, as pi's names of skills do.
 SUBAGENT_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+# The key of a skill's front matter that lists the commands the agent runs
+# without asking while the skill is open, such as
+# `Bash(python3 "<skill_dir>/scripts/step.py" *)`. Each entry is a tool's name
+# with its pattern in parentheses, and a pattern holds no parenthesis.
+ALLOWED_TOOLS_KEY = "allowed-tools"
+TOOL_RULE = re.compile(r"\w+\([^()]*\)")
+# A path in a rule stands between double quotes.
+QUOTED_PATH = re.compile(r'"([^"]+)"')
 
 
 # A subagent file is markdown with front matter, whose tools line names the
@@ -87,6 +99,13 @@ MarkdownForm = namedtuple("MarkdownForm", "tools")
 # limit a subagent. The type has no field, and the profile's choice of it
 # alone picks the form.
 TomlForm = namedtuple("TomlForm", "")
+
+# The plugin that hands a session over to a fresh one, which the installer
+# offers an agent (record 0021). `cli` is the agent's command, `plugin` the
+# plugin's id in the agent's list of plugins, `marketplace` the repository
+# that the agent adds the plugin from, and `tool` the name of the tool that
+# the plugin gives a session, which the manifest records.
+Handover = namedtuple("Handover", "cli plugin marketplace tool")
 
 # Where one coding agent reads a skill and a subagent, and in which form.
 # `agent_folder` is the agent's own folder, as path parts below the home
@@ -101,11 +120,15 @@ TomlForm = namedtuple("TomlForm", "")
 # them in the manifest, where `role_models.py` of kt-standards reads them, so
 # that no script of a skill names a vendor's model. The next run of `kt-start`
 # asks the owner for a role without an entry, and it asks nothing for a role
-# on SESSION.
+# on SESSION. `allow_file` is the agent's settings file, as parts that `root`
+# takes, where the installer writes the permission rules of the skills'
+# `allowed-tools` lines, or None where the agent reads no such rules.
+# `handover` is a Handover, or None where katai knows no handover plugin of
+# the agent.
 Profile = namedtuple(
     "Profile",
     "agent_folder agent_folder_variable skills_root subagents_root subagent_form settings"
-    " gates_by_policy_file default_models",
+    " gates_by_policy_file default_models allow_file handover",
 )
 # The settings that katai needs of one agent. `file` is the file in which the
 # agent keeps its settings, as parts that `root` takes. `lines` holds one line
@@ -136,6 +159,13 @@ PROFILES = {
         # smallest model explores, a mid-size model traces, and judge runs on
         # the session's model, which Claude Code gives a call without a model.
         default_models={"explore": "haiku", "trace": "sonnet", "judge": SESSION},
+        # A skill's `allowed-tools` approve its commands only while the skill
+        # is open. After a handover no skill is open, so the same rules go
+        # into `permissions.allow` of the settings, where they hold in every
+        # session.
+        allow_file=(AGENT_FOLDER, "settings.json"),
+        handover=Handover("claude", "handover@handover", "solatis/claude-code-handover",
+                          "mcp__handover__handover"),
     ),
     # Codex reads user skills from `~/.agents/skills/`, and subagents as TOML
     # from `agents/` in its own folder, which `CODEX_HOME` moves.
@@ -167,6 +197,8 @@ PROFILES = {
         # `gpt-6.2-sol` as the model for everyday agents that plan and use
         # tools, which trace (https://learn.chatgpt.com/docs/models.md).
         default_models={"explore": "gpt-6-luna", "trace": "gpt-6.2-sol", "judge": SESSION},
+        allow_file=None,
+        handover=None,
     ),
     # pi reads user skills from `~/.agents/skills/` too. It has no subagents
     # of its own, and the extension `@mjakl/pi-subagent` reads them as
@@ -191,6 +223,8 @@ PROFILES = {
         # pi reaches the models of any provider, so katai knows no default
         # for explore and trace, and the seed asks the user for them.
         default_models={"judge": SESSION},
+        allow_file=None,
+        handover=None,
     ),
 }
 
@@ -204,10 +238,19 @@ Subagent = namedtuple("Subagent", "name description access body")
 # the file for. A file of the folder that Codex and pi share lists both,
 # where both installed it.
 WrittenFile = namedtuple("WrittenFile", "sha256 agents")
-# What the manifest records: `files` maps a path to its WrittenFile, and
+# What the manifest records: `files` maps a path to its WrittenFile,
 # `installs` maps each agent that an install recorded to its default models,
-# role -> model.
-Manifest = namedtuple("Manifest", "files installs")
+# role -> model, and `agents` maps each such agent to its AgentRecord.
+Manifest = namedtuple("Manifest", "files installs agents")
+# What an install records of one agent beside its files: the handover tool
+# that a session of the agent has, or None, and the permission rules that the
+# install added to the agent's settings, which an uninstall removes.
+AgentRecord = namedtuple("AgentRecord", "handover_tool allow")
+# The commands that the installer runs and the question it asks, so that a
+# test passes its own. `run` takes a command as a list of words and returns
+# (exit status, stdout, stderr). `ask` takes a question and returns True for
+# yes, False for no, and None where nobody can answer, as without a terminal.
+Plugins = namedtuple("Plugins", "run ask")
 # One step of an install: what happens to one path. `rendered_bytes` holds
 # what the rendering gives the path, for a write and for an adoption, whose
 # hash the manifest records, and None for the other kinds.
@@ -513,12 +556,12 @@ def decide_changes(rendered, recorded, on_disk, agent, force):
     return changes
 
 
-def next_manifest(recorded, decided, agent, defaults):
+def next_manifest(recorded, decided, agent, defaults, agent_record):
     """Return the Manifest recorded as it is after the changes in decided were
     applied for agent.
 
-    An install records the agent's default models, and an uninstall, which
-    passes None, drops the agent's entry.
+    An install records the agent's default models and its AgentRecord, and an
+    uninstall, which passes None for both, drops the agent's entries.
     """
     after = dict(recorded.files)
     for c in decided:
@@ -537,7 +580,10 @@ def next_manifest(recorded, decided, agent, defaults):
     installs = {a: d for a, d in recorded.installs.items() if a != agent}
     if defaults is not None:
         installs[agent] = dict(defaults)
-    return Manifest(after, installs)
+    agents = {a: r for a, r in recorded.agents.items() if a != agent}
+    if agent_record is not None:
+        agents[agent] = agent_record
+    return Manifest(after, installs, agents)
 
 
 def conflict_lines(found):
@@ -605,11 +651,13 @@ def read_manifest(path):
         with open(path) as f:
             data = json.load(f)
         files = {p: WrittenFile(e["sha256"], tuple(e["agents"])) for p, e in data["files"].items()}
-        # A manifest of an earlier katai has no `installs`, and reads as one
-        # that records no install.
-        return Manifest(files, dict(data.get("installs", {})))
+        # A manifest of an earlier katai has no `installs` or no `agents`, and
+        # reads as one that records no install or no handover tool and no rule.
+        agents = {a: AgentRecord(r["handover_tool"], list(r["allow"]))
+                  for a, r in data.get("agents", {}).items()}
+        return Manifest(files, dict(data.get("installs", {})), agents)
     except FileNotFoundError:
-        return Manifest({}, {})
+        return Manifest({}, {}, {})
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise InstallError("%s: not a manifest of katai (%s)" % (path, e)) from e
 
@@ -617,7 +665,8 @@ def read_manifest(path):
 def write_manifest(path, recorded):
     """Write the Manifest recorded, and remove the file where it records no file.
 
-    `role_models.py` of kt-standards reads the form of `installs`.
+    `role_models.py` of kt-standards reads the form of `installs`, and
+    `handover_tools.py` of kt-standards the form of `agents`.
     """
     # A manifest that records no file records no install, so the defaults go
     # with it. An agent that leaves while others stay loses its entry in
@@ -630,9 +679,13 @@ def write_manifest(path, recorded):
     files = {p: {"sha256": w.sha256, "agents": list(w.agents)} for p, w in sorted(recorded.files.items())}
     temporary = path + ".tmp"
     with open(temporary, "w") as f:
-        # test_role_models_reads_the_defaults_that_the_install_records in
-        # test_install.py holds the form of `installs` against its reader.
-        json.dump({"files": files, "installs": recorded.installs}, f, indent=2, sort_keys=True)
+        # test_role_models_reads_the_defaults_that_the_install_records and
+        # test_handover_tools_reads_the_tool_that_the_install_records in
+        # test_install.py hold the forms of `installs` and `agents` against
+        # their readers.
+        agents = {a: r._asdict() for a, r in recorded.agents.items()}
+        json.dump({"files": files, "installs": recorded.installs, "agents": agents}, f,
+                  indent=2, sort_keys=True)
         f.write("\n")
     # The manifest is written beside itself and renamed over the old one, so
     # that a crash leaves the old manifest whole.
@@ -684,6 +737,202 @@ def apply_changes(decided, roots):
             remove_empty_folders(os.path.dirname(c.path), roots)
 
 
+def resolved_rule(rule):
+    """Return a permission rule with each quoted path in it resolved, so that
+    `<skills>/kt-start-next/../kt-start/scripts/step.py` reads
+    `<skills>/kt-start/scripts/step.py`."""
+    return QUOTED_PATH.sub(lambda m: '"%s"' % os.path.normpath(m.group(1)), rule)
+
+
+def allow_rules(rendered, skills_root):
+    """Return the permission rules of every SKILL.md of rendered below
+    skills_root, each resolved, without repeats and sorted.
+
+    Raises InstallError that names a SKILL.md without front matter.
+    """
+    # A session after a handover runs a script by its resolved path, which
+    # no `..` of another skill's folder lengthens, so only that form is
+    # written.
+    rules = set()
+    for path, data in rendered.items():
+        if os.path.basename(path) == SKILL_FILE and \
+                os.path.dirname(os.path.dirname(path)) == skills_root:
+            keys, _ = front_matter(path, decoded(path, data))
+            rules |= {resolved_rule(r) for r in TOOL_RULE.findall(keys.get(ALLOWED_TOOLS_KEY, ""))}
+    return sorted(rules)
+
+
+def allow_change(present, wanted, recorded):
+    """Return (the rules to add, the rules to remove, the rules katai owns
+    after the change) for the settings' rules present, the rules wanted by
+    this install, and the rules that the manifest recorded as katai's.
+
+    A rule the person had before katai wanted it stays the person's, so an
+    uninstall leaves it.
+    """
+    owned = [r for r in wanted if r in recorded or r not in present]
+    added = [r for r in wanted if r not in present]
+    removed = [r for r in recorded if r not in wanted and r in present]
+    return added, removed, owned
+
+
+def with_allow_rules(settings, added, removed):
+    """Return the settings with removed taken out of `permissions.allow` and
+    added put at its end, dropping `allow` and `permissions` where they are
+    left empty."""
+    permissions = dict(settings.get("permissions", {}))
+    allow = [r for r in permissions.get("allow", []) if r not in removed] + added
+    if allow:
+        permissions["allow"] = allow
+    else:
+        permissions.pop("allow", None)
+    rest = {k: v for k, v in settings.items() if k != "permissions"}
+    return {**rest, "permissions": permissions} if permissions else rest
+
+
+def read_settings(path):
+    """Return the settings file at path as a mapping, or an empty one where
+    it does not exist.
+
+    Raises InstallError that names path where the file is no JSON object, or
+    its `permissions.allow` is no list.
+    """
+    try:
+        with open(path) as f:
+            settings = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except ValueError as e:
+        raise InstallError("%s: no JSON (%s)" % (path, e)) from e
+    if not isinstance(settings, dict) or not isinstance(settings.get("permissions", {}), dict) \
+            or not isinstance(settings.get("permissions", {}).get("allow", []), list):
+        raise InstallError("%s: not an object whose permissions.allow is a list" % path)
+    return settings
+
+
+def write_settings(path, settings):
+    """Write the settings at path as JSON with two-space indent, or remove the
+    file where the settings are empty."""
+    # Only an uninstall empties the settings, and then of the rules that an
+    # install wrote into a file that it may have created.
+    if not settings:
+        if os.path.exists(path):
+            os.remove(path)
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temporary = path + ".katai.tmp"
+    with open(temporary, "w") as f:
+        json.dump(settings, f, indent=2)
+        f.write("\n")
+    # The rename leaves the old file whole where the process stops before it.
+    os.replace(temporary, path)
+
+
+def plugin_state(listing, plugin):
+    """Return "enabled", "disabled" or "missing" for plugin in listing, the
+    JSON list of the agent's plugins, each an object with `id` and `enabled`.
+
+    Raises InstallError where listing is no such list.
+    """
+    try:
+        plugins = json.loads(listing)
+        if not isinstance(plugins, list):
+            raise TypeError("not a list")
+        found = [p for p in plugins if p["id"] == plugin]
+    except (ValueError, KeyError, TypeError) as e:
+        raise InstallError("the list of plugins is not a JSON list of plugins (%s)" % e) from e
+    if not found:
+        return "missing"
+    return "enabled" if found[0].get("enabled") else "disabled"
+
+
+def plugin_commands(h, state):
+    """Return the commands that make the handover plugin h enabled from state."""
+    if state == "disabled":
+        return [[h.cli, "plugin", "enable", h.plugin]]
+    return [[h.cli, "plugin", "marketplace", "add", h.marketplace],
+            [h.cli, "plugin", "install", h.plugin]]
+
+
+def listed_state(h, plugins):
+    """Return the state of the handover plugin h in the agent's list of
+    plugins, or None with the reason where the list cannot be read."""
+    status, stdout, stderr = plugins.run([h.cli, "plugin", "list", "--json"])
+    if status != 0:
+        return None, (stderr.strip().splitlines() or ["exit status %d" % status])[-1]
+    return plugin_state(stdout, h.plugin), None
+
+
+def agent_printer(agent, out):
+    """Return a function that prints one line on out, opened by the agent's
+    name, as the installer prints each change."""
+    return lambda line: out.write("%s: %s\n" % (agent, line))
+
+
+def checked_handover(agent, h, plugins, dry_run, out):
+    """Return the tool of the handover plugin h where the agent has the
+    plugin enabled after the check, or None, and print what happened.
+
+    Raises InstallError where the list of plugins is no JSON list.
+    """
+    # 1. We read whether the plugin is enabled. A list that cannot be read,
+    #    as where the agent's command is missing, leaves the handover off.
+    # 2. Where it is not, we ask, and print the commands where nobody
+    #    answers yes, so that the person can run them later. A dry run asks
+    #    nothing.
+    # 3. On yes we run the commands. One may fail where its work is already
+    #    done, such as a marketplace that is already added, so the list read
+    #    again decides.
+    say = agent_printer(agent, out)
+
+    # 1. read the state
+    state, reason = listed_state(h, plugins)
+    if state is None:
+        say("the handover plugin stays off: `%s plugin list` failed (%s)" % (h.cli, reason))
+        return None
+    if state == "enabled":
+        say("handover %s" % h.tool)
+        return h.tool
+
+    # 2. ask
+    commands = plugin_commands(h, state)
+    question = ("The plugin %s is %s. It hands a session over to a fresh one between katai's "
+                "stages, which saves tokens. Install it now?" % (h.plugin, state))
+    if dry_run or not plugins.ask(question):
+        say("the handover plugin %s is %s; to use it, run:" % (h.plugin, state))
+        for c in commands:
+            say("  " + " ".join(c))
+        return None
+
+    # 3. run, then read again
+    for c in commands:
+        plugins.run(c)
+    state, reason = listed_state(h, plugins)
+    if state != "enabled":
+        say("the handover plugin stays off: it is %s after the install" % (state or reason))
+        return None
+    say("handover %s" % h.tool)
+    return h.tool
+
+
+def run_command(argv):
+    """Run a command and return (exit status, stdout, stderr), with status
+    127 where the command cannot be started."""
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True)
+    except OSError as e:
+        return 127, "", str(e)
+    return done.returncode, done.stdout, done.stderr
+
+
+def ask_on_terminal(question):
+    """Ask question on the terminal and return whether the answer is yes, or
+    None where stdin is no terminal."""
+    if not sys.stdin.isatty():
+        return None
+    return input(question + " [y/N] ").strip().lower() in ("y", "yes")
+
+
 def settings_lines(profile, home, env):
     """Return the text printed after an install: each setting of the
     profile, with the absolute paths of its folders filled in, or nothing
@@ -720,9 +969,12 @@ def parse_args(argv):
     return p.parse_args(argv)
 
 
-def install_agents(args, source, default_home, env, out, err):
+def install_agents(args, source, default_home, env, out, err, plugins=None):
     """Install or uninstall for each agent of args, print each change on out
     before it is applied, and return the exit status.
+
+    plugins runs the agent's plugin commands and asks the person, and None
+    leaves every handover plugin unchecked and records no handover tool.
 
     Returns 1 when a path of an agent is in conflict: that agent gets nothing
     written, the agents handled before it stay as this run left them, and the
@@ -745,7 +997,11 @@ def install_agents(args, source, default_home, env, out, err):
     #    install adopts each file that was written whole, and drops the record
     #    of each file that was removed. A file cut short by the crash matches
     #    no hash and is a conflict.
-    # 5. After an install, also a dry run, we print the settings that the
+    # 5. We add the permission rules that the install wants to the agent's
+    #    settings and remove the ones katai recorded and no longer wants, an
+    #    uninstall wanting none. Then we check the handover plugin, for an
+    #    install only, and record the rules and the tool with the files.
+    # 6. After an install, also a dry run, we print the settings that the
     #    agent's profile names, also when nothing changed, because the person
     #    may not have set them yet. An uninstall prints none.
     home, env = home_and_env(args.home, default_home, env)
@@ -772,16 +1028,43 @@ def install_agents(args, source, default_home, env, out, err):
                 print("\n".join(conflict_lines(found)), file=err)
                 return 1
 
-            # 4. apply, then record
+            # 4. apply
             for c in decided:
                 print("%s: %s %s" % (agent, c.kind, c.path), file=out)
             # A dry run records nothing, so the second agent of a shared folder
             # lists the writes that the first one would make.
             if not args.dry_run:
                 apply_changes(decided, roots)
-                write_manifest(manifest, next_manifest(recorded, decided, agent, defaults))
 
-            # 5. print the settings
+            # 5. the rules and the handover, then record
+            agent_record = None
+            if args.command == "install":
+                agent_record = AgentRecord(None, [])
+            mine = recorded.agents.get(agent, AgentRecord(None, []))
+            if profile.allow_file:
+                settings_file = root(profile.allow_file, profile, home, env)
+                settings = read_settings(settings_file)
+                wanted = allow_rules(rendered, roots[0])
+                added, removed, owned = allow_change(
+                    settings.get("permissions", {}).get("allow", []), wanted, mine.allow)
+                for kind, rules in (("allow", added), ("disallow", removed)):
+                    for r in rules:
+                        print("%s: %s %s in %s" % (agent, kind, r, settings_file), file=out)
+                if (added or removed) and not args.dry_run:
+                    write_settings(settings_file, with_allow_rules(settings, added, removed))
+                if agent_record is not None:
+                    agent_record = agent_record._replace(allow=owned)
+            if agent_record is not None and profile.handover:
+                if plugins is None:
+                    print("%s: the handover plugin is not checked" % agent, file=out)
+                else:
+                    tool = checked_handover(agent, profile.handover, plugins, args.dry_run, out)
+                    agent_record = agent_record._replace(handover_tool=tool)
+            if not args.dry_run:
+                write_manifest(manifest,
+                               next_manifest(recorded, decided, agent, defaults, agent_record))
+
+            # 6. print the settings
             if args.command == "install":
                 out.write(settings_lines(profile, home, env))
     except (InstallError, OSError) as e:
@@ -795,7 +1078,10 @@ def main():
     args = parse_args(sys.argv[1:])
     source = os.path.dirname(os.path.abspath(__file__))
     home = os.path.expanduser("~")
-    sys.exit(install_agents(args, source, home, os.environ, sys.stdout, sys.stderr))
+    # A trial install below `--home` runs no command of an agent, because the
+    # agent's plugins live in the real configuration.
+    plugins = None if args.home else Plugins(run_command, ask_on_terminal)
+    sys.exit(install_agents(args, source, home, os.environ, sys.stdout, sys.stderr, plugins))
 
 
 if __name__ == "__main__":
