@@ -30,8 +30,8 @@ good tradeoff."
 
 ## Decision
 
-The postmortem is the fifth stage, the skill `kt-postmortem`, with its own
-step script, frame, state read and run file. It holds the steps
+The postmortem is the fourth of the five stages, the skill `kt-postmortem`,
+with its own step script, frame, state read and run file. It holds the steps
 `candidates`, `pick`, `draft`, `record`, `after` and `handover`, the task of
 its reader and the reader itself. What the record holds, and that the
 postmortem changes no rule, stay as [0001](0001-postmortem-records-lessons.md)
@@ -194,8 +194,10 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
   later build message marks it again, and the reader runs its candidates
   pass again. The owner is asked nothing, because the answer is `no record`
   again or new candidates.
-- A misspelled slug typed with `kt-postmortem` opens a merge that stops
-  with "no plan of the plans folder has a pull request to merge".
+- A misspelled slug typed with `kt-postmortem` names a unit with no handed
+  file and no plan, so no plan of it reads another status than reviewed, and
+  the stage opens a merge, which stops with "no plan of the plans folder has
+  a pull request to merge".
 - After a one-line answer of the draft, the merge lands before the record,
   and the unit keeps its handed file until the owner types
   `kt-postmortem <unit>`.
