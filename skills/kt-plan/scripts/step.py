@@ -299,15 +299,18 @@ def build_script(script):
     this script ran by.
 
     The path keeps the prefix that script was run by, `..` included, so that
-    the agent approves the build's commands as it approves the plan stage's.
+    the agent approves the build's commands as it approves the plan stage's:
+    each skill that runs the plan stage's script, the seed's two skills
+    included, names the build's path in that form in its `allowed-tools`
+    line.
     """
     return os.path.join(os.path.dirname(os.path.dirname(script)), "..", "kt-build",
                         "scripts", "step.py")
 
 
 def approved_plans(state, unit):
-    """Return the file names of the unit's plans in the State, each of which
-    reads `Status: approved`.
+    """Return the file names of the unit's plans in the State, where every
+    one of them reads `Status: approved`.
 
     Raises StepError that names the step `approve` where the plans folder
     could not be read, where the unit has no plan, or where a plan of the
@@ -400,7 +403,7 @@ STEPS = {
     ), None),
     # The approval writes the statuses and deletes the seed report before the
     # handover, which checks the statuses on disk.
-    "approve": Step("approve and report", fixed_parts("approve"), plan_values, (
+    "approve": Step("approve and write the message", fixed_parts("approve"), plan_values, (
         Outcome("the plans are approved and the message is written", "handover", (UNIT,)),
     ), None),
     # The last step: its text names the build's command, which the session
