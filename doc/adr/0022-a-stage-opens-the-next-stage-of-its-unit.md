@@ -23,8 +23,9 @@ the same session (owner, 2026-12-03).
   `Status:` to `approved` and deletes the seed report, and its step
   `handover` then runs the build's step script with `open --unit <unit>`.
   The build's `open` takes `--unit` and keeps the approved plans of that
-  unit. The words of `--issues` would also match the item, branch or slug of
-  another unit's plan.
+  unit. The plan stage passes `--unit` and not `--issues`, because the words
+  of `--issues` would also match the item, branch or slug of another unit's
+  plan.
 - The step `handover` reads the plans folder again and refuses to print
   until every plan of the unit reads `Status: approved` on disk, as the
   seed's step refuses before its report is written. The build that
@@ -39,9 +40,8 @@ the same session (owner, 2026-12-03).
   lines: the plan skill, and the seed's two skills, whose sessions run the
   plan stage.
 - The plan's `Status:` line is the state of an issue across the stages, and
-  the plan stage's text that gives the form of a plan says what each value
-  means (owner,
-  2026-12-03).
+  the plan stage's `write.md`, the text that gives the form of a plan, says
+  what each value means (owner, 2026-12-03).
 
 ## Rejected alternatives
 
@@ -64,6 +64,7 @@ the same session (owner, 2026-12-03).
   `code.md` for each stage that opens the next, as `AGENTS.md` records.
 - A session that came in through a handover runs the plan script by its
   resolved path. Where it then has no handover tool, as when the owner turns
-  the plugin off after the seed handed over, the build's path holds
-  `..`, which no written permission rule names, and the agent asks once
-  before the command.
+  the plugin off after the seed handed over, the build's path holds `..`,
+  which no written permission rule names, and the agent asks before each
+  command of the build that holds that path, unless the owner approves the
+  path for the session.
