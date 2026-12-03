@@ -23,8 +23,10 @@ python3 "{{skill_dir}}/../kt-start/scripts/step.py" open --next yes
 
 The `allowed-tools` line names the scripts through the folder of
 `kt-start`, because this skill runs the seed's script there. It also names
-the step scripts of the plan stage, the build and the merge, because this
-session runs each of them in turn where no handover replaces it, and each
+the step scripts of the plan stage, the build and the merge, the plan
+stage's attack script and the postmortem stage's step script and task
+script, because this session runs each of them in turn where no handover
+replaces it, and each
 stage builds the next stage's path from the path its own script ran by. A
 handover replaces this session's conversation with a text and goes on in a
 fresh session.
