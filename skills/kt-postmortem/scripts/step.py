@@ -389,8 +389,8 @@ def render_step(name, state, facts, texts, script):
     placeholder that the step gives no value.
     """
     step = STEPS[name]
-    # The values of the postmortem's steps name the task script by the path
-    # this script ran by, and only they need it.
+    # The steps of a unit name the task script, and the step `handover` the
+    # merge's script, by the path that this script ran by.
     values = step.placeholders(state, {**facts, "script": script})
     parts = step.parts(state, facts)
     missing = [p for p in parts if p not in texts]
