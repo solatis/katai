@@ -94,9 +94,18 @@ gh pr checks <n>            # in the foreground, again while it exits 8
 
 `gh pr checks --help` names exit 8 as "Checks pending". The command does
 not wait for a first check: where none has reported on the head yet, both
-forms exit 1 at once with `no checks reported`. The foreground form
-returns at once, so run it again after a pause that fits the agent's limit
-for one command, such as `sleep 30`, while it exits 8.
+forms exit 1 at once with `no checks reported`, also where CI has not
+started yet. So the watch runs as a loop:
+
+1. Note the time of the first run.
+2. Run the command. Where it exits 1 with `no checks reported` and less than
+   120 seconds have passed since the first run, run `sleep 10` and go to
+   step 2.
+3. Where it still reports `no checks reported` after 120 seconds, the watch
+   reports that no check reported. Any other end is the watch's report.
+
+The foreground form returns at once, so run it again after a pause that
+fits the agent's limit for one command, such as `sleep 30`, while it exits 8.
 
 ## Watching reviews
 
