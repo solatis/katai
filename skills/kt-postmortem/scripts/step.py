@@ -23,8 +23,9 @@ import re
 import sys
 from collections import namedtuple
 
-from state import (CANDIDATES_SUFFIX, HANDED_SUFFIX, STANDARDS, STATE_FOLDER, Stop, from_json,
-                   git_out, lessons_of, runner, state_or_stop, to_json, unknown_value)
+from state import (CANDIDATES_SUFFIX, HANDED_SUFFIX, LESSONS_UNREAD, STANDARDS, STATE_FOLDER,
+                   Stop, from_json, git_out, lessons_of, runner, state_or_stop, to_json,
+                   unknown_value)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -100,8 +101,8 @@ def stop_reason(state, facts):
     """Return why the stage stops for its unit, or None where it goes on."""
     if isinstance(state, Stop):
         return state.reason
-    if state.by_label.get("lesson"):
-        return "the lessons folder could not be read: %s" % state.by_label["lesson"][0]
+    if state.by_label.get(LESSONS_UNREAD):
+        return "the lessons folder could not be read: %s" % labelled(state, LESSONS_UNREAD)
     unit = the_unit(state, facts)
     if unit is None:
         return ("no unit waits for its postmortem in %s; the merge marks a unit there after "
@@ -162,9 +163,9 @@ def opening_parts(name):
 def after_parts(state, facts):
     """Return the parts of the step `after`: the unit's line, then the way
     on, or the reason that the lessons folder could not be read again."""
-    # The fresh read of `after` puts that reason under the label `lesson`,
+    # The fresh read of `after` puts that reason under LESSONS_UNREAD,
     # and its list of waiting units is then empty, so no command follows.
-    return ["after", "after-unread" if state.by_label.get("lesson") else "after-next"]
+    return ["after", "after-unread" if state.by_label.get(LESSONS_UNREAD) else "after-next"]
 
 
 def stop_values(state, facts):
@@ -208,7 +209,8 @@ def after_values(state, facts):
     units with the owner's answer, to which no command leads, and why the
     lessons folder could not be read again, or "none"."""
     return {**unit_values(state, facts), "answered": bullets(answered_units(state, facts)),
-            "reason": labelled(state, "lesson") if state.by_label.get("lesson") else "none"}
+            "reason": labelled(state, LESSONS_UNREAD) if state.by_label.get(LESSONS_UNREAD)
+            else "none"}
 
 
 # ---------------------------------------------------------------------------
@@ -368,11 +370,11 @@ def invoked_path(argv0):
 
 def with_fresh_lessons(state, waiting, candidates, reason):
     """Return the State with the waiting units and the candidates of a fresh
-    read of the lessons folder, and with reason under the label `lesson`
+    read of the lessons folder, and with reason under LESSONS_UNREAD
     where that read failed."""
-    by_label = {k: v for k, v in state.by_label.items() if k != "lesson"}
+    by_label = {k: v for k, v in state.by_label.items() if k != LESSONS_UNREAD}
     if reason:
-        by_label["lesson"] = [unknown_value(reason)]
+        by_label[LESSONS_UNREAD] = [unknown_value(reason)]
     return state._replace(by_label=by_label, waiting=waiting, candidates=candidates)
 
 

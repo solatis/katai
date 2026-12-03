@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
-from state import HANDED_SUFFIX, State, Stop, lessons_of  # noqa: E402
+from state import HANDED_SUFFIX, LESSONS_UNREAD, State, Stop, lessons_of  # noqa: E402
 
 
 def a_state(waiting=(), candidates=None, rule_pulls=(), lessons="/h/lessons"):
@@ -47,7 +47,7 @@ SITUATIONS = {
     "two waiting units": (a_state(["u", "w"]), {"unit": "u"}),
     "a later step of a run": (a_state(["u"]), {"unit": "u", "last_step": "candidates"}),
     "a lessons folder that the fresh read could not read": (
-        a_state()._replace(by_label={**a_state().by_label, "lesson": ["unknown (x)"]}),
+        a_state()._replace(by_label={**a_state().by_label, LESSONS_UNREAD: ["unknown (x)"]}),
         {"unit": "u", "last_step": "record"}),
 }
 
@@ -88,7 +88,8 @@ class StepsTest(unittest.TestCase):
             "candidates without a handed file": (a_state([], {"u": "picked"}), {}, "stop"),
             "no waiting unit": (a_state(), {}, "stop"),
             "a lessons folder that cannot be read": (
-                a_state(["u"])._replace(by_label={"lesson": ["unknown (x)"]}), {}, "stop"),
+                a_state(["u"])._replace(by_label={**a_state().by_label,
+                                                  LESSONS_UNREAD: ["unknown (x)"]}), {}, "stop"),
         }
         for name, (state, facts, expected) in cases.items():
             with self.subTest(name):

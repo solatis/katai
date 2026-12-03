@@ -89,6 +89,8 @@ Worktree = namedtuple("Worktree", "path bare")
 # Why the stage cannot run here: the stop line of the read, or the reason the
 # read itself failed. It holds no other value, because none was read.
 Stop = namedtuple("Stop", "reason")
+# The label of why the lessons folder could not be read.
+LESSONS_UNREAD = "lessons unread"
 # What the postmortem stage decides on.
 # - by_label maps a label, such as "checkout", "github", "owner" or
 #   "lessons", to its values in the order they were read.
@@ -388,7 +390,8 @@ def read_lessons(folder):
     (None, reason) where it cannot be read. A folder that does not exist yet
     holds no file."""
     try:
-        return sorted(n for n in os.listdir(folder) if os.path.isfile(os.path.join(folder, n))), None
+        names = os.listdir(folder)
+        return sorted(n for n in names if os.path.isfile(os.path.join(folder, n))), None
     except FileNotFoundError:
         return [], None
     except OSError as e:
@@ -402,7 +405,9 @@ def lessons_of(folder):
     names, reason = read_lessons(folder)
     if names is None:
         return [], {}, reason
-    return (*waiting_and_candidates(names, lambda n: read_file(os.path.join(folder, n))), None)
+    waiting, candidates = waiting_and_candidates(
+        names, lambda n: read_file(os.path.join(folder, n)))
+    return waiting, candidates, None
 
 
 # ---------------------------------------------------------------------------
@@ -437,12 +442,12 @@ def read_state(call, checkout, github, home):
     lessons = os.path.join(state_dir(home, host, repo), "lessons")
     waiting, candidates, lessons_reason = lessons_of(lessons)
     rules, rules_reason = read_rule_pulls(call, repo)
+    login = read_login(call)
     lines = ([format_checkout(checkout.top, checkout.main), "github: " + repo, "host: " + host,
-              "lessons: " + lessons, owner_line(read_login(call), repo)]
-             # The label `lesson` holds why the lessons folder could not be
-             # read, beside the folder's own `lessons`.
+              "lessons: " + lessons, owner_line(login, repo)]
              + [unknown(label, reason) for label, reason in
-                (("lesson", lessons_reason), ("rule pull requests", rules_reason)) if reason])
+                ((LESSONS_UNREAD, lessons_reason), ("rule pull requests", rules_reason))
+                if reason])
     return State(label_values(lines), waiting, candidates, rules)
 
 
