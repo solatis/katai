@@ -81,9 +81,8 @@ OPEN_PR_LIMIT = 200
 # as "Changing a rule" of the standards' `rule-changes.md` names it.
 RULES_PREFIX = "rules-"
 
-# A unit is the set of issues that one seed, the first stage of katai,
-# started together.
-# The ending of the file that marks a unit as waiting for its postmortem, a
+# The ending of the file that marks a unit, the issues that one seed, the
+# first stage of katai, started together, as waiting for its postmortem, a
 # copy of `HANDED_SUFFIX` of the merge's step script, which writes the file.
 # A test pins the two.
 HANDED_SUFFIX = "-handed.md"
@@ -216,13 +215,11 @@ def names_unit(text, unit):
 
 def answer_of(text):
     """Return the state of a candidates file: "unanswered", "picked none" or
-    "picked".
-
-    The step `pick` appends the heading as a line of its own, so only such a
-    line counts, and the heading's words inside a line of a lesson do not.
-    Below it, `pick.md` writes `Picked: none` as a line of its own where the
-    owner picked no lesson.
-    """
+    "picked"."""
+    # The step `pick` appends the heading as a line of its own, so only such a
+    # line counts, and the heading's words inside a line of a lesson do not.
+    # Below it, `pick.md` writes `Picked: none` as a line of its own where the
+    # owner picked no lesson.
     lines = text.splitlines()
     if ANSWER_HEADING not in lines:
         return "unanswered"
@@ -237,18 +234,17 @@ def waiting_and_candidates(names, read):
     of one file by its name."""
     waiting, candidates = [], {}
     for name in names:
-        # `<unit>-handed.md` marks a unit that the merge completed, and
-        # `<unit>-candidates.md` holds the reader's candidates, with the
-        # owner's answer below its heading once the owner picked.
-        # Each counts only where its first line, `Unit:`, names the slug of
-        # its name.
-        # The record of a unit, the file of its lessons, is `<unit>.md`, so
-        # the record of a unit such as `x-handed` would otherwise read as the
-        # handed file of `x`.
+        # `<unit>-handed.md` marks a unit that the merge completed.
         if name.endswith(HANDED_SUFFIX):
             unit = name[: -len(HANDED_SUFFIX)]
+            # The record of a unit, the file of its lessons, is `<unit>.md`,
+            # so the record of a unit `x-handed` is `x-handed.md`. Only a
+            # first line `Unit: x` makes it the handed file of `x`.
             if names_unit(read(name), unit):
                 waiting.append(unit)
+        # `<unit>-candidates.md` holds the reader's candidates, with the
+        # owner's answer below its heading once the owner picked, and counts
+        # by its first line in the same way.
         elif name.endswith(CANDIDATES_SUFFIX):
             unit = name[: -len(CANDIDATES_SUFFIX)]
             text = read(name)
@@ -465,14 +461,10 @@ def lessons_of(folder):
 # ---------------------------------------------------------------------------
 
 def owner_line(login, repo):
-    """Return the ownership line from (login, reason). `postmortem_task.py`
-    puts the value into the task of the subagent that reads the owner's
-    remarks, and that reader writes it into the record. A later change that
-    a lesson leads to lands by it, as "Changing a rule" of `rule-changes.md`
-    says: in a shared repository, a sentence about the owner's workflow goes
-    into the local note and not into the repository. A repository of an
-    organization counts as shared, because its address names the
-    organization and not the owner."""
+    """Return the ownership line from (login, reason). The record of a unit
+    carries it, and "Changing a rule" of `rule-changes.md` says where a
+    later change lands by it. A repository of an organization counts as
+    shared, because its address names the organization and not the owner."""
     who, reason = login
     if who is None:
         return unknown("owner", reason)
