@@ -1,5 +1,6 @@
-Every issue of this run was reviewed, is past the build, merged or
-stopped:
+Every issue of this run is in one of four states: the owner approved its
+review in this run, it was past the build when the run opened, it merged
+outside the stages, or it stopped:
 
 {{issues}}
 
@@ -32,10 +33,11 @@ The plans of the unit that hold its merge back, each with its reason:
 
 Where that is "none", the last line says that the merge of the unit opens
 next, and the step `handover` follows. Where every plan of the unit merged,
-the last line says so. Else the last line names each of those issues with
-its reason. An issue whose runs are still going opens the merge later: once
-they are green, `kt-build` for the unit comes straight to this message and
-goes on to the merge. Where a run ends red instead, `kt-build` takes that
-issue back to its CI and its review. Any other reason is the owner's decision, and the
-owner may type `kt-merge` for a reviewed issue meanwhile. Where no step
-follows, end your turn, and do not ask whether to merge.
+the last line says so. Else the last line names each of those issues with its
+reason. An issue whose runs are still going opens the merge later: once they
+are green, `kt-build`, which the owner types for the unit, comes straight to
+this message and goes on to the merge. Where a run ends red instead,
+`kt-build` takes that issue back to its CI and its review. Any other reason is
+the owner's decision, and the owner may type `kt-merge` for a reviewed issue
+meanwhile. Where no step follows, end your turn, and do not ask whether to
+merge.
