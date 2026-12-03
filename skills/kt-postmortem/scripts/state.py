@@ -80,9 +80,9 @@ CANDIDATES_SUFFIX = "-candidates.md"
 # candidates.
 ANSWER_HEADING = "## Owner's answer"
 
-Checkout = namedtuple("Checkout", "top main worktrees")
-# One entry of `git worktree list`. Its branch is None for a detached head.
-Worktree = namedtuple("Worktree", "path branch bare")
+Checkout = namedtuple("Checkout", "top main")
+# One entry of `git worktree list`.
+Worktree = namedtuple("Worktree", "path bare")
 # Why the stage cannot run here: the stop line of the read, or the reason the
 # read itself failed. It holds no other value, because none was read.
 Stop = namedtuple("Stop", "reason")
@@ -166,10 +166,7 @@ def parse_worktrees(text):
     for block in text.strip().split("\n\n"):
         fields = dict(line.partition(" ")[::2] for line in block.splitlines())
         if "worktree" in fields:
-            branch = fields.get("branch")
-            trees.append(Worktree(fields["worktree"],
-                                  branch[len("refs/heads/"):] if branch else None,
-                                  "bare" in fields))
+            trees.append(Worktree(fields["worktree"], "bare" in fields))
     return trees
 
 
@@ -331,7 +328,7 @@ def read_checkout(call, home):
     # listing without an entry has no main checkout either.
     if not trees or trees[0].bare:
         return None, BARE_MAIN
-    return Checkout(top, trees[0].path, trees), None
+    return Checkout(top, trees[0].path), None
 
 
 def is_github_host(call, host):
