@@ -75,8 +75,8 @@ second pass returned it, and the owner does not review it (owner,
 2026-12-02). The pick decides which lessons the second pass works out in
 full. Where the second pass answers one line instead of a draft, such as
 `no draft` where the owner's answer is missing from `<unit>-candidates.md`,
-the postmortem stage writes no record. It keeps the candidates file for a
-rerun, which `kt-postmortem <unit>` resumes at the second pass, and it
+the postmortem stage writes no record. It keeps the candidates file, so
+that `kt-postmortem <unit>` runs the second pass again from it, and it
 deletes the task file of the second pass, which a rerun writes again (owner,
 2026-12-02). The postmortem's step `after` names the line that the pass
 answered. Without the review, that line is the only place where the owner
