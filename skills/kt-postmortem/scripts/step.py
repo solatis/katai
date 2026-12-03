@@ -158,6 +158,14 @@ def opening_parts(name):
     return lambda state, facts: (["rules"] if "last_step" not in facts else []) + [name]
 
 
+def after_parts(state, facts):
+    """Return the parts of the step `after`: the unit's line, then the way
+    on, or the reason that the lessons folder could not be read again."""
+    # The fresh read of `after` puts that reason under the label `lesson`,
+    # and its list of waiting units is then empty, so no command follows.
+    return ["after", "after-unread" if state.by_label.get("lesson") else "after-next"]
+
+
 def stop_values(state, facts):
     return {"reason": stop_reason(state, facts)}
 
@@ -203,9 +211,11 @@ def unit_values(state, facts):
 
 
 def after_values(state, facts):
-    """Return the values of the step `after`: those of the unit, and the
-    waiting units with the owner's answer, to which no command leads."""
-    return {**unit_values(state, facts), "answered": bullets(answered_units(state, facts))}
+    """Return the values of the step `after`: those of the unit, the waiting
+    units with the owner's answer, to which no command leads, and why the
+    lessons folder could not be read again, or "none"."""
+    return {**unit_values(state, facts), "answered": bullets(answered_units(state, facts)),
+            "reason": labelled(state, "lesson") if state.by_label.get("lesson") else "none"}
 
 
 # ---------------------------------------------------------------------------
@@ -242,7 +252,7 @@ STEPS = {
     # The next waiting unit goes through `open`, which holds the rule of
     # where a unit resumes. Where no unit waits, the step prints no outcome,
     # and the stage ends.
-    "after": Step("after the postmortem", fixed_parts("after"), after_values, (
+    "after": Step("after the postmortem", after_parts, after_values, (
         Outcome("another unit waits for its postmortem", "open", (UNIT,), next_unit),
     )),
 }

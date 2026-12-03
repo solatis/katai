@@ -46,6 +46,9 @@ SITUATIONS = {
     "candidates with the owner's answer": (a_state(["u"], {"u": "picked"}), {"unit": "u"}),
     "two waiting units": (a_state(["u", "w"]), {"unit": "u"}),
     "a later step of a run": (a_state(["u"]), {"unit": "u", "last_step": "candidates"}),
+    "a lessons folder that the fresh read could not read": (
+        a_state()._replace(by_label={**a_state().by_label, "lesson": ["unknown (x)"]}),
+        {"unit": "u", "last_step": "record"}),
 }
 
 
@@ -103,6 +106,7 @@ class MainTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         self.home = os.path.join(self.root, "home")
         self.lessons = os.path.join(self.root, "lessons")
+        self.fresh = lessons_of
         os.makedirs(self.home)
         os.makedirs(self.lessons)
 
@@ -122,7 +126,8 @@ class MainTest(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             status = step.main(list(argv), cwd=self.root, home=self.home,
                                read=lambda cwd, home: a_state(waiting, candidates,
-                                                              lessons=self.lessons))
+                                                              lessons=self.lessons),
+                               fresh=self.fresh)
         return status, out.getvalue(), err.getvalue()
 
     def walk(self, out, path):
@@ -176,6 +181,17 @@ class MainTest(unittest.TestCase):
                 self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["after"].title), out)
                 self.assertNotIn("## Next", out)
                 self.assertIn("- " + other, out)
+
+    def test_after_names_why_the_lessons_folder_could_not_be_read(self):
+        # The fresh read of `after` fails, as on a folder that lost its
+        # permissions after `open`, while another unit still waits.
+        for unit in ("u", "w"):
+            self.hand(unit)
+        _, out, _ = self.call("open", "--unit", "u")
+        self.fresh = lambda folder: ([], {}, "%s: Permission denied" % folder)
+        _, out = self.walk(out, ["the reader answered `no record`"])
+        self.assertIn("Permission denied", out)
+        self.assertNotIn("## Next", out)
 
     def test_a_call_for_another_unit_is_refused(self):
         self.hand("u")
