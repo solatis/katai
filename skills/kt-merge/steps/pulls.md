@@ -27,7 +27,9 @@ line of one that is not says which failed:
 - GitHub would accept the merge, as the pull request's merge state shows.
   The merge state carries what the host requires on the base, which is
   `host rule`. The merge state is `CLEAN`, `HAS_HOOKS` or `UNSTABLE`, or
-  `BEHIND` under a fast-forward, whose step rebases. `UNSTABLE` is GitHub's
+  `BEHIND` under a fast-forward, whose step rebases. Where the plan names
+  no merge style yet, `BEHIND` passes too, because the step that asks the
+  style judges the pull request again with the answer. `UNSTABLE` is GitHub's
   state where a check that the host does not require failed or still runs,
   and that check counts only under `checks passed`. Under `BLOCKED`, a
   failed check stops the pull request. A check that still runs, a head
@@ -39,8 +41,9 @@ line of one that is not says which failed:
   time where a merge state reads `UNKNOWN`, and a state that stays
   `UNKNOWN` stops the pull request.
 - Under `threads resolved`, no review thread of another person is open.
-- The step check of the standards reports 0 findings over its range. A
-  finding, or a pull request whose check did not run, stops it.
+- The step check of the standards, which checks the comments of the
+  change, reports 0 findings over its range. A finding, or a pull request
+  whose check did not run, stops it.
 - Its base is the base branch, or the branch of a pull request that lands
   before it in this run.
 
@@ -54,18 +57,18 @@ request stacked on it. A pull request that stopped stops every one stacked
 on it: tell the owner which condition failed and why, and the owner
 decides. The others proceed.
 
-The owner may overrule a failed check or unresolved threads by saying so
-in the conversation. No other condition can be overruled. The line of such
-a stop names the value of the overrule, `<slug>:<condition>:<head>`, where
+The owner may overrule a failed check or unresolved threads by saying so in
+the conversation. No other condition can be overruled. The line of such a
+stop names the value of the overrule, `<slug>:<condition>:<head>`, where
 `<head>` is the first 12 characters of the head's commit, or the whole
 commit. Run the command of "the owner overruled a stop" under Next, with
 `<overrule>` replaced by that value. The command keeps the overrules that
-the run holds: {{overrules}}. The merge opens again and judges the run
-anew, so the pull requests stacked on the overruled one land in the same
-run. An overrule holds for the head it names, so a push asks the owner
-again. A change request, a conflict, a head that differs, findings of the
-step check and every other block are never overruled, and a review that
-the host requires waits.
+the run holds: {{overrules}}. The merge opens again and judges the run anew,
+so the pull requests stacked on the overruled one land in the same run. An
+overrule holds only for the head it names, so after a push the owner has to
+overrule the new head again. A change request, a conflict, a head that
+differs, findings of the step check and every other block are never
+overruled, and a review that the host requires waits.
 
 These are the pull requests whose pushed head the owner approved in the
 build's review, read back from the owner's review channel. Where the channel
