@@ -322,7 +322,7 @@ def overruled(answer, pull, overrules):
     """Return whether one of the owner's overrules passes the Stopped answer
     on the pull request's head."""
     return isinstance(answer, Stopped) and any(
-        o.condition == answer.condition and pull["oid"].startswith(o.head) for o in overrules)
+        o.condition == answer.condition and pull["full_sha"].startswith(o.head) for o in overrules)
 
 
 def ready_or_reason(plan, state, landing, style=None, overrules=()):
@@ -354,7 +354,7 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
     # The head is compared before the checks are read, because the checks of
     # another commit say nothing about the code that would land.
     branch = branch_of(plan, state)
-    if not branch or not branch.get("head") or branch["head"] != pull["oid"]:
+    if not branch or not branch.get("head") or branch["head"] != pull["full_sha"]:
         return Stopped(HEAD_DIFFERS, "the head on GitHub, %s, is not the local branch's head"
                        % pull["sha"])
     rule = plan["rule"]

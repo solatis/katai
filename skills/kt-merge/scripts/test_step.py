@@ -52,12 +52,12 @@ def branch(name, state="open", number=None, head=HEAD, local=True):
 
 
 def pull(number, head, base="main", checks="SUCCESS", merge=None, review="APPROVED",
-         oid=HEAD, approvers=(), changes=(), threads=0):
+         full_sha=HEAD, approvers=(), changes=(), threads=0):
     """Return an open pull request as the read gives it. Where the test names
     no merge state, it is the one GitHub reports where the base requires
     nothing: UNSTABLE for a failed or running check, else CLEAN."""
     merge = merge or ("UNSTABLE" if checks in ("FAILURE", "PENDING") else "CLEAN")
-    return {"number": number, "head": head, "base": base, "sha": oid[:12], "oid": oid,
+    return {"number": number, "head": head, "base": base, "sha": full_sha[:12], "full_sha": full_sha,
             "checks": checks, "merge": merge, "review": review, "threads": threads,
             "comments": 0, "approvers": list(approvers), "changes": list(changes)}
 
@@ -200,7 +200,7 @@ class ReadyOrReasonTest(unittest.TestCase):
             "a plan without an open pull request": (a_state([a]), (stop, step.NO_PLAN)),
             "a child whose head a squash moved, judged from the fresh read": (
                 a_state([plan("b", base="a")], branches=[branch("b", head="c" * 40)],
-                        pulls=[pull(2, "b", base="main", oid="c" * 40)]), None),
+                        pulls=[pull(2, "b", base="main", full_sha="c" * 40)]), None),
             "a head that differs from the local branch": (
                 a_state([a], branches=[branch("a", head="b" * 40)], pulls=[pull(1, "a")]),
                 (stop, step.HEAD_DIFFERS)),

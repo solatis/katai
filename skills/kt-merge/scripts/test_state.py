@@ -215,7 +215,7 @@ class StepCheckTest(unittest.TestCase):
             os.remove(self.fetch_head)
 
     def pull(self, **fields):
-        return dict({"number": 7, "head": "feature", "base": "main", "oid": self.head}, **fields)
+        return dict({"number": 7, "head": "feature", "base": "main", "full_sha": self.head}, **fields)
 
     def lines(self, *pulls):
         call = state.runner(self.work, execute=isolated)
@@ -245,13 +245,13 @@ class StepCheckTest(unittest.TestCase):
         self.assertFalse(lines["7"].startswith("check_steps: "), lines)
 
     def test_a_head_that_origin_does_not_hold(self):
-        lines = self.lines(self.pull(oid="%040x" % 1))
+        lines = self.lines(self.pull(full_sha="%040x" % 1))
         self.assertFalse(lines["7"].startswith("check_steps: "), lines)
 
     def test_a_head_that_is_no_commit_name_reaches_no_git_command(self):
         # The value would make git run a command of its own if it reached a
         # fetch as an option, and that command would leave the file behind.
-        lines = self.lines(self.pull(oid="--upload-pack=touch made"))
+        lines = self.lines(self.pull(full_sha="--upload-pack=touch made"))
         self.assertFalse(lines["7"].startswith("check_steps: "), lines)
         self.assertFalse(os.path.exists(os.path.join(self.work, "made")))
 

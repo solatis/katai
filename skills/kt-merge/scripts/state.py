@@ -345,14 +345,14 @@ def pull_request(pr, login):
     changes."""
     head = dig(pr, "commits", "nodes", 0, "commit") or {}
     pushed = last_push(pr)
-    oid = (pr.get("headRefOid") or "").lower()
+    full_sha = (pr.get("headRefOid") or "").lower()
     # GitHub keeps the latest review of each reviewer that approves or
     # requests changes. An approval of an older commit, as before a rebase
     # moved the head, approves no code that would land.
     opinions = nodes(pr.get("latestOpinionatedReviews"))
     approvers = [printable(dig(r, "author", "login") or "") for r in opinions
                  if r.get("state") == "APPROVED"
-                 and (dig(r, "commit", "oid") or "").lower() == oid]
+                 and (dig(r, "commit", "oid") or "").lower() == full_sha]
     # A change request stands on whatever commit it was given, until its
     # reviewer approves or the request is dismissed.
     changes = [printable(dig(r, "author", "login") or "") for r in opinions
@@ -362,7 +362,7 @@ def pull_request(pr, login):
         "head": printable(pr.get("headRefName") or ""),
         "base": printable(pr.get("baseRefName") or ""),
         "sha": (pr.get("headRefOid") or "")[:12],
-        "oid": oid,
+        "full_sha": full_sha,
         "checks": dig(head, "statusCheckRollup", "state") or "none",
         "merge": pr.get("mergeStateStatus") or "none",
         "review": pr.get("reviewDecision") or "none",
@@ -814,7 +814,7 @@ def parse_tips(listing, bases):
 def pull_request_commits(pr, tips):
     """Return (base commit, head commit) of a pull request, each None where it is not known."""
     base = tips.get(pr.get("base") or "")
-    head = (pr.get("oid") or "").lower()
+    head = (pr.get("full_sha") or "").lower()
     return base, (head if COMMIT_NAME.fullmatch(head) else None)
 
 
