@@ -267,12 +267,20 @@ class InFlightAndLeftoversTest(unittest.TestCase):
                 ["branch merged: 1 (rules-y #8)"]),
             "a closed branch": (
                 {"branches": [branch("old", "closed", 9)]}, [], ["branch closed: 1 (old #9)"]),
+            # The unit w waits for its postmortem and has no plan left, as
+            # after a typed `kt-merge`, while the unit u still has its plan.
+            "a waiting unit without a plan": (
+                {"plans": [a], "waiting": ["u", "w"]}, ["a-plan.md", "unit w"], []),
         }
         for name, (lists, in_flight, leftovers) in cases.items():
             with self.subTest(name):
                 s = a_state(**lists)
                 self.assertEqual([e[0] for e in step.in_flight(s)], in_flight)
                 self.assertEqual(step.leftovers(s), leftovers)
+
+    def test_a_waiting_unit_without_a_plan_names_its_postmortem(self):
+        s = a_state(waiting=["w"])
+        self.assertEqual(step.in_flight(s)[-1][2], "kt-postmortem w")
 
     def test_untracked_files_are_no_leftover_and_tracked_changes_are(self):
         s = a_state(tracked="2")

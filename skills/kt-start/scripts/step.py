@@ -170,8 +170,9 @@ def stage_of(plan, branches, pulls, waiting):
 
 def in_flight(state):
     """Return one entry per issue in flight: each plan with its stage, each
-    seed report that no plan names, and each open pull request that no plan
-    names."""
+    seed report that no plan names, each open pull request that no plan
+    names, and each unit that waits for its postmortem and has no plan
+    left."""
     units = {p.get("Unit") for p in state.plans}
     heads = {p.get("Branch") for p in state.plans}
     entries = [(p["file"],) + stage_of(p, state.branches, state.pulls, state.waiting)
@@ -184,6 +185,11 @@ def in_flight(state):
                         "the owner decides"))
     entries += [("pull request #%s (%s)" % (p["number"], p["head"]), "outside the stages",
                  "the owner decides") for p in pulls if p["head"] not in heads]
+    # A typed `kt-merge` may land a unit that the build marked before its
+    # postmortem ran, and its plans are then gone while its handed file stays.
+    plan_units = {unit_of_plan(p) for p in state.plans}
+    entries += [("unit %s" % u, "postmortem, its pull requests merged",
+                 "kt-postmortem %s" % u) for u in state.waiting if u not in plan_units]
     return entries
 
 

@@ -28,12 +28,14 @@ and its command is `kt-postmortem <unit>`. Otherwise it waits for the merge,
 and its command is `kt-merge <item>`, also where its pull request is closed.
 The build stage writes that status when the owner approves the build review,
 and writes the handed file once every plan of the unit reads reviewed. The
-postmortem opens the merge of the unit when it ends. Two cases of a reviewed
-plan go elsewhere. A pull request that merged outside the stages reads as
-merged. An open pull request whose checks read red waits for the build, which
-starts the issue at its CI and sets the status back to `approved` only when it
-shows the review again. Any other open pull request waits for the build at its
-checks and reviews, and its command is `kt-build <item>`.
+postmortem opens the merge of the unit when it ends. A unit whose handed file
+stays after its plans are gone, as after a typed `kt-merge`, shows as
+`unit <unit>`, and its command is `kt-postmortem <unit>`. Two cases of a
+reviewed plan go elsewhere. A pull request that merged outside the stages
+reads as merged. An open pull request whose checks read red waits for the
+build, which starts the issue at its CI and sets the status back to `approved`
+only when it shows the review again. Any other open pull request waits for the
+build at its checks and reviews, and its command is `kt-build <item>`.
 
 When the argument holds only work in flight, reply with exactly three
 sections, each a `# Name` heading:
