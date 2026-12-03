@@ -12,10 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import state  # noqa: E402
 
 # The environment of every git command of a test, so that the user's own git
-# configuration and global ignore file change nothing. git reads that ignore
-# file under XDG_CONFIG_HOME, and no file lies under the null device.
-ISOLATED = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
-            "XDG_CONFIG_HOME": os.devnull}
+# configuration changes nothing.
+ISOLATED = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 ADDRESS = "git@github.com:owner/repo.git"
 
 
@@ -55,15 +53,15 @@ class FakeGh:
 
 
 class LessonsTest(unittest.TestCase):
-    def test_the_lessons_folder_names_the_waiting_units(self):
+    def test_the_lessons_folder_names_the_waiting_units_and_their_answers(self):
         files = {
-            "a-handed.md": "Unit: a\nDate: 2026-12-03\n",
+            "a-handed.md": "Unit: a\n",
             # The record of the unit `x-handed`, whose `Unit:` line names
             # that unit and not `x`.
-            "x-handed.md": "Unit: x-handed\nPicked: none\n",
+            "x-handed.md": "Unit: x-handed\n",
             # The record of the unit `y-candidates`, which is no candidates
             # file of `y`.
-            "y-candidates.md": "Unit: y-candidates\nPicked: none\n",
+            "y-candidates.md": "Unit: y-candidates\n",
             "b-handed.md": "Unit: b\n",
             "a-candidates.md": "Unit: a\n- L1. Place: x\n\n## Owner's answer\n\n2026-12-03\n"
                                "Picked: L1\n",
@@ -105,7 +103,7 @@ class ReadStateTest(unittest.TestCase):
         self.assertEqual(s.by_label["github"], ["owner/repo"])
         self.assertEqual(s.by_label["owner"], ["own"])
         self.assertEqual(s.by_label["lessons"], [lessons])
-        self.assertTrue(s.by_label["checkout"][0].endswith("(main)"))
+        self.assertEqual(s.by_label["checkout"], [os.path.realpath(self.work) + " (main)"])
         self.assertEqual((s.waiting, s.rule_pulls), ([], ["#3 (rules-steps)"]))
 
     def test_an_origin_on_no_github_host_is_a_stop(self):
