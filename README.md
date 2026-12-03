@@ -1,9 +1,10 @@
 # katai
 
 katai is a staged workflow for three coding agents: Claude Code, Codex and
-pi. A piece of work moves through four stages, as a unit: the set of issues
-that you start together, each with its own pull request. You type
-`kt-start` or `kt-start-next` yourself. The first two go on into the plan
+pi. A piece of work moves through four stages: the seed, which shapes the
+work, the plan, the build and the merge. It moves as a unit, the set of issues
+that you start together, each with its own pull request. You type `kt-start`
+or `kt-start-next` yourself, which run the seed. Both go on into the plan
 stage by themselves, and the plan stage goes on into the build once you
 approve the plans. The build shows you the code of each pull request for
 review, its build review. It goes on into the merge once you approved the
