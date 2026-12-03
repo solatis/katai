@@ -180,6 +180,8 @@ class StartOfTest(unittest.TestCase):
             "a branch in another worktree, with an open pull request": (
                 a_state(plans=[a], branches=[branch("a", "open", 4, worktree=there)],
                         pulls=[pull(4, "a")]), step.HALTED),
+            # The status is tested before the branch, so another worktree that
+            # holds the branch of a reviewed plan stops nothing.
             "a reviewed plan whose branch another worktree holds": (
                 a_state(plans=[plan("a", status="reviewed")],
                         branches=[branch("a", "open", 4, worktree=there)],
@@ -226,8 +228,8 @@ class MergeTest(unittest.TestCase):
     def test_the_unit_is_ready_for_the_merge_only_when_every_head_is_reviewed_and_green(self):
         # Each row holds the plans, the branches and the open pull requests
         # of unit u, the repository's CI, and the issue that the outcome to
-        # the merge names for a call of issue a, or None where the unit is
-        # not ready.
+        # the step `handover` names for a call of issue a, or None where the
+        # unit is not ready.
         a, b = plan("a", status="reviewed"), plan("b", base="a", status="reviewed")
         green = [pull(1, "a"), pull(2, "b")]
         cases = {
@@ -293,6 +295,8 @@ class MergeTest(unittest.TestCase):
                                 tools=tools)
                 text = step.render_step("handover", state, {"issue": "a", "unit": "u"},
                                         texts, script)
+                # The texts of the step add `open --unit` and the unit after
+                # each path of the merge's script.
                 here = 'python3 "/s/kt-plan/../kt-build/../kt-merge/scripts/step.py" ' \
                        'open --unit u'
                 self.assertIn(here, text)
@@ -488,6 +492,8 @@ class MainTest(unittest.TestCase):
         self.plans = os.path.join(self.root, "plans")
         os.makedirs(self.plans)
         self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")]))
+        # The fresh read gives the pull requests and the reason of a failed
+        # read, which is None where it read them.
         self.fresh = ([], None)
         # The scratch folder is no repository, so `enter` of `main` is the
         # stand-in `self.enter`. It records what main asks for, changes no
@@ -497,7 +503,9 @@ class MainTest(unittest.TestCase):
 
     def on_disk(self, state):
         """Write each plan of state as a file of the test's plans folder, and
-        return state with that folder, where a call writes the statuses."""
+        return state with that folder, where a call writes the statuses.
+        Each file holds the plan's header lines alone, which is all that
+        `plan_header` reads."""
         for p in state.plans:
             with open(os.path.join(self.plans, p["file"]), "w") as f:
                 f.write("".join("%s: %s\n" % (k, v) for k, v in p.items() if k != "file"))
@@ -549,8 +557,8 @@ class MainTest(unittest.TestCase):
         # Plans a and b, b stacked on a, have open pull requests with green
         # heads, so `open` starts both at their review. The test runs the
         # printed command of each approval in landing order and reads the
-        # plans' files after each. The message then leads to the handover,
-        # whose call is accepted.
+        # plans' files after each. The message then leads to the step
+        # `handover`, and the call of that step prints it.
         self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")],
                                           branches=[branch("a", "open", 1),
                                                     branch("b", "open", 2)],
@@ -579,8 +587,9 @@ class MainTest(unittest.TestCase):
 
     def test_a_reviewed_plan_whose_head_ended_red_goes_back_to_its_review(self):
         # Plan a reads reviewed, and its head ended red after the approval.
-        # `open` starts it at its CI, and the review that follows sets it
-        # back to approved on disk.
+        # `open` reads the red head and starts a at its CI. The review reads
+        # the pull requests again, after the fix went green, and sets a back
+        # to approved on disk.
         red = [pull(1, "a", "FAILURE")]
         self.state = self.on_disk(a_state(plans=[plan("a", status="reviewed")],
                                           branches=[branch("a", "open", 1)], pulls=red))
@@ -592,8 +601,9 @@ class MainTest(unittest.TestCase):
         self.assertEqual(self.status_on_disk("a"), "approved")
 
     def test_a_review_shown_again_after_an_approval_sets_the_plan_back(self):
-        # The approval of a is a fact of one call. A later review of a in the
-        # same run, as after a redirect, sets a back to approved.
+        # The command of a's approval shows b's review and marks a reviewed,
+        # and the run file does not keep that option. A later review of a in
+        # the same run, as after a redirect, sets a back to approved.
         self.call("open")
         self.call("review", "--issue", "b", "--reviewed", "a", "--unit", "u")
         self.assertEqual(self.status_on_disk("a"), "reviewed")
@@ -607,6 +617,8 @@ class MainTest(unittest.TestCase):
         with open(path) as f:
             before = f.read()
         # The plans folder is a file, so the plan's file cannot be opened.
+        # The call writes the status before the run file, so the run file
+        # stays as it was.
         shutil.rmtree(self.plans)
         open(self.plans, "w").close()
         status, out, err = self.call("review", "--issue", "b", "--reviewed", "a", "--unit", "u")
@@ -699,6 +711,8 @@ class MainTest(unittest.TestCase):
             self.assertEqual(f.read(), before)
 
     def test_a_refused_entry_leaves_the_plans(self):
+        # Every step of an issue enters the unit's worktree before it writes
+        # a status, the review too.
         self.call("open")
         self.refusal = "the worktree holds changes"
         status, _, _ = self.call("review", "--issue", "b", "--reviewed", "a", "--unit", "u")
