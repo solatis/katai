@@ -6,8 +6,9 @@ Date: 2026-12-03
 
 The merge stage ran the postmortem of a unit as the tail of its run: after
 the last pull request of a unit, its steps `candidates`, `pick`, `draft`,
-`record` and `after-unit` ran in the merge's run, with the merge's run file
-as their state. Since [0022](0022-a-stage-opens-the-next-stage-of-its-unit.md)
+`record` and `after-unit` ran in the merge's run, with the merge's run file,
+the file where a stage's `open` keeps what it read for the later calls of
+the run, as their state. Since [0022](0022-a-stage-opens-the-next-stage-of-its-unit.md)
 each stage opens the next stage of its unit, through a handover where the
 install recorded a tool
 ([0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)). The owner
@@ -31,35 +32,42 @@ changes no rule, stay as [0001](0001-postmortem-records-lessons.md) says.
   session deletes that plan. Once the plan is gone, no `open` of the merge
   finds the unit, so the handed file is what tells a cleared session that
   the unit waits for its postmortem, also where the session ends before
-  `hand-unit`. A call that says `cleanup` kept the plan removes the file
-  again, because the unit is not complete. Its first line is
-  `Unit: <unit>`, followed by the date and one line per branch of the
-  unit. A file counts as a handed file, or as a candidates
-  file, only where its `Unit:` line names the slug of its name, because the
-  record `<unit>.md` of a unit such as `x-handed` lies in the same folder.
+  `hand-unit`. Where `cleanup` keeps the plan, its next call carries
+  `--kept yes`, and that call removes the file again, because the unit is
+  not complete. The file's first line is `Unit: <unit>`, followed by the
+  date and one line per branch of the unit.
+- The record of a unit, `<unit>.md`, lies in the same folder, so the record
+  of a unit such as `x-handed` has the name of a handed file of `x`. The
+  postmortem therefore takes a file as a handed file, or as a candidates
+  file, only where its `Unit:` line names the slug before the file's
+  suffix.
 - The merge hands over once, after its closing lines, with every unit that
   the run handed. Its step `closing` leads to its step `handover` where the
   run handed a unit, and that step opens the postmortem stage for the first
   handed unit. A handover replaces the session, so a handover at the first
   completed unit would cut off the pull requests that the run still lands.
 - The postmortem's step `after` reads the lessons folder again before it
-  prints, and leads to `open --unit <next>` for a waiting unit other than
-  the run's whose candidates file holds no answer of the owner, or ends the
-  stage. `open` keeps no facts of an earlier run, so the lessons folder is
-  the list of the units left. A unit with the owner's answer keeps its
-  files after a draft that answers one line, so two such units would lead
-  to one another without end. `after` names them instead, and the owner
-  resumes each with `kt-postmortem <unit>`. Where the fresh read fails,
+  prints. It leads to `open --unit <next>` for the first waiting unit other
+  than the run's, of those whose candidates file holds no answer of the
+  owner yet, or it ends the stage. `open` keeps no facts of an earlier run,
+  so the lessons folder is the list of the units left. Where the draft's
+  reader answers one line, the unit keeps its handed file and its
+  candidates file with the owner's answer. Were `after` to lead to such
+  units, two of them would each lead to the other, and each would run the
+  reader again. `after` names them instead, and the owner resumes each with
+  `kt-postmortem <unit>`. Where the fresh read fails,
   `after` names the reason and ends the stage. Each unit's line for the
   owner is posted at its `after`.
 - The postmortem stage resumes from the lessons folder. A candidates file
   without `## Owner's answer` resumes at the pick. One whose answer holds
   the line `Picked: none` resumes at the record, which writes the record of
   no pick without the reader, and one whose answer picks lessons resumes at
-  the draft. A unit without a candidates file starts at the candidates. A one-line answer of the
-  draft keeps the candidates file and the handed file, so that
-  `kt-postmortem <unit>` resumes at the draft. The step `record`, and the
-  `no record` answer of the candidates, delete the handed file.
+  the draft. A unit without a candidates file starts at the candidates. A
+  one-line answer of the draft keeps the candidates file and the handed
+  file, so that `kt-postmortem <unit>` resumes at the draft. The handed file
+  goes where the unit has no postmortem left to run: the step `record`
+  deletes it, and so does the step `candidates` where its reader answers
+  `no record`, because it found no remark of the owner on the unit.
 - The postmortem stage reads its own state: the checkout, origin, the
   owner's login, the lessons folder and the owner's open pull requests whose
   branch starts with `rules-`. Its `state.py` holds a copy of the merge's
@@ -86,8 +94,9 @@ changes no rule, stay as [0001](0001-postmortem-records-lessons.md) says.
   already holds the postmortem's files.
 - The removal of the unit's worktree in the postmortem. Rejected: the
   postmortem would act on git, which none of its steps does.
-- The units done recorded in the facts of the postmortem's run. Rejected:
-  `open --unit <next>` starts a new run, which drops them.
+- The units done recorded in the facts of the postmortem's run, the values
+  that its run file keeps beside the State. Rejected: `open --unit <next>`
+  starts a new run, which drops them.
 - Reading the merge's run file for the repository's values. Rejected: the
   next `kt-merge open` in the checkout overwrites it, a `kt-postmortem`
   typed in another checkout finds another file, and the file belongs to
@@ -105,8 +114,10 @@ changes no rule, stay as [0001](0001-postmortem-records-lessons.md) says.
 - The postmortem of the first unit starts only after the whole merge run.
 - A merge run that hands a unit and then waits for pull requests ends its
   turn at the step `wait`, and its closing lines tell the owner to type
-  `kt-postmortem`. The run that a watcher's report opens again starts its
-  facts anew, so it hands nothing over for that unit.
+  `kt-postmortem`. The unit's handed file stays in the lessons folder. The
+  run that a watcher's report opens again starts its facts anew, so it hands
+  nothing over for that unit, and the owner opens its postmortem by typing
+  `kt-postmortem`.
 - A unit whose draft answered one line waits until the owner types
   `kt-postmortem <unit>`.
 - A session cleared after the merge printed the `cleanup` of a unit's last
