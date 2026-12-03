@@ -36,3 +36,4 @@ same commit, as "Changing a rule" in `skills/kt-standards/rule-changes.md` asks.
 | [0020](0020-the-seed-hands-its-unit-to-the-plan-stage.md)               | The seed hands its unit to the plan stage, which carries the report's open questions into the plans                              |
 | [0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)           | A stage hands its session over to a fresh one where the install recorded a handover tool                                         |
 | [0022](0022-a-stage-opens-the-next-stage-of-its-unit.md)                | A stage opens the next stage of its unit, by the path of its step script, and the plan's `Status:` line is the state of an issue |
+| [0023](0023-the-merge-waits-on-the-project-s-merge-rule.md)             | The merge waits on the project's merge rule, and the owner may overrule a failed check                                           |
