@@ -7,6 +7,6 @@ the same turn, and follow what it prints:
 python3 "{{merge_script}}" open --unit {{unit}}
 ```
 
-From there the merge stage's frame, the text that every step of the merge
-rests on, holds, and the build stage's limit that it never merges no longer
-applies.
+From there the frame of the merge stage applies. The merge prints that text
+above its first step, and every step of the merge rests on it. The build
+stage's rule that it never merges no longer applies.
