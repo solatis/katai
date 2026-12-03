@@ -43,22 +43,27 @@ python3 install.py install claude codex pi
 
 Each agent starts an installed skill in its own way: Claude Code as
 `/kt-start`, Codex as `$kt-start`, and pi as `/skill:kt-start`. You start
-`kt-start` or `kt-start-next`. The last step of `kt-start` runs the plan stage
-once it has written its report of the shaped work, the last step of the plan
-stage runs the build once you approve the plans, and the last step of the
-build runs the merge once you approved every build review of the unit and
-every head is green, and the last step of the merge runs the postmortem once
-it landed the last pull request of a unit. Each approval of a build review
-marks its plan `Status: reviewed`, and the merge lands only the pull requests
-whose plans read so. A model never opens a stage on its own, such as on a chat
-message or by the skill's name. Only you, by typing its command, and these
-steps open one. Where the handover plugin below is installed and the session
-has its tool, each of these steps first hands the session over to a fresh one,
-so that the next stage starts from what is on disk and not from the earlier
-stage's whole exploration. `kt-plan`, `kt-build`, `kt-merge` and
-`kt-postmortem` resume a stage that stopped, and you may type `kt-merge` for a
-reviewed issue, whose build review you approved, while the rest of its unit
-still waits.
+`kt-start` or `kt-start-next`. Then each stage opens the next one in its last
+step:
+
+- `kt-start` runs the plan stage once it has written its report of the
+  shaped work.
+- The plan stage runs the build once you approve the plans.
+- The build runs the merge once you approved every build review of the unit
+  and every head is green.
+- The merge runs the postmortem once it landed the last pull request of a
+  unit.
+
+Each approval of a build review marks its plan `Status: reviewed`, and the
+merge lands only the pull requests whose plans read so. A model never opens a
+stage on its own, such as on a chat message or by the skill's name. Only you,
+by typing its command, and these steps open one. Where the handover plugin
+below is installed and the session has its tool, each of these steps first
+hands the session over to a fresh one, so that the next stage starts from what
+is on disk and not from the earlier stage's whole exploration. `kt-plan`,
+`kt-build`, `kt-merge` and `kt-postmortem` resume a stage that stopped, and
+you may type `kt-merge` for a reviewed issue, whose build review you approved,
+while the rest of its unit still waits.
 
 The installer writes these folders:
 
