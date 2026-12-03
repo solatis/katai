@@ -46,7 +46,7 @@ each through a handover (owner, 2026-12-03).
   hold, with the values it read: for the seed, the unit, the checkout, the
   report's path, the plans folder, the issues of the report and the
   leftovers; for the plan stage, the unit, the checkout, the plans folder and
-  the plan-stage message. It suggests what may help, such as what the owner was already told and where (owner,
+  the message that the plan stage writes after the approval. It suggests what may help, such as what the owner was already told and where (owner,
   2026-12-03).
 - The handover ends with a block that the step prints and the session copies
   word for word. It tells the next turn that it must show the owner the
