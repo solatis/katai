@@ -681,6 +681,13 @@ class MainTest(unittest.TestCase):
         with open(path) as f:
             self.assertEqual(f.read(), before)
 
+    def test_a_refused_entry_leaves_the_plans(self):
+        self.call("open")
+        self.refusal = "the worktree holds changes"
+        status, _, _ = self.call("review", "--issue", "b", "--approved", "a", "--unit", "u")
+        self.assertEqual(status, 2)
+        self.assertEqual(self.status_on_disk("a"), "approved")
+
     def test_every_step_of_an_issue_names_its_worktree(self):
         texts = step.read_texts(step.STEPS_FOLDER)
         # A branch name that no text of the steps holds shows where the value

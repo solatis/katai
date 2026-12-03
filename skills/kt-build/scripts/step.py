@@ -1221,15 +1221,15 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     #    state by a fresh read. A read that fails prints one line with the
     #    reason, and the run file stays as it was, so that the same command
     #    runs the step again.
-    # 3. We write the status that the call sets into the plan's file and into
+    # 3. A step of an issue brings the unit's worktree to the issue's branch
+    #    before anything is written. A refusal leaves the run and the plans as
+    #    they were, and the same command runs the step again once the
+    #    worktree holds no change.
+    # 4. We write the status that the call sets into the plan's file and into
     #    the state, before the step is put together, because the issues'
     #    starts read the statuses. The run file then records the new status,
     #    so that a later call and the plans folder agree. A write that fails
     #    prints one line, and the same command writes the status again.
-    # 4. A step of an issue brings the unit's worktree to the issue's branch
-    #    before anything is recorded. A refusal leaves the run as it was, and
-    #    the same command runs the step again once the worktree holds no
-    #    change.
     # 5. We put the step together, and record the state and the facts in the
     #    run file.
     # 6. We print the step only after the run file is written, and print
@@ -1277,14 +1277,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
                                 "same command again" % reason)
             state = state._replace(pulls=pulls)
 
-        # 3. write the status
-        if step != "open":
-            folder = labelled(state, "plans")
-            changes = [(p, status_change(step, p, facts)) for p in state.plans]
-            state = state._replace(plans=[write_status(folder, p, status) if status else p
-                                          for p, status in changes])
-
-        # 4. enter the unit's worktree
+        # 3. enter the unit's worktree
         if step != "open":
             plan = plan_of_issue(state, facts)
             # `open` stopped where the unit has no single worktree. A plan
@@ -1294,6 +1287,13 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
                            plan.get("Branch"), base_ref(state, facts))
             if reason:
                 raise StepError(reason)
+
+        # 4. write the status
+        if step != "open":
+            folder = labelled(state, "plans")
+            changes = [(p, status_change(step, p, facts)) for p in state.plans]
+            state = state._replace(plans=[write_status(folder, p, status) if status else p
+                                          for p, status in changes])
 
         # 5. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
