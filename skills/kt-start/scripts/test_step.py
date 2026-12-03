@@ -172,19 +172,19 @@ class StageOfTest(unittest.TestCase):
                 plan("a"), [{**branch("a", "merged", 5, None), "local": False}], [],
                 "merged outside the stages"),
             "an open pull request of a reviewed plan": (
-                plan("a", status="reviewed"), [branch("a", "open", 5, 2)], [pull(5, "a")],
+                plan("a", status="reviewed"), [branch("a", "open", number=5, commits=2)], [pull(5, "a")],
                 "merge, the build review approved"),
             # The merged pull request is tested before the status, because
             # the merge of a reviewed plan's pull request outside the stages
             # leaves its plan behind.
             "a merged pull request of a reviewed plan": (
-                plan("a", status="reviewed"), [branch("a", "merged", 5, 2)], [],
+                plan("a", status="reviewed"), [branch("a", "merged", number=5, commits=2)], [],
                 "merged outside the stages"),
             "an open pull request of a reviewed plan whose head ended red": (
-                plan("a", status="reviewed"), [branch("a", "open", 5, 2)],
+                plan("a", status="reviewed"), [branch("a", "open", number=5, commits=2)],
                 [{**pull(5, "a"), "checks": "FAILURE"}], "build, checks and review"),
             "a closed pull request of a reviewed plan": (
-                plan("a", status="reviewed"), [branch("a", "closed", 5, 2)], [],
+                plan("a", status="reviewed"), [branch("a", "closed", number=5, commits=2)], [],
                 "merge, the build review approved"),
         }
         for name, (p, branches, pulls, expected) in cases.items():
