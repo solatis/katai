@@ -15,11 +15,13 @@ line of one that is not says which failed:
   `Merge when:` line holds only the words above. A pull request with no
   plan is not this stage's to merge.
 - Its plan reads `Status: reviewed`. The build stage writes that status when
-  the owner approves the build review of the pull request, and sets it back
-  to `approved` when it shows that review again, as after a fix of a head
-  that ended red. A plan that reads
-  `approved` stops its pull request, and the owner's way past it is the
-  build review.
+  the owner approves the build review of the pull request. It shows that
+  review again only where the checks of the head read red, which takes the
+  issue back to its CI, and it then sets the status back to `approved`. A plan
+  that reads `approved` stops its pull request, and the owner's way past it is
+  the build review. Under `checks passed`, a reviewed plan whose head reads
+  red stops here on its checks. The owner may overrule them, or type
+  `kt-build`, which takes the issue back to its CI and its review.
 - Its head SHA on GitHub is the local branch's head, so the code that lands
   is the code that was pushed. A commit pushed after the owner approved the
   build review lands without a second review, because the status names no
@@ -83,5 +85,5 @@ The plans' statuses say which pull requests the owner approved in the build's
 review, so this stage does not ask the owner which pull requests to merge.
 Unresolved review threads that people other than the owner started are listed
 to the owner with their pull request. Under `threads resolved` they stop it.
-Otherwise the merge goes on, unless the host itself requires resolved threads,
-whose `BLOCKED` stops it.
+Otherwise the merge goes on, unless the host itself requires resolved threads.
+GitHub then reports the merge state `BLOCKED`, which stops the pull request.
