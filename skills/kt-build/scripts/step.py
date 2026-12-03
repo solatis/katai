@@ -672,8 +672,8 @@ def handover_parts(state, facts):
 
 def handover_values(state, facts):
     """Return the values of the step `handover`: the unit, the plans folder,
-    the plans that the merge lands with their statuses, the checkout, the
-    handover tools, and the merge's step script in two forms.
+    the files of the plans that the merge lands, which all read `reviewed`
+    here, the checkout, the handover tools, and the merge's step script in two forms.
 
     The session runs the merge's step script by the path that the build ran
     by, which the `allowed-tools` lines of the build, plan and seed skills
@@ -683,8 +683,7 @@ def handover_values(state, facts):
     """
     script = merge_script(facts["script"])
     return {"unit": unit_of_run(state, facts), "plans_folder": labelled(state, "plans"),
-            "plans": bullets(["%s, Status: %s" % (p["file"], p.get("Status"))
-                              for p in plans_to_merge(state, facts)]),
+            "plans": bullets([p["file"] for p in plans_to_merge(state, facts)]),
             "checkout": labelled(state, "checkout"),
             "handover_tools": handover_tools.tools_entry(state.handover_tools),
             # The installer normalises the paths of its rules the same way,
