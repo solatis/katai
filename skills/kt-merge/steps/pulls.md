@@ -47,14 +47,14 @@ line of one that is not says which failed:
 - Its base is the base branch, or the branch of a pull request that lands
   before it in this run.
 
-Every condition is judged, and a stop wins over a wait: a pull request that
-one condition stops and another makes wait is stopped, so that it never
-waits for a condition while another one already stops it.
+Every condition is judged. A pull request that one condition stops and
+another makes wait is stopped, so that it never waits while another
+condition already stops it.
 
 A pull request that waits, for checks or a review that may still come,
 lands after the others, through the step `wait`, and so does every pull
 request stacked on it. A pull request that stopped stops every one stacked
-on it: tell the owner which condition failed and why, and the owner
+on it. Tell the owner which condition failed and why, and the owner
 decides. The others proceed.
 
 The owner may overrule a failed check or unresolved threads by saying so in
