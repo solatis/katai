@@ -17,7 +17,9 @@ slug for all of its issues. Words that name every plan, such as "all plans",
 take every plan of the plans folder. The issue of a plan that is neither
 approved nor reviewed then stops, and the others go on. Without an argument
 the issues are those of every approved plan, and of every reviewed plan,
-whose build review the owner approved and whose issue is past the build.
+whose build review the owner approved. A reviewed issue is past the build,
+unless its head ended red after the approval, which takes it back to its CI
+and its review.
 
 Run this command. Where the argument names issues, add
 `--issues "<the item, branch or slug words>"` after `open`, and where it names
