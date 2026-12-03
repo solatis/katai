@@ -309,8 +309,8 @@ def build_script(script):
 
 
 def approved_plans(state, unit):
-    """Return the file names of the unit's plans in the State, where every
-    one of them reads `Status: approved`.
+    """Return the file names of the unit's plans in the State, and only
+    where every one of them reads `Status: approved`.
 
     Raises StepError that names the step `approve` where the plans folder
     could not be read, where the unit has no plan, or where a plan of the
@@ -318,6 +318,8 @@ def approved_plans(state, unit):
     takes only the unit's approved plans and leaves out the others without a
     word.
     """
+    # The read puts the reason that the plans folder could not be read
+    # under the label `plan`.
     if state.by_label.get("plan"):
         raise StepError("the plans folder could not be read: %s; approve the plans as the "
                         "step approve says" % state.by_label["plan"][0])
@@ -357,6 +359,8 @@ def handover_values(state, facts):
     plans = approved_plans(state, values["unit"])
     return {**values, "plans": bullets(plans), "checkout": labelled(state, "checkout"),
             "handover_tools": handover_tools.tools_entry(state.handover_tools),
+            # The installer normalises the paths of its rules the same way,
+            # by their text and without following links.
             "build_script": script, "resolved_build_script": os.path.normpath(script)}
 
 
