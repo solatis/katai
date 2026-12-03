@@ -452,6 +452,13 @@ def merge_hold(plan, state):
     return "pull request #%s, checks %s" % (pull["number"], pull["checks"])
 
 
+def merge_holds(state, facts):
+    """Return one line per plan that holds the merge of the run's unit back,
+    its slug and its reason, in the order of the plans folder."""
+    return ["%s: %s" % (slug_of(p), merge_hold(p, state)) for p in plans_to_merge(state, facts)
+            if merge_hold(p, state)]
+
+
 def issue_when_unit_ready(state, facts):
     """Return the issue of the call where the run's unit is ready for the
     merge, as `merge_hold` judges each plan that the merge lands, or None."""
@@ -459,7 +466,7 @@ def issue_when_unit_ready(state, facts):
     # A unit with no plan left to merge has nothing to hand over. The
     # outcome is for the call's own issue, which every call after `open`
     # names, as `parse_args` requires.
-    if plans and all(merge_hold(p, state) is None for p in plans):
+    if plans and not merge_holds(state, facts):
         return facts.get("issue")
     return None
 
@@ -650,8 +657,7 @@ def message_values(state, facts):
         p["number"], p["head"], p["base"], p["sha"], p["checks"], p["review"])
         for p in state.pulls or []]
     plans = plans_to_merge(state, facts)
-    held = ["%s: %s" % (slug_of(p), merge_hold(p, state)) for p in plans
-            if merge_hold(p, state)]
+    held = merge_holds(state, facts)
     # "none" says that no plan holds the merge back, so the unit is ready,
     # and the message then leads to the handover.
     return {**issues_values(state, facts), "pulls": bullets(pulls),
@@ -1105,7 +1111,7 @@ def checked_ready(state, facts):
     the merge back.
     """
     plans = plans_to_merge(state, facts)
-    held = ["%s: %s" % (slug_of(p), merge_hold(p, state)) for p in plans if merge_hold(p, state)]
+    held = merge_holds(state, facts)
     if not plans or held:
         raise StepError("the unit %s is not ready for the merge (%s); run the step `message`"
                         % (unit_of_run(state, facts), "; ".join(held) or "no plan to merge"))
