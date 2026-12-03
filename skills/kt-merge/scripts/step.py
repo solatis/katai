@@ -71,6 +71,16 @@ Waiting = namedtuple("Waiting", "condition detail")
 # The check states of GitHub's rollup that a watcher can still see pass.
 # `none` is a head on which no check has started yet.
 NOT_FINAL = ("PENDING", "EXPECTED", "none")
+# The owner's overrule of one condition of one issue, on the head that the
+# owner saw: the full commit or a prefix of it.
+Overrule = namedtuple("Overrule", "slug condition head")
+# The conditions that the owner may overrule in words, by the word that the
+# option `--overrule` names each. A missing review that the host requires
+# waits instead.
+OVERRULABLE = {"checks": CHECKS, "threads": THREADS}
+# The shortest prefix of a commit that an overrule may name, as git shortens
+# a commit by default.
+SHORT_HEAD = re.compile(r"[0-9a-f]{7,40}")
 # Whether a pick of the end of a run asks for a pull request that waits, or
 # for none, named so that a call shows which of the two it picks.
 SOME_WAIT, NONE_WAIT = "some wait", "none waits"
@@ -307,18 +317,27 @@ def merge_state_answer(pull, style):
     return Stopped(MERGE_STATE, "merge state %s" % pull["merge"])
 
 
-def ready_or_reason(plan, state, landing, style=None):
+def overruled(answer, pull, overrules):
+    """Return whether one of the owner's overrules passes the Stopped answer
+    on the pull request's head."""
+    return isinstance(answer, Stopped) and any(
+        o.condition == answer.condition and pull["oid"].startswith(o.head) for o in overrules)
+
+
+def ready_or_reason(plan, state, landing, style=None, overrules=()):
     """Return None where the plan's pull request may merge, Waiting where it
     waits on a condition that time can meet, or the Stopped that says which
     condition failed.
 
     landing holds the branches of the pull requests that land before this one
-    in the run, and style the merge style the owner answered in this run,
-    where the plan names none.
+    in the run, style the merge style the owner answered in this run where
+    the plan names none, and overrules the owner's Overrules of this issue.
     """
     # Every condition of the plan's merge rule must hold, and the first that
-    # fails is the answer. The plan, the rule and the head have their places
-    # for a reason, which each note says.
+    # fails is the answer. A Stopped whose condition the owner overruled on
+    # the pull request's head does not stop it, and the chain goes on, so a
+    # push after the owner's words asks again. The plan, the rule and the
+    # head have their places for a reason, which each note says.
     #
     # A pull request without a plan is not this stage's, and nothing else is
     # read for it.
@@ -349,7 +368,31 @@ def ready_or_reason(plan, state, landing, style=None):
         else Stopped(BASE, "its base %s is neither the base nor a branch that lands before it"
                      % pull["base"]),
     )
-    return next((a for a in answers if a), None)
+    return next((a for a in answers if a and not overruled(a, pull, overrules)), None)
+
+
+def parse_overrule(text):
+    """Return the Overrule that one value of the option `--overrule`,
+    `<slug>:<condition>:<head>`, names.
+
+    Raises StepError where the value has another form or its condition is
+    not one of OVERRULABLE.
+    """
+    slug, _, rest = text.strip().partition(":")
+    word, _, head = rest.partition(":")
+    if not slug or not SHORT_HEAD.fullmatch(head.lower()):
+        raise StepError("--overrule takes <slug>:<condition>:<head>, with the head's commit")
+    if word not in OVERRULABLE:
+        raise StepError("the owner may overrule only %s, and no %s" % (
+            " and ".join(OVERRULABLE), word))
+    return Overrule(slug, OVERRULABLE[word], head.lower())
+
+
+def overrules_of(facts, slug):
+    """Return the owner's Overrules of the issue slug, from the overrules
+    that `open` received, joined by commas."""
+    found = [parse_overrule(t) for t in listed(facts, "overrule")]
+    return [o for o in found if o.slug == slug]
 
 
 def judged(state, facts):
@@ -370,7 +413,10 @@ def judged(state, facts):
         elif plan.get("Base") in waiting:
             answer = Waiting(PARENT_WAITS, "it stacks on %s, which waits" % plan.get("Base"))
         else:
-            answer = ready_or_reason(plan, state, landing)
+            # Each issue is judged with the overrules that `open` received for
+            # it.
+            answer = ready_or_reason(plan, state, landing,
+                                     overrules=overrules_of(facts, slug_of(plan)))
         kind = answer_kind(answer)
         if kind == "ready":
             landing.append(plan.get("Branch"))
@@ -536,11 +582,25 @@ def lacks_merge_style(state, facts):
     return not merge_style_of(state, facts)
 
 
+def passes_blocked(state, facts):
+    """Return whether the owner's overrule of a failed check passes the
+    issue's `BLOCKED` merge state, which only the host's admin override
+    merges."""
+    pull = pull_of(plan_of_issue(state, facts) or {}, state)
+    overrules = overrules_of(facts, facts.get("issue") or "")
+    return bool(pull and pull["merge"] == "BLOCKED" and any(
+        o.condition == CHECKS and pull["oid"].startswith(o.head) for o in overrules))
+
+
 def land_parts(state, facts):
-    """Return the part of the issue's merge style, and the rules of handing
-    the merge to a skill."""
+    """Return the part of the issue's merge style, the part of the admin
+    override where the overrule passes a `BLOCKED` merge state, and the
+    rules of handing the merge to a skill."""
     style = merge_style_of(state, facts)
-    return [STYLE_PARTS.get(style, "land-unknown"), "handing"]
+    # The part of the admin override also stands under a fast-forward, where
+    # it refuses the overrule, because a push has no admin override.
+    overrule = ["land-overrule"] if passes_blocked(state, facts) else []
+    return [STYLE_PARTS.get(style, "land-unknown")] + overrule + ["handing"]
 
 
 def release_lines(plan, state):
@@ -635,10 +695,17 @@ def frame_values(state, facts):
             "owner": labelled(state, "owner")}
 
 
+def overrule_word(condition):
+    """Return the word by which the option `--overrule` names a condition,
+    or None where the owner may not overrule it."""
+    return next((w for w, c in OVERRULABLE.items() if c == condition), None)
+
+
 def pull_line(plan, answer, state):
     """Return the line of one pull request of the run: ready, merged outside,
-    waiting with what it waits on, or stopped with its reason, and other
-    people's open threads."""
+    waiting with what it waits on, or stopped with its reason and the value
+    by which the owner may overrule the stop, and other people's open
+    threads."""
     pull = pull_of(plan, state)
     head = "branch %s (#%s)" % (plan.get("Branch"), pull["number"] if pull else "-")
     threads = (", %s open threads of other people" % pull["threads"]) \
@@ -648,6 +715,10 @@ def pull_line(plan, answer, state):
         return "%s: merged outside the stages" % slug_of(plan)
     if kind == "waiting":
         return "%s: %s, waits on %s%s" % (slug_of(plan), head, answer.detail, threads)
+    word = overrule_word(answer.condition) if kind == "stopped" else None
+    if word and pull:
+        return "%s: %s, stopped: %s, which the owner may overrule as `%s:%s:%s`%s" % (
+            slug_of(plan), head, answer.detail, slug_of(plan), word, pull["sha"], threads)
     if kind == "stopped":
         return "%s: %s, stopped: %s%s" % (slug_of(plan), head, answer.detail, threads)
     return "%s: %s, ready%s" % (slug_of(plan), head, threads)
@@ -660,7 +731,7 @@ def pulls_values(state, facts):
     run = run_plans(state, facts)
     lines += ["%s: merged outside the stages; name it to run what is left of it" % slug_of(p)
               for p in state.plans if merged_outside(p, state) and p not in run]
-    return {"pulls": bullets(lines)}
+    return {"pulls": bullets(lines), "overrules": facts.get("overrule") or "none"}
 
 
 def main_checkout(state):
@@ -684,7 +755,8 @@ def issue_answer(state, facts):
     landed = set(listed(facts, "landed"))
     branches = [p.get("Branch") for p in state.plans if slug_of(p) in landed]
     return ready_or_reason(plan, state, [labelled(state, "base")] + branches,
-                           merge_style_of(state, facts))
+                           merge_style_of(state, facts),
+                           overrules_of(facts, facts.get("issue") or ""))
 
 
 def issue_values(state, facts):
@@ -715,6 +787,7 @@ def issue_values(state, facts):
             pull["number"], pull["sha"], pull["checks"], pull["merge"], pull["review"],
             plan.get("PR title") or "")) if pull else "none open",
         "ready": ready,
+        "head": pull["sha"] if pull else "none",
         "merge_style": merge_style_of(state, facts) or "unknown",
         "merge_skill": merge.group(1) if merge else "kt-github",
         "tracker_skill": skill_of(TRACKER_STEP, plan) or "none",
@@ -774,7 +847,7 @@ def closing_values(state, facts):
     return {"landed": ", ".join(listed(facts, "landed")) or "none",
             "postmortems": ", ".join(listed(facts, "postmortems")) or "none",
             "kept_worktrees": ", ".join(listed(facts, "kept_worktrees")) or "none",
-            "pulls": bullets(pulls)}
+            "pulls": bullets(pulls), "overrules": facts.get("overrule") or "none"}
 
 
 def wait_line(plan, answer):
@@ -822,6 +895,10 @@ PICKED = Option("issues", value=None, optional=False)
 # The unit that the run was opened for, which the command carries where the
 # run has one.
 KEEP_UNIT = Option("unit", value=None, optional=True)
+# The owner's overrules that the run holds, which the command carries where
+# the run has some, and the overrules that the owner's words add to them.
+KEEP_OVERRULE = Option("overrule", value=None, optional=True)
+OVERRULE = Option("overrule", value=None, optional=False)
 # A plan that `cleanup` kept, because a row of its audit is not settled, so
 # that its unit is not complete.
 KEPT = Option("kept", value="yes", optional=False)
@@ -845,9 +922,22 @@ def go_on(words="the issue is done"):
 
 
 def same_run(state, facts):
-    """Return the owner's pick and the unit of the run, for an outcome that
-    opens the run again."""
-    return {"issues": facts.get("issues"), "unit": facts.get("unit")}
+    """Return the owner's pick, the unit and the overrules of the run, for an
+    outcome that opens the run again."""
+    return {"issues": facts.get("issues"), "unit": facts.get("unit"),
+            "overrule": facts.get("overrule")}
+
+
+def new_overrule(state, facts):
+    """Return the owner's pick and the unit of the run, for the outcome that
+    opens the run again with the overrules that the owner's words give."""
+    return {"issues": facts.get("issues"), "unit": facts.get("unit"), "overrule": None}
+
+
+# The outcome of a step that shows stopped pull requests, where the owner
+# overrules a failed check or unresolved threads in words.
+OVERRULED = Outcome("the owner overruled a stop", "open", (KEEP_ISSUES, KEEP_UNIT, OVERRULE),
+                    new_overrule)
 
 
 def spans_units(state, facts):
@@ -871,6 +961,7 @@ STEPS = {
         Outcome("no pull request is ready, and one waits", "wait", (), none_ready(SOME_WAIT)),
         Outcome("no pull request is ready, and none waits", "closing", (),
                 none_ready(NONE_WAIT)),
+        OVERRULED,
     ), None),
     "merge-style": Step("ask the merge style", fixed_parts("merge-style", "facts"),
                         issue_values, (
@@ -930,11 +1021,13 @@ STEPS = {
     ), None),
     "wait": Step("wait for the pull requests that wait", fixed_parts("closing", "wait"),
                  wait_values, (
-        Outcome("a watcher reported", "open", (KEEP_ISSUES, KEEP_UNIT), same_run),
+        Outcome("a watcher reported", "open", (KEEP_ISSUES, KEEP_UNIT, KEEP_OVERRULE), same_run),
+        OVERRULED,
     ), None),
-    "closing": Step("the closing lines", fixed_parts("closing"), closing_values, (), None),
+    "closing": Step("the closing lines", fixed_parts("closing"), closing_values, (OVERRULED,),
+                    None),
 }
-OPEN_OPTIONS = (KEEP_ISSUES, Option("unit", value=None, optional=True))
+OPEN_OPTIONS = (KEEP_ISSUES, KEEP_UNIT, KEEP_OVERRULE)
 # The removal of the unit's worktree and the steps of the postmortem take the
 # unit, the steps that act on the whole run take neither, and every other
 # later step takes the issue.
@@ -1155,8 +1248,15 @@ def with_call_facts(facts, call_facts, step):
     """Return the recorded facts with those of a call added: the owner's
     merge style kept for its issue, the issue of a step after `cleanup`
     added to the issues done, and the unit of `after-unit` added to the
-    units whose postmortem ran."""
+    units whose postmortem ran.
+
+    Raises StepError where a merge style or an overrule of the call is not
+    one that the stage takes.
+    """
     facts = {**facts, **call_facts}
+    # An overrule is checked where it enters, so that a later step trusts it.
+    for text in listed(facts, "overrule"):
+        parse_overrule(text)
     if "merge_style" in facts:
         if not valid_style(facts["merge_style"]):
             raise StepError("--merge-style is one of %s" % ", ".join(sorted(STYLE_PARTS)))

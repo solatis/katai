@@ -107,6 +107,16 @@ SITUATIONS = {
                 pulls=[pull(1, "a", checks="PENDING")], ci="buildkite"), {"issue": "a"}),
     "a pull request that waits for a review": (
         a_state([plan("a")], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]), {"issue": "a"}),
+    "an overruled issue": (
+        a_state([plan("a")], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
+                ci="buildkite"), {"issue": "a", "overrule": "a:checks:" + HEAD[:12]}),
+    "an overruled issue under a fast-forward": (
+        a_state([plan("a", style="fast-forward")],
+                pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")], ci="buildkite"),
+        {"issue": "a", "overrule": "a:checks:" + HEAD[:12]}),
+    "an overruled check that the host does not block on": (
+        a_state([plan("a")], pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
+                ci="buildkite"), {"issue": "a", "overrule": "a:checks:" + HEAD[:12]}),
 }
 
 
@@ -123,7 +133,7 @@ class StepsTest(unittest.TestCase):
 
     def test_only_a_last_step_has_no_outcome(self):
         last = {n for n, s in step.STEPS.items() if not s.outcomes}
-        self.assertEqual(last, {"stop", "closing"})
+        self.assertEqual(last, {"stop"})
 
     def test_each_parts_function_returns_the_parts_of_its_situation(self):
         def waiting(state, facts):
@@ -137,6 +147,13 @@ class StepsTest(unittest.TestCase):
             "a skill for the tracker": (step.item_parts, ["item-skill"]),
             "a GitHub issue": (step.item_parts, ["item-github"]),
             "an item of another tracker": (step.item_parts, ["item-other"]),
+            "an overruled issue": (step.land_parts, ["land-squash", "land-overrule", "handing"]),
+            "an overruled issue under a fast-forward": (
+                step.land_parts, ["land-fast-forward", "land-overrule", "handing"]),
+            # The host merges an UNSTABLE pull request without its admin
+            # override.
+            "an overruled check that the host does not block on": (
+                step.land_parts, ["land-squash", "handing"]),
             "a waiting pull request": (
                 waiting, "- a: waits on checks PENDING on the head; watch: checks by `kt-github`"
                          "\n- b: it stacks on a, which waits, and its parent's watch reports it"),
@@ -150,6 +167,12 @@ class StepsTest(unittest.TestCase):
             with self.subTest(name):
                 state, facts = SITUATIONS[name]
                 self.assertEqual(parts(state, facts), expected)
+
+
+def overrule(word, head=HEAD[:12]):
+    """Return the owner's Overrule of the condition that word names, on the
+    issue `a` and the head given."""
+    return step.Overrule("a", step.OVERRULABLE[word], head)
 
 
 class ReadyOrReasonTest(unittest.TestCase):
@@ -233,10 +256,37 @@ class ReadyOrReasonTest(unittest.TestCase):
             "a base that lands nowhere before it": (
                 a_state([plan("b", base="x")], pulls=[pull(2, "b", base="x")]),
                 (stop, step.BASE)),
+            # The rows below carry the owner's overrule as a third column.
+            "an overruled failed check": (
+                a_state([a], pulls=[pull(1, "a", checks="FAILURE")], ci="buildkite"), None,
+                overrule("checks")),
+            "an overruled failed check that the host blocks on": (
+                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
+                        ci="buildkite"), None, overrule("checks")),
+            "overruled threads": (
+                a_state([plan("a", when="host rule, threads resolved")],
+                        pulls=[pull(1, "a", threads=2)]), None, overrule("threads")),
+            "an overruled check and a required review": (
+                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED",
+                                         review="REVIEW_REQUIRED")], ci="buildkite"),
+                (wait, step.REVIEW), overrule("checks")),
+            "an overruled check and a change request": (
+                a_state([a], pulls=[pull(1, "a", checks="FAILURE", changes=["x"])],
+                        ci="buildkite"), (stop, step.CHANGES), overrule("checks")),
+            "an overruled check and a conflict": (
+                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="DIRTY")],
+                        ci="buildkite"), (stop, step.MERGE_STATE), overrule("checks")),
+            "an overruled check and a head that differs": (
+                a_state([a], branches=[branch("a", head="b" * 40)],
+                        pulls=[pull(1, "a", checks="FAILURE")], ci="buildkite"),
+                (stop, step.HEAD_DIFFERS), overrule("checks")),
+            "an overrule of another head": (
+                a_state([a], pulls=[pull(1, "a", checks="FAILURE")], ci="buildkite"),
+                (stop, step.CHECKS), overrule("checks", "b" * 12)),
         }
-        for name, (state, expected) in cases.items():
+        for name, (state, expected, *overrules) in cases.items():
             with self.subTest(name):
-                answer = step.ready_or_reason(state.plans[0], state, [])
+                answer = step.ready_or_reason(state.plans[0], state, [], overrules=overrules)
                 self.assertEqual((type(answer), answer.condition) if answer else None, expected)
 
     def test_a_child_of_a_landed_issue_whose_slug_is_not_its_branch_may_merge(self):
@@ -403,6 +453,16 @@ class NextStepTest(unittest.TestCase):
         with self.assertRaises(step.StepError):
             step.with_call_facts({}, {"issue": "a", "merge_style": "rebase"}, "land")
 
+    def test_an_overrule_of_another_condition_is_refused(self):
+        # A missing review waits, and the owner may overrule no other
+        # condition than a failed check and unresolved threads.
+        for text in ("a:review:" + HEAD, "a:changes:" + HEAD, "a:checks:", "a:checks:main"):
+            with self.subTest(text):
+                with self.assertRaises(step.StepError):
+                    step.parse_overrule(text)
+        with self.assertRaises(step.StepError):
+            step.with_call_facts({}, {"overrule": "a:review:" + HEAD}, "open")
+
 
 class IssueFilesTest(unittest.TestCase):
     def test_each_file_of_an_issue_is_taken_and_no_other(self):
@@ -506,6 +566,21 @@ class MainTest(unittest.TestCase):
         self.state = Stop("no GitHub origin")
         _, out, _ = self.call("open")
         self.assertNotIn(frame, out)
+
+    def test_an_overrule_of_a_parent_lands_its_stack(self):
+        # The parent's check failed, so its child stops with it, until the
+        # owner overrules the check on the parent's head.
+        self.state = a_state([plan("a"), plan("b", "a")],
+                             pulls=[pull(1, "a", checks="FAILURE"), pull(2, "b", base="a")],
+                             ci="buildkite")
+        _, out, _ = self.call("open")
+        self.assertNotIn("the first pull request lands", next_commands(out))
+        status, out, err = self.call("open", "--overrule", "a:checks:" + HEAD)
+        self.assertEqual(status, 0, err)
+        _, facts = step.read_run(step.run_path(step.checkout_top(self.root), self.home))
+        self.assertEqual(facts["order"], "a:ready,b:ready")
+        self.assertEqual(argv_of(next_commands(out)["the first pull request lands"])[:3],
+                         ["land", "--issue", "a"])
 
     def test_a_land_judges_the_pull_requests_of_the_fresh_read(self):
         self.call("open")

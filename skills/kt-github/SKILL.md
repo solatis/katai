@@ -158,6 +158,10 @@ gh pr merge <n> --squash --subject "<title> (#<n>)" --body "<body>"
   out the base, which fails in a linked worktree.
 - Many repos allow squash and rebase only; a plain `--merge` fails with
   "merge commits are not allowed".
+- Where the owner overrules a failed check that the base's protection
+  blocks on, the command takes `--admin`, the host's admin override. It
+  also passes every other protection of the base. A refusal, as for an
+  account without admin rights, is reported and never retried another way.
 
 Verify instead of assuming:
 
@@ -194,6 +198,8 @@ gh pr merge <n> --merge
   the command passes no `--subject` and no `--body`.
 - The command takes no `--delete-branch`, for the reasons "Squash-merge"
   gives.
+- Where the owner overrules a failed check that the base's protection
+  blocks on, the command takes `--admin`, as "Squash-merge" says.
 
 Verify instead of assuming:
 
@@ -221,9 +227,10 @@ gh pr view <n> --json state -q .state        # must be MERGED
 
 GitHub marks the PR merged when its head commit becomes reachable from the
 base. A push rejected by a ruleset (required status checks, linear history)
-is reported, never forced. A branch that is no longer a fast-forward is
-rebased first (Review follow-ups) and its checks run again on the new head
-before the push.
+is reported, never forced. A push has no admin override, so an overrule of
+a blocked check cannot land by a fast-forward. A branch that is no longer a
+fast-forward is rebased first (Review follow-ups) and its checks run again
+on the new head before the push.
 
 ## Stacked pull requests
 

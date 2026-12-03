@@ -37,6 +37,17 @@ it. A pull request that stopped stops every one stacked on it: tell the
 owner which condition failed and why, and the owner decides. The others
 proceed.
 
+The owner may overrule a failed check or unresolved threads in words, and
+nothing else. The line of such a stop names the value of the overrule,
+`<slug>:<condition>:<head>`. Run the command of "the owner overruled a
+stop" with that value, joined by commas with the overrules that the run
+holds: {{overrules}}. The merge opens again and judges the run anew, so the
+pull requests stacked on the overruled one land in the same run. An
+overrule holds for the head it names, so a push asks the owner again. A
+change request, a conflict, a head that differs, findings of the step check
+and every other block are never overruled, and a review that the host
+requires waits.
+
 These are the pull requests whose pushed head the owner approved in the
 build's review, read back from the owner's review channel. Where the channel
 cannot show an approval, such as this conversation in a cleared session, ask

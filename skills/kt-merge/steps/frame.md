@@ -25,11 +25,15 @@ these.
 
 This stage opens when the owner types `kt-merge`, and only then, and that
 command is the owner's yes on the code. Per pull request in landing order, it
-lands each one that GitHub would accept by the plan's merge style, carries it
-to the release lines its plan names, closes or reports its tracker item,
-deletes the plan and closes the milestone it completes. After the last pull
-request of a unit it runs the postmortem. It never merges a head that is not
-the reviewed head, or one that GitHub would not accept.
+lands each one that its plan's merge rule accepts by the plan's merge style,
+carries it to the release lines its plan names, closes or reports its
+tracker item, deletes the plan and closes the milestone it completes. A pull
+request that waits on a condition time can meet lands once a watcher
+reports it. After the last pull request of a unit it runs the postmortem. It
+never merges a head that is not the reviewed head, or one that its merge
+rule does not accept, except where the owner overrules a failed check or
+unresolved threads in words. The `open` that a step prints, such as after a
+watcher's report, goes on with the stage that the owner opened.
 
 The state comes from GitHub, the plans folder and this checkout, never from
 the conversation: a build-stage message that says green is a claim, and
