@@ -89,11 +89,16 @@ def labelled(state, label):
     return (state.by_label.get(label) or ["unknown"])[0]
 
 
+def slug_of(plan):
+    """Return the slug of a plan, the name of its file without `-plan.md`."""
+    return plan["file"][: -len(PLAN_SUFFIX)]
+
+
 def item_of(plan):
     """Return the item that a command names for a plan: its item without the
     word `existing`, or the plan's slug where it has none."""
     item = (plan.get("Item") or "none").replace(" existing", "")
-    return plan["file"][: -len(PLAN_SUFFIX)] if item == "none" else item
+    return slug_of(plan) if item == "none" else item
 
 
 def unit_of_plan(plan):
@@ -101,7 +106,7 @@ def unit_of_plan(plan):
     build reads a plan's unit."""
     # The build writes `<slug>-handed.md` for a plan without a `Unit:` line,
     # so the seed matches the waiting units by the same rule.
-    return plan.get("Unit") or plan["file"][: -len(PLAN_SUFFIX)]
+    return plan.get("Unit") or slug_of(plan)
 
 
 def branch_and_pull(plan, branches, pulls):
