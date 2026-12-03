@@ -142,6 +142,7 @@ class FirstAndNextStepTest(unittest.TestCase):
             "drafts of one unit beside the seed report of another": (
                 a_state(plans=[plan("x", unit="a")], seed_reports=[report("b")]), {}, "unit"),
             "plans all approved": (a_state(plans=[plan("x", "approved")]), {"unit": "u"}, "stop"),
+            # `plan` puts each plan in unit u, which the facts name.
             "plans approved and reviewed": (
                 a_state(plans=[plan("a", "reviewed"), plan("b", "approved")]), {"unit": "u"},
                 "stop"),
