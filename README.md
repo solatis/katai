@@ -1,8 +1,8 @@
 # katai
 
 katai is a staged workflow for three coding agents: Claude Code, Codex and
-pi. A piece of work moves through four stages. You open `kt-start` or
-`kt-start-next` and `kt-merge` with your own command. The first two go on
+pi. A piece of work moves through four stages. You type `kt-start` or
+`kt-start-next` yourself, and later `kt-merge`. The first two go on
 into the plan stage by themselves, and the plan stage goes on into the build
 once you approve the plans:
 
@@ -40,7 +40,8 @@ Each agent starts an installed skill in its own way: Claude Code as
 runs the plan stage once it has written its report of the shaped work, and
 the last step of the plan stage runs the build once you approve the plans. A
 model opens a stage only by such a step. Where the handover plugin below is
-installed, each of these steps first hands the session over to a fresh one,
+installed and the session has its tool, each of these steps first hands the
+session over to a fresh one,
 so that the next stage starts from what is on disk and not from the earlier
 stage's whole exploration. `kt-plan` and `kt-build` resume a stage that
 stopped.
