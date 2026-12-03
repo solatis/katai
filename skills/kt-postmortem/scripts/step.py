@@ -124,9 +124,9 @@ def stop_reason(state, facts):
     if unit is None:
         return ("no unit waits for its postmortem in %s; the build marks a unit there once "
                 "every plan of the unit reads `Status: reviewed`" % labelled(state, "lessons"))
-    # A unit without a handed file goes on to its merge, and the merge would
-    # land the open pull requests of plans that are not reviewed yet. Such a
-    # plan means that the unit's build is not done.
+    # A plan that does not read reviewed means that the unit's build is not
+    # done, so the build is the unit's next stage. The merge would only stop
+    # each such plan as not reviewed.
     if unit not in state.waiting:
         if state.by_label.get(PLANS_UNREAD):
             return "the plans folder could not be read: %s" % labelled(state, PLANS_UNREAD)
