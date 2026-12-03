@@ -1,6 +1,6 @@
 ---
 name: kt-start-next
-description: Start the next unit of work -- find the candidates, from the active milestone's gap where the repository has open milestones and else from a work list the instruction files name and the owner's unstarted items, ask the owner which of them form the unit, then load their context, put their design choices to the owner and write the seed report, then open the plan stage for the unit.
+description: Start the next unit of work -- find the candidates, from the active milestone's gap where the repository has open milestones and else from a work list the instruction files name and the owner's unstarted items, ask the owner which of them form the unit, then load their context, put their design choices to the owner and write the seed report, then open the plan stage for the unit, which opens the build once the owner approves the plans.
 disable-model-invocation: true
 allowed-tools: Bash(python3 "{{skill_dir}}/../kt-start/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-start/../kt-plan/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-start/../kt-plan/scripts/attack_task.py" *), Bash(python3 "{{skill_dir}}/../kt-start/../kt-plan/../kt-build/scripts/step.py" *)
 ---
