@@ -420,17 +420,17 @@ def printed(step, state, facts, texts, script):
     return name, text
 
 
-def invoked_path(argv0):
+def invoked_path(argv0, cwd):
     """Return the path that this script was run by, with the prefix that the
-    caller wrote, made absolute from the current folder where that prefix is
-    relative. The commands that the steps print run the script by this path,
+    caller wrote, made absolute from cwd, the folder it ran in, where that
+    prefix is relative. The commands that the steps print run the script by this path,
     and the agent approves a command whose text matches a pattern of an
     `allowed-tools` line, so a pattern that matched the first command
     matches every next one. Where the script runs by another name, as under
     a test, its own path stands in."""
     if os.path.basename(argv0) != os.path.basename(__file__):
         return os.path.abspath(__file__)
-    return argv0 if os.path.isabs(argv0) else os.path.join(os.getcwd(), argv0)
+    return argv0 if os.path.isabs(argv0) else os.path.join(cwd, argv0)
 
 
 # ---------------------------------------------------------------------------
@@ -563,7 +563,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop):
     #    without it, and a call that was refused prints nothing.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
-    script = invoked_path(sys.argv[0])
+    script = invoked_path(sys.argv[0], cwd)
     try:
         # `main` parses before it reads or writes the run file, so that a
         # misspelled step or option leaves the run as it was.
