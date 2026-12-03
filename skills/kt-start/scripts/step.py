@@ -104,12 +104,18 @@ def branch_and_pull(plan, branches, pulls):
     return branch, pull
 
 
+# The words of GitHub for checks that ended red, as the build stage's step
+# script reads them.
+RED = ("FAILURE", "ERROR")
+
+
 def stage_of(plan, branches, pulls):
     """Return the stage that an issue in flight is at, and the command the
     owner types next, from its plan, its branch and its pull request."""
     # The cases are the stages of an issue in flight, and the first that
-    # applies returns. The draft plan, the merged pull request and the
-    # reviewed plan have their places for a reason.
+    # applies returns. The draft plan comes first, the merged pull request
+    # before the reviewed plan, and the reviewed plan before the open pull
+    # request, for the reasons in the notes at each.
     item = item_of(plan)
     # A draft plan comes first, because no branch is cut before its plan is
     # approved.
@@ -127,12 +133,15 @@ def stage_of(plan, branches, pulls):
     if branch and branch["state"] == "merged":
         return "merged outside the stages", "kt-merge %s, which runs what is left" % item
     # A reviewed plan comes after the merged pull request and before the open
-    # one. Its issue waits for the merge whatever state its pull request has,
-    # because the merge stage reports a pull request that it cannot land.
-    if plan.get("Status") == "reviewed":
+    # one. Its issue waits for the merge, also where its pull request is
+    # closed, because the merge stage reports a pull request that it cannot
+    # land. A head that ended red after the approval takes the issue back to
+    # the build, whose step script starts it at its CI.
+    if plan.get("Status") == "reviewed" and not (pull and pull["checks"] in RED):
         return "merge, the build review approved", "kt-merge %s" % item
-    # A plan that reaches this case reads `approved`, so its open pull request
-    # waits for the build's checks and review.
+    # A plan that reaches this case with an open pull request is not reviewed,
+    # or its head ended red, so the pull request waits for the build's checks
+    # and review.
     if pull:
         return ("build, checks and review",
                 "kt-build %s, which resumes at the checks and reviews" % item)

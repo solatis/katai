@@ -180,6 +180,9 @@ class StageOfTest(unittest.TestCase):
             "a merged pull request of a reviewed plan": (
                 plan("a", status="reviewed"), [branch("a", "merged", 5, 2)], [],
                 "merged outside the stages"),
+            "an open pull request of a reviewed plan whose head ended red": (
+                plan("a", status="reviewed"), [branch("a", "open", 5, 2)],
+                [{**pull(5, "a"), "checks": "FAILURE"}], "build, checks and review"),
             "a closed pull request of a reviewed plan": (
                 plan("a", status="reviewed"), [branch("a", "closed", 5, 2)], [],
                 "merge, the build review approved"),
