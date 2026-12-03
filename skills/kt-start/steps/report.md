@@ -93,8 +93,8 @@ Orientation section is omitted the same way where the seed gathered none.
   the orientation. Each list closes with its Verify step, which is not
   counted as a commit.
 
-A Where section, for example. Its `merge when:` line holds the merge
-rule:
+Here is an example of a Where section. Its `merge when:` line holds the
+merge rule:
 
 ```
 unit: upload-retries
