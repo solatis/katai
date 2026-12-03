@@ -31,8 +31,9 @@ GitHub and from the owner's review channel.
 It ends with this block, word for word. The block names the postmortem's
 script by its path without `..`. The next turn opens no skill, so no
 `allowed-tools` line approves its commands. The install wrote one permission
-rule per such line into the agent's settings, with the path resolved, and
-those rules approve the path in that form.
+rule into the agent's settings for each pattern of each skill's
+`allowed-tools` line, with the path resolved, and those rules approve the
+path in that form.
 
 ```
 NEXT -- you MUST do this now, before anything else:
