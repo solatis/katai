@@ -95,8 +95,9 @@ OPEN_PR_LIMIT = 50
 PLAN_KEYS = ("Status", "Item", "Unit", "Branch", "Base", "PR title", "Lands on",
              "Reviewer", "Merge style", "Merge when", "Commit checks", "PR body", "Steps")
 # The words of a plan's `Merge when:` line, the conditions under which its
-# pull request lands. A test pins them to the merge rule's bullet in the
-# seed's text of the values asked once.
+# pull request lands. `test_texts.py` compares them with the words in
+# backticks of the merge rule's bullet in kt-start's `steps/asked-once.md`,
+# which the seed asks the owner from.
 RULE_WORDS = ("host rule", "checks passed", "approved", "approved by reviewer",
               "threads resolved")
 NOTE_PATH = os.path.join(".katai", "AGENTS.md")
@@ -114,8 +115,9 @@ Stop = namedtuple("Stop", "reason")
 # What the merge decides on.
 # - by_label maps a label, such as "base" or "ci", to its values in the order
 #   they were read.
-# - plans holds one mapping per plan with its file, its header keys and its
-#   merge rule, as `with_rule` parses it.
+# - plans holds one mapping per plan with its file, its header keys, and
+#   either `rule`, the list of its merge rule's words, or `rule error`, why
+#   its `Merge when:` line cannot be judged, as `with_rule` parses it.
 # - branches holds one mapping per local branch other than the base, and one
 #   per plan's branch that is no local branch: its name, the state and the
 #   number of its pull request, the worktree that holds it, whether it is
@@ -348,7 +350,9 @@ def pull_request(pr, login):
     full_sha = (pr.get("headRefOid") or "").lower()
     # GitHub keeps the latest review of each reviewer that approves or
     # requests changes. An approval of an older commit, as before a rebase
-    # moved the head, approves no code that would land.
+    # moved the head, approves no code that would land. A reviewer whose
+    # change request such an approval replaced is then neither an approver
+    # nor a change requester.
     opinions = nodes(pr.get("latestOpinionatedReviews"))
     approvers = [printable(dig(r, "author", "login") or "") for r in opinions
                  if r.get("state") == "APPROVED"
@@ -393,7 +397,8 @@ def with_rule(plan, ci):
     of its words, or `rule error`, the refusal of the first word that is not
     one of RULE_WORDS, or of `approved by reviewer` without a `Reviewer:`
     line. A plan without the line gets the default rule. ci is the value of
-    the `ci:` line."""
+    the `ci:` line: `none`, a CI that the read found, or
+    `unknown (<reason>)`, which counts as CI, so that no check is left out."""
     line = plan.get("Merge when")
     # A plan written before the line existed is judged by the conditions the
     # merge applied to every plan then: what the host requires, and passed
@@ -401,6 +406,8 @@ def with_rule(plan, ci):
     if line is None:
         return {**plan, "rule": ["host rule"] + (["checks passed"] if ci != "none" else [])}
     words = [w.strip() for w in line.split(",") if w.strip()]
+    # Either refusal stops the pull request, and the order only decides which
+    # one the owner reads first.
     unknown_word = next((w for w in words if w not in RULE_WORDS), None)
     if unknown_word:
         return {**plan, "rule error": "the merge rule names `%s`, which is none of %s" % (
@@ -728,6 +735,9 @@ def read_record_folder(call):
 
 
 
+# Each list of the query reads at most 100 entries, the most that GitHub
+# gives for one page, and a pull request with more threads, comments or
+# reviewers loses the rest.
 PULLS_QUERY = """
 query($open: String!) {
   viewer { login }
@@ -962,6 +972,7 @@ def read_state(call, pool, checkout, github, home):
     milestones = pool.submit(read_milestones, call, repo)
     ci = read_ci(checkout.top, merged.result())
     # Each plan's merge rule is parsed once, here, and the steps trust it.
+    # `read_ci` returns the whole `ci:` line, and `with_rule` takes its value.
     plans = [with_rule(p, ci.partition(": ")[2]) for p in plans]
     fetched = fetch.result()
     local_branches, branches_reason = read_local_branches(call, base)
