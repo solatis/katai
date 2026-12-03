@@ -16,13 +16,15 @@ line of one that is not says which failed:
   plan is not this stage's to merge.
 - Its plan reads `Status: reviewed`. The build stage writes that status when
   the owner approves the build review of the pull request, and sets it back
-  to `approved` when it shows the review again. A plan that reads
+  to `approved` when it shows that review again, as after a fix of a head
+  that ended red. A plan that reads
   `approved` stops its pull request, and the owner's way past it is the
   build review.
 - Its head SHA on GitHub is the local branch's head, so the code that lands
   is the code that was pushed. A commit pushed after the owner approved the
   build review lands without a second review, because the status names no
-  commit.
+  commit. katai accepts that case, because a status that named the commit
+  would ask for a new review after every push.
 - Under `checks passed`, every check on that head passed. A check that
   still runs waits. A head without any check waits where the repository has
   CI, which may not have started, and stops where it has none.
@@ -77,8 +79,9 @@ overrule the new head again. A plan that is not reviewed, a change request,
 a conflict, a head that differs, findings of the step check and every other
 block are never overruled, and a review that the host requires waits.
 
-The plans' statuses say which pull requests the owner approved in the
-build's review, so this stage asks the owner nothing about them. Other
-people's unresolved review threads are listed to the owner with their pull
-request. Under `threads resolved` they stop it. Otherwise the merge goes on,
-unless the host itself requires resolved threads, whose `BLOCKED` stops it.
+The plans' statuses say which pull requests the owner approved in the build's
+review, so this stage does not ask the owner which pull requests to merge.
+Unresolved review threads that people other than the owner started are listed
+to the owner with their pull request. Under `threads resolved` they stop it.
+Otherwise the merge goes on, unless the host itself requires resolved threads,
+whose `BLOCKED` stops it.
