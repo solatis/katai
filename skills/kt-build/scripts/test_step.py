@@ -236,6 +236,31 @@ class StatusTest(unittest.TestCase):
 
 
 class MergeTest(unittest.TestCase):
+    def test_the_unit_to_mark_is_the_one_whose_plans_all_read_reviewed(self):
+        # Each row holds the statuses of plans a and b, whether b's pull
+        # request merged outside the stages, the first line of the unit's
+        # record or None, and whether the unit is marked. The heads play no
+        # part.
+        rows = {
+            "every plan reviewed": (("reviewed", "reviewed"), False, None, True),
+            "a plan approved": (("reviewed", "approved"), False, None, False),
+            "a plan without a status": (("reviewed", None), False, None, False),
+            # The merge lands no plan whose pull request merged outside.
+            "an approved plan that merged outside": (("reviewed", "approved"), True, None,
+                                                     True),
+            "the unit's record": (("reviewed", "reviewed"), False, "Unit: u", False),
+            "a file of another unit": (("reviewed", "reviewed"), False, "Unit: w", True),
+            "an empty record": (("reviewed", "reviewed"), False, "", True),
+        }
+        for name, ((status_a, status_b), merged, head, marked) in rows.items():
+            with self.subTest(name):
+                b = {**plan("b", "a", status=status_b)}
+                if status_b is None:
+                    b.pop("Status")
+                state = a_state(plans=[plan("a", status=status_a), b],
+                                branches=[branch("b", "merged", 2)] if merged else [])
+                self.assertEqual(step.unit_to_mark(state, {"unit": "u"}, head) == "u", marked)
+
     def test_the_unit_is_ready_for_the_merge_only_when_every_head_is_reviewed_and_green(self):
         # Each row holds the plans, the branches and the open pull requests
         # of unit u, the repository's CI, and the issue that the outcome to
@@ -750,27 +775,19 @@ class MainTest(unittest.TestCase):
         self.assertIsNone(self.handed_on_disk())
 
     def test_the_message_of_a_reviewed_unit_writes_its_handed_file(self):
-        # Each row holds the statuses of plans a and b, the first line of the
-        # file `u.md` where the lessons folder holds one, and the handed file
+        # Each row holds the statuses of plans a and b and the handed file
         # that the message writes, or None. The heads of the pull requests
-        # are still running, which holds no mark back.
+        # are still running, which holds no mark back. `unit_to_mark` holds
+        # the other cases, which its own test lists.
         handed = "Unit: u\nDate: 2026-12-03\nBranch: a\nBranch: b\n"
         rows = {
-            "every plan reviewed": (("reviewed", "reviewed"), None, handed),
-            "a plan not reviewed": (("reviewed", "approved"), None, None),
-            "the unit's record exists": (("reviewed", "reviewed"), "Unit: u", None),
-            # A file `u.md` whose first line names another unit is no record
-            # of u, as where u is `w-handed` and the file is w's handed file.
-            "a file of another unit": (("reviewed", "reviewed"), "Unit: w", handed),
+            "every plan reviewed": (("reviewed", "reviewed"), handed),
+            "a plan not reviewed": (("reviewed", "approved"), None),
         }
         running = [pull(1, "a", "PENDING"), pull(2, "b", "PENDING")]
-        for name, ((status_a, status_b), record, expected) in rows.items():
+        for name, ((status_a, status_b), expected) in rows.items():
             with self.subTest(name):
                 shutil.rmtree(self.lessons, ignore_errors=True)
-                if record:
-                    os.makedirs(self.lessons)
-                    with open(os.path.join(self.lessons, "u.md"), "w") as f:
-                        f.write(record + "\n")
                 self.state = self.on_disk(a_state(
                     plans=[plan("a", status=status_a), plan("b", "a", status=status_b)],
                     branches=[branch("a", "open", 1), branch("b", "open", 2)], pulls=running))
