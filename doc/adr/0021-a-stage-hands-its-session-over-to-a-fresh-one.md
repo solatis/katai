@@ -24,8 +24,10 @@ in the prompt box. A `claude -p` run is not supported (owner, 2026-12-03).
 ## Decision
 
 A stage hands its session over to a fresh one where its work is done and the
-next stage reads its input from disk. Four stages have a step `handover`,
-and each hands over through a handover (owner, 2026-12-03):
+next stage reads its input from disk. The seed, the plan stage, the build
+and the merge each end with a step `handover`, which opens the next stage
+in a fresh session where the session has the handover tool (owner,
+2026-12-03):
 
 - the seed, after its report, hands the unit to the plan stage;
 - the plan stage, after the approval of its plans, hands the unit to the
