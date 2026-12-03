@@ -82,10 +82,10 @@ the postmortem stage.
   the merge's; and the merge skill, the build skill, the plan skill and the
   seed's two skills name the postmortem's step script and task script.
 - The merge opens the postmortem stage once, after the closing lines of a
-  run that completed a unit, for the first unit that the run completed. Its
-  step `handover` runs the postmortem's step script with `open --unit
-<unit>`, and the postmortem goes on to the other units by the files that
-  mark them in the lessons folder, as
+  run that handed a unit, where no pull request is left waiting, for the
+  first unit that the run handed. Its step `handover` runs the postmortem's
+  step script with `open --unit <unit>`, and the postmortem goes on to the
+  other units by the files that mark them in the lessons folder, as
   [0024](0024-the-postmortem-is-a-stage-of-its-own.md) says.
 - The plan's `Status:` line is the state of an issue across the stages:
   `draft` when the plan stage writes the plan, `approved` when the owner
@@ -97,9 +97,9 @@ the postmortem stage.
 
 ## Rejected alternatives
 
-- Lifting the build, merge or postmortem skill's gate. Rejected, as record 0020 rejected
-  it for the plan skill: the model would then open a stage on a chat
-  message.
+- Lifting the build, merge or postmortem skill's gate. Rejected, as record
+  0020 rejected it for the plan skill: the model would then open a stage on
+  a chat message.
 - Reading the approval back from the owner's review channel. Rejected by the
   owner: a cleared session or another agent cannot read the channel the same
   way, and the plan is the state that the stages manage.
