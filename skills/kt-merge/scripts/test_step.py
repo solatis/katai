@@ -118,6 +118,12 @@ SITUATIONS = {
         a_state([plan("a", style="fast-forward")],
                 pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")], ci="buildkite"),
         {"issue": "a", "overrule": "a:checks:" + HEAD[:12]}),
+    "an overruled check whose re-run passed, with another block": (
+        a_state([plan("a")], pulls=[pull(1, "a", checks="SUCCESS", merge="BLOCKED")],
+                ci="buildkite"), {"issue": "a", "overrule": "a:checks:" + HEAD[:12]}),
+    "an overruled check whose re-run still runs": (
+        a_state([plan("a")], pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED")],
+                ci="buildkite"), {"issue": "a", "overrule": "a:checks:" + HEAD[:12]}),
     "an overruled check that the host does not block on": (
         a_state([plan("a")], pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
                 ci="buildkite"), {"issue": "a", "overrule": "a:checks:" + HEAD[:12]}),
@@ -157,6 +163,12 @@ class StepsTest(unittest.TestCase):
             # The host merges an UNSTABLE pull request without its admin
             # override.
             "an overruled check that the host does not block on": (
+                step.land_parts, ["land-squash", "handing"]),
+            # The overrule passes no block that its failed check is not
+            # behind.
+            "an overruled check whose re-run passed, with another block": (
+                step.land_parts, ["land-squash", "handing"]),
+            "an overruled check whose re-run still runs": (
                 step.land_parts, ["land-squash", "handing"]),
             "a waiting pull request": (
                 waiting, "- a: waits on checks PENDING on the head; watch: checks by `kt-github`"

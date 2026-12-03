@@ -593,9 +593,15 @@ def passes_blocked(state, facts):
     issue's `BLOCKED` merge state, which only the host's admin override
     merges."""
     pull = pull_of(plan_of_issue(state, facts) or {}, state)
-    overrules = overrules_of(facts, facts.get("issue") or "")
-    return bool(pull and pull["merge"] == "BLOCKED" and any(
-        o.condition == CHECKS and pull["oid"].startswith(o.head) for o in overrules))
+    if not pull or issue_answer(state, facts) is not None:
+        return False
+    # A ready pull request whose merge state still answers a stop is ready
+    # because the owner overruled the failed check behind the block. A block
+    # with nothing behind it, or with a check that still runs, never makes
+    # it ready.
+    blocked = merge_state_answer(pull, merge_style_of(state, facts),
+                                 labelled(state, "ci") != "none")
+    return overruled(blocked, pull, overrules_of(facts, facts.get("issue") or ""))
 
 
 def land_parts(state, facts):
