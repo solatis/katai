@@ -217,11 +217,8 @@ def unit_values(state, facts):
         "record_file": os.path.join(lessons, unit + ".md"),
         "task_file": os.path.join(lessons, unit + "-postmortem-task.md"),
         # `render_step` adds the path this script ran by as `script`. The task
-        # script lies beside this script, and its path keeps that prefix. The
-        # merge, and the build, the plan stage and the seed before it, run
-        # this script by a path through their own folders, and the
-        # `allowed-tools` line of each of their skills names the task script
-        # by that path too, so the agent approves the task's command.
+        # script keeps its prefix, and the `allowed-tools` lines of the skills
+        # that reach this stage name both scripts by it (ADR-0022).
         "postmortem_task": os.path.join(os.path.dirname(facts["script"]), "postmortem_task.py"),
         "standards": STANDARDS,
     }
@@ -289,7 +286,9 @@ OPEN_OPTIONS = (Option("unit", value=None, optional=True),)
 def first_step(state, facts):
     """Return the name of the step that `open` prints, for the State of the
     repository or the Stop that the read returned."""
-    # The cases are tested in order, and the first that applies returns.
+    # The cases are tested in order, and the first that applies returns. A Stop
+    # comes first, and the question which unit comes before the stops of one
+    # unit.
     #
     # A Stop is tested first, by its type, because it holds no other value.
     if isinstance(state, Stop):
@@ -483,11 +482,11 @@ def read_texts(folder):
 def allowed_options(step):
     """Return the names of the options that a call of step may carry: those
     of `open`, or for any other step those of every outcome. Every outcome
-    carries the unit alone, so every later step takes the same options. The
-    options are not kept per step, so an outcome that carried another option
-    would let every later step take that option too."""
+    carries the unit alone, so every later step takes the same options."""
     if step == "open":
         return {o.name for o in OPEN_OPTIONS}
+    # The options are not kept per step, so an outcome that carried another
+    # option would let every later step take that option too.
     return {o.name for s in STEPS.values() for out in s.outcomes for o in out.options}
 
 
