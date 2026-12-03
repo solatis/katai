@@ -39,8 +39,11 @@ Steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <
   the seed report's answer, else the login that `approvals: {{approvals}}`
   counts most often. With none of these, or with the answer "nobody", the
   line is absent.
-- `Merge when:` the seed report's `merge when:` line, without its source.
-  The merge stage judges the issue's pull request against these conditions.
+- `Merge when:` the seed report's `merge when:` line, without the source
+  after `--` that the seed report gives it. Its words are joined by commas
+  and open with `host rule`, the host's protection of the base, which is
+  part of every rule, also where a line leaves it out. The merge stage
+  judges the issue's pull request against these conditions.
 - `Merge style:`, `Commit checks:` and `PR body:` the seed report's lines for
   the merge style, the checks each commit runs and the pull request body,
   without the source after `--` that the seed report gives each value. What
