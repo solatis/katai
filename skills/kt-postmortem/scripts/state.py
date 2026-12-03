@@ -2,13 +2,18 @@
 """Read what the postmortem stage of katai acts on, for the step script of
 `kt-postmortem`.
 
-The values come from git, from GitHub through `gh`, and from the
-repository's lessons folder. `state_or_stop` returns them as a State, or a
-Stop where the stage cannot run here: a folder that is no repository of its
-own, a bare main checkout, an origin on no GitHub host, or a failure of the
-read itself. The read changes no file and writes nothing to git. It keeps
-the text that GitHub returns, such as branch names, as data that it never
-runs. A value that it cannot read is `unknown (<reason>)` under its label.
+The postmortem stage is the part of katai's workflow, opened by the skill
+`kt-postmortem`, that records the lessons of a merged unit of work. Its
+values come from git, from GitHub through `gh`, and from the repository's
+lessons folder, the folder outside every checkout where katai keeps the
+lessons of the repository's units. `state_or_stop` returns them as a State,
+or a Stop where the stage cannot run here: a folder in no git checkout, or a
+home folder that git keeps whole, a bare main checkout, an origin on no
+GitHub host, or a failure of the read itself. The read changes no file and
+writes nothing to git. It keeps the text that GitHub returns, such as branch
+names, as data that it never runs. Each value is one `<label>: <value>` line
+of the State, and a value that it cannot read is `<label>: unknown
+(<reason>)`.
 """
 
 import json
@@ -20,20 +25,23 @@ from collections import namedtuple
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 # The skill of the standards, beside this one by the same relative path in
-# the clone and in an install.
+# the clone and in an install. The step script and the task script import it
+# from here.
 STANDARDS = os.path.join(os.path.dirname(os.path.dirname(SCRIPTS)), "kt-standards")
 
 # The lines a stage stops on.
 NO_REPOSITORY = "no repository of its own"
 BARE_MAIN = "no main checkout (bare)"
 NO_GITHUB = "no GitHub origin"
-# The label of the reason a stage stops on when the read itself fails.
+# The label of the reason a stage stops on when the read itself fails. The
+# step `stop` prints the line `state: unknown (<reason>)`.
 FAILURE = "state"
 # One call of git or GitHub may take this long, and a call that takes longer
 # is cut off and its value is unknown.
 CALL_SECONDS = 20
-# katai's state folder below the home folder. `state_dir` and the run files of
-# the step script build on it, so that the path stands once in the skill.
+# katai's state folder below the home folder. `state_dir` builds on it, and
+# so do the run files of the step script, where `open` keeps what it read for
+# the later calls of the run, so that the path stands once in the skill.
 STATE_FOLDER = (".local", "state", "katai")
 # A reason longer than this is cut, so that one error does not flood the output.
 REASON_CHARS = 120
@@ -49,40 +57,48 @@ QUIET_ENV = {
 
 GITHUB_COM = "github.com"
 # The SSH, HTTPS and ssh:// forms of an address on a GitHub host, the last
-# with an optional port. Each captures the host and the path.
+# with an optional port. Each captures the host and the path. An origin in
+# another form, such as http:// or an HTTPS address with a user in it,
+# counts as no GitHub origin, as in the reads of the other stages.
 ORIGIN_FORMS = (re.compile(r"git@([^:/]+):(.+)"),
                 re.compile(r"https://([^:/@]+)/(.+)"),
                 re.compile(r"ssh://git@([^:/]+)(?::[0-9]+)?/(.+)"))
-# A host name as DNS writes it, which can name a folder and never "." or "..".
+# A host name as DNS writes it. `state_dir` makes the host a folder of its
+# path, and such a name is never "." or "..".
 HOST_NAME = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*")
 # GitHub's character sets for an account name and for a repository name.
 GITHUB_OWNER = re.compile(r"[a-z0-9-]+")
 GITHUB_NAME = re.compile(r"[a-z0-9._-]+")
 # The owner's open pull requests that the read lists to find the rules pull
-# requests among them.
+# requests among them. `gh pr list` gives the newest first, and the read
+# does not say where it cut the list, so with more open pull requests the
+# task misses the oldest rules pull requests.
 OPEN_PR_LIMIT = 200
 # The branch of a pull request that changes a rule starts with this prefix,
 # as "Changing a rule" of the standards' `rule-changes.md` names it.
 RULES_PREFIX = "rules-"
 
+# A unit is the set of issues that one seed of katai started together.
 # The ending of the file that marks a unit as waiting for its postmortem, a
 # copy of `HANDED_SUFFIX` of the merge's step script, which writes the file.
 # A test pins the two.
 HANDED_SUFFIX = "-handed.md"
-# The line that names the unit of a handed file or a candidates file, a copy
-# of `UNIT_LINE` of the merge's step script, which writes the handed file. A
-# test pins the two.
+# The first line of a handed file and of a candidates file, which names the
+# file's unit. The merge's step script writes it into the handed file by its
+# own `UNIT_LINE`, and a test pins this copy to that one.
 UNIT_LINE = "Unit: %s"
 # The ending of the file of a unit's candidate lessons, which the step
 # `candidates` writes.
 CANDIDATES_SUFFIX = "-candidates.md"
-# The heading below which the step `pick` appends the owner's answer to the
-# candidates.
+# The heading below which the step `pick`, the step where the owner picks the
+# lessons to keep, appends the owner's answer to the candidates.
 ANSWER_HEADING = "## Owner's answer"
 # The line of the owner's answer where the owner picked no lesson, which the
 # step `pick` writes in place of the numbers picked.
 PICKED_NONE = "Picked: none"
 
+# top is the top folder of the checkout that the stage runs in, and main the
+# folder of the repository's main checkout.
 Checkout = namedtuple("Checkout", "top main")
 # One entry of `git worktree list`.
 Worktree = namedtuple("Worktree", "path bare")
@@ -110,7 +126,9 @@ State = namedtuple("State", "by_label waiting candidates rule_pulls")
 # ---------------------------------------------------------------------------
 
 def printable(text):
-    """Return text with each control character replaced by a space, so data cannot start a line."""
+    """Return text with each control character replaced by a space, so that
+    a value from GitHub cannot start a line of its own in the text that the
+    step prints for the session."""
     return "".join(c if c.isprintable() else " " for c in text)
 
 
@@ -149,6 +167,7 @@ def origin_address(url):
 
 def is_own(login, repo):
     """Return True when the signed-in user is the owner of the repository's GitHub address."""
+    # `origin_address` lowercased repo already.
     return login.lower() == repo.split("/")[0]
 
 
@@ -170,6 +189,8 @@ def parse_worktrees(text):
     """Return the Worktrees of `git worktree list --porcelain`, the main checkout first."""
     trees = []
     for block in text.strip().split("\n\n"):
+        # Each line is a key and its value, and a key that stands alone, such
+        # as `bare`, gets the value "".
         fields = dict(line.partition(" ")[::2] for line in block.splitlines())
         if "worktree" in fields:
             trees.append(Worktree(fields["worktree"], "bare" in fields))
@@ -183,13 +204,19 @@ def format_checkout(top, main):
 
 
 def names_unit(text, unit):
-    """Return whether a line of text is `Unit: <unit>`."""
+    """Return whether a line of text is `Unit: <unit>`. text is None for a
+    file that could not be read, which names no unit."""
     return UNIT_LINE % unit in (text or "").splitlines()
 
 
 def answer_of(text):
     """Return the state of a candidates file: "unanswered", "picked none" or
-    "picked"."""
+    "picked".
+
+    The reader's candidates hold no such heading, so the first one is the
+    heading that the step `pick` appends. Below it, `pick.md` writes
+    `Picked: none` as a line of its own where the owner picked no lesson.
+    """
     before, heading, answer = text.partition(ANSWER_HEADING)
     if not heading:
         return "unanswered"
@@ -206,9 +233,10 @@ def waiting_and_candidates(names, read):
         # `<unit>-handed.md` marks a unit that the merge completed, and
         # `<unit>-candidates.md` holds the reader's candidates, with the
         # owner's answer below its heading once the owner picked.
-        # Each counts only where its `Unit:` line names the slug of its name,
-        # because the record of a unit such as `x-handed` is `x-handed.md`,
-        # which would otherwise read as the handed file of `x`.
+        # Each counts only where its `Unit:` line names the slug of its name.
+        # The record of a unit, the file of its lessons, is `<unit>.md`, so
+        # the record of a unit such as `x-handed` would otherwise read as the
+        # handed file of `x`.
         if name.endswith(HANDED_SUFFIX):
             unit = name[: -len(HANDED_SUFFIX)]
             if names_unit(read(name), unit):
@@ -223,7 +251,9 @@ def waiting_and_candidates(names, read):
 
 def rule_pulls_of(prs):
     """Return "#<n> (<branch>)" for each pull request of prs whose branch
-    starts with `rules-`, in their order."""
+    starts with `rules-`, in their order. The number is an integer of gh's
+    JSON and cannot start a line, and the branch is text, which `printable`
+    cleans."""
     return ["#%s (%s)" % (p.get("number"), printable(p.get("headRefName") or ""))
             for p in prs if (p.get("headRefName") or "").startswith(RULES_PREFIX)]
 
@@ -242,6 +272,8 @@ def kill_group(p):
         os.killpg(p.pid, signal.SIGKILL)
     except (AttributeError, OSError):
         p.kill()
+    # Waiting for the killed command collects its exit, and a command that
+    # has not ended after a second is left to the system.
     try:
         p.communicate(timeout=1)
     except subprocess.TimeoutExpired:
@@ -295,6 +327,7 @@ def stdout_or_reason(result, program):
     status, out, err = result
     if status == 0:
         return out, None
+    # `run` words this reason itself, with the program's name and briefly.
     if status is None:
         return None, err
     lines = [line.strip() for line in err.splitlines() if line.strip()]
@@ -326,10 +359,14 @@ def read_file(path):
 def read_checkout(call, home):
     """Return (Checkout, None), or (None, the line a stage stops on)."""
     top, reason = git_out(call, "rev-parse", "--show-toplevel")
+    # In a bare repository itself, git finds no top folder.
     if top is None:
         bare, _ = git_out(call, "rev-parse", "--is-bare-repository")
         if bare is not None and bare.strip() == "true":
             return None, BARE_MAIN
+        # `stdout_or_reason` opens the reason with `git:` only where git ran
+        # and refused, as outside any repository. Any other reason is a read
+        # that failed.
         return None, NO_REPOSITORY if reason.startswith("git:") else failure(reason)
     top = top.strip()
     # The home directory counts as no repository of its own, because a home
@@ -340,8 +377,9 @@ def read_checkout(call, home):
     if listing is None:
         return None, failure(reason)
     trees = parse_worktrees(listing)
-    # git lists the main checkout first, and marks it bare in a bare clone. A
-    # listing without an entry has no main checkout either.
+    # A linked worktree of a bare clone has a top folder, and git lists the
+    # bare clone first, marked bare, as its main checkout. A listing without
+    # an entry has no main checkout either.
     if not trees or trees[0].bare:
         return None, BARE_MAIN
     return Checkout(top, trees[0].path), None
@@ -351,6 +389,8 @@ def is_github_host(call, host):
     """Return True for github.com and for each host that gh has a login for.
 
     gh reads its login from its own configuration, without a network call.
+    Where gh is missing or has no login for the host, no `gh` call of the read
+    could reach it, so the host counts as no GitHub host.
     """
     if host == GITHUB_COM:
         return True
@@ -372,7 +412,8 @@ def read_login(call):
 
 def read_rule_pulls(call, repo):
     """Return (the owner's open pull requests whose branch starts with
-    `rules-`, as "#<n> (<branch>)", None), or (None, reason)."""
+    `rules-`, as "#<n> (<branch>)", None), or (None, reason). The owner is
+    the user signed in to gh, whom `--author @me` names."""
     out, reason = gh_out(call, "pr", "list", "-R", repo, "--state", "open", "--author", "@me",
                          "--limit", str(OPEN_PR_LIMIT), "--json", "number,headRefName")
     if out is None:
@@ -401,8 +442,9 @@ def read_lessons(folder):
 
 def lessons_of(folder):
     """Return (the waiting units, the states of the candidates files,
-    reason) of the lessons folder, with reason None where it was read and
-    no unit where it was not."""
+    reason) of the lessons folder. Where the folder was read, reason is
+    None. Where it was not, there is no unit and no candidates file, and
+    reason says why."""
     names, reason = read_lessons(folder)
     if names is None:
         return [], {}, reason
@@ -416,7 +458,10 @@ def lessons_of(folder):
 # ---------------------------------------------------------------------------
 
 def owner_line(login, repo):
-    """Return the ownership line from (login, reason)."""
+    """Return the ownership line from (login, reason). The task tells its
+    reader whether the repository is the owner's own. A repository of an
+    organization counts as shared, because its address names the
+    organization and not the owner."""
     who, reason = login
     if who is None:
         return unknown("owner", reason)
@@ -424,7 +469,9 @@ def owner_line(login, repo):
 
 
 def label_values(lines):
-    """Group `label: value` lines by their label, in the order of the lines."""
+    """Group `label: value` lines by their label, in the order of the lines.
+    The reads of the other stages give a label several lines. Here each label
+    has one line, and the steps read its first value."""
     values = {}
     for line in lines:
         # A line is cut at its first colon and space, so that a value may
@@ -455,6 +502,8 @@ def read_state(call, checkout, github, home):
 def state_or_stop(cwd, home, execute=run):
     """Return the State of the repository that cwd is in, or the Stop that
     says why the stage cannot run or the read failed."""
+    # The host is known only once `read_github` returns it, so the first two
+    # reads run without one.
     try:
         checkout, stop = read_checkout(runner(cwd, execute=execute), home)
         if stop:
@@ -463,8 +512,8 @@ def state_or_stop(cwd, home, execute=run):
         if github is None:
             return Stop(NO_GITHUB)
         return read_state(runner(cwd, host=github[0], execute=execute), checkout, github, home)
-    # The stage prints the reason as its one step, where a traceback would
-    # reach the model as text to act on.
+    # The stage prints the reason as the step `stop`, the only step of a
+    # Stop, where a traceback would reach the model as text to act on.
     except Exception as e:
         return Stop(failure("%s: %s" % (type(e).__name__, e)))
 
