@@ -112,6 +112,8 @@ release-2.x: never, settled by owner, 2026-03-02
 reviewer: none, settled by owner, 2026-03-02
 ```
 
+The `merge when:` line holds the merge rule, a value asked once.
+
 ## The two writes
 
 1. The seed report. Write it to `{{plans_folder}}/{{unit}}-seed.md`. Create
