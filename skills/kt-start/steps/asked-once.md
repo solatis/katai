@@ -21,6 +21,12 @@ answer is written, so that no later unit asks it again.
   counts most, and there is none where it counts no pull request. A unit's
   seed asks it only where the `merge style:` value, which names the style
   that more than half of those pull requests show, reads `unknown`.
+- The merge rule, the conditions under which a pull request lands. The
+  choices are `host rule`, which is always part of it, and any of
+  `checks passed`, `approved`, `approved by reviewer` and
+  `threads resolved`. The recommendation is `host rule`, with the
+  `host rule:` value as what the host already requires, and
+  `checks passed` where the `ci:` value shows CI.
 - Each release candidate that the instruction files and the covering skills
   do not name. One question per candidate, with three choices in this
   order: "takes every merge", "only when named at the plan review" and

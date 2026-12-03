@@ -57,12 +57,18 @@ class FakeGh:
                         "merged": {"nodes": []}}
             elif "states: MERGED" in query:
                 data = {"repository": {"pullRequests": {"nodes": []}}}
+            # The base of every test is unprotected on GitHub: it has no
+            # classic protection rule and no ruleset.
+            elif "branchProtectionRules" in query:
+                data = {"repository": {"branchProtectionRules": {"nodes": []}}}
             else:
                 data = {"repository": {"milestones": {"totalCount": 0}},
                         "opened": {"issueCount": 0}, "closed": {"issueCount": 0},
                         "both": {"issueCount": 0}}
             return 0, json.dumps({"data": data}), ""
         if args[:2] == ["pr", "list"]:
+            return 0, "[]", ""
+        if args[:2] == ["api", "repos/owner/repo/rules/branches/main"]:
             return 0, "[]", ""
         return 1, "", "fake gh: no answer for %s\n" % " ".join(args)
 
@@ -148,9 +154,49 @@ class ReadStateTest(unittest.TestCase):
         self.assertIn("p/mid", s.model_lines["trace"])
         self.assertEqual(s.roles_without_model, {"pi": ["explore"]})
 
+    def test_the_read_carries_the_host_rule(self):
+        s = self.read(self.work)
+        self.assertEqual(s.by_label["host rule"], ["nothing required"])
+
     def test_a_folder_that_is_no_repository_gives_a_stop(self):
         s = self.read(self.home)
         self.assertEqual(s, state.Stop(state.NO_REPOSITORY))
+
+
+class HostRuleTest(unittest.TestCase):
+    def test_the_line_names_each_requirement_of_the_base(self):
+        classic = {"pattern": "ma*", "requiresStatusChecks": True,
+                   "requiredStatusCheckContexts": ["ci"], "requiresApprovingReviews": True,
+                   "requiredApprovingReviewCount": 1, "requiresConversationResolution": True}
+        review = {"type": "pull_request",
+                  "parameters": {"required_approving_review_count": 1,
+                                 "require_code_owner_review": True}}
+        rows = {
+            "no rule and no ruleset": (([], None), ([], None), "nothing required"),
+            "a rule of another branch": (([{**classic, "pattern": "release/*"}], None),
+                                         ([], None), "nothing required"),
+            "rules that guard only the branch": (
+                ([], None), ([{"type": "deletion"}, {"type": "non_fast_forward"}], None),
+                "nothing required"),
+            "a classic rule by its pattern": (
+                ([classic], None), ([], None),
+                "checks passed (ci), approved (1), threads resolved"),
+            # The approval that both sources ask for shows once.
+            "both sources": (([classic], None), ([review, {"type": "required_signatures"}], None),
+                             "checks passed (ci), approved (1), threads resolved,"
+                             " code owner review, signed commits"),
+            "a rule katai does not know": (([], None), ([{"type": "merge_queue"}], None),
+                                           "rule merge_queue"),
+            "the classic rules unread": (
+                (None, "gh: forbidden"), ([review], None),
+                "approved (1), code owner review, classic rules unknown (gh: forbidden)"),
+            "both unread": ((None, "gh: a"), (None, "gh: b"),
+                            "classic rules unknown (gh: a), rulesets unknown (gh: b)"),
+        }
+        for name, (protection_rules, rulesets, expected) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(state.format_host_rule(protection_rules, rulesets, "main"),
+                                 "host rule: " + expected)
 
 
 class LabelValuesTest(unittest.TestCase):

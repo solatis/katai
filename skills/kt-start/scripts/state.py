@@ -20,6 +20,7 @@ its label.
 
 import concurrent.futures
 import datetime
+import fnmatch
 import json
 import os
 import re
@@ -471,6 +472,75 @@ def format_approvals(prs):
     return "approvals: " + ", ".join(parts + ["none %d" % sum(1 for a in approvers if not a)])
 
 
+def classic_requirements(protection_rules, base):
+    """Return what the classic protection rule of the base requires before a
+    merge, one phrase per requirement, or [] where no rule covers the base."""
+    # A classic rule names its branches by a pattern, such as `release/*`, so
+    # the rule of the base is the one whose pattern matches its name.
+    rule = next((r for r in protection_rules
+                 if fnmatch.fnmatchcase(base, r.get("pattern") or "")), None)
+    if rule is None:
+        return []
+    checks = ", ".join(printable(c) for c in rule.get("requiredStatusCheckContexts") or [])
+    return [phrase for wanted, phrase in (
+        (rule.get("requiresStatusChecks"), "checks passed (%s)" % checks),
+        (rule.get("requiresApprovingReviews"),
+         "approved (%d)" % (rule.get("requiredApprovingReviewCount") or 0)),
+        (rule.get("requiresCodeOwnerReviews"), "code owner review"),
+        (rule.get("requiresConversationResolution"), "threads resolved"),
+        (rule.get("requiresCommitSignatures"), "signed commits"),
+        (rule.get("requiresLinearHistory"), "linear history")) if wanted]
+
+
+def ruleset_requirements(rules):
+    """Return what the rules of the rulesets on the base require before a
+    merge, one phrase per requirement, with a rule that katai does not know
+    named by its type."""
+    phrases = []
+    for r in (r for r in rules if isinstance(r, dict)):
+        kind, values = r.get("type"), r.get("parameters") or {}
+        if kind == "pull_request":
+            count = values.get("required_approving_review_count") or 0
+            phrases += ["approved (%d)" % count] if count else []
+            phrases += ["code owner review"] if values.get("require_code_owner_review") else []
+            phrases += (["threads resolved"] if values.get("required_review_thread_resolution")
+                        else [])
+        elif kind == "required_status_checks":
+            checks = [dig(c, "context") or "" for c in values.get("required_status_checks") or []]
+            phrases.append("checks passed (%s)" % ", ".join(printable(c) for c in checks))
+        elif kind == "required_signatures":
+            phrases.append("signed commits")
+        elif kind == "required_linear_history":
+            phrases.append("linear history")
+        # These rules guard the branch itself, its creation, its deletion and
+        # a push that rewrites it, and no pull request's merge.
+        elif kind not in ("creation", "deletion", "non_fast_forward"):
+            phrases.append("rule " + printable(str(kind)))
+    return phrases
+
+
+def format_host_rule(protection_rules, rulesets, base):
+    """Return the `host rule:` line from the classic protection rules and
+    the rulesets of the base: what the host requires before a merge, or
+    that it requires nothing. Each argument is (data, reason), with data
+    None where its call failed."""
+    rules, rules_reason = protection_rules
+    sets, sets_reason = rulesets
+    required = ((classic_requirements(rules, base) if rules is not None else [])
+                + (ruleset_requirements(sets) if sets is not None else []))
+    # A requirement that both sources name, such as an approval that a rule
+    # and a ruleset both ask for, shows once.
+    required = list(dict.fromkeys(required))
+    # A source whose call failed is unknown in the line, and the other
+    # source still counts. GitHub answers no rule and an empty list where the
+    # base requires nothing.
+    unread = ["%s %s" % (name, unknown_value(reason)) for name, reason in
+              (("classic rules", rules_reason), ("rulesets", sets_reason)) if reason]
+    if not required and not unread:
+        return "host rule: nothing required"
+    return "host rule: " + ", ".join(required + unread)
+
+
 def plan_header(text):
     """Return the header values of a plan by key, from the first line that names each key."""
     values = {}
@@ -821,6 +891,33 @@ def read_merged(call, repo, base):
     return nodes(dig(data, "repository", "pullRequests")), None
 
 
+PROTECTION_QUERY = """
+query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    branchProtectionRules(first: 100) { nodes {
+      pattern requiresStatusChecks requiredStatusCheckContexts requiresApprovingReviews
+      requiredApprovingReviewCount requiresCodeOwnerReviews requiresConversationResolution
+      requiresCommitSignatures requiresLinearHistory } }
+  }
+}"""
+
+
+def read_host_rule(call, repo, base):
+    """Return the `host rule:` line of the base, read from GitHub's classic
+    protection rules and from the rulesets of the base."""
+    if base is None:
+        return unknown("host rule", "base unknown")
+    owner, name = repo.split("/")
+    data, rules_reason = graphql(call, PROTECTION_QUERY, owner=owner, name=name)
+    rules = nodes(dig(data, "repository", "branchProtectionRules")) if data else None
+    sets, sets_reason = gh_json(call, "api", "repos/%s/rules/branches/%s" % (repo, base))
+    # GitHub answers a list of rules, and any other answer counts as a call
+    # that failed.
+    if sets is not None and not isinstance(sets, list):
+        sets, sets_reason = None, "gh returned no list"
+    return format_host_rule((rules, rules_reason), (sets, sets_reason), base)
+
+
 MINE_QUERY = """
 query($open: String!, $merged: String!) {
   viewer { login }
@@ -1130,6 +1227,9 @@ def read_state(call, pool, checkout, github, home, since):
     # once, or from GitHub, which costs one call in turn.
     base, base_reason = read_base(call, repo)
     merged = pool.submit(read_merged, call, repo, base)
+    # What the host requires on the base is read once the base is known,
+    # beside the merged pull requests.
+    host_rule = pool.submit(read_host_rule, call, repo, base)
     tree = read_tree(call)
     local_branches, branches_reason = read_local_branches(call, base)
     plans, seed_reports, plans_reason = read_plans(plans_dir(home, host, repo))
@@ -1166,6 +1266,7 @@ def read_state(call, pool, checkout, github, home, since):
                 "base: " + base if base else unknown("base", base_reason),
                 read_sync(call, base, fetched)]
              + tree + history_lines(merged.result()) + [read_ci(checkout.top, merged.result())]
+             + [host_rule.result()]
              + tracker.result()
              + [item_keys_line(merged.result()),
                 read_release_candidates(call, pool, base, heads.result(), since), approvals]

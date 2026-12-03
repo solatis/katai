@@ -32,8 +32,10 @@ the note's. The source of a value decides how it is put:
   The owner has settled the value already, so the project seed does not
   ask it, and the note gets no sentence for it.
 - A value of history suggests it, such as the `merge:`, `approvals:`,
-  `recent:`, `ci:` and `release candidates:` values, or the `milestones:`,
-  `issues:` and `item keys:` values of the tracker.
+  `recent:`, `ci:`, `host rule:` and `release candidates:` values, or the
+  `milestones:`, `issues:` and `item keys:` values of the tracker. The
+  `host rule:` value says what the host already requires on the base
+  before a merge.
   The question names that reading and recommends it, and the owner
   confirms or corrects it.
 - Nothing gives the value. The project seed asks it with the choices that
