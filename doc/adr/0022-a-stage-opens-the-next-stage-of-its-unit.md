@@ -59,9 +59,12 @@ plan stage opens the build, and the build opens the merge.
 - The status names no commit. The merge checks that GitHub's head of the
   pull request is the head of the local branch, and a commit pushed after
   the approval lands without a second review (owner, 2026-12-03).
-- The build takes a reviewed plan as past the build: it builds and reviews
-  it no more, and a run whose issues are all past goes straight to the
-  message and from there to the merge. `kt-start` with no argument names
+- The build takes a reviewed plan as past the build, and builds and reviews
+  it no more, unless its head ended red after the approval. Such a head
+  takes its issue back to the CI of its head and to its review, which sets
+  the status back to `approved`. A run whose issues are all past the build
+  or merged outside the stages goes straight to the message and from there
+  to the merge. `kt-start` with no argument names
   `kt-merge` for a reviewed plan, and the plan stage counts a unit whose
   plans read `approved` or `reviewed` as through its stage.
 - The next stage is reached by the path of its step script, built from the
