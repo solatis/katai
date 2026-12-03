@@ -790,6 +790,17 @@ def issue_answer(state, facts):
                            overrules_of(facts, facts.get("issue") or ""))
 
 
+def entry_check(answer):
+    """Return the entry check of an issue as its steps show it: ready, what
+    it waits on, or why it stopped."""
+    kind = answer_kind(answer)
+    if kind == "ready":
+        return "ready"
+    if kind == "waiting":
+        return "waits on " + answer.detail
+    return "stopped: " + answer.detail
+
+
 def issue_values(state, facts):
     """Return the values that the steps of an issue name."""
     plan = plan_of_issue(state, facts) or {}
@@ -798,9 +809,6 @@ def issue_values(state, facts):
     folder = labelled(state, "plans")
     merge = MERGE_STEP.search(plan.get("Steps") or "")
     answer = issue_answer(state, facts)
-    kind = answer_kind(answer)
-    ready = "ready" if kind == "ready" else (
-        "waits on " if kind == "waiting" else "stopped: ") + answer.detail
     # A plans folder that cannot be listed holds no file to delete, and the
     # step `cleanup` then lists none, which leaves the plan where it is.
     try:
@@ -817,7 +825,7 @@ def issue_values(state, facts):
         "pull": ("#%s, head %s, checks %s, merge %s, review %s, title \"%s\"" % (
             pull["number"], pull["sha"], pull["checks"], pull["merge"], pull["review"],
             plan.get("PR title") or "")) if pull else "none open",
-        "ready": ready,
+        "ready": entry_check(answer),
         "head": pull["sha"] if pull else "none",
         "merge_style": merge_style_of(state, facts) or "unknown",
         "merge_skill": merge.group(1) if merge else "kt-github",
