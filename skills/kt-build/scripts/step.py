@@ -703,7 +703,7 @@ KEEP_ISSUES = Option("issues", value=None, optional=True)
 ISSUE = Option("issue", value=None, optional=False)
 MERGE_STYLE = Option("merge-style", value=None, optional=False)
 # The issue whose review the owner approved, which the call marks reviewed.
-APPROVED = Option("approved", value=None, optional=False)
+REVIEWED_ISSUE = Option("reviewed", value=None, optional=False)
 
 
 def to(step, words, issue=current, options=(ISSUE,)):
@@ -755,9 +755,9 @@ STEPS = {
     ), None),
     "answer": Step("the owner's answer", fixed_parts("where", "answer"), issue_values, (
         to("review", "approved, and the next pull request waits for its review",
-           after_current(*REVIEWED), options=(ISSUE, APPROVED)),
+           after_current(*REVIEWED), options=(ISSUE, REVIEWED_ISSUE)),
         to("message", "approved, and no pull request waits for its review",
-           when_none(after_current(*REVIEWED), current), options=(ISSUE, APPROVED)),
+           when_none(after_current(*REVIEWED), current), options=(ISSUE, REVIEWED_ISSUE)),
         to("redirect", "the owner asked for changes"),
         to("rule-change", "the owner wrote that a rule changes now"),
     ), None),
@@ -820,12 +820,12 @@ def command(script, step, options):
 def filled_option(opt, issue, facts):
     """Return an option of an outcome's command with the value that the run
     gives it. The issue option takes issue, the issue the outcome is for.
-    The approval takes the call's own issue, whose review the owner
-    approved. The owner's words for the issues pass on from the call, now
+    The option `--reviewed` takes the call's own issue, whose review the
+    owner approved. The owner's words for the issues pass on from the call, now
     required."""
     if opt.name == "issue":
         return opt._replace(value=issue)
-    if opt.name == "approved":
+    if opt.name == "reviewed":
         return opt._replace(value=facts["issue"])
     if opt.name == "issues":
         return opt._replace(value=facts["issues"], optional=False)
@@ -1150,25 +1150,27 @@ def with_call_facts(facts, call_facts):
 
 
 def facts_to_record(name, facts):
-    """Return the facts that the run file keeps after the step name printed:
-    once a review was shown, a later `ci` goes on to the review of its own
-    issue, as after a redirect. The approval of the call is left out, because
-    the call wrote its status, and a later review of that issue sets the
-    status back."""
-    kept = {k: v for k, v in facts.items() if k != "approved"}
+    """Return the facts that the run file keeps after a call printed the step
+    name. After a review, the run records `in_review`, so that a later `ci`
+    leads to the review of its own issue, as after a redirect. The run does
+    not keep the call's `--reviewed`, because the call has written that
+    status, and a later review of the same issue sets it back."""
+    kept = {k: v for k, v in facts.items() if k != "reviewed"}
+    # `in_review` stays for the rest of the run, and `open` starts the next
+    # run without it.
     return {**kept, **({"in_review": "yes"} if name == "review" else {})}
 
 
 def status_change(step, plan, facts):
     """Return the status that a call of step sets on the plan, or None:
-    `reviewed` for the plan that the call's `--approved` names while it reads
+    `reviewed` for the plan that the call's `--reviewed` names while it reads
     `approved`, and `approved` for the plan whose review the step `review`
     shows while the plan reads `reviewed`."""
     slug = slug_of(plan)
     # A plan that reads another status, such as one without a `Status:`
     # line, has no build review that the owner could approve, because its
     # issue stops at the list of issues.
-    if slug == facts.get("approved"):
+    if slug == facts.get("reviewed"):
         return REVIEWED_STATUS if plan.get("Status") == APPROVED_STATUS else None
     # A review shown again, as after a red run, waits for an approval that
     # the owner has not given yet, and the merge lands no plan meanwhile.
@@ -1280,8 +1282,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         facts = with_call_facts(facts, call_facts)
         if step != "open":
             checked_issue(state, facts, facts["issue"])
-        if facts.get("approved"):
-            checked_issue(state, facts, facts["approved"])
+        if facts.get("reviewed"):
+            checked_issue(state, facts, facts["reviewed"])
 
         # 2. read the pull requests again
         if step in FRESH_STEPS:

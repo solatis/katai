@@ -196,15 +196,15 @@ class StatusTest(unittest.TestCase):
         # a, and the status that the call sets on each plan that it changes.
         # Plan b reads approved in every row.
         cases = {
-            "the approval of a": ("review", {"issue": "b", "approved": "a"}, "approved",
+            "the approval of a": ("review", {"issue": "b", "reviewed": "a"}, "approved",
                                   {"a": "reviewed"}),
-            "the approval of the last issue": ("message", {"issue": "a", "approved": "a"},
+            "the approval of the last issue": ("message", {"issue": "a", "reviewed": "a"},
                                                "approved", {"a": "reviewed"}),
             "a review of a reviewed plan": ("review", {"issue": "a"}, "reviewed",
                                             {"a": "approved"}),
             "a review of an approved plan": ("review", {"issue": "a"}, "approved", {}),
             "the approval of a plan that is not approved": (
-                "review", {"issue": "b", "approved": "a"}, "draft", {}),
+                "review", {"issue": "b", "reviewed": "a"}, "draft", {}),
             # A redirect of b leads to b's review, which leaves a reviewed.
             "a review of another issue beside a reviewed plan": (
                 "review", {"issue": "b"}, "reviewed", {}),
@@ -595,7 +595,7 @@ class MainTest(unittest.TestCase):
         # The approval of a is a fact of one call. A later review of a in the
         # same run, as after a redirect, sets a back to approved.
         self.call("open")
-        self.call("review", "--issue", "b", "--approved", "a", "--unit", "u")
+        self.call("review", "--issue", "b", "--reviewed", "a", "--unit", "u")
         self.assertEqual(self.status_on_disk("a"), "reviewed")
         status, _, err = self.call("review", "--issue", "a", "--unit", "u")
         self.assertEqual(status, 0, err)
@@ -609,7 +609,7 @@ class MainTest(unittest.TestCase):
         # The plans folder is a file, so the plan's file cannot be opened.
         shutil.rmtree(self.plans)
         open(self.plans, "w").close()
-        status, out, err = self.call("review", "--issue", "b", "--approved", "a", "--unit", "u")
+        status, out, err = self.call("review", "--issue", "b", "--reviewed", "a", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertEqual(out, "")
         self.assertEqual(len(err.splitlines()), 1)
@@ -701,7 +701,7 @@ class MainTest(unittest.TestCase):
     def test_a_refused_entry_leaves_the_plans(self):
         self.call("open")
         self.refusal = "the worktree holds changes"
-        status, _, _ = self.call("review", "--issue", "b", "--approved", "a", "--unit", "u")
+        status, _, _ = self.call("review", "--issue", "b", "--reviewed", "a", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertEqual(self.status_on_disk("a"), "approved")
 
