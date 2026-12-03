@@ -270,7 +270,7 @@ class MainTest(unittest.TestCase):
                 status, out, err = self.call("handover", "--unit", "u")
                 self.assertEqual(status, 2)
                 self.assertEqual(out, "")
-                self.assertIn("approve", err)
+                self.assertRegex(err, r"\bstep approve\b")
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.state = a_state(seed_reports=[report("a"), report("b")])

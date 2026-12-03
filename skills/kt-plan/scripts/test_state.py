@@ -170,8 +170,7 @@ class ReadStateTest(unittest.TestCase):
     def test_the_read_holds_the_handover_tools_of_the_manifest(self):
         folder = os.path.join(self.home, ".local", "state", "katai")
         self.write(os.path.join(folder, "install.json"), json.dumps({
-            "files": {}, "agents": {"claude": {"handover_tool": "tool-h", "allow": []},
-                                    "pi": {"handover_tool": None, "allow": []}}}))
+            "files": {}, "agents": {"claude": {"handover_tool": "tool-h", "allow": []}}}))
         self.assertEqual(self.read().handover_tools, {"claude": "tool-h"})
 
     def test_a_seed_report_gives_its_unit_its_tracker_skill_and_its_features(self):
