@@ -23,6 +23,11 @@ def a_state(waiting=(), candidates=None, rule_pulls=(), lessons="/h/lessons"):
     return State(by_label, list(waiting), dict(candidates or {}), list(rule_pulls))
 
 
+def heading(name):
+    """Return the line that `render_step` prints above the step name."""
+    return "# %s: %s" % (step.STAGE, step.STEPS[name].title)
+
+
 def next_commands(text):
     commands = {}
     for line in text.split("## Next", 1)[-1].splitlines():
@@ -58,8 +63,7 @@ class StepsTest(unittest.TestCase):
             for o in s.outcomes:
                 with self.subTest(step=name, outcome=o.words):
                     self.assertIn(o.step, list(step.STEPS) + ["open"])
-                    options = [opt._replace(value="x") for opt in o.options]
-                    argv = argv_of(step.command("s.py", o.step, options))
+                    argv = argv_of(step.command("s.py", o.step, o.options))
                     self.assertEqual(step.parse_args(argv)[0], o.step)
 
     def test_a_step_that_only_open_prints_is_refused(self):
@@ -127,23 +131,26 @@ class MainTest(unittest.TestCase):
         with open(os.path.join(self.lessons, unit + "-candidates.md"), "w") as f:
             f.write("Unit: %s\n- L1. Place: x\n\n## Owner's answer\n\nPicked: L1\n" % unit)
 
-    def call(self, *argv):
+    def read(self, cwd, home):
+        """Return the State of the lessons folder of the test, as `open` reads it."""
         waiting, candidates, _ = lessons_of(self.lessons)
+        return a_state(waiting, candidates, lessons=self.lessons)
+
+    def call(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            status = step.main(list(argv), cwd=self.root, home=self.home,
-                               read=lambda cwd, home: a_state(waiting, candidates,
-                                                              lessons=self.lessons),
+            status = step.main(list(argv), cwd=self.root, home=self.home, read=self.read,
                                fresh=self.fresh)
         return status, out.getvalue(), err.getvalue()
 
     def walk(self, out, path):
         """Run the command of each outcome of path in turn, from the step that
-        out printed, and return the last call's status and output."""
+        out printed, check that each call succeeds, and return what the last
+        one printed."""
         for words in path:
             status, out, _ = self.call(*argv_of(next_commands(out)[words]))
             self.assertEqual(status, 0, out)
-        return status, out
+        return out
 
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
         # The postmortem of one unit, whose owner picks no lesson, ends at
@@ -153,8 +160,8 @@ class MainTest(unittest.TestCase):
         self.hand("u")
         status, out, _ = self.call("open")
         self.assertEqual(status, 0)
-        status, out = self.walk(out, path)
-        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["after"].title), out)
+        out = self.walk(out, path)
+        self.assertIn(heading("after"), out)
         self.assertNotIn("## Next", out)
 
     def test_after_leads_to_the_next_unit_that_the_folder_holds_now(self):
@@ -168,7 +175,7 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 0)
         os.remove(os.path.join(self.lessons, "w" + HANDED_SUFFIX))
         self.hand("v")
-        _, out = self.walk(out, ["the reader returned candidates", "the owner picked no lesson",
+        out = self.walk(out, ["the reader returned candidates", "the owner picked no lesson",
                                  "the record is written"])
         command = next_commands(out)["another unit waits for its postmortem"]
         self.assertEqual(argv_of(command), ["open", "--unit", "v"])
@@ -183,9 +190,9 @@ class MainTest(unittest.TestCase):
         for unit, other in (("u", "w"), ("w", "u")):
             with self.subTest(unit):
                 _, out, _ = self.call("open", "--unit", unit)
-                _, out = self.walk(out, ["the reader answered one line, `no draft` or "
+                out = self.walk(out, ["the reader answered one line, `no draft` or "
                                          "`no record`"])
-                self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["after"].title), out)
+                self.assertIn(heading("after"), out)
                 self.assertNotIn("## Next", out)
                 self.assertIn("- " + other, out)
 
@@ -196,7 +203,7 @@ class MainTest(unittest.TestCase):
             self.hand(unit)
         _, out, _ = self.call("open", "--unit", "u")
         self.fresh = lambda folder: ([], {}, "%s: Permission denied" % folder)
-        _, out = self.walk(out, ["the reader answered `no record`"])
+        out = self.walk(out, ["the reader answered `no record`"])
         self.assertIn("Permission denied", out)
         self.assertNotIn("## Next", out)
 
@@ -206,7 +213,7 @@ class MainTest(unittest.TestCase):
         for unit in ("u", "w"):
             self.hand(unit)
         _, out, _ = self.call("open")
-        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["unit"].title), out)
+        self.assertIn(heading("unit"), out)
         status, _, err = self.call("candidates", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertIn("open", err)
