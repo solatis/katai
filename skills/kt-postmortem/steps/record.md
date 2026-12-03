@@ -5,8 +5,9 @@ earlier run of this unit:
 - Where the owner picked no lesson, the header lines of the candidates,
   `Picked: none`, and the lessons as one line each under "Not picked".
 
-Then delete {{candidates_file}}, `{{unit}}-asked.md` in {{lessons_folder}},
-whose entries the record now carries, the task file, {{task_file}}, and last
+Then delete {{candidates_file}}, and `{{unit}}-asked.md` in {{lessons_folder}},
+whose entries the candidates carry as lessons and the record therefore
+carries, picked or not, the task file, {{task_file}}, and last
 {{handed_file}}, because the unit no longer waits for its postmortem. A
 session cut off before that last delete leaves the unit waiting, and
 `kt-postmortem {{unit}}` then runs its postmortem again.
