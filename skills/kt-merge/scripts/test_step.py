@@ -51,8 +51,12 @@ def branch(name, state="open", number=None, head=HEAD, local=True):
             "local": local, "head": head}
 
 
-def pull(number, head, base="main", checks="SUCCESS", merge="CLEAN", review="APPROVED",
+def pull(number, head, base="main", checks="SUCCESS", merge=None, review="APPROVED",
          oid=HEAD, approvers=(), changes=(), threads=0):
+    """Return an open pull request as the read gives it. Where the test names
+    no merge state, it is the one GitHub reports where the base requires
+    nothing: UNSTABLE for a failed or running check, else CLEAN."""
+    merge = merge or ("UNSTABLE" if checks in ("FAILURE", "PENDING") else "CLEAN")
     return {"number": number, "head": head, "base": base, "sha": oid[:12], "oid": oid,
             "checks": checks, "merge": merge, "review": review, "threads": threads,
             "comments": 0, "approvers": list(approvers), "changes": list(changes)}
@@ -197,7 +201,12 @@ class ReadyOrReasonTest(unittest.TestCase):
             "no CI": (a_state([a], pulls=[pull(1, "a", checks="none")]), None),
             # The plan's rule leaves the checks out, and the host requires none.
             "checks failed outside the rule": (
-                a_state([plan("a", when="host rule")], pulls=[pull(1, "a", checks="FAILURE")],
+                a_state([plan("a", when="host rule")],
+                        pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
+                        ci="buildkite"), None),
+            "checks running outside the rule": (
+                a_state([plan("a", when="host rule")],
+                        pulls=[pull(1, "a", checks="PENDING", merge="UNSTABLE")],
                         ci="buildkite"), None),
             "a review that is required": (
                 a_state([a], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]), (wait, step.REVIEW)),
@@ -235,8 +244,12 @@ class ReadyOrReasonTest(unittest.TestCase):
                 None),
             "UNKNOWN": (a_state([a], pulls=[pull(1, "a", merge="UNKNOWN")]),
                         (stop, step.MERGE_STATE)),
-            "UNSTABLE": (a_state([a], pulls=[pull(1, "a", merge="UNSTABLE", checks="FAILURE")]),
-                         (stop, step.CHECKS)),
+            "UNSTABLE with a failed check under `checks passed`": (
+                a_state([a], pulls=[pull(1, "a", merge="UNSTABLE", checks="FAILURE")],
+                        ci="buildkite"), (stop, step.CHECKS)),
+            "UNSTABLE with checks running under `checks passed`": (
+                a_state([a], pulls=[pull(1, "a", merge="UNSTABLE", checks="PENDING")],
+                        ci="buildkite"), (wait, step.CHECKS)),
             "BLOCKED with checks running": (
                 a_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="PENDING")]),
                 (wait, step.CHECKS)),
@@ -272,8 +285,8 @@ class ReadyOrReasonTest(unittest.TestCase):
                         checks={"1": "check_steps: 2 findings"}), (stop, step.STEP_CHECK)),
             # The rows below carry the owner's overrule as a third column.
             "an overruled failed check": (
-                a_state([a], pulls=[pull(1, "a", checks="FAILURE")], ci="buildkite"), None,
-                overrule("checks")),
+                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
+                        ci="buildkite"), None, overrule("checks")),
             "an overruled failed check that the host blocks on": (
                 a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
                         ci="buildkite"), None, overrule("checks")),

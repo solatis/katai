@@ -52,8 +52,10 @@ FRAMELESS = ("stop",)
 # first pull request landed.
 FRESH_STEPS = ("land", "wait", "closing")
 # The merge states under which GitHub takes a merge without a question.
+# UNSTABLE carries a failed or running check that the host does not require,
+# which `checks_answer` judges where the rule names `checks passed`.
 # `merge_state_answer` reads every other state.
-MERGEABLE = ("CLEAN", "HAS_HOOKS")
+MERGEABLE = ("CLEAN", "HAS_HOOKS", "UNSTABLE")
 # What a plan's `Merge style:` line holds.
 SQUASH, FAST_FORWARD, MERGE_COMMIT = "squash", "fast-forward", "merge commit"
 STYLE_PARTS = {SQUASH: "land-squash", FAST_FORWARD: "land-fast-forward",
@@ -294,11 +296,6 @@ def merge_state_answer(pull, style, has_ci):
     # else is missing.
     if pull["merge"] in MERGEABLE:
         return None
-    # A check that the host does not require failed. The host would merge,
-    # and the stage stops so that the owner decides on the failed check.
-    if pull["merge"] == "UNSTABLE":
-        return Stopped(CHECKS, "checks %s on the head, which the host does not block on"
-                       % pull["checks"])
     if pull["merge"] == "BLOCKED":
         if pull["checks"] not in NOT_FINAL + ("SUCCESS",):
             return Stopped(CHECKS, "checks %s on the head, and the host blocks the merge"
