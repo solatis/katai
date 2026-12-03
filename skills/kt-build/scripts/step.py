@@ -817,6 +817,21 @@ def command(script, step, options):
     return " ".join(words)
 
 
+def filled_option(opt, issue, facts):
+    """Return an option of an outcome's command with the value that the run
+    gives it. The issue option takes issue, the issue the outcome is for.
+    The approval takes the call's own issue, whose review the owner
+    approved. The owner's words for the issues pass on from the call, now
+    required."""
+    if opt.name == "issue":
+        return opt._replace(value=issue)
+    if opt.name == "approved":
+        return opt._replace(value=facts["issue"])
+    if opt.name == "issues":
+        return opt._replace(value=facts["issues"], optional=False)
+    return opt
+
+
 def outcome_lines(step, state, facts, script):
     """Return the line of each outcome of a step whose function names an
     issue, with the command of the next step that applies to that issue.
@@ -835,15 +850,10 @@ def outcome_lines(step, state, facts, script):
         # An outcome that leads to `open` names it as it is, because `open`
         # is no step of the table and prints the first step itself.
         name = o.step if o.step == "open" else next_step(o.step, state, target)
-        # The issue option takes the issue the outcome is for, and the
-        # approval takes the call's own issue, whose review the owner
-        # approved. The owner's words for the issues pass on, now required,
-        # where the call carried them, and are left out where it did not.
-        options = [opt._replace(value=issue) if opt.name == "issue"
-                   else opt._replace(value=facts["issue"]) if opt.name == "approved"
-                   else opt._replace(value=facts["issues"], optional=False)
-                   if opt.name == "issues" and facts.get("issues") else opt
-                   for opt in o.options if opt.name != "issues" or facts.get("issues")]
+        # The owner's words for the issues are left out where the call
+        # carried none.
+        options = [filled_option(opt, issue, facts) for opt in o.options
+                   if opt.name != "issues" or facts.get("issues")]
         if o.step != "open":
             options.append(UNIT._replace(value=unit))
         lines.append("- %s: `%s`" % (o.words, command(script, name, options)))
