@@ -95,9 +95,9 @@ OPEN_PR_LIMIT = 50
 PLAN_KEYS = ("Status", "Item", "Unit", "Branch", "Base", "PR title", "Lands on",
              "Reviewer", "Merge style", "Merge when", "Commit checks", "PR body", "Steps")
 # The words of a plan's `Merge when:` line, the conditions under which its
-# pull request lands. `test_texts.py` compares them with the words in
-# backticks of the merge rule's bullet in kt-start's `steps/asked-once.md`,
-# which the seed asks the owner from.
+# pull request lands. The seed offers the same words to the owner in the
+# merge rule's bullet of kt-start's `steps/asked-once.md`, and a test in
+# `test_texts.py` fails where the two lists differ.
 RULE_WORDS = ("host rule", "checks passed", "approved", "approved by reviewer",
               "threads resolved")
 NOTE_PATH = os.path.join(".katai", "AGENTS.md")
@@ -350,9 +350,9 @@ def pull_request(pr, login):
     full_sha = (pr.get("headRefOid") or "").lower()
     # GitHub keeps the latest review of each reviewer that approves or
     # requests changes. An approval of an older commit, as before a rebase
-    # moved the head, approves no code that would land. A reviewer whose
-    # change request such an approval replaced is then neither an approver
-    # nor a change requester.
+    # moved the head, approves no code that would land. Where such an
+    # approval replaced the reviewer's own change request, the reviewer
+    # counts neither as an approver nor as a change requester.
     opinions = nodes(pr.get("latestOpinionatedReviews"))
     approvers = [printable(dig(r, "author", "login") or "") for r in opinions
                  if r.get("state") == "APPROVED"
