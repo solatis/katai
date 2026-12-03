@@ -246,6 +246,13 @@ class ReadyOrReasonTest(unittest.TestCase):
             "BLOCKED with a failed check": (
                 a_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="FAILURE")]),
                 (stop, step.CHECKS)),
+            "BLOCKED with no check and no CI": (
+                a_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="none")]),
+                (stop, step.BLOCKED)),
+            "BLOCKED with no check yet and CI": (
+                a_state([plan("a", when="host rule")],
+                        pulls=[pull(1, "a", merge="BLOCKED", checks="none")], ci="buildkite"),
+                (wait, step.CHECKS)),
             "BLOCKED with nothing behind it": (
                 a_state([a], pulls=[pull(1, "a", merge="BLOCKED")]), (stop, step.BLOCKED)),
             "findings of the step check": (

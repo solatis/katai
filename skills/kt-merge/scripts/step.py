@@ -283,9 +283,10 @@ def review_answer(pull, plan, rule):
     return None
 
 
-def merge_state_answer(pull, style):
+def merge_state_answer(pull, style, has_ci):
     """Return None where the host takes the merge, Waiting where its block
-    is a check that is not final, or the Stopped of its merge state."""
+    is a check that is not final or a review that is missing, or the Stopped
+    of its merge state. has_ci says whether the repository has CI."""
     # GitHub's merge state names no cause, so a block is read against the
     # checks and the review decision of the same read. The states are tested
     # as a chain of cases, and the first that applies returns. Under BLOCKED a
@@ -302,8 +303,9 @@ def merge_state_answer(pull, style):
         if pull["checks"] not in NOT_FINAL + ("SUCCESS",):
             return Stopped(CHECKS, "checks %s on the head, and the host blocks the merge"
                            % pull["checks"])
-        # A check that the host requires may still pass.
-        if pull["checks"] in NOT_FINAL:
+        # A check that the host requires may still pass. A head without any
+        # check waits only where CI may still start one.
+        if pull["checks"] in NOT_FINAL and (has_ci or pull["checks"] != "none"):
             return Waiting(CHECKS, "checks %s on the head, and the host blocks the merge"
                            % pull["checks"])
         if pull["review"] == "REVIEW_REQUIRED":
@@ -360,13 +362,14 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
                        % pull["sha"])
     rule = plan["rule"]
     style = valid_style(plan.get("Merge style")) or style
+    has_ci = labelled(state, "ci") != "none"
     # Only other people's threads count, and only under `threads resolved`.
     threads = pull["threads"] if "threads resolved" in rule else 0
     check = (state.step_checks or {}).get(str(pull["number"]), "no line of the step check")
     answers = (
         checks_answer(pull, rule),
         review_answer(pull, plan, rule),
-        merge_state_answer(pull, style),
+        merge_state_answer(pull, style, has_ci),
         Stopped(THREADS, "%d unresolved threads of other people" % threads) if threads else None,
         None if check.startswith("check_steps: 0 findings") else Stopped(STEP_CHECK, check),
         None if pull["base"] == labelled(state, "base") or pull["base"] in landing
