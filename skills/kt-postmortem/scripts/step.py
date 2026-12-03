@@ -5,8 +5,13 @@
     step.py <step> --unit SLUG
 
 `open` reads the repository, keeps what it read in a run file and prints the
-first step that the lessons folder calls for: a stop, the question which
-unit, or the step where the unit's postmortem stands. Every later call names
+first step that the lessons folder calls for. The lessons folder is the
+folder outside every checkout where katai keeps the lessons of the
+repository's units, and the files there say which units wait for their
+postmortem and how far each got. `first_step` picks the step: `stop` where
+the stage cannot run or no unit waits, `unit`, the question which unit,
+where several wait and the call named none, and else the step where the
+unit's postmortem stands. Every later call names
 the step that the last one ended with and the unit, and prints that step. A
 step's text is put together from the part files in `steps/`, and it ends
 with the command of each way the step can end.
@@ -33,12 +38,14 @@ STEPS_FOLDER = os.path.join(SKILL, "steps")
 # The stage has the name of the skill's folder, which is the name the owner
 # types.
 STAGE = os.path.basename(SKILL)
-# The run files of every repository lie in one folder of katai's state folder.
+# The run files of every repository lie in one folder of katai's state folder,
+# which STATE_FOLDER names below the home folder.
 RUNS = STATE_FOLDER + ("runs",)
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
-# The steps that print without the frame, because they work on no unit.
+# The steps that print without the frame, the text of `steps/frame.md` that
+# `open` prints above the first step of a run, because they work on no unit.
 FRAMELESS = ("stop", "unit")
 # `after` reads the lessons folder again before it prints, because the steps
 # `candidates` and `record` delete files there after `open` read it.
@@ -49,12 +56,12 @@ class StepError(Exception):
     """Says why a step cannot be printed, in the one line the session reads."""
 
 
-# One option of the command of an outcome. A value of None stands for one
-# that the run fills in, and an optional option may be left out.
+# One option of the command of an outcome. A value of None prints as `<name>`,
+# which the session fills in, and an optional option may be left out.
 Option = namedtuple("Option", "name value optional")
 # One way a step can end: the words the model matches, the step it leads to,
-# the options its command takes, and the function that gives the values of
-# those options, or None where the outcome does not apply.
+# the options its command takes, and its pick, the function that returns the
+# values of those options, or returns None where the outcome does not apply.
 Outcome = namedtuple("Outcome", "words step options pick")
 # One step: its title, the function that gives the parts of its text in
 # order, the function that gives the value of each placeholder in them, and
@@ -92,8 +99,10 @@ def bullets(lines):
 
 def the_unit(state, facts):
     """Return the unit the run is for: the one the call named, or the one
-    unit that has a handed file, or None. A candidates file without a handed
-    file names no unit, because its unit had its record."""
+    unit that has a handed file, the file in the lessons folder by which the
+    merge marks a unit as waiting for its postmortem, or None. The candidates
+    files name no unit here, because a unit without a handed file has had
+    its record."""
     return facts.get("unit") or (state.waiting[0] if len(state.waiting) == 1 else None)
 
 
@@ -104,6 +113,8 @@ def stop_reason(state, facts):
     if state.by_label.get(LESSONS_UNREAD):
         return "the lessons folder could not be read: %s" % labelled(state, LESSONS_UNREAD)
     unit = the_unit(state, facts)
+    # `first_step` asks which unit before this, where several wait and the
+    # call named none, so None here means that no unit waits.
     if unit is None:
         return ("no unit waits for its postmortem in %s; the merge marks a unit there after "
                 "its last pull request" % labelled(state, "lessons"))
@@ -128,9 +139,10 @@ def next_unit(state, facts):
     `after` read it again, or None. The outcome that uses it leads to
     `open --unit <slug>`, so that `first_step` picks where that unit
     resumes."""
-    # A unit with the owner's answer is left out, because a draft that
-    # answers one line keeps its files: two such units would otherwise lead
-    # to one another without end, and run the reader each time.
+    # A unit with the owner's answer is left out. Where the draft's reader
+    # answers one line, `no draft` or `no record`, the unit keeps its handed
+    # file and its candidates file. Two such units would then each lead
+    # `after` to the other, and each would run the reader again.
     others = [u for u in state.waiting if u != facts.get("unit")
               and u not in answered_units(state, facts)]
     return {"unit": others[0]} if others else None
@@ -151,18 +163,21 @@ def fixed_parts(*names):
 
 
 def opening_parts(name):
-    """Return a parts function that gives the rules above the part name in
-    the first step of a run, and the part name alone in every later step."""
+    """Return a parts function that gives the part `rules` above the part
+    name in the first step of a run, and the part name alone in every later
+    step. `rules.md` says that the postmortem reads `rule-changes.md` and
+    changes no rule file."""
     # A run opens at the candidates, the pick, the draft or the record, by
     # where the unit's postmortem stands, and the rules hold for each of
-    # them. Only
-    # the first step of a run carries no `last_step`.
+    # them. `main` writes `last_step` into the run file after each step, so
+    # only the first step of a run has facts without it.
     return lambda state, facts: (["rules"] if "last_step" not in facts else []) + [name]
 
 
 def after_parts(state, facts):
-    """Return the parts of the step `after`: the unit's line, then the way
-    on, or the reason that the lessons folder could not be read again."""
+    """Return the parts of the step `after`: the line of the unit's outcome
+    for the owner, then the part that leads to the next unit, or the reason
+    that the lessons folder could not be read again."""
     # The fresh read of `after` puts that reason under LESSONS_UNREAD,
     # and its list of waiting units is then empty, so no command follows.
     return ["after", "after-unread" if state.by_label.get(LESSONS_UNREAD) else "after-next"]
@@ -196,9 +211,10 @@ def unit_values(state, facts):
         "candidates_file": os.path.join(lessons, unit + CANDIDATES_SUFFIX),
         "record_file": os.path.join(lessons, unit + ".md"),
         "task_file": os.path.join(lessons, unit + "-postmortem-task.md"),
-        # The task script lies beside this script, and its path keeps the
-        # prefix that this script was run by, so that the allowed-tools lines
-        # of the stages that open this one approve the task's command.
+        # `render_step` adds the path this script ran by as `script`. The task
+        # script lies beside this script, and its path keeps that prefix, so
+        # that the allowed-tools lines of the stages that open this one
+        # approve the task's command.
         "postmortem_task": os.path.join(os.path.dirname(facts["script"]), "postmortem_task.py"),
         "standards": STANDARDS,
     }
@@ -219,10 +235,14 @@ def after_values(state, facts):
 
 UNIT = Option("unit", value=None, optional=False)
 
-# The rows stand in the order the stage runs them.
+# The rows of a unit's postmortem stand in the order the stage runs them,
+# after the two steps that `open` prints before any unit's step. No code
+# reads the order.
 STEPS = {
     "stop": Step("the stage cannot run here", fixed_parts("stop"), stop_values, ()),
     "unit": Step("which unit", fixed_parts("unit"), units_values, (
+        # The unit has no value, so the command shows `<unit>` for the
+        # session to fill in with the owner's answer.
         Outcome("the owner named the unit", "open", (UNIT,), lambda s, f: {"unit": None}),
     )),
     # On `no record` the text deletes the unit's handed file.
@@ -325,6 +345,8 @@ def render_step(name, state, facts, texts, script):
     placeholder that the step gives no value.
     """
     step = STEPS[name]
+    # The values of the postmortem's steps name the task script by the path
+    # this script ran by, and only they need it.
     values = step.placeholders(state, {**facts, "script": script})
     parts = step.parts(state, facts)
     missing = [p for p in parts if p not in texts]
@@ -355,10 +377,13 @@ def printed(step, state, facts, texts, script):
 
 
 def invoked_path(argv0):
-    """Return the path that this script was run by, as the caller wrote it,
-    so that the agent's approval of the first command covers every next one.
-    Where the script runs by another name, as under a test, its own path
-    stands in."""
+    """Return the path that this script was run by, with the prefix that the
+    caller wrote, made absolute from the current folder where that prefix is
+    relative. The commands that the steps print run the script by this path,
+    and the agent approves a command whose text matches a pattern of an
+    `allowed-tools` line, so a pattern that matched the first command
+    matches every next one. Where the script runs by another name, as under
+    a test, its own path stands in."""
     if os.path.basename(argv0) != os.path.basename(__file__):
         return os.path.abspath(__file__)
     return argv0 if os.path.isabs(argv0) else os.path.join(os.getcwd(), argv0)
@@ -371,7 +396,8 @@ def invoked_path(argv0):
 def with_fresh_lessons(state, waiting, candidates, reason):
     """Return the State with the waiting units and the candidates of a fresh
     read of the lessons folder, and with reason under LESSONS_UNREAD
-    where that read failed."""
+    where that read failed. by_label holds a list of values per label, as
+    `label_values` of state.py gives it."""
     by_label = {k: v for k, v in state.by_label.items() if k != LESSONS_UNREAD}
     if reason:
         by_label[LESSONS_UNREAD] = [unknown_value(reason)]
@@ -450,7 +476,10 @@ def read_texts(folder):
 def allowed_options(step):
     """Return the names of the options that a call of step may carry: those
     of `open`, or for any other step those of every outcome. Every outcome
-    carries the unit alone, so every later step takes the same options."""
+    carries the unit alone, so every later step takes the same options. An
+    outcome that carried another option would let every later step take it,
+    and `test_every_outcome_names_a_step_and_its_command_is_taken` parses the
+    command of each outcome."""
     if step == "open":
         return {o.name for o in OPEN_OPTIONS}
     return {o.name for s in STEPS.values() for out in s.outcomes for o in out.options}
@@ -496,7 +525,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=lessons_of):
     #    is for. Every later call names the unit that the run file holds,
     #    and the steps of FRESH_STEPS read the lessons folder again.
     # 2. We put the step together, and record in the run file which step it
-    #    was, so that the rules print above the first step of a run alone.
+    #    was, so that `opening_parts` prints the part `rules` above the first
+    #    step of a run and above no later one.
     # 3. We print the step only after the run file is written, and we print
     #    nothing where a call was refused.
     cwd = cwd or os.getcwd()
@@ -516,6 +546,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=lessons_of):
             state, facts = read_run(path)
             checked_unit(facts, call_facts.get("unit"))
             if step in FRESH_STEPS:
+                # The read of `open` always gives the folder under `lessons`.
                 state = with_fresh_lessons(state, *fresh(labelled(state, "lessons")))
 
         # 2. put the step together and record it
