@@ -42,7 +42,8 @@ class StepTextsTest(unittest.TestCase):
             for name in step.STEPS:
                 # "s.py" stands for the path that the step script ran by. The
                 # commands show it, and this test checks only that each
-                # placeholder gets a value.
+                # placeholder gets a value: `render_step` raises StepError
+                # for a placeholder without one, which fails the test.
                 with self.subTest(situation=situation, step=name):
                     self.assertTrue(step.render_step(name, state, facts, self.texts, "s.py"))
 
@@ -81,8 +82,8 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 self.assertEqual(found.group(1), getattr(postmortem_state, name))
 
     def run_task(self, which):
-        """Return the task that `postmortem_task.main` writes for the pass
-        which. It reads the State from the run file of the postmortem stage
+        """Return the text of the task that `postmortem_task.main` writes for
+        the pass that which names, `candidates` or `draft`. It reads the State from the run file of the postmortem stage
         and the model of the judge role from the file of models, so the test
         writes both. Each call checks the `model:` line, because that line
         is part of what each pass prints."""
