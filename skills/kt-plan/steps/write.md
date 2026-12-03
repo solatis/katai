@@ -28,7 +28,8 @@ Steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <
   the plans, and `reviewed` when the owner approved the build review of its
   pull request. This stage writes the first two. The build stage writes the
   third, and sets it back to `approved` when it shows that build review
-  again. The later stages read the line.
+  again. It does so only where the checks of the head read red, which takes
+  the issue back to its CI and its review. The later stages read the line.
 - `Item:` the item that the step which creates items made; `existing` and
   the item, for an item the unit did not make; or `none`, where the
   repository uses no tracker and the plan is the item.
