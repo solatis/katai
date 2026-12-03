@@ -151,9 +151,9 @@ def stop_reason(state, facts):
         return ("no seed report and no draft plan of %s in the plans folder; the seed "
                 "of the unit comes first" % (unit or "any unit"))
     # A plan that reads `approved` or `reviewed` is through this stage, and
-    # the build writes `reviewed`. The approval sets each status and then
-    # deletes the seed report, so a session that ended between the two
-    # leaves the report behind.
+    # the build writes `reviewed`. The approval writes each status and then
+    # deletes the seed report, so a session that ended after the statuses
+    # and before the deletion leaves the report behind.
     if plans and all(p.get("Status") in ("approved", "reviewed") for p in plans):
         left = (" The seed report %s is still there, because an approval was cut off: delete "
                 "it." % report["file"]) if report else ""
@@ -450,8 +450,9 @@ def first_step(state, facts):
     # Each stop of a unit is tested before its drafts and its seed report: a
     # plans folder that could not be read, a unit with neither, and plans
     # that are all approved or reviewed. An approval that was cut off leaves
-    # the report beside approved plans, and a second run of the items would
-    # make each item twice.
+    # the report beside approved plans. Without the stop, `open` would go on
+    # from the report to the step `items`, which would make each tracker item
+    # a second time.
     if stop_reason(state, facts):
         return "stop"
     # Draft plans are tested before the seed report, because a unit with
