@@ -1,7 +1,6 @@
 """Tests of step.py, with States that the tests build."""
 
 import contextlib
-import datetime
 import io
 import itertools
 import os
@@ -16,19 +15,16 @@ import step  # noqa: E402
 from state import State, Stop, with_rule  # noqa: E402
 
 HEAD = "a" * 40
-# The date that a call of `main` passes for the handed file.
-TODAY = datetime.date(2026, 12, 3)
 
 
 def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestones="0 open",
-            tracked="0", sync="0 0", worktrees=("/r",), lessons="/h/lessons", tools=None):
+            tracked="0", sync="0 0", worktrees=("/r",), lessons="/h/lessons"):
     """Return a State with the values that the steps decide on, and others as
     the read gives them. Where no branches are given, each plan gets a local
     branch at HEAD. Each plan gets its merge rule as the read parses it.
     worktrees holds the folders that git lists, the main checkout `/r` alone
     where the test names no other. lessons is the lessons folder, which a
-    test that writes a handed file places in its own folder. tools maps an
-    agent to its handover tool, and by default no agent has one."""
+    test that looks into it places in its own folder."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "plans": ["/h/plans"], "lessons": [lessons], "base": ["main"],
                 "base vs origin": [sync], "tracked changes": [tracked], "ci": [ci],
@@ -38,8 +34,7 @@ def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestone
     checks = checks if checks is not None else {
         str(p["number"]): "check_steps: 0 findings in 3 files at abc" for p in pulls}
     plans = [with_rule(p, ci) for p in plans]
-    return State(by_label, plans, list(branches), list(pulls), checks, list(worktrees),
-                 dict(tools or {}))
+    return State(by_label, plans, list(branches), list(pulls), checks, list(worktrees))
 
 
 def plan(name, base="main", unit="u", style="squash", item="none", lands="main",
@@ -114,11 +109,9 @@ SITUATIONS = {
     "a completed unit with its worktree": (
         a_state([plan("a")], pulls=[pull(1, "a")], worktrees=("/r", "/h/worktrees/unit-u")),
         {"issue": "a", "unit": "u", "cleaned": "a"}),
-    "a handed unit": (a_state([plan("a")], pulls=[pull(1, "a")]),
-                      {"issue": "a", "unit": "u", "cleaned": "a", "handed": "u"}),
-    "a handed unit with a handover tool": (
-        a_state([plan("a")], pulls=[pull(1, "a")], tools={"claude": "tool-h"}),
-        {"issue": "a", "unit": "u", "cleaned": "a", "handed": "u"}),
+    "a recorded completed unit": (a_state([plan("a")], pulls=[pull(1, "a")]),
+                                  {"issue": "a", "unit": "u", "cleaned": "a",
+                                   "units_completed": "u"}),
     "a waiting pull request": (
         a_state([plan("a"), plan("b", "a")],
                 pulls=[pull(1, "a", checks="PENDING"), pull(2, "b", base="a")],
@@ -170,8 +163,7 @@ class StepsTest(unittest.TestCase):
 
     def test_a_new_overrule_keeps_the_overrules_that_the_run_holds(self):
         state, facts = SITUATIONS["an overruled issue"]
-        # The overrule is the first outcome of `closing`, and the run handed
-        # no unit, so its line comes first.
+        # The overrule is the one outcome of `closing`.
         command = step.outcome_lines(step.STEPS["closing"], state, facts, "s.py")[0]
         self.assertIn("--overrule 'a:checks:%s,<overrule>'" % HEAD[:12], command)
         fresh = step.outcome_lines(step.STEPS["closing"], state, {"issue": "a"}, "s.py")[0]
@@ -179,7 +171,7 @@ class StepsTest(unittest.TestCase):
 
     def test_only_a_last_step_has_no_outcome(self):
         last = {n for n, s in step.STEPS.items() if not s.outcomes}
-        self.assertEqual(last, {"stop", "handover"})
+        self.assertEqual(last, {"stop"})
 
     def test_each_parts_function_returns_the_parts_of_its_situation(self):
         cases = {
@@ -206,9 +198,6 @@ class StepsTest(unittest.TestCase):
                 step.land_parts, ["land-squash", "handing"]),
             "an overruled check whose re-run still runs": (
                 step.land_parts, ["land-squash", "handing"]),
-            "a handed unit": (step.handover_parts, ["handover", "handover-here"]),
-            "a handed unit with a handover tool": (
-                step.handover_parts, ["handover", "handover-tool", "handover-here"]),
         }
         for name, (parts, expected) in cases.items():
             with self.subTest(name):
@@ -509,10 +498,10 @@ class NextStepTest(unittest.TestCase):
         state, facts = SITUATIONS["a completed unit"]
         facts = {**facts, "order": "a:ready"}
         self.assertEqual(step.to_unit(state, facts), {"unit": "u"})
-        # The unit is still to be handed to the postmortem stage, until the
-        # fact `handed` names it.
+        # The unit is still to be recorded as completed, until the fact
+        # `units_completed` names it.
         self.assertIsNone(step.nothing_left(step.NONE_WAIT)(state, facts))
-        done = {**facts, "handed": "u"}
+        done = {**facts, "units_completed": "u"}
         self.assertIsNone(step.to_unit(state, done))
         self.assertEqual(step.nothing_left(step.NONE_WAIT)(state, done), {})
         self.assertIsNone(step.nothing_left(step.SOME_WAIT)(state, done))
@@ -533,65 +522,33 @@ class NextStepTest(unittest.TestCase):
         stopped = {"order": "a:stopped"}
         self.assertIsNone(step.none_ready(step.SOME_WAIT)(state, stopped))
         self.assertEqual(step.none_ready(step.NONE_WAIT)(state, stopped), {})
-        # Two units: the second is handed after the first.
+        # Two units: the second is recorded after the first.
         two = a_state([plan("a"), plan("c", unit="w")], pulls=[pull(1, "a"), pull(3, "c")])
-        facts = {"order": "a:ready,c:ready", "issue": "c", "cleaned": "a,c", "handed": "u"}
+        facts = {"order": "a:ready,c:ready", "issue": "c", "cleaned": "a,c",
+                 "units_completed": "u"}
         self.assertEqual(step.to_unit(two, facts), {"unit": "w"})
         # In a run that landed nothing, the pick of the outcome that leads to
         # the step `closing` applies.
         self.assertEqual(step.nothing_left(step.NONE_WAIT)(state, {"order": "a:stopped",
                                                                   "issue": "a"}), {})
         # A completed unit passes the removal of its worktree, where git lists
-        # one at `<worktrees>/unit-<slug>`, and goes to the step that hands it
-        # to the postmortem stage where it lists none.
+        # one at `<worktrees>/unit-<slug>`, and goes to the step that records
+        # it as completed where it lists none.
         # `next_step` starts at the step that an outcome names and gives the
         # first that applies.
         with_tree, facts = SITUATIONS["a completed unit with its worktree"]
         self.assertEqual(step.next_step("worktree", with_tree, facts), "worktree")
-        self.assertEqual(step.next_step("worktree", state, facts), "hand-unit")
+        self.assertEqual(step.next_step("worktree", state, facts), "unit-completed")
         # The command of that outcome carries the unit.
         self.assertEqual(step.parse_args(["worktree", "--unit", "u"]),
                          ("worktree", {"unit": "u"}))
 
-    def test_the_closing_leads_to_the_handover_only_where_a_unit_was_handed(self):
-        for name, expected in (("a completed unit", False), ("a handed unit", True)):
-            with self.subTest(name):
-                state, facts = SITUATIONS[name]
-                text = step.render_step("closing", state, facts,
-                                        step.read_texts(step.STEPS_FOLDER), "s.py")
-                steps = [argv_of(c)[0] for c in next_commands(text).values()]
-                self.assertEqual("handover" in steps, expected)
-
-    def test_the_handover_names_the_tool_only_where_one_is_recorded(self):
-        texts = step.read_texts(step.STEPS_FOLDER)
-        for name, with_tool in (("a handed unit", False),
-                                ("a handed unit with a handover tool", True)):
-            with self.subTest(name):
-                state, facts = SITUATIONS[name]
-                text = step.render_step("handover", state, facts, texts, "/s/kt-merge/scripts/s.py")
-                self.assertEqual("tool-h" in text, with_tool)
-                # `handover-here.md`, the part that goes on in this session,
-                # prints the postmortem's command with `open --unit` and the
-                # first handed unit in either case.
-                self.assertIn('python3 "/s/kt-merge/../kt-postmortem/scripts/step.py" '
-                              'open --unit u', text)
-
-    def test_the_postmortem_script_keeps_the_prefix(self):
-        # The merge's script runs by a path with `..` in it, as the build
-        # stage runs it, and the postmortem's path keeps that prefix.
-        merge = "/s/kt-build/../kt-merge/scripts/step.py"
-        self.assertEqual(step.postmortem_script(merge),
-                         "/s/kt-build/../kt-merge/../kt-postmortem/scripts/step.py")
-        state, facts = SITUATIONS["a handed unit"]
-        values = step.handover_values(state, {**facts, "script": merge})
-        self.assertEqual(values["resolved_postmortem_script"], "/s/kt-postmortem/scripts/step.py")
-
     def test_a_kept_worktree_is_named_at_the_close(self):
         state, facts = SITUATIONS["a completed unit with its worktree"]
-        # The outcome "git refused" of `worktree` leads to `hand-unit` with
-        # the fact `kept_worktree`, which the run file keeps among
+        # The outcome "git refused" of `worktree` leads to `unit-completed`
+        # with the fact `kept_worktree`, which the run file keeps among
         # `kept_worktrees`.
-        recorded = step.facts_to_record("hand-unit",
+        recorded = step.facts_to_record("unit-completed",
                                         {**facts, "kept_worktree": "/h/worktrees/unit-u"})
         self.assertNotIn("kept_worktree", recorded)
         self.assertEqual(step.closing_values(state, recorded)["kept_worktrees"],
@@ -683,30 +640,30 @@ class MainTest(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             status = step.main(list(argv), cwd=self.root, home=self.home,
                                read=lambda cwd, home: self.state,
-                               fresh=lambda cwd, home: self.fresh, today=TODAY)
+                               fresh=lambda cwd, home: self.fresh)
         return status, out.getvalue(), err.getvalue()
 
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
         # Issues a and b of the unit u, which `plan` gives each plan, land in
-        # order, the unit is handed to the postmortem stage, and the closing
-        # lines lead to the handover. Each entry is the words of an outcome,
-        # as the step's `## Next` prints them. "no unit is left" ends the
-        # step `hand-unit` where no other completed unit waits to be handed.
+        # order, the unit is recorded as completed, and the closing lines end
+        # the run. Each entry is the words of an outcome, as the step's
+        # `## Next` prints them. "no unit is left" ends the step
+        # `unit-completed` where no other completed unit waits.
         path = ["the first pull request lands", "the pull request landed",
                 "the builds run", "the plan is deleted",
                 "the issue is done, and the next pull request lands",
                 "the pull request landed", "the builds run", "the plan is deleted",
-                "the issue is done, and the run completed a unit", "no unit is left",
-                "the run handed a unit to the postmortem stage"]
+                "the issue is done, and the run completed a unit", "no unit is left"]
         status, out, _ = self.call("open")
         for words in path:
             self.assertEqual(status, 0, out)
             status, out, _ = self.call(*argv_of(next_commands(out)[words]))
         self.assertEqual(status, 0)
-        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["handover"].title), out)
-        self.assertIn("open --unit u", out)
-        with open(os.path.join(self.lessons, "u" + step.HANDED_SUFFIX)) as f:
-            self.assertEqual(f.read(), "Unit: u\nDate: 2026-12-03\nBranch: a\nBranch: b\n")
+        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["closing"].title), out)
+        # The only outcome of the closing lines is the owner's overrule of a
+        # stop, and the merge writes nothing into the lessons folder.
+        self.assertEqual(list(next_commands(out)), ["the owner overruled a stop"])
+        self.assertFalse(os.path.exists(self.lessons))
 
     def test_a_plan_that_cleanup_kept_completes_no_unit(self):
         self.state = a_state([plan("a")], pulls=[pull(1, "a")], lessons=self.lessons)
@@ -715,25 +672,8 @@ class MainTest(unittest.TestCase):
         command = next_commands(out)["the plan stays, with its rows listed to the owner"]
         _, out, _ = self.call(*argv_of(command))
         steps = [argv_of(c)[0] for c in next_commands(out).values()]
-        self.assertNotIn("hand-unit", steps)
+        self.assertNotIn("unit-completed", steps)
         self.assertIn("closing", steps)
-        # `cleanup` wrote the handed file, and the call of the outcome that
-        # keeps the plan removed it, because the unit is not complete.
-        self.assertFalse(os.path.exists(os.path.join(self.lessons, "u" + step.HANDED_SUFFIX)))
-
-    def test_the_cleanup_of_the_last_plan_of_a_unit_writes_its_handed_file(self):
-        # The file is there before the session deletes the last plan, so a
-        # session cleared before `hand-unit` still leaves the unit to the
-        # postmortem stage. The cleanup of a, whose unit still holds b, writes
-        # none.
-        handed = os.path.join(self.lessons, "u" + step.HANDED_SUFFIX)
-        self.call("open")
-        self.call("cleanup", "--issue", "a")
-        self.assertFalse(os.path.exists(handed))
-        # `after` records a as cleaned, so that b's plan is the unit's last.
-        self.call("after", "--issue", "a")
-        self.call("cleanup", "--issue", "b")
-        self.assertTrue(os.path.exists(handed))
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.call("open", "--issues", "b")
@@ -745,19 +685,11 @@ class MainTest(unittest.TestCase):
 
     def test_a_call_for_another_unit_is_refused(self):
         self.call("open")
-        status, _, err = self.call("hand-unit", "--unit", "other")
+        status, _, err = self.call("unit-completed", "--unit", "other")
         self.assertEqual(status, 2)
         # The refusal tells the session to run `open`, which starts a run of
         # the unit it names.
         self.assertIn("open", err)
-
-    def test_a_handover_of_a_run_that_handed_no_unit_is_refused(self):
-        self.call("open")
-        status, out, err = self.call("handover")
-        self.assertEqual(status, 2)
-        self.assertEqual(out, "")
-        # The refusal tells the session to end the run at the closing lines.
-        self.assertIn("closing", err)
 
     def test_a_call_without_open_names_open(self):
         status, out, err = self.call("land", "--issue", "a")

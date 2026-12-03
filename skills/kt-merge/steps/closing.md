@@ -1,9 +1,8 @@
 The issues this run landed: {{landed}}. The worktrees of units that git
-kept, because they hold changes: {{kept_worktrees}}. The units this run
-handed to the postmortem stage, each with the file in the lessons folder
-that marks it:
+kept, because they hold changes: {{kept_worktrees}}. The units whose last
+pull request this run landed:
 
-{{handed}}
+{{units_completed}}
 
 The owner's open pull requests as GitHub shows them now:
 
@@ -18,16 +17,11 @@ reason it stopped; then "item <item> closed", "item <item> <state>, left" or
 that kept it; then the number of unresolved threads of other people that the
 step `pulls` showed for it; then who took each step, such as "merge: <skill>"
 or "tracker: gh issue close". Add one line per pull request that stopped, with
-the reason, and one line per unit handed to the postmortem stage. Add one line
-per worktree that git kept, with its path. The owner removes such a worktree
-once its changes are dealt with.
+the reason, and one line per unit whose last pull request this run landed.
+Add one line per worktree that git kept, with its path. The owner removes such
+a worktree once its changes are dealt with.
 
-Where the Next below names the step `handover`, run its command: that step
-opens the postmortem stage and says where the closing lines go. Otherwise post
-the closing lines. The step `wait` prints this text above its own, and no
-outcome of `wait` leads to `handover`. Where `wait` prints this text and the
-closing lines name a handed unit, say in them that the owner types
-`kt-postmortem` to run its postmortem.
+Post the closing lines.
 
 Where the owner then overrules the failed check or the unresolved threads
 of a pull request that stopped, run the command of "the owner overruled a

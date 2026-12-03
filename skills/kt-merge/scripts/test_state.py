@@ -145,31 +145,6 @@ class ReadStateTest(unittest.TestCase):
                          ("rev", "host rule, approved by reviewer"))
         self.assertEqual(plan["rule"], ["host rule", "approved by reviewer"])
 
-    def write_manifest(self, text):
-        """Write the manifest of the install below the home folder and return its path."""
-        path = os.path.join(self.home, ".local", "state", "katai", "install.json")
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
-            f.write(text)
-        return path
-
-    def test_the_read_holds_the_handover_tools_of_the_manifest(self):
-        # The manifest has the shape that the installer writes. The read takes
-        # only `handover_tool` of each agent, and the test writes the other
-        # fields so that the manifest is one that an install leaves.
-        self.write_manifest(json.dumps({"files": {}, "agents": {
-            "claude": {"handover_tool": "tool-h", "allow": []}}}))
-        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
-        self.assertEqual(s.handover_tools, {"claude": "tool-h"})
-
-    def test_a_manifest_of_another_shape_stops_the_stage_with_its_path(self):
-        # The agent's entry lacks `handover_tool`, which every entry of an
-        # install's manifest holds.
-        path = self.write_manifest('{"agents": {"claude": {}}}')
-        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
-        self.assertIsInstance(s, state.Stop)
-        self.assertIn(path, s.reason)
-
 
 class WithRuleTest(unittest.TestCase):
     def test_each_merge_when_line_gives_its_rule_or_its_refusal(self):
