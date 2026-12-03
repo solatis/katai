@@ -54,14 +54,19 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
 - The build writes no handed file where the lessons folder holds the unit's
   record, `<unit>.md` whose first line is `Unit: <unit>`. A `kt-build` typed
   after the record comes to the message again for the reviewed unit, and a
-  second mark would ask the owner for a second pick.
+  second mark would ask the owner for a second pick. The message records
+  that the record exists, and the build's handover then says that the unit's
+  postmortem already ran and that the postmortem goes on to the merge.
 - The record of a unit, `<unit>.md`, lies in the same folder, so the record
   of a unit such as `x-handed` has the name of a handed file of `x`. The
   build, the postmortem and the seed therefore take a file as a handed file
   or as a record, and the postmortem as a candidates file, only where its
   first line is `Unit:` with the slug before the file's suffix. The reader's
   candidates open with that line, as the form in its task
-  `postmortem-candidates.md` gives them.
+  `postmortem-candidates.md` gives them. The writes keep the files apart as
+  well: the build refuses, with one line, to write a handed file where a
+  file of another unit has its name, and the postmortem's steps `candidates`
+  and `record` write nothing over such a file and leave it to the owner.
 - The postmortem's step `after` writes the unit's line for the owner: the
   path of the record with its counts of lessons and decisions, or the
   one-line answer that left the unit without a record. After a one-line
@@ -71,10 +76,15 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
   postmortem ends. The merge needs nothing of the postmortem, so a draft that
   the reader could not write holds no merge back.
 - The postmortem stage, opened for a named unit that has no handed file,
-  prints its step `handover` and opens the merge of that unit. Such a unit
-  has its record or its `no record` answer, or the build never marked it,
-  and in each case the merge is the next stage. The merge stops on its own
-  where the unit has no plan left. Opened with no unit where none waits, the
+  prints its step `handover` and opens the merge of that unit where every
+  plan of the unit reads `Status: reviewed`. Such a unit has its record or
+  its `no record` answer, or the build never marked it, and in each case the
+  merge is the next stage. The merge stops on its own where the unit has no
+  plan left. Where a plan of the unit reads another status, the unit's build
+  is not done, and the stage stops with the command `kt-build <unit>`,
+  because the merge would land the open pull requests of plans that the
+  owner has not reviewed. The stage reads the unit and the status of each
+  plan for this. Opened with no unit where none waits, the
   stage stops, and a stop of the read, such as a lessons folder that cannot
   be read, stops it as well.
 - The postmortem keeps one run file per checkout and unit. Two sessions that
@@ -102,8 +112,12 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
   handed file goes where the unit has no postmortem left to run: the step
   `record` deletes it, and so does the step `candidates` where its reader
   answers `no record`, because it found no remark of the owner on the unit.
+  On `no record` the step `candidates` also deletes the task file, and
+  `<unit>-asked.md` stays for a later postmortem, because no record carries
+  its entries.
 - The postmortem stage reads its own state: the checkout, origin, the
-  owner's login, the plans folder's path, the lessons folder, the owner's
+  owner's login, the plans folder's path with the unit and status of each
+  plan, the lessons folder, the owner's
   open pull requests whose branch starts with `rules-`, and the handover
   tools of the install's manifest, as the stage that hands over to the
   merge. Its `state.py` holds a copy of the other stages' reads of the
@@ -111,8 +125,10 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
   ([0011](0011-a-stage-reads-the-rules-it-acts-on.md)).
 - `kt-start` with no argument names `kt-postmortem <unit>` for a reviewed
   plan whose unit has a handed file, and `kt-merge <item>` for a reviewed
-  plan whose unit has none. The unit of a plan is its `Unit:` line, or its
-  slug where it has none, as the build reads it.
+  plan whose unit has none. It also names `kt-postmortem <unit>` for a unit
+  whose handed file stays after its plans are gone, as after a typed
+  `kt-merge`. The unit of a plan is its `Unit:` line, or its slug where it
+  has none, as the build reads it.
 - The skill keeps `disable-model-invocation: true`, as the other stages do,
   and the build reaches it by the path of its step script, as the postmortem
   reaches the merge. Each skill whose session can reach the postmortem names
