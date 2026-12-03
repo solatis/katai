@@ -197,6 +197,10 @@ class HostRuleTest(unittest.TestCase):
                 ([{"pattern": "ma*", "databaseId": 9, "requiresCommitSignatures": True},
                   {"pattern": "m*", "databaseId": 4, "requiresLinearHistory": True}], None),
                 ([], None), "linear history"),
+            "checks without names and no approval": (
+                ([{"pattern": "main", "requiresStatusChecks": True,
+                   "requiresApprovingReviews": True, "requiredApprovingReviewCount": 0}], None),
+                ([], None), "checks passed"),
             "a class of characters": (
                 ([{"pattern": "[lm]ain", "requiresLinearHistory": True}], None), ([], None),
                 "linear history"),

@@ -513,8 +513,9 @@ LINEAR_HISTORY = "linear history"
 
 def checks_phrase(contexts):
     """Return the phrase of the checks that the base requires, by their
-    names."""
-    return "checks passed (%s)" % ", ".join(printable(c) for c in contexts)
+    names where the rule names them."""
+    names = ", ".join(printable(c) for c in contexts)
+    return "checks passed (%s)" % names if names else "checks passed"
 
 
 def approvals_phrase(count):
@@ -535,7 +536,9 @@ def classic_requirements(protection_rules, base):
     return [phrase for wanted, phrase in (
         (rule.get("requiresStatusChecks"),
          checks_phrase(rule.get("requiredStatusCheckContexts") or [])),
-        (rule.get("requiresApprovingReviews"),
+        # A rule may require a pull request and no approval, a count of 0,
+        # as a ruleset may.
+        (rule.get("requiresApprovingReviews") and rule.get("requiredApprovingReviewCount"),
          approvals_phrase(rule.get("requiredApprovingReviewCount") or 0)),
         (rule.get("requiresCodeOwnerReviews"), CODE_OWNER_REVIEW),
         (rule.get("requiresConversationResolution"), THREADS_RESOLVED),
