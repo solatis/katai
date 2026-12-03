@@ -24,9 +24,10 @@ once its changes are dealt with.
 
 Where the Next below names the step `handover`, run its command: that step
 opens the postmortem stage and says where the closing lines go. Otherwise post
-the closing lines. The step `wait` also prints this text, and its Next never
-names `handover`: where the closing lines then name a handed unit, say in them
-that the owner types `kt-postmortem` to run its postmortem.
+the closing lines. The step `wait` prints this text above its own, and no
+outcome of `wait` leads to `handover`. Where `wait` prints this text and the
+closing lines name a handed unit, say in them that the owner types
+`kt-postmortem` to run its postmortem.
 
 Where the owner then overrules the failed check or the unresolved threads
 of a pull request that stopped, run the command of "the owner overruled a
