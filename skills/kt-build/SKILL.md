@@ -16,8 +16,9 @@ where the owner gave one, names the issues: an item, a branch, or a unit's
 slug for all of its issues. Words that name every plan, such as "all plans",
 take every plan of the plans folder. The issue of a plan that is neither
 approved nor reviewed then stops, and the others go on. Without an argument
-the issues are those of every approved plan, and of every reviewed plan,
-whose build review the owner approved. A reviewed issue is past the build,
+the run takes every plan that reads `Status: approved` or `Status: reviewed`.
+The build writes `reviewed` when the owner approves the build review of the
+plan's pull request. A reviewed issue is past the build,
 unless its head ended red after the approval, which takes it back to its CI
 and its review.
 
