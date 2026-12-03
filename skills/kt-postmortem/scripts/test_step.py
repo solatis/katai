@@ -121,8 +121,8 @@ class StepsTest(unittest.TestCase):
             "a named unit without a handed file whose plans are reviewed": (
                 a_state(unit_statuses={"x": ["reviewed", "reviewed"]}), {"unit": "x"},
                 "handover"),
-            # The build of x is not done, and the merge would land its open
-            # pull requests.
+            # The build of x is not done, so its next stage is the build, and
+            # the merge would only stop the approved plan as not reviewed.
             "a named unit without a handed file whose plan is approved": (
                 a_state(unit_statuses={"x": ["reviewed", "approved"]}), {"unit": "x"}, "stop"),
             "a named unit without a handed file and an unread plans folder": (
