@@ -16,5 +16,5 @@ An issue past the build has nothing left to build or review. Where every
 issue of the run is past the build or merged, and one at least is past it,
 the run goes on to the build-stage message. A reviewed issue whose head
 ended red is not past the build, and starts at the CI of its head. Where no
-issue starts otherwise, this is the last step of the turn: say so, and end
-your turn.
+issue starts and the run does not go on to the message, this is the last
+step of the turn: say so, and end your turn.
