@@ -122,7 +122,8 @@ class ReadStateTest(unittest.TestCase):
         for name in ("landed", "never"):
             with open(os.path.join(plans, name + "-plan.md"), "w") as f:
                 f.write("Status: approved\nBranch: %s\nBase: main\nMerge style: squash\n"
-                        "Lands on: main, release-1\n" % name)
+                        "Lands on: main, release-1\nReviewer: rev\n"
+                        "Merge when: host rule, approved by reviewer\n" % name)
 
     def test_a_plan_whose_pull_request_merged_is_told_from_one_never_pushed(self):
         prs = [{"number": 7, "headRefName": "landed", "state": "MERGED"}]
@@ -140,6 +141,53 @@ class ReadStateTest(unittest.TestCase):
         s = state.state_or_stop(self.work, self.home, FakeGh().execute)
         plan = next(p for p in s.plans if p["Branch"] == "landed")
         self.assertEqual((plan["Merge style"], plan["Lands on"]), ("squash", "main, release-1"))
+        self.assertEqual((plan["Reviewer"], plan["Merge when"]),
+                         ("rev", "host rule, approved by reviewer"))
+        self.assertEqual(plan["rule"], ["host rule", "approved by reviewer"])
+
+
+class WithRuleTest(unittest.TestCase):
+    def test_each_merge_when_line_gives_its_rule_or_its_refusal(self):
+        reviewed = {"Reviewer": "rev"}
+        rows = {
+            "the words of the line": ({"Merge when": "host rule, checks passed,  approved"},
+                                      "none", ["host rule", "checks passed", "approved"]),
+            "no line and no CI": ({}, "none", ["host rule"]),
+            "no line with CI": ({}, "buildkite", ["host rule", "checks passed"]),
+            # A CI that could not be read counts as CI, so that no check is
+            # left out.
+            "no line and an unknown CI": ({}, "unknown (gh: x)", ["host rule", "checks passed"]),
+            "the plan's reviewer": ({**reviewed, "Merge when": "host rule, approved by reviewer"},
+                                    "none", ["host rule", "approved by reviewer"]),
+            "a word katai does not know": ({"Merge when": "host rule, green"}, "none", None),
+            "a reviewer the plan lacks": ({"Merge when": "host rule, approved by reviewer"},
+                                          "none", None),
+        }
+        for name, (header, ci, expected) in rows.items():
+            with self.subTest(name):
+                plan = state.with_rule({"file": "a-plan.md", **header}, ci)
+                self.assertEqual(plan.get("rule"), expected)
+                self.assertEqual("rule error" in plan, expected is None)
+
+
+class PullRequestTest(unittest.TestCase):
+    def test_only_an_approval_of_the_head_counts_and_every_change_request_does(self):
+        head = "a" * 40
+
+        def review(login, state, oid=head):
+            return {"state": state, "commit": {"oid": oid}, "author": {"login": login}}
+        # GitHub's latest opinionated review of each reviewer: an approval of
+        # the head, an approval of an older commit, a change request, and a
+        # change request that replaced an earlier approval of the head.
+        pr = {"number": 1, "headRefOid": head.upper(), "reviewDecision": None,
+              "latestOpinionatedReviews": {"nodes": [
+                  review("now", "APPROVED"), review("old", "APPROVED", "b" * 40),
+                  review("asks", "CHANGES_REQUESTED", "b" * 40),
+                  review("turned", "CHANGES_REQUESTED")]}}
+        found = state.pull_request(pr, "someone")
+        self.assertEqual(found["review"], "none")
+        self.assertEqual(found["approvers"], ["now"])
+        self.assertEqual(found["changes"], ["asks", "turned"])
 
 
 @unittest.skipUnless(shutil.which("git") and shutil.which("sh"), "git or sh is not on PATH")

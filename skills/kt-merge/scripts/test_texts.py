@@ -13,6 +13,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postmortem_task  # noqa: E402
 import step  # noqa: E402
+import state  # noqa: E402
 from test_step import SITUATIONS, a_state, plan, pull  # noqa: E402
 
 SKILLS = os.path.dirname(step.SKILL)
@@ -80,6 +81,17 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 names.add("x-%s.md" % m.group(1))
         self.assertTrue(names)
         self.assertEqual(set(step.issue_files("x", sorted(names))), names)
+
+    def test_the_rule_words_are_the_seed_s_words(self):
+        # The merge rule's bullet in the seed's text of the values asked once
+        # names each word of a plan's `Merge when:` line in backticks, and the
+        # `host rule:` value of the seed's read, which ends in a colon, is no
+        # word of the line.
+        with open(os.path.join(SKILLS, "kt-start", "steps", "asked-once.md")) as f:
+            bullets = f.read().split("\n- ")
+        bullet = next(b for b in bullets if b.startswith("The merge rule,"))
+        words = [w for w in re.findall(r"`([^`]+)`", bullet) if not w.endswith(":")]
+        self.assertEqual(sorted(set(words)), sorted(state.RULE_WORDS))
 
     def run_task(self, which):
         state = a_state([plan("a")], pulls=[pull(1, "a"), pull(9, "rules-x")])

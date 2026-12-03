@@ -3,34 +3,43 @@ its base branch belongs to, with the entry check of each:
 
 {{pulls}}
 
-A pull request is ready when all of these hold, and the line of one that is
-not says which failed:
+Each pull request is judged against its plan's merge rule, the
+`Merge when:` line. A plan without the line is judged by `host rule`, with
+`checks passed` where the repository has CI. A pull request is ready when
+all of these hold, and the line of one that is not says which failed:
 
-- Its plan is in the plans folder, and its pull request is open. A pull
-  request with no plan is not this stage's to merge.
+- Its plan is in the plans folder, its pull request is open, and the plan's
+  merge rule holds only words that katai knows. A pull request with no plan
+  is not this stage's to merge.
 - Its head SHA on GitHub is the local branch's head, so the code that lands
   is the code that was pushed and reviewed.
-- With CI, every check on that head passed. A check still running or failed
-  stops it, and so does no check at all, because nothing ran.
-- GitHub would accept the merge, as the pull request's merge state and review
-  decision show; they carry the repository's required reviews and checks.
-  The review decision is `APPROVED`, or `none` where the repository requires
-  no review. The merge state is `CLEAN` or `HAS_HOOKS`, or `BEHIND` under a
-  fast-forward, whose step rebases. A state that stayed `UNKNOWN` after the
-  read asked GitHub twice stops it.
+- Under `checks passed`, every check on that head passed. A check that
+  still runs, or no check at all, waits, because CI may not have started.
+- No reviewer requests changes. A review that the host requires waits for
+  it. Under `approved`, someone approved the head, and under
+  `approved by reviewer`, the plan's `Reviewer:` did. An approval of an
+  older head does not count.
+- GitHub would accept the merge, as the pull request's merge state shows;
+  it carries what the host requires on the base, which is `host rule`. The
+  merge state is `CLEAN` or `HAS_HOOKS`, or `BEHIND` under a fast-forward,
+  whose step rebases. `BLOCKED` waits where a check that the host requires
+  still runs. A state that stayed `UNKNOWN` after the read asked GitHub
+  twice stops it.
+- Under `threads resolved`, no review thread of another person is open.
 - The step check of the standards reports 0 findings over its range. A
   finding, or a pull request whose check did not run, stops it.
 - Its base is the base branch, or the branch of a pull request that lands
   before it in this run.
 
-The plan's `Reviewer:` is no gate: it names who was asked to review, and
-GitHub's review decision carries what the repository requires. A failure
-stops that pull request and every one stacked on it: say which and why, and
-the owner decides. The others proceed.
+A pull request that waits on a condition time can meet lands after the
+others, through the step `wait`, and so does every pull request stacked on
+it. A pull request that stopped stops every one stacked on it: tell the
+owner which condition failed and why, and the owner decides. The others
+proceed.
 
 These are the pull requests whose pushed head the owner approved in the
 build's review, read back from the owner's review channel. Where the channel
 cannot show an approval, such as this conversation in a cleared session, ask
 the owner which of them to merge before the first one lands. Other people's
-unresolved review threads are listed to the owner with their pull request,
-and the merge goes on.
+unresolved review threads are listed to the owner with their pull request.
+Under `threads resolved` they stop it, and otherwise the merge goes on.

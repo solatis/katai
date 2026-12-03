@@ -34,7 +34,8 @@ running, and the merge runs on the message. Or: the push is rejected and you
 retry with force. Or: the seed report said the unit finishes the milestone,
 and you close it on that claim without checking the list against the base.
 Or: GitHub's review decision is `APPROVED` by someone other than the plan's
-`Reviewer:`, and you stop the merge for the plan's reviewer. Or: no style is
+`Reviewer:`, the plan's `Merge when:` line does not name
+`approved by reviewer`, and you stop the merge for the plan's reviewer. Or: no style is
 known, and you squash because most repositories do. Or: you check out the
 release line in this checkout to pick onto it, and the checkout fails because
 another worktree holds the line. Or: a colleague left two unresolved threads,

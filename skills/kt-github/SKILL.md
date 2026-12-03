@@ -77,6 +77,21 @@ replaces the run it repeats. Exit codes:
 Env knobs: `GH_REPO`, `POLL` (30 s), `CHECKPOINT` (1800 s), `APPEAR_TIMEOUT`
 (120 s).
 
+`gh-watch.sh` sees only GitHub's own Actions runs. To watch the checks of
+a pull request from any CI, also the statuses that another CI posts, watch
+the pull request itself:
+
+```
+gh pr checks <n> --watch    # in the background
+gh pr checks <n>            # in the foreground, again while it exits 8
+```
+
+| Exit | Meaning                                                                |
+| ---- | ---------------------------------------------------------------------- |
+| 0    | Every check passed.                                                    |
+| 1    | A check failed, or no check reported (`no checks reported` on stderr). |
+| 8    | Without `--watch`: a check is still pending.                           |
+
 ## Watching reviews
 
 ```
