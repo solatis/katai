@@ -62,39 +62,42 @@ This file is for agents that change katai itself.
   state folder, unless a checkout already holds a branch of the unit. The
   script marks a plan `Status: reviewed` when the owner approves its build
   review. The build-stage message is the build's report to the owner on each
-  pull request of the run. After it, where every plan of the unit is reviewed
-  and every head is green, the step `handover` hands the session over where
-  the install recorded a handover tool, with a text that ends by running the
-  step script of `kt-merge` for the unit, or runs that script in the same
-  session. So `kt-build` needs `kt-merge` beside it, and `kt-standards` for
-  `handover_tools.py` (records 0021 and 0022). Its tests are in its
-  `scripts/`: `python3 -m unittest` in that folder.
+  pull request of the run. Its step `message` writes the unit's handed file,
+  `<unit>-handed.md` in the lessons folder, once every plan of the unit reads
+  reviewed. After the message, where every head is also green, the step
+  `handover` hands the session over where the install recorded a handover
+  tool, with a text that ends by running the step script of `kt-postmortem`
+  for the unit, or runs that script in the same session. So `kt-build` needs
+  `kt-postmortem` beside it, and `kt-standards` for `handover_tools.py`
+  (records 0021, 0022 and 0024). Its tests are in its `scripts/`:
+  `python3 -m unittest` in that folder.
 - `skills/kt-merge/` is the merge stage in that form. Its reader runs the step
   check of each open pull request, its step `land` has one part per merge
   style, and after the unit's last merge its step `worktree` removes the
-  unit's worktree and its step `hand-unit` hands the unit to the postmortem
-  stage. The closing lines are the report to the owner at the end of a
-  merge run. A run that handed a unit goes on from them to the step
-  `handover`, and a run that handed none ends there. The step `handover`
-  hands the session over where the install recorded a handover tool, with a
-  text that ends by running the step script of `kt-postmortem` for the first
-  handed unit, or runs that script in the same session, so `kt-merge` needs
-  `kt-postmortem` beside it (record 0024). Its tests are in its `scripts/`:
-  `python3 -m unittest` in that folder.
-- `skills/kt-postmortem/` is the postmortem stage in that form. The merge
-  opens it once after a run that handed a unit, for the first handed unit,
-  and its step `after` goes on to the other units that wait. The owner types
-  it to resume. It finds a unit by `<unit>-handed.md` in the lessons folder.
-  The merge writes that file when it prints `cleanup`, the step that deletes
-  a plan, for the unit's last plan. It resumes from
-  `<unit>-candidates.md`, the file of the unit's candidate lessons and the
-  owner's answer to them, at the step where the owner picks the lessons, the
-  step where the reader drafts the record, or the step that writes the
-  record.
+  unit's worktree and its step `unit-completed` records the unit. The closing
+  lines are the report to the owner at the end of a merge run, and they end
+  the run. The merge is the last stage and opens no other. Its tests are in
+  its `scripts/`: `python3 -m unittest` in that folder.
+- `skills/kt-postmortem/` is the postmortem stage in that form. The build
+  opens it for a unit once every plan of the unit reads `Status: reviewed`
+  and every head is green, and the owner types it to resume. It finds a
+  unit by `<unit>-handed.md` in the lessons folder, which the build writes
+  when it prints its step `message` for a unit whose plans all read
+  `Status: reviewed` and whose record is absent. Opened for a named unit
+  without that file, it goes to its step `handover`. It keeps one run file
+  per checkout and unit. It resumes from `<unit>-candidates.md`, the file of
+  the unit's candidate lessons and the owner's answer to them, at the step
+  where the owner picks the lessons, the step where the reader drafts the
+  record, or the step that writes the record. After the unit's postmortem,
+  its step `handover` hands the session over where the install recorded a
+  handover tool, with a text that ends by running the step script of
+  `kt-merge` for the unit, or runs that script in the same session, so
+  `kt-postmortem` needs `kt-merge` beside it (record 0024).
   `tasks/` holds the task of its reader, which `scripts/postmortem_task.py`
   writes into a file for the subagent `subagents/kt-remark-reader.md`.
   `scripts/postmortem_task.py` imports `reader_task.py` and `role_models.py`
-  of `kt-standards`, so it needs that skill beside it. Its tests are in its
+  of `kt-standards`, and `scripts/state.py` imports its `handover_tools.py`,
+  so it needs that skill beside it. Its tests are in its
   `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-github/` holds the commands of the pull-request and merge
   steps, and its watchers of checks and reviews in `scripts/`. The model also
@@ -201,7 +204,8 @@ that repository's instruction file.
   from the path its own script was run by, so that the `allowed-tools` lines
   of the skill that the owner typed in the session approve them. The seed
   builds the path of the plan stage's scripts, the plan stage builds the path
-  of the build's, and the build builds the path of the merge's. The paths of
+  of the build's, the build builds the path of the postmortem's, and the
+  postmortem builds the path of the merge's. The paths of
   the scripts of `kt-standards` stay real paths, because no `allowed-tools`
   line names them. This departs from rule 10 of `code.md`, one convention per
   concern, until a change moves every stage to one form, in which either every
