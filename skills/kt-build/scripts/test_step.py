@@ -249,21 +249,30 @@ class MergeTest(unittest.TestCase):
                 state = a_state(plans=plans, branches=branches, pulls=pulls, ci=ci)
                 self.assertEqual(step.unit_ready(state, {"issue": "a", "unit": "u"}), issue)
 
-    def test_a_run_whose_issues_are_all_past_goes_to_the_message(self):
-        # Each row holds the statuses of plans a and b, and whether the list
-        # of issues leads to the message.
-        cases = {"every issue past": (("reviewed", "reviewed"), True),
-                 "one issue still to review": (("reviewed", "approved"), False)}
-        texts = step.read_texts(step.STEPS_FOLDER)
-        for name, (statuses, to_message) in cases.items():
+    def test_a_run_whose_issues_are_all_past_or_merged_goes_to_the_message(self):
+        # Each row holds, for plans a and b, the status of each plan and
+        # whether its pull request merged outside the stages, and the issue
+        # that the outcome to the message names, None where the list of
+        # issues does not lead to it.
+        cases = {"every issue past": ((("reviewed", False), ("reviewed", False)), "a"),
+                 "one issue still to review": ((("reviewed", False), ("approved", False)),
+                                               None),
+                 "one issue merged outside the stages and one past": (
+                     (("approved", True), ("reviewed", False)), "b"),
+                 "every issue merged outside the stages": (
+                     (("approved", True), ("approved", True)), None)}
+        for name, (issues, issue) in cases.items():
             with self.subTest(name):
-                state = a_state(plans=[plan("a", status=statuses[0]),
-                                       plan("b", base="a", status=statuses[1])],
-                                branches=[branch("a", "open", 1), branch("b", "open", 2)],
-                                pulls=[pull(1, "a"), pull(2, "b")])
-                text = step.render_step("issues", state, {"unit": "u"}, texts, "s.py")
-                self.assertEqual("every issue of the run is past the build"
-                                 in next_commands(text), to_message)
+                plans, branches, pulls = [], [], []
+                for n, (slug, (status, merged)) in enumerate(zip("ab", issues), 1):
+                    plans.append(plan(slug, status=status))
+                    # A merged pull request is no open one, and its branch is
+                    # gone from the clone.
+                    branches.append(branch(slug, "merged" if merged else "open", n,
+                                           local=not merged))
+                    pulls += [] if merged else [pull(n, slug)]
+                state = a_state(plans=plans, branches=branches, pulls=pulls)
+                self.assertEqual(step.all_past(state, {"unit": "u"}), issue)
 
     def test_the_handover_names_the_resolved_merge_script(self):
         # The build's script runs by a path with `..` in it, as the plan

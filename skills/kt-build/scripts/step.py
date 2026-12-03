@@ -407,10 +407,15 @@ def units_to_ask(state, facts):
 
 
 def all_past(state, facts):
-    """Return the first issue of the run where every issue of the run starts
-    at `past`, or None."""
+    """Return the first issue of the run that starts at `past`, where every
+    issue of the run starts at `past` or merged outside the stages, or
+    None."""
     starts = starts_of(state, facts)
-    return starts[0][0] if starts and all(at == PAST for _, at in starts) else None
+    # The issue of the outcome is a past one, because the step it leads to
+    # enters the issue's branch, which a merged pull request may have taken
+    # from this clone.
+    past = [slug for slug, at in starts if at == PAST]
+    return past[0] if past and all(at in (PAST, MERGED) for _, at in starts) else None
 
 
 def plans_to_merge(state, facts):
@@ -717,7 +722,7 @@ STEPS = {
                  "ended red", to_build(CI, first_at)),
         to("review", "no issue is to build, and an open pull request waits for its review",
            when_none(first_at(BRANCH, CI), first_at(REVIEW))),
-        to("message", "every issue of the run is past the build", all_past),
+        to("message", "every issue of the run is past the build or merged", all_past),
     ), None),
     "merge-style": Step("ask the merge style", fixed_parts("where", "merge-style", "facts"),
                         issue_values, (
