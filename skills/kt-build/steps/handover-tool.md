@@ -15,8 +15,8 @@ instead.
 The handover holds:
 
 - the unit's slug, `{{unit}}`, and the checkout, {{checkout}};
-- the path of the plans folder and the path of the lessons folder,
-  {{lessons_folder}};
+- the path of the plans folder, {{plans_folder}}, and the path of the lessons
+  folder, {{lessons_folder}};
 - the build-stage message;
 - where the owner's review channel keeps the reviews of the unit, such as a
   thread, because the postmortem reads the owner's remarks there;
@@ -55,8 +55,8 @@ Incorrect: the owner named a release line for one issue in its review. The
 handover carries the release line, but the plan's `Lands on:` line, which
 lists the branches that the issue lands on, does not name it. A merge in a
 cleared session then lands the issue on the base alone. Or: the handover ends
-with "continue with the merge", and the next turn reads the pull requests
-before it runs the merge stage.
+with "continue with the postmortem", and the next turn reads the owner's
+remarks before it runs the postmortem stage.
 
 Where the tool is not among your tools, go on in this session as the next
 section says.
