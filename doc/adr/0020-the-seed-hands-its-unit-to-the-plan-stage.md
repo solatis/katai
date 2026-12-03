@@ -14,16 +14,24 @@ answered during planning phase" (owner, 2026-12-02).
 
 ## Decision
 
-The seed writes its report to disk and replies with the report's path, one
-line per issue and one line per kind of leftover. A leftover is something in
-the checkout that no plan owns, such as uncommitted changes or a base behind
-origin. In the same turn the seed runs the plan stage's step script with
-`open --unit <unit>`. From there the session follows the plan stage's frame,
-the text that every step of that stage rests on (owner, 2026-12-02).
+The seed writes its report to disk, and its step `handover` gives the owner
+the report's path, one line per issue and one line per kind of leftover. A
+leftover is something in the checkout that no plan owns, such as uncommitted
+changes or a base behind origin. Then the session runs the plan stage's step
+script with `open --unit <unit>`. From there the session follows the plan
+stage's frame, the text that every step of that stage rests on (owner,
+2026-12-02).
+
+Where the install recorded a handover tool and the session has it, the seed
+first hands its session over, and the fresh session shows the owner that
+message and runs the plan script
+([0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)). Otherwise
+the seed replies and runs the script in the same turn.
 
 The plan skill keeps the gate that ADR-0017 describes, so no model opens it
 by its name. The last step of the seed names the plan script by its path
-instead. The agent approves a command only where it opens with a path that
+instead, and the step `handover` reads the Issues section of the written
+report, so it refuses to print before the report is on disk. The agent approves a command only where it opens with a path that
 the skill's `allowed-tools` names, and `kt-start-next` runs the seed's
 script as `<the folder of kt-start-next>/../kt-start/scripts/step.py`. The
 plan script's path therefore keeps that prefix, `..` included, and the
@@ -54,9 +62,11 @@ leaves an existing one alone (owner, 2026-12-02).
   the owner: a larger reorder of the plan stage that nobody asked for.
 - Lifting the plan skill's gate. Rejected: the model would then open a stage
   on a chat message.
-- A Next line of the report step that names the plan script. Rejected: the
+- A Next line of a seed step that names the plan script. Rejected: the
   seed's script builds the command of each Next line from its own path, so
-  a Next line cannot name a script of another skill.
+  a Next line cannot name a script of another skill. The step `report` has a
+  Next line to the seed's own step `handover`, whose text names the plan
+  script.
 
 ## Consequences
 

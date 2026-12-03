@@ -34,9 +34,11 @@ This file is for agents that change katai itself.
   whose work is the stage's.
 - `skills/kt-start/` is the seed stage in that form, which `kt-start` runs.
   `skills/kt-start-next/` holds only the second command of the seed, which
-  runs the step script of `kt-start` with `--next yes`. The step `report` of
-  `kt-start` ends by running the step script of `kt-plan` for the unit, so
-  `kt-start` needs that skill beside it. The step `project` of
+  runs the step script of `kt-start` with `--next yes`. The step `handover` of
+  `kt-start`, after the report, hands the session over where the install
+  recorded a handover tool, with a text that ends by running the step script
+  of `kt-plan` for the unit, or runs that script in the same session, so
+  `kt-start` needs that skill beside it (record 0021). The step `project` of
   `kt-start` is the project seed, which runs once in a repository, before the
   seed of its first piece of work, and writes the repository's local note.
   `subagents/` of `kt-start` holds the seed's scouts, `kt-locator.md`,
@@ -135,9 +137,11 @@ repository could use it unchanged.
   records and the README, because a stage text speaks only of the four things
   that every agent has: a skill the owner types, a shell command whose output
   is read, a skill by its name, and a subagent by its name, on a model that
-  the session passes when it starts the subagent. `role_models.py` prints
-  the names of agents in the model line of a role, because it reads them
-  from the installer's manifest and no stage text holds them.
+  the session passes when it starts the subagent, and of one that only some
+  agents have, a handover (record 0021). `role_models.py` prints the names of
+  agents in the model line of a role, and the seed's step script prints the
+  handover tool of each agent through `handover_tools.py`, because both read
+  them from the installer's manifest and no stage text holds them.
 - No outside skill by name. A stage hands a step to the skill the owner
   invoked or the one whose description covers the step, and gives it the
   values in words, so that the skill needs to know no katai file, header

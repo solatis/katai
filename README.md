@@ -37,7 +37,10 @@ Each agent starts an installed skill in its own way: Claude Code as
 `/kt-start`, Codex as `$kt-start`, and pi as `/skill:kt-start`. You start
 `kt-start` or `kt-start-next`, `kt-build` and `kt-merge`. The last step of
 `kt-start` runs the plan stage once it has written its report of the shaped
-work, and a model opens no other stage on its own.
+work, and a model opens no other stage on its own. Where the handover plugin
+below is installed, that step first hands the session over to a fresh one,
+so that the plan stage starts from the report and not from the seed's whole
+exploration.
 
 The installer writes these folders:
 

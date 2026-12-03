@@ -135,23 +135,3 @@ session runs in a linked worktree, and the answer about a release line goes
 to the worktree's own `.katai/AGENTS.md`, where no later seed reads it.
 Or: the orientation names the plans folder and the local note, so the root
 `AGENTS.md` that other people read tells them about katai.
-
-## The handoff
-
-After the two writes, reply to the owner with the report's path, one line
-per issue with its number, its title and its branch, and one line per kind
-of leftover with its count and its names. The leftovers the step script
-found:
-
-{{leftovers}}
-
-Then run this command in the same turn, and follow what it prints:
-
-```
-python3 "{{plan_script}}" open --unit {{unit}}
-```
-
-From there the plan stage's frame holds, and the seed's limits on what it
-writes no longer apply. Where the handoff stops, such as when the session
-ends before the plan stage's first step, `kt-start` with no argument lists
-the report as waiting for `kt-plan`.

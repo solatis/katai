@@ -9,7 +9,7 @@ allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{
 # kt-plan -- the plan stage
 
 This stage opens on this command, or when the seed hands its unit over
-after its report. The owner's
+after its report, in its own session or through a handover. The owner's
 argument, where the owner gave one, names the unit: a slug of a unit whose
 seed report or draft plans are in the plans folder.
 
