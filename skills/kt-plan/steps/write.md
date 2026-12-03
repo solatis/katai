@@ -22,6 +22,9 @@ Invoked: <skill> | none
 Steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <skill>
 ```
 
+- `Status:` the state of the issue across the stages: `draft` when this
+  stage writes the plan, and `approved` when the owner approved the review
+  of the plans. This stage writes both, and the later stages read the line.
 - `Item:` the item that the step which creates items made; `existing` and
   the item, for an item the unit did not make; or `none`, where the
   repository uses no tracker and the plan is the item.
