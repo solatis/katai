@@ -183,6 +183,8 @@ class StageOfTest(unittest.TestCase):
             "an open pull request of a reviewed plan whose head ended red": (
                 plan("a", status="reviewed"), [branch("a", "open", number=5, commits=2)],
                 [{**pull(5, "a"), "checks": "FAILURE"}], "build, checks and review"),
+            # The merge, typed with the item, takes the plan into its run and
+            # stops it, because it has no open pull request.
             "a closed pull request of a reviewed plan": (
                 plan("a", status="reviewed"), [branch("a", "closed", number=5, commits=2)], [],
                 "merge, the build review approved"),
