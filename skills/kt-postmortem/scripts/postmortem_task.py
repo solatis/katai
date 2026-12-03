@@ -24,8 +24,7 @@ import sys
 
 # `fill`, `read_run` and the run file's place come from the step script in
 # this folder, so that the skill holds each once.
-from step import (STANDARDS, StepError, checkout_top, fill, labelled, main_checkout, read_run,
-                  run_path)
+from step import STANDARDS, StepError, checkout_top, fill, labelled, read_run, run_path
 
 # The skill beside this one has the same relative path in the clone and in
 # an install (AGENTS.md, Layout), so `role_models` and `reader_task` of
@@ -48,6 +47,14 @@ def parts_of(pass_name):
     # The shared part comes first in both passes, because it names the rule
     # file that the reader sorts and drafts by.
     return ["postmortem.md", "postmortem-%s.md" % pass_name, "postmortem-end.md"]
+
+
+def main_checkout(state):
+    """Return the main checkout of the repository, which the reader opens."""
+    # The line reads `<top> (main)` or `<top> (linked, main <main>)`.
+    value = labelled(state, "checkout")
+    linked = value.partition(" (linked, main ")[2]
+    return linked[:-1] if linked else value.rpartition(" (main)")[0]
 
 
 def values_of(state, unit, pass_name):

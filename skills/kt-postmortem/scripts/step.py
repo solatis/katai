@@ -118,7 +118,7 @@ def answered_units(state, facts):
     """Return the waiting units other than the run's whose candidates file
     holds the owner's answer, which `kt-postmortem <unit>` resumes."""
     return [u for u in state.waiting if u != facts.get("unit")
-            and state.candidates.get(u, "unanswered") != "unanswered"]
+            and state.candidates.get(u) in ("picked", "picked none")]
 
 
 def next_unit(state, facts):
@@ -180,14 +180,6 @@ def frame_values(state, facts):
     whether it is the owner's own."""
     return {"checkout": labelled(state, "checkout"), "github": labelled(state, "github"),
             "owner": labelled(state, "owner")}
-
-
-def main_checkout(state):
-    """Return the main checkout of the repository, which the reader opens."""
-    # The line reads `<top> (main)` or `<top> (linked, main <main>)`.
-    value = labelled(state, "checkout")
-    linked = value.partition(" (linked, main ")[2]
-    return linked[:-1] if linked else value.rpartition(" (main)")[0]
 
 
 def unit_values(state, facts):
@@ -351,13 +343,13 @@ def printed_name(step, state, facts):
 
 
 def printed(step, state, facts, texts, script):
-    """Return what one call prints, with the frame above the first step of a
-    run where it applies."""
+    """Return (the name of the step that one call prints, what it prints),
+    with the frame above the first step of a run where it applies."""
     name = printed_name(step, state, facts)
     text = render_step(name, state, facts, texts, script)
     if step == "open" and name not in FRAMELESS:
         text = fill(texts["frame"].strip("\n"), frame_values(state, facts)) + "\n\n" + text
-    return text
+    return name, text
 
 
 def invoked_path(argv0):
@@ -388,7 +380,7 @@ def checkout_top(cwd):
     """Return the top folder of the checkout that cwd is in, or cwd where git
     finds none."""
     top, _ = git_out(runner(cwd), "rev-parse", "--show-toplevel")
-    return top.strip() if top else os.path.realpath(cwd)
+    return top.strip() if top else cwd
 
 
 def run_path(top, home):
@@ -498,13 +490,12 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=lessons_of):
     # it from the run file, whose path follows from the checkout's folder
     # alone.
     #
-    # 1. We get the state and the facts recorded so far. `open` starts a run
-    #    with the unit it is for. The steps of FRESH_STEPS read the lessons
-    #    folder again.
-    # 2. We add the facts of this call to the ones recorded.
-    # 3. We put the step together, and record in the run file which step it
+    # 1. We get the state and the facts. `open` starts a run with the unit it
+    #    is for. Every later call names the unit that the run file holds,
+    #    and the steps of FRESH_STEPS read the lessons folder again.
+    # 2. We put the step together, and record in the run file which step it
     #    was, so that the rules print above the first step of a run alone.
-    # 4. We print the step only after the run file is written, and we print
+    # 3. We print the step only after the run file is written, and we print
     #    nothing where a call was refused.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
@@ -525,12 +516,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=lessons_of):
             if step in FRESH_STEPS:
                 state = with_fresh_lessons(state, *fresh(labelled(state, "lessons")))
 
-        # 2. add the facts
-        facts = {**facts, **call_facts}
-
-        # 3. put the step together and record it
-        text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
-        name = printed_name(step, state, facts)
+        # 2. put the step together and record it
+        name, text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         # A stop writes no run file and removes the run file of an earlier
         # run, so that a later call names `open`.
         if name == "stop" and os.path.exists(path):
@@ -541,7 +528,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=lessons_of):
         print("%s: %s" % (STAGE, e), file=sys.stderr)
         return 2
 
-    # 4. print
+    # 3. print
     sys.stdout.write(text)
     return 0
 
