@@ -8,7 +8,7 @@
 SCOPE is a range `<base>...<rev>` or a path. For a read it may also be
 several paths joined by commas, and K is the number of one part of it, as the
 part list `change_parts.py` beside this script cuts it. `--whole` puts the
-whole scope into part 1. An audit without `--focus` covers comments and
+whole scope into part 1, so K is then 1. An audit without `--focus` covers comments and
 documents, and `--focus code` or `--focus tests` covers code or tests.
 
 A reader is a subagent that starts with a fresh context: the cold reader, the
@@ -215,7 +215,8 @@ def placeholders_of_read(request):
     script = os.path.join(SCRIPTS, "change_parts.py")
     # The part list exits 2 with one line on stderr for a scope or a part it
     # refuses, so a spans text never holds an error. With `--whole`, it puts
-    # the whole scope into part 1, for the one reader of a second round.
+    # the whole scope into part 1, for the one reader of the second round that
+    # step 4 of `checks.md` runs.
     spans = run_for_output(["python3", script, args.scope, str(args.part)]
                            + (["--whole"] if args.whole else []),
                            passing=(0,), with_stderr=False)
