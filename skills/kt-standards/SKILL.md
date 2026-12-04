@@ -197,7 +197,8 @@ and the attack.
   test's setup: each row that says a text is wrong, and at most about 8 per
   part of the rows that say a text is missing or weak. Each row names the
   kind of the stop. `--whole` puts the whole range into one part, for the
-  one reader of a second round.
+  one reader of the second round that
+  step 4 of `checks.md` runs.
 - `audit` takes a range or one path. `--lines` holds it to the lines the
   change adds or rewrites. It may also take a plan to reconcile against with
   `--plan`, and with `--also` the paths of documents that belong to the
