@@ -301,7 +301,8 @@ class TaskInARepositoryTest(unittest.TestCase):
         git_in(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "long")
         self.assertEqual(self.run_main("read", self.range, "2")[0], 0)
         self.assertEqual(self.run_main("read", self.range, "1", "--whole")[0], 0)
-        self.assertIn("long.py:1-400", self.task())
+        for span in ("a.py:2-2", "b.py:1-3", "long.py:1-400"):
+            self.assertIn(span, self.task())
 
     def test_an_audit_keeps_the_skipped_lines_before_the_findings(self):
         self.assertEqual(self.run_main("audit", self.range)[0], 0)
