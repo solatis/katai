@@ -106,9 +106,9 @@ not add or rewrite is declined as outside the change.
    Rewrite or delete a comment that the reader said told it nothing or
    repeated its code. Rewrite each sentence of a `plain` row from what the
    code does, and explain the term of each `term` row where it first
-   appears. Check a statement that the reader believed false
-   against the code, and correct the statement or the code. A row that a
-   decline closes needs none of these rewrites.
+   appears. Check a statement that the reader believed false, or could not
+   match to the code, against the code, and correct the statement or the
+   code. A row that a decline closes needs none of these rewrites.
 
 4. Run a second round when step 3 changed code, by a rename, a
    restructuring or a fix, or when it corrected the statement of a `false`
@@ -151,6 +151,7 @@ of these lines, and the last one closes several weak rows:
 ```
 <path>:<line> | rename <sha>
 <path>:<line> | comment <sha>
+<path>:<line> | fix <sha>
 <path>:<line> | question
 <path>:<line> | decline: <reason>
 <path>:<line>, <path>:<line>, ... | decline together: <reason>
@@ -170,15 +171,15 @@ rows and 13 weak rows. The session corrects the code that one `false` row
 showed wrong, and declines the other `false` row with the line that shows
 the statement true. It renames one variable, writes eight notes from the
 code and the tests, and asks the owner about a constant. It declines three
-`term` rows together, because the line of the test's setup that each row
-names already defines its term. The code changed, so one reader reads
+`stop` rows together, because each asks what the standard library does. The code changed, so one reader reads
 `<head>...HEAD` in a second round and finds one note that told it nothing,
 which the session rewrites. The audit proposes four rows, and the session
 applies three and declines one with its reason.
 
 Correct: the session closes the rows of the first round with notes alone,
 so no second round runs. The session saves, as the answer of the second
-round, the line that no round was due because step 3 changed only comments.
+round, the line that no round was due because step 3 changed only comments
+and corrected no statement of a wrong row.
 
 Correct, held to the owner's lines: the step check runs with `--lines` and
 prints `skipped CMakeLists.txt: no comment syntax known for .txt`, which the
