@@ -163,7 +163,7 @@ The session runs a check in two steps. First it runs `reader_task.py`,
 which writes the reader's task into a file:
 
 ```
-python3 "{{skill_dir}}/scripts/reader_task.py" read <range or paths> <part> --out <file>
+python3 "{{skill_dir}}/scripts/reader_task.py" read <range or paths> <part> [--whole] --out <file>
 python3 "{{skill_dir}}/scripts/reader_task.py" audit <scope> [--lines] [--plan <plan>] [--focus code|tests] [--also <path>]... --out <file>
 python3 "{{skill_dir}}/scripts/reader_task.py" attack-build <base>...HEAD --out <file>
 ```
