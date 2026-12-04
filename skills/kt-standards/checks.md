@@ -89,10 +89,15 @@ not add or rewrite is declined as outside the change.
    reads may run side by side. Save
    the answers verbatim in the order of the parts. A reader that gets a
    large change whole spreads its attention thin and reports little toward
-   its end.
-3. Note the head with `git rev-parse HEAD` before you close the first stop.
-   Close every stop of the answers. Test the four ways in this order, and use
-   the first that answers the question:
+   its end, so the first round reads the change in parts.
+3. Note the head with `git rev-parse HEAD` before you close the first row.
+   Wrong rows, `false` and `unmatched`, say that a text is wrong. Weak
+   rows, the other six kinds, say that a text is missing or weak.
+   Close each wrong row on its own. Close each weak row on its own too, or
+   decline several weak rows together. Such a decline gives one reason of
+   the kind that the fourth way below names, and the reason holds for each
+   row it names. Test the four ways in this order, and use the first that
+   answers the question:
    1. a rename or a restructuring that answers the question
    2. a comment written from evidence you can name
    3. a question to the owner
@@ -103,14 +108,24 @@ not add or rewrite is declined as outside the change.
    Rewrite or delete a comment that the reader said told it nothing or
    repeated its code. Rewrite each sentence of a `plain` row from what the
    code does, and explain the term of each `term` row where it first
-   appears. Check a statement that the reader believed false
-   against the code, and correct the statement or the code.
+   appears. Check a statement that the reader believed false, or could not
+   match to the code, against the code, and correct the statement or the
+   code. A row that a decline closes needs none of these rewrites.
 
-4. When step 3 changed a comment, a document or the code, run a second
-   round. In it, list the parts of `<head>...HEAD` with the head you noted in
-   step 3, and run the cold read of `<head>...HEAD` for each part as in
-   step 2, so that the new readers read what step 3 changed. Save their
-   answers and close their stops as in step 3. No third round follows.
+4. Run a second round when step 3 changed code, by a rename, a
+   restructuring or a fix, or when it corrected the statement of a `false`
+   or `unmatched` row. List the parts of `<head>...HEAD`, with the head you
+   noted in step 3, as one part: `change_parts.py <head>...HEAD --whole`.
+   When the list has a part, run its cold read,
+   `reader_task.py read <head>...HEAD 1 --whole --out <file>`, and start its
+   reader as in step 2. One reader reads all the fixes, unlike step 2,
+   because the fixes are small next to the change, and each further reader
+   adds rows to close. Save its answer and close its rows as in step 3. When
+   step 3 changed no code and corrected no such statement, or when the list
+   has no part because the fixes only deleted lines, no reader runs. The
+   session then saves, as the answer of the second round, one line that
+   says why no round was due. The audit of step 5 reads the comments that
+   step 3 wrote. No third round follows.
 5. Run the audit `reader_task.py audit <base>...HEAD --plan <plan>` when
    the change has a plan, and without `--plan` when it has none, with
    `--out <file>` and the start of its reader. Held to the owner's lines,
@@ -130,16 +145,23 @@ for an answer is written after it arrives.
 
 The review's "Checks" shows the findings of the attack and the rows of the
 code audit and the tests audit, each with how it was closed. It shows the last line of each step check, each
-`skipped` line, every stop with its closure, every decline with its reason,
-each finding left in a block of another author, and the rows of the audit as
-applied or declined. Each stop gets one of these lines:
+`skipped` line, every row of the cold read with its closure, every decline
+with its reason, each finding left in a block of another author, and the
+rows of the audit as applied or declined. Each row of the cold read gets one
+of these lines, and the last one closes several weak rows:
 
 ```
 <path>:<line> | rename <sha>
 <path>:<line> | comment <sha>
+<path>:<line> | fix <sha>
 <path>:<line> | question
 <path>:<line> | decline: <reason>
+<path>:<line>, <path>:<line>, ... | decline together: <reason>
 ```
+
+A decline together names only weak rows. Its reason is one that the fourth
+way of step 3 accepts: the language or its standard library, a line that
+already answers the question, or a line outside the change.
 
 A check counts as run only when its saved answer exists. A session that
 reports a check without the saved answer reports a check that did not run.
@@ -147,13 +169,21 @@ reports a check without the saved answer reports a check that did not run.
 ## Examples
 
 Correct: the session lists two parts of `main...HEAD`, runs the cold reads
-of parts 1 and 2 side by side, saves the
-answers with twelve stops, renames one variable, writes nine notes from the
-code and the tests, asks the owner about a constant, and declines one stop
-because the standard library defines the term. The reader of the second round
-finds one note that told it nothing, and the session rewrites it. The audit
-proposes four rows, and the session applies three and declines one with its
-reason.
+of parts 1 and 2 side by side, and saves the answers, which hold 2 wrong
+rows and 13 weak rows. The session corrects the code that one `false` row
+showed wrong, and declines the other `false` row with the line that shows
+the statement true. It renames one variable, writes eight notes from the
+code and the tests, and asks the owner about a constant. It declines three
+`stop` rows together, because each asks what the standard library does,
+which the reader's task counts as no stop. The code changed, so one reader reads
+`<head>...HEAD` in a second round and finds one note that told it nothing,
+which the session rewrites. The audit proposes four rows, and the session
+applies three and declines one with its reason.
+
+Correct: the session closes the rows of the first round with notes alone,
+so no second round runs. The session saves, as the answer of the second
+round, the line that no round was due because step 3 changed only comments
+and corrected no statement of a wrong row.
 
 Correct, held to the owner's lines: the step check runs with `--lines` and
 prints `skipped CMakeLists.txt: no comment syntax known for .txt`, which the

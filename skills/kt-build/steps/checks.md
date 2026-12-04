@@ -13,9 +13,10 @@ this:
 - Each answer is saved verbatim in {{plans_folder}} before any of its
   findings is closed: the attack as `{{issue}}-build-attack.md`, the audits of
   code and tests as `{{issue}}-audit-code.md` and `{{issue}}-audit-tests.md`,
-  the answers of the first and the second reader round, in the order of the
-  parts, as `{{issue}}-read-1.md` and `{{issue}}-read-2.md`, and the audit of
-  step 5 of `checks.md` as `{{issue}}-audit.md`. An audit with nothing to read,
+  the answers of the first reader round, in the order of the parts, as
+  `{{issue}}-read-1.md`, the answer of the second round, or the line that no
+  second round was due, as `{{issue}}-read-2.md`, and the audit of step 5 of
+  `checks.md` as `{{issue}}-audit.md`. An audit with nothing to read,
   such as the tests audit of a change that adds no test, is skipped, and the
   review says so.
 - Below each answer, without changing it, one line per finding says how it

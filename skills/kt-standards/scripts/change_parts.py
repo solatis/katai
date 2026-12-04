@@ -17,6 +17,9 @@ reader does not have.
 In both forms the script cuts a span longer than the target size at a blank
 line where one is near. It knows no language grammar, so a cut can fall inside
 a function when the file has no blank line near the size.
+
+With --whole, the script puts every span into one part and cuts none, for a
+caller that wants one reader over the whole source.
 """
 
 import re
@@ -282,12 +285,18 @@ def parse_args(argv):
     p = OneLineParser(prog="change_parts.py", allow_abbrev=False,
                description="List the parts of a change or of the files under paths, "
                            "or print the spans of part K.")
-    # The paths share one word, because `reader_task.py` passes the script
-    # two words, this one and the part number.
+    # The paths share one word, because `reader_task.py` passes the source to
+    # the script as one word, before the part number.
     p.add_argument("source", metavar="SOURCE", help="a range BASE...REV, or PATH[,PATH]...")
     p.add_argument("part", nargs="?", type=int, metavar="K")
-    p.add_argument("--size", type=int, default=DEFAULT_SIZE, metavar="N",
-                   help="target number of lines per part (default %d)" % DEFAULT_SIZE)
+    # Both options set the size, so a call gives at most one of them.
+    sizes = p.add_mutually_exclusive_group()
+    sizes.add_argument("--size", type=int, default=DEFAULT_SIZE, metavar="N",
+                       help="target number of lines per part (default %d)" % DEFAULT_SIZE)
+    # A span is cut, and a part closed, only past the size, so a size that no
+    # change reaches puts every span into one part.
+    sizes.add_argument("--whole", dest="size", action="store_const", const=sys.maxsize,
+                       help="one part that holds every span, uncut")
     args = p.parse_args(argv)
     args.parsed = args.paths = None
     # A word with two dots in a row is a range, so a mistyped range such as

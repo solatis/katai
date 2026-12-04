@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Write the task of one reader of the katai standards into a file.
 
-    reader_task.py read SCOPE K --out FILE
+    reader_task.py read SCOPE K [--whole] --out FILE
     reader_task.py audit SCOPE [--lines] [--plan P] [--focus code|tests] [--also PATH]... --out FILE
     reader_task.py attack-build RANGE --out FILE
 
 SCOPE is a range `<base>...<rev>` or a path. For a read it may also be
 several paths joined by commas, and K is the number of one part of it, as the
-part list `change_parts.py` beside this script cuts it. An audit without
-`--focus` covers comments and documents, and `--focus code` or
-`--focus tests` covers code or tests.
+part list `change_parts.py` beside this script cuts it. `--whole` puts the
+whole scope into part 1, and K must then be 1, because the part list refuses
+any other part. An audit without `--focus` covers comments and documents, and
+`--focus code` or `--focus tests` covers code or tests.
 
 A reader is a subagent that starts with a fresh context: the cold reader, the
 auditor or the attacker. The script puts the reader's task together from the
@@ -215,7 +216,10 @@ def placeholders_of_read(request):
     script = os.path.join(SCRIPTS, "change_parts.py")
     # The part list exits 2 with one line on stderr for a scope or a part it
     # refuses, so a spans text never holds an error.
-    spans = run_for_output(["python3", script, args.scope, str(args.part)],
+    spans = run_for_output(["python3", script, args.scope, str(args.part)]
+                           # The whole scope goes into part 1, for the one
+                           # reader of the second round of `checks.md`, step 4.
+                           + (["--whole"] if args.whole else []),
                            passing=(0,), with_stderr=False)
     return {"scope": args.scope, "part": str(args.part), "spans": spans.strip("\n"),
             "checkout": checkout_top()}
@@ -273,7 +277,11 @@ def placeholders_of_attack(request):
 
 # The arguments of each kind of task, each as the names and the options that
 # `add_argument` takes. `parse_args` adds `--out` to every one.
-READ_ARGUMENTS = ((("scope",), {}), (("part",), {"type": int}))
+READ_ARGUMENTS = (
+    (("scope",), {}),
+    (("part",), {"type": int}),
+    (("--whole",), {"action": "store_true"}),
+)
 AUDIT_ARGUMENTS = (
     (("scope",), {}),
     (("--lines",), {"dest": "changed_only", "action": "store_true"}),

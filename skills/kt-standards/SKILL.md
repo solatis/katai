@@ -163,7 +163,7 @@ The session runs a check in two steps. First it runs `reader_task.py`,
 which writes the reader's task into a file:
 
 ```
-python3 "{{skill_dir}}/scripts/reader_task.py" read <range or paths> <part> --out <file>
+python3 "{{skill_dir}}/scripts/reader_task.py" read <range or paths> <part> [--whole] --out <file>
 python3 "{{skill_dir}}/scripts/reader_task.py" audit <scope> [--lines] [--plan <plan>] [--focus code|tests] [--also <path>]... --out <file>
 python3 "{{skill_dir}}/scripts/reader_task.py" attack-build <base>...HEAD --out <file>
 ```
@@ -192,9 +192,14 @@ and the attack.
   It splits a range into parts of about 300 changed lines, and paths into
   parts of about 300 lines. One reader reads each part. A reader who has not
   seen the change reads the files of its part as they are on disk, every
-  text file of the part included. It returns
-  one row for each place where it stopped, and each row names the kind of
-  the stop.
+  text file of the part included. It reports a stop only where it found no
+  answer in the same function, its comments or, in a test, the setup of the
+  test. It returns
+  every row that says a text is wrong, and at most about 8 rows per part
+  that say a text is missing or weak. Each row names the kind of the stop.
+  `--whole` puts the whole range, or every file under the paths, into one
+  part, for the one reader of the second round that step 4 of `checks.md`
+  runs.
 - `audit` takes a range or one path. `--lines` holds it to the lines the
   change adds or rewrites. It may also take a plan to reconcile against with
   `--plan`, and with `--also` the paths of documents that belong to the
