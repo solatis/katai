@@ -3,7 +3,8 @@ Before the first commit of the session, read the guide of the standards,
 commits are held to: `comments.md`, `prose.md`, `narrative.md`,
 `narrative-languages.md`, `placement.md`, `names.md`, `code.md` and
 `tests.md`. The commits carry code, tests, comments and documents, and the
-audits hold them to each of these files.
+audits hold them to each of these files. Read each file on its own, because
+one command that prints them all is cut short and has to be read again.
 
 Land the Commits section of {{plan}} in order, one small commit each, with
 the plan's subjects. Every other commit of the build takes the form that

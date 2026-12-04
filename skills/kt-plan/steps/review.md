@@ -28,10 +28,10 @@ delivers, then five labeled lists, in this order.
     the alternative and the `path:line` that refutes it as the why;
   - a row of the audits that was declined, with the rule as the alternative
     and the reason as the why.
-  A proposal row that adds a type, an interface or a memory layout also
-  gets, under its line, a fenced block that shows a caller building one and
-  reading a value from it in the language of the code, or a drawing of its
-  bytes for a layout.
+    A proposal row that adds a type, an interface or a memory layout also
+    gets, under its line, a fenced block that shows a caller building one and
+    reading a value from it in the language of the code, or a drawing of its
+    bytes for a layout.
 - "Removed or renamed:" one line per `ended`, `merged into`, `renamed to` or
   `moved to` row of the Design's table: the existing piece, what happens to
   it, and where its callers and tests go.

@@ -112,6 +112,7 @@ Where the repository has no "Documentation strategy":
 | `rule-changes.md`         | when the owner asks for a rule to change, and before you read or write the lessons folder       |
 | `scripts/check_steps.py`  | the step check: it checks walkthrough numbers, back-references and denied marks                 |
 | `scripts/change_parts.py` | the part list: it splits a change, or the files under given paths, into parts for the cold read |
+| `readers.md`              | before you start a reader: how its task is written and passed, and what each check returns      |
 | `scripts/reader_task.py`  | writes the task of a reader into a file, as "The checks that run in a subagent" says            |
 | `scripts/role_models.py`  | gives the model line of a role and records the user's models                                    |
 | `tasks/`                  | the texts of the readers' tasks, which `reader_task.py` puts together                           |
@@ -168,74 +169,9 @@ python3 "{{skill_dir}}/scripts/reader_task.py" audit <scope> [--lines] [--plan <
 python3 "{{skill_dir}}/scripts/reader_task.py" attack-build <base>...HEAD --out <file>
 ```
 
-Each subagent has one of three roles. explore finds and reads, trace follows
-code across files, and judge judges a plan or a change. Every reader runs in the judge
-role. `scripts/role_models.py` gives the model line of a role, which lists
-the model of that role for each installed agent.
-
-The script prints four lines. `task:` names the file it wrote, which the
-session keeps with the answer, and `subagent:` names the reader. `model:` is
-the model line of the judge role, and `prompt:` holds the line for the
-reader. Then the session starts the subagent that the `subagent:` line
-names, on the model that the `model:` line gives for the coding agent the
-session runs in. Where the line gives that agent the session's model, or says
-that its role is still unset, the session passes no model. It passes the text
-of the `prompt:` line as the subagent's whole task, with no other word. The
-subagent sees none of the conversation, and its last message comes back to
-the session. This guide calls the three checks the cold read, the audit
-and the attack.
-
-- `read` takes the range of a change, or one or more paths joined by commas,
-  and the number of one part. For paths, the parts hold the tracked files
-  under them whole. The part list, `change_parts.py`, leaves out lock files,
-  binary files and the files of skipped folders, for paths as for a range.
-  It splits a range into parts of about 300 changed lines, and paths into
-  parts of about 300 lines. One reader reads each part. A reader who has not
-  seen the change reads the files of its part as they are on disk, every
-  text file of the part included. It reports a stop only where it found no
-  answer in the same function, its comments or, in a test, the setup of the
-  test. It returns
-  every row that says a text is wrong, and at most about 8 rows per part
-  that say a text is missing or weak. Each row names the kind of the stop.
-  `--whole` puts the whole range, or every file under the paths, into one
-  part, for the one reader of the second round that step 4 of `checks.md`
-  runs.
-- `audit` takes a range or one path. `--lines` holds it to the lines the
-  change adds or rewrites. It may also take a plan to reconcile against with
-  `--plan`, and with `--also` the paths of documents that belong to the
-  task, which the subagent reads itself. It returns the report of the
-  "Report" section below, with each change it proposes as a row. Without
-  `--focus` it audits comments and documents. With `--focus code` it holds
-  the scope against `code.md` and `names.md`, and with `--focus tests`
-  against `tests.md`, each in a run of its own, so that no run reads every
-  rule file. The scope of those two is a range held to `--lines`, or the
-  path of a plan, whose Design and Tests part are then audited before any
-  code exists.
-- `attack-build` takes the range of a change that is committed. It returns
-  one row per finding, then under "Held" each claim it could not break with
-  what it tried, and under "Not read" what it could not open.
-
-The attack on a plan and the postmortem are checks of their stages, and the
-stage that runs each says how it is called.
-
-`--out` names the file of the task. In a stage, the task lies beside the
-answer that the stage saves, and its name is the answer's name with `-task`
-before `.md`. A read adds the number of its part after `-task`, because the
-cold reads of the parts of one change run side by side. An example is
-`fix-read-1-task-2.md` beside `fix-read-1.md`. Outside a stage, it is any path
-that the session can write and the reader can read, such as a file in the
-folder of the change's answers.
-
-A call that cannot work, such as one with a range that git does not know,
-fails at the command. The script exits 2 with one line
-`reader_task: <reason>` on stderr, writes no file and prints no line that
-starts a reader. The session corrects the call and runs the command again.
-
-The caller of every check passes the `prompt:` line and adds no word,
-because the reader is useful only while it does not know what the author
-knows. The caller of the audit adds facts about the task only through the
-options of `reader_task.py audit`, such as `--plan` and `--also`, and never
-its view of the result.
+`readers.md` beside this guide says how the session starts the reader with
+what the script prints, what each check takes and returns, and where its
+task file goes. Read it before the first reader of a session.
 
 ## Who writes
 
@@ -244,9 +180,7 @@ each reason from evidence it can name: a line of code, a test, a document it
 moves or a commit. It asks the owner for a reason it has no evidence for. Ask
 the owner the way the owner's instructions say, and end your turn until the
 answer comes. Where they say nothing, ask in this conversation. An agent that
-the session starts reports and writes nothing. Where an agent can limit a
-subagent to reading, a reader gets no tool that writes. In every agent, the
-reader's text says that it changes no file.
+the session starts reports and writes nothing.
 
 ## Hard limits
 

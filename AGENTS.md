@@ -117,7 +117,8 @@ This file is for agents that change katai itself.
   and builds the case that shows it.
   `skills/kt-standards/scripts/reader_task.py` writes a reader's task into a
   file from the fragments in `skills/kt-standards/tasks/`, and the session
-  starts the reader with the `prompt:` line that the script prints. A
+  starts the reader with the `prompt:` line that the script prints, as
+  `skills/kt-standards/readers.md` says. A
   subagent's file says how its reader thinks, and its task says what it reads
   and how it answers.
 - `skills/kt-standards/` holds the frame every standard shares in `SKILL.md`,
