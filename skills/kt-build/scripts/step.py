@@ -1280,8 +1280,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     #    the state, before the step is put together, because the step reads
     #    the statuses: the lines of the message's issues and the test whether
     #    the unit is ready for the merge. The run file then records the new
-    #    status, so that a later call and the plans folder agree. A write that fails
-    #    prints one line, and the same command writes the status again.
+    #    status, so that a later call and the plans folder agree. A write
+    #    that fails prints one line, and the same command writes the status
+    #    again.
     # 5. We put the step together, and record the state and the facts in the
     #    run file.
     # 6. We print the step only after the run file is written, and print
