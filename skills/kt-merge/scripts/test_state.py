@@ -122,7 +122,8 @@ class ReadStateTest(unittest.TestCase):
         for name in ("landed", "never"):
             with open(os.path.join(plans, name + "-plan.md"), "w") as f:
                 f.write("Status: approved\nBranch: %s\nBase: main\nMerge style: squash\n"
-                        "Lands on: main, release-1\n" % name)
+                        "Lands on: main, release-1\nReviewer: rev\n"
+                        "Merge when: host rule, approved by reviewer\n" % name)
 
     def test_a_plan_whose_pull_request_merged_is_told_from_one_never_pushed(self):
         prs = [{"number": 7, "headRefName": "landed", "state": "MERGED"}]
@@ -140,6 +141,66 @@ class ReadStateTest(unittest.TestCase):
         s = state.state_or_stop(self.work, self.home, FakeGh().execute)
         plan = next(p for p in s.plans if p["Branch"] == "landed")
         self.assertEqual((plan["Merge style"], plan["Lands on"]), ("squash", "main, release-1"))
+        self.assertEqual((plan["Reviewer"], plan["Merge when"]),
+                         ("rev", "host rule, approved by reviewer"))
+        self.assertEqual(plan["rule"], ["host rule", "approved by reviewer"])
+
+
+class WithRuleTest(unittest.TestCase):
+    def test_each_merge_when_line_gives_its_rule_or_its_refusal(self):
+        reviewed = {"Reviewer": "rev"}
+        rows = {
+            # The two spaces show that a word loses the spaces around it.
+            "the words of the line": ({"Merge when": "host rule, checks passed,  approved"},
+                                      "none", ["host rule", "checks passed", "approved"]),
+            "no line and no CI": ({}, "none", ["host rule"]),
+            # An empty line asks for `host rule` alone, and CI adds nothing,
+            # because only a plan without the line gets the default.
+            "an empty line": ({"Merge when": ""}, "buildkite", ["host rule"]),
+            "a line without `host rule`, with a word twice": (
+                {"Merge when": "approved, approved"}, "none", ["host rule", "approved"]),
+            "no line with CI": ({}, "buildkite", ["host rule", "checks passed"]),
+            # A CI that could not be read counts as CI, so that no check is
+            # left out.
+            "no line and an unknown CI": ({}, "unknown (gh: x)", ["host rule", "checks passed"]),
+            "the plan's reviewer": ({**reviewed, "Merge when": "host rule, approved by reviewer"},
+                                    "none", ["host rule", "approved by reviewer"]),
+            "a word katai does not know": ({"Merge when": "host rule, green"}, "none", None),
+            "a reviewer the plan lacks": ({"Merge when": "host rule, approved by reviewer"},
+                                          "none", None),
+        }
+        for name, (header, ci, expected) in rows.items():
+            with self.subTest(name):
+                plan = state.with_rule({"file": "a-plan.md", **header}, ci)
+                self.assertEqual(plan.get("rule"), expected)
+                self.assertEqual("rule error" in plan, expected is None)
+
+
+class PullRequestTest(unittest.TestCase):
+    def test_only_an_approval_of_the_head_counts_and_every_change_request_does(self):
+        head = "a" * 40
+
+        def review(login, state, oid=head):
+            return {"state": state, "commit": {"oid": oid}, "author": {"login": login}}
+        # GitHub keeps the latest review of each reviewer that approves or
+        # requests changes. Here they are an approval of the head, an
+        # approval of an older commit, a change request, and a change request
+        # that replaced an earlier approval of the head.
+        pr = {"number": 1,
+              # The head comes in upper case to show that the commits compare
+              # without regard to case.
+              "headRefOid": head.upper(), "reviewDecision": None,
+              "latestOpinionatedReviews": {"nodes": [
+                  review("now", "APPROVED"),
+                  # This approval of an older commit may have replaced a
+                  # change request of the same reviewer.
+                  review("old", "APPROVED", "b" * 40),
+                  review("asks", "CHANGES_REQUESTED", "b" * 40),
+                  review("turned", "CHANGES_REQUESTED")]}}
+        found = state.pull_request(pr, "someone")
+        self.assertEqual(found["review"], "none")
+        self.assertEqual(found["approvers"], ["now"])
+        self.assertEqual(found["change_requesters"], ["asks", "turned"])
 
 
 @unittest.skipUnless(shutil.which("git") and shutil.which("sh"), "git or sh is not on PATH")
@@ -167,7 +228,7 @@ class StepCheckTest(unittest.TestCase):
             os.remove(self.fetch_head)
 
     def pull(self, **fields):
-        return dict({"number": 7, "head": "feature", "base": "main", "oid": self.head}, **fields)
+        return dict({"number": 7, "head": "feature", "base": "main", "full_sha": self.head}, **fields)
 
     def lines(self, *pulls):
         call = state.runner(self.work, execute=isolated)
@@ -197,13 +258,13 @@ class StepCheckTest(unittest.TestCase):
         self.assertFalse(lines["7"].startswith("check_steps: "), lines)
 
     def test_a_head_that_origin_does_not_hold(self):
-        lines = self.lines(self.pull(oid="%040x" % 1))
+        lines = self.lines(self.pull(full_sha="%040x" % 1))
         self.assertFalse(lines["7"].startswith("check_steps: "), lines)
 
     def test_a_head_that_is_no_commit_name_reaches_no_git_command(self):
         # The value would make git run a command of its own if it reached a
         # fetch as an option, and that command would leave the file behind.
-        lines = self.lines(self.pull(oid="--upload-pack=touch made"))
+        lines = self.lines(self.pull(full_sha="--upload-pack=touch made"))
         self.assertFalse(lines["7"].startswith("check_steps: "), lines)
         self.assertFalse(os.path.exists(os.path.join(self.work, "made")))
 

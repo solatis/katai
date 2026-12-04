@@ -19,6 +19,13 @@ or the path of the record with its count of picked and not picked lessons
 and of decisions. Add one line per kept worktree, with its path, which the
 owner removes once its changes are dealt with.
 
+Where the owner then overrules the failed check or the unresolved threads
+of a pull request that stopped, run the command of "the owner overruled a
+stop" under Next, with `<overrule>` replaced by `<slug>:checks:<head>` or
+`<slug>:threads:<head>`. `<head>` is the first 12 characters of the pull
+request's head commit, as the lines above show it, or the whole commit.
+The command keeps the overrules that the run holds: {{overrules}}.
+
 Correct: `cache-expiry` (#20) and `cache-metrics` (#21, stacked on expiry) are
 green, GitHub would accept #20, and the step check shows 0 findings for both.
 The style is fast-forward. You land #20 by its step, see it merged, retarget
@@ -34,8 +41,9 @@ running, and the merge runs on the message. Or: the push is rejected and you
 retry with force. Or: the seed report said the unit finishes the milestone,
 and you close it on that claim without checking the list against the base.
 Or: GitHub's review decision is `APPROVED` by someone other than the plan's
-`Reviewer:`, and you stop the merge for the plan's reviewer. Or: no style is
-known, and you squash because most repositories do. Or: you check out the
-release line in this checkout to pick onto it, and the checkout fails because
-another worktree holds the line. Or: a colleague left two unresolved threads,
-and you resolve them before the merge.
+`Reviewer:`, the plan's `Merge when:` line does not name
+`approved by reviewer`, and you stop the merge for the plan's reviewer.
+Or: no style is known, and you squash because most repositories do. Or:
+you check out the release line in this checkout to pick onto it, and the
+checkout fails because another worktree holds the line. Or: a colleague
+left two unresolved threads, and you resolve them before the merge.

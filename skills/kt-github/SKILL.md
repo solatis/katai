@@ -54,11 +54,11 @@ script's bytes and not its mode. A watch runs in one of two ways:
   it before the agent's limit for one command. Each round of the script
   polls, then checks the checkpoint, then sleeps for `POLL` seconds, so a
   run can go on for one `POLL` past its checkpoint, and the checkpoint
-  leaves that much room below the limit. `gh-watch.sh`
-  starts counting toward its checkpoint only after it waited up to
-  `APPEAR_TIMEOUT` for a first run, so its checkpoint leaves room for that
-  wait too. With a limit of 600 seconds, `CHECKPOINT=420` leaves room for
-  both defaults of `gh-watch.sh`. The session runs the same command again
+  leaves that much room below the limit. `gh-watch.sh` first waits up to
+  `APPEAR_TIMEOUT` for a first run and only then starts counting toward
+  its checkpoint, so its checkpoint leaves room for that wait too. With a
+  limit of 600 seconds, `CHECKPOINT=420` leaves room for both defaults of
+  `gh-watch.sh`. The session runs the same command again
   while it exits 3.
 
 `gh-watch.sh` waits up to `APPEAR_TIMEOUT` for the first run,
@@ -76,6 +76,36 @@ replaces the run it repeats. Exit codes:
 
 Env knobs: `GH_REPO`, `POLL` (30 s), `CHECKPOINT` (1800 s), `APPEAR_TIMEOUT`
 (120 s).
+
+`gh-watch.sh` sees only GitHub's own Actions runs. To watch the checks of
+a pull request from any CI, also the statuses that another CI posts, watch
+the pull request itself:
+
+```
+gh pr checks <n> --watch    # in the background
+gh pr checks <n>            # in the foreground, again while it exits 8
+```
+
+| Exit | Meaning                                                                |
+| ---- | ---------------------------------------------------------------------- |
+| 0    | Every check passed.                                                    |
+| 1    | A check failed, or no check reported (`no checks reported` on stderr). |
+| 8    | Without `--watch`: a check is still pending.                           |
+
+`gh pr checks --help` names exit 8 as "Checks pending". The command does
+not wait for a first check: where none has reported on the head yet, both
+forms exit 1 at once with `no checks reported`, also where CI has not
+started yet. So the watch runs as a loop:
+
+1. Note the time of the first run.
+2. Run the command. Where it exits 1 with `no checks reported` and less than
+   120 seconds have passed since the first run, run `sleep 10` and go to
+   step 2.
+3. Where it still reports `no checks reported` after 120 seconds, the watch
+   reports that no check reported. Any other end is the watch's report.
+
+The foreground form returns at once, so run it again after a pause that
+fits the agent's limit for one command, such as `sleep 30`, while it exits 8.
 
 ## Watching reviews
 
@@ -143,6 +173,10 @@ gh pr merge <n> --squash --subject "<title> (#<n>)" --body "<body>"
   out the base, which fails in a linked worktree.
 - Many repos allow squash and rebase only; a plain `--merge` fails with
   "merge commits are not allowed".
+- Where the owner overrules a failed check that the base's protection
+  blocks on, the command takes `--admin`, the host's admin override. It
+  also passes every other protection of the base. A refusal, as for an
+  account without admin rights, is reported and never retried another way.
 
 Verify instead of assuming:
 
@@ -179,6 +213,8 @@ gh pr merge <n> --merge
   the command passes no `--subject` and no `--body`.
 - The command takes no `--delete-branch`, for the reasons "Squash-merge"
   gives.
+- Where the owner overrules a failed check that the base's protection
+  blocks on, the command takes `--admin`, as "Squash-merge" says.
 
 Verify instead of assuming:
 
@@ -206,9 +242,11 @@ gh pr view <n> --json state -q .state        # must be MERGED
 
 GitHub marks the PR merged when its head commit becomes reachable from the
 base. A push rejected by a ruleset (required status checks, linear history)
-is reported, never forced. A branch that is no longer a fast-forward is
-rebased first (Review follow-ups) and its checks run again on the new head
-before the push.
+is reported, never forced. A push takes no flag that makes GitHub pass a
+protection that rejects it, so an overrule of a check that blocks the push
+cannot land by a fast-forward. A branch that is no longer a
+fast-forward is rebased first (Review follow-ups) and its checks run again
+on the new head before the push.
 
 ## Stacked pull requests
 

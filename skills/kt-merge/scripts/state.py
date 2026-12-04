@@ -93,7 +93,13 @@ OPEN_PR_LIMIT = 50
 
 # The header lines of a plan that the merge acts on.
 PLAN_KEYS = ("Status", "Item", "Unit", "Branch", "Base", "PR title", "Lands on",
-             "Merge style", "Commit checks", "PR body", "Steps")
+             "Reviewer", "Merge style", "Merge when", "Commit checks", "PR body", "Steps")
+# The words of a plan's `Merge when:` line, the conditions under which its
+# pull request lands. The seed offers the same words to the owner in the
+# merge rule's bullet of kt-start's `steps/asked-once.md`, and a test in
+# `test_texts.py` fails where the two lists differ.
+RULE_WORDS = ("host rule", "checks passed", "approved", "approved by reviewer",
+              "threads resolved")
 NOTE_PATH = os.path.join(".katai", "AGENTS.md")
 # A plan's header lines come first in the file, so a key further down is text.
 PLAN_HEADER_LINES = 20
@@ -109,7 +115,9 @@ Stop = namedtuple("Stop", "reason")
 # What the merge decides on.
 # - by_label maps a label, such as "base" or "ci", to its values in the order
 #   they were read.
-# - plans holds one mapping per plan with its file and its header keys.
+# - plans holds one mapping per plan with its file, its header keys, and
+#   either `rule`, the list of its merge rule's words, or `rule error`, why
+#   its `Merge when:` line cannot be judged, as `with_rule` parses it.
 # - branches holds one mapping per local branch other than the base, and one
 #   per plan's branch that is no local branch: its name, the state and the
 #   number of its pull request, the worktree that holds it, whether it is
@@ -117,8 +125,9 @@ Stop = namedtuple("Stop", "reason")
 #   local branches could not be read.
 # - pulls holds one mapping per open pull request of the owner: its number,
 #   head, base, the head's commit and its first 12 characters, checks, merge
-#   state, review decision, and the counts of threads and comments. It is
-#   None where they could not be read.
+#   state, review decision, the counts of threads and comments, the logins
+#   that approve its head and the logins that request changes. It is None
+#   where they could not be read.
 # - step_checks maps the number of each open pull request, as text, to the
 #   last line of its step check.
 # - worktrees holds the path of every worktree that git lists, also one on a
@@ -334,20 +343,37 @@ def last_push(pr):
 def pull_request(pr, login):
     """Return one open pull request as a mapping, with GitHub's words for its
     checks, its merge state and its review, each "none" where GitHub gives
-    none."""
+    none, the logins that approve its head now and the logins that request
+    changes."""
     head = dig(pr, "commits", "nodes", 0, "commit") or {}
     pushed = last_push(pr)
+    full_sha = (pr.get("headRefOid") or "").lower()
+    # GitHub keeps the latest review of each reviewer that approves or
+    # requests changes. An approval of an older commit, as before a rebase
+    # moved the head, approves no code that would land. Where such an
+    # approval replaced the reviewer's own change request, the reviewer
+    # counts neither as an approver nor as a change requester.
+    opinions = nodes(pr.get("latestOpinionatedReviews"))
+    approvers = [printable(dig(r, "author", "login") or "") for r in opinions
+                 if r.get("state") == "APPROVED"
+                 and (dig(r, "commit", "oid") or "").lower() == full_sha]
+    # A change request stands on whatever commit it was given, until its
+    # reviewer approves or the request is dismissed.
+    change_requesters = [printable(dig(r, "author", "login") or "") for r in opinions
+                         if r.get("state") == "CHANGES_REQUESTED"]
     return {
         "number": pr.get("number"),
         "head": printable(pr.get("headRefName") or ""),
         "base": printable(pr.get("baseRefName") or ""),
-        "sha": (pr.get("headRefOid") or "")[:12],
-        "oid": (pr.get("headRefOid") or "").lower(),
+        "sha": full_sha[:12],
+        "full_sha": full_sha,
         "checks": dig(head, "statusCheckRollup", "state") or "none",
         "merge": pr.get("mergeStateStatus") or "none",
         "review": pr.get("reviewDecision") or "none",
         "threads": open_threads(pr, login),
         "comments": comments_after(pr, pushed, login),
+        "approvers": approvers,
+        "change_requesters": change_requesters,
     }
 
 
@@ -364,6 +390,36 @@ def plan_header(text):
 def plan_of(name, text):
     """Return a plan as a mapping: its file name and its header values by key."""
     return {"file": name, **plan_header(text)}
+
+
+def with_rule(plan, ci):
+    """Return the plan with its `Merge when:` line parsed: `rule`, the list
+    of its words, or `rule error`, the refusal of the first word that is not
+    one of RULE_WORDS, or of `approved by reviewer` without a `Reviewer:`
+    line. A plan without the line gets the default rule. ci is the value of
+    the `ci:` line: `none`, a CI that the read found, or
+    `unknown (<reason>)`, which counts as CI, so that no check is left out."""
+    line = plan.get("Merge when")
+    # A plan written before the line existed is judged by the conditions the
+    # merge applied to every plan then: what the host requires, and passed
+    # checks where the repository has CI.
+    if line is None:
+        return {**plan, "rule": ["host rule"] + (["checks passed"] if ci != "none" else [])}
+    words = [w.strip() for w in line.split(",") if w.strip()]
+    # Either refusal stops the pull request, and the order only decides which
+    # one the owner reads first.
+    unknown_word = next((w for w in words if w not in RULE_WORDS), None)
+    if unknown_word:
+        return {**plan, "rule error": "the merge rule names `%s`, which is none of %s" % (
+            printable(unknown_word), ", ".join(RULE_WORDS))}
+    # No wait could ever meet a rule that names a reviewer the plan lacks.
+    if "approved by reviewer" in words and not plan.get("Reviewer"):
+        return {**plan, "rule error": "the merge rule names `approved by reviewer`, and the "
+                                      "plan has no `Reviewer:` line"}
+    # `host rule` is part of every rule, because the merge judges the host's
+    # merge state of every pull request, so a line that leaves it out, or an
+    # empty line, gets it first. A word that the line repeats counts once.
+    return {**plan, "rule": list(dict.fromkeys(["host rule"] + words))}
 
 
 def record_folder(paths):
@@ -679,6 +735,9 @@ def read_record_folder(call):
 
 
 
+# Each list of the query reads at most 100 entries, the most that GitHub
+# gives for one page, and a pull request with more threads, comments or
+# reviewers loses the rest.
 PULLS_QUERY = """
 query($open: String!) {
   viewer { login }
@@ -692,6 +751,7 @@ query($open: String!) {
     comments(last: 100) { nodes { createdAt author { __typename login } } }
     reviews(last: 100) { nodes { submittedAt body author { __typename login }
       comments { totalCount } } }
+    latestOpinionatedReviews(first: 100) { nodes { state commit { oid } author { login } } }
   } } }
 }""" % OPEN_PR_LIMIT
 
@@ -767,7 +827,7 @@ def parse_tips(listing, bases):
 def pull_request_commits(pr, tips):
     """Return (base commit, head commit) of a pull request, each None where it is not known."""
     base = tips.get(pr.get("base") or "")
-    head = (pr.get("oid") or "").lower()
+    head = pr.get("full_sha") or ""
     return base, (head if COMMIT_NAME.fullmatch(head) else None)
 
 
@@ -910,6 +970,10 @@ def read_state(call, pool, checkout, github, home):
     tree = read_tree(call)
     plans, plans_reason = read_plans(plans_dir(home, host, repo))
     milestones = pool.submit(read_milestones, call, repo)
+    ci = read_ci(checkout.top, merged.result())
+    # Each plan's merge rule is parsed once, here, and the steps trust it.
+    # `read_ci` returns the whole `ci:` line, and `with_rule` takes its value.
+    plans = [with_rule(p, ci.partition(": ")[2]) for p in plans]
     fetched = fetch.result()
     local_branches, branches_reason = read_local_branches(call, base)
     open_pulls, pulls_reason = pulls.result()
@@ -947,8 +1011,7 @@ def read_state(call, pool, checkout, github, home):
              + state_lines(home, host, repo)
              + [owner, "base: " + base if base else unknown("base", base_reason),
                 read_sync(call, base, fetched)]
-             + tree + [read_ci(checkout.top, merged.result()), milestones.result(),
-                       note_line(call, checkout.main)]
+             + tree + [ci, milestones.result(), note_line(call, checkout.main)]
              + [unknown(label, reason) for label, reason in
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", pulls_reason)) if reason])

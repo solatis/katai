@@ -17,9 +17,9 @@ The owner asked for the note to move to `.katai/AGENTS.md` in the main
 checkout, for its text to reach the seed only, and for the shared report of
 the stages to lose it.
 
-The build and the merge acted on three facts that could come from the note
-alone: the merge style, the checks each commit runs and the body of a pull
-request. The seed report is deleted once the plans are approved, so these
+The build and the merge act on four facts that can come from the note
+alone: the merge style, the merge rule, the checks each commit runs and the
+body of a pull request. The seed report is deleted once the plans are approved, so these
 stages could not read them there.
 
 ## Decision
@@ -33,9 +33,10 @@ stages could not read them there.
   it. Only the context step of `kt-start`, which `kt-start-next` runs too,
   shows its text.
 - The seed carries each fact of the note that the unit rests on into the
-  Where section of its report, as before. A plan carries the three facts
+  Where section of its report, as before. A plan carries the four facts
   that the build and the merge act on in the header lines `Merge style:`,
-  `Commit checks:` and `PR body:`, and those stages read them there.
+  `Merge when:`, `Commit checks:` and `PR body:`, and those stages read them
+  there.
 - A stage after the seed that writes a workflow fact still appends it to
   the note, and takes no value from the note.
 - The postmortem no longer reads the note. Its facts are workflow facts,
@@ -64,7 +65,11 @@ The frame and the step `project` of `kt-start` hold the rule.
 A stage other than the start sees no workflow fact that its plan does not
 carry. A plan written before this change has no `Merge style:` line, so the
 build and the merge ask the owner for the style once and write the answer
-into the note and the plan. Where only the note says that a met milestone
+into the note and the plan. A plan without a `Merge when:` line
+lands, as before the line existed, once the host's protection of the base
+lets it merge and, in a repository with CI, its checks passed (record
+0023).
+Where only the note says that a met milestone
 closes without asking, the merge stage now asks the owner before it closes
 one.
 

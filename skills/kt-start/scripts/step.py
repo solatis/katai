@@ -431,11 +431,17 @@ def context_values(state, facts):
 
 
 def project_values(state, facts):
-    """Return the values of history that the project seed recommends from,
-    the exclude file, and the command to type again."""
+    """Return the values that the project seed recommends from, the exclude
+    file, and the command to type again."""
+    # The labels name the values of the read that suggest an answer to a
+    # question of the project seed. The base and the merge style come first,
+    # then the values of history that the part `project` names. The
+    # `host rule:` value is the line of what the host requires on the base
+    # today, and the question of the merge rule shows it to the owner.
     history = ["%s: %s" % (label, v)
-               for label in ("base", "merge style", "merge", "recent", "ci", "milestones", "issues",
-                             "item keys", "release candidates", "approvals")
+               for label in ("base", "merge style", "merge", "recent", "ci", "host rule",
+                             "milestones", "issues", "item keys", "release candidates",
+                             "approvals")
                for v in state.by_label.get(label, [])]
     # The command is `kt-start-next` where the run was opened with `next`, so
     # that the owner types again what the owner typed.

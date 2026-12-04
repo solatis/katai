@@ -4,15 +4,17 @@
     step.py open [--issues WORDS] [--unit SLUG]
     step.py <step> --issue SLUG [--merge-style STYLE] [--kept yes]
     step.py <postmortem step> --unit SLUG
+    step.py wait | closing
 
 `open` reads the repository, keeps what it read in a run file and prints the
-pull requests of the run in landing order, each ready or stopped with its
-reason, or a stop. Every later call names the step that the last one ended
-with and the issue or the unit it is for, and prints that step. A step's text
-is put together from the part files in `steps/`, and it ends with the command
-of each way the step can end. A step that the issue has no use for, such as
-the release lines of a plan that lands on the base alone, is left out, and
-the command names the next step that applies.
+pull requests of the run in landing order, each ready, waiting or stopped
+with its reason, or a stop. Every later call names the step that the last
+one ended with and the issue or the unit it is for, and prints that step.
+`wait` and `closing` act on every issue that `open` recorded, so they take
+neither. A step's text is put together from the part files in `steps/`,
+and it ends with the command of each way the step can end. A step that the
+issue has no use for, such as the release lines of a plan that lands on the
+base alone, is left out, and the command names the next step that applies.
 
 A call that cannot be printed, such as a step that no outcome leads to, exits
 2 with one line `kt-merge: <reason>` on stderr and leaves the run file as it
@@ -46,13 +48,16 @@ PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 # output.
 FRAMELESS = ("stop",)
 # The steps that read GitHub and the local branches again before they print:
-# `land` judges a pull request, and `closing` shows them. A squash rebases
-# each child and pushes it, so the state of `open` is stale once the first
-# pull request landed.
-FRESH_STEPS = ("land", "closing")
-# The merge states under which GitHub takes a merge. BEHIND passes where
-# `ready_or_reason` says why.
-MERGEABLE = ("CLEAN", "HAS_HOOKS")
+# `land` judges its pull request, and `wait` and `closing` show the open pull
+# requests. A squash rebases each child and pushes it, so the state of `open`
+# is stale once the first pull request landed.
+FRESH_STEPS = ("land", "wait", "closing")
+# The merge states under which GitHub merges the pull request as it is, with
+# no block, no conflict and no rebase. UNSTABLE carries a failed or running
+# check that the host does not require, which `checks_answer` judges where
+# the rule names `checks passed`. `merge_state_answer` reads every other
+# state.
+MERGEABLE = ("CLEAN", "HAS_HOOKS", "UNSTABLE")
 # What a plan's `Merge style:` line holds.
 SQUASH, FAST_FORWARD, MERGE_COMMIT = "squash", "fast-forward", "merge commit"
 STYLE_PARTS = {SQUASH: "land-squash", FAST_FORWARD: "land-fast-forward",
@@ -60,13 +65,43 @@ STYLE_PARTS = {SQUASH: "land-squash", FAST_FORWARD: "land-fast-forward",
 # Why a pull request may not merge: the condition that failed, which a test
 # compares, and the words that the step shows the owner.
 Stopped = namedtuple("Stopped", "condition detail")
+# Why a pull request cannot merge now but may later without anyone changing
+# it, such as checks that still run. A watcher, a command of the skill that
+# takes the step, reports when the checks or the reviews of a pull request
+# change.
+Waiting = namedtuple("Waiting", "condition detail")
 # The conditions are distinct tags, and their values have no order.
 (NO_PLAN, HEAD_DIFFERS, CHECKS, REVIEW, MERGE_STATE, STEP_CHECK, BASE,
- PARENT_STOPPED) = range(8)
-# The skills that a plan's `Steps:` line names for the merge and for the
-# tracker.
+ PARENT_STOPPED, CHANGES, APPROVAL, REVIEWER, THREADS, RULE_ERROR, BLOCKED,
+ PARENT_WAITS, NO_CHECKS) = range(16)
+# The check states of GitHub's rollup that a watcher can still see pass.
+# `none` is the word that `pull_request` of state.py gives a head where
+# GitHub names no rollup, because no check has reported on it yet.
+NOT_FINAL = ("PENDING", "EXPECTED", "none")
+# The owner's overrule of one condition of one issue, on the head that the
+# owner saw: the full commit or a prefix of it.
+Overrule = namedtuple("Overrule", "slug condition head")
+# The conditions that the owner may overrule in words, by the word that the
+# option `--overrule` names each. The list is ADR-0023's: a missing review
+# that the host requires waits for the review, and every other condition
+# stops.
+OVERRULABLE = {"checks": CHECKS, "threads": THREADS}
+# The shortest prefix of a commit that an overrule may name, as git shortens
+# a commit by default.
+SHORT_HEAD = re.compile(r"[0-9a-f]{7,40}")
+# A pick is the function of an outcome that decides whether the outcome
+# applies. These values tell the picks of the end of a run, `none_ready` and
+# `nothing_left`, whether they apply where a pull request waits or where
+# none waits. They are words and not True and False, so that a call such as
+# `none_ready(SOME_WAIT)` reads as the case it picks.
+SOME_WAIT, NONE_WAIT = "some wait", "none waits"
+# The skills that a plan's `Steps:` line names for the merge, for the
+# tracker, for pull requests and for CI. The line reads, for example,
+# `tracker none, pull requests kt-github, CI none, merge kt-github`.
 MERGE_STEP = re.compile(r"\bmerge\s+([^,\s]+)")
 TRACKER_STEP = re.compile(r"\btracker\s+([^,\s]+)")
+PULLS_STEP = re.compile(r"\bpull requests\s+([^,\s]+)")
+CI_STEP = re.compile(r"\bCI\s+([^,\s]+)")
 # A GitHub issue on a plan's `Item:` line: `#<n>` or a bare number.
 GITHUB_ITEM = re.compile(r"#?([0-9]+)")
 # The stems of the files of the plans folder that belong to an issue: its plan
@@ -204,69 +239,258 @@ def landing_order(plans):
     return ordered
 
 
-def ready_or_reason(plan, state, landing, style=None):
-    """Return None where the plan's pull request may merge, or the Stopped
-    that says which condition failed.
+def answer_kind(answer):
+    """Return the word of an answer of `judged`: ready, outside, waiting or
+    stopped."""
+    if answer is None:
+        return "ready"
+    if answer == "outside":
+        return "outside"
+    return "waiting" if isinstance(answer, Waiting) else "stopped"
+
+
+def checks_answer(pull, rule, has_ci):
+    """Return None where the head's checks meet the rule, Waiting where
+    they are not final, or the Stopped of a failed check or of a head that
+    no CI will check. rule is the list of the words of the plan's merge
+    rule, and has_ci says whether the repository has CI."""
+    # Checks count here only under `checks passed`. The checks that the host
+    # itself requires show in the merge state, which `merge_state_answer`
+    # reads.
+    if "checks passed" not in rule or pull["checks"] == "SUCCESS":
+        return None
+    # A head without any check stops where the repository has no CI. It has
+    # no failed check, so the owner cannot overrule it as one, and the
+    # plan's rule needs another line.
+    if pull["checks"] == "none" and not has_ci:
+        return Stopped(NO_CHECKS, "no check on the head, and the repository has no CI to "
+                       "run one")
+    # With CI, a head without any check waits, and the step `wait` tells the
+    # owner where its watcher sees no check appear, as `wait.md` says.
+    if pull["checks"] in NOT_FINAL:
+        return Waiting(CHECKS, "checks %s on the head" % pull["checks"])
+    return Stopped(CHECKS, "checks %s on the head" % pull["checks"])
+
+
+def approves(login, pull):
+    """Return whether login approved the pull request's head."""
+    # GitHub compares logins without regard to case.
+    return login.lstrip("@").lower() in {a.lower() for a in pull["approvers"]}
+
+
+def review_answer(pull, plan, rule):
+    """Return None where the reviews meet the rule, Waiting where a review
+    is still missing, or the Stopped of a change request."""
+    # The reviews are tested as a chain of cases, and the first that applies
+    # returns. A change request comes first.
+    #
+    # No approval by another reviewer lifts a change request. The review
+    # decision reads `none` where the host requires no review, so a change
+    # request is read from the reviews too.
+    if pull["change_requesters"] or pull["review"] == "CHANGES_REQUESTED":
+        return Stopped(CHANGES, "changes requested by %s" % (
+            ", ".join(pull["change_requesters"]) or "a reviewer"))
+    # The host requires a review that nobody gave yet.
+    if pull["review"] == "REVIEW_REQUIRED":
+        return Waiting(REVIEW, "a review that the host requires")
+    # The rule asks for an approval where the host requires none, and only an
+    # approval of the head counts. rule is a list of words, so this tests the
+    # word `approved` alone and not `approved by reviewer`.
+    if "approved" in rule and not pull["approvers"]:
+        return Waiting(APPROVAL, "an approval of the head")
+    # `with_rule` of state.py, which parses the plan's line, refused this word
+    # on a plan without a `Reviewer:` line. The line names one login, as the
+    # plan stage's `write.md` gives it.
+    if "approved by reviewer" in rule and not approves(plan["Reviewer"], pull):
+        return Waiting(REVIEWER, "an approval of the head by %s" % plan["Reviewer"])
+    return None
+
+
+def merge_state_answer(pull, style, has_ci):
+    """Return None where the host takes the merge, Waiting where its block
+    is a check that is not final or a review that is missing, or the Stopped
+    of its merge state. has_ci says whether the repository has CI."""
+    # GitHub's merge state names no cause, so a block is read against the
+    # checks and the review decision of the same read. The states are tested
+    # as a chain of cases, and the first that applies returns. Under BLOCKED a
+    # failed check comes first.
+    if pull["merge"] in MERGEABLE:
+        return None
+    if pull["merge"] == "BLOCKED":
+        # The merge state does not say whether the failed check is one that
+        # the host requires, so the failed check stops the pull request even
+        # where a missing review is what blocks it. A stop wins over a wait,
+        # and the owner may overrule the check.
+        if pull["checks"] not in NOT_FINAL + ("SUCCESS",):
+            return Stopped(CHECKS, "checks %s on the head, and the host blocks the merge"
+                           % pull["checks"])
+        # A check that the host requires may still pass: one that runs, or,
+        # in a repository with CI, one that has not started yet.
+        if pull["checks"] in NOT_FINAL and (has_ci or pull["checks"] != "none"):
+            return Waiting(CHECKS, "checks %s on the head, and the host blocks the merge"
+                           % pull["checks"])
+        if pull["review"] == "REVIEW_REQUIRED":
+            return Waiting(REVIEW, "a review that the host requires")
+        # Another protection of the base blocks, which GitHub's merge state
+        # does not name.
+        return Stopped(BLOCKED, "merge state BLOCKED, with no check or review behind it")
+    # BEHIND passes under a fast-forward, which rebases, and where no style is
+    # known yet, because the step that lands it asks the style first and
+    # judges again.
+    if pull["merge"] == "BEHIND" and style in (FAST_FORWARD, None):
+        return None
+    # Every other state stops, UNKNOWN too: no watcher reports a change of the
+    # merge state, so a wait for it would not end.
+    return Stopped(MERGE_STATE, "merge state %s" % pull["merge"])
+
+
+def overruled(answer, pull, overrules):
+    """Return whether one of the owner's overrules passes the Stopped answer
+    on the pull request's head."""
+    return isinstance(answer, Stopped) and any(
+        o.condition == answer.condition and pull["full_sha"].startswith(o.head) for o in overrules)
+
+
+def ready_or_reason(plan, state, landing, style=None, overrules=()):
+    """Return None where the plan's pull request may merge, Waiting where it
+    waits on a condition that time can meet, or the Stopped that says which
+    condition failed.
 
     landing holds the branches of the pull requests that land before this one
-    in the run, and style the merge style the owner answered in this run,
-    where the plan names none.
+    in the run, style the merge style the owner answered in this run where
+    the plan names none, and overrules the owner's Overrules of this issue.
     """
-    # Every condition must hold, and the first that fails is the reason. The
-    # plan and the head have their places for a reason.
+    # Every condition of the plan's merge rule must hold.
     #
-    # The plan is tested first, because a pull request without a plan is not
-    # this stage's, and no other condition is read for it.
+    # 1. We test the plan, the rule and the head, each of which stops the
+    #    pull request before any other condition is read, for the reason
+    #    that the note at its test gives.
+    # 2. We read what the other conditions need: the rule, the style, the
+    #    CI, the threads and the line of the step check.
+    # 3. We judge every other condition.
+    # 4. We pick the first Stopped that the owner did not overrule on the
+    #    pull request's head, else the first Waiting, so that a pull request
+    #    never waits while another condition already stops it. An overrule
+    #    binds the head, so a push after the owner's words asks again.
+
+    # 1. test the plan, the rule and the head
+    # A pull request without a plan is not this stage's, and nothing else is
+    # read for it.
     pull = pull_of(plan, state) if plan else None
     if not plan or not pull:
         return Stopped(NO_PLAN, "no open pull request of a plan")
+    # A rule that cannot be judged stops before any condition is read.
+    if "rule error" in plan:
+        return Stopped(RULE_ERROR, plan["rule error"])
     # The head is compared before the checks are read, because the checks of
     # another commit say nothing about the code that would land.
     branch = branch_of(plan, state)
-    if not branch or not branch.get("head") or branch["head"] != pull["oid"]:
+    if not branch or not branch.get("head") or branch["head"] != pull["full_sha"]:
         return Stopped(HEAD_DIFFERS, "the head on GitHub, %s, is not the local branch's head"
                        % pull["sha"])
-    ci = labelled(state, "ci")
-    if ci != "none" and pull["checks"] != "SUCCESS":
-        return Stopped(CHECKS, "checks %s on the head" % pull["checks"])
-    if pull["review"] not in ("APPROVED", "none"):
-        return Stopped(REVIEW, "review %s" % pull["review"])
-    # BEHIND passes under a fast-forward, which rebases, and where no style
-    # is known yet, because the step that lands it asks the style first and
-    # judges again.
+    # 2. read the inputs of the rule
+    rule = plan["rule"]
     style = valid_style(plan.get("Merge style")) or style
-    behind_ok = style in (FAST_FORWARD, None) and pull["merge"] == "BEHIND"
-    if pull["merge"] not in MERGEABLE and not behind_ok:
-        return Stopped(MERGE_STATE, "merge state %s" % pull["merge"])
+    # The `ci:` line reads `none` where the repository has no CI. A line that
+    # could not be read counts as CI, as `with_rule` of state.py counts it.
+    has_ci = labelled(state, "ci") != "none"
+    # `pull["threads"]` counts only other people's unresolved threads, as
+    # `open_threads` of state.py reads them, and they stop the pull request
+    # only under `threads resolved`.
+    threads = pull["threads"] if "threads resolved" in rule else 0
+    # The read ran the step check of the standards, `check_steps.py`, over
+    # the change's comments, and kept its last line, such as
+    # `check_steps: 0 findings in 3 files at abc1234`.
     check = (state.step_checks or {}).get(str(pull["number"]), "no line of the step check")
-    if not check.startswith("check_steps: 0 findings"):
-        return Stopped(STEP_CHECK, check)
-    if pull["base"] != labelled(state, "base") and pull["base"] not in landing:
-        return Stopped(BASE, "its base %s is neither the base nor a branch that lands before it"
-                       % pull["base"])
-    return None
+
+    # 3. judge every condition
+    answers = (
+        checks_answer(pull, rule, has_ci),
+        review_answer(pull, plan, rule),
+        merge_state_answer(pull, style, has_ci),
+        Stopped(THREADS, "%d unresolved threads of other people" % threads) if threads else None,
+        None if check.startswith("check_steps: 0 findings") else Stopped(STEP_CHECK, check),
+        None if pull["base"] == labelled(state, "base") or pull["base"] in landing
+        else Stopped(BASE, "its base %s is neither the base nor a branch that lands before it"
+                     % pull["base"]),
+    )
+    # 4. pick the answer
+    failed = [a for a in answers if a and not overruled(a, pull, overrules)]
+    return next((a for a in failed if isinstance(a, Stopped)), None) or next(iter(failed), None)
+
+
+def parse_overrule(text):
+    """Return the Overrule that one value of the option `--overrule`,
+    `<slug>:<condition>:<head>`, names.
+
+    Raises StepError where the value has another form or its condition is
+    not one of OVERRULABLE.
+    """
+    slug, _, rest = text.strip().partition(":")
+    word, _, head = rest.partition(":")
+    if not slug or not SHORT_HEAD.fullmatch(head.lower()):
+        raise StepError("--overrule takes <slug>:<condition>:<head>, with the head's commit, "
+                        "and no %s" % text)
+    if word not in OVERRULABLE:
+        raise StepError("the owner may overrule only %s, and no %s" % (
+            " and ".join(OVERRULABLE), word))
+    return Overrule(slug, OVERRULABLE[word], head.lower())
+
+
+def with_overrules(facts):
+    """Return the facts with the list `overrules`, which holds one Overrule
+    for each value of the option `--overrule`. The facts keep those values
+    as text, joined by commas, under `overrule`.
+
+    Raises StepError where a value is not an overrule that the stage takes.
+    """
+    return {**facts, "overrules": [parse_overrule(t) for t in listed(facts, "overrule")]}
+
+
+def overrules_of(facts, slug):
+    """Return the owner's Overrules of the issue slug, from the facts that
+    `with_overrules` parsed."""
+    return [o for o in facts.get("overrules", []) if o.slug == slug]
+
+
+def waits_with_parent(parent):
+    """Return the Waiting of a plan stacked on the branch parent, whose pull
+    request waits."""
+    return Waiting(PARENT_WAITS, "it stacks on %s, which waits" % parent)
 
 
 def judged(state, facts):
     """Return each plan of the run in landing order with None where it may
-    merge, "outside" where it merged outside the stages, or the Stopped that
-    stops it, a stop reaching every plan stacked on a stopped one."""
+    merge, "outside" where it merged outside the stages, Waiting where it
+    waits, or the Stopped that stops it. A stop reaches every plan stacked on
+    a stopped one, and a wait every plan stacked on a waiting one."""
     ordered = landing_order(run_plans(state, facts))
-    answers, landing, stopped = [], [], set()
+    # `landing` starts empty, because the base condition of `ready_or_reason`
+    # accepts the base branch itself.
+    answers, landing, stopped, waiting = [], [], set(), set()
     for plan in ordered:
         if merged_outside(plan, state):
             answers.append((plan, "outside"))
             continue
         # Landing order puts each parent before its children, so one pass
-        # reaches a whole stack.
+        # reaches a whole stack. A plan stacked on one that merged outside the
+        # stages is judged on its own, and its pull request's base then
+        # decides its base condition.
         if plan.get("Base") in stopped:
             answer = Stopped(PARENT_STOPPED, "it stacks on %s, which stopped" % plan.get("Base"))
+        elif plan.get("Base") in waiting:
+            answer = waits_with_parent(plan.get("Base"))
         else:
-            answer = ready_or_reason(plan, state, landing)
-        if answer:
-            stopped.add(plan.get("Branch"))
-        else:
+            # Each issue is judged with the overrules that `open` received for
+            # it. `open` runs before the owner answers any merge style, so a
+            # plan without one is judged with no style.
+            answer = ready_or_reason(plan, state, landing,
+                                     overrules=overrules_of(facts, slug_of(plan)))
+        kind = answer_kind(answer)
+        if kind == "ready":
             landing.append(plan.get("Branch"))
+        else:
+            (waiting if kind == "waiting" else stopped).add(plan.get("Branch"))
         answers.append((plan, answer))
     return answers
 
@@ -281,12 +505,19 @@ def plan_of_issue(state, facts):
 
 def order_of(state, facts):
     """Return the slugs of the run in landing order with what each is: ready,
-    outside, or stopped. `open` records them, because the state of a later
-    step is the fresh one."""
+    outside, waiting or stopped. `open` records them in the fact `order`,
+    and a later step reads them there, because its State is the fresh read,
+    on which a landed pull request is no longer open."""
     if "order" in facts:
         return [tuple(e.split(":", 1)) for e in facts["order"].split(",") if e]
-    return [(slug_of(p), "outside" if a == "outside" else "stopped" if a else "ready")
-            for p, a in judged(state, facts)]
+    return [(slug_of(p), answer_kind(a)) for p, a in judged(state, facts)]
+
+
+def waiting_issues(state, facts):
+    """Return the slugs of the run that wait: those that `open` recorded as
+    waiting, then those that `land` found waiting."""
+    found = [s for s, kind in order_of(state, facts) if kind == "waiting"]
+    return found + [s for s in listed(facts, "waiting") if s not in found]
 
 
 def next_issue(state, facts):
@@ -338,9 +569,16 @@ def to_unit(state, facts):
     return {"unit": units[0]} if units else None
 
 
-def to_closing(state, facts):
-    """Return {} where neither an issue nor a unit is left, or None."""
-    return None if next_issue(state, facts) or completed_units(state, facts) else {}
+def nothing_left(waits):
+    """Return a pick for the end of an issue or of a postmortem. The pick
+    applies, with {}, where no issue is left to land and no unit needs its
+    postmortem, and where waits is SOME_WAIT and a pull request waits, or
+    waits is NONE_WAIT and none waits. Otherwise it returns None."""
+    def pick(state, facts):
+        if next_issue(state, facts) or completed_units(state, facts):
+            return None
+        return {} if bool(waiting_issues(state, facts)) == (waits == SOME_WAIT) else None
+    return pick
 
 
 def to_next_unit(state, facts):
@@ -348,11 +586,6 @@ def to_next_unit(state, facts):
     one."""
     units = [u for u in completed_units(state, facts) if u != facts.get("unit")]
     return {"unit": units[0]} if units else None
-
-
-def no_unit_left(state, facts):
-    """Return {} where no other unit waits for its postmortem, or None."""
-    return None if to_next_unit(state, facts) else {}
 
 
 def same_call(state, facts):
@@ -375,8 +608,15 @@ def when_first(kind):
     return pick
 
 
-def none_left(state, facts):
-    return None if first_issue(state, facts) else {}
+def none_ready(waits):
+    """Return a pick for the step `pulls`: {} where no pull request of the
+    run lands or merged outside, and a pull request waits under SOME_WAIT
+    and none under NONE_WAIT, else None."""
+    def pick(state, facts):
+        if first_issue(state, facts):
+            return None
+        return {} if bool(waiting_issues(state, facts)) == (waits == SOME_WAIT) else None
+    return pick
 
 
 # ---------------------------------------------------------------------------
@@ -413,11 +653,32 @@ def lacks_merge_style(state, facts):
     return not merge_style_of(state, facts)
 
 
+def passes_blocked(state, facts):
+    """Return whether the issue is ready only because the owner overruled a
+    failed check for which the host blocks the merge. The host then merges
+    the pull request only with its admin override."""
+    pull = pull_of(plan_of_issue(state, facts) or {}, state)
+    if not pull or issue_answer(state, facts) is not None:
+        return False
+    # A ready pull request whose merge state still answers a stop is ready
+    # because the owner overruled the failed check behind the block. A block
+    # with nothing behind it, or with a check that still runs, never makes
+    # it ready.
+    blocked = merge_state_answer(pull, merge_style_of(state, facts),
+                                 labelled(state, "ci") != "none")
+    return overruled(blocked, pull, overrules_of(facts, facts.get("issue") or ""))
+
+
 def land_parts(state, facts):
-    """Return the part of the issue's merge style, and the rules of handing
-    the merge to a skill."""
+    """Return the part of the issue's merge style, the part of the admin
+    override where the overrule passes a `BLOCKED` merge state, and the
+    rules of handing the merge to a skill."""
     style = merge_style_of(state, facts)
-    return [STYLE_PARTS.get(style, "land-unknown"), "handing"]
+    # Under a fast-forward the part of the admin override still prints: it
+    # tells the session to land nothing, because a push takes no admin
+    # override.
+    overrule = ["land-overrule"] if passes_blocked(state, facts) else []
+    return [STYLE_PARTS.get(style, "land-unknown")] + overrule + ["handing"]
 
 
 def release_lines(plan, state):
@@ -430,8 +691,11 @@ def has_release_lines(state, facts):
     return bool(release_lines(plan_of_issue(state, facts) or {}, state))
 
 
-def tracker_skill(plan):
-    m = TRACKER_STEP.search(plan.get("Steps") or "")
+def skill_of(step_pattern, plan):
+    """Return the skill that the plan's `Steps:` line names for the step
+    that step_pattern finds, such as TRACKER_STEP, or None where it names
+    none."""
+    m = step_pattern.search(plan.get("Steps") or "")
     return m.group(1) if m and m.group(1) != "none" else None
 
 
@@ -446,7 +710,7 @@ def item_parts(state, facts):
     plan = plan_of_issue(state, facts) or {}
     # The plan's `Steps:` line is asked before the form of the item, because
     # a skill closes an item by its own rule.
-    if tracker_skill(plan):
+    if skill_of(TRACKER_STEP, plan):
         return ["item-skill"]
     return ["item-github" if GITHUB_ITEM.fullmatch(item_of(plan) or "") else "item-other"]
 
@@ -510,16 +774,34 @@ def frame_values(state, facts):
             "owner": labelled(state, "owner")}
 
 
+def overrule_word(condition):
+    """Return the word by which the option `--overrule` names a condition,
+    or None where the owner may not overrule it."""
+    return next((w for w, c in OVERRULABLE.items() if c == condition), None)
+
+
 def pull_line(plan, answer, state):
     """Return the line of one pull request of the run: ready, merged outside,
-    or stopped with its reason, and other people's open threads."""
+    waiting with what it waits on, or stopped with its reason and the value
+    by which the owner may overrule the stop, and other people's open
+    threads."""
     pull = pull_of(plan, state)
     head = "branch %s (#%s)" % (plan.get("Branch"), pull["number"] if pull else "-")
+    # The line names other people's open threads in every run, so that the
+    # owner sees them, and they stop the pull request only under
+    # `threads resolved`.
     threads = (", %s open threads of other people" % pull["threads"]) \
         if pull and pull["threads"] else ""
-    if answer == "outside":
+    kind = answer_kind(answer)
+    if kind == "outside":
         return "%s: merged outside the stages" % slug_of(plan)
-    if answer:
+    if kind == "waiting":
+        return "%s: %s, waits on %s%s" % (slug_of(plan), head, answer.detail, threads)
+    word = overrule_word(answer.condition) if kind == "stopped" else None
+    if word:
+        return "%s: %s, stopped: %s, which the owner may overrule as `%s:%s:%s`%s" % (
+            slug_of(plan), head, answer.detail, slug_of(plan), word, pull["sha"], threads)
+    if kind == "stopped":
         return "%s: %s, stopped: %s%s" % (slug_of(plan), head, answer.detail, threads)
     return "%s: %s, ready%s" % (slug_of(plan), head, threads)
 
@@ -531,7 +813,7 @@ def pulls_values(state, facts):
     run = run_plans(state, facts)
     lines += ["%s: merged outside the stages; name it to run what is left of it" % slug_of(p)
               for p in state.plans if merged_outside(p, state) and p not in run]
-    return {"pulls": bullets(lines)}
+    return {"pulls": bullets(lines), "overrules": facts.get("overrule") or "none"}
 
 
 def main_checkout(state):
@@ -541,6 +823,36 @@ def main_checkout(state):
     return linked[:-1] if linked else value.rpartition(" (main)")[0]
 
 
+def issue_answer(state, facts):
+    """Return the answer of `ready_or_reason` for the issue of the call, with
+    the branches of the issues that landed in this run as landing before
+    it."""
+    plan = plan_of_issue(state, facts) or {}
+    # An issue stacked on one that waits waits with it, also where `open`
+    # recorded it as ready and only `land` found its parent waiting. A
+    # parent that `land` found stopped is recorded nowhere, and its child
+    # stops at the base condition, because its base never landed.
+    waiting = {p.get("Branch") for p in state.plans
+               if slug_of(p) in waiting_issues(state, facts)}
+    if plan.get("Base") in waiting:
+        return waits_with_parent(plan["Base"])
+    landed = set(listed(facts, "landed"))
+    branches = [p.get("Branch") for p in state.plans if slug_of(p) in landed]
+    return ready_or_reason(plan, state, branches, merge_style_of(state, facts),
+                           overrules_of(facts, facts.get("issue") or ""))
+
+
+def entry_check(answer):
+    """Return the entry check of an issue as its steps show it: ready, what
+    it waits on, or why it stopped."""
+    kind = answer_kind(answer)
+    if kind == "ready":
+        return "ready"
+    if kind == "waiting":
+        return "waits on " + answer.detail
+    return "stopped: " + answer.detail
+
+
 def issue_values(state, facts):
     """Return the values that the steps of an issue name."""
     plan = plan_of_issue(state, facts) or {}
@@ -548,10 +860,7 @@ def issue_values(state, facts):
     pull = pull_of(plan, state)
     folder = labelled(state, "plans")
     merge = MERGE_STEP.search(plan.get("Steps") or "")
-    landed = set(listed(facts, "landed"))
-    branches = [p.get("Branch") for p in state.plans if slug_of(p) in landed]
-    answer = ready_or_reason(plan, state, [labelled(state, "base")] + branches,
-                             merge_style_of(state, facts))
+    answer = issue_answer(state, facts)
     # A plans folder that cannot be listed holds no file to delete, and the
     # step `cleanup` then lists none, which leaves the plan where it is.
     try:
@@ -568,10 +877,11 @@ def issue_values(state, facts):
         "pull": ("#%s, head %s, checks %s, merge %s, review %s, title \"%s\"" % (
             pull["number"], pull["sha"], pull["checks"], pull["merge"], pull["review"],
             plan.get("PR title") or "")) if pull else "none open",
-        "ready": "ready" if not answer else "stopped: " + answer.detail,
+        "ready": entry_check(answer),
+        "head": pull["sha"] if pull else "none",
         "merge_style": merge_style_of(state, facts) or "unknown",
         "merge_skill": merge.group(1) if merge else "kt-github",
-        "tracker_skill": tracker_skill(plan) or "none",
+        "tracker_skill": skill_of(TRACKER_STEP, plan) or "none",
         "item": item_of(plan) or "none",
         "existing": "yes" if "existing" in (plan.get("Item") or "") else "no",
         "release_lines": ", ".join(release_lines(plan, state)) or "none",
@@ -628,7 +938,47 @@ def closing_values(state, facts):
     return {"landed": ", ".join(listed(facts, "landed")) or "none",
             "postmortems": ", ".join(listed(facts, "postmortems")) or "none",
             "kept_worktrees": ", ".join(listed(facts, "kept_worktrees")) or "none",
-            "pulls": bullets(pulls)}
+            "pulls": bullets(pulls), "overrules": facts.get("overrule") or "none"}
+
+
+def watch_of(plan, answer):
+    """Return what watches the Waiting answer of the plan's pull request:
+    ("checks", skill) or ("reviews", skill), or None for a pull request that
+    waits for its parent, whose watch reports it."""
+    if answer.condition == PARENT_WAITS:
+        return None
+    pulls_skill = skill_of(PULLS_STEP, plan) or "kt-github"
+    # The pull-request skill watches the checks where the plan names no CI
+    # skill, because GitHub's view of a pull request's checks holds the
+    # statuses of any CI.
+    if answer.condition == CHECKS:
+        return "checks", skill_of(CI_STEP, plan) or pulls_skill
+    return "reviews", pulls_skill
+
+
+def wait_line(plan, answer):
+    """Return the line of one pull request of the step `wait`: what it waits
+    on and the watch that reports it, or that it no longer waits."""
+    slug = slug_of(plan)
+    kind = answer_kind(answer)
+    if kind != "waiting":
+        return "%s: %s" % (slug, "ready now" if kind == "ready"
+                           else "stopped now: " + answer.detail)
+    watch = watch_of(plan, answer)
+    if watch is None:
+        return "%s: %s, and its parent's watch reports it" % (slug, answer.detail)
+    return "%s: waits on %s; watch: %s by `%s`" % (slug, answer.detail, *watch)
+
+
+def wait_values(state, facts):
+    """Return the values of the closing lines so far, and one line per
+    pull request that waits, with what it waits on and the watch that
+    reports it: the CI skill of the plan's `Steps:` line for checks, else
+    the pull-request skill, and the pull-request skill for a review."""
+    # The plans come in the order of `waiting_issues`, the landing order.
+    plans = [p for s in waiting_issues(state, facts) for p in state.plans if slug_of(p) == s]
+    lines = [wait_line(p, issue_answer(state, {**facts, "issue": slug_of(p)})) for p in plans]
+    return {**closing_values(state, facts), "waiting": bullets(lines)}
 
 
 # ---------------------------------------------------------------------------
@@ -644,6 +994,15 @@ KEEP_ISSUES = Option("issues", value=None, optional=True)
 # The owner's pick of the pull requests to merge, which `open` narrows the
 # run to.
 PICKED = Option("issues", value=None, optional=False)
+# The unit that the run was opened for, which the command carries where the
+# run has one.
+KEEP_UNIT = Option("unit", value=None, optional=True)
+# The owner's overrules that the run holds, which the command carries where
+# the run has some.
+KEEP_OVERRULE = Option("overrule", value=None, optional=True)
+# The overrules of a new overrule's command: those that the run holds and
+# the one that the owner's words add.
+OVERRULE = Option("overrule", value=None, optional=False)
 # A plan that `cleanup` kept, because a row of its audit is not settled, so
 # that its unit is not complete.
 KEPT = Option("kept", value="yes", optional=False)
@@ -654,13 +1013,42 @@ KEPT_WORKTREE = Option("kept-worktree", value=None, optional=False)
 
 def go_on(words="the issue is done"):
     """Return the outcomes of the end of an issue: the next issue, the
-    postmortem of a completed unit, or the closing lines."""
+    postmortem of a completed unit, the wait for the pull requests that
+    wait, or the closing lines."""
     return (Outcome(words + ", and the next pull request lands", "merge-style", (ISSUE,),
                     to_next("merge-style")),
             Outcome(words + ", and the next plan merged outside the stages", "outside", (ISSUE,),
                     to_next("outside")),
             Outcome(words + ", and the run completed a unit", "worktree", (UNIT,), to_unit),
-            Outcome(words + ", and nothing is left", "closing", (), to_closing))
+            Outcome(words + ", and only pull requests that wait are left", "wait", (),
+                    nothing_left(SOME_WAIT)),
+            Outcome(words + ", and nothing is left", "closing", (), nothing_left(NONE_WAIT)))
+
+
+def same_run(state, facts):
+    """Return the owner's pick, the unit and the overrules of the run, for an
+    outcome that opens the run again."""
+    return {"issues": facts.get("issues"), "unit": facts.get("unit"),
+            "overrule": facts.get("overrule")}
+
+
+def new_overrule(state, facts):
+    """Return the owner's pick and the unit of the run, for the outcome that
+    opens the run again with one more overrule, which the owner's words
+    give: the overrules that the run holds, then `<overrule>` for the
+    session to fill in."""
+    held = listed(facts, "overrule")
+    # Without an overrule held, the option shows as `<overrule>` by itself.
+    return {"issues": facts.get("issues"), "unit": facts.get("unit"),
+            "overrule": ",".join(held + ["<overrule>"]) if held else None}
+
+
+# The outcome of a step that shows stopped pull requests, where the owner
+# overrules a failed check or unresolved threads in words. It prints in
+# every run, because a stop that `land` finds is recorded in no fact that a
+# pick could read.
+OVERRULED = Outcome("the owner overruled a stop", "open", (KEEP_ISSUES, KEEP_UNIT, OVERRULE),
+                    new_overrule)
 
 
 def spans_units(state, facts):
@@ -681,7 +1069,10 @@ STEPS = {
         Outcome("the first pull request lands", "merge-style", (ISSUE,), when_first("ready")),
         Outcome("the first plan merged outside the stages", "outside", (ISSUE,),
                 when_first("outside")),
-        Outcome("no pull request is ready", "closing", (), none_left),
+        Outcome("no pull request is ready, and one waits", "wait", (), none_ready(SOME_WAIT)),
+        Outcome("no pull request is ready, and none waits", "closing", (),
+                none_ready(NONE_WAIT)),
+        OVERRULED,
     ), None),
     "merge-style": Step("ask the merge style", fixed_parts("merge-style", "facts"),
                         issue_values, (
@@ -689,7 +1080,7 @@ STEPS = {
     ), lacks_merge_style),
     "land": Step("land the pull request", land_parts, issue_values, (
         Outcome("the pull request landed", "release-lines", (ISSUE,), same_call),
-    ) + go_on("the fresh read stopped this pull request"), None),
+    ) + go_on("the fresh read stopped this pull request or found it waiting"), None),
     "release-lines": Step("carry it to its release lines", fixed_parts("release-lines"),
                           issue_values, (
         Outcome("each release line took it or stopped", "builds", (ISSUE,), same_call),
@@ -736,14 +1127,23 @@ STEPS = {
     ), None),
     "after-unit": Step("go on after the postmortem", fixed_parts("after"), unit_values, (
         Outcome("the run completed another unit", "worktree", (UNIT,), to_next_unit),
-        Outcome("no unit is left", "closing", (), no_unit_left),
+        Outcome("no unit is left, and pull requests wait", "wait", (), nothing_left(SOME_WAIT)),
+        Outcome("no unit is left", "closing", (), nothing_left(NONE_WAIT)),
     ), None),
-    "closing": Step("the closing lines", fixed_parts("closing"), closing_values, (), None),
+    "wait": Step("wait for the pull requests that wait", fixed_parts("closing", "wait"),
+                 wait_values, (
+        Outcome("a watcher reported", "open", (KEEP_ISSUES, KEEP_UNIT, KEEP_OVERRULE), same_run),
+        OVERRULED,
+    ), None),
+    "closing": Step("the closing lines", fixed_parts("closing"), closing_values, (OVERRULED,),
+                    None),
 }
-OPEN_OPTIONS = (KEEP_ISSUES, Option("unit", value=None, optional=True))
+OPEN_OPTIONS = (KEEP_ISSUES, KEEP_UNIT, KEEP_OVERRULE)
 # The removal of the unit's worktree and the steps of the postmortem take the
-# unit, and every other later step takes the issue.
+# unit, the steps that act on the whole run take neither, and every other
+# later step takes the issue.
 UNIT_STEPS = ("worktree", "candidates", "pick", "draft", "record", "after-unit")
+RUN_STEPS = ("wait", "closing")
 
 
 def next_step(name, state, facts):
@@ -790,9 +1190,11 @@ def outcome_lines(step, state, facts, script):
         for opt in o.options:
             value = values.get(opt.name) or (facts.get("issues") if opt.name == "issues"
                                              else None)
-            # The owner's words for the issues pass on where the call carried
-            # them, and are left out where it did not.
-            if opt.name == "issues" and not value:
+            # An optional option without a value is left out, such as the
+            # owner's earlier pick of the issues where the call carried none.
+            # An option that the outcome needs shows as `<name>` for the
+            # session to fill in.
+            if opt.optional and not value:
                 continue
             options.append(opt._replace(value=value, optional=opt.optional and not value))
         lines.append("- %s: `%s`" % (o.words, command(script, name, options)))
@@ -883,7 +1285,8 @@ def read_run(path):
 
 
 def checked_call(state, facts, step):
-    """Refuse a call whose issue or unit is not one of the run's.
+    """Refuse a call whose issue or unit is not one of the run's. The steps
+    that act on the whole run, `wait` and `closing`, carry neither.
 
     Raises StepError that names `open`, because the run file then belongs to
     another run of the stage in this checkout.
@@ -892,8 +1295,8 @@ def checked_call(state, facts, step):
         if facts.get("unit") not in {unit_of_plan(p) for p in state.plans}:
             raise StepError("the run in this checkout holds no unit %s; run `open` to start "
                             "again" % facts.get("unit"))
-    elif step != "closing" and facts.get("issue") not in [slug_of(p) for p in
-                                                          run_plans(state, facts)]:
+    elif step not in RUN_STEPS and facts.get("issue") not in [slug_of(p) for p in
+                                                             run_plans(state, facts)]:
         raise StepError("the run in this checkout holds no issue %s; run `open` to start "
                         "again" % facts.get("issue"))
 
@@ -948,15 +1351,20 @@ def parse_args(argv):
             raise StepError("the step %s takes no option %s" % (step, name))
         facts[name[2:].replace("-", "_")] = value
     needed = "unit" if step in UNIT_STEPS else "issue"
-    if step not in ("open", "closing") and not facts.get(needed):
+    if step != "open" and step not in RUN_STEPS and not facts.get(needed):
         raise StepError("the step %s needs `--%s <slug>`" % (step, needed))
     return step, facts
 
 
 def with_call_facts(facts, call_facts, step):
     """Return the recorded facts with those of a call added: the owner's
-    merge style kept for its issue, and the issue of a step after `cleanup`
-    added to the issues done."""
+    merge style kept for its issue, the issue of a step after `cleanup`
+    added to the issues done, and the unit of `after-unit` added to the
+    units whose postmortem ran.
+
+    Raises StepError where the merge style of the call is not one that the
+    stage takes.
+    """
     facts = {**facts, **call_facts}
     if "merge_style" in facts:
         if not valid_style(facts["merge_style"]):
@@ -968,16 +1376,32 @@ def with_call_facts(facts, call_facts, step):
     if step in ("milestone", "after") and not kept \
             and facts["issue"] not in listed(facts, "cleaned"):
         facts["cleaned"] = ",".join(listed(facts, "cleaned") + [facts["issue"]])
+    # `after-unit` counts its unit's postmortem as run, so that its outcomes
+    # see which units are left.
+    if step == "after-unit" and facts["unit"] not in listed(facts, "postmortems"):
+        facts["postmortems"] = ",".join(listed(facts, "postmortems") + [facts["unit"]])
     return facts
+
+
+def with_found_wait(state, facts, step):
+    """Return the facts with the issue of a `land` whose fresh read finds its
+    pull request waiting added to the waiting issues."""
+    # The outcomes of `land` read the waiting issues, so the issue is added
+    # before the step prints. Its outcomes then lead to the step `wait`,
+    # which watches it, where no other issue is left to land.
+    waiting = listed(facts, "waiting")
+    if step != "land" or facts["issue"] in waiting \
+            or not isinstance(issue_answer(state, facts), Waiting):
+        return facts
+    return {**facts, "waiting": ",".join(waiting + [facts["issue"]])}
 
 
 def facts_to_record(name, facts):
     """Return the facts that the run file keeps after the step name printed.
 
-    A `release-lines`, `builds` or `item` step records its issue as landed,
-    and `after-unit` records its unit as having had its postmortem. A call
-    that names a kept worktree, which only the outcome "git refused" of
-    `worktree` carries, adds it to the kept worktrees.
+    A `release-lines`, `builds` or `item` step records its issue as landed.
+    A call that names a kept worktree, which only the outcome "git refused"
+    of `worktree` carries, adds it to the kept worktrees.
     """
     def add(key, value):
         return ",".join(listed(facts, key) + ([value] if value not in listed(facts, key)
@@ -985,8 +1409,6 @@ def facts_to_record(name, facts):
     added = {}
     if name in ("release-lines", "builds", "item") and facts.get("issue"):
         added["landed"] = add("landed", facts["issue"])
-    if name == "after-unit":
-        added["postmortems"] = add("postmortems", facts["unit"])
     # The kept worktree reaches the closing lines through the run file, so
     # that a session whose conversation was cleared still names it.
     kept = facts.get("kept_worktree")
@@ -995,7 +1417,9 @@ def facts_to_record(name, facts):
         # holds a comma would show as two entries in the closing lines.
         added["kept_worktrees"] = add("kept_worktrees", kept)
     # The call's own fact goes, so that the next call does not add it again.
-    return {k: v for k, v in {**facts, **added}.items() if k != "kept_worktree"}
+    # The parsed overrules go too, because the run file keeps their text.
+    return {k: v for k, v in {**facts, **added}.items()
+            if k not in ("kept_worktree", "overrules")}
 
 
 def with_fresh(state, pulls, heads):
@@ -1017,12 +1441,16 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
     # `open` reads the state from the repository, and every later call reads
     # it from the run file.
     #
-    # 1. We get the state and the facts recorded so far.
+    # 1. We get the state and the facts recorded so far, and parse the
+    #    owner's overrules once per call, where they enter it: from the
+    #    option of `open`, or from the run file.
     # 2. A step that judges a pull request replaces the pull requests and the
     #    local heads by a fresh read. A read that fails prints one line, and
     #    the run file stays as it was, so the same command runs it again.
-    # 3. We add the facts of this call and record them, or remove the run file
-    #    where the step stops the run.
+    # 3. We add the facts of this call. A `land` whose fresh read finds its
+    #    pull request waiting adds its issue to the waiting issues, because
+    #    the outcomes of the step read them. We record the facts, or remove
+    #    the run file where the step stops the run.
     # 4. We print the step only after the run file is written.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
@@ -1034,10 +1462,12 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
         # 1. get the state
         if step == "open":
             state, facts = read(cwd, home), {}
+            call_facts = with_overrules(call_facts)
             if not stop_reason(state, call_facts):
                 facts = {"order": ",".join("%s:%s" % e for e in order_of(state, call_facts))}
         else:
-            state, facts = read_run(path)
+            state, recorded = read_run(path)
+            facts = with_overrules(recorded)
 
         # 2. read GitHub again
         if step in FRESH_STEPS:
@@ -1051,6 +1481,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
         facts = with_call_facts(facts, call_facts, step)
         if step != "open":
             checked_call(state, facts, step)
+        facts = with_found_wait(state, facts, step)
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
         if name == "stop" and os.path.exists(path):
