@@ -77,3 +77,7 @@ any comment explains it.
   it.
 - A reader round returns more rows, because it now reports terms in code
   comments.
+- The `term` row is a weak row of the cold read
+  ([0025](0025-the-cold-read-closes-its-rows-by-tier.md)). A part reports
+  at most about 8 weak rows, so a term used before it is defined is
+  reported when it is among the reader's hardest stops.
