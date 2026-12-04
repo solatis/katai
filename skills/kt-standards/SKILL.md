@@ -192,9 +192,12 @@ and the attack.
   It splits a range into parts of about 300 changed lines, and paths into
   parts of about 300 lines. One reader reads each part. A reader who has not
   seen the change reads the files of its part as they are on disk, every
-  text file of the part included. It returns
-  one row for each place where it stopped, and each row names the kind of
-  the stop.
+  text file of the part included. It returns a row for each place where it
+  stopped and found no answer in the same function, its comments or the
+  test's setup: each row that says a text is wrong, and at most about 8 per
+  part of the rows that say a text is missing or weak. Each row names the
+  kind of the stop. `--whole` puts the whole range into one part, for the
+  one reader of a second round.
 - `audit` takes a range or one path. `--lines` holds it to the lines the
   change adds or rewrites. It may also take a plan to reconcile against with
   `--plan`, and with `--also` the paths of documents that belong to the

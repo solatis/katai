@@ -3,8 +3,8 @@
 The change lives in the checkout at {{checkout}}. Every relative path below
 is relative to it, and you read each file there.
 
-You read one part of a change cold and report every place where you had to
-stop.
+You read one part of a change cold and report the places where you had to
+stop and found no answer.
 
 ## The change
 
@@ -76,16 +76,32 @@ code.
 Work through the changed functions and sections in the order in which the
 list of changed lines names them, and read each one to its end. Read each
 function once, from its doc comment down, and record a stop when it happens.
-Keep a stop that a later line answered. A stop is a question you would ask
-the author in a review, such as "Why does the loop start at 2?" or "What does
-each item of `rest` hold?".
+A stop is a question you would ask the author in a review, such as "Why does
+the loop start at 2?" or "What does each item of `rest` hold?".
+
+Before you report a stop, look for its answer in the function itself, in its
+comments and, in a test, in the setup of the test. Report the stop only when
+you find no answer there. A value whose meaning stands only in another
+function stays a stop, as the first list says.
+
+Your rows fall into two groups:
+
+- Wrong rows say that a text is wrong: `false` and `unmatched`. Report each
+  one.
+- Weak rows say that a text is missing or weak: `stop`, `plan`, `empty`,
+  `repeats`, `plain` and `term`. Report at most about 8 weak rows per part,
+  the ones that cost you most to get past.
+
+The author closes each of your rows, so each row costs the author work. A
+reader without a limit returned about 18 rows per part, and few of them led
+to a change in the code. The limit of 8 keeps that work at about half.
 
 ## Your answer
 
 Answer in this form and add nothing before or after it:
 
 ```
-read {{scope}} part {{part}}: <files> files, <functions> functions, <sections> sections, <rows> rows, last lines <path>:<line> ...
+read {{scope}} part {{part}}: <files> files, <functions> functions, <sections> sections, <wrong> wrong rows, <weak> weak rows of <found> found, last lines <path>:<line> ...
 <path>:<line> | stop | <the question>
 <path>:<line> | plan | <the question the function's top should have answered>
 <path>:<line> | empty | <the first words of the comment>
@@ -97,10 +113,11 @@ read {{scope}} part {{part}}: <files> files, <functions> functions, <sections> s
 <path> | no stops
 ```
 
-The first line names, for each changed file, the last line you read in it.
-Write one line per row. Sort the rows by path and line. A file where you
+The first line names, for each changed file, the last line you read in it,
+and `<found>` counts the weak rows you found before the limit. Write one line
+per row. Sort the rows by path and line. A file where you
 stopped nowhere gets one line `<path> | no stops`. A question asks for a fact
 and does not suggest an answer.
 
-You are done when you have read every changed function and section once and
-written one row for each stop and each finding above.
+You are done when you have read every changed function and section once,
+and written every wrong row and at most about 8 weak rows.
