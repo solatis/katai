@@ -32,8 +32,8 @@ import sys
 from collections import namedtuple
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
-# The skill of the standards, beside this one by the same relative path in
-# the clone and in an install, and its step check.
+# The skill kt-standards lies beside this one, by the same relative path in
+# the clone and in an install. The read runs its step check.
 STANDARDS = os.path.join(os.path.dirname(os.path.dirname(SCRIPTS)), "kt-standards")
 CHECK_STEPS = os.path.join(STANDARDS, "scripts", "check_steps.py")
 # The step check denies the mark of an opening bracket, the word owner and a
@@ -198,9 +198,10 @@ def plans_dir(home, host, repo):
 
 
 def state_lines(home, host, repo):
-    """Return the lines of the three folders of the repository's katai folder."""
+    """Return the lines of the two folders of the repository's katai folder
+    that the merge reads: the plans and the worktrees."""
     return ["%s: %s" % (name, os.path.join(state_dir(home, host, repo), name))
-            for name in ("plans", "lessons", "worktrees")]
+            for name in ("plans", "worktrees")]
 
 
 def same_path(a, b):

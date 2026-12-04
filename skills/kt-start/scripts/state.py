@@ -105,6 +105,11 @@ RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
 # folder.
 PLAN_SUFFIX = "-plan.md"
 SEED_SUFFIX = "-seed.md"
+# The ending and the first line of the file in the lessons folder that marks
+# a unit as waiting for its postmortem, copies of those of the build's step
+# script, which writes the file. A test pins the copies to the build's.
+HANDED_SUFFIX = "-handed.md"
+UNIT_LINE = "Unit: %s"
 
 Checkout = namedtuple("Checkout", "top main worktrees")
 # The local note of the main checkout. Its text is None where the file does not
@@ -136,8 +141,10 @@ Stop = namedtuple("Stop", "reason")
 #   model to those roles.
 # - handover_tools maps each installed agent whose install recorded a
 #   handover tool to that tool.
+# - waiting holds the units with a handed file in the lessons folder, in the
+#   order of their files. It is None where the folder could not be read.
 State = namedtuple("State", "by_label plans seed_reports branches pulls note model_lines"
-                   " roles_without_model handover_tools")
+                   " roles_without_model handover_tools waiting")
 # The roles in which the seed's scouts run.
 SCOUT_ROLES = ("explore", "trace")
 
@@ -202,6 +209,11 @@ def state_dir(home, host, repo):
 def plans_dir(home, host, repo):
     """Return the plans folder of a repository, inside the repository's katai folder."""
     return os.path.join(state_dir(home, host, repo), "plans")
+
+
+def lessons_dir(home, host, repo):
+    """Return the lessons folder of a repository, inside the repository's katai folder."""
+    return os.path.join(state_dir(home, host, repo), "lessons")
 
 
 def state_lines(home, host, repo):
@@ -1167,6 +1179,35 @@ def read_plans(folder):
     return plans, [n for n in names if n.endswith(SEED_SUFFIX)], None
 
 
+def names_unit(text, unit):
+    """Return whether the first line of text is `Unit: <unit>`. text is None
+    for a file that could not be read, which names no unit."""
+    return (text or "").splitlines()[:1] == [UNIT_LINE % unit]
+
+
+def waiting_units(names, read):
+    """Return the units with a handed file, in the order of names, the names
+    of the lessons folder's files. read is a function that returns the text
+    of one file by its name, or None."""
+    units = [n[: -len(HANDED_SUFFIX)] for n in names if n.endswith(HANDED_SUFFIX)]
+    # The record of a unit `x-handed` is `x-handed.md`, so only a first line
+    # `Unit: x` makes the file the handed file of `x`.
+    return [u for u in units if names_unit(read(u + HANDED_SUFFIX), u)]
+
+
+def read_waiting(folder):
+    """Return (the units with a handed file in the lessons folder, in the
+    order of their files, None), or (None, reason) where the folder cannot be
+    read. A folder that does not exist yet holds no handed file."""
+    try:
+        names = sorted(os.listdir(folder))
+    except FileNotFoundError:
+        return [], None
+    except OSError as e:
+        return None, "%s: %s" % (folder, e.strerror or e)
+    return waiting_units(names, lambda n: read_file(os.path.join(folder, n))), None
+
+
 def exclude_state(result):
     """Return "yes" where `git check-ignore -q` found its path ignored and "no" where it did not.
 
@@ -1303,6 +1344,7 @@ def read_state(call, pool, checkout, github, home, since):
     tree = read_tree(call)
     local_branches, branches_reason = read_local_branches(call, base)
     plans, seed_reports, plans_reason = read_plans(plans_dir(home, host, repo))
+    waiting, waiting_reason = read_waiting(lessons_dir(home, host, repo))
     docs = read_docs(call, checkout.top)
     note = read_note(call, checkout)
     # A file of models that cannot be read raises RoleError, which
@@ -1343,9 +1385,10 @@ def read_state(call, pool, checkout, github, home, since):
              + docs + [note_line(note)]
              + [unknown(label, reason) for label, reason in
                 (("branch", branches_reason), ("plan", plans_reason),
-                 ("pull request", mine_reason)) if reason])
+                 ("pull request", mine_reason), ("handed files", waiting_reason))
+                if reason])
     return State(label_values(lines), plans, seed_reports, branches, pulls, note, model_lines,
-                 unset, tools)
+                 unset, tools, waiting)
 
 
 def state_or_stop(cwd, home, today, execute=run):

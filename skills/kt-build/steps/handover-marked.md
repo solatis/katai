@@ -1,0 +1,9 @@
+The postmortem takes the unit from its handed file, {{handed_file}}, which
+the step `message` wrote, and the owner's remarks from the owner's review
+channel.
+
+The chain is the sequence of stages that open one another. Where it stops
+before the postmortem's first step, as when a handover fails or the session
+ends, `kt-start` with no argument names `kt-postmortem {{unit}}` for the
+unit's reviewed plans, and that command opens the postmortem by the unit's
+handed file.

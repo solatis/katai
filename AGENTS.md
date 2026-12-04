@@ -60,22 +60,52 @@ This file is for agents that change katai itself.
   together, in one worktree of the unit, and switches that worktree from
   branch to branch. The worktree is `unit-<slug>` in `worktrees/` of katai's
   state folder, unless a checkout already holds a branch of the unit. The
-  script marks a plan `Status: reviewed` when the owner approves its build
-  review. The build-stage message is the build's report to the owner on each
-  pull request of the run. After it, where every plan of the unit is reviewed
-  and every head is green, the step `handover` hands the session over where
-  the install recorded a handover tool, with a text that ends by running the
-  step script of `kt-merge` for the unit, or runs that script in the same
-  session. So `kt-build` needs `kt-merge` beside it, and `kt-standards` for
-  `handover_tools.py` (records 0021 and 0022). Its tests are in its
-  `scripts/`: `python3 -m unittest` in that folder.
+  script marks a plan `Status: reviewed` when the session runs the command of
+  the owner's approval of its build review, which carries
+  `--reviewed <issue>`. The build-stage message is the build's report to the
+  owner on each pull request of the run. Its step `message` writes the unit's
+  handed file, `<unit>-handed.md`, which marks the unit as waiting for its
+  postmortem, into the lessons folder, the folder of katai's state folder that
+  holds the lessons of the repository's units, once every plan of the unit
+  reads reviewed. After the message, where the checks of every pull request's
+  head commit have also passed, the step `handover` hands the session over
+  where the install recorded a handover tool, with a text that ends by running
+  the step script of `kt-postmortem` for the unit, or runs that script in the
+  same session. So `kt-build` needs `kt-postmortem` beside it, and
+  `kt-standards` for `handover_tools.py` (records 0021, 0022 and 0024). Its
+  tests are in its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-merge/` is the merge stage in that form. Its reader runs the step
   check of each open pull request, its step `land` has one part per merge
-  style, its step `worktree` removes the unit's worktree after the unit's
-  last merge, and `tasks/` holds the task of the postmortem, which
-  `scripts/postmortem_task.py` writes into a file for the subagent
-  `subagents/kt-postmortem.md`. Its tests are in its `scripts/`:
+  style, and after the unit's last merge its step `worktree` removes the
+  unit's worktree and its step `unit-completed` records the unit in the run's
+  facts, which the closing lines read. The closing lines are the report to the
+  owner at the end of a merge run, and they end the run. The merge is the last
+  stage and opens no other. Its tests are in its `scripts/`:
   `python3 -m unittest` in that folder.
+- `skills/kt-postmortem/` is the postmortem stage in that form. The build
+  opens it for a unit once every plan of the unit reads `Status: reviewed` and
+  every head is green, and the owner types it to resume. It finds a unit by
+  `<unit>-handed.md` in the lessons folder, which the build writes when it
+  prints its step `message` for a unit whose plans all read `Status: reviewed`
+  and whose record, the `<unit>.md` that the postmortem writes, is absent.
+  Opened for a named unit without that file, whose postmortem ran or was never
+  asked for, it goes to its step `handover`, which opens the merge, where
+  every plan of the unit reads `Status: reviewed`. It keeps one run file, the
+  file in katai's state folder where `open` keeps what it read, per checkout
+  and unit. It resumes from `<unit>-candidates.md`, the file of the unit's
+  candidate lessons and the owner's answer to them, at the step where the
+  owner picks the lessons, the step where its reader, the subagent
+  `kt-remark-reader`, drafts the record, or the step that writes the record.
+  After the unit's postmortem, its step `handover` hands the session over
+  where the install recorded a handover tool, with a text that ends by running
+  the step script of `kt-merge` for the unit, or runs that script in the same
+  session, so `kt-postmortem` needs `kt-merge` beside it (record 0024).
+  `tasks/` holds the task of its reader, which `scripts/postmortem_task.py`
+  writes into a file for the subagent `subagents/kt-remark-reader.md`.
+  `scripts/postmortem_task.py` imports `reader_task.py` and `role_models.py`
+  of `kt-standards`, and `scripts/state.py` imports `handover_tools.py` of
+  `kt-standards`, so `kt-postmortem` needs `kt-standards` beside it. Its tests
+  are in its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-github/` holds the commands of the pull-request and merge
   steps, and its watchers of checks and reviews in `scripts/`. The model also
   loads it when pull-request work comes up outside a stage, and another
@@ -181,13 +211,16 @@ that repository's instruction file.
   from the path its own script was run by, so that the `allowed-tools` lines
   of the skill that the owner typed in the session approve them. The seed
   builds the path of the plan stage's scripts, the plan stage builds the path
-  of the build's, and the build builds the path of the merge's. The paths of
-  the scripts of `kt-standards` stay real paths, because no `allowed-tools`
-  line names them. This departs from rule 10 of `code.md`, one convention per
-  concern, until a change moves every stage to one form, in which either every
-  stage builds the next stage's path from its own or every path is real
-  (approved with the plan of the seed's handoff, 2026-12-02, and with the
-  plans of the stage handoffs, 2026-12-03).
+  of the build's, the build builds the path of the postmortem's, and the
+  postmortem builds the path of the merge's. A session that a handover started
+  has no skill open, so it runs the next stage's script by its path without
+  `..`, which the permission rules that `install.py` writes into the agent's
+  settings approve. The paths of the scripts of `kt-standards` stay real
+  paths, because no `allowed-tools` line names them. This departs from rule 10
+  of `code.md`, one convention per concern, until a change moves every stage
+  to one form, in which either every stage builds the next stage's path from
+  its own or every path is real (approved with the plan of the seed's handoff,
+  2026-12-02, and with the plans of the stage handoffs, 2026-12-03).
 - An edit in a `kt-` folder reaches an agent when
   `python3 install.py install <agent>` runs again from the clone.
 - A sentence that several stages follow stands in the frame of each, and a

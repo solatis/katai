@@ -1,10 +1,13 @@
 # Lessons and rule changes
 
-This file is a rule file of the standards beside it. It is read whole by the
-step of `kt-build` that changes a rule, by the merge stage and its
-postmortem, and by a session in katai's own clone: when the owner asks for a
-rule to change, before a rule file changes on a remark or a lesson, and
-before the lessons folder is read or written.
+This file is a rule file of the standards beside it. These read it whole:
+
+- the step of `kt-build` that changes a rule;
+- the postmortem stage;
+- the subagent that reads the owner's remarks for the postmortem;
+- a session in katai's own clone, at three moments: when the owner asks for
+  a rule to change, before a rule file changes on a remark or a lesson, and
+  before the session reads or writes the lessons folder.
 
 ## Lessons
 
@@ -12,21 +15,23 @@ before the lessons folder is read or written.
   names, next to the plans folder. Like the plans folder, it
   lies outside every checkout, and nothing in it is committed or pushed.
   The first stage that writes a file there creates the folder.
-- It holds one record per unit, `<unit>.md`. Until the record is written
-  it may hold `<unit>-asked.md`, the katai rule changes the owner asked for
-  during the unit, as "Changing a rule" says, and `<unit>-candidates.md`, the
+- It holds one record per unit, `<unit>.md`. Until the record is written it
+  may hold `<unit>-asked.md`, the katai rule changes the owner asked for
+  during the unit, as "Changing a rule" says, `<unit>-candidates.md`, the
   postmortem's candidate lessons and the owner's pick while the record is
-  made.
-- After the unit's last pull request has merged, the postmortem reads that
-  unit alone. It sums up what went right and what went wrong, and sorts the
-  owner's marks on the unit's reviews into candidate lessons, a class or a
-  place each, with a one-sentence assessment. The merge stage asks the
-  owner which to capture, as a checklist. The postmortem then drafts the
-  record: each picked lesson with its evidence and a before and after taken
-  from the work, and for a class also the rule that covers it, what failed
-  and its home. The others are one line each. Where the owner picked
-  lessons, the postmortem's draft is the record. The draft proposes no rule
-  text.
+  made, and `<unit>-handed.md`, which the build writes once every plan of the
+  unit reads `Status: reviewed` and the postmortem deletes with the record, or
+  at its step `candidates` where its reader answers `no record`.
+- Once the owner approved the build review of each pull request of the unit,
+  before its merge, the postmortem reads that unit alone. It sums up what went
+  right and what went wrong, and sorts the owner's marks on the unit's reviews
+  into candidate lessons, a class or a place each, with a one-sentence
+  assessment. The postmortem stage asks the owner which to capture, as a
+  checklist. The postmortem then drafts the record: each picked lesson with
+  its evidence and a before and after taken from the work, and for a class
+  also the rule that covers it, what failed and its home. The others are one
+  line each. Where the owner picked lessons, the postmortem's draft is the
+  record. The draft proposes no rule text.
 - A picked lesson also carries a direction where a clear one exists: one
   sentence that says what the work would do instead, so that the defect
   does not come back. A direction names no file and no sentence to change.
@@ -146,18 +151,18 @@ How a rule change lands, once the owner asks for it:
 The owner's request is a yes to the change's text, not to a commit, so a
 rule change that lands as a commit gets its own review.
 
-Correct: the owner remarks on a missing step number in two reviews. After
-the merge, the postmortem drafts the class, the sentence that the build had
-read another way, and the unnumbered and numbered steps, after the owner
-picked it. Its direction says that a step carries its number whether or not
-it has a comment. Nobody asks about the rule, and the record stays in the
-lessons folder. Some units later, an improvement session in katai's clone reads
-the records together, finds the same class in two other repositories, and
-rewords the one sentence, with its decision record.
+Correct: the owner remarks on a missing step number in two reviews. After the
+build reviews, the postmortem drafts the class, the sentence that the build
+had read another way, and the unnumbered and numbered steps, after the owner
+picked it. Its direction says that a step carries its number whether or not it
+has a comment. Nobody asks about the rule, and the record stays in the lessons
+folder. Some units later, an improvement session in katai's clone reads the
+records together, finds the same class in two other repositories, and rewords
+the one sentence, with its decision record.
 
 Incorrect: the owner writes "too much prose" at three doc comments in one
 review, and the session caps every comment at two lines in the next commit.
 One review is a place, the cap reaches comments the remarks were not about,
 and the sentence sets a quantity. Or: the postmortem's record names a class
-whose home is katai, and the merge session opens a rules pull request
-against katai's clone from the repository it merged in.
+whose home is katai, and the postmortem session opens a rules pull request
+against katai's clone from the repository whose unit it ran.

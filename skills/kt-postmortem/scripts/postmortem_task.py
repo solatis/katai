@@ -6,25 +6,34 @@
 The task is put together from the parts in `tasks/` of this skill: the part
 both passes share, the part of the pass, and the end. The values of the
 repository, such as the lessons folder and whether the repository is the
-owner's own, come from the run file of the merge stage in this checkout, so
-the command holds the unit, the pass and the file only. The script then
-prints the task's file, the subagent's name, the model line of the judge
-role and the one line that the caller passes to it, which starts the reader
-with a fresh context.
+owner's own, come from the run file of the postmortem stage for the unit
+in this checkout, the file in katai's state folder where the stage's `open`
+keeps what it read. The command therefore holds the unit, the pass and the file
+only.
 
-A call without a run of the merge in this checkout, a file of models that
-cannot be read, or a task that cannot be filled or written, exits 2 with one
-line `postmortem_task: <reason>` on stderr and prints no line that starts a
-reader. """
+The script then prints four lines, which start the reader with a fresh
+context:
+
+- the path of the task's file;
+- the name of the subagent;
+- the model line of the judge role, which names, for each installed agent,
+  the model that the agent runs its judging subagents on;
+- the prompt that the session passes to the subagent.
+
+A call without a run of the postmortem stage for the unit in this checkout, a file of
+models that cannot be read, or a task that cannot be filled or written,
+exits 2 with one line `postmortem_task: <reason>` on stderr and prints no
+line that starts a reader.
+"""
 
 import argparse
 import os
 import sys
 
-# `fill`, `read_run` and the run file's place come from the step script in
-# this folder, so that the skill holds each once.
-from step import (STANDARDS, StepError, checkout_top, fill, labelled, main_checkout, read_run,
-                  run_path)
+# `fill`, `read_run`, the run file's place and STANDARDS come from the step
+# script in this folder, so that the skill holds each once. The step script
+# takes STANDARDS from state.py.
+from step import STANDARDS, StepError, checkout_top, fill, labelled, read_run, run_path
 
 # The skill beside this one has the same relative path in the clone and in
 # an install (AGENTS.md, Layout), so `role_models` and `reader_task` of
@@ -35,7 +44,7 @@ from role_models import RoleError, read_model_line  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 TASKS = os.path.join(os.path.dirname(SCRIPTS), "tasks")
-SUBAGENT = "kt-postmortem"
+SUBAGENT = "kt-remark-reader"
 PASSES = ("candidates", "draft")
 # The postmortem judges the owner's remarks on a unit's reviews, so it runs on
 # the model of the judge role (ADR-0018).
@@ -51,13 +60,18 @@ def parts_of(pass_name):
 
 def values_of(state, unit, pass_name):
     """Return the values of the task's placeholders, from the State of the
-    merge's run file."""
-    rules = ["#%s (%s)" % (p["number"], p["head"]) for p in state.pulls or []
-             if p["head"].startswith("rules-")]
+    postmortem's run file."""
+    # The rules pull requests are the owner's open pull requests whose branch
+    # starts with `rules-`, which carry a change of a rule. Where the read
+    # could not list them, `read_state` put `unknown (<reason>)` under the
+    # label `rule pull requests`, and the task gives that line, so that the
+    # reader does not take the list as empty.
+    rules = (", ".join(state.rule_pulls) or "none") if state.rule_pulls is not None \
+        else labelled(state, "rule pull requests")
     return {"unit": unit, "pass": pass_name, "owner": labelled(state, "owner"),
-            "main_checkout": main_checkout(state),
+            "main_checkout": labelled(state, "main"),
             "lessons_folder": labelled(state, "lessons"), "standards": STANDARDS,
-            "rule_pulls": ", ".join(rules) or "none"}
+            "rule_pulls": rules}
 
 
 def parse_args(argv):
@@ -81,7 +95,7 @@ def main(argv=None, cwd=None, home=None):
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
     try:
-        state, _ = read_run(run_path(checkout_top(cwd), home))
+        state, _ = read_run(run_path(checkout_top(cwd), args.unit, home))
         text = ""
         for name in parts_of(args.pass_name):
             with open(os.path.join(TASKS, name), encoding="utf-8") as f:

@@ -244,6 +244,49 @@ class ReadHostRuleTest(unittest.TestCase):
                          "host rule: classic rules unknown (gh returned no protection rules)")
 
 
+class LessonsTest(unittest.TestCase):
+    def test_the_handed_files_name_the_units_that_wait_for_their_postmortem(self):
+        # Each row holds the files of the lessons folder and the units that
+        # wait.
+        rows = {
+            "a handed file": ({"a-handed.md": "Unit: a\nDate: 2026-12-03\nBranch: a\n"},
+                              ["a"]),
+            # The record of the unit `x-handed` names that unit and not `x`.
+            "the record of a unit x-handed": ({"x-handed.md": "Unit: x-handed\n"}, []),
+            "a Unit line below the first line": ({"d-handed.md": "Date: x\nUnit: d\n"}, []),
+            "a record and candidates": ({"a.md": "Unit: a\n", "a-candidates.md": "Unit: a\n"},
+                                        []),
+            "two handed files": ({"b-handed.md": "Unit: b\n", "a-handed.md": "Unit: a\n"},
+                                 ["a", "b"]),
+        }
+        for name, (files, expected) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(state.waiting_units(sorted(files), files.get), expected)
+
+    def test_a_lessons_folder_on_disk_gives_its_waiting_units(self):
+        # Rows: a folder with a handed file, and a folder that does not
+        # exist, as before the first unit's build review.
+        root = tempfile.mkdtemp(prefix="lessons-")
+        self.addCleanup(shutil.rmtree, root)
+        with open(os.path.join(root, "a-handed.md"), "w") as f:
+            f.write("Unit: a\n")
+        rows = {"a folder with a handed file": (root, ["a"]),
+                "a folder that does not exist": (os.path.join(root, "missing"), [])}
+        for name, (folder, expected) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(state.read_waiting(folder), (expected, None))
+
+    def test_a_lessons_folder_that_cannot_be_read_gives_its_reason(self):
+        # A file stands where the folder goes, so listing it fails.
+        root = tempfile.mkdtemp(prefix="lessons-")
+        self.addCleanup(shutil.rmtree, root)
+        path = os.path.join(root, "lessons")
+        open(path, "w").close()
+        units, reason = state.read_waiting(path)
+        self.assertIsNone(units)
+        self.assertIn(path, reason)
+
+
 class LabelValuesTest(unittest.TestCase):
     def test_a_value_keeps_a_colon(self):
         values = state.label_values(["recent: #3 fix \"feat(x): y\"", "recent: #2 a", "ci: none"])

@@ -7,16 +7,19 @@ is {{lessons_folder}}.
 
 You read what the owner remarked while this unit was planned, built and
 reviewed, and you sum it up: what went right, what went wrong and which
-lessons follow. The merge stage starts you twice, as "Lessons" says, which
-you read below:
+lessons follow. The postmortem stage starts you twice, once per pass, as the
+section "Lessons" of `rule-changes.md` says. You read that file whole, as
+"What you read" below says.
 
 1. `candidates`: you sort every mark and return the candidate lessons, one
-   short entry each. The merge session asks the owner which to capture, and
-   writes the owner's answer below your candidates in
-   `<unit>-candidates.md` in the lessons folder.
+   short entry each. A mark is a thing that the owner wrote about the unit's
+   work, and the list of six words below defines it. The postmortem session
+   asks the owner which to capture, and writes the owner's answer below your
+   candidates in `<unit>-candidates.md` in the lessons folder.
 2. `draft`: you read that file and return the draft of the record, with the
    lessons the owner picked worked out in full: the evidence, a before
-   and after, and a direction where a clear one exists. The merge session
+   and after, and a direction, one sentence on what the work would do
+   instead, where a clear one exists. The postmortem session
    writes your draft as the record.
 
 The owner picks, for the reason "Lessons" gives, so each candidate states
@@ -111,9 +114,10 @@ says so. Open rule work is an open pull request on a `rules-` branch of
 this repository, as these open pull requests show: {{rule_pulls}}
 
 Name a home for each class: the place where a later change that the lesson
-leads to would land, one of the three homes that "Changing a rule" names
-for a lesson. A class takes the home of the sentence that covers it; with
-none, name the home that fits. The lesson itself stays in the record.
+leads to would land, one of the three homes that "Changing a rule" names for a
+lesson. A class takes the home of the sentence that covers it. Where no
+sentence covers it, name the home that fits. The lesson itself stays in the
+record.
 
 ## Before and after
 
@@ -176,7 +180,7 @@ Add nothing before the first line of an answer or after its last. A line or
 a section with nothing under it is left out. A kind of place is one of those
 requirement 1 of "Changing a rule" lists. An assessment states what you
 found, in plain words, so that the owner can agree with it or not from that
-sentence; it is no rule text, and it does not argue for its own weight.
+sentence. It is no rule text, and it does not argue for its own weight.
 
 `Went right` and `Went wrong` are one sentence each, in plain words, about
 this unit alone. `Went right` draws on the reviews the owner approved

@@ -24,12 +24,20 @@ in the prompt box. A `claude -p` run is not supported (owner, 2026-12-03).
 ## Decision
 
 A stage hands its session over to a fresh one where its work is done and the
-next stage reads its input from disk. The seed's step `handover`, after the
-report, hands the unit to the plan stage, the plan stage's step `handover`,
-after the approval of its plans, hands the unit to the build, and the
-build's step `handover`, after the message of a unit whose plans all read
-`Status: reviewed` and whose heads are all green, hands the unit to the
-merge, each through a handover (owner, 2026-12-03).
+next stage reads its input from disk. The seed, the plan stage, the build and
+the postmortem stage each end with a step `handover`, which opens the next
+stage in a fresh session where the session has the handover tool (owner,
+2026-12-03):
+
+- the seed, after its report, hands the unit to the plan stage;
+- the plan stage, after the approval of its plans, hands the unit to the
+  build;
+- the build, after the build-stage message, its report to the owner, of a unit
+  whose plans all read `Status: reviewed` and whose heads are all green, hands
+  the unit to the postmortem stage;
+- the postmortem stage, when the unit's postmortem ends, hands the unit to
+  the merge, which hands nothing over
+  ([0024](0024-the-postmortem-is-a-stage-of-its-own.md)).
 
 - The installer, for Claude Code, checks the plugin, offers to install it,
   and records its tool in the manifest, or none
@@ -56,19 +64,22 @@ merge, each through a handover (owner, 2026-12-03).
   path, the plans folder, the issues of the report and the leftovers; for the
   plan stage, the unit, the checkout, the plans folder and the message that
   the plan stage writes after the approval; for the build, the unit, the
-  checkout, the plans folder and the build-stage message, the build's report
-  to the owner on each pull request of its run. It suggests what may help,
-  such as what the owner was already told and where (owner, 2026-12-03).
+  checkout, the plans folder, the lessons folder and the build-stage message,
+  the build's report to the owner on each pull request of its run; for the
+  postmortem stage, the unit, the checkout, the plans folder and the line for
+  the owner that its step `after`, the step after the postmortem ends, writes
+  on how the unit's postmortem ended. It suggests what may help, such as what
+  the owner was already told and where (owner, 2026-12-03).
 - The handover ends with a block that the step prints and the session copies
   word for word. It tells the next turn that it must show the owner the
   message and run the next stage's script for the unit before anything
   else, by the path that the written permission rules approve (owner,
   2026-12-03).
-- A fact that the next stage needs goes into its state on disk first, the
-  seed report for the plan stage and the plans for the build and the merge,
-  never only
-  into the handover, because a stage that the owner types later reads only
-  that state (owner, 2026-12-03).
+- A fact that the next stage needs goes into its state on disk first, never
+  only into the handover: the seed report for the plan stage, the plans for
+  the build and the merge, and for the postmortem the unit's handed file in
+  the lessons folder, which the build writes. A stage that the owner types
+  later reads only that state (owner, 2026-12-03).
 - The stage's message to the owner goes into the handover, and the next turn
   shows it, because the swap removes this session's reply from view (owner,
   2026-12-03).

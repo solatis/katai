@@ -1,6 +1,7 @@
-## The unit goes to the merge stage
+## The unit goes to the postmortem stage
 
-The merge takes the unit from its reviewed plans in the plans folder,
+The postmortem stage opens the merge of the unit when the unit's postmortem
+ends. The merge takes the unit from its reviewed plans in the plans folder,
 {{plans_folder}}, and from GitHub, and from nothing else of this session. A
 merge that the owner types later in a cleared session reads the same plans.
 So where this session holds a fact that the merge needs and a plan lacks,
@@ -14,9 +15,3 @@ owner. The step read these plans of the unit, each of which reads
 `Status: reviewed`:
 
 {{plans}}
-
-The chain is the sequence of stages that open one another. Where it stops
-before the merge's first step, as when a handover fails or the session ends,
-`kt-start` with no argument lists each reviewed plan as waiting for
-`kt-merge`, except one whose open pull request's checks read red, which
-waits for `kt-build`.

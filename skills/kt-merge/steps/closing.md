@@ -1,7 +1,10 @@
-The issues this run landed: {{landed}}. The units whose postmortem ran:
-{{postmortems}}. The worktrees of units that git kept, because they hold
-changes: {{kept_worktrees}}. The owner's open pull requests as GitHub shows
-them now:
+The issues this run landed: {{landed}}. The worktrees of units that git
+kept, because they hold changes: {{kept_worktrees}}. The units whose last
+pull request this run landed:
+
+{{units_completed}}
+
+The owner's open pull requests as GitHub shows them now:
 
 {{pulls}}
 
@@ -14,10 +17,11 @@ reason it stopped; then "item <item> closed", "item <item> <state>, left" or
 that kept it; then the number of unresolved threads of other people that the
 step `pulls` showed for it; then who took each step, such as "merge: <skill>"
 or "tracker: gh issue close". Add one line per pull request that stopped, with
-the reason, and one line per postmortem: its `no record` or `no draft` line,
-or the path of the record with its count of picked and not picked lessons
-and of decisions. Add one line per kept worktree, with its path, which the
-owner removes once its changes are dealt with.
+the reason, and one line per unit whose last pull request this run landed.
+Add one line per worktree that git kept, with its path. The owner removes such
+a worktree once its changes are dealt with.
+
+Post the closing lines.
 
 Where the owner then overrules the failed check or the unresolved threads
 of a pull request that stopped, run the command of "the owner overruled a

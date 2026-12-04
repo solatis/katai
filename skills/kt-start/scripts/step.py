@@ -89,11 +89,24 @@ def labelled(state, label):
     return (state.by_label.get(label) or ["unknown"])[0]
 
 
+def slug_of(plan):
+    """Return the slug of a plan, the name of its file without `-plan.md`."""
+    return plan["file"][: -len(PLAN_SUFFIX)]
+
+
 def item_of(plan):
     """Return the item that a command names for a plan: its item without the
     word `existing`, or the plan's slug where it has none."""
     item = (plan.get("Item") or "none").replace(" existing", "")
-    return plan["file"][: -len(PLAN_SUFFIX)] if item == "none" else item
+    return slug_of(plan) if item == "none" else item
+
+
+def unit_of_plan(plan):
+    """Return the plan's `Unit:`, or its slug where it has none, as the
+    build reads a plan's unit."""
+    # The build writes `<slug>-handed.md` for a plan without a `Unit:` line,
+    # so the seed matches the waiting units by the same rule.
+    return plan.get("Unit") or slug_of(plan)
 
 
 def branch_and_pull(plan, branches, pulls):
@@ -111,13 +124,16 @@ def branch_and_pull(plan, branches, pulls):
 RED = ("FAILURE", "ERROR")
 
 
-def stage_of(plan, branches, pulls):
+def stage_of(plan, branches, pulls, waiting):
     """Return the stage that an issue in flight is at, and the command the
-    owner types next, from its plan, its branch and its pull request."""
+    owner types next, from its plan, its branch, its pull request and the
+    units that wait for their postmortem."""
     # The cases are the stages of an issue in flight, and the first that
     # applies returns. The draft plan comes first, the merged pull request
     # before the reviewed plan, and the reviewed plan before the open pull
-    # request, for the reasons in the notes at each.
+    # request, for the reasons in the notes at each. A reviewed plan waits
+    # for the postmortem where its unit has a handed file, and else for the
+    # merge.
     item = item_of(plan)
     # A draft plan comes first, because no branch is cut before its plan is
     # approved.
@@ -134,10 +150,23 @@ def stage_of(plan, branches, pulls):
     # branch still holds commits and would read as partly landed.
     if branch and branch["state"] == "merged":
         return "merged outside the stages", "kt-merge %s, which runs what is left" % item
-    # Its issue waits for the merge, also with a closed pull request, which
-    # the merge reports. A red head, red before or after the approval, takes
-    # the issue back to the build, which starts it at its CI.
+    # Its issue waits for the postmortem or the merge, also with a closed
+    # pull request, which the merge reports. A red head, red before or after
+    # the approval, takes the issue back to the build, which starts it at its
+    # CI.
     if plan.get("Status") == "reviewed" and not (pull and pull["checks"] in RED):
+        # Without the handed files, nothing tells the two stages apart.
+        # `kt-postmortem` opens the merge itself where no postmortem waits, so
+        # its command serves in both cases once the folder can be read.
+        if waiting is None:
+            return ("postmortem or merge, unknown because the lessons folder could not be "
+                    "read", "kt-postmortem %s once the lessons folder can be read"
+                    % unit_of_plan(plan))
+        # The build marks the unit when its last plan reads reviewed, and the
+        # postmortem opens the merge when it ends, so the merge comes after.
+        if unit_of_plan(plan) in waiting:
+            return ("postmortem, the build review approved",
+                    "kt-postmortem %s" % unit_of_plan(plan))
         return "merge, the build review approved", "kt-merge %s" % item
     # A plan that reaches this case with an open pull request is not reviewed,
     # or its head ended red, so the pull request waits for the build's checks
@@ -153,11 +182,15 @@ def stage_of(plan, branches, pulls):
 
 def in_flight(state):
     """Return one entry per issue in flight: each plan with its stage, each
-    seed report that no plan names, and each open pull request that no plan
-    names."""
-    units = {p.get("Unit") for p in state.plans}
+    seed report that no plan names, each open pull request that no plan
+    names, and each unit that waits for its postmortem and has no plan
+    left."""
+    # A plan without a `Unit:` line is a unit of its own under its slug, as
+    # the build reads it, so its seed report is the slug's.
+    units = {unit_of_plan(p) for p in state.plans}
     heads = {p.get("Branch") for p in state.plans}
-    entries = [(p["file"],) + stage_of(p, state.branches, state.pulls) for p in state.plans]
+    entries = [(p["file"],) + stage_of(p, state.branches, state.pulls, state.waiting)
+               for p in state.plans]
     pulls = state.pulls or []
     entries += [(r, "plan waits", "kt-plan") for r in state.seed_reports
                 if r[: -len(SEED_SUFFIX)] not in units]
@@ -166,6 +199,13 @@ def in_flight(state):
                         "the owner decides"))
     entries += [("pull request #%s (%s)" % (p["number"], p["head"]), "outside the stages",
                  "the owner decides") for p in pulls if p["head"] not in heads]
+    if state.waiting is None:
+        entries.append(("handed files", "unknown, because the lessons folder could not be read",
+                        "the owner decides"))
+    # A typed `kt-merge` may land a unit that the build marked before its
+    # postmortem ran, and its plans are then gone while its handed file stays.
+    entries += [("unit %s" % u, "postmortem, its pull requests merged",
+                 "kt-postmortem %s" % u) for u in state.waiting or [] if u not in units]
     return entries
 
 
@@ -419,8 +459,9 @@ def position(plan, state):
 def resume_values(state, facts):
     """Return the position and the next command of each issue in flight, as
     the lines the session shows."""
-    # `in_flight` gives the plans first, in their order, and then the seed
-    # reports and the pull requests that no plan names.
+    # `in_flight` gives the plans first, in their order, and then the entries
+    # that no plan names: seed reports, pull requests, and units that wait for
+    # their postmortem.
     entries = in_flight(state)
     positions = [position(p, state) + "; stage: " + stage
                  for p, (_, stage, _) in zip(state.plans, entries)]

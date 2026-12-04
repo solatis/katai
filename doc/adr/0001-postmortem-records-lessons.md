@@ -4,11 +4,11 @@ Date: 2026-11-29
 
 ## Context
 
-After the last pull request of a unit merges, the postmortem reads the
-owner's remarks on the unit's reviews. It used to turn the recurring ones
-into proposals, ask the owner, and land the accepted ones at once: a rules
-pull request against katai's clone or the repository, or an edit to the
-owner's own configuration.
+Once the owner approved the build review of each pull request of a unit, and
+before its merge, the postmortem reads the owner's remarks on the unit's
+reviews. It used to turn the recurring ones into proposals, ask the owner, and
+land the accepted ones at once: a rules pull request against katai's clone or
+the repository, or an edit to the owner's own configuration.
 
 Two things went wrong with that. A rule rewritten after each unit is weighed
 against one unit's remarks, and an agent that rewrites rules one unit at a
@@ -52,7 +52,7 @@ no record of another unit and no remark made in another repository.
 The postmortem runs in two passes. The first sorts every mark and returns
 the candidate lessons, a class or a place each, with a one-sentence
 assessment, under one line on what went right and one on what went wrong.
-The merge stage asks the owner which to capture, as one checklist with no
+The postmortem stage asks the owner which to capture, as one checklist with no
 recommendation and nothing picked in advance, and the owner may correct an
 assessment in words.
 
@@ -63,24 +63,24 @@ the commit that answered it. A picked class also holds the rule sentence
 that covers it, what failed, the opposite marks of the same unit and its
 home. A lesson not picked is one line.
 
-A picked lesson also holds a direction where a clear one exists: one
-sentence that says what the work would do instead, taken from the owner's
-words and the after. A direction names no file, quotes no sentence to
-replace and sets no number, so the draft holds no proposed rule text. A
-lesson gets no direction where its marks could be answered by two changes
-that pull apart, or where an opposite mark of the unit stands against the
-change. The merge stage writes the draft to
-`~/.local/state/katai/<host>/<owner>/<repo>/lessons/<unit>.md` as the
-second pass returned it, and the owner does not review it (owner,
-2026-12-02). The pick decides which lessons the second pass works out in
-full. Where the second pass answers one line instead of a draft, such as
-`no draft` where the owner's answer is missing from `<unit>-candidates.md`,
-the merge stage writes no record. It keeps the candidates file for a rerun
-by hand, and it deletes the task file of the second pass, which a rerun
-writes again (owner, 2026-12-02). The closing lines of the merge name the
-line that the pass answered. Without the review, the closing lines are the
-only place where the owner sees such a line. The merge stage asks nothing
-about rules.
+A picked lesson also holds a direction where a clear one exists: one sentence
+that says what the work would do instead, taken from the owner's words and the
+after. A direction names no file, quotes no sentence to replace and sets no
+number, so the draft holds no proposed rule text. A lesson gets no direction
+where its marks could be answered by two changes that pull apart, or where an
+opposite mark of the unit stands against the change. The postmortem stage
+writes the draft to
+`~/.local/state/katai/<host>/<owner>/<repo>/lessons/<unit>.md` as the second
+pass returned it, and the owner does not review it (owner, 2026-12-02). The
+pick decides which lessons the second pass works out in full. Where the second
+pass answers one line instead of a draft, such as `no draft` where the owner's
+answer is missing from `<unit>-candidates.md`, the postmortem stage writes no
+record. It keeps the candidates file, so that `kt-postmortem <unit>` runs the
+second pass again from it, and it deletes the task file of the second pass,
+which a rerun writes again (owner, 2026-12-02). The postmortem's step `after`
+names the line that the pass answered. The owner does not review the record,
+so that line is the only place where the owner sees the one-line answer. The
+postmortem stage asks nothing about rules.
 
 A lesson stays in the lessons folder and is never committed into a
 repository. It is input for a later change of documentation, code or
@@ -148,11 +148,14 @@ folder and the postmortem carries it into the record.
 
 ## Consequences
 
-- A merge no longer ends with questions about rules, and no rules pull
-  request comes out of a merge. It ends with a checklist of lessons, and
-  no question to the owner follows it.
-- Where the second pass answers one line, the owner runs the postmortem
-  again by hand.
+- A postmortem asks no question about rules, and no rules pull request
+  comes out of it. It asks one checklist of lessons, and no question to the
+  owner follows it.
+- Where the second pass answers one line, the postmortem stage still opens
+  the merge of the unit, and the owner runs the postmortem again with
+  `kt-postmortem <unit>`, also after the merge. The record of such a unit
+  then comes after its merge
+  ([0024](0024-the-postmortem-is-a-stage-of-its-own.md)).
 - A postmortem reads one unit, so its cost does not grow with the number of
   repositories, records or installed skills.
 - A class that spans units shows only when the later session reads the
