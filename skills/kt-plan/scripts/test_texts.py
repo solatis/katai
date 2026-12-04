@@ -42,8 +42,15 @@ class StepTextsTest(unittest.TestCase):
             facts = {**facts, "unit": "u"}
             # A step that a run has no use for is never printed in it.
             for name in {step.next_step(n, state, facts) for n in step.STEPS}:
+                # The step `handover` prints only where the approval set the
+                # unit's plans to approved, and `approved_plans` reads only
+                # the file, the status and the unit of each plan in
+                # `state.plans`.
+                shown = (state._replace(plans=[{"file": "a-plan.md", "Status": "approved",
+                                                "Unit": "u"}])
+                         if name == "handover" else state)
                 with self.subTest(situation=situation, step=name):
-                    self.assertTrue(step.render_step(name, state, facts, self.texts, "s.py"))
+                    self.assertTrue(step.render_step(name, shown, facts, self.texts, "s.py"))
 
     def test_every_file_of_steps_is_a_part_of_some_step(self):
         used = {"frame"}
@@ -61,6 +68,21 @@ class StepTextsTest(unittest.TestCase):
 
 
 class TextsOfTheCloneTest(unittest.TestCase):
+    def test_each_skill_that_reaches_the_build_allows_its_script(self):
+        # Each row holds a skill that runs the plan stage's script, kt-plan
+        # included, and the path by which it runs it. kt-start-next runs the
+        # seed's script through the folder of kt-start, and the seed runs the
+        # plan stage's script through the folder of kt-plan. The plan stage
+        # builds the build's path from that path.
+        rows = {"kt-plan": "{{skill_dir}}/scripts/step.py",
+                "kt-start": "{{skill_dir}}/../kt-plan/scripts/step.py",
+                "kt-start-next": "{{skill_dir}}/../kt-start/../kt-plan/scripts/step.py"}
+        for skill, script in rows.items():
+            with self.subTest(skill):
+                with open(os.path.join(os.path.dirname(step.SKILL), skill, "SKILL.md")) as f:
+                    text = f.read()
+                self.assertIn('Bash(python3 "%s" *)' % step.build_script(script), text)
+
     def test_the_report_text_of_kt_start_holds_what_the_reader_looks_for(self):
         with open(REPORT_TEXT) as f:
             text = f.read()

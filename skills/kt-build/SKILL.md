@@ -1,6 +1,6 @@
 ---
 name: kt-build
-description: Open the build stage -- per issue, in landing order, cut the branch, land the commits its approved plan lists with their comments and document rows, run the checks, push and open the pull request and watch its CI; then show one review per pull request, bottom of a stack first, and post the build-stage message. The owner types it after the plan stage, and the command is the gate.
+description: Open the build stage -- per issue, in landing order, cut the branch, land the commits its approved plan lists with their comments and document rows, run the checks, push and open the pull request and watch its CI; then show one review per pull request, bottom of a stack first, and post the build-stage message. The plan stage runs the build's step script after the owner approves the plans, and the owner types `kt-build` to resume a unit. No model opens it otherwise.
 disable-model-invocation: true
 argument-hint: "[item, branch or unit slug ... | all plans]"
 allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *)
@@ -8,7 +8,10 @@ allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *)
 
 # kt-build -- the build stage
 
-This stage opens on this command and only this command. The owner's argument,
+This stage opens on this command, or when the plan stage hands its approved
+unit over, in its own session or through a handover. The plan stage runs
+the step script with `--unit <slug>`, which takes the approved plans of that
+unit. The owner's argument,
 where the owner gave one, names the issues: an item, a branch, or a unit's
 slug for all of its issues. Words that name every plan, such as "all plans",
 take every plan of the plans folder. The issue of a plan that is not approved

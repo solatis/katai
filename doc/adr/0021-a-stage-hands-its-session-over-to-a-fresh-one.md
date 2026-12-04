@@ -24,9 +24,10 @@ in the prompt box. A `claude -p` run is not supported (owner, 2026-12-03).
 ## Decision
 
 A stage hands its session over to a fresh one where its work is done and the
-next stage reads its input from disk. The seed is the first such stage: its
-step `handover`, after the report, hands the unit to the plan stage through
-a handover (owner, 2026-12-03).
+next stage reads its input from disk. The seed's step `handover`, after the
+report, hands the unit to the plan stage, and the plan stage's step
+`handover`, after the approval of its plans, hands the unit to the build,
+each through a handover (owner, 2026-12-03).
 
 - The installer, for Claude Code, checks the plugin, offers to install it,
   and records its tool in the manifest, or none
@@ -34,27 +35,30 @@ a handover (owner, 2026-12-03).
   the permission rules of the skills' `allowed-tools` lines into the
   settings, because after a handover no skill is open and its
   `allowed-tools` approve nothing (owner, 2026-12-03).
-- `handover_tools.py` of kt-standards reads the recorded tools, and the
-  seed's step script prints the step `handover` with the handover's part
-  only where a tool is recorded. The session checks its own tools: where it
-  has the tool it hands over, and else it goes on in the same session. A
-  script cannot see the session's tools, and a plugin may be disabled after
-  the install, so the session's tool list decides (owner, 2026-12-03).
-- The session writes the handover itself, because the step script cannot
-  know all that this session holds. The step names what the handover must
-  hold, with the values it read: the unit, the checkout, the report's path,
-  the plans folder, the issues of the report and the leftovers. It suggests
-  what may help, such as what the owner was already told and where (owner,
+- `handover_tools.py` of kt-standards reads the recorded tools, and the step
+  script of each stage that hands over prints its step `handover` with the
+  handover's part only where a tool is recorded. The session checks its own
+  tools: where it has the tool it hands over, and else it goes on in the same
+  session. A script cannot see the session's tools, and a plugin may be
+  disabled after the install, so the session's tool list decides (owner,
   2026-12-03).
+- The session writes the handover itself, because the step script cannot know
+  all that this session holds. The step names what the handover must hold,
+  with the values it read: for the seed, the unit, the checkout, the report's
+  path, the plans folder, the issues of the report and the leftovers; for the
+  plan stage, the unit, the checkout, the plans folder and the message that
+  the plan stage writes after the approval. It suggests what may help, such as
+  what the owner was already told and where (owner, 2026-12-03).
 - The handover ends with a block that the step prints and the session copies
   word for word. It tells the next turn that it must show the owner the
-  message and run the plan script for the unit before anything else, by the
-  path that the written permission rules approve (owner, 2026-12-03).
-- A fact that the plans need goes into the report first, never only into
-  the handover, because the reports capture all that is relevant and a plan
-  stage that the owner types later reads only the report (owner,
+  message and run the next stage's script for the unit before anything
+  else, by the path that the written permission rules approve (owner,
   2026-12-03).
-- The seed's message to the owner goes into the handover, and the next turn
+- A fact that the next stage needs goes into its state on disk first, the
+  seed report for the plan stage and the plans for the build, never only
+  into the handover, because a stage that the owner types later reads only
+  that state (owner, 2026-12-03).
+- The stage's message to the owner goes into the handover, and the next turn
   shows it, because the swap removes this session's reply from view (owner,
   2026-12-03).
 - `install.py`, `README.md` and the decision records name the plugin and its
@@ -97,6 +101,6 @@ a handover (owner, 2026-12-03).
   on in the same session.
 - The written permission rules approve katai's scripts in every Claude Code
   session.
-- A later stage that hands over, such as the plan stage to the build, needs
-  a step of its own and no installer change, because the rules come from
-  every skill's `allowed-tools` lines.
+- Each stage that hands over has a step `handover` of its own, and the
+  installer needs no change for it, because the rules come from every
+  skill's `allowed-tools` lines.

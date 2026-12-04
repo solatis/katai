@@ -167,6 +167,19 @@ class ReadStateTest(unittest.TestCase):
     def read(self):
         return state.state_or_stop(self.work, self.home, TODAY, FakeGh().execute)
 
+    def test_the_read_holds_the_handover_tools_of_the_manifest(self):
+        folder = os.path.join(self.home, ".local", "state", "katai")
+        self.write(os.path.join(folder, "install.json"), json.dumps({
+            "files": {}, "agents": {"claude": {"handover_tool": "tool-h", "allow": []}}}))
+        self.assertEqual(self.read().handover_tools, {"claude": "tool-h"})
+
+    def test_a_manifest_of_another_shape_stops_the_stage_with_its_path(self):
+        path = os.path.join(self.home, ".local", "state", "katai", "install.json")
+        self.write(path, '{"agents": {"claude": {}}}')
+        s = self.read()
+        self.assertIsInstance(s, state.Stop)
+        self.assertIn(path, s.reason)
+
     def test_a_seed_report_gives_its_unit_its_tracker_skill_and_its_features(self):
         plans = state.plans_dir(self.home, "github.com", "owner/repo")
         self.write(os.path.join(plans, "upload-retries-seed.md"), REPORT)

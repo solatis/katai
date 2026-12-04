@@ -19,15 +19,17 @@ NO_KEYS = "branches none, titles none"
 
 
 def a_state(plans=(), seed_reports=(), owner="own", root_agents="Layout",
-            milestones="0 open", issues="0 in 90 days", item_keys=NO_KEYS):
+            milestones="0 open", issues="0 in 90 days", item_keys=NO_KEYS, tools=None,
+            plans_folder="/h/plans"):
     """Return a State with the values that the steps decide on, and others as
-    the read gives them."""
+    the read gives them. tools maps an agent, such as `claude`, to the
+    handover tool that its install recorded."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": [owner],
-                "plans": ["/h/plans"], "milestones": [milestones], "issues": [issues],
+                "plans": [plans_folder], "milestones": [milestones], "issues": [issues],
                 "item keys": [item_keys], "approvals": ["someone 3, none 1"],
                 "root AGENTS.md": [root_agents],
                 "local note": ["/r/.katai/AGENTS.md (excluded no)"]}
-    return State(by_label, list(plans), list(seed_reports), NOTE)
+    return State(by_label, list(plans), list(seed_reports), NOTE, dict(tools or {}))
 
 
 def plan(name, status="draft", unit="u"):
@@ -85,6 +87,9 @@ SITUATIONS = {
         a_state(seed_reports=[report()], owner="shared"), {}),
     "a run that opened at draft plans": (
         a_state(plans=[plan("a")], seed_reports=[report()]), {"drafts": "yes"}),
+    "a handover tool recorded": (a_state(seed_reports=[report()], tools={"claude": "tool-h"}),
+                                 {}),
+    "no handover tool recorded": (a_state(seed_reports=[report()]), {}),
 }
 
 
@@ -114,6 +119,9 @@ class StepsTest(unittest.TestCase):
                 step.answers_parts, ["answers", "facts"]),
             "a run that opened at draft plans": (step.review_parts, ["review-resume", "review"]),
             "a run that opened at the seed report": (step.review_parts, ["review"]),
+            "a handover tool recorded": (step.handover_parts,
+                                         ["handover", "handover-tool", "handover-here"]),
+            "no handover tool recorded": (step.handover_parts, ["handover", "handover-here"]),
         }
         for name, (parts, expected) in cases.items():
             with self.subTest(name):
@@ -158,6 +166,26 @@ class FirstAndNextStepTest(unittest.TestCase):
             with self.subTest(o.words):
                 self.assertEqual(argv_of(commands[o.words])[0],
                                  step.next_step(o.step, state, {"unit": "u"}))
+
+    def test_the_handover_shows_the_plans_and_names_both_forms_of_the_build_script(self):
+        state = a_state(plans=[plan("a", "approved")], tools={"claude": "tool-h"})
+        texts = step.read_texts(step.STEPS_FOLDER)
+        text = step.render_step("handover", state, {"unit": "u"}, texts,
+                                "/s/kt-start/../kt-plan/scripts/step.py")
+        self.assertIn("- a-plan.md", text)
+        # `handover-here.md`, the last part, opens with this heading, so
+        # `handover` holds the parts before it.
+        handover, here = text.split("## Go on in this session")
+        # `tools_entry` writes each recorded tool as `<tool>` (<agent>).
+        self.assertIn("`tool-h` (claude)", handover)
+        # The handover names the path without `..`, which the permission
+        # rules that the installer writes into the agent's settings approve,
+        # and the session in this turn runs the build by the path the plan
+        # stage ran by.
+        self.assertIn('python3 "/s/kt-build/scripts/step.py" open --unit u', handover)
+        self.assertIn('python3 "/s/kt-start/../kt-plan/../kt-build/scripts/step.py" open --unit u',
+                      here)
+        self.assertNotIn("/s/kt-build/scripts/step.py", here)
 
     def test_each_tracker_evidence_gives_how_items_are_made(self):
         cases = {
@@ -209,14 +237,68 @@ class MainTest(unittest.TestCase):
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
         path = ["each issue has its item", "the rules are read, and each conflict is asked",
                 "each plan is written", "each answer is written down", "each plan is checked",
-                "the owner answered the review", "the owner approved"]
+                "the owner answered the review", "the owner approved",
+                "the plans are approved and the message is written"]
+        # The step `handover` reads the plans folder, where the approval has
+        # set the unit's plan to approved.
+        folder = os.path.join(self.root, "plans")
+        self.write_plan(folder, "approved")
+        self.state = a_state(seed_reports=[report()], issues="4 in 90 days", plans_folder=folder)
         status, out, _ = self.call("open")
         for words in path:
             self.assertEqual(status, 0)
             status, out, _ = self.call(*argv_of(next_commands(out)[words]))
         self.assertEqual(status, 0)
-        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["approve"].title), out)
+        self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["handover"].title), out)
         self.assertNotIn("## Next", out)
+
+    def write_plan(self, folder, status):
+        """Write a plan of the unit u with the status into folder."""
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "a-plan.md"), "w") as f:
+            f.write("Status: %s\nUnit: u\nBranch: a\nBase: main\n" % status)
+
+    def test_the_handover_takes_only_the_plans_of_its_unit(self):
+        # A draft plan of another unit lies beside the approved plan of the
+        # unit u, and the handover lists only the plan of u.
+        folder = os.path.join(self.root, "plans")
+        self.write_plan(folder, "approved")
+        with open(os.path.join(folder, "b-plan.md"), "w") as f:
+            f.write("Status: draft\nUnit: other\nBranch: b\nBase: main\n")
+        self.state = a_state(seed_reports=[report()], plans_folder=folder)
+        self.call("open")
+        status, out, err = self.call("handover", "--unit", "u")
+        self.assertEqual(status, 0, err)
+        self.assertIn("- a-plan.md", out)
+        self.assertNotIn("b-plan.md", out)
+
+    def test_the_handover_refuses_plans_that_are_not_approved_on_disk(self):
+        # Each row prepares the plans folder in one way that the approval may
+        # have left it, and the step refuses with a line that names the step
+        # approve.
+        folder = os.path.join(self.root, "plans")
+        cases = {
+            "a plan still draft": lambda: self.write_plan(folder, "draft"),
+            "no plan of the unit": lambda: os.makedirs(folder, exist_ok=True),
+            # A file where the folder should be cannot be listed.
+            "a folder that cannot be read": lambda: open(folder, "w").close(),
+        }
+        for name, prepare in cases.items():
+            with self.subTest(name):
+                shutil.rmtree(folder, ignore_errors=True)
+                # The row before may have left a file where the folder goes.
+                if os.path.isfile(folder):
+                    os.remove(folder)
+                prepare()
+                self.state = a_state(seed_reports=[report()], plans_folder=folder)
+                self.call("open")
+                status, out, err = self.call("handover", "--unit", "u")
+                self.assertEqual(status, 2)
+                self.assertEqual(out, "")
+                # Each refusal ends by naming the step that the session goes
+                # back to, as "as the step approve says", whatever its
+                # reason.
+                self.assertRegex(err, r"\bstep approve\b")
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.state = a_state(seed_reports=[report("a"), report("b")])

@@ -21,7 +21,16 @@ import os
 import re
 import signal
 import subprocess
+import sys
 from collections import Counter, namedtuple
+
+# The skill kt-standards lies beside this one, by the same relative path in
+# the clone and in an install (AGENTS.md, Layout), and `handover_tools` is
+# imported from its scripts folder.
+STANDARDS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "kt-standards")
+sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
+import handover_tools  # noqa: E402
 
 # The lines a stage stops on. The home directory counts as no repository of
 # its own, because a home directory kept in git holds every project below it.
@@ -110,7 +119,9 @@ Stop = namedtuple("Stop", "reason")
 #   `seed_features` found in it.
 # - note is the Note of the main checkout. The plan stage appends to the note
 #   and reads no value from it.
-State = namedtuple("State", "by_label plans seed_reports note")
+# - handover_tools maps each installed agent whose install recorded a
+#   handover tool to that tool.
+State = namedtuple("State", "by_label plans seed_reports note handover_tools")
 
 
 # ---------------------------------------------------------------------------
@@ -677,7 +688,10 @@ def read_state(call, pool, checkout, github, home, since):
                 format_root_agents(read_file(os.path.join(checkout.top, "AGENTS.md"))),
                 note_line(note)]
              + ([unknown("plan", plans_reason)] if plans_reason else []))
-    return State(label_values(lines), plans, seed_reports, note)
+    # A manifest of another shape raises HandoverError, which `state_or_stop`
+    # turns into a Stop whose reason names the manifest's path.
+    tools = handover_tools.read_handover_tools(home)
+    return State(label_values(lines), plans, seed_reports, note, tools)
 
 
 def state_or_stop(cwd, home, today, execute=run):
