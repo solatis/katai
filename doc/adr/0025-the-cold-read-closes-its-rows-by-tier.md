@@ -55,19 +55,21 @@ not the number of readers, is what a build pays for:
   comment where a reader stops stays a defect, so a batch takes no other
   reason.
 - `plan`, `empty` and `repeats` are weak rows, because each says that a
-  comment is missing or weak and none says that one is wrong. A row that
-  the limit drops still reaches the audit, the reader of step 5 of
+  comment is missing or weak and none says that one is wrong. A gap whose
+  row the limit drops still reaches the audit, the reader of step 5 of
   `checks.md` that holds the change against the rules for comments. The
   audit lists each function that needs a walkthrough and has none, which a
   `plan` row would have named. A walkthrough is the comment at the top of a
   function's body that says how its steps work together. The audit also
-  cuts each comment that tells nothing or repeats its code, which an
+  proposes to cut each comment that tells nothing or repeats its code, which an
   `empty` or a `repeats` row would have named.
 - The second round runs only when the closing changed code, by a rename, a
   restructuring or a fix, or corrected the statement of a wrong row (owner,
   2026-12-04). `unmatched` counts with `false`, because a reader may file
-  the same wrong sentence as either. One reader reads all of the fixes, with
-  `--whole` of the part list, and its weak rows share one limit. When no
+  the same wrong sentence as either. One reader reads all of the fixes, and its
+  weak rows share one limit. The part list takes `--whole` for it, which
+  asks for one part. A `--size` passed through would be a number that the
+  caller must pick large enough for each change. When no
   round is due, the session saves one line that says why, because a check
   counts as run only when its saved answer exists.
 - Record [0003](0003-output-is-bounded-by-kind.md) rejected a cap on the
