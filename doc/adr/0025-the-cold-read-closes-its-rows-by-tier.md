@@ -23,8 +23,9 @@ not the number of readers, is what a build pays for:
   out of stops, because it read the answers to the round before.
 - The reader kept a stop that a later line of the same function answered,
   as its task asked, and the session then declined such stops one by one.
-- One more reader costs about a twentieth of what a reader costs in all. The
-  rows cost the session that closes them.
+- Starting one more reader adds a fixed cost of about a twentieth of what
+  the reader costs in all. Most of the cost lies in the session, which
+  closes the rows.
 
 ## Decision
 
@@ -43,16 +44,18 @@ not the number of readers, is what a build pays for:
   reader knows which stops cost it most, and a limit after the answer saves
   nothing on the reader.
 - The number 8 is set against the measured average of about 18 rows per
-  reader, of which few led to a change. It keeps the closing work at about
-  half. Its recall is not measured.
+  reader, of which few led to a change. It keeps the rows that a session
+  closes per part at about half of those 18. Its recall is not measured.
 - The session may decline several weak rows together, on one line of the
   review, with one reason that holds for each of them. The reason is one of
   the reasons of a single decline: the language or its standard library,
   the line already answers it, or a line outside the change. A missing note
   where a reader stops stays a defect, so a batch takes no other reason.
 - `plan`, `empty` and `repeats` are weak rows, because each says that a
-  comment is missing or weak and none says that one is wrong. The audit
-  still lists a function that needs a walkthrough and has none.
+  comment is missing or weak and none says that one is wrong. A function
+  that needs a walkthrough, the comment at the top of its body that says how
+  its steps work together, and has none is still listed by the audit, so a
+  `plan` row that falls below the limit is caught there.
 - The second round runs only when the closing changed code, by a rename, a
   restructuring or a fix, or corrected the statement of a wrong row (owner,
   2026-12-04). `unmatched` counts with `false`, because a reader may file
