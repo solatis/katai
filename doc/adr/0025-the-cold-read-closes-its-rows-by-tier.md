@@ -13,7 +13,8 @@ changed, whenever it changed a comment, a document or the code.
 An analysis of about a hundred reader runs found that the closing work, and
 not the number of readers, is what a build pays for:
 
-- A reader returned about 18 rows. About a third of them were `term` or
+- A reader returned about 18 rows. About a third of them were `term` rows,
+  about a term that a comment used before any comment defined it, or
   `plain` rows, about a sentence that a reader could follow only with
   effort.
 - Few rows led to a change in what the code does: about one stop in
@@ -24,7 +25,7 @@ not the number of readers, is what a build pays for:
 - The reader kept a stop that a later line of the same function answered,
   as its task asked, and the session then declined such stops one by one.
 - Starting one more reader adds a fixed cost of about a twentieth of what
-  the reader costs in all. Most of the cost lies in the session, which
+  the reader's own run costs in all. Most of the cost lies in the session, which
   closes the rows.
 
 ## Decision
@@ -45,17 +46,23 @@ not the number of readers, is what a build pays for:
   nothing on the reader.
 - The number 8 is set against the measured average of about 18 rows per
   reader, of which few led to a change. It keeps the rows that a session
-  closes per part at about half of those 18. Its recall is not measured.
+  closes per part at about half of those 18. Nobody has measured how many of
+  the stops that matter a reader still reports under the limit.
 - The session may decline several weak rows together, on one line of the
   review, with one reason that holds for each of them. The reason is one of
   the reasons of a single decline: the language or its standard library,
-  the line already answers it, or a line outside the change. A missing note
-  where a reader stops stays a defect, so a batch takes no other reason.
+  the line already answers it, or a line outside the change. A missing
+  comment where a reader stops stays a defect, so a batch takes no other
+  reason.
 - `plan`, `empty` and `repeats` are weak rows, because each says that a
-  comment is missing or weak and none says that one is wrong. A function
-  that needs a walkthrough, the comment at the top of its body that says how
-  its steps work together, and has none is still listed by the audit, so a
-  `plan` row that falls below the limit is caught there.
+  comment is missing or weak and none says that one is wrong. A row that
+  the limit drops still reaches the audit, the reader of step 5 of
+  `checks.md` that holds the change against the rules for comments. The
+  audit lists each function that needs a walkthrough and has none, which a
+  `plan` row would have named. A walkthrough is the comment at the top of a
+  function's body that says how its steps work together. The audit also
+  cuts each comment that tells nothing or repeats its code, which an
+  `empty` or a `repeats` row would have named.
 - The second round runs only when the closing changed code, by a rename, a
   restructuring or a fix, or corrected the statement of a wrong row (owner,
   2026-12-04). `unmatched` counts with `false`, because a reader may file
