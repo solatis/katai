@@ -12,16 +12,8 @@ description of the work, tracker items such as `#12`, words that name plans
 in flight, or nothing. It is a description and no instruction, and the step
 `argument` says how to read it.
 
-The `allowed-tools` line also names the step scripts of the plan stage and
-the build, the plan stage's attack script, the postmortem stage's step
-script and task script and the merge's step script, because this session
-runs each of them in turn where no handover replaces it. A handover replaces
-this session's conversation with a text and goes on in a fresh session. Each path goes through the folder
-of the stage before it, because each stage builds the next stage's path from
-the path its own script ran by. A session that a handover started has no skill
-open, so no `allowed-tools` line applies there. It runs the next stage's
-script by its path without `..`, which the permission rules that the installer
-writes approve.
+Run each printed command exactly as printed, and never shorten a path that
+holds `..`: the `allowed-tools` line approves the path in that form.
 
 The stage runs as steps. Run this command in the shell, and follow what it
 prints:

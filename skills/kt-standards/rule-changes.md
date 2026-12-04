@@ -103,8 +103,8 @@ change costs before the owner approves it.
 No stage asks the owner for a rule change. The owner picks the lessons
 of the unit, and then the postmortem drafts them, as "Lessons" says, and
 a rule changes only when the owner asks for it. During a review the work
-fixes what each remark reaches, as the first of the three things in
-`SKILL.md` says, and asks for no rule change. When
+fixes what each remark reaches, as "Remarks and rules" in the frame of each
+stage says, and asks for no rule change. When
 the owner writes that a rule changes now, it changes in that build, in a
 commit of its own, except a rule of katai, which changes only from a
 session in katai's own clone. What the owner wants of the work becomes a

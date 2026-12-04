@@ -21,18 +21,8 @@ names a way of working, and follow what it prints:
 python3 "{{skill_dir}}/../kt-start/scripts/step.py" open --next yes
 ```
 
-The `allowed-tools` line names the scripts through the folder of
-`kt-start`, because this skill runs the seed's script there. It also names
-the step scripts of the plan stage and the build, the plan stage's attack
-script, the postmortem stage's step script and task script and the merge's
-step script, because this session runs each of them in turn where no
-handover replaces it, and each stage builds the next stage's path from the
-path its own script ran by. A handover replaces this session's conversation with a
-text and goes on in a fresh session. The step `handover` of each stage hands
-over where the install recorded a handover tool and the session has it. A
-session that a handover started has no skill open, so no `allowed-tools`
-line applies there. It runs the next stage's script by its path without
-`..`, which the permission rules that the installer writes approve.
+Run each printed command exactly as printed, and never shorten a path that
+holds `..`: the `allowed-tools` line approves the path in that form.
 
 Each step ends with the command of each way it can end. Run the command of
 the way the step ended, until a step names no next command in its Next or
