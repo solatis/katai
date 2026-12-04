@@ -215,10 +215,10 @@ def placeholders_of_read(request):
     args = request.args
     script = os.path.join(SCRIPTS, "change_parts.py")
     # The part list exits 2 with one line on stderr for a scope or a part it
-    # refuses, so a spans text never holds an error. With `--whole`, it puts
-    # the whole scope into part 1, for the one reader of the second round that
-    # step 4 of `checks.md` runs.
+    # refuses, so a spans text never holds an error.
     spans = run_for_output(["python3", script, args.scope, str(args.part)]
+                           # The whole scope goes into part 1, for the one
+                           # reader of the second round of `checks.md`, step 4.
                            + (["--whole"] if args.whole else []),
                            passing=(0,), with_stderr=False)
     return {"scope": args.scope, "part": str(args.part), "spans": spans.strip("\n"),
