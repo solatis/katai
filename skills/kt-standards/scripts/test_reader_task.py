@@ -294,12 +294,12 @@ class TaskInARepositoryTest(unittest.TestCase):
 
     def test_a_whole_read_holds_every_line_of_a_long_change(self):
         # A file of 400 lines on top of setUp's branch makes the change longer
-        # than the part list's default size of 300 lines, which cuts it.
+        # than the part list's default size of 300 lines, which cuts it, so
+        # without `--whole` the change has a part 2.
         self.write("long.py", "".join("x = %d\n" % n for n in range(400)))
         git_in(self.repo, "add", "-A")
         git_in(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "long")
-        self.assertEqual(self.run_main("read", self.range, "1")[0], 0)
-        self.assertNotIn("long.py:1-400", self.task())
+        self.assertEqual(self.run_main("read", self.range, "2")[0], 0)
         self.assertEqual(self.run_main("read", self.range, "1", "--whole")[0], 0)
         self.assertIn("long.py:1-400", self.task())
 
