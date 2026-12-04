@@ -136,8 +136,9 @@ postmortem opens the merge, as
 ## Consequences
 
 - The owner types a stage command only to resume a unit, or to open a stage
-  that the chain has not reached. The owner may type `kt-merge` for a
-  reviewed issue while another issue of its unit still waits.
+  that the chain has not reached. The merge opens through the chain, and no
+  stage text offers a `kt-merge` for one reviewed issue while another issue
+  of its unit still waits (owner, 2026-12-04).
 - An issue whose review the owner approved waits for the rest of its unit
   before the postmortem and the merge open by themselves.
 - A pull request that the owner reviewed outside the build stage stops in

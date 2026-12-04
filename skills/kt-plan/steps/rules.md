@@ -8,7 +8,8 @@ Tests part to `tests.md`, the step check holds the sketches to the numbering
 of `comments.md`, and the build's audit holds the plans' claims to the cut
 pass of `narrative.md`. The plan stage does not read
 `narrative-languages.md`, whose examples are of code in languages, which the
-build writes.
+build writes. Read each file on its own, because one command that prints
+them all is cut short and has to be read again.
 
 Then read the repository's rules for comments, code and tests at the places
 the seed report's Where names, and hold them against those files. A sentence

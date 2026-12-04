@@ -85,6 +85,7 @@ does it itself:
 The merge follows the merge stage's style file, and the skill that takes it
 supplies the commands of that style.
 
-Each stage names in its output which skill took each step, such as
-`tracker: <skill>`, `pull requests: kt-github` or
-`CI: no skill, gh pr checks`, so that a missed hand-off shows.
+The plan's `Steps:` line names which skill takes each step, such as
+`tracker <skill>`, `pull requests kt-github` or `CI none`, and the plan
+review shows it, so a wrong hand-off meets the owner before any code. The
+stages' later messages do not repeat it.

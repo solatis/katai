@@ -15,11 +15,12 @@ delivers, then five labeled lists, in this order.
 - "Settled by you:" one line per owner row of the plan's Rationale, the
   decision and the date, nothing else.
 - "Proposed here:" one line per decision the plan made that the owner may
-  overrule, the decision, the alternative that lost and why, so the owner
-  rules on it here and not at the code. These are the proposal rows of the
+  overrule: the decision, what it gains and what it costs, such as a copy,
+  more memory or a guarantee given up, then "instead of <alternative>,
+  because <reason>", so the owner rules on it here and not at the code. These are the proposal rows of the
   Rationale and these closures of the checks:
   - a `kept beside` row of the Design's table, with its ground: "<piece>
-    stays beside the new code", and the alternative that lost is ending it;
+    stays beside the new code", instead of ending it;
   - a piece kept after a finding of the attack, and a rule, list of cases or
     order of calls that a sketch holds and the tree or another sketch holds
     too, with the attacker's case as the alternative;
@@ -27,19 +28,20 @@ delivers, then five labeled lists, in this order.
     the alternative and the `path:line` that refutes it as the why;
   - a row of the audits that was declined, with the rule as the alternative
     and the reason as the why.
-  A proposal row that adds a type, an interface or a memory layout also
-  gets, under its line, a fenced block that shows a caller building one and
-  reading a value from it in the language of the code, or a drawing of its
-  bytes for a layout.
+    A proposal row that adds a type, an interface or a memory layout also
+    gets, under its line, a fenced block that shows a caller building one and
+    reading a value from it in the language of the code, or a drawing of its
+    bytes for a layout.
 - "Removed or renamed:" one line per `ended`, `merged into`, `renamed to` or
   `moved to` row of the Design's table: the existing piece, what happens to
   it, and where its callers and tests go.
-- "Where:" one line each for `Item:`, `Lands on:`, `Reviewer:`, `Steps:` and
-  the merge style, each with its source: a value the step script read, an
-  instruction file's `path:line`, or the covering skill. A wrong value meets
-  the owner here, before any code. Below them, each sentence that the step
+- "Where:" the values of `Item:`, `Lands on:`, `Reviewer:`, `Steps:` and the
+  merge style. Those that the local note or an instruction file holds share
+  one line, "as recorded". Each other value gets a line with its source: a
+  value the step script read or the covering skill. A wrong value meets the
+  owner here, before any code. Below them, each sentence that the step
   which writes down the owner's answers wrote, with where it went.
-- "Open questions:" one line per line of the plan's part 8, with its
+- "Open questions:" one line per line of the plan's Open questions section, with its
   recommendation, which the approval settles.
 
 A label with no rows is left out. One decision per line, the decision

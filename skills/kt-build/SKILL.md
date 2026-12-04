@@ -33,11 +33,5 @@ python3 "{{skill_dir}}/scripts/step.py" open
 It prints the issues of the run and where each starts. Each step ends with
 the command of each way it can end.
 
-The `allowed-tools` line also names the postmortem stage's step script and
-task script and the merge's step script, because this session runs the
-postmortem once the unit is ready, and the postmortem runs the merge when the
-unit's postmortem ends. Each stage builds the next stage's path from the path
-its own script ran by, so the postmortem's scripts run as
-`<this skill>/../kt-postmortem/scripts/<script>` and the merge's as
-`<this skill>/../kt-postmortem/../kt-merge/scripts/step.py`, and the line
-names each path in that form.
+Run each printed command exactly as printed, and never shorten a path that
+holds `..`: the `allowed-tools` line approves the path in that form.

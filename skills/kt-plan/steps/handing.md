@@ -16,6 +16,3 @@ as the title, the slug and the item of the issue it stacks on. The skill uses
 them and makes none of its own. It needs to know no katai file, header line
 or command, so name none: say "the issue `upload-retries`, stacked on
 `AB-12`", not "the plan's `Branch:` and `Base:`".
-
-Name in the stage's message which skill took the step, as
-`tracker: <skill>`, so that a missed hand-off shows.

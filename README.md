@@ -65,11 +65,7 @@ that command and no other. Where the handover plugin below is installed and
 the session has its tool, each of these steps first hands the session over to
 a fresh one, so that the next stage starts from what is on disk and not from
 the earlier stage's whole exploration. `kt-plan`, `kt-build`, `kt-postmortem`
-and `kt-merge` resume a stage that stopped, and you may type `kt-merge` for a
-reviewed issue, whose build review you approved, while the rest of its unit
-still waits. Such an issue merges before the postmortem of its unit, which
-still runs once the unit is ready, and `kt-start` names `kt-postmortem <unit>`
-where its unit's pull requests all merged first.
+and `kt-merge` resume a stage that stopped.
 
 The installer writes these folders:
 

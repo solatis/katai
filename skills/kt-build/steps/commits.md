@@ -3,7 +3,8 @@ Before the first commit of the session, read the guide of the standards,
 commits are held to: `comments.md`, `prose.md`, `narrative.md`,
 `narrative-languages.md`, `placement.md`, `names.md`, `code.md` and
 `tests.md`. The commits carry code, tests, comments and documents, and the
-audits hold them to each of these files.
+audits hold them to each of these files. Read each file on its own, because
+one command that prints them all is cut short and has to be read again.
 
 Land the Commits section of {{plan}} in order, one small commit each, with
 the plan's subjects. Every other commit of the build takes the form that
@@ -13,7 +14,7 @@ commands of the plan's `Commit checks:` line, {{commit_checks}}.
 
 The build lands the plan's table of pieces and its sketches, and the Commits
 section is the way there. A deviation the code forces is said in the
-build-stage message, never made silently. A piece that the new code would
+review of its pull request, never made silently. A piece that the new code would
 take over or repeat, and that the table has no row for, is a deviation too.
 Ask the owner before the commit that would copy or bypass it, with the row
 you would add.
@@ -26,7 +27,7 @@ claim, without the plan's evidence brackets. A bracket that names the owner
 and a date is evidence too, and it reaches no comment. A bracket that names a
 decision record becomes the record's number where the comment needs the
 pointer. A claim the code contradicts is not written; it is reported in the
-build-stage message with both versions. Where a commit changes code that
+review of its pull request with both versions. Where a commit changes code that
 already has comments, the blocks it touches are rewritten whole from the
 code as it then is, as rule 13 of `comments.md` says, and never patched with
 another clause. Where the repository is `shared`, that holds for the owner's
@@ -50,7 +51,7 @@ and never left out silently.
 
 The tests of a commit are those of the plan's Tests part, each of the kind
 its entry names. A test the code forces that the plan did not sketch follows
-`tests.md`, and it is named in the build-stage message with its kind. A fake
+`tests.md`, and it is named in the review of its pull request with its kind. A fake
 of a subsystem that no Rationale row names is asked of the owner before the
 commit that needs it.
 

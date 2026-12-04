@@ -21,19 +21,6 @@ the session's model:
 | how something works                            | `kt-tracer`  | a path, hop by hop | trace   |
 | whether something holds at every site of a set | `kt-sweeper` | a verdict per site | trace   |
 
-The role follows what a wrong answer costs the session:
-
-- A wrong place costs one read, because the session opens every place. The
-  locator reads many files and understands little of them, and the model of
-  explore, which finds and reads cheaply, does that well.
-- A hop is right only when the tracer understood the call before it. The
-  session opens each hop, so it catches a wrong one, but it would not find
-  the right path from a wrong one. The tracer needs the model of trace,
-  which follows code across files.
-- The session cannot check a `no` without reading the site itself, so a
-  `no` of the sweeper must be right. The sweeper follows the code at each
-  site to its verdict, which is the work of trace.
-
 No scout sums up code, and no scout decides anything about the unit. A
 summary cannot be checked without reading what it sums up. Which approach
 the unit takes, whether two sources disagree and what a finding means for

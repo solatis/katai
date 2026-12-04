@@ -8,7 +8,7 @@ under the rules works as follows:
    has no "Documentation strategy" section, stop and say so. The repair runs
    only where the repository has one.
 2. Run the audit of one directory of the code at a time, with the directory as
-   its scope, as "The checks that run in a subagent" in `SKILL.md` says, leaf
+   its scope, as `readers.md` says, leaf
    directories first. The audits of independent components may run side by
    side. Keep each report as it came back.
 3. Apply each report row by row. Write a reason only from the evidence its

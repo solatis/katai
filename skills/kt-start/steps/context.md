@@ -4,8 +4,7 @@ The `AGENTS.md` hierarchy is the map. The root file says which document
 answers which question, and the `AGENTS.md` of a directory says what that
 directory is and how to change it. Where the repository has no `AGENTS.md`,
 the instruction files the agent loaded, the `README` and the layout of the
-top folders are the map. Follow that map rather than a list kept here, so
-that this step stays correct as the repository changes.
+top folders are the map. Follow that map rather than a list kept here.
 
 First, scope. From the unit's issues and the structure of the repository as
 its documents describe it, write down the set the unit touches:

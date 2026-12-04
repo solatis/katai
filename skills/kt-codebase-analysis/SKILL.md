@@ -1,6 +1,6 @@
 ---
 name: kt-codebase-analysis
-description: Builds an understanding of a codebase, or of the part of it the user names, and returns a summary of its structure, patterns, flows and decisions. A script leads through scope, a survey by parallel subagents, deeper reading and the summary. Runs when the user asks for that understanding itself, such as a tour of an unfamiliar repository. A task that only needs to read some code reads it directly.
+description: Builds an understanding of a codebase, or of the part of it the user names, and returns a summary of its structure, patterns, flows and decisions. Runs when the user asks for that understanding itself, such as a tour of an unfamiliar repository. A task that only needs to read some code reads it directly.
 allowed-tools: Bash(python3 "{{skill_dir}}/scripts/analyze.py" *)
 ---
 

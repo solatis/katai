@@ -13,21 +13,17 @@ states that the message reports:
 {{pulls}}
 
 Write the build-stage message. Where the step `handover` follows, that step
-says where the message goes, and you post it there once. Else post it now. It
-is exactly, per issue in landing order: the item and the branch; the pull
-request's URL and base; a summary of the change in plain words; each deviation
-from the plan with the reason the code forced it; one line per check whose
-saved file is missing, naming the check as not run, and the audit's "Needs a
-human" findings, while what the checks fixed and their counts stay in their
-files; each comment of another
-reviewer with how it was settled; the review's outcome, with the commits that
-applied the remarks of its approval and `git diff <reviewed head>..<branch>`;
-the runs and their state for the pushed head, and any superseded heads, or the
-local checks that ran when there is no CI; who took the pull request and CI
-steps, such as "pull request: <skill>" or "CI: gh pr checks"; the command
-`git diff <base>...<branch>`. After the issues, one line naming the local
-services the build started and removed, or "none". Then one last line on the
-merge of the unit.
+says where the message goes, and you post it there once. Else post it now. The
+owner has seen each pull request in its review, so the message repeats none
+of it. It is exactly, per issue in landing order, one line: the pull
+request's URL, the change in plain words, and the state of the runs on its
+pushed head, or of the local checks where there is no CI. Under that line,
+only what the owner has not seen in a review of it: a commit pushed after the
+approval, with `git diff <reviewed head>..<branch>`; a check whose saved file
+is missing, named as not run; an audit's "Needs a human" finding that is
+still open; a comment of another reviewer that is still unsettled. After the
+issues, one line per local service the build left running, and none where it
+left none. Then one last line on the merge of the unit.
 
 The plans of the unit that hold its merge back, each with its reason:
 
@@ -41,6 +37,5 @@ opens the postmortem later: once they are green, `kt-build`, which the owner
 types for the unit, comes straight to this message and goes on to the
 postmortem. Where a run ends red instead,
 `kt-build` takes that issue back to its CI and its review. Any other reason is
-the owner's decision, and the owner may type `kt-merge` for a reviewed issue
-meanwhile. Where no step follows, end your turn, and do not ask whether to
-merge.
+the owner's decision. Where no step follows, end your turn, and do not ask
+whether to merge.

@@ -15,7 +15,7 @@ the change started from. `<scripts>` is the absolute path of the scripts
 folder, as `SKILL.md` of this skill shows it in "The scripts". A check that
 runs in a subagent has two moves: the command of `reader_task.py`, and the
 start of the reader with the `prompt:` line that the command prints, as
-"The checks that run in a subagent" in `SKILL.md` says.
+`readers.md` says.
 
 ## Held to the owner's lines
 

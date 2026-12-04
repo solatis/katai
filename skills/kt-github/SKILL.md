@@ -1,6 +1,6 @@
 ---
 name: kt-github
-description: The github skill -- GitHub pull requests through the gh CLI. Load it whenever a PR must be created, inspected, checked for approval or merge state, watched for checks, reviews or comments, squash-merged, fast-forwarded, merged with a merge commit, stacked or verified after merge, when its branch must be deleted or its merge cherry-picked onto a release line, also from a linked worktree, whenever gh, "pull request", "PR", "merge", "squash" or "cherry-pick after merge" comes up, or when another skill says to open, check or merge a PR. The katai stages load it for their pull-request and merge steps. The owner never types it.
+description: The github skill -- GitHub pull requests through the gh CLI: create, inspect approval and merge state, watch checks, reviews and comments, squash, fast-forward or merge-commit, stack, delete branches, and cherry-pick a merge onto a release line, also from a linked worktree. Load it whenever a PR, gh, a merge or a cherry-pick after merge comes up, or another skill says to open, check or merge a PR.
 ---
 
 # GitHub via `gh`
