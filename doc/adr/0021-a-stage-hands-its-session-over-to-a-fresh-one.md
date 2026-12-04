@@ -25,9 +25,11 @@ in the prompt box. A `claude -p` run is not supported (owner, 2026-12-03).
 
 A stage hands its session over to a fresh one where its work is done and the
 next stage reads its input from disk. The seed's step `handover`, after the
-report, hands the unit to the plan stage, and the plan stage's step
-`handover`, after the approval of its plans, hands the unit to the build,
-each through a handover (owner, 2026-12-03).
+report, hands the unit to the plan stage, the plan stage's step `handover`,
+after the approval of its plans, hands the unit to the build, and the
+build's step `handover`, after the message of a unit whose plans all read
+`Status: reviewed` and whose heads are all green, hands the unit to the
+merge, each through a handover (owner, 2026-12-03).
 
 - The installer, for Claude Code, checks the plugin, offers to install it,
   and records its tool in the manifest, or none
@@ -42,20 +44,29 @@ each through a handover (owner, 2026-12-03).
   session. A script cannot see the session's tools, and a plugin may be
   disabled after the install, so the session's tool list decides (owner,
   2026-12-03).
+- A manifest of another shape stops the stage that reads it, at once and
+  before its work. It means a broken install, which is repaired before a
+  stage hands over, so it shows at the start and not after a whole build
+  (owner, 2026-12-03). The Stop names the manifest's path, and the stage cuts
+  its reason at the length of a stop line, which the short path of an
+  install fits.
 - The session writes the handover itself, because the step script cannot know
   all that this session holds. The step names what the handover must hold,
   with the values it read: for the seed, the unit, the checkout, the report's
   path, the plans folder, the issues of the report and the leftovers; for the
   plan stage, the unit, the checkout, the plans folder and the message that
-  the plan stage writes after the approval. It suggests what may help, such as
-  what the owner was already told and where (owner, 2026-12-03).
+  the plan stage writes after the approval; for the build, the unit, the
+  checkout, the plans folder and the build-stage message, the build's report
+  to the owner on each pull request of its run. It suggests what may help,
+  such as what the owner was already told and where (owner, 2026-12-03).
 - The handover ends with a block that the step prints and the session copies
   word for word. It tells the next turn that it must show the owner the
   message and run the next stage's script for the unit before anything
   else, by the path that the written permission rules approve (owner,
   2026-12-03).
 - A fact that the next stage needs goes into its state on disk first, the
-  seed report for the plan stage and the plans for the build, never only
+  seed report for the plan stage and the plans for the build and the merge,
+  never only
   into the handover, because a stage that the owner types later reads only
   that state (owner, 2026-12-03).
 - The stage's message to the owner goes into the handover, and the next turn
@@ -66,6 +77,9 @@ each through a handover (owner, 2026-12-03).
 
 ## Rejected alternatives
 
+- Reading a manifest of another shape as one that records no tool, so that
+  the session goes on without a handover. Rejected by the owner: the broken
+  install would show only after the stage's work (owner, 2026-12-03).
 - Wording per agent that the installer writes into a stage text. The plugin
   is not the agent, and record 0016 rejected a text rendered per agent
   (owner, 2026-12-03).

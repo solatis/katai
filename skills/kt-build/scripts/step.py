@@ -27,16 +27,16 @@ import shlex
 import sys
 from collections import namedtuple
 
-from state import (PLAN_SUFFIX, STATE_FOLDER, State, Stop, fresh_pulls, from_json, git_out,
-                   label_values, main_checkout_in, parse_worktrees, read_tree, runner,
-                   state_or_stop, to_json, tree_lines)
+from state import (PLAN_HEADER_LINES, PLAN_SUFFIX, STANDARDS, STATE_FOLDER, State, Stop,
+                   fresh_pulls, from_json, git_out, header_key, label_values,
+                   main_checkout_in, parse_worktrees, read_tree, runner, state_or_stop,
+                   to_json, tree_lines)
+# `state` puts the scripts folder of kt-standards on the path.
+import handover_tools  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
 STEPS_FOLDER = os.path.join(SKILL, "steps")
-# The skill beside this one, by the same relative path in the clone and in an
-# install.
-STANDARDS = os.path.join(os.path.dirname(SKILL), "kt-standards")
 # The stage has the name of the skill's folder, which is the name the owner
 # types.
 STAGE = os.path.basename(SKILL)
@@ -56,8 +56,13 @@ FRESH_STEPS = ("review", "message")
 # `<n>-<release>`, and a slug such as `42-hotfix` could meet such a name.
 WORKTREE_PREFIX = "unit-"
 # Where the build of an issue starts: the name of its first step, or why it
-# has none.
-BRANCH, CI, REVIEW, HALTED, MERGED = "branch", "ci", "review", "halted", "merged"
+# has none. PAST is the start of an issue whose plan reads `reviewed`. No step
+# of the build runs for such an issue.
+BRANCH, CI, REVIEW, HALTED, MERGED, PAST = "branch", "ci", "review", "halted", "merged", "past"
+# The plan's `Status:` once the owner approved the plans, which the plan
+# stage writes, and once the owner approved the build review of its pull
+# request, which this stage writes.
+APPROVED_STATUS, REVIEWED_STATUS = "approved", "reviewed"
 Start = namedtuple("Start", "at reason")
 # Every issue whose build ran or runs in this stage gets a review, bottom of
 # a stack first.
@@ -145,12 +150,15 @@ def named_by(plan, words):
 
 
 def run_plans(state, facts):
-    """Return the plans of the run. Without words, they are the approved
-    plans. The word `all` takes every plan, and other words take the plans
-    they name. Where the call names a unit, only that unit's plans stay."""
+    """Return the plans of the run. Without words, they are the approved and
+    the reviewed plans. The word `all` takes every plan, and other words take
+    the plans they name. Where the call names a unit, only that unit's plans
+    stay."""
     words = [w for w in re.split(r"[\s,]+", facts.get("issues", "")) if w]
     if not words:
-        plans = [p for p in state.plans if p.get("Status") == "approved"]
+        # A reviewed plan stays in the run, so that its issue is listed as past
+        # the build and a later call for it is an issue of the run.
+        plans = [p for p in state.plans if p.get("Status") in (APPROVED_STATUS, REVIEWED_STATUS)]
     elif "all" in words:
         plans = list(state.plans)
     else:
@@ -220,15 +228,24 @@ def start_of(plan, state, worktree, run_branches=()):
     where it does not start. worktree is the folder of the unit's build, and
     run_branches are the branches of the run's plans, which the run may cut
     before this one."""
-    # The first case that applies returns. The draft plan, the branch that
-    # two plans name, the branch that a checkout other than the unit's
-    # worktree holds and the checks of an open pull request have their places
-    # for a reason. A branch that the unit's worktree holds goes on, because
-    # the step script switches that worktree from branch to branch.
+    # The first case that applies returns. The statuses come before the
+    # branch is read, and for a reviewed plan the function reads only the
+    # checks of its pull request. A branch that two plans name or that another
+    # checkout holds comes before its pull request, and the checks come
+    # before the review, each for the reason in the note at its case. A
+    # branch that the unit's worktree holds goes on, because the step script
+    # switches that worktree from branch to branch.
     name = plan.get("Branch")
-    # A draft plan is tested first, because nothing of an unapproved plan is
-    # built.
-    if plan.get("Status") != "approved":
+    pull = pull_of(name, state)
+    # A reviewed plan is tested first, because its build is over. A red head,
+    # red before or after the approval, goes on to its CI and a new review,
+    # and a running head stays past the build until a later run reads it.
+    if plan.get("Status") == REVIEWED_STATUS and not (pull and pull["checks"] in RED):
+        return Start(PAST, "the owner approved its build review, and it waits for the "
+                           "merge, which the build opens once the unit is ready")
+    # Nothing of a plan that is neither approved nor reviewed, such as a
+    # draft, is built.
+    if plan.get("Status") not in (APPROVED_STATUS, REVIEWED_STATUS):
         return Start(HALTED, "the plan is not approved")
     # A branch that a second plan names is a stop before anything of the
     # branch is read, because no step can tell the two issues apart.
@@ -243,7 +260,6 @@ def start_of(plan, state, worktree, run_branches=()):
     if branch and branch["worktree"] and worktree and \
             os.path.realpath(branch["worktree"]) != os.path.realpath(worktree):
         return Start(HALTED, "the worktree %s holds the branch %s" % (branch["worktree"], name))
-    pull = pull_of(name, state)
     # The checks of an open pull request are tested before its review,
     # because a head whose runs are still going or ended red is watched or
     # fixed and not reviewed, and one on which nothing ran stops.
@@ -391,6 +407,72 @@ def units_to_ask(state, facts):
     return "-" if asks_unit(state, facts) else None
 
 
+def first_past_issue_when_all_past_or_merged(state, facts):
+    """Return the first issue of the run that starts at `past`, where every
+    issue of the run starts at `past` or merged outside the stages, or
+    None."""
+    starts = starts_of(state, facts)
+    # The message is for a past issue, because the step `message` checks out
+    # the branch of its issue, and the branch of a merged pull request may be
+    # deleted from this clone.
+    past = [slug for slug, at in starts if at == PAST]
+    # A run of merged issues alone gives None and ends at the list of issues,
+    # which names the command of each.
+    return past[0] if past and all(at in (PAST, MERGED) for _, at in starts) else None
+
+
+def plans_to_merge(state, facts):
+    """Return the plans of the run's unit that the merge lands: every plan of
+    the unit, also one that the owner's words leave out, except a plan whose
+    pull request merged outside the stages."""
+    unit = unit_of_run(state, facts)
+    # For a pull request that merged outside the stages, the merge closes its
+    # item and deletes its plan, whatever the plan's status, so such a plan
+    # does not hold back the unit.
+    # Where the branches could not be read, no plan counts as merged, so a
+    # plan that merged holds back the unit, because nothing shows its merge.
+    merged = {b["name"] for b in state.branches or [] if b["state"] == "merged"}
+    return [p for p in state.plans
+            if unit_of_plan(p) == unit and p.get("Branch") not in merged]
+
+
+def merge_hold(plan, state):
+    """Return why the plan holds the merge of its unit back, or None where
+    it reads `reviewed` and has an open pull request whose head is green, or
+    has no checks where the repository has no CI."""
+    if plan.get("Status") != REVIEWED_STATUS:
+        return "its plan reads `Status: %s`" % plan.get("Status")
+    pull = pull_of(plan.get("Branch"), state)
+    if pull is None:
+        return "it has no open pull request"
+    # A CI that could not be read counts as CI here, as the merge counts it,
+    # so a head without checks holds the merge back. `start_of` still shows
+    # such a head for review, where the owner sees its checks as none.
+    if pull["checks"] == "SUCCESS" or (pull["checks"] == "none"
+                                       and labelled(state, "ci") == "none"):
+        return None
+    return "pull request #%s, checks %s" % (pull["number"], pull["checks"])
+
+
+def merge_holds(state, facts):
+    """Return one line per plan that holds the merge of the run's unit back,
+    its slug and its reason, in the order of the plans folder."""
+    return ["%s: %s" % (slug_of(p), merge_hold(p, state)) for p in plans_to_merge(state, facts)
+            if merge_hold(p, state)]
+
+
+def issue_when_unit_ready(state, facts):
+    """Return the issue of the call where the run's unit is ready for the
+    merge, as `merge_hold` judges each plan that the merge lands, or None."""
+    plans = plans_to_merge(state, facts)
+    # A unit with no plan left to merge has nothing to hand over. The
+    # outcome is for the call's own issue, which every call after `open`
+    # names, as `parse_args` requires.
+    if plans and not merge_holds(state, facts):
+        return facts.get("issue")
+    return None
+
+
 # ---------------------------------------------------------------------------
 # The parts and the values of the steps
 # ---------------------------------------------------------------------------
@@ -476,7 +558,7 @@ def stop_reason(state, facts):
     if state.by_label.get("plan"):
         return "the plans folder could not be read: plan: %s" % state.by_label["plan"][0]
     if not run_plans(state, facts):
-        return "no plan of the plans folder is named, or none is approved"
+        return "no plan of the plans folder is named, or none is approved or reviewed"
     if unit_of_run(state, facts) and labelled(state, "worktrees") == "unknown":
         return "the folder of katai's worktrees could not be read"
     if unit_of_run(state, facts) and worktree_of(state, facts) is None:
@@ -502,7 +584,8 @@ def issue_line(plan, start):
     return "%s: branch %s on %s, item %s; %s (%s)" % (
         slug_of(plan), plan.get("Branch"), plan.get("Base"), item_of(plan) or "none",
         {BRANCH: "starts at the commits", CI: "starts at the CI of its head",
-         REVIEW: "starts at its review", HALTED: "stops", MERGED: "merged"}[start.at],
+         REVIEW: "starts at its review", HALTED: "stops", MERGED: "merged",
+         PAST: "past the build"}[start.at],
         start.reason)
 
 
@@ -569,12 +652,61 @@ def issue_values(state, facts):
 
 
 def message_values(state, facts):
-    """Return the issues of the run and the owner's open pull requests as
-    GitHub shows them now."""
+    """Return the issues of the run, the owner's open pull requests as GitHub
+    shows them now, and the plans of the unit that hold its merge back, each
+    with its reason."""
     pulls = ["#%s %s onto %s, head %s, checks %s, review %s" % (
         p["number"], p["head"], p["base"], p["sha"], p["checks"], p["review"])
         for p in state.pulls or []]
-    return {**issues_values(state, facts), "pulls": bullets(pulls)}
+    plans = plans_to_merge(state, facts)
+    held = merge_holds(state, facts)
+    # "none" says that no plan holds the merge back, so the unit is ready,
+    # and the message then leads to the handover.
+    return {**issues_values(state, facts), "pulls": bullets(pulls),
+            "held_back": bullets(held) if plans else "every plan of the unit merged"}
+
+
+def merge_script(script):
+    """Return the path of the merge stage's step script, in the folder
+    `kt-merge` beside the build's skill folder. script is the path that this
+    script ran by.
+
+    The path keeps the prefix that script was run by, `..` included. Each
+    skill that runs the build's script, the plan and seed skills included,
+    names the merge's path in that form in its `allowed-tools` line, so the
+    agent approves the merge's commands in the same session as the
+    build's.
+    """
+    return os.path.join(os.path.dirname(os.path.dirname(script)), "..", "kt-merge",
+                        "scripts", "step.py")
+
+
+def handover_parts(state, facts):
+    """Return the parts of the step `handover`: the handover where the
+    install recorded a tool for it, and in every case the way on in this
+    session, which a session without such a tool takes."""
+    return ["handover"] + (["handover-tool"] if state.handover_tools else []) + ["handover-here"]
+
+
+def handover_values(state, facts):
+    """Return the values of the step `handover`: the unit, the plans folder,
+    the files of the plans that the merge lands, the checkout, the handover
+    tools, and the merge's step script in two forms. `main` prints the step
+    only where `checked_ready` finds every one of those plans reviewed and
+    green.
+
+    A session after a handover has no skill open and runs the
+    resolved path, which the permission rules that the installer writes
+    approve.
+    """
+    script = merge_script(facts["script"])
+    return {"unit": unit_of_run(state, facts), "plans_folder": labelled(state, "plans"),
+            "plans": bullets([p["file"] for p in plans_to_merge(state, facts)]),
+            "checkout": labelled(state, "checkout"),
+            "handover_tools": handover_tools.tools_entry(state.handover_tools),
+            # The installer normalises the paths of its rules the same way,
+            # by their text and without following links.
+            "merge_script": script, "resolved_merge_script": os.path.normpath(script)}
 
 
 # ---------------------------------------------------------------------------
@@ -588,6 +720,8 @@ UNIT = Option("unit", value=None, optional=False)
 KEEP_ISSUES = Option("issues", value=None, optional=True)
 ISSUE = Option("issue", value=None, optional=False)
 MERGE_STYLE = Option("merge-style", value=None, optional=False)
+# The issue whose review the owner approved, which the call marks reviewed.
+REVIEWED_ISSUE = Option("reviewed", value=None, optional=False)
 
 
 def to(step, words, issue=current, options=(ISSUE,)):
@@ -606,6 +740,8 @@ STEPS = {
                  "ended red", to_build(CI, first_at)),
         to("review", "no issue is to build, and an open pull request waits for its review",
            when_none(first_at(BRANCH, CI), first_at(REVIEW))),
+        to("message", "every issue of the run is past the build or merged",
+           first_past_issue_when_all_past_or_merged),
     ), None),
     "merge-style": Step("ask the merge style", fixed_parts("where", "merge-style", "facts"),
                         issue_values, (
@@ -637,9 +773,9 @@ STEPS = {
     ), None),
     "answer": Step("the owner's answer", fixed_parts("where", "answer"), issue_values, (
         to("review", "approved, and the next pull request waits for its review",
-           after_current(*REVIEWED)),
-        Outcome("approved, and no pull request waits for its review", "message", (ISSUE,),
-                when_none(after_current(*REVIEWED), current)),
+           after_current(*REVIEWED), options=(ISSUE, REVIEWED_ISSUE)),
+        to("message", "approved, and no pull request waits for its review",
+           when_none(after_current(*REVIEWED), current), options=(ISSUE, REVIEWED_ISSUE)),
         to("redirect", "the owner asked for changes"),
         to("rule-change", "the owner wrote that a rule changes now"),
     ), None),
@@ -652,8 +788,16 @@ STEPS = {
         to("review", "the rule is a file outside the repository, shown in a chapter of its "
                      "own"),
     ), None),
-    "message": Step("the build-stage message", fixed_parts("message"), message_values, (),
-                    None),
+    # The message leads on only where the unit is ready for the merge, and
+    # else it ends the turn.
+    "message": Step("the build-stage message", fixed_parts("message"), message_values, (
+        to("handover", "the message is written, and the unit is ready for the merge",
+           issue_when_unit_ready),
+    ), None),
+    # The last step: its text names the merge's command, which the session
+    # runs after the handover or in this session.
+    "handover": Step("hand the unit to the merge stage", handover_parts, handover_values, (),
+                     None),
 }
 # The options that `open` takes: the owner's words for the issues, and the
 # unit where the plans of the run name more than one.
@@ -691,6 +835,21 @@ def command(script, step, options):
     return " ".join(words)
 
 
+def filled_option(opt, issue, facts):
+    """Return an option of an outcome's command with the value that the run
+    gives it. The issue option takes issue, the issue the outcome is for.
+    The option `--reviewed` takes the call's own issue, whose review the
+    owner approved. The option `--issues` takes the owner's words that the
+    call carried, and the next command requires it."""
+    if opt.name == "issue":
+        return opt._replace(value=issue)
+    if opt.name == "reviewed":
+        return opt._replace(value=facts["issue"])
+    if opt.name == "issues":
+        return opt._replace(value=facts["issues"], optional=False)
+    return opt
+
+
 def outcome_lines(step, state, facts, script):
     """Return the line of each outcome of a step whose function names an
     issue, with the command of the next step that applies to that issue.
@@ -709,13 +868,10 @@ def outcome_lines(step, state, facts, script):
         # An outcome that leads to `open` names it as it is, because `open`
         # is no step of the table and prints the first step itself.
         name = o.step if o.step == "open" else next_step(o.step, state, target)
-        # The issue option takes the issue the outcome is for. The owner's
-        # words for the issues pass on, now required, where the call carried
-        # them, and are left out where it did not.
-        options = [opt._replace(value=issue) if opt.name == "issue"
-                   else opt._replace(value=facts["issues"], optional=False)
-                   if opt.name == "issues" and facts.get("issues") else opt
-                   for opt in o.options if opt.name != "issues" or facts.get("issues")]
+        # The owner's words for the issues are left out where the call
+        # carried none.
+        options = [filled_option(opt, issue, facts) for opt in o.options
+                   if opt.name != "issues" or facts.get("issues")]
         if o.step != "open":
             options.append(UNIT._replace(value=unit))
         lines.append("- %s: `%s`" % (o.words, command(script, name, options)))
@@ -730,7 +886,9 @@ def render_step(name, state, facts, texts, script):
     placeholder that the step gives no value.
     """
     step = STEPS[name]
-    values = step.placeholders(state, facts)
+    # The step `handover` builds the merge's path from the path this script
+    # ran by.
+    values = step.placeholders(state, {**facts, "script": script})
     parts = step.parts(state, facts)
     missing = [p for p in parts if p not in texts]
     if missing:
@@ -943,6 +1101,22 @@ def checked_issue(state, facts, issue):
                         "`open` to start again" % issue)
 
 
+def checked_ready(state, facts):
+    """Refuse a call of the step `handover` where the run's unit is not
+    ready for the merge, as `merge_hold` judges each plan that the merge
+    lands.
+
+    Raises StepError that names the step `message`, which prints the
+    handover's command only for a ready unit and names each plan that holds
+    the merge back.
+    """
+    plans = plans_to_merge(state, facts)
+    held = merge_holds(state, facts)
+    if not plans or held:
+        raise StepError("the unit %s is not ready for the merge (%s); run the step `message`"
+                        % (unit_of_run(state, facts), "; ".join(held) or "no plan to merge"))
+
+
 def write_run(path, state, facts):
     """Write the State and the facts as the run file."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -1010,10 +1184,60 @@ def with_call_facts(facts, call_facts):
 
 
 def facts_to_record(name, facts):
-    """Return the facts that the run file keeps after the step name printed:
-    once a review was shown, a later `ci` goes on to the review of its own
-    issue, as after a redirect."""
-    return {**facts, **({"in_review": "yes"} if name == "review" else {})}
+    """Return the facts that the run file keeps after a call printed the step
+    name. After a review, the run records `in_review`, so that a later `ci`
+    leads to the review of its own issue, as after a redirect. The run does
+    not keep the call's `--reviewed`, because the call has written that
+    status, and a later review of the same issue sets it back."""
+    kept = {k: v for k, v in facts.items() if k != "reviewed"}
+    # `in_review` stays for the rest of the run, and `open` starts the next
+    # run without it.
+    return {**kept, **({"in_review": "yes"} if name == "review" else {})}
+
+
+def status_change(step, plan, facts):
+    """Return the status that a call of step sets on the plan, or None:
+    `reviewed` for the plan that the call's `--reviewed` names while it reads
+    `approved`, and `approved` for the plan whose review the step `review`
+    shows while the plan reads `reviewed`."""
+    slug = slug_of(plan)
+    if slug == facts.get("reviewed"):
+        # A plan that reads another status, such as one without a `Status:`
+        # line, gets none, because its issue stops at the list of issues and
+        # has no build review that the owner could approve.
+        return REVIEWED_STATUS if plan.get("Status") == APPROVED_STATUS else None
+    # A review shown again, as after a red run, waits for an approval that
+    # the owner has not given yet, and the merge lands no plan meanwhile.
+    if step == "review" and slug == facts.get("issue") and \
+            plan.get("Status") == REVIEWED_STATUS:
+        return APPROVED_STATUS
+    return None
+
+
+def with_status(text, status):
+    """Return the text of a plan with its `Status:` header line set to
+    status, and every other line as it was."""
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines[:PLAN_HEADER_LINES]):
+        # Only the first `Status:` line among the header lines changes, the
+        # line that `plan_header` reads, because the plan's body may quote
+        # such a line.
+        if header_key(line) == "Status":
+            ending = line[len(line.rstrip("\r\n")):]
+            lines[i] = "Status: %s%s" % (status, ending)
+            break
+    return "".join(lines)
+
+
+def write_status(folder, plan, status):
+    """Write status into the plan's file in folder, and return the plan with
+    that status. Raises OSError where the file cannot be read or written."""
+    path = os.path.join(folder, plan["file"])
+    with open(path) as f:
+        text = f.read()
+    with open(path, "w") as f:
+        f.write(with_status(text, status))
+    return {**plan, "Status": status}
 
 
 def with_tree(state, run_in, worktree):
@@ -1031,10 +1255,10 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
 
     Returns 2 with one line `kt-build: <reason>` on stderr when the call is
     refused, the step cannot be printed, the pull requests cannot be read
-    again, the unit's worktree cannot be brought to the issue's branch or the
-    run file cannot be written. read reads the repository, fresh reads the
-    owner's open pull requests and enter brings the worktree to the branch,
-    and a test passes functions of its own.
+    again, a plan's status cannot be written, the unit's worktree cannot be
+    brought to the issue's branch or the run file cannot be written. read
+    reads the repository, fresh reads the owner's open pull requests and enter
+    brings the worktree to the branch, and a test passes functions of its own.
     """
     # `open` reads the state from the repository, and every later call reads
     # it from the run file of the main checkout and the unit, so that two
@@ -1049,12 +1273,19 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     #    reason, and the run file stays as it was, so that the same command
     #    runs the step again.
     # 3. A step of an issue brings the unit's worktree to the issue's branch
-    #    before anything is recorded. A refusal leaves the run as it was, and
-    #    the same command runs the step again once the worktree holds no
-    #    change.
-    # 4. We put the step together, and record the state and the facts in the
+    #    before anything is written. A refusal leaves the run and the plans as
+    #    they were, and the same command runs the step again once its cause,
+    #    such as a change in the worktree, is gone.
+    # 4. We write the status that the call sets into the plan's file and into
+    #    the state, before the step is put together, because the step reads
+    #    the statuses: the lines of the message's issues and the test whether
+    #    the unit is ready for the merge. The run file then records the new
+    #    status, so that a later call and the plans folder agree. A write
+    #    that fails prints one line, and the same command writes the status
+    #    again.
+    # 5. We put the step together, and record the state and the facts in the
     #    run file.
-    # 5. We print the step only after the run file is written, and print
+    # 6. We print the step only after the run file is written, and print
     #    nothing where a call was refused.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
@@ -1088,6 +1319,12 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         facts = with_call_facts(facts, call_facts)
         if step != "open":
             checked_issue(state, facts, facts["issue"])
+        if facts.get("reviewed"):
+            checked_issue(state, facts, facts["reviewed"])
+        # The step `handover` reads the pull requests that the step `message`
+        # recorded, which judged the unit ready when it printed the command.
+        if step == "handover":
+            checked_ready(state, facts)
 
         # 2. read the pull requests again
         if step in FRESH_STEPS:
@@ -1108,7 +1345,14 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
             if reason:
                 raise StepError(reason)
 
-        # 4. put the step together and record it
+        # 4. write the status
+        if step != "open":
+            folder = labelled(state, "plans")
+            changes = [(p, status_change(step, p, facts)) for p in state.plans]
+            state = state._replace(plans=[write_status(folder, p, status) if status else p
+                                          for p, status in changes])
+
+        # 5. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
         # A stop writes no run file, and removes the run file of its unit, so
@@ -1125,7 +1369,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         print("%s: %s" % (STAGE, e), file=sys.stderr)
         return 2
 
-    # 5. print
+    # 6. print
     sys.stdout.write(text)
     return 0
 

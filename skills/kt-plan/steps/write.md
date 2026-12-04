@@ -7,7 +7,7 @@ A plan starts with these header lines, in this order. They are how every
 later stage finds an issue's item, unit, branch, base, title and state.
 
 ```
-Status: draft | approved
+Status: draft | approved | reviewed
 Item: <item> | <item> existing | none
 Unit: <unit slug>
 Branch: <branch>
@@ -24,8 +24,12 @@ Steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <
 ```
 
 - `Status:` the state of the issue across the stages: `draft` when this
-  stage writes the plan, and `approved` when the owner approved the review
-  of the plans. This stage writes both, and the later stages read the line.
+  stage writes the plan, `approved` when the owner approved the review of
+  the plans, and `reviewed` when the owner approved the build review of its
+  pull request. This stage writes the first two. The build stage writes the
+  third, and sets it back to `approved` when it shows that build review
+  again. It does so only where the checks of the head read red, which takes
+  the issue back to its CI and its review. The later stages read the line.
 - `Item:` the item that the step which creates items made; `existing` and
   the item, for an item the unit did not make; or `none`, where the
   repository uses no tracker and the plan is the item.

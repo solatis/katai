@@ -24,7 +24,16 @@ import os
 import re
 import signal
 import subprocess
+import sys
 from collections import namedtuple
+
+# The skill kt-standards lies beside this one, by the same relative path in
+# the clone and in an install, and `handover_tools` is imported from its
+# scripts folder.
+STANDARDS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "kt-standards")
+sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
+import handover_tools  # noqa: E402
 
 # The lines a stage stops on.
 NO_REPOSITORY = "no repository of its own"
@@ -95,7 +104,9 @@ Stop = namedtuple("Stop", "reason")
 # - pulls holds one mapping per open pull request of the owner: its number,
 #   head, base, head SHA, checks, merge state, review decision, and the counts
 #   of threads and comments. It is None where they could not be read.
-State = namedtuple("State", "by_label plans branches pulls")
+# - handover_tools maps each installed agent whose install recorded a
+#   handover tool to that tool.
+State = namedtuple("State", "by_label plans branches pulls handover_tools")
 
 
 # ---------------------------------------------------------------------------
@@ -322,13 +333,20 @@ def pull_request(pr, login):
     }
 
 
+def header_key(line):
+    """Return the key of a plan's header line, the text before its first
+    colon, or None for a line without a colon."""
+    key, sep, _ = line.partition(":")
+    return key if sep else None
+
+
 def plan_header(text):
     """Return the header values of a plan by key, from the first line that names each key."""
     values = {}
     for line in text.splitlines()[:PLAN_HEADER_LINES]:
-        key, sep, value = line.partition(":")
-        if sep and key in PLAN_KEYS and key not in values:
-            values[key] = value.strip()
+        key = header_key(line)
+        if key in PLAN_KEYS and key not in values:
+            values[key] = line.partition(":")[2].strip()
     return values
 
 
@@ -759,10 +777,15 @@ def held_and_gone(plans, local_branches, worktrees):
 def read_state(call, pool, checkout, github, home):
     """Read what the build acts on and return it as a State.
 
-    github is (host, "owner/repo") of origin. The network calls start first
-    and run side by side, and the local reads run while they wait.
+    github is (host, "owner/repo") of origin. The manifest of the install is
+    read first. The network calls then start and run side by side, and the
+    local reads run while they wait.
     """
     host, repo = github
+    # A manifest of another shape means a broken install, so its Stop comes
+    # at once, before any build, and names the manifest's path. `failure`
+    # cuts the reason at REASON_CHARS, which an install's short path fits.
+    tools = handover_tools.read_handover_tools(home)
     # The fetch starts first and is waited for before the branches are read,
     # because the build cuts a branch from what the fetch brought.
     fetch = pool.submit(call, "git", "fetch", "--quiet", "origin")
@@ -802,7 +825,7 @@ def read_state(call, pool, checkout, github, home):
              + [unknown(label, reason) for label, reason in
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", pulls_reason)) if reason])
-    return State(label_values(lines), plans, branches, open_pulls)
+    return State(label_values(lines), plans, branches, open_pulls, tools)
 
 
 def state_or_stop(cwd, home, execute=run):

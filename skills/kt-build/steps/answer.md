@@ -5,15 +5,26 @@ The owner's answer on the review of {{issue}} is one of these.
   until it reports 0 findings, push, start CI for the head and restack. The
   approval covers the reviewed head and the commits that apply its remarks,
   and the build-stage message lists those commits with
-  `git diff <reviewed head>..{{branch}}`. Go on to the next pull request.
+  `git diff <reviewed head>..{{branch}}`. Run the command of the approval only
+  after those commits are pushed, because that command marks the plan of
+  {{issue}} `reviewed`. The status names no commit, and the merge checks only
+  that GitHub's head of the pull request is the head of the local branch. A
+  commit pushed after that command therefore lands without a second review,
+  which katai accepts. Do not edit the plan's `Status:` line yourself, because
+  the step script writes it. Go on to the next pull request.
 - A reply that does not approve: the owner's change requests.
 - The owner writes that a rule changes now.
 
-An issue's build is over only when its pushed head is its reviewed head, or
-that head and the commits that apply the remarks of its approval, the owner
-approved its review, and the pushed head is green, or, without CI, its local
-checks passed on that head. Local tests passing is not the end of the stage
-when CI exists, however small the change.
+The review of an issue is over once the owner approved it and the pushed head
+holds the reviewed head and, after it, only the commits that apply the
+approval's remarks. After the last approval of the run the step script goes on
+to the build-stage message, also while runs are still going, and the message
+names each head that is not green yet. The build opens the merge of the unit
+only once every head is green, or has no checks where the repository has no
+CI. Without CI, the local checks of a head pass before its review. Local tests
+passing is no green head when CI exists, however small the change. A head that
+ends red after its approval takes its issue back to its CI and its review the
+next time `kt-build` runs for the unit.
 
 Correct: `cache-expiry` and `cache-metrics` are built and pushed, metrics
 stacked on expiry, two CI watches running. You show the expiry review; the
@@ -28,8 +39,7 @@ Incorrect: a chapter overview stacks six decisions in one paragraph, each
 with its defense, so the owner cannot tell which ones they made and asks
 "are you saying that...". Or: a proposal line says "the cap is 8, a guess"
 with no `path:line`, and the owner searches the diff for the cap's name and
-does not find it. Or: the owner approves a review and the build-stage message
-is posted while the runs are still going. Or: the expiry fix is pushed and
+does not find it. Or: the expiry fix is pushed and
 the metrics review is shown on the old stack, so the owner reviews code that
 will never merge. Or: a run goes red, you fix it and wait for green without
 reopening the review, so the owner merges a commit they never saw. Or: a

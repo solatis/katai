@@ -104,18 +104,20 @@ def branch_and_pull(plan, branches, pulls):
     return branch, pull
 
 
+# The words of GitHub for checks that ended red, in the combined state of the
+# checks on a head that the read gives as `checks`. The build stage's step
+# script holds the same words, and each stage keeps its own copy, because a
+# stage shares no code with another stage (ADR-0011).
+RED = ("FAILURE", "ERROR")
+
+
 def stage_of(plan, branches, pulls):
     """Return the stage that an issue in flight is at, and the command the
-    owner types next, from its plan, its branch and its pull request.
-
-    An open pull request whose checks passed and whose head's review is
-    approved waits for the merge, and one that is not waits for the build.
-    Which of the two it is shows in the owner's review channel, so both share
-    one answer here, which names both commands.
-    """
+    owner types next, from its plan, its branch and its pull request."""
     # The cases are the stages of an issue in flight, and the first that
-    # applies returns. The draft plan and the merged pull request have their
-    # places for a reason.
+    # applies returns. The draft plan comes first, the merged pull request
+    # before the reviewed plan, and the reviewed plan before the open pull
+    # request, for the reasons in the notes at each.
     item = item_of(plan)
     # A draft plan comes first, because no branch is cut before its plan is
     # approved.
@@ -132,11 +134,17 @@ def stage_of(plan, branches, pulls):
     # branch still holds commits and would read as partly landed.
     if branch and branch["state"] == "merged":
         return "merged outside the stages", "kt-merge %s, which runs what is left" % item
+    # Its issue waits for the merge, also with a closed pull request, which
+    # the merge reports. A red head, red before or after the approval, takes
+    # the issue back to the build, which starts it at its CI.
+    if plan.get("Status") == "reviewed" and not (pull and pull["checks"] in RED):
+        return "merge, the build review approved", "kt-merge %s" % item
+    # A plan that reaches this case with an open pull request is not reviewed,
+    # or its head ended red, so the pull request waits for the build's checks
+    # and review.
     if pull:
         return ("build, checks and review",
-                "kt-build %s, which resumes at the checks and reviews; where the checks "
-                "passed and the review of the head is approved, kt-merge %s after the owner "
-                "reads the diff" % (item, item))
+                "kt-build %s, which resumes at the checks and reviews" % item)
     # A count that could not be read counts as no commits.
     if branch and branch["commits"]:
         return "build, partly landed", "the owner decides; kt-build stops for that issue"

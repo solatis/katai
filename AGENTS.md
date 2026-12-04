@@ -59,8 +59,16 @@ This file is for agents that change katai itself.
   every issue of a unit, the set of issues that the plans' `Unit:` line ties
   together, in one worktree of the unit, and switches that worktree from
   branch to branch. The worktree is `unit-<slug>` in `worktrees/` of katai's
-  state folder, unless a checkout already holds a branch of the unit. Its
-  tests are in its `scripts/`: `python3 -m unittest` in that folder.
+  state folder, unless a checkout already holds a branch of the unit. The
+  script marks a plan `Status: reviewed` when the owner approves its build
+  review. The build-stage message is the build's report to the owner on each
+  pull request of the run. After it, where every plan of the unit is reviewed
+  and every head is green, the step `handover` hands the session over where
+  the install recorded a handover tool, with a text that ends by running the
+  step script of `kt-merge` for the unit, or runs that script in the same
+  session. So `kt-build` needs `kt-merge` beside it, and `kt-standards` for
+  `handover_tools.py` (records 0021 and 0022). Its tests are in its
+  `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-merge/` is the merge stage in that form. Its reader runs the step
   check of each open pull request, its step `land` has one part per merge
   style, its step `worktree` removes the unit's worktree after the unit's
@@ -172,13 +180,14 @@ that repository's instruction file.
 - A stage that opens the next one builds the path of the next stage's scripts
   from the path its own script was run by, so that the `allowed-tools` lines
   of the skill that the owner typed in the session approve them. The seed
-  builds the path of the plan stage's scripts, and the plan stage builds the
-  path of the build's. The paths of the scripts of `kt-standards` stay real
-  paths, because no `allowed-tools` line names them. This departs from rule 10
-  of `code.md`, one convention per concern, until a change moves every stage
-  to one form, in which either every stage builds the next stage's path from
-  its own or every path is real (approved with the plan of the seed's handoff,
-  2026-12-02, and with the plans of the stage handoffs, 2026-12-03).
+  builds the path of the plan stage's scripts, the plan stage builds the path
+  of the build's, and the build builds the path of the merge's. The paths of
+  the scripts of `kt-standards` stay real paths, because no `allowed-tools`
+  line names them. This departs from rule 10 of `code.md`, one convention per
+  concern, until a change moves every stage to one form, in which either every
+  stage builds the next stage's path from its own or every path is real
+  (approved with the plan of the seed's handoff, 2026-12-02, and with the
+  plans of the stage handoffs, 2026-12-03).
 - An edit in a `kt-` folder reaches an agent when
   `python3 install.py install <agent>` runs again from the clone.
 - A sentence that several stages follow stands in the frame of each, and a

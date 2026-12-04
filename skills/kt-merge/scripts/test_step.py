@@ -38,8 +38,8 @@ def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestone
 
 def plan(name, base="main", unit="u", style="squash", item="none", lands="main",
          steps="tracker none, pull requests kt-github, CI none, merge kt-github",
-         when=None, reviewer=None):
-    p = {"file": name + "-plan.md", "Status": "approved", "Item": item, "Unit": unit,
+         when=None, reviewer=None, status="reviewed"):
+    p = {"file": name + "-plan.md", "Status": status, "Item": item, "Unit": unit,
          "Branch": name, "Base": base, "PR title": "feat(x): " + name, "Lands on": lands,
          "Steps": steps}
     lines = {"Merge style": style, "Merge when": when, "Reviewer": reviewer}
@@ -393,6 +393,15 @@ class ReadyOrReasonTest(unittest.TestCase):
             "an overrule of another head": (
                 a_state([a], pulls=[pull(1, "a", checks="FAILURE")], ci="buildkite"),
                 (stop, step.CHECKS), overrule("checks", "b" * 12)),
+            "a plan that is approved and not reviewed": (
+                a_state([plan("a", status="approved")], pulls=[pull(1, "a")]),
+                (stop, step.NOT_REVIEWED)),
+            # The overruled check fails too, so the row shows that the status
+            # stops the pull request where an overrule passes the check.
+            "an approved plan under an overrule": (
+                a_state([plan("a", status="approved")],
+                        pulls=[pull(1, "a", checks="FAILURE")],
+                        ci="buildkite"), (stop, step.NOT_REVIEWED), overrule("checks")),
         }
         # A row of two columns gives no overrule, and a row of three gives
         # one. No branch lands before the pull request, and the base counts

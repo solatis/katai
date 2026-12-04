@@ -8,17 +8,18 @@ Since [0020](0020-the-seed-hands-its-unit-to-the-plan-stage.md) the seed
 opens the plan stage for its unit when its report is written. Every later
 stage waited for the owner's command: after approving the plans, the owner
 typed `kt-build`, a command that decided nothing the approval had not
-already decided. The owner asked that the chain run by itself: "approving
-the plans opens the build", and so on for the later stages (owner,
-2026-12-03).
+already decided, and after approving the last build review the owner typed
+`kt-merge` in the same way. The owner asked that the chain run by itself:
+"approving the plans opens the build", and so on for the later stages
+(owner, 2026-12-03).
 
 ## Decision
 
 A stage whose work is done opens the next stage of its unit, through a
 handover where the install recorded a tool and the session has it
 ([0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)), and else in
-the same session (owner, 2026-12-03). The seed opens the plan stage, and the
-plan stage opens the build.
+the same session (owner, 2026-12-03). The seed opens the plan stage, the
+plan stage opens the build, and the build opens the merge.
 
 - The plan stage opens the build. Its step `approve` sets each plan's
   `Status:` to `approved` and deletes the seed report, and its step
@@ -33,32 +34,94 @@ plan stage opens the build.
   `--unit` opens takes only the unit's approved plans and leaves out a plan
   that still reads `draft` without a word, so the statuses go to disk before
   the handover.
+- The build opens the merge when the owner approved the build review of the
+  unit's last pull request, every plan of the unit that did not merge outside
+  the stages reads `Status: reviewed`, and the open pull request of each has a
+  green head, or no checks where the repository has no CI. "The purpose of the
+  merge phase would be the merge all the PRs that have been created during the
+  build phase" (owner, 2026-12-03). The build's step `message` leads to its
+  step `handover` only then, which runs the merge's step script with
+  `open --unit <unit>`, which it passes for the same reason as the plan stage.
+  Otherwise the build-stage message names each issue that holds the merge
+  back, and the stage ends.
+- The build's step script writes `Status: reviewed` itself. The commands of
+  the step `answer` that follow an approval carry `--reviewed <issue>`, and
+  the call with that option writes the status into the plan's file and into
+  the run's state before it prints. A call that shows the review of a
+  reviewed plan again, as after a red run, sets the status back to
+  `approved`, because the owner has not approved that review yet. The
+  session runs the approval's command after the commits that apply the
+  approval's remarks are pushed, so the status covers them.
+- The merge lands only the pull requests whose plans read
+  `Status: reviewed`, and a plan that reads anything else stops its pull
+  request with a condition that no overrule passes. The status is the
+  owner's yes on the code, and the merge no longer reads the approval back
+  from the owner's review channel or asks for it in a cleared session.
+- The status names no commit. The merge checks that GitHub's head of the
+  pull request is the head of the local branch, and a commit pushed after
+  the approval lands without a second review (owner, 2026-12-03).
+- The build takes a reviewed plan as past the build, and builds and reviews it
+  no more, unless the checks of its open pull request read red. Such a head
+  takes its issue back to the CI of its head and to its review, which sets the
+  status back to `approved`. A run whose issues are all past the build or
+  merged outside the stages, where at least one is past the build, goes
+  straight to the message. From there it goes to the merge only where every
+  head is green, and else the message names the heads whose runs still go. A
+  run of merged issues alone ends at the list of issues. `kt-start` with no
+  argument names `kt-merge` for a reviewed plan, and `kt-build` for one whose
+  open pull request's checks read red. The plan stage counts a unit whose
+  plans read `approved` or `reviewed` as through its stage.
 - The next stage is reached by the path of its step script, built from the
   path that the current stage's script ran by, as record 0020 describes. The
-  build skill keeps its gate, `disable-model-invocation: true`, so no model
-  opens it by its name. Each skill
-  whose session can reach the build names that path in its `allowed-tools`
-  lines: the plan skill, and the seed's two skills, whose sessions run the
-  plan stage.
-- The plan's `Status:` line is the state of an issue across the stages, and
-  the plan stage's `write.md`, the text that gives the form of a plan, says
-  what each value means (owner, 2026-12-03).
+  build and merge skills keep their gate, `disable-model-invocation: true`,
+  so no model opens them by their name. Each skill whose session can reach
+  the next stage names that path in its `allowed-tools` lines: the plan
+  skill and the seed's two skills name the build's, and the build skill, the
+  plan skill and the seed's two skills name the merge's.
+- The plan's `Status:` line is the state of an issue across the stages:
+  `draft` when the plan stage writes the plan, `approved` when the owner
+  approved the plans, and `reviewed` when the owner approved the build
+  review of its pull request. Plans "are written and managed by" the plan
+  stage, and each later stage reads the state from the plan (owner,
+  2026-12-03). The plan stage's `write.md`, the text that gives the form of
+  a plan, says what each value means.
 
 ## Rejected alternatives
 
-- Lifting the build skill's gate. Rejected, as record 0020 rejected it for
-  the plan skill: the model would then open a stage on a chat message.
+- Lifting the build or merge skill's gate. Rejected, as record 0020 rejected
+  it for the plan skill: the model would then open a stage on a chat
+  message.
 - Reading the approval back from the owner's review channel. Rejected by the
   owner: a cleared session or another agent cannot read the channel the same
   way, and the plan is the state that the stages manage.
 - One step that approves and hands over. Rejected: the step script sees the
   session's edits of the `Status:` lines only in a call after them, so only
   a step after the approval can check them.
+- `Status: reviewed <sha>`, which pins the approved head in the plan.
+  Rejected by the owner as "too pedantic and will hurt flexibility / will
+  increase friction" (owner, 2026-12-03).
+- Opening the merge per issue as each build review is approved. Rejected by
+  the owner: the merge lands the pull requests of the whole unit (owner,
+  2026-12-03).
+- The typed `kt-merge` as the owner's yes on the code beside the status.
+  Rejected: two sources of the yes, and a merge that the build opens has no
+  typed command.
+- The session writing `Status: reviewed`, and the step `message` reading the
+  plans folder again. Rejected: the build took only approved plans into its
+  run, so after a fresh read the run held no reviewed plan. The call of the
+  step `handover` then named an issue that was no issue of the run, and the
+  step script refused it. The step script holds the state, so it writes the
+  status where its table of steps decides it.
 
 ## Consequences
 
 - The owner types a stage command only to resume a unit, or to open a stage
-  that the chain has not reached.
+  that the chain has not reached. The owner may type `kt-merge` for a
+  reviewed issue while another issue of its unit still waits.
+- An issue whose review the owner approved waits for the rest of its unit
+  before the merge opens by itself.
+- A pull request that the owner reviewed outside the build stage stops in
+  the merge until the build stage sets its plan's status.
 - A stage needs the next stage's skill beside it, as an install of katai has
   it.
 - Building a path from the path a script ran by departs from rule 10 of

@@ -171,6 +171,23 @@ class StageOfTest(unittest.TestCase):
             "a merged pull request whose branch is gone from the clone": (
                 plan("a"), [{**branch("a", "merged", 5, None), "local": False}], [],
                 "merged outside the stages"),
+            "an open pull request of a reviewed plan": (
+                plan("a", status="reviewed"), [branch("a", "open", number=5, commits=2)], [pull(5, "a")],
+                "merge, the build review approved"),
+            # The merged pull request is tested before the status, because
+            # the merge of a reviewed plan's pull request outside the stages
+            # leaves its plan behind.
+            "a merged pull request of a reviewed plan": (
+                plan("a", status="reviewed"), [branch("a", "merged", number=5, commits=2)], [],
+                "merged outside the stages"),
+            "an open pull request of a reviewed plan whose head ended red": (
+                plan("a", status="reviewed"), [branch("a", "open", number=5, commits=2)],
+                [{**pull(5, "a"), "checks": "FAILURE"}], "build, checks and review"),
+            # The merge, typed with the item, takes the plan into its run and
+            # stops it, because it has no open pull request.
+            "a closed pull request of a reviewed plan": (
+                plan("a", status="reviewed"), [branch("a", "closed", number=5, commits=2)], [],
+                "merge, the build review approved"),
         }
         for name, (p, branches, pulls, expected) in cases.items():
             with self.subTest(name):
@@ -184,6 +201,18 @@ class StageOfTest(unittest.TestCase):
         for name, (p, expected) in cases.items():
             with self.subTest(name):
                 self.assertEqual(step.stage_of(p, [], [])[1], expected)
+
+    def test_an_open_pull_request_names_the_stage_its_status_waits_for(self):
+        cases = {"a reviewed plan": ("reviewed", "kt-merge a"),
+                 "an approved plan": ("approved", "kt-build a")}
+        for name, (status, expected) in cases.items():
+            with self.subTest(name):
+                command = step.stage_of(plan("a", status=status),
+                                        [branch("a", "open", number=5, commits=2)],
+                                        [pull(5, "a")])[1]
+                # The command names the stage's skill and the item first, and
+                # may add what the stage resumes at.
+                self.assertEqual(command.split(",")[0], expected)
 
     def test_a_list_that_could_not_be_read_gives_an_unknown_stage(self):
         self.assertTrue(step.stage_of(plan("a"), None, [])[0].startswith("unknown"))
