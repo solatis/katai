@@ -91,7 +91,8 @@ not add or rewrite is declined as outside the change.
    large change whole spreads its attention thin and reports little toward
    its end, so the first round reads the change in parts.
 3. Note the head with `git rev-parse HEAD` before you close the first row.
-   The rows are wrong rows and weak rows, as the reader's task names them.
+   Wrong rows, `false` and `unmatched`, say that a text is wrong. Weak
+   rows, the other six kinds, say that a text is missing or weak.
    Close each wrong row on its own. Close each weak row on its own too, or
    decline several weak rows together. Such a decline gives one reason of
    the kind that the fourth way below names, and the reason holds for each
@@ -158,8 +159,9 @@ of these lines, and the last one closes several weak rows:
 <path>:<line>, <path>:<line>, ... | decline together: <reason>
 ```
 
-A decline together names only weak rows, and its reason is a reason of way
-4 of step 3.
+A decline together names only weak rows. Its reason is one that the fourth
+way of step 3 accepts: the language or its standard library, a line that
+already answers the question, or a line outside the change.
 
 A check counts as run only when its saved answer exists. A session that
 reports a check without the saved answer reports a check that did not run.
