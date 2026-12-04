@@ -2,29 +2,22 @@
 
 ## The plan is the issue's only memory
 
-The build stage may run in another session, by an agent that has none of
-this conversation: not the seed report, not the owner's answers, not what
-was tried and dropped. The plan is the only thing that crosses that
-boundary. It lives in the plans folder, outside every checkout, so it is
-never committed, and the merge stage deletes it. A reason it carries is lost
-unless it lands in a comment, a document or a decision record. Most of the
-plan's reasons should land. Some should not: an answer the owner gave in the
-conversation, or an alternative no reader of the code would propose. The
-plan marks those `plan only`, and they die with it on purpose. Where the
-repository has no tracker, the plan is also the issue's item. Write it for
-that reader: an executor who writes every commit, every comment and every
-document row from the plan alone, without guessing and without asking, and
-who could defend each choice to the owner the way you can now.
+The build may run in another session that has none of this conversation, and
+the plan is all that crosses over. It lives outside every checkout, is never
+committed, and the merge deletes it, so a reason it carries is lost unless it
+lands in a comment, a document or a decision record. Mark `plan only` a
+reason that should die with the plan, such as an owner's answer in the
+conversation or an alternative no reader of the code would propose. Where
+the repository has no tracker, the plan is also the issue's item. Write for
+an executor who writes every commit, comment and document row from the plan
+alone, without guessing or asking, and who could defend each choice to the
+owner.
 
-The step that reads the rules has read the rule files of the standards that
-the plans are held to. `comments.md`, `narrative.md` and
-`placement.md` give the comment shape and the placement ladder the build
-stage is held to, so the plan's comment specifications and homes name that
-shape from the start rather than repaired after. The guide's vocabulary names the shapes; the
-plan is still read by someone who has not loaded it, so every shape and
-reason is said in plain words. "The comment rules" below are the rules of
-`comments.md`. `code.md`, `names.md` and `tests.md` are what the Design,
-its names and its tests are held to.
+The plan's comment specifications and homes take the shape of `comments.md`,
+`narrative.md` and `placement.md` from the start, and its Design, names and
+tests answer to `code.md`, `names.md` and `tests.md`. Its reader has not
+loaded those files, so every shape and reason is said in plain words. "The
+comment rules" below are the rules of `comments.md`.
 
 ## Header
 
@@ -59,9 +52,7 @@ it is never dropped.
 2. Rationale. One row per decision the issue rests on:
    `| decision | why | rejected, and why | cost | settled by |`. A verdict
    about an existing piece is its row in the Design's table, and no
-   Rationale row. The Rationale comes before the Design because the owner
-   reads the plan top to bottom, and a choice they have not seen cannot be
-   ruled on. "Settled by" is a path, "owner, <date>", or `proposal`. An
+   Rationale row. "Settled by" is a path, "owner, <date>", or `proposal`. An
    owner row needs the decision, the owner's words or the label of the
    choice the owner picked, quoted, and the date; its "why" is the owner's
    reason when they gave one and "owner's call" otherwise. A proposal row is
@@ -115,23 +106,16 @@ it is never dropped.
    statements. A claim is one sentence, and two claims never share a
    bullet.
 
-   The sketch is the shape and the claims, not the wording. The executor
-   rewrites every comment at build time, with the code in view, in the
-   shape the comment rules define. It keeps every bullet as a claim and
-   drops the evidence brackets, which stay in the plan. The claims are the
-   least the code carries. The build adds a note at every line that makes
-   the reader stop and that the sketch did not foresee. A remark of the
-   owner about comments rewrites the sketches it concerns: their style
-   lines, walkthroughs and notes. The plan does not record the remark as a
-   paragraph beside the sketches, because the build follows the sketches
-   and not the paragraph. Where the issue changes existing code, the sketch
-   names the comment blocks the change touches, and the build rewrites them
-   whole from the code as it then is. In a repository the owner shares
-   with others, that holds for the owner's own blocks; a block another
-   author wrote is named with what the change does to it, and the build
-   leaves its wording. Document rows (an `AGENTS.md` bullet, a paragraph of
-   a document) are sketched the same way: a fenced block of bullets under
-   the heading they will join.
+   The sketch fixes the shape and the claims, not the wording: the build
+   rewrites each comment with the code in view and keeps every bullet as a
+   claim. A remark of the owner about comments rewrites the sketches it
+   concerns, not a paragraph beside them, because the build follows the
+   sketches. Where the issue changes existing code, the sketch names the
+   comment blocks the change touches. In a repository the owner shares with
+   others, a block another author wrote is named with what the change does
+   to it, and the build leaves its wording. Document rows, such as an
+   `AGENTS.md` bullet or a paragraph of a document, are sketched the same
+   way: a fenced block of bullets under the heading they will join.
 
    The Design ends with a part under the heading "Tests", which "The tests"
    below describes. A plan whose issue adds or changes no test writes
@@ -163,19 +147,9 @@ it is never dropped.
    root instruction file with a `docs` commit, as "Where a fact goes", in the
    step that writes down the owner's answers, says.
 
-6. How the knowledge lands. One line: the build stage is `kt-build`,
-   which writes every comment and document row from sections 4 and 5 in
-   the same commit as the code and has the audit reconcile the code
-   against this plan before the push. Below it, only what is specific to
-   this issue: a commit whose comments depend on a fact the executor must
-   check first, a document row that must land before a code commit can
-   cite it, a reason the executor must ask the owner for if the code turns
-   out a certain way.
-7. Commits. The numbered list, one subject each in the commit form that
-   the seed report gives, in landing order: the build commits, then the
-   comment checks the build stage makes after the last of them (the step
-   check, the reader rounds and the audit, whose commits depend
-   on their findings), then the Verify step, last. In the owner's own
+6. Commits. The numbered list, one subject each in the commit form that
+   the seed report gives, in landing order. The checks, the push and the CI
+   are the build's own steps and no entry here. In the owner's own
    repository, when the issue changes a file whose comments do not pass the
    step check, the list holds one `docs` commit that brings that file's
    comments into the shape of the comment rules, before the first commit
@@ -183,7 +157,7 @@ it is never dropped.
    a branch changed, so the build cannot reach the push without that
    commit. In a shared repository the step check reads only the lines the
    change adds or changes, and the list holds no such commit.
-8. Open questions and recommendations. Every question the owner has not
+7. Open questions and recommendations. Every question the owner has not
    answered, and each entry of the seed report's Open questions, with your
    recommendation, one line each. An entry goes into the plan of the issue
    it concerns, and an entry that concerns no single issue goes into the
@@ -315,21 +289,3 @@ in the pull request. Or: every handler gets a unit test against a fake
 store, and no Rationale row names the fake. Or: the `level:` line says
 "integration tests are more realistic", which is true of every test and
 says nothing about this one.
-
-## The plan ends with a verified head
-
-Local checks cover one machine; the pipeline covers what CI runs. So the
-Commits section closes with one final step that is not a commit, written
-out in the plan itself:
-
-> N. Verify: push `<branch>`, open its pull request against `<base>`, watch
-> the CI of its head. Green: report the runs. Red: fix with further small
-> commits on this branch, push, watch again. No CI in the repository: run
-> the local build, lint and tests that the instruction files name, and say
-> that no CI ran.
-
-A plan that changes only documents still gets the step. How the runs are
-watched, and what a red run means, is the build stage's to say.
-
-Incorrect: the plan lists only commits, so nothing at build time says to
-push and watch the runs.

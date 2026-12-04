@@ -90,8 +90,7 @@ Orientation section is omitted the same way where the seed gathered none.
   that adds it. Without the last condition, two units seeded before the
   first one merges would both add the line. Where the Orientation section
   exists, the first issue's list goes on with the `docs` commit that lands
-  the orientation. Each list closes with its Verify step, which is not
-  counted as a commit.
+  the orientation.
 
 Here is an example of a Where section. Its `merge when:` line holds the
 merge rule:

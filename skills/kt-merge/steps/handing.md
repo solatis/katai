@@ -12,7 +12,3 @@ number and title, the branch, the base and the lines the change lands on. The
 skill uses them and makes none of its own, and it needs to know no katai
 file, header line or command. The skill that takes the merge supplies the
 mechanics of the style the step names, and only those.
-
-Name in the closing lines which skill took each step, such as
-"merge: <skill>" or "tracker: gh issue close", so that a missed hand-off
-shows.

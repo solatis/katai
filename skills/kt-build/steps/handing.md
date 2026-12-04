@@ -13,7 +13,3 @@ title, the reviewer and the pull request. The skill uses them and makes none
 of its own. It needs to know no katai file, header line or command, so name
 none: say "the branch `upload-retries` onto `main`", not "the plan's
 `Branch:` and `Base:`".
-
-Name in the build-stage message which skill took each step, such as
-"pull request: <skill>" or "CI: gh pr checks", so that a missed hand-off
-shows.

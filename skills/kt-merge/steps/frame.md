@@ -83,9 +83,12 @@ conversation.
   and what it does today, what the work changes about it and why that raises
   a choice, and only then the question. The owner reads it cold.
 - The choices stand in their natural order. Your recommendation follows
-  them, on a line of its own, with its reason in one clause, and is never
-  written into a choice.
+  them, on a line of its own, with its reason in one clause. It is never
+  listed first and never written into a choice, because a pick listed first
+  says which one you want before the owner has read the others.
 - An answer is the owner's decision. It is not argued with.
+- An approval may carry remarks. Apply them, and the approval stands for the
+  result.
 - A reply that approves is an approval, in whatever form the owner's
   instructions give it. A reply that does not approve is a redirect: fold it
   in and show the result for review again.
@@ -115,4 +118,8 @@ What you write costs the owner reading time and the session tokens.
   owner decides, may overrule or must act on, in plain words, and not the
   work that led to it: how a check ran, what it fixed and its counts stay in
   its file.
+- In a message for the owner, a name from the code, a rule cited by its
+  number, or a label of katai's own, such as a row kind, comes only after
+  the words that say what it is, or stays out. The owner who meets a name
+  without its meaning has to ask, and the answer costs a round trip.
 - Read a file once, and again only when it changed.

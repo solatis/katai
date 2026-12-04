@@ -11,13 +11,9 @@ the stage does not wait for the owner: it goes on to that step. It is exactly:
 
 - one line per issue in landing order with its item (or "no item"), its
   branch and its plan's path
-- one line naming who took the tracker step, such as
-  "tracker: <skill> <step>", "tracker: gh issue create" or "tracker: none"
 - the owner's remarks quoted, if any, with how the plans now honor them and
   the hits of each remark's search that the plans do not fix
 - the sentences written into the local note, with where
-- the open questions the plans recorded, each with the recommendation the
-  approval has now settled
 - one line saying that the build of the unit opens next
 
 Correct: the seed report names two issues, `cache-expiry` and

@@ -43,10 +43,9 @@ their header lines.
   fills the `Unit:` line of each of its plans.
 - An issue that needs another issue's code is its own pull request, stacked
   on that issue's branch, and its plan's `Base:` names that branch.
-- Stages apply per issue. The owner may type `kt-merge` for an issue whose
-  plan is reviewed while another is still in review. The build opens the
-  postmortem of the unit by itself only once every plan of the unit is
-  reviewed and every head is green, and the postmortem opens the merge.
+- Stages apply per issue. The build opens the postmortem of the unit by
+  itself only once every plan of the unit is reviewed and every head is
+  green, and the postmortem opens the merge.
 
 ## What this stage does
 
@@ -107,8 +106,7 @@ conversation.
 
 - A question carries its context first, in plain words: what the thing is
   and what it does today, what the work changes about it and why that
-  raises a choice, and only then the question. The owner reads it cold, and
-  a name from the code means nothing until the question says what it is.
+  raises a choice, and only then the question. The owner reads it cold.
 - The choices stand in their natural order. Your recommendation follows
   them, on a line of its own, with its reason in one clause. It is never
   listed first and never written into a choice, because a pick listed first
@@ -152,6 +150,10 @@ What you write costs the owner reading time and the session tokens.
   owner decides, may overrule or must act on, in plain words, and not the
   work that led to it: how a check ran, what it fixed and its counts stay in
   its file.
+- In a message for the owner, a name from the code, a rule cited by its
+  number, or a label of katai's own, such as a row kind, comes only after
+  the words that say what it is, or stays out. The owner who meets a name
+  without its meaning has to ask, and the answer costs a round trip.
 - Read a file once, and again only when it changed.
 
 None of this shortens what a rule asks for: a question keeps its context, a

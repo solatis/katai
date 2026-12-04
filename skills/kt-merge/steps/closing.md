@@ -9,15 +9,14 @@ The owner's open pull requests as GitHub shows them now:
 {{pulls}}
 
 Close with one line per pull request this run landed: `<branch>: #<pr> merged
-by <style>, <n> commits, <first sha>..<last sha>`, plus "rebased first" where
-its step rebased; then each release line with the SHA of its pick, or the
-reason it stopped; then "item <item> closed", "item <item> <state>, left" or
-"no item"; then ", milestone <title> closed" or ", milestone <title> open:
-<unmet line>" where a milestone was read; then "plan deleted", or the rows
-that kept it; then the number of unresolved threads of other people that the
-step `pulls` showed for it; then who took each step, such as "merge: <skill>"
-or "tracker: gh issue close". Add one line per pull request that stopped, with
-the reason, and one line per unit whose last pull request this run landed.
+by <style> as <sha>`, with "item <item> closed" or "milestone <title> closed"
+added where that happened. Under it, one line each, only where it holds: the
+pick onto a release line with its SHA, or the reason it stopped; an item left
+open, with its state; a milestone left open, with its unmet line; a plan that
+was kept, with the rows that kept it; the unresolved threads of other people
+that the step `pulls` showed for it. Add one line per pull request that
+stopped, with the reason, and one line per unit whose last pull request this
+run landed.
 Add one line per worktree that git kept, with its path. The owner removes such
 a worktree once its changes are dealt with.
 

@@ -22,8 +22,8 @@ over its base:
   and a label with nothing under it is left out. One or two sentences: what
   changed. "You decided:" one line per owner decision the chapter rests on,
   the decision and the date, no argument. "Proposed by the build:" one line
-  per proposal the chapter rests on, the choice, the alternative that lost,
-  why, and the line that carries it as `path:line` at the pushed head,
+  per proposal the chapter rests on: the choice, what it gains and what it
+  costs, "instead of <alternative>, because <reason>", and the line that carries it as `path:line` at the pushed head,
   because the overview takes no remarks and the owner finds a name only by
   its place; every proposal row of the plan appears under this label in
   exactly one chapter. "Read closely:" one to three lines, each naming a spot
