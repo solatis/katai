@@ -25,7 +25,7 @@ this:
   decline without a line that refutes the case is no decline. In the files
   of the audits of code and tests: `<path>:<line> | applied <sha>`,
   `<path>:<line> | question` or `<path>:<line> | declined: <reason>`. In the
-  two reader files: the lines of "What the reviewer sees" in `checks.md`. In
+  two reader files: the lines of "What the files keep" in `checks.md`. In
   the audit's file: `<section>: <finding> | applied <sha>` or
   `<section>: <finding> | declined: <reason>`.
 - A fix of the attack carries the test that pins it. A rename or a

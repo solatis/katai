@@ -147,6 +147,11 @@ What you write costs the owner reading time and the session tokens.
   of the session. It repeats what the owner needs to follow it, and leaves
   out what the owner does not need. A message whose form a step fixes holds
   that form, with nothing before it and nothing after it.
+- A file you write is for the sessions and subagents that read it later,
+  and the owner does not read it. A message for the owner holds what the
+  owner decides, may overrule or must act on, in plain words, and not the
+  work that led to it: how a check ran, what it fixed and its counts stay in
+  its file.
 - Read a file once, and again only when it changed.
 
 None of this shortens what a rule asks for: a question keeps its context, a

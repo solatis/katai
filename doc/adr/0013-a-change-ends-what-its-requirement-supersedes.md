@@ -45,11 +45,13 @@ plan attack, so that the attacker reads every ground.
 A row of the plan refutes no finding, except an owner row in the owner's
 quoted words. The plan attack writes its own list of pieces from the
 Outcome before it opens the plan, and the build attack looks for a piece
-that the change left without callers or repeats. The plan review lists
-"Left beside the new code" and "Ends" before the decisions of the
-Rationale. "Left beside the new code" is never
-left out, which is an exception to the rule that a label with no rows is
-left out.
+that the change left without callers or repeats. The plan review shows
+each piece kept beside the new code as a proposal, with its ground, among
+the decisions of the Rationale, so that the owner may overrule it, and
+each piece the change ends under "Removed or renamed", with where its
+callers go. A plan that keeps no piece says nothing about it in the review:
+the attack's answer and the plan's `Searched:` line record the search, as
+record 0003 says of the work of the checks.
 
 A remark that names a frame reopens the shape, and a remark that names a
 pattern is a search over the unit's own lines and pieces.

@@ -44,8 +44,9 @@ checks of its stage that read the design, because its findings change the
 most. A finding is closed by a change, a question to the owner, or a decline
 that names the line that refutes the case. A row of the plan refutes no
 finding, except an owner row in the owner's words that it quotes. The answers
-are saved as `<slug>-plan-attack.md` and `<slug>-build-attack.md`, and the
-reviews show each finding with how it was closed.
+are saved as `<slug>-plan-attack.md` and `<slug>-build-attack.md`, each
+finding with how it was closed. The reviews show only the findings that
+were declined, as decisions the owner may overrule, as record 0003 says.
 
 ## Rejected alternatives
 
