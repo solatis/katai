@@ -93,9 +93,10 @@ not add or rewrite is declined as outside the change.
 3. Note the head with `git rev-parse HEAD` before you close the first row.
    The rows are wrong rows and weak rows, as the reader's task names them.
    Close each wrong row on its own. Close each weak row on its own too, or
-   decline several weak rows together, with one reason of the fourth way
-   below that holds for each row the decline names. Test the four ways in this order, and use
-   the first that answers the question:
+   decline several weak rows together. Such a decline gives one reason of
+   the kind that the fourth way below names, and the reason holds for each
+   row it names. Test the four ways in this order, and use the first that
+   answers the question:
    1. a rename or a restructuring that answers the question
    2. a comment written from evidence you can name
    3. a question to the owner
