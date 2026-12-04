@@ -288,7 +288,7 @@ class GitRange(unittest.TestCase):
         status, _, err = self.run_main(self.base + "..." + self.rev, "--size", "0")
         self.assertEqual((status, err), (2, "change_parts: --size must be at least 1\n"))
 
-    def test_whole_with_size(self):
+    def test_whole_and_size_together_are_a_usage_error(self):
         status, lines, err = self.run_main(self.base + "..." + self.rev, "--whole", "--size", "31")
         self.assertEqual((status, lines), (2, []))
         self.assertTrue(err.startswith("change_parts: "), err)
