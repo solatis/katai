@@ -8,8 +8,9 @@
 SCOPE is a range `<base>...<rev>` or a path. For a read it may also be
 several paths joined by commas, and K is the number of one part of it, as the
 part list `change_parts.py` beside this script cuts it. `--whole` puts the
-whole scope into part 1, so K is then 1. An audit without `--focus` covers comments and
-documents, and `--focus code` or `--focus tests` covers code or tests.
+whole scope into part 1, and K must then be 1, because the part list refuses
+any other part. An audit without `--focus` covers comments and documents, and
+`--focus code` or `--focus tests` covers code or tests.
 
 A reader is a subagent that starts with a fresh context: the cold reader, the
 auditor or the attacker. The script puts the reader's task together from the
