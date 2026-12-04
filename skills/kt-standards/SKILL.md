@@ -193,7 +193,8 @@ and the attack.
   parts of about 300 lines. One reader reads each part. A reader who has not
   seen the change reads the files of its part as they are on disk, every
   text file of the part included. It reports a stop only where it found no
-  answer in the same function, its comments or the test's setup. It returns
+  answer in the same function, its comments or, in a test, the setup of the
+  test. It returns
   every row that says a text is wrong, and at most about 8 rows per part
   that say a text is missing or weak. Each row names the kind of the stop.
   `--whole` puts the whole range, or every file under the paths, into one
