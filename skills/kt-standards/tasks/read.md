@@ -114,8 +114,8 @@ read {{scope}} part {{part}}: <files> files, <functions> functions, <sections> s
 ```
 
 The first line names, for each changed file, the last line you read in it,
-and `<found>` counts the weak rows you found before the limit. Write one line
-per row. Sort the rows by path and line. A file where you
+and `<found>` counts every weak row you found, also those past the limit.
+Write one line per row. Sort the rows by path and line. A file where you
 stopped nowhere gets one line `<path> | no stops`. A question asks for a fact
 and does not suggest an answer.
 
