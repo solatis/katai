@@ -78,7 +78,7 @@ any comment explains it.
 - A reader round returns more rows, because it now reports terms in code
   comments.
 - The `term` row is a weak row of the cold read
-  ([0025](0025-the-cold-read-closes-its-rows-by-tier.md)). A part of the
-  change, about 300 lines that one reader reads, reports at most about 8
-  weak rows, so a term used before it is defined is
-  reported when it is among the reader's hardest stops.
+  ([0025](0025-the-cold-read-closes-its-rows-by-tier.md)). One reader
+  reads a part of the change, about 300 lines, and reports at most about 8
+  weak rows for it. A term used before it is defined is therefore reported
+  only when it is among the reader's hardest stops.
