@@ -93,8 +93,8 @@ not add or rewrite is declined as outside the change.
 3. Note the head with `git rev-parse HEAD` before you close the first row.
    The rows are wrong rows and weak rows, as the reader's task names them.
    Close each wrong row on its own. Close each weak row on its own too, or
-   decline several weak rows together, with one reason of way 4 that holds
-   for each row the decline names. Test the four ways in this order, and use
+   decline several weak rows together, with one reason of the fourth way
+   below that holds for each row the decline names. Test the four ways in this order, and use
    the first that answers the question:
    1. a rename or a restructuring that answers the question
    2. a comment written from evidence you can name
@@ -171,7 +171,8 @@ rows and 13 weak rows. The session corrects the code that one `false` row
 showed wrong, and declines the other `false` row with the line that shows
 the statement true. It renames one variable, writes eight notes from the
 code and the tests, and asks the owner about a constant. It declines three
-`stop` rows together, because each asks what the standard library does. The code changed, so one reader reads
+`stop` rows together, because each asks what the standard library does,
+which the reader's task counts as no stop. The code changed, so one reader reads
 `<head>...HEAD` in a second round and finds one note that told it nothing,
 which the session rewrites. The audit proposes four rows, and the session
 applies three and declines one with its reason.
