@@ -51,7 +51,7 @@ or `<plan line> | declined: <reason>`. A decline without a line that refutes
 the case is no decline. The attack runs once per plan, and again after a
 redirect only when the redirect changes the Design, the Rationale or the
 Tests part. Run the step check again on each plan that the closures changed,
-and keep its last line of each plan for the review.
+until its last line reports 0 findings.
 
 Then read every sketch whose style line says `bare`. Its `because:` line
 says why none of the function's lines makes the reader stop. When a sketch
@@ -75,6 +75,9 @@ Each row is closed in one of three ways: a change to the plan, a Rationale
 row marked `proposal` that names the rule the plan departs from and why, so
 that the owner rules on it in the review, or a decline with its reason. A
 row that a piece is left beside the new code is declined as rule 15 of
-`code.md` says. Keep the rows and how each was closed for the review. The
+`code.md` says. Save each answer verbatim as `<slug>-plan-audit-code.md` and
+`<slug>-plan-audit-tests.md` in {{plans_folder}}, and append one line per
+row, `<row> | changed`, `<row> | proposal` or `<row> | declined: <reason>`.
+The review shows the declined rows as proposals. The
 audits run once per plan and not again after a redirect, unless the redirect
 changes the Design or the Tests part.

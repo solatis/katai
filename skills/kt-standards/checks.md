@@ -31,7 +31,8 @@ the lines that the change adds or rewrites. "What a change is held to" in
   the reason "outside the change", in step 3.
 - The audit gets `--lines`, in step 5.
 - A comment block that another author wrote stays as "What a change is
-  held to" in `SKILL.md` says, and its finding is listed under "Checks".
+  held to" in `SKILL.md` says, and its finding is listed in the review
+  under "Not acted on".
 
 ## The attack
 
@@ -141,14 +142,12 @@ A question to the owner from steps 3 to 5 is asked before the commit that
 needs the answer, as "Who writes" in `SKILL.md` says. A comment that waits
 for an answer is written after it arrives.
 
-## What the reviewer sees
+## What the files keep
 
-The review's "Checks" shows the findings of the attack and the rows of the
-code audit and the tests audit, each with how it was closed. It shows the last line of each step check, each
-`skipped` line, every row of the cold read with its closure, every decline
-with its reason, each finding left in a block of another author, and the
-rows of the audit as applied or declined. Each row of the cold read gets one
-of these lines, and the last one closes several weak rows:
+The saved answer of each check is the record of how it ran, read by the
+sessions and readers after this one: below the answer, one line per finding
+or row says how it was closed. Each row of the cold read gets one of these
+lines, and the last one closes several weak rows:
 
 ```
 <path>:<line> | rename <sha>
@@ -165,6 +164,30 @@ already answers the question, or a line outside the change.
 
 A check counts as run only when its saved answer exists. A session that
 reports a check without the saved answer reports a check that did not run.
+
+## What the review shows
+
+The owner reads the review and not the files, so the review's "Not acted on"
+holds only what the checks left that the owner may overrule, one line each,
+the decision before its reason:
+
+- each finding of the attack that was declined, with the attacker's case and
+  the line that refutes it;
+- each row of the audits of code and tests, and of the audit of step 5, that
+  was declined, with the rule and the reason;
+- each finding left in a block of another author;
+- each finding of the step check at the pushed head, and each `skipped`
+  line;
+- each check whose saved answer is missing, as not run.
+
+What a check fixed or applied, every row of the cold read with its
+closure, the counts, the first lines of the audits and the last line
+of a step check with no finding stay in the files.
+
+Incorrect: the review's last section lists the six findings of the attack
+that commits fixed, "reader round 1: 3 parts, 11 stops, 11 closed" and the
+first line of each audit, so the owner reads the work of the checks to find
+the one declined finding that is theirs to overrule.
 
 ## Examples
 

@@ -16,12 +16,10 @@ Write the build-stage message. Where the step `handover` follows, that step
 says where the message goes, and you post it there once. Else post it now. It
 is exactly, per issue in landing order: the item and the branch; the pull
 request's URL and base; a summary of the change in plain words; each deviation
-from the plan with the reason the code forced it; the comment checks in three
-lines, which are the last line of the step check at the reviewed head with the
-number of files it skipped, the number of parts read and the number of stops
-of each reader round with how many each way closed, and the audit's findings
-applied and declined, each line "not run" when its saved file is missing,
-followed by the audit's "Needs a human" findings; each comment of another
+from the plan with the reason the code forced it; one line per check whose
+saved file is missing, naming the check as not run, and the audit's "Needs a
+human" findings, while what the checks fixed and their counts stay in their
+files; each comment of another
 reviewer with how it was settled; the review's outcome, with the commits that
 applied the remarks of its approval and `git diff <reviewed head>..<branch>`;
 the runs and their state for the pushed head, and any superseded heads, or the

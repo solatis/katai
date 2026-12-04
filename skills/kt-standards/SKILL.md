@@ -44,7 +44,7 @@ there.
 - Comments and documents: whole files where `owner: own`, and the lines the
   change adds or rewrites where `owner: shared`. There a comment block that
   another author wrote, as `git blame` shows, is not rewritten whole: a
-  finding in it is listed in the review's "Checks" and left, and rule 13 of
+  finding in it is listed in the review's "Not acted on" and left, and rule 13 of
   `comments.md`, which rewrites a touched block whole, holds for the
   owner's own blocks. "Held to the owner's lines" in `checks.md` says how
   each check is held to those lines.

@@ -30,6 +30,15 @@ A message for the owner is read on its own. It repeats what the owner needs
 to follow it, and it leaves out the rest. A message whose form a stage
 fixes holds that form and nothing around it.
 
+A stage's files are for the sessions and subagents that read them later,
+and the owner does not read them. A message for the owner holds what the
+owner decides, may overrule or must act on, in plain words, and not the work
+that led to it. The checks of a plan or a change save their answers with how
+each finding was closed, and a review shows a check only through what it
+left for the owner: a finding declined, which the review shows as a
+proposal or under "Not acted on", or a saved answer that is missing. What
+a check fixed, its counts, its searches and its last lines stay in its file.
+
 A file is read once, and again only when it changed.
 
 The section shortens nothing that another rule asks for: a question keeps
@@ -46,6 +55,12 @@ reason.
   question without context.
 - A rule in each stage skill. Rejected: the stages already fix the forms of
   their messages, and the text between tool calls is the same in each.
+- A review that shows every finding of each check with its closure, the
+  last line of each step check and the counts of each reader round, so that
+  the review proves the checks ran. Rejected: the owner reviews the
+  decisions under "Settled by you" and "Proposed here" and reads past the
+  rest, and the saved answers already prove the checks ran, since a check
+  counts as run only when its saved answer exists.
 - No rule, on the ground that the fixed forms are enough. Rejected: the
   fixed forms bound the messages and leave the narration unbounded.
 
@@ -55,5 +70,8 @@ reason.
   and the stage's messages carry it.
 - A message for the owner may repeat a fact from earlier in the session.
   That repetition is wanted.
+- The owner sees a check's finding only when the session declined it. A
+  finding fixed wrongly shows in the code and the tests of the review, and
+  not in a line of the check.
 - The rule has no check. Whether it holds shows in the owner's remarks on
   later units.

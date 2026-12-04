@@ -31,7 +31,8 @@ already has comments, the blocks it touches are rewritten whole from the
 code as it then is, as rule 13 of `comments.md` says, and never patched with
 another clause. Where the repository is `shared`, that holds for the owner's
 own blocks: a block another author wrote, as `git blame` shows, keeps its
-wording, and a finding in it is listed in the review's "Checks" and left.
+wording, and a finding in it is listed in the review's "Not acted on" and
+left.
 The sentences the plan's Knowledge section lands in the root instruction file
 go in a `docs` commit of their own. That orientation holds what any person or
 coding assistant needs to work in the code, and no workflow fact goes into a

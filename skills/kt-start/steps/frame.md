@@ -147,4 +147,9 @@ What you write costs the owner reading time and the session tokens.
   own, because the owner may not have read the rest of the session. It
   repeats what the owner needs to follow it, and leaves out what the owner
   does not need.
+- A file you write is for the sessions and subagents that read it later,
+  and the owner does not read it. A message for the owner holds what the
+  owner decides, may overrule or must act on, in plain words, and not the
+  work that led to it: how a check ran, what it fixed and its counts stay in
+  its file.
 - Read a file once, and again only when it changed.

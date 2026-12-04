@@ -37,16 +37,15 @@ over its base:
   the reason the code forced it and the chapter it lands in, then each
   comment of another reviewer with the owner's answer and the commit that
   applied it.
-- Last in the body, a section "Checks". It shows what "What the reviewer
-  sees" in `{{standards}}/checks.md` lists, from the six files of the checks
-  in {{plans_folder}}, `{{issue}}-build-attack.md`, `{{issue}}-audit-code.md`,
-  `{{issue}}-audit-tests.md`, `{{issue}}-read-1.md`, `{{issue}}-read-2.md` and
-  `{{issue}}-audit.md`, and from a run of the step check of `checks.md`, step 1,
-  at the pushed head. It adds the case of each finding of the attack and the
-  number of claims the attack lists under "Held", the first line of each of
-  the three audits, which repeats the call, the line that an audit was
-  skipped, the number of parts that each reader round read, and every
-  statement a reader believed false, with what was done. A file that does not
-  exist is named as missing, and its check as not run.
+- Last in the body, a section "Not acted on", which holds what the checks
+  left for the owner to overrule, as "What the review shows" in
+  `{{standards}}/checks.md` lists it, from the six files of the checks in
+  {{plans_folder}}, `{{issue}}-build-attack.md`, `{{issue}}-audit-code.md`,
+  `{{issue}}-audit-tests.md`, `{{issue}}-read-1.md`, `{{issue}}-read-2.md`
+  and `{{issue}}-audit.md`, and from a run of the step check of `checks.md`,
+  step 1, at the pushed head. A file that does not exist is named as
+  missing, and its check as not run. With nothing to show, the section is
+  left out. What a check fixed, its counts and its last lines stay in its
+  file, because the owner reads the review and not the files.
 
 Then end your turn. The owner's answer starts the next turn.

@@ -2,31 +2,38 @@ Show all of the unit's draft plans for review in one message, in landing
 order, so that the owner sees a plan before the plan that stacks on it. Then
 end your turn.
 
-The body, per plan in landing order: one line saying what the issue
-delivers, one line with the last line of the plan's step check, one line per
-finding of the plan's attack with how it was closed, except a finding that
-"Left beside the new code:" shows, one line per row of the plan's two audits
-that was declined, with the rule and the reason, then six labeled lists.
-"Left beside the new code:" and "Ends:" are built from the table that opens
-the plan's Design, and "Settled by you:" and "Proposed here:" from the
-plan's Rationale rows, every row in exactly one of them.
+The review is for the owner to read, and it holds what the owner decides or
+may overrule. The work of the checks stays in their files: the step check's
+last line, each finding of the attack and each row of the audits that a
+change to the plan closed, the searches, and the counts of pieces. A check
+reaches the review only through what it left for the owner: a decision the
+plan keeps against it, which is a proposal, or a question.
 
-- "Left beside the new code:" first. One line per `kept beside` row with its
-  ground, per sharing put to the owner, per piece kept after a finding of
-  the attack, with the attacker's case, and per rule, list of cases or order
-  of calls that a sketch of the Design holds and that the tree or another
-  sketch holds too. With none, it says "nothing" and gives the "Searched:"
-  line and the number of pieces that the attacker listed.
-- "Ends:" one line per `ended`, `merged into`, `renamed to` or `moved to`
-  row, with where its callers and tests go.
-- "Settled by you:" one line per owner row, the decision and the date,
-  nothing else.
-- "Proposed here:" one line per proposal row, the decision, the alternative
-  that lost and why, so the owner rules on it here and not at the code. A
-  proposal row that adds a type, an interface or a memory layout also gets,
-  under its line, a fenced block that shows a caller building one and
+The body, per plan in landing order: one line saying what the issue
+delivers, then five labeled lists, in this order.
+
+- "Settled by you:" one line per owner row of the plan's Rationale, the
+  decision and the date, nothing else.
+- "Proposed here:" one line per decision the plan made that the owner may
+  overrule, the decision, the alternative that lost and why, so the owner
+  rules on it here and not at the code. These are the proposal rows of the
+  Rationale and these closures of the checks:
+  - a `kept beside` row of the Design's table, with its ground: "<piece>
+    stays beside the new code", and the alternative that lost is ending it;
+  - a piece kept after a finding of the attack, and a rule, list of cases or
+    order of calls that a sketch holds and the tree or another sketch holds
+    too, with the attacker's case as the alternative;
+  - a finding of the attack that was declined, with the attacker's case as
+    the alternative and the `path:line` that refutes it as the why;
+  - a row of the audits that was declined, with the rule as the alternative
+    and the reason as the why.
+  A proposal row that adds a type, an interface or a memory layout also
+  gets, under its line, a fenced block that shows a caller building one and
   reading a value from it in the language of the code, or a drawing of its
   bytes for a layout.
+- "Removed or renamed:" one line per `ended`, `merged into`, `renamed to` or
+  `moved to` row of the Design's table: the existing piece, what happens to
+  it, and where its callers and tests go.
 - "Where:" one line each for `Item:`, `Lands on:`, `Reviewer:`, `Steps:` and
   the merge style, each with its source: a value the step script read, an
   instruction file's `path:line`, or the covering skill. A wrong value meets
@@ -35,6 +42,22 @@ plan's Rationale rows, every row in exactly one of them.
 - "Open questions:" one line per line of the plan's part 8, with its
   recommendation, which the approval settles.
 
-A label with no rows is left out, except "Left beside the new code:". One
-decision per line, the decision before its reason. The approval settles the
-proposals as it settles the open questions.
+A label with no rows is left out. One decision per line, the decision
+before its reason, in words the owner reads without opening the plan: a
+label of the plan's table, such as `kept beside` or `ended`, becomes what it
+says about the piece. The approval settles the proposals as it settles the
+open questions. Where the saved answer of the attack or of an audit is
+missing, one line after the lists names that check as not run.
+
+Correct: the attack listed ten findings; nine changed the plan and one was
+declined. The review gives the issue's line, one owner row under "Settled by
+you:", four proposals under "Proposed here:", among them the declined
+finding as "Reads the body after the token check. The attacker's case was a
+body read before it; `handler.go:88` checks the token first", and one
+"Removed or renamed:" line: "`maxBodyBytes` becomes `MaxBodyBytes`; its one
+caller, `readBody`, follows."
+
+Incorrect: the review opens with "Attack:" and the nine findings that the
+plan already absorbed, "Step check: 0 findings in 1 file", and "Left beside
+the new code: nothing. Searched: <two grep commands>", so the owner reads
+the work of the checks before reaching the four decisions to rule on.

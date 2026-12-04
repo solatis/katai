@@ -2,8 +2,9 @@ Change each plan's `Status:` line from `draft` to `approved`, so that a
 cleared session reads them as approved, and delete the seed report,
 {{seed_report}}. Delete the task files of the attack and the audits,
 `<slug>-plan-attack-task.md`, `<slug>-plan-audit-code-task.md` and
-`<slug>-plan-audit-tests-task.md` in {{plans_folder}}. The attack's answer,
-`<slug>-plan-attack.md`, stays for the merge.
+`<slug>-plan-audit-tests-task.md` in {{plans_folder}}. The answers of the
+attack and the audits, `<slug>-plan-attack.md`, `<slug>-plan-audit-code.md`
+and `<slug>-plan-audit-tests.md`, stay for the merge.
 
 Then write the plan-stage message. The step `handover` says where it goes, and
 the stage does not wait for the owner: it goes on to that step. It is exactly:
