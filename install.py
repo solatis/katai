@@ -951,13 +951,14 @@ def checked_document(doc, keys, file):
     """
     for k in keys:
         table = doc
-        for part in k.path[:-1]:
-            table = table.get(part, {})
+        for depth in range(1, len(k.path)):
+            table = table.get(k.path[depth - 1], {})
             # A part that holds a value other than a table, such as
             # `multi_agent_v2 = true`, stops the run, because a write below
             # it would replace the person's value.
             if not isinstance(table, dict):
-                raise InstallError("%s: %s holds no table" % (file, ".".join(k.path)))
+                raise InstallError("%s: %s holds %s, which is no table" % (
+                    file, ".".join(k.path[:depth]), json.dumps(plain_value(table))))
         # JSON's array and tomlkit's array both read as a Python list.
         if isinstance(k.value, RequiredEntries) and \
                 not isinstance(table.get(k.path[-1], []), list):
@@ -975,6 +976,13 @@ def read_key(doc, path):
     return doc
 
 
+def scalar_met(present, s):
+    """Return whether present, a key's value or ABSENT, meets the Scalar s."""
+    # An absent key reads as the Scalar's default, so pi's
+    # `enableSkillCommands` is unmet only where the person set it false.
+    return (s.default if present is ABSENT else present) == s.value
+
+
 def missing_key(doc, key):
     """Return key as far as doc does not meet it: a RequiredEntries with only
     the entries that its list lacks, the key itself for an unmet Scalar, or
@@ -983,10 +991,7 @@ def missing_key(doc, key):
     if isinstance(key.value, RequiredEntries):
         lacking = tuple(e for e in key.value.entries if present is ABSENT or e not in present)
         return key._replace(value=RequiredEntries(lacking)) if lacking else None
-    # An absent key reads as the Scalar's default, so pi's
-    # `enableSkillCommands` is unmet only where the person set it false.
-    value = key.value.default if present is ABSENT else present
-    return None if value == key.value.value else key
+    return None if scalar_met(present, key.value) else key
 
 
 def missing_settings(doc, settings):
@@ -1012,7 +1017,7 @@ def rules_keys(profile, rules):
     return (SettingKey(ALLOW_PATH, RequiredEntries(tuple(rules))),) if profile.writes_allow_rules else ()
 
 
-def record_keys(records):
+def keys_of_records(records):
     """Return the SettingKey that each record of records stands for, so that
     a document can be checked for the paths that an uninstall writes."""
     return tuple(
@@ -1020,6 +1025,17 @@ def record_keys(records):
                    else Scalar(r.value, None))
         for r in records
     )
+
+
+def split_rules_records(records):
+    """Return (the records of the permission rules, the other records) of
+    records.
+
+    The settings question covers only the other records, because the install
+    writes the rules without asking (ADR-0017).
+    """
+    return ([r for r in records if r.path == ALLOW_PATH],
+            [r for r in records if r.path != ALLOW_PATH])
 
 
 def kept_written_keys(doc, records):
@@ -1052,7 +1068,7 @@ def key_edit(doc, key, recorded):
             recorded.entries if recorded else [])
         edit = ListEdit(key.path, added, removed) if added or removed else None
         return edit, (AddedEntries(key.path, owned) if owned else None)
-    if (key.value.default if present is ABSENT else present) == key.value.value:
+    if scalar_met(present, key.value):
         # A value that katai recorded and the file still holds stays katai's,
         # and a value the person set before katai stays theirs, so only a
         # record that doc bears out carries over.
@@ -1177,7 +1193,7 @@ def apply_edits(doc, edits):
                 entries.append(x)
         elif isinstance(e, ValueEdit):
             table[key] = e.value
-        elif key in table:
+        else:
             del table[key]
 
         # 3. delete what is left empty
@@ -1373,29 +1389,41 @@ def taken_back_line(r):
     return "- %s: remove the key" % key
 
 
-def question_list(agents, command, recorded, home, env):
-    """Return, per agent, the path of its settings file and what the
-    settings question lists for it: the missing Settings for an install, and
-    for an uninstall the records that the file still holds, without the
-    permission rules.
+def read_agent_documents(agents, recorded, home, env):
+    """Return, per agent, the path of its settings file, the file as a
+    document that `checked_document` checked for every key that the run may
+    write, and the records of the agent's last install.
 
     Raises InstallError as `read_settings` and `checked_document` do.
     """
-    paths = settings_paths(home, env)
-    listed = {}
+    read = {}
     for agent in agents:
         profile = PROFILES[agent]
         path = root(profile.settings_file, profile, home, env)
         records = recorded.agents.get(agent, AgentRecord(None, [])).written_keys
         doc = checked_document(read_settings(path), rules_keys(profile, ()) +
-                               keys_of(profile.settings) + record_keys(records), path)
-        if command == "install":
-            listed[agent] = (path, missing_settings(doc, filled_settings(profile.settings, paths)))
+                               keys_of(profile.settings) + keys_of_records(records), path)
+        read[agent] = (path, doc, records)
+    return read
+
+
+def question_list(read, installing, paths):
+    """Return, per agent, the path of its settings file and what the
+    settings question lists for it: the missing Settings for an install, and
+    for an uninstall the records that the file still holds, without the
+    permission rules.
+
+    read holds what `read_agent_documents` returns, and paths what
+    `settings_paths` returns.
+    """
+    listed = {}
+    for agent, (path, doc, records) in read.items():
+        if installing:
+            listed[agent] = (path, missing_settings(doc, filled_settings(PROFILES[agent].settings, paths)))
         else:
             # The records pass through `kept_written_keys`, so that the
             # question lists only what the file still holds.
-            listed[agent] = (path, [r for r in kept_written_keys(doc, records)
-                                    if r.path != ALLOW_PATH])
+            listed[agent] = (path, kept_written_keys(doc, split_rules_records(records)[1]))
     return listed
 
 
@@ -1413,20 +1441,20 @@ def question_lines(listed, installing):
     return ["katai needs these settings:" if installing else "katai applied these settings:"] + lines
 
 
-def settings_edits(doc, rules, settings, records, installing, yes):
+def settings_edits(doc, rules, setting_keys, records, installing, yes):
     """Return (the edits of an agent's settings document doc, the records of
     what katai wrote there after them, which are none for an uninstall).
 
-    rules and settings hold the SettingKey values of the permission rules and
-    of the agent's settings, records the records of its last install, and yes
-    the answer to the settings question.
+    rules and setting_keys hold the SettingKey values of the permission rules
+    and of the agent's settings, records the records of its last install, and
+    yes the answer to the settings question.
     """
     if installing:
-        return install_edits(doc, rules + (settings if yes else ()), records)
+        return install_edits(doc, rules + (setting_keys if yes else ()), records)
     # The rules' record goes whatever the answer, because the install wrote
-    # the rules without asking (ADR-0017).
-    taken_back = [r for r in records if r.path == ALLOW_PATH or yes]
-    return take_back_edits(doc, taken_back), []
+    # the rules without asking.
+    rules_records, asked = split_rules_records(records)
+    return take_back_edits(doc, rules_records + (asked if yes else [])), []
 
 
 def parse_args(argv):
@@ -1504,7 +1532,9 @@ def install_agents(args, source, default_home, env, out, err, plugins):
         # A second pass of an agent named twice would read katai's own first
         # write as the person's value before.
         agents = list(dict.fromkeys(args.agents))
-        listed = question_list(agents, args.command, read_manifest(manifest), home, env)
+        paths = settings_paths(home, env)
+        listed = question_list(read_agent_documents(agents, read_manifest(manifest), home, env),
+                               installing, paths)
 
         # 2. ask once
         lines = question_lines(listed, installing)
@@ -1514,7 +1544,6 @@ def install_agents(args, source, default_home, env, out, err, plugins):
         if lines and not yes:
             out.write("The settings stay as they are.\n")
 
-        paths = settings_paths(home, env)
         for agent in agents:
             # 3. compute and decide
             profile = PROFILES[agent]
@@ -1553,9 +1582,10 @@ def install_agents(args, source, default_home, env, out, err, plugins):
             path = listed[agent][0]
             records = recorded.agents.get(agent, AgentRecord(None, [])).written_keys
             rules = rules_keys(profile, allow_rules(rendered, roots[0]))
-            settings = keys_of(filled_settings(profile.settings, paths))
-            doc = checked_document(read_settings(path), rules + settings + record_keys(records), path)
-            edits, written = settings_edits(doc, rules, settings, records, installing, yes)
+            setting_keys = keys_of(filled_settings(profile.settings, paths))
+            doc = checked_document(read_settings(path),
+                                   rules + setting_keys + keys_of_records(records), path)
+            edits, written = settings_edits(doc, rules, setting_keys, records, installing, yes)
             for e in edits:
                 for l in edit_lines(e):
                     print("%s: %s in %s" % (agent, l, path), file=out)
