@@ -25,23 +25,6 @@ so that no later unit asks it again.
   counts most, and there is none where it counts no pull request. A unit's
   seed asks it only where the `merge style:` value, which names the style
   that more than half of those pull requests show, reads `unknown`.
-- The merge rule, the conditions under which a pull request lands, which
-  the report's Where gives as its `merge when:` line. The rule always holds
-  `host rule`, which the owner cannot drop, and the choices add any of
-  `checks passed`, `approved`, `approved by reviewer` and
-  `threads resolved`. `host rule` is what GitHub's protection of the base
-  requires, by its classic protection rules and its rulesets.
-  `checks passed` asks for every check on the head to pass. `approved` asks
-  for an approval of the head by anyone. `approved by reviewer` asks for
-  one by the reviewer that the plan's `Reviewer:` line names, from the
-  reviewer value below. `threads resolved` asks that no review thread is
-  open that a person other than the signed-in user started, bots left out.
-  The question shows the `host rule:` value, the line of what the host
-  already requires on the base. The recommendation is `host rule`, and
-  `checks passed` where the `ci:` value shows CI. It holds `checks passed`
-  also where the host requires checks, because the host requires only the
-  checks that its rules name, or none by name, and `checks passed` asks for
-  every check on the head.
 - Each release candidate that the instruction files and the covering skills
   do not name. One question per candidate, with three choices in this
   order: "takes every merge", "only when named at the plan review" and

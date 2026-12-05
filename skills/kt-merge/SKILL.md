@@ -1,6 +1,6 @@
 ---
 name: kt-merge
-description: Open the merge stage -- per pull request in landing order, land each one that its plan's merge rule accepts by its plan's merge style, wait for the checks and reviews that can still come, carry it to its release lines, close or report its tracker item, delete the plan, close the milestone it completes, and after the last pull request of a unit remove its worktree. The postmortem stage runs its step script when the postmortem of a unit ends, once the owner has approved every build review of the unit and every head of the unit is green, and the owner types it to resume a merge. The owner's yes on the code is each plan's `Status: reviewed`. No model opens it otherwise.
+description: Open the merge stage -- per pull request in landing order, land each one that the host's merge rule accepts by its plan's merge style, wait for the checks and reviews that can still come, carry it to its release lines, close or report its tracker item, delete the plan, close the milestone it completes, and after the last pull request of a unit remove its worktree. The postmortem stage runs its step script when the postmortem of a unit ends, once the owner has approved every build review of the unit and every head of the unit is green, and the owner types it to resume a merge. The owner's yes on the code is each plan's `Status: reviewed`. No model opens it otherwise.
 disable-model-invocation: true
 argument-hint: "[item, pull request or branch ...]"
 allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *)

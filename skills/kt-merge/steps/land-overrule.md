@@ -1,7 +1,5 @@
 The owner overruled the failed check of {{issue}} on head {{head}}, and the
-merge state of the fresh read is `BLOCKED` for that check. An overrule of
-threads, or of a check that the host does not block on, needs no admin
-override, and this part is not printed for it.
+merge state of the fresh read is `BLOCKED` for that check.
 
 - Under a squash or a merge commit, land it by the command of the skill
   that takes the merge, with the host's admin override. Tell the owner that
