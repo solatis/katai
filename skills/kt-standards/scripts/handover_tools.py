@@ -16,7 +16,7 @@ import os
 # test_handover_tools_reads_the_tool_that_the_install_records in
 # test_install.py installs and then reads through this path, which pins it to
 # the installer's. The manifest holds
-# `{"agents": {<agent>: {"handover_tool": <tool> | null, "allow": [...]}}, ...}`.
+# `{"agents": {<agent>: {"handover_tool": <tool> | null, "written_keys": [...]}}, ...}`.
 STATE_FOLDER = (".local", "state", "katai")
 MANIFEST_PATH = STATE_FOLDER + ("install.json",)
 

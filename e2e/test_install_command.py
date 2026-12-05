@@ -16,11 +16,14 @@ class InstallCommandTest(unittest.TestCase):
         elsewhere = tempfile.mkdtemp(prefix="install-e2e-cwd-")
         self.addCleanup(shutil.rmtree, home)
         self.addCleanup(shutil.rmtree, elsewhere)
-        # The test starts `python3` from the PATH, as the README tells a
-        # person to run the installer.
+        # The test starts `python3` from the PATH, because an install of
+        # Claude Code needs no tomlkit.
         done = subprocess.run(
             ["python3", os.path.join(CLONE, "install.py"), "install", "claude", "--home", home],
-            cwd=elsewhere, capture_output=True, text=True,
+            # stdin reads from the null device, so that the settings
+            # question, which the installer asks under `--home` too, reaches
+            # nobody also where the tests run on a terminal.
+            cwd=elsewhere, capture_output=True, text=True, stdin=subprocess.DEVNULL,
         )
         self.assertEqual(done.returncode, 0, done.stderr)
         # One installed skill shows that the program found the clone it lies

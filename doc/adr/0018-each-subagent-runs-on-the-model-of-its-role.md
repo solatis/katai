@@ -85,11 +85,14 @@ repository asks the owner for it before every step other than a stop, and
 records the answer through `role_models.py set`. The answer `session` is
 recorded, so the seed does not ask again.
 
-The installer prints, among Codex's settings, `enabled = true` and
-`expose_spawn_agent_model_overrides = true` in `[features.multi_agent_v2]`.
-Codex's documentation does not name that setting, and its source does
-(`codex-rs/features/src/feature_configs.rs` and `lib.rs`). The owner chose to
-print it (owner, 2026-12-02, "Print the setting").
+The installer lists, among Codex's settings, `enabled = true` and
+`expose_spawn_agent_model_overrides = true` in `[features.multi_agent_v2]`,
+and applies them after the install's question
+([0017](0017-katai-is-installed-by-its-own-installer.md)). Codex's
+documentation does not name that setting, and its source does
+(`codex-rs/features/src/feature_configs.rs` and `lib.rs`). The owner first
+chose to print it (owner, 2026-12-02, "Print the setting"), and then to have
+the installer apply it after one question (owner, 2026-12-05).
 
 The installer's option `--model` ends (owner, 2026-12-02, "Looks good" on
 ending it).

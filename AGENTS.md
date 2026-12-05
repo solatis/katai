@@ -14,12 +14,17 @@ This file is for agents that change katai itself.
   Claude Code it also writes the permission rules of the skills'
   `allowed-tools` lines into the agent's settings and offers the handover
   plugin, and the manifest records the rules and the plugin's tool (record
-  0017). A skill's
-  folder has the name the skill is installed and typed under, so that a script
-  that reaches another skill by `../kt-<name>/` finds it in the clone and in
-  an install. The installer fills the skill's installed path in for
+  0017). It also lists the settings that each agent still needs, and asks
+  once for the whole run whether to apply them. The manifest records each
+  key that it wrote, and an uninstall asks whether to take them back (record
+  0017). A skill's folder has the name the skill is installed and typed
+  under, so that a script that reaches another skill by `../kt-<name>/`
+  finds it in the clone and in an install. The installer fills the skill's installed path in for
   `{{skill_dir}}` in each `SKILL.md`. The tests of `install.py` are in
-  `test_install.py` beside it: `python3 -m unittest` at the root.
+  `test_install.py` beside it, and they install Codex, which needs
+  `tomlkit`: `uv run --python ">=3.11" --with tomlkit python3 -m unittest`
+  at the root. The tests import `tomllib`, which needs Python 3.11, and `uv`
+  may pick an older Python without `--python`.
 - `e2e/` holds the one test that starts `install.py` as a program:
   `python3 -m unittest discover -s e2e`. The run at the root does not enter
   it.
@@ -223,7 +228,7 @@ that repository's instruction file.
   its own or every path is real (approved with the plan of the seed's handoff,
   2026-12-02, and with the plans of the stage handoffs, 2026-12-03).
 - An edit in a `kt-` folder reaches an agent when
-  `python3 install.py install <agent>` runs again from the clone.
+  `uv run install.py install <agent>` runs again from the clone.
 - A sentence that several stages follow stands in the frame of each, and a
   change to it changes each frame that holds it.
 - What the overhaul to stage skills left for later is listed in the
