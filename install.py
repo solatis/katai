@@ -14,7 +14,7 @@ file, fills the skill's own path into its `SKILL.md`, and writes each
 subagent of the skill into the agent's folder for subagents. For an agent
 whose profile names them, it also writes the permission rules of the skills'
 `allowed-tools` lines into the agent's settings, and offers the handover
-plugin (record 0021). An install also reads each agent's settings file, lists
+plugin (ADR-0021). An install also reads each agent's settings file, lists
 the settings that katai still needs there, asks once whether to apply them
 all, and records each key that it wrote. An uninstall is an install of
 nothing, so it removes what an install wrote. It asks once whether to take
@@ -307,9 +307,6 @@ ChangedValue = namedtuple("ChangedValue", "path value before")
 # the file still holds, the permission rules among them.
 AgentRecord = namedtuple("AgentRecord", "handover_tool written_keys")
 # Claude Code reads its permission rules from this key of `settings.json`.
-# An uninstall removes the rules that katai added there whatever the answer
-# to the settings question, because the install wrote them without asking
-# (ADR-0017).
 ALLOW_PATH = ("permissions", "allow")
 # One edit of a settings document, which `apply_edits` makes, and which the
 # installer prints before it makes it. ListEdit takes `removed` out of the
@@ -758,9 +755,10 @@ def read_manifest(path):
         files = {p: WrittenFile(e["sha256"], tuple(e["agents"])) for p, e in data["files"].items()}
         # A manifest without `installs` or `agents`, as the first katai wrote
         # it, reads as one that records no install, no handover tool and no
-        # key written into a settings file. An agent's record without
-        # `written_keys`, as a katai before the applied settings wrote it,
-        # raises KeyError, which the `except` below reports.
+        # key written into a settings file.
+        # An agent's record without `written_keys`, as an earlier katai wrote
+        # it with `allow` in its place, raises KeyError, which the `except`
+        # below reports.
         agents = {a: AgentRecord(r["handover_tool"], [parsed_written_key(k) for k in r["written_keys"]])
                   for a, r in data.get("agents", {}).items()}
         return Manifest(files, dict(data.get("installs", {})), agents)
@@ -1042,7 +1040,8 @@ def rules_keys(profile, rules):
 
 def keys_of_records(records):
     """Return the SettingKey that each record of records stands for, so that
-    a document can be checked for the paths that an uninstall writes."""
+    a document can be checked for the paths of the records, which an
+    install reads and an uninstall writes."""
     return tuple(
         SettingKey(r.path, RequiredEntries(tuple(r.entries)) if isinstance(r, AddedEntries)
                    else Scalar(r.value, None))
@@ -1097,6 +1096,8 @@ def key_edit(doc, key, recorded):
         # record that doc bears out carries over.
         kept = kept_written_keys(doc, [recorded] if recorded else [])
         return None, (kept[0] if kept else None)
+    # The record keeps what the key held before, an absent key or the
+    # person's value, so that an uninstall can put it back.
     if present is ABSENT:
         return ValueEdit(key.path, key.value.value), AddedKey(key.path, key.value.value)
     return (ValueEdit(key.path, key.value.value),
@@ -1120,13 +1121,8 @@ def install_edits(doc, keys, recorded):
     #    A run whose settings question was answered no passes only the
     #    rules' key, and keeps the records of the settings that an earlier
     #    install applied.
-    # 2. We write each key of keys. A list goes through `entries_change`,
-    #    which adds the entries that the list lacks, drops the entries that
-    #    katai recorded and no longer wants, and says which entries katai
-    #    owns. A value that doc does not meet records the person's value
-    #    before as a ChangedValue, or an AddedKey where the key was absent,
-    #    so that an uninstall can put back what was there. A value that doc
-    #    meets keeps the record of the last install where it has one.
+    # 2. We write each key of keys, and record what katai owns at its path
+    #    after the edit.
 
     # 1. keep the records of the other keys
     written = {k.path for k in keys}
@@ -1167,10 +1163,11 @@ def holds_comment(c):
     if tomlkit is None:
         return False
     # tomlkit keeps the person's comment lines. A table keeps them in the
-    # body of its container. An array keeps them in its own text, and an
-    # empty array holds no value, so each `#` in its text opens a comment.
+    # body of its container.
     if isinstance(c, tomlkit.items.Table):
         return any(isinstance(i, tomlkit.items.Comment) for _, i in c.value.body)
+    # An array keeps them in its own text, and an empty array holds no
+    # value, so each `#` in its text opens a comment.
     return isinstance(c, tomlkit.items.Array) and not c and "#" in c.as_string()
 
 
@@ -1202,8 +1199,7 @@ def apply_edits(doc, edits):
     #    empty list or table that the person had before katai wrote below it
     #    goes too, and so does an empty one that a ValueEdit puts back,
     #    because the walk cannot tell the person's empty container from one
-    #    that katai created. An uninstall restores values and not empty
-    #    containers (ADR-0017).
+    #    that katai created (ADR-0017).
     for e in edits:
         # 1. walk to the key's table
         table = doc
@@ -1376,10 +1372,9 @@ def settings_paths(home, env):
     """Return the folders that a Setting names, by placeholder: the state
     folder, and the cache folder of the review watch."""
     moved_cache = env.get("XDG_CACHE_HOME")
-    # The review watch keeps its state below `XDG_CACHE_HOME` where that
-    # variable is set, and below `~/.cache` otherwise. A relative variable
-    # is resolved against the folder where the installer runs, as `root`
-    # resolves an agent's variable, and the watch may run elsewhere. The XDG
+    # A relative `XDG_CACHE_HOME` is resolved against the folder where the
+    # installer runs, as `root` resolves an agent's variable. A watch that
+    # runs in another folder resolves it to another path, and the XDG
     # specification asks for an absolute path in the variable.
     cache = os.path.abspath(moved_cache) if moved_cache else os.path.join(home, CACHE_FOLDER)
     return {
@@ -1488,7 +1483,7 @@ def settings_edits(doc, rules, setting_keys, records, installing, yes):
     if installing:
         return install_edits(doc, rules + (setting_keys if yes else ()), records)
     # The rules' record goes whatever the answer, because the install wrote
-    # the rules without asking. On no the settings stay, and the manifest
+    # the rules without asking (ADR-0017). On no the settings stay, and the manifest
     # forgets them with the agent, so that they become the person's.
     rules_records, asked = split_rules_records(records)
     return take_back_edits(doc, rules_records + (asked if yes else [])), []
