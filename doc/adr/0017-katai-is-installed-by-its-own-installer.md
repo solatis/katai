@@ -114,8 +114,9 @@ pass a subagent's model in Codex
 
 An install reads every settings file of the run before it writes anything,
 and a file that cannot be read, or a key that it cannot hold, stops the run
-there. A key below a value that is no table is one such key, because a write
-below it would replace the person's value. The installer lists only the
+there. A key below a value that is no table, such as below
+`multi_agent_v2 = true`, stops the run too, because a write below it would
+replace the person's value. The installer lists only the
 settings that each file still misses, and asks one yes or no for the whole
 run, before the first agent. A yes applies all of them, and a setting
 already in place is not listed, so a second install asks nothing. Without a
@@ -135,16 +136,22 @@ open, so without the rules each command of the next stage asks (owner,
 Each agent's settings file is read again right before its write, because
 the person may change it while the question waits, and it is written once,
 with the rules and, on yes, the settings. The write comes after the check of
-the handover plugin and before the manifest's write, so that a check that
-fails leaves no setting written and unrecorded. An agent whose files are in
+the handover plugin and before the manifest's write. A check that raises
+stops the run, and the file then holds no setting that the manifest does
+not record. An agent whose files are in
 conflict gets nothing written, its settings included. A JSON file is written
 back with two-space indent in its own order of keys, and `tomlkit` keeps the
 comments and the order of keys of a TOML file.
 
-The manifest records, per agent, each key that the install wrote: the
-entries that it added to a list, without an entry that the list held
-before, a key that the file did not hold, or a key that it changed, with
-the value before. A record stays across installs while the file still holds
+The manifest records, per agent, each key that the install wrote, in one of
+three forms:
+
+- the entries that it added to a list, without an entry that the list held
+  before;
+- a key that the file did not hold;
+- a key that it changed, with the value before.
+
+A record stays across installs while the file still holds
 katai's value. A key that the person changes after katai wrote it is the
 person's, as a package manager treats a configuration file that its user
 edited, and its record goes (owner, 2026-12-05).
