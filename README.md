@@ -32,15 +32,24 @@ stubborn, which describes an opinionated workflow well.
 
 ## Install
 
-katai needs `git`, `gh` and `python3` on the `PATH`. Clone it, and run the
+katai needs `git`, `gh` and `uv` on the `PATH`. Clone it, and run the
 installer for each coding agent you use. One command takes one agent or
 several:
 
 ```sh
 git clone https://github.com/solatis/katai.git
 cd katai
-python3 install.py install claude codex pi
+uv run install.py install claude codex pi
 ```
+
+`uv run` gives the installer the package `tomlkit`, which it needs to edit
+Codex's `config.toml`. For Claude Code and pi, `python3 install.py` works
+without it.
+
+After the files, the installer lists the settings that each agent still
+needs, each with what it lets katai do, and asks once whether to apply them
+all. A setting already in place is not listed, so a second install asks
+nothing.
 
 Each agent starts an installed skill in its own way: Claude Code as
 `/kt-start`, Codex as `$kt-start`, and pi as `/skill:kt-start`. You start
@@ -78,27 +87,34 @@ The installer writes these folders:
 It records every file it wrote in `~/.local/state/katai/install.json`.
 
 - Run the same command again after `git pull` to bring an install up to
-  date. It writes what changed and removes what the clone no longer holds.
+  date. It writes what changed and removes what the clone no longer holds. An
+  install of a katai from before the installer applied settings has a
+  manifest that this installer does not read. Uninstall it with that katai
+  first.
 - `--dry-run` prints what each agent's install would change on the disk as
-  it is now, and changes nothing. A dry run records nothing, so with two
-  agents that share a folder, the second one lists the same files as writes.
-- `python3 install.py uninstall <agent>` removes what the installer wrote
-  for that agent.
+  it is now, and changes nothing. It also prints the missing settings and
+  asks nothing. A dry run records nothing, so with two agents that share a
+  folder, the second one lists the same files as writes.
+- `uv run install.py uninstall <agent>` removes what the installer wrote for
+  that agent. It asks once whether to take back the settings that katai
+  applied, and leaves a value that you had before.
 - A file that you edited after the install, or that katai did not write, is
   a conflict. The installer names it and writes nothing for that agent.
   `--force` overwrites or removes it, and keeps no copy. A folder or a link
   where katai's file goes stays a conflict, also with `--force`.
 - `--home <folder>` installs below a scratch folder, the manifest included,
   and reads none of the three variables, so that you can try an install
-  without touching your configuration.
+  without touching your configuration. It asks the settings question too,
+  for the settings files below that folder, and runs no command of an agent.
 
 For Claude Code the installer does two more things:
 
 - It writes one permission rule per script that a skill's `allowed-tools`
   names into `permissions.allow` of `~/.claude/settings.json`, so that a
   stage's commands run without asking also in a session where no skill is
-  open, as after a handover. It records the rules it added, and
-  `uninstall` removes exactly those. A rule you had before stays yours.
+  open, as after a handover. It writes them without asking. It records the
+  rules it added, and `uv run install.py uninstall` removes exactly those. A
+  rule you had before stays yours.
 - It checks for the handover plugin,
   [solatis/claude-code-handover](https://github.com/solatis/claude-code-handover),
   which hands a session over to a fresh one between two stages and so saves
@@ -155,7 +171,7 @@ python3 ~/.agents/skills/kt-standards/scripts/role_models.py set pi explore=<pro
 ```
 
 A Codex session passes a model to a subagent only behind a feature of Codex,
-which the installer prints among Codex's settings:
+which the installer lists among Codex's settings and applies on your yes:
 
 ```toml
 [features.multi_agent_v2]
@@ -190,15 +206,17 @@ that no rule swings on the remarks of a single unit.
 That folder lies outside the project, and the review watch of `kt-github`
 keeps its state in `~/.cache/gh-pr-watch`, or below `XDG_CACHE_HOME` where
 that variable is set. An agent may need settings to write those folders
-and to let `gh` reach GitHub. After an install, the installer prints the
-settings that the agent needs. In Claude Code,
+and to let `gh` reach GitHub. In Claude Code,
 `permissions.additionalDirectories` opens the state folder to its file
 tools, and the review watch needs nothing, because it runs as a shell
 command, which that setting does not limit. In Codex, the sandbox's
 `writable_roots` opens both folders, and `network_access` lets `gh` reach
-GitHub. The installer leaves those settings to you, because they open
-folders and the network, and changes a settings file only for the
-permission rules of Claude Code above.
+GitHub. An install lists these settings where they are still missing, with
+the feature of Codex that lets katai pick a helper agent's model, and applies
+them on your yes. Without a terminal it prints them, and you can set them
+yourself. The installer records each value that it changed, and an uninstall
+offers to put back what was there. A value that you change after katai wrote
+it is yours, and an uninstall leaves it.
 
 ## How katai fits a repository
 
