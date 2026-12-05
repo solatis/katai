@@ -483,136 +483,6 @@ def format_approvals(prs):
     return "approvals: " + ", ".join(parts + ["none %d" % sum(1 for a in approvers if not a)])
 
 
-def matches_branch(pattern, name):
-    """Return whether a classic protection rule's pattern, such as
-    `release/*`, names the branch name."""
-    # GitHub matches with fnmatch and FNM_PATHNAME, so `*` and `?` never
-    # match a `/`: `release/*` names `release/1.x` and not `release/1/x`. A
-    # class such as `[0-9]` matches one character, and `[!...]` negates it.
-    parts = re.split(r"(\*|\?|\[[^\]]*\])", pattern)
-    wild = {"*": "[^/]*", "?": "[^/]"}
-
-    def piece(p):
-        if p.startswith("[") and p.endswith("]") and len(p) > 2:
-            return "[" + ("^" + p[2:-1] if p[1] == "!" else p[1:-1]) + "]"
-        return wild.get(p) or re.escape(p)
-    return re.fullmatch("".join(piece(p) for p in parts), name) is not None
-
-
-def is_wildcard(pattern):
-    """Return whether a pattern holds one of the special characters that
-    GitHub names for branch rules: `*`, `?` or `]`."""
-    return any(c in pattern for c in "*?]")
-
-
-def rule_rank(rule):
-    """Return the key by which the classic rule that GitHub applies sorts
-    first: a rule that names the branch exactly before a rule of a special
-    character, and among them the rule created first."""
-    # The GraphQL API gives no creation time for a protection rule, so the
-    # order of creation is read from `databaseId`. This rests on the
-    # assumption that GitHub gives the ids in the order it creates the
-    # rules, which no GitHub document states. The query asks every rule for
-    # its `databaseId`, and `or 0` only keeps a rule without one comparable
-    # with the others.
-    return is_wildcard(rule.get("pattern") or ""), rule.get("databaseId") or 0
-
-
-# The phrases of the `host rule:` line for the requirements that both a
-# classic rule and a ruleset can hold, so that `format_host_rule` shows a
-# requirement of both sources once.
-CODE_OWNER_REVIEW = "code owner review"
-THREADS_RESOLVED = "threads resolved"
-SIGNED_COMMITS = "signed commits"
-LINEAR_HISTORY = "linear history"
-
-
-def checks_phrase(contexts):
-    """Return the phrase of the checks that the base requires, by their
-    names where the rule names them."""
-    names = ", ".join(printable(c) for c in contexts)
-    return "checks passed (%s)" % names if names else "checks passed"
-
-
-def approvals_phrase(count):
-    """Return the phrase of the count of approvals that the base requires."""
-    return "approved (%d)" % count
-
-
-def classic_requirements(protection_rules, base):
-    """Return what the classic protection rule of the base requires before a
-    merge, one phrase per requirement, or [] where no rule covers the base."""
-    # Where several patterns name the base, GitHub applies a rule that names
-    # the base exactly, such as `main` over `*`, and among rules of the same
-    # kind the one created first.
-    covering = [r for r in protection_rules if matches_branch(r.get("pattern") or "", base)]
-    rule = min(covering, key=rule_rank, default=None)
-    if rule is None:
-        return []
-    return [phrase for wanted, phrase in (
-        (rule.get("requiresStatusChecks"),
-         checks_phrase(rule.get("requiredStatusCheckContexts") or [])),
-        # A rule may require a pull request and no approval, a count of 0,
-        # as a ruleset may.
-        (rule.get("requiresApprovingReviews") and rule.get("requiredApprovingReviewCount"),
-         approvals_phrase(rule.get("requiredApprovingReviewCount") or 0)),
-        (rule.get("requiresCodeOwnerReviews"), CODE_OWNER_REVIEW),
-        (rule.get("requiresConversationResolution"), THREADS_RESOLVED),
-        (rule.get("requiresCommitSignatures"), SIGNED_COMMITS),
-        (rule.get("requiresLinearHistory"), LINEAR_HISTORY)) if wanted]
-
-
-def ruleset_requirements(rules):
-    """Return what the rules of the rulesets on the base require before a
-    merge, one phrase per requirement, with a rule that katai does not know
-    named by its type."""
-    phrases = []
-    for r in (r for r in rules if isinstance(r, dict)):
-        kind, values = r.get("type"), r.get("parameters") or {}
-        if kind == "pull_request":
-            count = values.get("required_approving_review_count") or 0
-            phrases += [approvals_phrase(count)] if count else []
-            phrases += [CODE_OWNER_REVIEW] if values.get("require_code_owner_review") else []
-            phrases += ([THREADS_RESOLVED] if values.get("required_review_thread_resolution")
-                        else [])
-        elif kind == "required_status_checks":
-            phrases.append(checks_phrase([dig(c, "context") or ""
-                                          for c in values.get("required_status_checks") or []]))
-        elif kind == "required_signatures":
-            phrases.append(SIGNED_COMMITS)
-        elif kind == "required_linear_history":
-            phrases.append(LINEAR_HISTORY)
-        # These rules guard the branch itself, its creation, its deletion and
-        # a push that rewrites it, and no pull request's merge.
-        elif kind not in ("creation", "deletion", "non_fast_forward"):
-            phrases.append("rule " + printable(str(kind)))
-    return phrases
-
-
-def format_host_rule(protection_rules, rulesets, base):
-    """Return the `host rule:` line from the classic protection rules and
-    the rulesets of the base: what the host requires before a merge, or
-    that it requires nothing. Each argument is (data, reason), with data
-    None where its call failed."""
-    rules, rules_reason = protection_rules
-    sets, sets_reason = rulesets
-    required = ((classic_requirements(rules, base) if rules is not None else [])
-                + (ruleset_requirements(sets) if sets is not None else []))
-    # A requirement that both sources name in the same words, such as an
-    # approval that a rule and a ruleset both ask for, shows once. Two counts
-    # of approvals both show, such as `approved (1), approved (2)`, because
-    # GitHub applies each source, so the larger count decides.
-    required = list(dict.fromkeys(required))
-    # A source whose call failed is unknown in the line, and the other
-    # source still counts. GitHub answers no rule and an empty list where the
-    # base requires nothing.
-    unread = ["%s %s" % (name, unknown_value(reason)) for name, reason in
-              (("classic rules", rules_reason), ("rulesets", sets_reason)) if reason]
-    if not required and not unread:
-        return "host rule: nothing required"
-    return "host rule: " + ", ".join(required + unread)
-
-
 def plan_header(text):
     """Return the header values of a plan by key, from the first line that names each key."""
     values = {}
@@ -963,43 +833,6 @@ def read_merged(call, repo, base):
     return nodes(dig(data, "repository", "pullRequests")), None
 
 
-# The query reads at most 100 classic rules, the most that GitHub gives for
-# one page, and a repository with more loses the rest.
-PROTECTION_QUERY = """
-query($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) {
-    branchProtectionRules(first: 100) { nodes {
-      pattern databaseId requiresStatusChecks requiredStatusCheckContexts
-      requiresApprovingReviews requiredApprovingReviewCount requiresCodeOwnerReviews requiresConversationResolution
-      requiresCommitSignatures requiresLinearHistory } }
-  }
-}"""
-
-
-def read_host_rule(call, repo, base):
-    """Return the `host rule:` line of the base, read from GitHub's classic
-    protection rules and from the rulesets of the base."""
-    if base is None:
-        return unknown("host rule", "base unknown")
-    owner, name = repo.split("/")
-    data, rules_reason = graphql(call, PROTECTION_QUERY, owner=owner, name=name)
-    connection = dig(data, "repository", "branchProtectionRules")
-    rules = nodes(connection) if isinstance(connection, dict) else None
-    # An answer without the list of rules, such as one without the
-    # repository, says nothing about the base, so it counts as a call that
-    # failed and not as a base without rules.
-    if rules is None and rules_reason is None:
-        rules_reason = "gh returned no protection rules"
-    # GitHub reads a base with a `/` in this path as one branch name: for
-    # `release/1.95` it answers the rulesets of that branch.
-    sets, sets_reason = gh_json(call, "api", "repos/%s/rules/branches/%s" % (repo, base))
-    # GitHub answers a list of rules, and any other answer counts as a call
-    # that failed.
-    if sets is not None and not isinstance(sets, list):
-        sets, sets_reason = None, "gh returned no list"
-    return format_host_rule((rules, rules_reason), (sets, sets_reason), base)
-
-
 MINE_QUERY = """
 query($open: String!, $merged: String!) {
   viewer { login }
@@ -1338,9 +1171,6 @@ def read_state(call, pool, checkout, github, home, since):
     # once, or from GitHub, which costs one call in turn.
     base, base_reason = read_base(call, repo)
     merged = pool.submit(read_merged, call, repo, base)
-    # What the host requires on the base is read once the base is known,
-    # beside the merged pull requests.
-    host_rule = pool.submit(read_host_rule, call, repo, base)
     tree = read_tree(call)
     local_branches, branches_reason = read_local_branches(call, base)
     plans, seed_reports, plans_reason = read_plans(plans_dir(home, host, repo))
@@ -1378,7 +1208,6 @@ def read_state(call, pool, checkout, github, home, since):
                 "base: " + base if base else unknown("base", base_reason),
                 read_sync(call, base, fetched)]
              + tree + history_lines(merged.result()) + [read_ci(checkout.top, merged.result())]
-             + [host_rule.result()]
              + tracker.result()
              + [item_keys_line(merged.result()),
                 read_release_candidates(call, pool, base, heads.result(), since), approvals]

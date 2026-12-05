@@ -28,11 +28,11 @@ these.
 ## What this stage does
 
 This stage lands the pull requests of a unit in landing order, each by its
-plan's merge style once its checks, reviews and merge state meet its plan's
-`Merge when:` line. The owner's yes on the code is each plan's
-`Status: reviewed`. It never merges a head that is not the head of the local
-branch, or one that its merge rule does not accept, except where the owner
-overrules a failed check or unresolved threads in words. A step that ends
+plan's merge style once GitHub's protection of the base accepts it, as its
+merge state and review decision show. The owner's yes on the code is each
+plan's `Status: reviewed`. It never merges a head that is not the head of the
+local branch, or one that the host does not accept, except where the owner
+overrules a failed check in words. A step that ends
 with the command `open` of the step script, such as after a watcher's report,
 goes on with this stage and needs no new `kt-merge` from the owner.
 

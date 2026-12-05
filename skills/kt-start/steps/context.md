@@ -78,10 +78,6 @@ time. Gather them now:
 - The merge style: the skill the owner invoked or the instruction files,
   else the `merge style:` value ("Branches and commits", in the step
   `challenge`).
-- The merge rule: the skill the owner invoked, the instruction files or the
-  local note. Where none gives it, it is a value asked once ("The values
-  asked once"), and the `host rule:` value and the `ci:` value give its
-  recommendation.
 - The forms of the names: the skill the owner invoked, the `recent:`
   values, the instruction files, the local note, and the skill that covers
   the tracker ("Names", in the step `shape`).

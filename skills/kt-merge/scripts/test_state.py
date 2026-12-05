@@ -141,43 +141,14 @@ class ReadStateTest(unittest.TestCase):
         s = state.state_or_stop(self.work, self.home, FakeGh().execute)
         plan = next(p for p in s.plans if p["Branch"] == "landed")
         self.assertEqual((plan["Merge style"], plan["Lands on"]), ("squash", "main, release-1"))
-        self.assertEqual((plan["Reviewer"], plan["Merge when"]),
-                         ("rev", "host rule, approved by reviewer"))
-        self.assertEqual(plan["rule"], ["host rule", "approved by reviewer"])
-
-
-class WithRuleTest(unittest.TestCase):
-    def test_each_merge_when_line_gives_its_rule_or_its_refusal(self):
-        reviewed = {"Reviewer": "rev"}
-        rows = {
-            # The two spaces show that a word loses the spaces around it.
-            "the words of the line": ({"Merge when": "host rule, checks passed,  approved"},
-                                      "none", ["host rule", "checks passed", "approved"]),
-            "no line and no CI": ({}, "none", ["host rule"]),
-            # An empty line asks for `host rule` alone, and CI adds nothing,
-            # because only a plan without the line gets the default.
-            "an empty line": ({"Merge when": ""}, "buildkite", ["host rule"]),
-            "a line without `host rule`, with a word twice": (
-                {"Merge when": "approved, approved"}, "none", ["host rule", "approved"]),
-            "no line with CI": ({}, "buildkite", ["host rule", "checks passed"]),
-            # A CI that could not be read counts as CI, so that no check is
-            # left out.
-            "no line and an unknown CI": ({}, "unknown (gh: x)", ["host rule", "checks passed"]),
-            "the plan's reviewer": ({**reviewed, "Merge when": "host rule, approved by reviewer"},
-                                    "none", ["host rule", "approved by reviewer"]),
-            "a word katai does not know": ({"Merge when": "host rule, green"}, "none", None),
-            "a reviewer the plan lacks": ({"Merge when": "host rule, approved by reviewer"},
-                                          "none", None),
-        }
-        for name, (header, ci, expected) in rows.items():
-            with self.subTest(name):
-                plan = state.with_rule({"file": "a-plan.md", **header}, ci)
-                self.assertEqual(plan.get("rule"), expected)
-                self.assertEqual("rule error" in plan, expected is None)
+        self.assertEqual(plan["Reviewer"], "rev")
+        # A plan written while the merge judged its own rule holds a
+        # `Merge when:` line, which the merge no longer reads.
+        self.assertNotIn("Merge when", plan)
 
 
 class PullRequestTest(unittest.TestCase):
-    def test_only_an_approval_of_the_head_counts_and_every_change_request_does(self):
+    def test_every_change_request_counts_until_its_reviewer_approves(self):
         head = "a" * 40
 
         def review(login, state, oid=head):
@@ -199,7 +170,6 @@ class PullRequestTest(unittest.TestCase):
                   review("turned", "CHANGES_REQUESTED")]}}
         found = state.pull_request(pr, "someone")
         self.assertEqual(found["review"], "none")
-        self.assertEqual(found["approvers"], ["now"])
         self.assertEqual(found["change_requesters"], ["asks", "turned"])
 
 

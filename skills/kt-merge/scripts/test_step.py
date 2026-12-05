@@ -12,7 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
-from state import State, Stop, with_rule  # noqa: E402
+from state import State, Stop  # noqa: E402
 
 HEAD = "a" * 40
 
@@ -21,7 +21,7 @@ def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestone
             tracked="0", sync="0 0", worktrees=("/r",)):
     """Return a State with the values that the steps decide on, and others as
     the read gives them. Where no branches are given, each plan gets a local
-    branch at HEAD. Each plan gets its merge rule as the read parses it.
+    branch at HEAD.
     worktrees holds the folders that git lists, the main checkout `/r` alone
     where the test names no other."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
@@ -32,17 +32,16 @@ def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestone
         branches = [branch(p["Branch"]) for p in plans]
     checks = checks if checks is not None else {
         str(p["number"]): "check_steps: 0 findings in 3 files at abc" for p in pulls}
-    plans = [with_rule(p, ci) for p in plans]
     return State(by_label, plans, list(branches), list(pulls), checks, list(worktrees))
 
 
 def plan(name, base="main", unit="u", style="squash", item="none", lands="main",
          steps="tracker none, pull requests kt-github, CI none, merge kt-github",
-         when=None, reviewer=None, status="reviewed"):
+         reviewer=None, status="reviewed"):
     p = {"file": name + "-plan.md", "Status": status, "Item": item, "Unit": unit,
          "Branch": name, "Base": base, "PR title": "feat(x): " + name, "Lands on": lands,
          "Steps": steps}
-    lines = {"Merge style": style, "Merge when": when, "Reviewer": reviewer}
+    lines = {"Merge style": style, "Reviewer": reviewer}
     return {**p, **{k: v for k, v in lines.items() if v}}
 
 
@@ -52,15 +51,14 @@ def branch(name, state="open", number=None, head=HEAD, local=True):
 
 
 def pull(number, head, base="main", checks="SUCCESS", merge=None, review="APPROVED",
-         full_sha=HEAD, approvers=(), change_requesters=(), threads=0):
+         full_sha=HEAD, change_requesters=(), threads=0):
     """Return an open pull request as the read gives it. Where the test names
-    no merge state, it is the one GitHub reports where the base requires
-    nothing: UNSTABLE for a failed or running check, else CLEAN."""
-    merge = merge or ("UNSTABLE" if checks in ("FAILURE", "PENDING") else "CLEAN")
+    no merge state, it is the one GitHub reports where the base requires its
+    checks: BLOCKED for a failed or running check, else CLEAN."""
+    merge = merge or ("BLOCKED" if checks in ("FAILURE", "PENDING") else "CLEAN")
     return {"number": number, "head": head, "base": base, "sha": full_sha[:12],
             "full_sha": full_sha, "checks": checks, "merge": merge, "review": review,
-            "threads": threads, "comments": 0, "approvers": list(approvers),
-            "change_requesters": list(change_requesters)}
+            "threads": threads, "comments": 0, "change_requesters": list(change_requesters)}
 
 
 def next_commands(text):
@@ -81,8 +79,9 @@ OVERRULED_A = step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[
 
 # Each row holds a situation by name: its State and its facts, the values
 # that the run file keeps for a call, such as its issue. A row with
-# `ci="buildkite"` gives the repository CI, so that a plan without a
-# `Merge when:` line gets the rule `host rule, checks passed`.
+# `ci="buildkite"` gives the repository CI, so that a head without any check
+# may still get one. A check makes a pull request wait only where the host
+# blocks the merge for it, under the merge state BLOCKED.
 SITUATIONS = {
     "a squash": (a_state([plan("a")], pulls=[pull(1, "a")]), {"issue": "a"}),
     "a fast-forward": (a_state([plan("a", style="fast-forward")], pulls=[pull(1, "a")]),
@@ -113,12 +112,13 @@ SITUATIONS = {
                                    "units_completed": "u"}),
     "a waiting pull request": (
         a_state([plan("a"), plan("b", "a")],
-                pulls=[pull(1, "a", checks="PENDING"), pull(2, "b", base="a")],
+                pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED"), pull(2, "b", base="a")],
                 ci="buildkite"), {"issue": "a"}),
     "a waiting pull request with a CI skill": (
         a_state([plan("a", steps="tracker none, pull requests kt-github, CI ci-skill, "
                                  "merge kt-github")],
-                pulls=[pull(1, "a", checks="PENDING")], ci="buildkite"), {"issue": "a"}),
+                pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED")], ci="buildkite"),
+        {"issue": "a"}),
     "a pull request that waits for a review": (
         a_state([plan("a")], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]), {"issue": "a"}),
     "an overruled issue": (
@@ -253,56 +253,25 @@ class ReadyOrReasonTest(unittest.TestCase):
             "a head that differs from the local branch": (
                 a_state([a], branches=[branch("a", head="b" * 40)], pulls=[pull(1, "a")]),
                 (stop, step.HEAD_DIFFERS)),
-            "checks running": (a_state([a], pulls=[pull(1, "a", checks="PENDING")], ci="buildkite"),
-                               (wait, step.CHECKS)),
-            "checks failed": (a_state([a], pulls=[pull(1, "a", checks="FAILURE")], ci="buildkite"),
-                              (stop, step.CHECKS)),
-            "checks absent with CI": (a_state([a], pulls=[pull(1, "a", checks="none")],
-                                              ci="buildkite"), (wait, step.CHECKS)),
-            "no CI": (a_state([a], pulls=[pull(1, "a", checks="none")]), None),
-            "`checks passed` and no CI": (
-                a_state([plan("a", when="host rule, checks passed")],
-                        pulls=[pull(1, "a", checks="none")]), (stop, step.NO_CHECKS)),
-            # The rule `host rule` leaves the checks to the host, and GitHub
-            # shows a check that the host does not require as the merge
-            # state UNSTABLE.
-            "checks failed outside the rule": (
-                a_state([plan("a", when="host rule")],
-                        pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
+            # The host's merge rule decides whether a check counts. GitHub
+            # shows a check that the host does not require as the merge state
+            # UNSTABLE, under which it merges.
+            "checks failed that the host does not require": (
+                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
                         ci="buildkite"), None),
-            "checks running outside the rule": (
-                a_state([plan("a", when="host rule")],
-                        pulls=[pull(1, "a", checks="PENDING", merge="UNSTABLE")],
+            "checks running that the host does not require": (
+                a_state([a], pulls=[pull(1, "a", checks="PENDING", merge="UNSTABLE")],
                         ci="buildkite"), None),
+            "no check and no CI": (a_state([a], pulls=[pull(1, "a", checks="none")]), None),
             "a review that is required": (
                 a_state([a], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]), (wait, step.REVIEW)),
             "a change request under a review decision of none": (
                 a_state([a], pulls=[pull(1, "a", review="none", change_requesters=["x"])]),
                 (stop, step.CHANGES)),
-            # `pull_request` of state.py leaves an approval of an older head
-            # out of the approvers, as `PullRequestTest` there shows, so this
-            # row holds no approver.
-            "an approval of an older head under `approved`": (
-                a_state([plan("a", when="host rule, approved")],
-                        pulls=[pull(1, "a", review="none")]), (wait, step.APPROVAL)),
-            "an approval of the head under `approved`": (
-                a_state([plan("a", when="host rule, approved")],
-                        pulls=[pull(1, "a", review="none", approvers=["x"])]), None),
-            "another approver under `approved by reviewer`": (
-                a_state([plan("a", when="host rule, approved by reviewer", reviewer="Rev")],
-                        pulls=[pull(1, "a", review="none", approvers=["x"])]),
-                (wait, step.REVIEWER)),
-            # GitHub compares logins without regard to case.
-            "the reviewer's approval under `approved by reviewer`": (
-                a_state([plan("a", when="host rule, approved by reviewer", reviewer="Rev")],
-                        pulls=[pull(1, "a", review="none", approvers=["rev"])]), None),
-            "a word the merge rule does not know": (
-                a_state([plan("a", when="host rule, green")], pulls=[pull(1, "a")]),
-                (stop, step.RULE_ERROR)),
-            "threads under `threads resolved`": (
-                a_state([plan("a", when="host rule, threads resolved")],
-                        pulls=[pull(1, "a", threads=2)]), (stop, step.THREADS)),
-            "threads outside the rule": (a_state([a], pulls=[pull(1, "a", threads=2)]), None),
+            # Threads stop a pull request only where the host requires them
+            # resolved, and then GitHub shows the merge state BLOCKED.
+            "threads that the host does not require resolved": (
+                a_state([a], pulls=[pull(1, "a", threads=2)]), None),
             "BEHIND under a squash": (a_state([a], pulls=[pull(1, "a", merge="BEHIND")]),
                                       (stop, step.MERGE_STATE)),
             # Where the plan names no style, the step `merge-style` asks the
@@ -315,14 +284,6 @@ class ReadyOrReasonTest(unittest.TestCase):
                 None),
             "UNKNOWN": (a_state([a], pulls=[pull(1, "a", merge="UNKNOWN")]),
                         (stop, step.MERGE_STATE)),
-            "UNSTABLE with a failed check under `checks passed`": (
-                a_state([a], pulls=[pull(1, "a", merge="UNSTABLE", checks="FAILURE")],
-                        ci="buildkite"), (stop, step.CHECKS)),
-            "UNSTABLE with checks running under `checks passed`": (
-                a_state([a], pulls=[pull(1, "a", merge="UNSTABLE", checks="PENDING")],
-                        ci="buildkite"), (wait, step.CHECKS)),
-            # Without CI the default rule is `host rule` alone, so a check
-            # counts only through the merge state.
             "BLOCKED with checks running": (
                 a_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="PENDING")]),
                 (wait, step.CHECKS)),
@@ -335,12 +296,8 @@ class ReadyOrReasonTest(unittest.TestCase):
             "BLOCKED with no check and no CI": (
                 a_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="none")]),
                 (stop, step.BLOCKED)),
-            # With CI the default rule adds `checks passed`, which would give
-            # the same wait from the checks. The row names `host rule` alone,
-            # so that the wait comes from the merge state.
             "BLOCKED with no check yet and CI": (
-                a_state([plan("a", when="host rule")],
-                        pulls=[pull(1, "a", merge="BLOCKED", checks="none")], ci="buildkite"),
+                a_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="none")], ci="buildkite"),
                 (wait, step.CHECKS)),
             # The pull request of the row has passed checks and no missing
             # review, so nothing that the read shows explains the block.
@@ -360,41 +317,31 @@ class ReadyOrReasonTest(unittest.TestCase):
                 a_state([a], pulls=[pull(1, "a", checks="none", merge="DIRTY")],
                         ci="buildkite"), (stop, step.MERGE_STATE)),
             "checks running and findings of the step check": (
-                a_state([a], pulls=[pull(1, "a", checks="PENDING")], ci="buildkite",
+                a_state([a], pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED")],
+                        ci="buildkite",
                         checks={"1": "check_steps: 2 findings"}), (stop, step.STEP_CHECK)),
             # The rows below carry the owner's overrule as a third column.
-            "an overruled failed check": (
-                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
-                        ci="buildkite"), None, overrule("checks")),
             "an overruled failed check that the host blocks on": (
                 a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
                         ci="buildkite"), None, overrule("checks")),
-            "overruled threads": (
-                a_state([plan("a", when="host rule, threads resolved")],
-                        pulls=[pull(1, "a", threads=2)]), None, overrule("threads")),
             "an overruled check and a required review": (
                 a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED",
                                          review="REVIEW_REQUIRED")], ci="buildkite"),
                 (wait, step.REVIEW), overrule("checks")),
             "an overruled check and a change request": (
-                a_state([a], pulls=[pull(1, "a", checks="FAILURE", change_requesters=["x"])],
+                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED",
+                                         change_requesters=["x"])],
                         ci="buildkite"), (stop, step.CHANGES), overrule("checks")),
             "an overruled check and a conflict": (
                 a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="DIRTY")],
                         ci="buildkite"), (stop, step.MERGE_STATE), overrule("checks")),
             "an overruled check and a head that differs": (
                 a_state([a], branches=[branch("a", head="b" * 40)],
-                        pulls=[pull(1, "a", checks="FAILURE")], ci="buildkite"),
+                        pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")], ci="buildkite"),
                 (stop, step.HEAD_DIFFERS), overrule("checks")),
-            # A head without checks in a repository without CI has no failed
-            # check to overrule.
-            "an overrule of checks that no CI runs": (
-                a_state([plan("a", when="host rule, checks passed")],
-                        pulls=[pull(1, "a", checks="none")]), (stop, step.NO_CHECKS),
-                overrule("checks")),
             "an overrule of another head": (
-                a_state([a], pulls=[pull(1, "a", checks="FAILURE")], ci="buildkite"),
-                (stop, step.CHECKS), overrule("checks", "b" * 12)),
+                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
+                        ci="buildkite"), (stop, step.CHECKS), overrule("checks", "b" * 12)),
             "a plan that is approved and not reviewed": (
                 a_state([plan("a", status="approved")], pulls=[pull(1, "a")]),
                 (stop, step.NOT_REVIEWED)),
@@ -402,7 +349,7 @@ class ReadyOrReasonTest(unittest.TestCase):
             # stops the pull request where an overrule passes the check.
             "an approved plan under an overrule": (
                 a_state([plan("a", status="approved")],
-                        pulls=[pull(1, "a", checks="FAILURE")],
+                        pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
                         ci="buildkite"), (stop, step.NOT_REVIEWED), overrule("checks")),
         }
         # A row of two columns gives no overrule, and a row of three gives
@@ -750,14 +697,13 @@ class MainTest(unittest.TestCase):
 
     def test_a_land_judges_the_pull_requests_of_the_fresh_read(self):
         # The first `open` writes a run file on the State of `setUp`. The
-        # second one replaces it with a State whose rule asks for passed
-        # checks, so nothing that the first `open` recorded decides the
-        # `land` call. The fresh read of `land` shows a failed check on a's
-        # pull request, which is the only one that `land` judges.
+        # second one replaces it with a State of a repository with CI, so
+        # nothing that the first `open` recorded decides the `land` call. The
+        # fresh read of `land` shows a failed check on a's pull request, for
+        # which the host blocks the merge, and a's is the only pull request
+        # that `land` judges.
         self.call("open")
         self.fresh = (([pull(1, "a", checks="FAILURE")], {"a": HEAD}), None)
-        # The read parses each plan's merge rule with the `ci:` value, so a
-        # repository with CI asks for passed checks.
         self.state = a_state([plan("a"), plan("b", "a")],
                              pulls=[pull(1, "a"), pull(2, "b", base="a")], ci="buildkite")
         self.call("open")

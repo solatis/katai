@@ -92,8 +92,7 @@ Orientation section is omitted the same way where the seed gathered none.
   exists, the first issue's list goes on with the `docs` commit that lands
   the orientation.
 
-Here is an example of a Where section. Its `merge when:` line holds the
-merge rule:
+Here is an example of a Where section:
 
 ```
 unit: upload-retries
@@ -103,7 +102,6 @@ checkout: linked worktree, main checkout /src/widget -- checkout:
 owner: shared -- owner:
 base: main -- base:
 merge style: squash -- merge style:
-merge when: host rule, checks passed -- settled by owner, 2026-03-02
 names: branch ab-<n>/<slug>, PR title "AB-<n> - <title>" -- recent: #812, #809, #806
 tracker: AB keys, no skill covers it; the owner makes each item, settled by owner, 2026-03-02
 checks per commit: make fmt -- AGENTS.md:14
@@ -112,8 +110,8 @@ release-2.x: never, settled by owner, 2026-03-02
 reviewer: none, settled by owner, 2026-03-02
 ```
 
-The merge rule is a value asked once, so its line carries
-`settled by owner, <date>` as its source, as every value asked once does.
+A value asked once carries `settled by owner, <date>` as its source, as
+the `release-2.x:` and `reviewer:` lines show.
 
 ## The two writes
 
