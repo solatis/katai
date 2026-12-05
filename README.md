@@ -87,17 +87,18 @@ The installer writes these folders:
 It records every file it wrote in `~/.local/state/katai/install.json`.
 
 - Run the same command again after `git pull` to bring an install up to
-  date. It writes what changed and removes what the clone no longer holds. An
-  install of a katai from before the installer applied settings has a
-  manifest that this installer does not read: it stops with a message and
-  writes nothing. Uninstall it with that katai first.
+  date. It writes what changed and removes what the clone no longer holds. A
+  manifest that records the permission rules as `allow`, as the katai before
+  the applied settings wrote it, stops this installer with a message, and it
+  writes nothing. Uninstall with that katai first.
 - `--dry-run` prints what each agent's install would change on the disk as
   it is now, and changes nothing. It also prints the missing settings and
   asks nothing. A dry run records nothing. With two agents that share a
   folder, the second one therefore lists the same files as writes.
 - `uv run install.py uninstall <agent>` removes what the installer wrote for
   that agent. It asks once whether to take back the settings that katai
-  applied, and leaves a value that you had before.
+  applied, and leaves a value that you had before. An empty list or table
+  that you had where katai wrote its keys goes with them.
 - A file that you edited after the install, or that katai did not write, is
   a conflict. The installer names it and writes nothing for that agent.
   `--force` overwrites or removes it, and keeps no copy. A folder or a link
