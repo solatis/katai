@@ -546,9 +546,9 @@ class InstallSettingsTest(unittest.TestCase):
     def test_each_state_of_a_key_gives_its_edit_and_record(self):
         # Each row holds a document, the keys that the run writes, the
         # records of the last install, and the expected edits and records. A
-        # no writes the rules' key alone, so a row without keys stands for a
-        # no of an agent without rules, and a row with RULES_KEY alone for a
-        # no of claude.
+        # no passes only the rules' key. A row without keys stands for a no
+        # in an agent without rules, and a row with RULES_KEY alone for a no
+        # in claude.
         added_key = install.AddedKey(VALUE_PATH, True)
         cases = {
             "an absent value": ({}, (VALUE_KEY,), [],
@@ -1032,9 +1032,9 @@ class InstallRoundTripTest(unittest.TestCase):
         self.assertEqual(install.install_agents(args, self.source, "/nonexistent", {},
                                                 io.StringIO(), io.StringIO(), plugins), 0)
         self.assertEqual(len([q for q in asked if HANDOVER.plugin in q]), 1)
-        # An install of codex named twice records the key that it added as
-        # an AddedKey, and the uninstall then deletes it, which leaves no
-        # config.toml.
+        # Codex named twice still records `network_access` once, as the
+        # AddedKey of a key that the file did not hold, and the uninstall
+        # then deletes it, which leaves no config.toml.
         ask, _ = asker(True)
         self.assertEqual(self.run_installer("install", "codex", "codex", ask=ask)[0], 0)
         self.assertIn(install.AddedKey(("sandbox_workspace_write", "network_access"), True),

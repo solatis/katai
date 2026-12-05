@@ -1161,8 +1161,8 @@ def take_back_edits(doc, records):
 
 
 def holds_comment(c):
-    """Return whether c, a list or a table of a settings document, holds a
-    comment line of the person's."""
+    """Return whether c, an empty list or table of a settings document, holds
+    a comment line of the person's."""
     # Without tomlkit every document is JSON, which holds no comment.
     if tomlkit is None:
         return False
@@ -1200,8 +1200,10 @@ def apply_edits(doc, edits):
     #    `permissions` that katai created. A TOML table that holds no key and
     #    still holds a comment of the person's is not empty, and stays. An
     #    empty list or table that the person had before katai wrote below it
-    #    goes too, and so does an empty one that a ValueEdit puts back, so an
-    #    uninstall restores values and not empty containers (ADR-0017).
+    #    goes too, and so does an empty one that a ValueEdit puts back,
+    #    because the walk cannot tell the person's empty container from one
+    #    that katai created. An uninstall restores values and not empty
+    #    containers (ADR-0017).
     for e in edits:
         # 1. walk to the key's table
         table = doc
@@ -1376,8 +1378,9 @@ def settings_paths(home, env):
     moved_cache = env.get("XDG_CACHE_HOME")
     # The review watch keeps its state below `XDG_CACHE_HOME` where that
     # variable is set, and below `~/.cache` otherwise. A relative variable
-    # is resolved against the current folder, as `root` resolves an agent's
-    # variable.
+    # is resolved against the folder where the installer runs, as `root`
+    # resolves an agent's variable, and the watch may run elsewhere. The XDG
+    # specification asks for an absolute path in the variable.
     cache = os.path.abspath(moved_cache) if moved_cache else os.path.join(home, CACHE_FOLDER)
     return {
         "state_folder": os.path.join(home, *STATE_FOLDER),
@@ -1619,6 +1622,8 @@ def install_agents(args, source, default_home, env, out, err, plugins):
             setting_keys = keys_of(filled_settings(profile.settings, paths))
             doc = checked_document(read_settings(path),
                                    rules + setting_keys + keys_of_records(records), path)
+            # A yes covers every setting of katai, so a setting that the
+            # person removed while the question waited is written too.
             edits, written = settings_edits(doc, rules, setting_keys, records, installing, yes)
             # A dry run answers no, so it prints the edits of the rules alone,
             # and the list of step 2 shows the settings.
