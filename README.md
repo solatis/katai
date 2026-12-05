@@ -88,8 +88,8 @@ It records every file it wrote in `~/.local/state/katai/install.json`.
 
 - Run the same command again after `git pull` to bring an install up to
   date. It writes what changed and removes what the clone no longer holds. A
-  manifest that records the permission rules as `allow`, as the katai before
-  the applied settings wrote it, stops this installer with a message, and it
+  manifest that records the permission rules as `allow`, as an earlier katai
+  wrote it, stops this installer with a message, and it
   writes nothing. Uninstall with that katai first.
 - `--dry-run` prints what each agent's install would change on the disk as
   it is now, and changes nothing. It also prints the missing settings and
