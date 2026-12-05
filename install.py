@@ -749,16 +749,17 @@ def read_manifest(path):
         with open(path) as f:
             data = json.load(f)
         files = {p: WrittenFile(e["sha256"], tuple(e["agents"])) for p, e in data["files"].items()}
-        # A manifest of an earlier katai has no `installs` or no `agents`, and
-        # reads as one that records no install, no handover tool and no key
-        # written into a settings file.
+        # A manifest without `installs` or `agents` reads as one that records
+        # no install, no handover tool and no key written into a settings
+        # file. An agent's record without `written_keys` stops the run below.
         agents = {a: AgentRecord(r["handover_tool"], [parsed_written_key(k) for k in r["written_keys"]])
                   for a, r in data.get("agents", {}).items()}
         return Manifest(files, dict(data.get("installs", {})), agents)
     except FileNotFoundError:
         return Manifest({}, {}, {})
     except (ValueError, KeyError, TypeError, AttributeError) as e:
-        raise InstallError("%s: not a manifest of katai (%s)" % (path, e)) from e
+        raise InstallError("%s: not a manifest of this katai (%s); uninstall with the katai that "
+                           "wrote it, or remove it and the files it names" % (path, e)) from e
 
 
 def write_manifest(path, recorded):
@@ -976,11 +977,18 @@ def read_key(doc, path):
     return doc
 
 
+def same_value(a, b):
+    """Return whether a and b are the same value of a settings file."""
+    # Python reads `1 == True`, and a file that holds `1` where katai wants
+    # `true` does not hold katai's value.
+    return a == b and isinstance(a, bool) == isinstance(b, bool)
+
+
 def scalar_met(present, s):
     """Return whether present, a key's value or ABSENT, meets the Scalar s."""
     # An absent key reads as the Scalar's default, so pi's
     # `enableSkillCommands` is unmet only where the person set it false.
-    return (s.default if present is ABSENT else present) == s.value
+    return same_value(s.default if present is ABSENT else present, s.value)
 
 
 def missing_key(doc, key):
@@ -1052,7 +1060,7 @@ def kept_written_keys(doc, records):
         # A key that no longer reads katai's value was changed by the person
         # after katai wrote it, so the value is the person's and the record
         # goes.
-        elif present is not ABSENT and present == r.value:
+        elif present is not ABSENT and same_value(present, r.value):
             kept.append(r)
     return kept
 
@@ -1143,9 +1151,14 @@ def take_back_edits(doc, records):
 def holds_comment(c):
     """Return whether c, a list or a table of a settings document, holds a
     comment line of the person's."""
-    # Only a tomlkit table keeps comment lines, in the body of its container.
-    return tomlkit is not None and isinstance(c, tomlkit.items.Table) and \
-        any(isinstance(i, tomlkit.items.Comment) for _, i in c.value.body)
+    # Only tomlkit keeps comment lines: a table in the body of its container,
+    # and an array in its own text, where a `#` of an empty array opens a
+    # comment, because no value is left to hold one.
+    if tomlkit is None:
+        return False
+    if isinstance(c, tomlkit.items.Table):
+        return any(isinstance(i, tomlkit.items.Comment) for _, i in c.value.body)
+    return isinstance(c, tomlkit.items.Array) and not c and "#" in c.as_string()
 
 
 def is_empty_container(v):
@@ -1529,8 +1542,8 @@ def install_agents(args, source, default_home, env, out, err, plugins):
         skills = with_parsed_subagents(read_skills(source)) if installing else {}
 
         # 1. list what the question covers
-        # A second pass of an agent named twice would read katai's own first
-        # write as the person's value before.
+        # An agent named twice is handled once, so that the person is asked
+        # about its handover plugin once.
         agents = list(dict.fromkeys(args.agents))
         paths = settings_paths(home, env)
         listed = question_list(read_agent_documents(agents, read_manifest(manifest), home, env),

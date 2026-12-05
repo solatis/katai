@@ -217,6 +217,8 @@ class MissingSettingsTest(unittest.TestCase):
             "an absent Scalar whose default is its value": ({}, ON_BY_DEFAULT_KEY, None),
             "a Scalar that reads another value": ({"f": False}, ON_BY_DEFAULT_KEY, ON_BY_DEFAULT_KEY),
             "a Scalar that reads its value": ({"t": {"f": True}}, FLAG_KEY, None),
+            # Python reads `1 == True`.
+            "a Scalar that reads 1 where it wants true": ({"t": {"f": 1}}, FLAG_KEY, FLAG_KEY),
         }
         for name, (doc, key, missing) in cases.items():
             with self.subTest(name):
@@ -663,6 +665,13 @@ class ApplyEditsTest(unittest.TestCase):
                 install.apply_edits(doc, edits)
                 self.assertEqual(doc, after)
 
+    def test_a_toml_array_that_holds_a_comment_stays(self):
+        text = "[s]\nr = [\n  # mine\n]\n"
+        doc = install.tomlkit.parse(text)
+        install.apply_edits(doc, [install.ListEdit(("s", "r"), ["a"], [])])
+        install.apply_edits(doc, [install.ListEdit(("s", "r"), [], ["a"])])
+        self.assertEqual(install.tomlkit.dumps(doc), text)
+
     def test_a_toml_table_that_holds_a_comment_stays(self):
         doc = install.tomlkit.parse("[features]\n# mine\n\n[features.multi_agent_v2]\nenabled = true\n")
         install.apply_edits(doc, [install.KeyRemoval(("features", "multi_agent_v2", "enabled"))])
@@ -935,6 +944,24 @@ class InstallRoundTripTest(unittest.TestCase):
         self.assertNotIn(rule, self.read(".claude", "settings.json"))
         self.assertFalse(os.path.exists(os.path.join(self.home, *install.MANIFEST_PATH)))
 
+    def test_an_uninstall_asks_nothing_about_the_rules(self):
+        # A no leaves claude with the rules recorded and no setting.
+        rule = self.with_a_rule()
+        self.assertEqual(self.run_installer("install", "claude", ask=asker(False)[0])[0], 0)
+        ask, asked = asker(True)
+        self.assertEqual(self.run_installer("uninstall", "claude", ask=ask)[0], 0)
+        self.assertEqual(asked, [])
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".claude", "settings.json")), rule)
+
+    def test_a_manifest_that_records_no_written_keys_stops_the_run(self):
+        path = os.path.join(self.home, *install.MANIFEST_PATH)
+        self.write(path, json.dumps({"files": {}, "agents": {
+            "claude": {"handover_tool": None, "allow": []}}}).encode())
+        status, _, err = self.run_installer("install", "claude")
+        self.assertEqual(status, 2)
+        self.assertIn(path, err)
+        self.assertEqual(self.files_in(self.home), [os.path.relpath(path, self.home)])
+
     def test_an_uninstall_asks_nothing_where_katai_applied_no_setting(self):
         # The person had the setting of claude in place before katai, so the
         # install lists nothing for claude and records nothing.
@@ -985,6 +1012,13 @@ class InstallRoundTripTest(unittest.TestCase):
                       ["permissions"])
 
     def test_an_agent_named_twice_is_installed_once(self):
+        # A second pass of claude would list its plugins again, which the
+        # fake answers with one listing only.
+        plugins, _, asked = fake_plugins([MISSING], False)
+        args = install.parse_args(["install", "claude", "claude", "--home", self.home])
+        self.assertEqual(install.install_agents(args, self.source, "/nonexistent", {},
+                                                io.StringIO(), io.StringIO(), plugins), 0)
+        self.assertEqual(len([q for q in asked if HANDOVER.plugin in q]), 1)
         ask, _ = asker(True)
         self.assertEqual(self.run_installer("install", "codex", "codex", ask=ask)[0], 0)
         self.assertIn(install.AddedKey(("sandbox_workspace_write", "network_access"), True),
