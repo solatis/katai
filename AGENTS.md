@@ -14,13 +14,12 @@ This file is for agents that change katai itself.
   Claude Code it also writes the permission rules of the skills'
   `allowed-tools` lines into the agent's settings and offers the handover
   plugin, and the manifest records the rules and the plugin's tool (record
-  0017). For each agent it also lists the settings that the agent still
-  needs, asks once for the whole run, applies them on yes, and records each key it
-  wrote in the manifest, and an uninstall asks to take them back (record
-  0017). A skill's
-  folder has the name the skill is installed and typed under, so that a script
-  that reaches another skill by `../kt-<name>/` finds it in the clone and in
-  an install. The installer fills the skill's installed path in for
+  0017). It also lists the settings that each agent still needs, and asks
+  once for the whole run whether to apply them. The manifest records each
+  key that it wrote, and an uninstall asks whether to take them back (record
+  0017). A skill's folder has the name the skill is installed and typed
+  under, so that a script that reaches another skill by `../kt-<name>/`
+  finds it in the clone and in an install. The installer fills the skill's installed path in for
   `{{skill_dir}}` in each `SKILL.md`. The tests of `install.py` are in
   `test_install.py` beside it, and they install Codex, which needs
   `tomlkit`: `uv run --python ">=3.11" --with tomlkit python3 -m unittest`
