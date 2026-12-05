@@ -187,13 +187,60 @@ def rendering_for(agent, home, env):
     )
 
 
-class SettingsLinesTest(unittest.TestCase):
+class SettingsPathsTest(unittest.TestCase):
     def test_the_variables_move_the_settings_file_and_the_cache_folder(self):
+        codex = install.PROFILES["codex"]
         env = {"CODEX_HOME": "/moved/codex", "XDG_CACHE_HOME": "/moved/cache"}
-        text = install.settings_lines(install.PROFILES["codex"], "/h", env)
-        self.assertIn("/moved/codex/config.toml", text)
-        self.assertIn("/moved/cache/gh-pr-watch", text)
-        self.assertNotIn("/h/.cache", text)
+        self.assertEqual(install.root(codex.settings_file, codex, "/h", env),
+                         "/moved/codex/config.toml")
+        self.assertEqual(install.settings_paths("/h", env)["watch_cache"], "/moved/cache/gh-pr-watch")
+        self.assertEqual(install.settings_paths("/h", {})["watch_cache"], "/h/.cache/gh-pr-watch")
+
+
+LIST_KEY = install.SettingKey(("t", "l"), install.RequiredEntries(("a", "b")))
+FLAG_KEY = install.SettingKey(("t", "f"), install.Scalar(True, default=None))
+ON_BY_DEFAULT_KEY = install.SettingKey(("f",), install.Scalar(True, default=True))
+
+
+class MissingSettingsTest(unittest.TestCase):
+    def test_each_document_gives_its_missing_keys(self):
+        # Each row holds a document, a SettingKey, and the key that
+        # `missing_key` returns, or None where the document meets it.
+        cases = {
+            "an absent list": ({}, LIST_KEY, LIST_KEY),
+            "a list that holds one of two entries": (
+                {"t": {"l": ["p", "a"]}}, LIST_KEY,
+                LIST_KEY._replace(value=install.RequiredEntries(("b",)))),
+            "a list that holds both": ({"t": {"l": ["b", "a"]}}, LIST_KEY, None),
+            "an absent Scalar without a default": ({"t": {}}, FLAG_KEY, FLAG_KEY),
+            # pi's `enableSkillCommands` is on while the key is absent.
+            "an absent Scalar whose default is its value": ({}, ON_BY_DEFAULT_KEY, None),
+            "a Scalar that reads another value": ({"f": False}, ON_BY_DEFAULT_KEY, ON_BY_DEFAULT_KEY),
+            "a Scalar that reads its value": ({"t": {"f": True}}, FLAG_KEY, None),
+        }
+        for name, (doc, key, missing) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(install.missing_key(doc, key), missing)
+
+    def test_a_setting_is_listed_with_its_unmet_keys_only(self):
+        s = install.Setting("r", (FLAG_KEY, LIST_KEY))
+        self.assertEqual(install.missing_settings({"t": {"f": True}}, [s]),
+                         [s._replace(keys=(LIST_KEY,))])
+        self.assertEqual(install.missing_settings({"t": {"f": True, "l": ["a", "b"]}}, [s]), [])
+
+    def test_a_key_below_a_value_or_a_list_that_is_no_list_is_refused(self):
+        # Each row holds a document that `checked_document` refuses, and the
+        # error names the file.
+        cases = {
+            "a part of the path that holds a value, such as `multi_agent_v2 = true`": (
+                {"t": True}, FLAG_KEY),
+            "a RequiredEntries key that holds a string": ({"t": {"l": "a"}}, LIST_KEY),
+        }
+        for name, (doc, key) in cases.items():
+            with self.subTest(name):
+                with self.assertRaises(install.InstallError) as raised:
+                    install.checked_document(doc, [key], "/h/config.toml")
+                self.assertIn("/h/config.toml", str(raised.exception))
 
 
 class RenderingTest(unittest.TestCase):
@@ -648,25 +695,20 @@ class InstallRoundTripTest(unittest.TestCase):
         with open(target, "rb") as f:
             self.assertEqual(f.read(), b"mine\n")
 
-    def test_an_install_prints_the_settings_of_each_profile(self):
+    def test_without_an_answer_the_missing_settings_are_printed_and_nothing_is_applied(self):
         state = os.path.join(self.home, ".local", "state", "katai")
-        # Each row holds the settings file that the printed settings name, and
-        # a word that they hold: a folder katai keeps, or the setting of pi.
-        # The lines of the changes open with the agent's name, and the
-        # settings follow them, so the first other line is their header.
-        cases = {
-            "claude": (os.path.join(self.home, ".claude", "settings.json"), state),
-            "codex": (os.path.join(self.home, ".codex", "config.toml"),
-                      os.path.join(self.home, ".cache", "gh-pr-watch")),
-            "pi": (os.path.join(self.home, ".pi", "agent", "settings.json"),
-                   "enableSkillCommands"),
-        }
-        for agent, expected in cases.items():
-            with self.subTest(agent):
-                _, out, _ = self.run_installer("install", agent)
-                settings = [l for l in out.splitlines() if not l.startswith(agent + ": ")]
-                self.assertIn(expected[0], settings[0])
-                self.assertIn(expected[1], "\n".join(settings))
+        # pi meets its setting while the key is absent, so its file sets it
+        # false to be listed.
+        pi_file = os.path.join(self.home, ".pi", "agent", "settings.json")
+        self.write(pi_file, b'{"enableSkillCommands": false}')
+        status, out, _ = self.run_installer("install", "claude", "codex", "pi")
+        self.assertEqual(status, 0)
+        for key in (state, os.path.join(self.home, ".cache", "gh-pr-watch"),
+                    "network_access", "expose_spawn_agent_model_overrides", "enableSkillCommands"):
+            self.assertIn(key, out)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".codex", "config.toml")))
+        with open(pi_file) as f:
+            self.assertEqual(json.load(f), {"enableSkillCommands": False})
 
     def test_an_uninstall_prints_no_settings(self):
         self.run_installer("install", "claude", "codex")

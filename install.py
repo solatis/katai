@@ -60,7 +60,7 @@ LEFT_OUT_PATTERNS = ("test_*.py", ".*")
 # The manifest lies in katai's state folder, beside the folders where katai
 # keeps the plans of each repository. One file of the folder that Codex and
 # pi share belongs to both agents, so its record cannot live in either
-# agent's folder. The settings that the installer prints name the state
+# agent's folder. The settings that the installer lists name the state
 # folder too.
 STATE_FOLDER = (".local", "state", "katai")
 MANIFEST_PATH = STATE_FOLDER + ("install.json",)
@@ -105,6 +105,9 @@ ALLOWED_TOOLS_KEY = "allowed-tools"
 TOOL_RULE = re.compile(r"\w+\([^()]*\)")
 # A path in a rule stands between double quotes.
 QUOTED_PATH = re.compile(r'"([^"]+)"')
+# What `read_key` gives a key that a settings file does not hold. No value
+# that JSON or TOML holds is this object.
+ABSENT = object()
 
 
 # A subagent file is markdown with front matter, whose tools line names the
@@ -123,34 +126,46 @@ TomlForm = namedtuple("TomlForm", "")
 # the plugin gives a session, which the manifest records.
 Handover = namedtuple("Handover", "cli plugin marketplace tool")
 
+# The list at a key must hold each of `entries`, beside the person's own
+# entries.
+RequiredEntries = namedtuple("RequiredEntries", "entries")
+# The key must read `value`. An absent key reads as `default`, which is the
+# agent's own default, or None where katai relies on none.
+Scalar = namedtuple("Scalar", "value default")
+# One key that katai needs in a settings file. `path` holds the key's parts
+# from the top of the file, such as `("sandbox_workspace_write",
+# "network_access")`, and `value` is a RequiredEntries or a Scalar.
+SettingKey = namedtuple("SettingKey", "path value")
+# One item of the settings question. `reason` says in a user's words what the
+# setting lets katai do, and `keys` holds the SettingKey values that it
+# writes. An entry may hold `{{state_folder}}` or `{{watch_cache}}`, which
+# `filled_settings` fills.
+Setting = namedtuple("Setting", "reason keys")
+
 # Where one coding agent reads a skill and a subagent, and in which form.
 # `agent_folder` is the agent's own folder, as path parts below the home
 # folder, and `agent_folder_variable` is the environment variable that moves
 # it. A root is path parts below the home folder, or below the agent's own
 # folder where it opens with AGENT_FOLDER. `subagent_form` is a MarkdownForm
-# or a TomlForm. `settings` is a Settings, or None where katai needs no
-# setting of the agent. `gates_by_policy_file` says whether a skill that only
-# the owner may open gets a policy file, which is the only gate that Codex
-# reads. `default_models` maps a role to the model id that the agent passes
-# when it starts a subagent of that role, or to SESSION. An install records
-# them in the manifest, where `role_models.py` of kt-standards reads them, so
-# that no script of a skill names a vendor's model. The next run of `kt-start`
-# asks the owner for a role without an entry, and it asks nothing for a role
-# on SESSION. `allow_file` is the agent's settings file, as parts that `root`
-# takes, where the installer writes the permission rules of the skills'
-# `allowed-tools` lines, or None where the agent reads no such rules.
-# `handover` is a Handover, or None where katai knows no handover plugin of
-# the agent.
+# or a TomlForm. `settings_file` is the file where the agent keeps its
+# settings, as parts that `root` takes, which the installer reads as JSON or
+# TOML by its ending. `settings` holds the Setting values that katai needs of
+# the agent. `gates_by_policy_file` says whether a skill that only the owner
+# may open gets a policy file, which is the only gate that Codex reads.
+# `default_models` maps a role to the model id that the agent passes when it
+# starts a subagent of that role, or to SESSION. An install records them in
+# the manifest, where `role_models.py` of kt-standards reads them, so that no
+# script of a skill names a vendor's model. The next run of `kt-start` asks
+# the owner for a role without an entry, and it asks nothing for a role on
+# SESSION. `writes_allow_rules` says whether the installer writes the
+# permission rules of the skills' `allowed-tools` lines into the settings
+# file. `handover` is a Handover, or None where katai knows no handover
+# plugin of the agent.
 Profile = namedtuple(
     "Profile",
-    "agent_folder agent_folder_variable skills_root subagents_root subagent_form settings"
-    " gates_by_policy_file default_models allow_file handover",
+    "agent_folder agent_folder_variable skills_root subagents_root subagent_form settings_file"
+    " settings gates_by_policy_file default_models writes_allow_rules handover",
 )
-# The settings that katai needs of one agent. `file` is the file in which the
-# agent keeps its settings, as parts that `root` takes. `lines` holds one line
-# per setting, with the setting's key and why katai needs it, and with
-# `{{state_folder}}` and `{{watch_cache}}` where the line names a path.
-Settings = namedtuple("Settings", "file lines")
 
 PROFILES = {
     # Claude Code reads skills from `skills/` and subagents from `agents/` in
@@ -162,14 +177,17 @@ PROFILES = {
         skills_root=(AGENT_FOLDER, "skills"),
         subagents_root=(AGENT_FOLDER, "agents"),
         subagent_form=MarkdownForm({READ: "Read, Grep, Glob", RUN: "Read, Grep, Glob, Bash"}),
+        settings_file=(AGENT_FOLDER, "settings.json"),
         # Claude Code grants its file tools a folder outside the project by
-        # `permissions.additionalDirectories`. The review watch runs as a
-        # shell command, which writes its cache folder without that setting,
-        # as the watches of this repository's own builds have.
-        settings=Settings((AGENT_FOLDER, "settings.json"), (
-            '`permissions.additionalDirectories` lists "{{state_folder}}": katai keeps '
-            "its plans and notes there, outside the project",
-        )),
+        # `permissions.additionalDirectories`. The review watch needs no
+        # setting, because it runs as a shell command, which writes its
+        # cache folder without one.
+        settings=(
+            Setting("Lets Claude Code read and write katai's plans and notes, which live outside "
+                    "your projects.",
+                    (SettingKey(("permissions", "additionalDirectories"),
+                                RequiredEntries(("{{state_folder}}",))),)),
+        ),
         gates_by_policy_file=False,
         # Claude Code takes only its aliases as the model of a call. The
         # smallest model explores, a mid-size model traces, and judge runs on
@@ -179,7 +197,7 @@ PROFILES = {
         # is open. After a handover no skill is open, so the same rules go
         # into `permissions.allow` of the settings, where they hold in every
         # session.
-        allow_file=(AGENT_FOLDER, "settings.json"),
+        writes_allow_rules=True,
         handover=Handover("claude", "handover@handover", "solatis/claude-code-handover",
                           "mcp__handover__handover"),
     ),
@@ -191,29 +209,36 @@ PROFILES = {
         skills_root=(".agents", "skills"),
         subagents_root=(AGENT_FOLDER, "agents"),
         subagent_form=TomlForm(),
+        settings_file=(AGENT_FOLDER, "config.toml"),
         # Codex's sandbox writes outside the project only below
         # `writable_roots`, and reaches the network only with
         # `network_access`, both in the table `[sandbox_workspace_write]`.
-        settings=Settings((AGENT_FOLDER, "config.toml"), (
-            '`writable_roots` of `[sandbox_workspace_write]` lists "{{state_folder}}" and '
-            '"{{watch_cache}}": katai keeps its plans there, and the review watch its state',
-            "`network_access = true` in `[sandbox_workspace_write]`: `gh` reaches GitHub",
+        settings=(
+            Setting("Lets Codex write katai's plans and notes, and the state of its pull-request "
+                    "watch, which live outside your projects.",
+                    (SettingKey(("sandbox_workspace_write", "writable_roots"),
+                                RequiredEntries(("{{state_folder}}", "{{watch_cache}}"))),)),
+            Setting("Lets katai reach GitHub from Codex's sandbox, to open, watch and merge pull "
+                    "requests.",
+                    (SettingKey(("sandbox_workspace_write", "network_access"),
+                                Scalar(True, default=None)),)),
             # Codex's tool that starts a subagent takes a model only behind
-            # this feature. Its documentation does not name the setting, and
+            # this feature. Its documentation does not name the feature, and
             # its source does, in codex-rs/features/src/feature_configs.rs
             # (`MultiAgentV2ConfigToml`) and lib.rs (the key `multi_agent_v2`).
-            "`enabled = true` and `expose_spawn_agent_model_overrides = true` in "
-            "`[features.multi_agent_v2]`: a session passes the model of a subagent's role "
-            "when it starts the subagent; the setting comes from Codex's source, because its "
-            "documentation does not name it",
-        )),
+            Setting("Lets katai choose the model of each helper agent it starts.",
+                    (SettingKey(("features", "multi_agent_v2", "enabled"),
+                                Scalar(True, default=None)),
+                     SettingKey(("features", "multi_agent_v2", "expose_spawn_agent_model_overrides"),
+                                Scalar(True, default=None)))),
+        ),
         gates_by_policy_file=True,
         # Codex's documentation of its models describes `gpt-6-luna` as the
         # model for fast, narrowly scoped agents, which explore, and
         # `gpt-6.2-sol` as the model for everyday agents that plan and use
         # tools, which trace (https://learn.chatgpt.com/docs/models.md).
         default_models={"explore": "gpt-6-luna", "trace": "gpt-6.2-sol", "judge": SESSION},
-        allow_file=None,
+        writes_allow_rules=False,
         handover=None,
     ),
     # pi reads user skills from `~/.agents/skills/` too. It has no subagents
@@ -228,18 +253,19 @@ PROFILES = {
         # The extension's `tools` line is a comma-separated list of pi's
         # built-in tools.
         subagent_form=MarkdownForm({READ: "read,grep,find,ls", RUN: "read,grep,find,ls,bash"}),
+        settings_file=(AGENT_FOLDER, "settings.json"),
         # pi asks for no permission and has no sandbox. The person types a
         # skill as `/skill:<name>` in pi only while `enableSkillCommands` is
-        # on, which is its default.
-        settings=Settings((AGENT_FOLDER, "settings.json"), (
-            "`enableSkillCommands` stays true, its default: a stage is typed in pi as "
-            "`/skill:kt-start` only while it is on",
-        )),
+        # on, which it is while the key is absent.
+        settings=(
+            Setting("Lets you start katai's stages as `/skill:kt-start`.",
+                    (SettingKey(("enableSkillCommands",), Scalar(True, default=True)),)),
+        ),
         gates_by_policy_file=False,
         # pi reaches the models of any provider, so katai knows no default
         # for explore and trace, and the seed asks the user for them.
         default_models={"judge": SESSION},
-        allow_file=None,
+        writes_allow_rules=False,
         handover=None,
     ),
 }
@@ -855,6 +881,65 @@ def write_settings(path, settings):
     os.replace(temporary, path)
 
 
+def checked_document(doc, keys, file):
+    """Return doc, a settings document read from file, after checking that
+    each path of keys can be read and written in it.
+
+    Raises InstallError that names file and the key's path where a part of
+    the path holds no table, or where the key of a RequiredEntries holds no
+    list.
+    """
+    for k in keys:
+        table = doc
+        for part in k.path[:-1]:
+            table = table.get(part, {})
+            # A part that holds a value other than a table, such as
+            # `multi_agent_v2 = true`, stops the run, because a write below
+            # it would replace the person's value.
+            if not isinstance(table, dict):
+                raise InstallError("%s: %s holds no table" % (file, ".".join(k.path)))
+        # JSON's array and tomlkit's array both read as a Python list.
+        if isinstance(k.value, RequiredEntries) and \
+                not isinstance(table.get(k.path[-1], []), list):
+            raise InstallError("%s: %s holds no list" % (file, ".".join(k.path)))
+    return doc
+
+
+def read_key(doc, path):
+    """Return the value at path in doc, a document that `checked_document`
+    checked, or ABSENT where doc does not hold it."""
+    for part in path:
+        if part not in doc:
+            return ABSENT
+        doc = doc[part]
+    return doc
+
+
+def missing_key(doc, key):
+    """Return key as far as doc does not meet it: a RequiredEntries with only
+    the entries that its list lacks, the key itself for an unmet Scalar, or
+    None where doc meets it."""
+    present = read_key(doc, key.path)
+    if isinstance(key.value, RequiredEntries):
+        lacking = tuple(e for e in key.value.entries if present is ABSENT or e not in present)
+        return key._replace(value=RequiredEntries(lacking)) if lacking else None
+    # An absent key reads as the Scalar's default, so pi's
+    # `enableSkillCommands` is unmet only where the person set it false.
+    value = key.value.default if present is ABSENT else present
+    return None if value == key.value.value else key
+
+
+def missing_settings(doc, settings):
+    """Return each Setting of settings that doc does not meet, with only its
+    unmet keys, as `missing_key` gives them."""
+    missing = []
+    for s in settings:
+        keys = tuple(m for m in (missing_key(doc, k) for k in s.keys) if m)
+        if keys:
+            missing.append(s._replace(keys=keys))
+    return missing
+
+
 def plugin_state(listing, plugin):
     """Return "enabled", "disabled" or "missing" for plugin in listing, the
     JSON list of the agent's plugins, each an object with `id` and `enabled`.
@@ -960,24 +1045,42 @@ def ask_on_terminal(question):
     return input(question + " [y/N] ").strip().lower() in ("y", "yes")
 
 
-def settings_lines(profile, home, env):
-    """Return the text printed after an install: each setting of the
-    profile, with the absolute paths of its folders filled in, or nothing
-    where the profile names no setting."""
-    if profile.settings is None:
-        return ""
-    # The settings file lies in the folder that `root` gives, so it follows
-    # the agent's variable as an install does.
-    settings_file = root(profile.settings.file, profile, home, env)
+def settings_paths(home, env):
+    """Return the folders that a Setting names, by placeholder: the state
+    folder, and the cache folder of the review watch."""
     moved_cache = env.get("XDG_CACHE_HOME")
+    # The review watch keeps its state below `XDG_CACHE_HOME` where that
+    # variable is set, and below `~/.cache` otherwise.
     cache = os.path.abspath(moved_cache) if moved_cache else os.path.join(home, CACHE_FOLDER)
-    paths = {
+    return {
         "state_folder": os.path.join(home, *STATE_FOLDER),
         "watch_cache": os.path.join(cache, WATCH_FOLDER),
     }
-    lines = ["katai needs these settings in %s:" % settings_file]
-    lines += ["- " + fill(s, paths) for s in profile.settings.lines]
-    return "\n".join(lines) + "\n"
+
+
+def filled_settings(settings, paths):
+    """Return settings with each placeholder in an entry filled from paths."""
+    def filled(k):
+        if isinstance(k.value, RequiredEntries):
+            return k._replace(value=RequiredEntries(tuple(fill(e, paths) for e in k.value.entries)))
+        return k
+
+    return tuple(s._replace(keys=tuple(filled(k) for k in s.keys)) for s in settings)
+
+
+def setting_lines(s):
+    """Return the lines that show the person setting s: its reason, then each
+    key with what katai writes there."""
+    lines = ["- " + s.reason]
+    for k in s.keys:
+        # Each value is written as JSON, which reads the same as TOML for a
+        # path and a boolean, such as `"/h/.local/state/katai"` and `true`.
+        if isinstance(k.value, RequiredEntries):
+            what = "add " + ", ".join(json.dumps(e) for e in k.value.entries)
+        else:
+            what = "set to " + json.dumps(k.value.value)
+        lines.append("    %s: %s" % (".".join(k.path), what))
+    return lines
 
 
 def parse_args(argv):
@@ -1028,9 +1131,9 @@ def install_agents(args, source, default_home, env, out, err, plugins=None):
     #    settings and remove the ones katai recorded and no longer wants, an
     #    uninstall wanting none. Then we check the handover plugin, for an
     #    install only, and record the rules and the tool with the files.
-    # 6. After an install, also a dry run, we print the settings that the
-    #    agent's profile names, also when nothing changed, because the person
-    #    may not have set them yet. An uninstall prints none.
+    # 6. After an install, also a dry run, we print the settings of the
+    #    agent's profile that its settings file does not meet yet. An
+    #    uninstall prints none.
     home, env = home_and_env(args.home, default_home, env)
     manifest = os.path.join(home, *MANIFEST_PATH)
     try:
@@ -1068,8 +1171,8 @@ def install_agents(args, source, default_home, env, out, err, plugins=None):
             if args.command == "install":
                 agent_record = AgentRecord(None, [])
             mine = recorded.agents.get(agent, AgentRecord(None, []))
-            if profile.allow_file:
-                settings_file = root(profile.allow_file, profile, home, env)
+            if profile.writes_allow_rules:
+                settings_file = root(profile.settings_file, profile, home, env)
                 settings = read_settings(settings_file)
                 wanted = allow_rules(rendered, roots[0])
                 added, removed, owned = allow_change(
@@ -1091,9 +1194,17 @@ def install_agents(args, source, default_home, env, out, err, plugins=None):
                 write_manifest(manifest,
                                next_manifest(recorded, decided, agent, defaults, agent_record))
 
-            # 6. print the settings
+            # 6. print the missing settings
             if args.command == "install":
-                out.write(settings_lines(profile, home, env))
+                settings_file = root(profile.settings_file, profile, home, env)
+                doc = read_settings(settings_file)
+                settings = filled_settings(profile.settings, settings_paths(home, env))
+                missing = missing_settings(
+                    checked_document(doc, [k for s in settings for k in s.keys], settings_file),
+                    settings)
+                if missing:
+                    out.write("katai needs these settings in %s:\n" % settings_file)
+                    out.write("".join(l + "\n" for s in missing for l in setting_lines(s)))
     except (InstallError, OSError) as e:
         print("install: %s" % e, file=err)
         return 2
