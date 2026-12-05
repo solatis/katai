@@ -25,9 +25,10 @@ script should just ask to do it all" (owner, 2026-12-05).
 `tomlkit`, so that `uv run install.py` brings it. The import is guarded, so
 that `python3 install.py` serves Claude Code and pi without it, and a run
 that names Codex without it stops before it writes anything, with one line
-that names the `uv run` command. It has one profile per agent. From a profile it computes every file that the
-agent gets, which the code calls the rendering, and it records every file
-it writes in a manifest with a hash per file.
+that names the `uv run` command. It has one profile per agent. From a
+profile it computes every file that the agent gets, which the code calls
+the rendering, and it records every file it writes in a manifest with a
+hash per file.
 
 A profile holds values, such as the folder for skills and the folder for
 subagents, and also forms, such as how a subagent file is written and which
@@ -110,15 +111,17 @@ katai keep its files outside the project and reach GitHub:
 `writable_roots` and `network_access` and the feature that lets a session
 pass a subagent's model in Codex
 ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)), and
-`enableSkillCommands` in pi.
+`enableSkillCommands` in pi. A run of Codex 0.172.0 on 2026-12-01 showed
+both sides: without the settings, a command in the sandbox could neither
+write the state folder nor reach GitHub, and with them it could.
 
 An install reads every settings file of the run before it writes anything,
 and a file that cannot be read, or a key that it cannot hold, stops the run
 there. A key below a value that is no table, such as below
 `multi_agent_v2 = true`, stops the run too, because a write below it would
-replace the person's value. The installer lists only the
-settings that each file still misses, and asks one yes or no for the whole
-run, before the first agent. A yes applies all of them, and a setting
+replace the person's value. The installer lists only the settings that each
+file still misses, and asks one yes or no for the whole run, before the
+first agent. A yes applies all of them, and a setting
 already in place is not listed, so a second install asks nothing. Without a
 terminal and in a dry run it asks nothing and prints the list (owner,
 2026-12-05). Under `--home` it asks too, because the settings files of a
@@ -138,10 +141,10 @@ the person may change it while the question waits, and it is written once,
 with the rules and, on yes, the settings. The write comes after the check of
 the handover plugin and before the manifest's write. A check that raises
 stops the run, and the file then holds no setting that the manifest does
-not record. An agent whose files are in
-conflict gets nothing written, its settings included. A JSON file is written
-back with two-space indent in its own order of keys, and `tomlkit` keeps the
-comments and the order of keys of a TOML file.
+not record. An agent whose files are in conflict gets nothing written, its
+settings included. A JSON file is written back with two-space indent in its
+own order of keys, and `tomlkit` keeps the comments and the order of keys
+of a TOML file.
 
 The manifest records, per agent, each key that the install wrote, in one of
 three forms:
@@ -151,10 +154,10 @@ three forms:
 - a key that the file did not hold;
 - a key that it changed, with the value before.
 
-A record stays across installs while the file still holds
-katai's value. A key that the person changes after katai wrote it is the
-person's, as a package manager treats a configuration file that its user
-edited, and its record goes (owner, 2026-12-05).
+A record stays across installs while the file still holds katai's value. A
+key that the person changes after katai wrote it is the person's, as a
+package manager treats a configuration file that its user edited, and its
+record goes (owner, 2026-12-05).
 
 An uninstall asks one yes or no whether to take back the settings that
 katai applied, and on yes restores exactly what the records say: it removes
@@ -175,9 +178,7 @@ under `--home` it runs no command of the agent, because the agent's plugins
 live in the real configuration. The manifest records the plugin's tool, or
 none, per agent, where `handover_tools.py` of kt-standards reads it. An
 uninstall leaves the plugin installed, because it is the person's after the
-install. A run of Codex 0.172.0 on 2026-12-01 showed both sides: without
-the settings, a command in the sandbox could neither write the state
-folder nor reach GitHub, and with them it could.
+install.
 
 The installer writes a file's bytes and keeps no mode, so an installed
 script is not executable, and a skill runs a shell script as
