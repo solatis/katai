@@ -217,7 +217,7 @@ class MissingSettingsTest(unittest.TestCase):
             "an absent Scalar whose default is its value": ({}, ON_BY_DEFAULT_KEY, None),
             "a Scalar that reads another value": ({"f": False}, ON_BY_DEFAULT_KEY, ON_BY_DEFAULT_KEY),
             "a Scalar that reads its value": ({"t": {"f": True}}, FLAG_KEY, None),
-            # Python reads `1 == True`.
+            # `1` is no boolean, so it does not meet katai's `true`.
             "a Scalar that reads 1 where it wants true": ({"t": {"f": 1}}, FLAG_KEY, FLAG_KEY),
         }
         for name, (doc, key, missing) in cases.items():
@@ -899,16 +899,19 @@ class InstallRoundTripTest(unittest.TestCase):
 
     def test_one_yes_applies_the_settings_of_every_agent_and_an_uninstall_takes_them_back(self):
         # A config.toml with a comment and a settings.json with the person's
-        # `model` exist before the install of claude, codex and pi. The
-        # install asks once and applies every setting, a second install asks
-        # nothing, and an uninstall with yes gives back both files as they
-        # were.
+        # `model` exist before the install of claude, codex and pi.
+        #
+        # 1. An install answered yes asks once and applies every setting.
+        # 2. A second install finds every setting in place and asks nothing.
+        # 3. An uninstall answered yes gives back both files as they were.
         rule = self.with_a_rule()
         state = os.path.join(self.home, ".local", "state", "katai")
         toml_before = "# mine\nmodel = \"o\"\n"
         self.write(os.path.join(self.home, ".codex", "config.toml"), toml_before.encode())
         self.write(os.path.join(self.home, ".claude", "settings.json"), b'{"model": "m"}')
         ask, asked = asker(True)
+
+        # 1. install with yes
         self.assertEqual(self.run_installer("install", "claude", "codex", "pi", ask=ask)[0], 0)
         self.assertEqual(len(asked), 1)
         toml = self.read(".codex", "config.toml")
@@ -924,9 +927,12 @@ class InstallRoundTripTest(unittest.TestCase):
             "model": "m", "permissions": {"allow": [rule], "additionalDirectories": [state]}})
         # pi meets its setting while the key is absent, so it gets no file.
         self.assertFalse(os.path.exists(os.path.join(self.home, ".pi", "agent", "settings.json")))
-        # A second install finds every setting in place and asks nothing.
+
+        # 2. install again
         self.assertEqual(self.run_installer("install", "claude", "codex", "pi", ask=ask)[0], 0)
         self.assertEqual(len(asked), 1)
+
+        # 3. uninstall with yes
         self.assertEqual(self.run_installer("uninstall", "claude", "codex", "pi", ask=ask)[0], 0)
         self.assertEqual(len(asked), 2)
         # tomlkit leaves the blank line that it put before the tables it
@@ -963,8 +969,8 @@ class InstallRoundTripTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.home, ".claude", "settings.json")))
 
     def test_a_manifest_that_records_no_written_keys_stops_the_run(self):
-        # The agent's record has the form that a katai before the applied
-        # settings wrote, with `allow` in place of `written_keys`.
+        # The agent's record has the form that an earlier katai wrote, with
+        # `allow` in place of `written_keys`.
         path = os.path.join(self.home, *install.MANIFEST_PATH)
         self.write(path, json.dumps({"files": {}, "agents": {
             "claude": {"handover_tool": None, "allow": []}}}).encode())

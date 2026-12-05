@@ -17,12 +17,12 @@ class InstallCommandTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, home)
         self.addCleanup(shutil.rmtree, elsewhere)
         # The test starts `python3` from the PATH, because an install of
-        # Claude Code needs no tomlkit. stdin reads from the null device, so
-        # that the settings question, which the installer asks under
-        # `--home` too, reaches nobody also where the tests run on a
-        # terminal.
+        # Claude Code needs no tomlkit.
         done = subprocess.run(
             ["python3", os.path.join(CLONE, "install.py"), "install", "claude", "--home", home],
+            # stdin reads from the null device, so that the settings
+            # question, which the installer asks under `--home` too, reaches
+            # nobody also where the tests run on a terminal.
             cwd=elsewhere, capture_output=True, text=True, stdin=subprocess.DEVNULL,
         )
         self.assertEqual(done.returncode, 0, done.stderr)
