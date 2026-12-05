@@ -15,7 +15,7 @@ This file is for agents that change katai itself.
   `allowed-tools` lines into the agent's settings and offers the handover
   plugin, and the manifest records the rules and the plugin's tool (record
   0017). For each agent it also lists the settings that the agent still
-  needs, asks once for the whole run, applies them, and records each key it
+  needs, asks once for the whole run, applies them on yes, and records each key it
   wrote in the manifest, and an uninstall asks to take them back (record
   0017). A skill's
   folder has the name the skill is installed and typed under, so that a script
