@@ -19,7 +19,9 @@ This file is for agents that change katai itself.
   that reaches another skill by `../kt-<name>/` finds it in the clone and in
   an install. The installer fills the skill's installed path in for
   `{{skill_dir}}` in each `SKILL.md`. The tests of `install.py` are in
-  `test_install.py` beside it: `python3 -m unittest` at the root.
+  `test_install.py` beside it, and they install Codex, which needs
+  `tomlkit`: `uv run --python ">=3.11" --with tomlkit python3 -m unittest`
+  at the root.
 - `e2e/` holds the one test that starts `install.py` as a program:
   `python3 -m unittest discover -s e2e`. The run at the root does not enter
   it.

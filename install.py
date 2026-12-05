@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
+# `uv run` reads the packages that this script needs from the block below.
+# /// script
+# dependencies = ["tomlkit"]
+# ///
 """Install katai's skills and their subagents into a coding agent.
 
-    python3 install.py install|uninstall <agent>... [--home DIR] [--dry-run] [--force]
+    uv run install.py install|uninstall <agent>... [--home DIR] [--dry-run] [--force]
 
 The agents are `claude`, `codex` and `pi`. Each has a profile that says where
 the agent reads skills and subagents, and in which form it reads a subagent.
@@ -12,6 +16,10 @@ whose profile names them, it also writes the permission rules of the skills'
 `allowed-tools` lines into the agent's settings, and offers the handover
 plugin (record 0021). An uninstall is an install of nothing, so it removes
 what an install wrote, and it leaves the plugin installed.
+
+`uv run` gives the installer the package `tomlkit`, which it needs to edit
+Codex's `config.toml`. `python3 install.py` serves Claude Code and pi
+without it.
 """
 
 import argparse
@@ -23,6 +31,14 @@ import re
 import subprocess
 import sys
 from collections import namedtuple
+
+try:
+    import tomlkit
+except ImportError:
+    # Claude Code and pi keep their settings as JSON, so the installer runs
+    # for them without tomlkit, and a read of a TOML file stops with the
+    # command that brings it.
+    tomlkit = None
 
 SKILLS_FOLDER = "skills"
 # Only a folder whose name opens with `kt-` is a skill, and its name is the
@@ -373,22 +389,6 @@ def rendered_skill(files, skill_dir, gates_by_policy_file):
     return rendered
 
 
-def toml_string(text):
-    """Return text as a TOML multi-line basic string, quotes included."""
-    # The backslash is escaped before the quote, or the backslash that
-    # escapes a quote would be escaped again.
-    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
-    # TOML takes no control character raw in a basic string other than the
-    # tab and the newline, so each other one is written as its escape, such
-    # as `\u0001`.
-    escaped = "".join(
-        c if c in "\t\n" or (ord(c) >= 0x20 and c != "\x7f") else "\\u%04x" % ord(c) for c in escaped
-    )
-    # TOML drops a newline right after the opening quotes, so this newline
-    # lets the text start on a line of its own and lose nothing.
-    return '"""\n' + escaped + '"""'
-
-
 def parse_subagent(path, text):
     """Return the Subagent that the text of a file of a `subagents/` folder describes.
 
@@ -451,9 +451,13 @@ def markdown_subagent(s, tools):
 def toml_subagent(s):
     """Return the subagent's file for Codex: name, description, and the body as
     developer instructions."""
-    return "name = %s\ndescription = %s\ndeveloper_instructions = %s\n" % (
-        toml_string(s.name), toml_string(s.description), toml_string(s.body),
-    )
+    doc = tomlkit.document()
+    doc["name"] = s.name
+    doc["description"] = s.description
+    # A multi-line string keeps the instructions readable as text in the
+    # file, and tomlkit escapes what TOML needs escaped.
+    doc["developer_instructions"] = tomlkit.string(s.body, multiline=True)
+    return tomlkit.dumps(doc)
 
 
 def subagent_file(profile, s):
@@ -790,20 +794,37 @@ def with_allow_rules(settings, added, removed):
     return {**rest, "permissions": permissions} if permissions else rest
 
 
-def read_settings(path):
-    """Return the settings file at path as a mapping, or an empty one where
-    it does not exist.
+def is_toml(path):
+    """Return whether the settings file at path is TOML, by its ending, and not JSON."""
+    return path.endswith(".toml")
 
-    Raises InstallError that names path where the file is no JSON object, or
-    its `permissions.allow` is no list.
+
+def read_settings(path):
+    """Return the settings file at path as a document, a dict for JSON and a
+    tomlkit document for TOML, by the file's ending, or an empty document
+    where the file does not exist.
+
+    Raises InstallError that names path where the file does not parse, where
+    a JSON file holds no object or its `permissions.allow` is no list, or
+    where tomlkit is missing for a TOML file, and then names
+    `uv run install.py`.
     """
+    toml = is_toml(path)
+    # The check comes before the file is opened, so that an install that
+    # names Codex stops without tomlkit also where `config.toml` does not
+    # exist yet.
+    if toml and tomlkit is None:
+        raise InstallError("%s: the installer needs the package tomlkit to edit this file; "
+                           "run it as `uv run install.py`" % path)
     try:
         with open(path) as f:
-            settings = json.load(f)
+            text = f.read()
     except FileNotFoundError:
-        return {}
+        return tomlkit.document() if toml else {}
+    try:
+        settings = tomlkit.parse(text) if toml else json.loads(text)
     except ValueError as e:
-        raise InstallError("%s: no JSON (%s)" % (path, e)) from e
+        raise InstallError("%s: no %s (%s)" % (path, "TOML" if toml else "JSON", e)) from e
     if not isinstance(settings, dict) or not isinstance(settings.get("permissions", {}), dict) \
             or not isinstance(settings.get("permissions", {}).get("allow", []), list):
         raise InstallError("%s: not an object whose permissions.allow is a list" % path)
@@ -811,21 +832,25 @@ def read_settings(path):
 
 
 def write_settings(path, settings):
-    """Write the settings at path as JSON with two-space indent, or remove the
-    file where the settings are empty."""
-    # Only an uninstall empties the settings, and then of the rules that an
-    # install wrote into a file that it may have created.
-    if not settings:
+    """Write settings at path in the format of the file's ending, or remove
+    the file where a JSON document has no key or a TOML document writes as
+    no text."""
+    if is_toml(path):
+        text = tomlkit.dumps(settings)
+    else:
+        # The person's own values may hold any text, which stays as it was
+        # written and is not escaped.
+        text = json.dumps(settings, indent=2, ensure_ascii=False) + "\n" if settings else ""
+    # A file that only katai's keys filled goes with them. A TOML file that
+    # still holds the person's comments writes as text, and stays.
+    if not text:
         if os.path.exists(path):
             os.remove(path)
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     temporary = path + ".katai.tmp"
     with open(temporary, "w") as f:
-        # The person's own values may hold any text, which stays as it was
-        # written and is not escaped.
-        json.dump(settings, f, indent=2, ensure_ascii=False)
-        f.write("\n")
+        f.write(text)
     # The rename leaves the old file whole where the process stops before it.
     os.replace(temporary, path)
 

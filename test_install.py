@@ -77,37 +77,6 @@ class NamesOfTheCloneTest(unittest.TestCase):
                 self.assertEqual(install.is_subagent(path), subagent)
 
 
-def toml_value(encoded):
-    """Return the text that a TOML parser reads from an encoded string."""
-    return tomllib.loads("v = " + encoded)["v"]
-
-
-class TomlStringTest(unittest.TestCase):
-    def test_each_named_text_comes_back(self):
-        cases = {
-            "plain text": "Reads the code.",
-            "a quote": 'say "yes"',
-            "three quotes": 'a """ b',
-            "a backslash": "a\\b",
-            "a backslash before a quote": 'a\\"b',
-            "a body that ends in a newline": "line one\nline two\n",
-        }
-        for name, text in cases.items():
-            with self.subTest(name):
-                self.assertEqual(toml_value(install.toml_string(text)), text)
-
-    def test_every_drawn_text_comes_back(self):
-        seed = random.randrange(1 << 32)
-        rng = random.Random(seed)
-        # Two characters that toml_string escapes by a backslash, the two
-        # control characters that it keeps raw, a letter, and two control
-        # characters that it writes as `\u` escapes.
-        alphabet = ['"', "\\", "\n", "\t", "a", "\x01", "\x7f"]
-        for _ in range(500):
-            text = "".join(rng.choice(alphabet) for _ in range(rng.randint(0, 12)))
-            self.assertEqual(toml_value(install.toml_string(text)), text, "seed %d" % seed)
-
-
 SUBAGENT_SOURCE = "---\nname: kt-x\ndescription: Reads code: it changes nothing\naccess: read\n---\n\nRead the code.\n"
 
 
