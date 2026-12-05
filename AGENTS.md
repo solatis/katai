@@ -24,7 +24,8 @@ This file is for agents that change katai itself.
   `{{skill_dir}}` in each `SKILL.md`. The tests of `install.py` are in
   `test_install.py` beside it, and they install Codex, which needs
   `tomlkit`: `uv run --python ">=3.11" --with tomlkit python3 -m unittest`
-  at the root.
+  at the root. The tests import `tomllib`, which needs Python 3.11, and `uv`
+  may pick an older Python without `--python`.
 - `e2e/` holds the one test that starts `install.py` as a program:
   `python3 -m unittest discover -s e2e`. The run at the root does not enter
   it.
