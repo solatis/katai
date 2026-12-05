@@ -194,7 +194,7 @@ class ReadStateTest(unittest.TestCase):
         # only `handover_tool` of each agent, and the test writes the other
         # fields so that the manifest is one that an install leaves.
         self.write_manifest(json.dumps({"files": {}, "agents": {
-            "claude": {"handover_tool": "tool-h", "allow": []}}}))
+            "claude": {"handover_tool": "tool-h", "written_keys": []}}}))
         s = state.state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertEqual(s.handover_tools, {"claude": "tool-h"})
 

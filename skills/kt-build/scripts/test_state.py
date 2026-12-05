@@ -128,7 +128,7 @@ class ReadStateTest(unittest.TestCase):
         os.makedirs(os.path.dirname(manifest), exist_ok=True)
         with open(manifest, "w") as f:
             f.write(json.dumps({"files": {}, "agents": {
-                "claude": {"handover_tool": "tool-h", "allow": []}}}))
+                "claude": {"handover_tool": "tool-h", "written_keys": []}}}))
         self.assertEqual(self.read([]).handover_tools, {"claude": "tool-h"})
 
     def test_a_plan_branch_that_is_no_local_branch_gets_the_state_of_its_pull_request(self):

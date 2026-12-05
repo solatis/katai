@@ -60,7 +60,7 @@ LEFT_OUT_PATTERNS = ("test_*.py", ".*")
 # The manifest lies in katai's state folder, beside the folders where katai
 # keeps the plans of each repository. One file of the folder that Codex and
 # pi share belongs to both agents, so its record cannot live in either
-# agent's folder. The settings that the installer lists name the state
+# agent's folder. The settings that the installer applies name the state
 # folder too.
 STATE_FOLDER = (".local", "state", "katai")
 MANIFEST_PATH = STATE_FOLDER + ("install.json",)
@@ -284,14 +284,41 @@ WrittenFile = namedtuple("WrittenFile", "sha256 agents")
 # `installs` maps each agent that an install recorded to its default models,
 # role -> model, and `agents` maps each such agent to its AgentRecord.
 Manifest = namedtuple("Manifest", "files installs agents")
+# An install records each key that it wrote into an agent's settings file, so
+# that an uninstall can take it back. Each record is one of three types.
+# AddedEntries holds the entries that katai added to the list at `path`,
+# without an entry the person had before, such as the permission rules at
+# `permissions.allow`.
+AddedEntries = namedtuple("AddedEntries", "path entries")
+# AddedKey says that katai wrote `value` at `path`, which the file did not
+# hold.
+AddedKey = namedtuple("AddedKey", "path value")
+# ChangedValue says that katai wrote `value` at `path` over the person's
+# value `before`.
+ChangedValue = namedtuple("ChangedValue", "path value before")
 # What an install records of one agent beside its files: the handover tool
-# that a session of the agent has, or None, and the permission rules that the
-# install added to the agent's settings, which an uninstall removes.
-AgentRecord = namedtuple("AgentRecord", "handover_tool allow")
+# that a session of the agent has, or None, and `written_keys`, the records
+# of the keys that the install wrote into the agent's settings file and that
+# the file still holds, the permission rules among them.
+AgentRecord = namedtuple("AgentRecord", "handover_tool written_keys")
+# Claude Code reads its permission rules from this key of `settings.json`.
+# An uninstall takes back their record without asking, because the install
+# wrote the rules without asking (ADR-0017).
+ALLOW_PATH = ("permissions", "allow")
+# One edit of a settings document, which `apply_edits` makes, and which the
+# installer prints before it makes it. ListEdit takes `removed` out of the
+# list at `path` and appends `added`.
+ListEdit = namedtuple("ListEdit", "path added removed")
+# ValueEdit writes `value` at `path`, and KeyRemoval deletes the key at
+# `path`.
+ValueEdit = namedtuple("ValueEdit", "path value")
+KeyRemoval = namedtuple("KeyRemoval", "path")
 # The commands that the installer runs and the question it asks, so that a
 # test passes its own. `run` takes a command as a list of words and returns
-# (exit status, stdout, stderr). `ask` takes a question and returns True for
-# yes, False for no, and None where nobody can answer, as without a terminal.
+# (exit status, stdout, stderr). It is None where the installer runs no
+# command of an agent, as under `--home`, and then no handover plugin is
+# checked. `ask` takes a question and returns True for yes, False for no,
+# and None where nobody can answer, as without a terminal.
 Plugins = namedtuple("Plugins", "run ask")
 # One step of an install: what happens to one path. `rendered_bytes` holds
 # what the rendering gives the path, for a write and for an adoption, whose
@@ -671,6 +698,44 @@ def read_skills(source):
     return skills
 
 
+def plain_value(v):
+    """Return v as a plain Python value, where tomlkit gave it as one of its
+    own types, such as a table or a string."""
+    return v.unwrap() if hasattr(v, "unwrap") else v
+
+
+def written_key_json(r):
+    """Return the manifest's JSON form of r, the record of one key that an
+    install wrote."""
+    # AddedEntries writes `entries`, ChangedValue writes `value` and
+    # `before`, and AddedKey writes only `value`, so that
+    # `parsed_written_key` tells the kinds apart by the keys of a form, also
+    # where `before` is null.
+    form = {"path": list(r.path)}
+    if isinstance(r, AddedEntries):
+        return {**form, "entries": list(r.entries)}
+    if isinstance(r, ChangedValue):
+        return {**form, "value": r.value, "before": r.before}
+    return {**form, "value": r.value}
+
+
+def parsed_written_key(d):
+    """Return the record that d, a record's JSON form as `written_key_json`
+    writes it, describes.
+
+    Raises KeyError or TypeError where d has another form, which
+    `read_manifest` reports.
+    """
+    path = tuple(d["path"])
+    if "entries" in d:
+        return AddedEntries(path, list(d["entries"]))
+    # The key's presence decides, because a ChangedValue may hold a `before`
+    # of null, which a test of the value would read as an AddedKey.
+    if "before" in d:
+        return ChangedValue(path, d["value"], d["before"])
+    return AddedKey(path, d["value"])
+
+
 def read_manifest(path):
     """Return the recorded Manifest, or one that records nothing where no
     manifest exists.
@@ -682,8 +747,9 @@ def read_manifest(path):
             data = json.load(f)
         files = {p: WrittenFile(e["sha256"], tuple(e["agents"])) for p, e in data["files"].items()}
         # A manifest of an earlier katai has no `installs` or no `agents`, and
-        # reads as one that records no install or no handover tool and no rule.
-        agents = {a: AgentRecord(r["handover_tool"], list(r["allow"]))
+        # reads as one that records no install, no handover tool and no key
+        # written into a settings file.
+        agents = {a: AgentRecord(r["handover_tool"], [parsed_written_key(k) for k in r["written_keys"]])
                   for a, r in data.get("agents", {}).items()}
         return Manifest(files, dict(data.get("installs", {})), agents)
     except FileNotFoundError:
@@ -713,7 +779,11 @@ def write_manifest(path, recorded):
         # test_handover_tools_reads_the_tool_that_the_install_records in
         # test_install.py hold the forms of `installs` and `agents` against
         # their readers.
-        agents = {a: r._asdict() for a, r in recorded.agents.items()}
+        # A record holds a path as a tuple and its kind in its type, so each
+        # goes through `written_key_json`.
+        agents = {a: {"handover_tool": r.handover_tool,
+                      "written_keys": [written_key_json(k) for k in r.written_keys]}
+                  for a, r in recorded.agents.items()}
         json.dump({"files": files, "installs": recorded.installs, "agents": agents}, f,
                   indent=2, sort_keys=True)
         f.write("\n")
@@ -792,32 +862,19 @@ def allow_rules(rendered, skills_root):
     return sorted(rules)
 
 
-def allow_change(present, wanted, recorded):
-    """Return (the rules to add, the rules to remove, the rules katai owns
-    after the change) for the settings' rules present, the rules wanted by
-    this install, and the rules that the manifest recorded as katai's.
+def entries_change(present, wanted, recorded):
+    """Return (the entries to add, the entries to remove, the entries katai
+    owns after the change) for the entries present in a list, the entries
+    this run wants there, and the entries that the manifest recorded as
+    katai's.
 
-    A rule the person had before katai wanted it stays the person's, so an
-    uninstall leaves it.
+    An entry the person had before katai wanted it stays the person's, so an
+    uninstall, which wants no entry, leaves it.
     """
-    owned = [r for r in wanted if r in recorded or r not in present]
-    added = [r for r in wanted if r not in present]
-    removed = [r for r in recorded if r not in wanted and r in present]
+    owned = [e for e in wanted if e in recorded or e not in present]
+    added = [e for e in wanted if e not in present]
+    removed = [e for e in recorded if e not in wanted and e in present]
     return added, removed, owned
-
-
-def with_allow_rules(settings, added, removed):
-    """Return the settings with removed taken out of `permissions.allow` and
-    added put at its end, dropping `allow` and `permissions` where they are
-    left empty."""
-    permissions = dict(settings.get("permissions", {}))
-    allow = [r for r in permissions.get("allow", []) if r not in removed] + added
-    if allow:
-        permissions["allow"] = allow
-    else:
-        permissions.pop("allow", None)
-    rest = {k: v for k, v in settings.items() if k != "permissions"}
-    return {**rest, "permissions": permissions} if permissions else rest
 
 
 def is_toml(path):
@@ -831,9 +888,8 @@ def read_settings(path):
     where the file does not exist.
 
     Raises InstallError that names path where the file does not parse, where
-    a JSON file holds no object or its `permissions.allow` is no list, or
-    where tomlkit is missing for a TOML file, and then names
-    `uv run install.py`.
+    a JSON file holds no object, or where tomlkit is missing for a TOML file,
+    and then names `uv run install.py`.
     """
     toml = is_toml(path)
     # The check comes before the file is opened, so that an install that
@@ -851,9 +907,10 @@ def read_settings(path):
         settings = tomlkit.parse(text) if toml else json.loads(text)
     except ValueError as e:
         raise InstallError("%s: no %s (%s)" % (path, "TOML" if toml else "JSON", e)) from e
-    if not isinstance(settings, dict) or not isinstance(settings.get("permissions", {}), dict) \
-            or not isinstance(settings.get("permissions", {}).get("allow", []), list):
-        raise InstallError("%s: not an object whose permissions.allow is a list" % path)
+    # `checked_document` checks each key that the installer reads, such as
+    # `permissions.allow`, so only the top of the file is checked here.
+    if not isinstance(settings, dict):
+        raise InstallError("%s: no JSON object" % path)
     return settings
 
 
@@ -940,6 +997,190 @@ def missing_settings(doc, settings):
     return missing
 
 
+def keys_of(settings):
+    """Return the SettingKey values of every Setting of settings."""
+    return tuple(k for s in settings for k in s.keys)
+
+
+def rules_keys(profile, rules):
+    """Return the SettingKey that makes the agent's settings file hold the
+    permission rules, or none where the agent of profile reads no such
+    rules."""
+    return (SettingKey(ALLOW_PATH, RequiredEntries(tuple(rules))),) if profile.writes_allow_rules else ()
+
+
+def record_keys(records):
+    """Return the SettingKey that each record of records stands for, so that
+    a document can be checked for the paths that an uninstall writes."""
+    return tuple(
+        SettingKey(r.path, RequiredEntries(tuple(r.entries)) if isinstance(r, AddedEntries)
+                   else Scalar(r.value, None))
+        for r in records
+    )
+
+
+def kept_written_keys(doc, records):
+    """Return the records of records that doc still bears out: of an
+    AddedEntries the entries that its list still holds, and an AddedKey or a
+    ChangedValue whose key still reads katai's value."""
+    kept = []
+    for r in records:
+        present = read_key(doc, r.path)
+        if isinstance(r, AddedEntries):
+            held = [e for e in r.entries if present is not ABSENT and e in present]
+            if held:
+                kept.append(r._replace(entries=held))
+        # A key that no longer reads katai's value was changed by the person
+        # after katai wrote it, so the value is the person's and the record
+        # goes.
+        elif present is not ABSENT and present == r.value:
+            kept.append(r)
+    return kept
+
+
+def key_edit(doc, key, recorded):
+    """Return (the edit that makes doc meet key or None, the record of what
+    katai owns at key's path after it or None), where recorded is the last
+    install's record of that path or None."""
+    present = read_key(doc, key.path)
+    if isinstance(key.value, RequiredEntries):
+        added, removed, owned = entries_change(
+            [] if present is ABSENT else list(present), list(key.value.entries),
+            recorded.entries if recorded else [])
+        edit = ListEdit(key.path, added, removed) if added or removed else None
+        return edit, (AddedEntries(key.path, owned) if owned else None)
+    if (key.value.default if present is ABSENT else present) == key.value.value:
+        # A value that katai recorded and the file still holds stays katai's,
+        # and a value the person set before katai stays theirs, so only a
+        # record that doc bears out carries over.
+        kept = kept_written_keys(doc, [recorded] if recorded else [])
+        return None, (kept[0] if kept else None)
+    if present is ABSENT:
+        return ValueEdit(key.path, key.value.value), AddedKey(key.path, key.value.value)
+    return (ValueEdit(key.path, key.value.value),
+            ChangedValue(key.path, key.value.value, plain_value(present)))
+
+
+def install_edits(doc, keys, recorded):
+    """Return (the edits that make doc meet keys, the records of every key
+    that katai wrote and doc holds after the edits).
+
+    keys holds the SettingKey values that this run writes: the permission
+    rules always, and the settings of the question on yes. recorded holds the
+    records of the agent's last install.
+    """
+    # The records come from the last install and from this run. A record of
+    # the last install stays for each key that this run does not write, and
+    # each key that it writes gets an edit where doc does not meet it and a
+    # record of what katai owns there.
+    #
+    # 1. We keep each record of a key outside keys that doc still bears out,
+    #    so that a no leaves the record of an earlier yes.
+    # 2. We write each key of keys. A list goes through `entries_change`,
+    #    which adds the entries that the list lacks, drops the entries that
+    #    katai recorded and no longer wants, and says which entries katai
+    #    owns. A value that doc does not meet records the person's value
+    #    before as a ChangedValue, or an AddedKey where the key was absent,
+    #    so that an uninstall can put back what was there. A value that doc
+    #    meets keeps the record of the last install where it has one.
+
+    # 1. keep the records of the other keys
+    written = {k.path for k in keys}
+    records = kept_written_keys(doc, [r for r in recorded if r.path not in written])
+
+    # 2. write each key
+    last = {r.path: r for r in recorded}
+    edits = []
+    for k in keys:
+        edit, record = key_edit(doc, k, last.get(k.path))
+        edits += [edit] if edit else []
+        records += [record] if record else []
+    return edits, records
+
+
+def holds_comment(c):
+    """Return whether c, a list or a table of a settings document, holds a
+    comment line of the person's."""
+    # Only a tomlkit table keeps comment lines, in the body of its container.
+    return tomlkit is not None and isinstance(c, tomlkit.items.Table) and \
+        any(isinstance(i, tomlkit.items.Comment) for _, i in c.value.body)
+
+
+def is_empty_container(v):
+    """Return whether v is a list or a table that holds no entry, no key and
+    no comment."""
+    return isinstance(v, (list, dict)) and not v and not holds_comment(v)
+
+
+def apply_edits(doc, edits):
+    """Make each edit in doc, a document that `read_settings` returned, which
+    changes in place.
+
+    A path's missing tables are created, and a list or a table that an edit
+    leaves empty is deleted.
+    """
+    # The function changes doc in place, so that tomlkit keeps the comments
+    # and the key order of a TOML file, and the caller writes doc back.
+    #
+    # 1. We walk to the table that holds the edit's key, and create each
+    #    table that the path lacks.
+    # 2. We change the key: a ListEdit removes its entries from the list and
+    #    appends the added ones, a ValueEdit writes its value, and a
+    #    KeyRemoval deletes the key.
+    # 3. We delete the list or the tables that step 2 left empty, from the
+    #    key up the path, so that an uninstall leaves no `[features]` or
+    #    `permissions` that katai created. A TOML table that holds no key and
+    #    still holds a comment of the person's is not empty, and stays.
+    for e in edits:
+        # 1. walk to the key's table
+        table = doc
+        for part in e.path[:-1]:
+            if part not in table:
+                table[part] = {}
+            table = table[part]
+        key = e.path[-1]
+
+        # 2. change the key
+        if isinstance(e, ListEdit):
+            if key not in table:
+                table[key] = []
+            entries = table[key]
+            for x in e.removed:
+                entries.remove(x)
+            for x in e.added:
+                entries.append(x)
+        elif isinstance(e, ValueEdit):
+            table[key] = e.value
+        elif key in table:
+            del table[key]
+
+        # 3. delete what is left empty
+        for depth in range(len(e.path), 0, -1):
+            value = read_key(doc, e.path[:depth])
+            # A KeyRemoval leaves no value at the key itself, and the walk
+            # goes on to the table that held it.
+            if value is ABSENT:
+                continue
+            if not is_empty_container(value):
+                break
+            del read_key(doc, e.path[:depth - 1])[e.path[depth - 1]]
+
+
+def edit_lines(e):
+    """Return the lines that name edit e, as the installer prints each change
+    before it makes it: one line per entry of a list, and one line for a
+    value or a removal."""
+    key = ".".join(e.path)
+    if isinstance(e, ListEdit):
+        # An entry is printed as it is, because a permission rule holds
+        # quotes that JSON would escape.
+        return (["add %s to %s" % (x, key) for x in e.added]
+                + ["remove %s from %s" % (x, key) for x in e.removed])
+    if isinstance(e, ValueEdit):
+        return ["set %s to %s" % (key, json.dumps(e.value))]
+    return ["remove %s" % key]
+
+
 def plugin_state(listing, plugin):
     """Return "enabled", "disabled" or "missing" for plugin in listing, the
     JSON list of the agent's plugins, each an object with `id` and `enabled`.
@@ -981,6 +1222,19 @@ def agent_printer(agent, out):
     return lambda line: out.write("%s: %s\n" % (agent, line))
 
 
+def answered_yes(question, ask, dry_run):
+    """Ask question once through ask and return whether the person said yes.
+
+    A dry run, an ask of None and an answer of None ask nobody or reach
+    nobody, and return False.
+    """
+    # A dry run changes nothing, so it asks nothing, and the caller prints
+    # what it would have asked about.
+    if dry_run or ask is None:
+        return False
+    return ask(question) is True
+
+
 def checked_handover(agent, h, plugins, dry_run, out):
     """Return the tool of the handover plugin h where the agent has the
     plugin enabled after the check, or None, and print what happened.
@@ -989,9 +1243,9 @@ def checked_handover(agent, h, plugins, dry_run, out):
     """
     # 1. We read whether the plugin is enabled. A list that cannot be read,
     #    as where the agent's command is missing, leaves the handover off.
-    # 2. Where it is not, we ask, and print the commands where nobody
-    #    answers yes, so that the person can run them later. A dry run asks
-    #    nothing.
+    # 2. Where it is not, we ask through `answered_yes`, and print the
+    #    commands where nobody answers yes, so that the person can run them
+    #    later.
     # 3. On yes we run the commands. One may fail where its work is already
     #    done, such as a marketplace that is already added, so the list read
     #    again decides.
@@ -1010,7 +1264,7 @@ def checked_handover(agent, h, plugins, dry_run, out):
     commands = plugin_commands(h, state)
     question = ("The plugin %s is %s. It hands a session over to a fresh one between katai's "
                 "stages, which saves tokens. Install it now?" % (h.plugin, state))
-    if dry_run or not plugins.ask(question):
+    if not answered_yes(question, plugins.ask, dry_run):
         say("the handover plugin %s is %s; to use it, run:" % (h.plugin, state))
         for c in commands:
             say("  " + " ".join(c))
@@ -1083,6 +1337,49 @@ def setting_lines(s):
     return lines
 
 
+def question_list(agents, command, recorded, home, env):
+    """Return, per agent, the path of its settings file and what the
+    settings question lists for it: the missing Settings for an install, and
+    nothing for an uninstall.
+
+    Raises InstallError as `read_settings` and `checked_document` do.
+    """
+    paths = settings_paths(home, env)
+    listed = {}
+    for agent in agents:
+        profile = PROFILES[agent]
+        path = root(profile.settings_file, profile, home, env)
+        records = recorded.agents.get(agent, AgentRecord(None, [])).written_keys
+        doc = checked_document(read_settings(path), rules_keys(profile, ()) +
+                               keys_of(profile.settings) + record_keys(records), path)
+        settings = filled_settings(profile.settings, paths)
+        listed[agent] = (path, missing_settings(doc, settings) if command == "install" else [])
+    return listed
+
+
+def question_lines(listed):
+    """Return the lines that show what the settings question covers, per
+    settings file, or none where it covers nothing."""
+    lines = []
+    for path, items in listed.values():
+        if items:
+            lines.append("In %s:" % path)
+            lines += [l for s in items for l in setting_lines(s)]
+    return ["katai needs these settings:"] + lines if lines else []
+
+
+def settings_edits(doc, rules, settings, records, installing, yes):
+    """Return (the edits of an agent's settings document doc, the records of
+    what katai wrote there after them).
+
+    rules and settings hold the SettingKey values of the permission rules and
+    of the agent's settings, and records the records of its last install.
+    """
+    if installing:
+        return install_edits(doc, rules + (settings if yes else ()), records)
+    return install_edits(doc, rules, records)[0], []
+
+
 def parse_args(argv):
     """Parse `install | uninstall`, one or more agents, `--home`, `--dry-run`
     and `--force`."""
@@ -1099,66 +1396,91 @@ def parse_args(argv):
     return p.parse_args(argv)
 
 
-def install_agents(args, source, default_home, env, out, err, plugins=None):
+def install_agents(args, source, default_home, env, out, err, plugins):
     """Install or uninstall for each agent of args, print each change on out
     before it is applied, and return the exit status.
 
-    plugins runs the agent's plugin commands and asks the person, and None
-    leaves every handover plugin unchecked and records no handover tool.
+    plugins runs the agent's commands and asks the person. A `run` of None
+    checks no handover plugin, and an `ask` of None asks nobody.
 
     Returns 1 when a path of an agent is in conflict: that agent gets nothing
-    written, the agents handled before it stay as this run left them, and the
-    agents after it are not handled.
+    written, its settings included, the agents handled before it stay as this
+    run left them, and the agents after it are not handled.
     Returns 2 when an InstallError or an error of the file system stops the
     run, with the one line `install: <message>` on err, as the step check of
     the standards reports an error.
     """
-    # Each agent is handled alone, with the manifest as the agent before it
-    # left it, so that the second agent of a shared folder adopts what the
-    # first one wrote. The skills are read once, before the first agent.
+    # Each agent of the command is handled once and alone, with the manifest
+    # as the agent before it left it, so that the second agent of a shared
+    # folder adopts what the first one wrote. The skills are read once, and
+    # the settings question is asked once, before the first agent, so that
+    # one answer covers every agent of the run.
     #
-    # 1. We compute what the agent gets, which is nothing for an uninstall.
-    # 2. We decide each path's change from the manifest and the disk. Only the
-    #    paths of the rendering and of the manifest are read from the disk.
-    # 3. A conflict ends the run before any file of this agent is touched, so
-    #    that an agent's install is whole or absent.
-    # 4. We apply the changes and then record them, with the agent's default
-    #    models for an install. After a crash between the two, the next
-    #    install adopts each file that was written whole, and drops the record
-    #    of each file that was removed. A file cut short by the crash matches
-    #    no hash and is a conflict.
-    # 5. We add the permission rules that the install wants to the agent's
-    #    settings and remove the ones katai recorded and no longer wants, an
-    #    uninstall wanting none. Then we check the handover plugin, for an
-    #    install only, and record the rules and the tool with the files.
-    # 6. After an install, also a dry run, we print the settings of the
-    #    agent's profile that its settings file does not meet yet. An
-    #    uninstall prints none.
+    # 1. We list the settings that each agent's file still misses. Each file
+    #    passes `checked_document` for every key that the run may write. A
+    #    file that cannot be read, or a key that it cannot hold, stops the
+    #    run here, before anything is written.
+    # 2. We print the list and ask once whether to apply it. Without a
+    #    terminal and in a dry run nobody is asked, and a line under the list
+    #    says that the settings stay as they are.
+    # 3. For each agent we compute what it gets, which is nothing for an
+    #    uninstall, and decide each path's change from the manifest and the
+    #    disk. Only the paths of the rendering and of the manifest are read
+    #    from the disk.
+    # 4. A conflict ends the run before any file of this agent is touched, so
+    #    that an agent's install is whole or absent, its settings included.
+    # 5. We apply the changes. After a crash before step 7 records them, the
+    #    next install adopts each file that was written whole, and drops the
+    #    record of each file that was removed. A file cut short by the crash
+    #    matches no hash and is a conflict.
+    # 6. We check the handover plugin, for an install only, before the
+    #    settings are written, so that a check that fails leaves no setting
+    #    written and unrecorded.
+    # 7. We read the agent's settings file again, edit it once with the
+    #    permission rules and, on yes, the settings, write it, and record the
+    #    files, the default models, the written keys and the tool. The file is
+    #    read again because the person may have changed it while the
+    #    question waited. The rules need no yes, because without them every
+    #    command of a stage after a handover asks (ADR-0017).
     home, env = home_and_env(args.home, default_home, env)
     manifest = os.path.join(home, *MANIFEST_PATH)
+    installing = args.command == "install"
     try:
-        skills = with_parsed_subagents(read_skills(source)) if args.command == "install" else {}
-        for agent in args.agents:
-            # 1. compute what the agent gets
+        skills = with_parsed_subagents(read_skills(source)) if installing else {}
+
+        # 1. list what the question covers
+        # A second pass of an agent named twice would read katai's own first
+        # write as the person's value before.
+        agents = list(dict.fromkeys(args.agents))
+        listed = question_list(agents, args.command, read_manifest(manifest), home, env)
+
+        # 2. ask once
+        lines = question_lines(listed)
+        out.write("".join(l + "\n" for l in lines))
+        yes = bool(lines) and answered_yes("Apply these settings?", plugins.ask, args.dry_run)
+        if lines and not yes:
+            out.write("The settings stay as they are. You can set them yourself.\n")
+
+        paths = settings_paths(home, env)
+        for agent in agents:
+            # 3. compute and decide
             profile = PROFILES[agent]
             # An uninstall passes no defaults, which drops the agent's entry.
-            defaults = profile.default_models if args.command == "install" else None
+            defaults = profile.default_models if installing else None
             roots = (root(profile.skills_root, profile, home, env),
                      root(profile.subagents_root, profile, home, env))
             recorded = read_manifest(manifest)
             rendered = rendering(skills, profile, *roots)
-
-            # 2. decide
             on_disk = disk_hashes(set(rendered) | set(recorded.files))
             decided = decide_changes(rendered, recorded.files, on_disk, agent, args.force)
 
-            # 3. stop on a conflict
+            # 4. stop on a conflict
             found = [c for c in decided if c.kind == CONFLICT]
             if found:
                 print("\n".join(conflict_lines(found)), file=err)
                 return 1
 
-            # 4. apply
+            # 5. apply
             for c in decided:
                 print("%s: %s %s" % (agent, c.kind, c.path), file=out)
             # A dry run records nothing, so the second agent of a shared folder
@@ -1166,45 +1488,31 @@ def install_agents(args, source, default_home, env, out, err, plugins=None):
             if not args.dry_run:
                 apply_changes(decided, roots)
 
-            # 5. the rules and the handover, then record
-            agent_record = None
-            if args.command == "install":
-                agent_record = AgentRecord(None, [])
-            mine = recorded.agents.get(agent, AgentRecord(None, []))
-            if profile.writes_allow_rules:
-                settings_file = root(profile.settings_file, profile, home, env)
-                settings = read_settings(settings_file)
-                wanted = allow_rules(rendered, roots[0])
-                added, removed, owned = allow_change(
-                    settings.get("permissions", {}).get("allow", []), wanted, mine.allow)
-                for kind, rules in (("allow", added), ("disallow", removed)):
-                    for r in rules:
-                        print("%s: %s %s in %s" % (agent, kind, r, settings_file), file=out)
-                if (added or removed) and not args.dry_run:
-                    write_settings(settings_file, with_allow_rules(settings, added, removed))
-                if agent_record is not None:
-                    agent_record = agent_record._replace(allow=owned)
-            if agent_record is not None and profile.handover:
-                if plugins is None:
+            # 6. the handover
+            tool = None
+            if installing and profile.handover:
+                if plugins.run is None:
                     print("%s: the handover plugin is not checked" % agent, file=out)
                 else:
                     tool = checked_handover(agent, profile.handover, plugins, args.dry_run, out)
-                    agent_record = agent_record._replace(handover_tool=tool)
-            if not args.dry_run:
-                write_manifest(manifest,
-                               next_manifest(recorded, decided, agent, defaults, agent_record))
 
-            # 6. print the missing settings
-            if args.command == "install":
-                settings_file = root(profile.settings_file, profile, home, env)
-                doc = read_settings(settings_file)
-                settings = filled_settings(profile.settings, settings_paths(home, env))
-                missing = missing_settings(
-                    checked_document(doc, [k for s in settings for k in s.keys], settings_file),
-                    settings)
-                if missing:
-                    out.write("katai needs these settings in %s:\n" % settings_file)
-                    out.write("".join(l + "\n" for s in missing for l in setting_lines(s)))
+            # 7. edit the settings file, then record
+            path = listed[agent][0]
+            records = recorded.agents.get(agent, AgentRecord(None, [])).written_keys
+            rules = rules_keys(profile, allow_rules(rendered, roots[0]))
+            settings = keys_of(filled_settings(profile.settings, paths))
+            doc = checked_document(read_settings(path), rules + settings + record_keys(records), path)
+            edits, written = settings_edits(doc, rules, settings, records, installing, yes)
+            for e in edits:
+                for l in edit_lines(e):
+                    print("%s: %s in %s" % (agent, l, path), file=out)
+            if not args.dry_run:
+                if edits:
+                    apply_edits(doc, edits)
+                    write_settings(path, doc)
+                write_manifest(manifest, next_manifest(
+                    recorded, decided, agent, defaults,
+                    AgentRecord(tool, written) if installing else None))
     except (InstallError, OSError) as e:
         print("install: %s" % e, file=err)
         return 2
@@ -1217,8 +1525,10 @@ def main():
     source = os.path.dirname(os.path.abspath(__file__))
     home = os.path.expanduser("~")
     # A trial install below `--home` runs no command of an agent, because the
-    # agent's plugins live in the real configuration.
-    plugins = None if args.home else Plugins(run_command, ask_on_terminal)
+    # agent's plugins live in the real configuration. It still asks the
+    # settings question, because its settings files lie below the scratch
+    # folder.
+    plugins = Plugins(None if args.home else run_command, ask_on_terminal)
     sys.exit(install_agents(args, source, home, os.environ, sys.stdout, sys.stderr, plugins))
 
 

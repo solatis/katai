@@ -437,6 +437,18 @@ def fake_plugins(listings, answer):
     return install.Plugins(run, ask), ran, asked
 
 
+def asker(answer):
+    """Return an `ask` that gives answer to every question, as the person at
+    the terminal would, with the list of the questions it was asked."""
+    asked = []
+
+    def ask(question):
+        asked.append(question)
+        return answer
+
+    return ask, asked
+
+
 HANDOVER = install.PROFILES["claude"].handover
 ENABLED = json.dumps([{"id": HANDOVER.plugin, "enabled": True}])
 DISABLED = json.dumps([{"id": HANDOVER.plugin, "enabled": False}])
@@ -519,13 +531,96 @@ class AllowRulesTest(unittest.TestCase):
         }
         for name, (present, wanted, recorded, expected) in cases.items():
             with self.subTest(name):
-                self.assertEqual(install.allow_change(present, wanted, recorded), expected)
+                self.assertEqual(install.entries_change(present, wanted, recorded), expected)
 
-    def test_the_settings_keep_every_other_key(self):
-        settings = {"model": "m", "permissions": {"deny": ["d"], "allow": ["p", "a"]}}
-        self.assertEqual(install.with_allow_rules(settings, ["b"], ["a"]),
-                         {"model": "m", "permissions": {"deny": ["d"], "allow": ["p", "b"]}})
-        self.assertEqual(install.with_allow_rules({"permissions": {"allow": ["a"]}}, [], ["a"]), {})
+
+VALUE_PATH, LIST_PATH = ("t", "v"), ("t", "l")
+VALUE_KEY = install.SettingKey(VALUE_PATH, install.Scalar(True, default=None))
+ENTRIES_KEY = install.SettingKey(LIST_PATH, install.RequiredEntries(("a", "b")))
+RULES_KEY = install.SettingKey(install.ALLOW_PATH, install.RequiredEntries(("r",)))
+
+
+class InstallSettingsTest(unittest.TestCase):
+    def test_each_state_of_a_key_gives_its_edit_and_record(self):
+        # Each row holds a document, the keys that the run writes, the
+        # records of the last install, and the expected edits and records. A
+        # row without keys stands for a no, which writes no key of a setting.
+        added_key = install.AddedKey(VALUE_PATH, True)
+        cases = {
+            "an absent value": ({}, (VALUE_KEY,), [],
+                                [install.ValueEdit(VALUE_PATH, True)], [added_key]),
+            "a value the person set": (
+                {"t": {"v": False}}, (VALUE_KEY,), [],
+                [install.ValueEdit(VALUE_PATH, True)], [install.ChangedValue(VALUE_PATH, True, False)]),
+            "a list that lacks an entry, with a record of the other": (
+                {"t": {"l": ["p", "a"]}}, (ENTRIES_KEY,), [install.AddedEntries(LIST_PATH, ["a"])],
+                [install.ListEdit(LIST_PATH, ["b"], [])], [install.AddedEntries(LIST_PATH, ["a", "b"])]),
+            "a met value that katai recorded": (
+                {"t": {"v": True}}, (VALUE_KEY,), [added_key], [], [added_key]),
+            "a met value the person set before katai": ({"t": {"v": True}}, (VALUE_KEY,), [], [], []),
+            "a value the person changed after katai wrote it, and no": (
+                {"t": {"v": False}}, (), [added_key], [], []),
+            "a list entry of katai's the person removed, and no": (
+                {"t": {"l": ["b"]}}, (), [install.AddedEntries(LIST_PATH, ["a", "b"])],
+                [], [install.AddedEntries(LIST_PATH, ["b"])]),
+            # As for a rule that a skill no longer names, katai takes back an
+            # entry that it recorded and that no setting wants any more.
+            "an entry katai recorded and no longer wants, and yes": (
+                {"t": {"l": ["a", "b", "x"]}}, (ENTRIES_KEY,),
+                [install.AddedEntries(LIST_PATH, ["a", "b", "x"])],
+                [install.ListEdit(LIST_PATH, [], ["x"])], [install.AddedEntries(LIST_PATH, ["a", "b"])]),
+            "the rules' key with no settings key, after a no": (
+                {"t": {"v": True}}, (RULES_KEY,), [added_key],
+                [install.ListEdit(install.ALLOW_PATH, ["r"], [])],
+                [added_key, install.AddedEntries(install.ALLOW_PATH, ["r"])]),
+        }
+        for name, (doc, keys, recorded, edits, records) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(install.install_edits(doc, keys, recorded), (edits, records))
+
+
+class ApplyEditsTest(unittest.TestCase):
+    def test_each_edit_of_a_json_document_keeps_every_other_key(self):
+        # Each row holds a document, the edits, and the document after them.
+        cases = {
+            "a list edit": (
+                {"model": "m", "permissions": {"deny": ["d"], "allow": ["p", "a"]}},
+                [install.ListEdit(install.ALLOW_PATH, ["b"], ["a"])],
+                {"model": "m", "permissions": {"deny": ["d"], "allow": ["p", "b"]}}),
+            "a list edit that empties the list": (
+                {"permissions": {"allow": ["a"]}}, [install.ListEdit(install.ALLOW_PATH, [], ["a"])], {}),
+            "a value below tables that do not exist": (
+                {"model": "m"}, [install.ValueEdit(("a", "b", "c"), True)],
+                {"model": "m", "a": {"b": {"c": True}}}),
+            "a removal that empties its tables": (
+                {"model": "m", "a": {"b": {"c": True}}}, [install.KeyRemoval(("a", "b", "c"))],
+                {"model": "m"}),
+        }
+        for name, (doc, edits, after) in cases.items():
+            with self.subTest(name):
+                install.apply_edits(doc, edits)
+                self.assertEqual(doc, after)
+
+    def test_a_toml_table_that_holds_a_comment_stays(self):
+        doc = install.tomlkit.parse("[features]\n# mine\n\n[features.multi_agent_v2]\nenabled = true\n")
+        install.apply_edits(doc, [install.KeyRemoval(("features", "multi_agent_v2", "enabled"))])
+        self.assertEqual(install.tomlkit.dumps(doc), "[features]\n# mine\n\n")
+
+
+class ManifestRecordsTest(unittest.TestCase):
+    def test_each_kind_of_record_comes_back_from_its_json_form(self):
+        cases = {
+            "added entries": install.AddedEntries(("a", "b"), ["x", "y"]),
+            "an added key": install.AddedKey(("a",), True),
+            "a changed value": install.ChangedValue(("a",), True, False),
+            # The kinds differ by their keys, so a null before stays a
+            # ChangedValue.
+            "a changed value whose before is null": install.ChangedValue(("a",), True, None),
+        }
+        for name, r in cases.items():
+            with self.subTest(name):
+                form = json.loads(json.dumps(install.written_key_json(r)))
+                self.assertEqual(install.parsed_written_key(form), r)
 
 
 # EXPLORER has another name than SUBAGENT_SOURCE, so that the two install
@@ -556,13 +651,23 @@ class InstallRoundTripTest(unittest.TestCase):
         with open(path, "wb") as f:
             f.write(data)
 
-    def run_installer(self, *argv, env=None):
-        """Run install_agents with --home and return the status, stdout and stderr."""
+    def run_installer(self, *argv, env=None, ask=None):
+        """Run install_agents with --home and return the status, stdout and
+        stderr. ask answers the settings question, and None asks nobody."""
         out, err = io.StringIO(), io.StringIO()
         args = install.parse_args(list(argv) + ["--home", self.home])
         # A run that ignored `--home` would write below this folder and fail.
-        status = install.install_agents(args, self.source, "/nonexistent", env or {}, out, err)
+        status = install.install_agents(args, self.source, "/nonexistent", env or {}, out, err,
+                                        install.Plugins(None, ask))
         return status, out.getvalue(), err.getvalue()
+
+    def read(self, *parts):
+        with open(os.path.join(self.home, *parts)) as f:
+            return f.read()
+
+    def recorded_keys(self, agent):
+        manifest = install.read_manifest(os.path.join(self.home, *install.MANIFEST_PATH))
+        return manifest.agents[agent].written_keys
 
     def files_in(self, folder):
         return sorted(os.path.relpath(os.path.join(d, f), folder)
@@ -629,20 +734,31 @@ class InstallRoundTripTest(unittest.TestCase):
         self.write(settings_file, json.dumps({"model": "m", "permissions": {"allow": ["p"]}}).encode())
         status, out, _ = self.run_installer("install", "claude")
         self.assertEqual(status, 0)
-        self.assertIn("claude: allow " + rule, out)
+        self.assertIn(rule, out)
         with open(settings_file) as f:
             self.assertEqual(json.load(f), {"model": "m", "permissions": {"allow": ["p", rule]}})
-        self.assertEqual(install.read_manifest(os.path.join(self.home, *install.MANIFEST_PATH))
-                         .agents["claude"].allow, [rule])
+        self.assertEqual(self.recorded_keys("claude"), [install.AddedEntries(install.ALLOW_PATH, [rule])])
         self.assertEqual(self.run_installer("uninstall", "claude")[0], 0)
         with open(settings_file) as f:
             self.assertEqual(json.load(f), {"model": "m", "permissions": {"allow": ["p"]}})
 
-    def test_settings_that_are_no_json_object_stop_the_install(self):
-        self.write(os.path.join(self.home, ".claude", "settings.json"), b"[]")
-        status, _, err = self.run_installer("install", "claude")
-        self.assertEqual(status, 2)
-        self.assertIn("settings.json", err)
+    def test_a_settings_file_that_cannot_be_read_stops_the_run_before_any_write(self):
+        # Each row holds a settings file and what it holds. The run names pi
+        # first, so a stop after pi's files would show.
+        cases = {
+            "a settings.json that holds no object": ((".claude", "settings.json"), b"[]"),
+            "a permissions.allow that is a string": (
+                (".claude", "settings.json"), b'{"permissions": {"allow": "x"}}'),
+            "a config.toml that does not parse": ((".codex", "config.toml"), b"a = = b\n"),
+        }
+        for name, (parts, text) in cases.items():
+            with self.subTest(name):
+                self.home = self.folder("install-home-")
+                self.write(os.path.join(self.home, *parts), text)
+                status, _, err = self.run_installer("install", "pi", "claude", "codex")
+                self.assertEqual(status, 2)
+                self.assertIn(parts[-1], err)
+                self.assertEqual(self.files_in(self.home), [os.path.join(*parts)])
 
     def test_handover_tools_reads_the_tool_that_the_install_records(self):
         out, err = io.StringIO(), io.StringIO()
@@ -695,20 +811,82 @@ class InstallRoundTripTest(unittest.TestCase):
         with open(target, "rb") as f:
             self.assertEqual(f.read(), b"mine\n")
 
+    def with_a_rule(self):
+        """Give the skill of the source one permission rule, and return it as
+        an install below the home folder writes it."""
+        self.write(os.path.join(self.source, "skills", "kt-a", "SKILL.md"),
+                   b'---\nname: kt-a\nallowed-tools: Bash(python3 "{{skill_dir}}/scripts/a.py" *)'
+                   b'\n---\n\nRun\n')
+        return 'Bash(python3 "%s" *)' % os.path.join(self.home, ".claude", "skills", "kt-a",
+                                                    "scripts", "a.py")
+
+    def test_one_yes_applies_the_settings_of_every_agent(self):
+        # A config.toml with a comment and a settings.json with the person's
+        # `model` exist before the install of claude, codex and pi.
+        rule = self.with_a_rule()
+        state = os.path.join(self.home, ".local", "state", "katai")
+        toml_before = "# mine\nmodel = \"o\"\n"
+        self.write(os.path.join(self.home, ".codex", "config.toml"), toml_before.encode())
+        self.write(os.path.join(self.home, ".claude", "settings.json"), b'{"model": "m"}')
+        ask, asked = asker(True)
+        self.assertEqual(self.run_installer("install", "claude", "codex", "pi", ask=ask)[0], 0)
+        self.assertEqual(len(asked), 1)
+        toml = self.read(".codex", "config.toml")
+        self.assertTrue(toml.startswith(toml_before))
+        self.assertEqual(tomllib.loads(toml), {
+            "model": "o",
+            "sandbox_workspace_write": {
+                "writable_roots": [state, os.path.join(self.home, ".cache", "gh-pr-watch")],
+                "network_access": True},
+            "features": {"multi_agent_v2": {"enabled": True, "expose_spawn_agent_model_overrides": True}},
+        })
+        self.assertEqual(json.loads(self.read(".claude", "settings.json")), {
+            "model": "m", "permissions": {"allow": [rule], "additionalDirectories": [state]}})
+        # pi meets its setting while the key is absent, so it gets no file.
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".pi", "agent", "settings.json")))
+        # A second install finds every setting in place and asks nothing.
+        self.assertEqual(self.run_installer("install", "claude", "codex", "pi", ask=ask)[0], 0)
+        self.assertEqual(len(asked), 1)
+
     def test_without_an_answer_the_missing_settings_are_printed_and_nothing_is_applied(self):
+        # The answer is no. The cases in which nobody answers are rows of
+        # HandoverPluginTest, which reaches them through `answered_yes`.
+        rule = self.with_a_rule()
         state = os.path.join(self.home, ".local", "state", "katai")
         # pi meets its setting while the key is absent, so its file sets it
         # false to be listed.
         pi_file = os.path.join(self.home, ".pi", "agent", "settings.json")
         self.write(pi_file, b'{"enableSkillCommands": false}')
-        status, out, _ = self.run_installer("install", "claude", "codex", "pi")
+        ask, asked = asker(False)
+        status, out, _ = self.run_installer("install", "claude", "codex", "pi", ask=ask)
         self.assertEqual(status, 0)
+        self.assertEqual(len(asked), 1)
         for key in (state, os.path.join(self.home, ".cache", "gh-pr-watch"),
                     "network_access", "expose_spawn_agent_model_overrides", "enableSkillCommands"):
             self.assertIn(key, out)
         self.assertFalse(os.path.exists(os.path.join(self.home, ".codex", "config.toml")))
-        with open(pi_file) as f:
-            self.assertEqual(json.load(f), {"enableSkillCommands": False})
+        self.assertEqual(json.loads(self.read(".pi", "agent", "settings.json")),
+                         {"enableSkillCommands": False})
+        # The permission rules need no yes.
+        self.assertEqual(json.loads(self.read(".claude", "settings.json")),
+                         {"permissions": {"allow": [rule]}})
+
+    def test_a_conflict_after_yes_writes_no_setting_of_its_agent(self):
+        self.write(os.path.join(self.home, ".pi", "agent", "agents", "kt-y.md"), b"mine\n")
+        self.write(os.path.join(self.home, ".pi", "agent", "settings.json"),
+                   b'{"enableSkillCommands": false}')
+        ask, _ = asker(True)
+        self.assertEqual(self.run_installer("install", "claude", "pi", ask=ask)[0], 1)
+        self.assertEqual(json.loads(self.read(".pi", "agent", "settings.json")),
+                         {"enableSkillCommands": False})
+        self.assertIn("additionalDirectories", json.loads(self.read(".claude", "settings.json"))
+                      ["permissions"])
+
+    def test_an_agent_named_twice_is_installed_once(self):
+        ask, _ = asker(True)
+        self.assertEqual(self.run_installer("install", "codex", "codex", ask=ask)[0], 0)
+        self.assertIn(install.AddedKey(("sandbox_workspace_write", "network_access"), True),
+                      self.recorded_keys("codex"))
 
     def test_an_uninstall_prints_no_settings(self):
         self.run_installer("install", "claude", "codex")

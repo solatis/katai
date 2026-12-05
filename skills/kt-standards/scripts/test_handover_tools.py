@@ -23,8 +23,8 @@ class ReadHandoverToolsTest(unittest.TestCase):
     def test_each_manifest_gives_its_tools(self):
         # Each row holds the manifest's text, or None for no manifest, and
         # the tools read from it.
-        agents = {"claude": {"handover_tool": "t", "allow": []},
-                  "codex": {"handover_tool": None, "allow": []}}
+        agents = {"claude": {"handover_tool": "t", "written_keys": []},
+                  "codex": {"handover_tool": None, "written_keys": []}}
         cases = {
             "no manifest": (None, {}),
             "a manifest of an earlier katai": (json.dumps({"files": {}}), {}),
