@@ -230,7 +230,7 @@ class MissingSettingsTest(unittest.TestCase):
                          [s._replace(keys=(LIST_KEY,))])
         self.assertEqual(install.missing_settings({"t": {"f": True, "l": ["a", "b"]}}, [s]), [])
 
-    def test_a_key_below_a_value_or_a_list_that_is_no_list_is_refused(self):
+    def test_each_key_that_the_document_cannot_hold_is_refused(self):
         # Each row holds a document that `checked_document` refuses, and the
         # error names the file.
         cases = {
@@ -546,7 +546,9 @@ class InstallSettingsTest(unittest.TestCase):
     def test_each_state_of_a_key_gives_its_edit_and_record(self):
         # Each row holds a document, the keys that the run writes, the
         # records of the last install, and the expected edits and records. A
-        # row without keys stands for a no, which writes no key of a setting.
+        # no writes the rules' key alone, so a row without keys stands for a
+        # no of an agent without rules, and a row with RULES_KEY alone for a
+        # no of claude.
         added_key = install.AddedKey(VALUE_PATH, True)
         cases = {
             "an absent value": ({}, (VALUE_KEY,), [],
@@ -630,7 +632,7 @@ class SettingsRoundTripTest(unittest.TestCase):
         seed = random.randrange(1 << 32)
         rng = random.Random(seed)
         keys = install.keys_of(install.filled_settings(
-            install.PROFILES["codex"].settings + install.PROFILES["claude"].settings,
+            sum((p.settings for p in install.PROFILES.values()), ()),
             install.settings_paths("/h", {}))) + (RULES_KEY,)
         # The subtest names the seed also where a function raises.
         with self.subTest(seed=seed):
@@ -684,8 +686,8 @@ class ManifestRecordsTest(unittest.TestCase):
             "added entries": install.AddedEntries(("a", "b"), ["x", "y"]),
             "an added key": install.AddedKey(("a",), True),
             "a changed value": install.ChangedValue(("a",), True, False),
-            # The kinds differ by their keys, so a null before stays a
-            # ChangedValue.
+            # The kinds differ only by their keys, and a ChangedValue whose
+            # before is null must not come back as an AddedKey.
             "a changed value whose before is null": install.ChangedValue(("a",), True, None),
         }
         for name, r in cases.items():
@@ -724,10 +726,12 @@ class InstallRoundTripTest(unittest.TestCase):
 
     def run_installer(self, *argv, env=None, ask=None):
         """Run install_agents with --home and return the status, stdout and
-        stderr. ask answers the settings question, and None asks nobody."""
+        stderr. ask answers the question whether to apply or take back the
+        settings, and None asks nobody."""
         out, err = io.StringIO(), io.StringIO()
         args = install.parse_args(list(argv) + ["--home", self.home])
-        # A run that ignored `--home` would write below this folder and fail.
+        # A run that ignored `--home` would write below `/nonexistent` and
+        # fail.
         status = install.install_agents(args, self.source, "/nonexistent", env or {}, out, err,
                                         install.Plugins(None, ask))
         return status, out.getvalue(), err.getvalue()
@@ -803,6 +807,8 @@ class InstallRoundTripTest(unittest.TestCase):
         rule = 'Bash(python3 "%s" *)' % os.path.join(self.home, ".claude", "skills", "kt-a",
                                                     "scripts", "a.py")
         self.write(settings_file, json.dumps({"model": "m", "permissions": {"allow": ["p"]}}).encode())
+        # Nobody answers the settings question, so only the rules are
+        # written and recorded.
         status, out, _ = self.run_installer("install", "claude")
         self.assertEqual(status, 0)
         self.assertIn(rule, out)
@@ -825,6 +831,8 @@ class InstallRoundTripTest(unittest.TestCase):
                 self.home = self.folder("install-home-")
                 self.write(os.path.join(self.home, *parts), text)
                 status, _, err = self.run_installer("install", "pi", "claude", "codex")
+                # Status 2 is the installer's stop on an error, and 1 a
+                # conflict.
                 self.assertEqual(status, 2)
                 self.assertIn(parts[-1], err)
                 self.assertEqual(self.files_in(self.home), [os.path.join(*parts)])
@@ -928,7 +936,7 @@ class InstallRoundTripTest(unittest.TestCase):
         self.assertEqual(json.loads(self.read(".claude", "settings.json")), {"model": "m"})
 
     def test_an_uninstall_answered_no_leaves_the_settings_and_forgets_them(self):
-        rule = self.with_a_rule()
+        self.with_a_rule()
         state = os.path.join(self.home, ".local", "state", "katai")
         yes, _ = asker(True)
         self.assertEqual(self.run_installer("install", "claude", ask=yes)[0], 0)
@@ -936,24 +944,27 @@ class InstallRoundTripTest(unittest.TestCase):
         status, out, _ = self.run_installer("uninstall", "claude", ask=no)
         self.assertEqual(status, 0)
         self.assertEqual(len(asked), 1)
+        # The question lists the state folder that katai added to
+        # `permissions.additionalDirectories`.
         self.assertIn(state, out)
         # The rules go whatever the answer, because the install wrote them
         # without asking.
         self.assertEqual(json.loads(self.read(".claude", "settings.json")),
                          {"permissions": {"additionalDirectories": [state]}})
-        self.assertNotIn(rule, self.read(".claude", "settings.json"))
         self.assertFalse(os.path.exists(os.path.join(self.home, *install.MANIFEST_PATH)))
 
     def test_an_uninstall_asks_nothing_about_the_rules(self):
         # A no leaves claude with the rules recorded and no setting.
-        rule = self.with_a_rule()
+        self.with_a_rule()
         self.assertEqual(self.run_installer("install", "claude", ask=asker(False)[0])[0], 0)
         ask, asked = asker(True)
         self.assertEqual(self.run_installer("uninstall", "claude", ask=ask)[0], 0)
         self.assertEqual(asked, [])
-        self.assertFalse(os.path.exists(os.path.join(self.home, ".claude", "settings.json")), rule)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".claude", "settings.json")))
 
     def test_a_manifest_that_records_no_written_keys_stops_the_run(self):
+        # The agent's record has the form that a katai before the applied
+        # settings wrote, with `allow` in place of `written_keys`.
         path = os.path.join(self.home, *install.MANIFEST_PATH)
         self.write(path, json.dumps({"files": {}, "agents": {
             "claude": {"handover_tool": None, "allow": []}}}).encode())
@@ -964,7 +975,8 @@ class InstallRoundTripTest(unittest.TestCase):
 
     def test_an_uninstall_asks_nothing_where_katai_applied_no_setting(self):
         # The person had the setting of claude in place before katai, so the
-        # install lists nothing for claude and records nothing.
+        # install lists nothing for claude and records nothing. The install
+        # is answered no, so katai applies none of codex's settings either.
         state = os.path.join(self.home, ".local", "state", "katai")
         before = {"permissions": {"additionalDirectories": [state]}}
         self.write(os.path.join(self.home, ".claude", "settings.json"), json.dumps(before).encode())
@@ -979,7 +991,8 @@ class InstallRoundTripTest(unittest.TestCase):
 
     def test_a_no_prints_the_missing_settings_and_applies_none(self):
         # The answer is no. The cases in which nobody answers are rows of
-        # HandoverPluginTest, which reaches them through `answered_yes`.
+        # HandoverPluginTest, whose question goes through the same function
+        # as the settings question, `answered_yes`.
         rule = self.with_a_rule()
         state = os.path.join(self.home, ".local", "state", "katai")
         # pi meets its setting while the key is absent, so its file sets it
@@ -1012,13 +1025,16 @@ class InstallRoundTripTest(unittest.TestCase):
                       ["permissions"])
 
     def test_an_agent_named_twice_is_installed_once(self):
-        # A second pass of claude would list its plugins again, which the
-        # fake answers with one listing only.
+        # The fake answers one listing of the plugins, so a second pass of
+        # claude would fail.
         plugins, _, asked = fake_plugins([MISSING], False)
         args = install.parse_args(["install", "claude", "claude", "--home", self.home])
         self.assertEqual(install.install_agents(args, self.source, "/nonexistent", {},
                                                 io.StringIO(), io.StringIO(), plugins), 0)
         self.assertEqual(len([q for q in asked if HANDOVER.plugin in q]), 1)
+        # An install of codex named twice records the key that it added as
+        # an AddedKey, and the uninstall then deletes it, which leaves no
+        # config.toml.
         ask, _ = asker(True)
         self.assertEqual(self.run_installer("install", "codex", "codex", ask=ask)[0], 0)
         self.assertIn(install.AddedKey(("sandbox_workspace_write", "network_access"), True),

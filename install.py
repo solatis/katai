@@ -133,7 +133,8 @@ Handover = namedtuple("Handover", "cli plugin marketplace tool")
 # entries.
 RequiredEntries = namedtuple("RequiredEntries", "entries")
 # The key must read `value`. An absent key reads as `default`, which is the
-# agent's own default, or None where katai relies on none.
+# agent's own default. A default of None meets no value, so an absent key
+# then counts as missing.
 Scalar = namedtuple("Scalar", "value default")
 # One key that katai needs in a settings file. `path` holds the key's parts
 # from the top of the file, such as `("sandbox_workspace_write",
@@ -151,7 +152,8 @@ Setting = namedtuple("Setting", "reason keys")
 # it. A root is path parts below the home folder, or below the agent's own
 # folder where it opens with AGENT_FOLDER. `subagent_form` is a MarkdownForm
 # or a TomlForm. `settings_file` is the file where the agent keeps its
-# settings, as parts that `root` takes, which the installer reads as JSON or
+# settings, as path parts that the function `root` resolves as it resolves
+# the other roots, and the installer reads the file as JSON or
 # TOML by its ending. `settings` holds the Setting values that katai needs of
 # the agent. `gates_by_policy_file` says whether a skill that only the owner
 # may open gets a policy file, which is the only gate that Codex reads.
@@ -305,8 +307,9 @@ ChangedValue = namedtuple("ChangedValue", "path value before")
 # the file still holds, the permission rules among them.
 AgentRecord = namedtuple("AgentRecord", "handover_tool written_keys")
 # Claude Code reads its permission rules from this key of `settings.json`.
-# An uninstall takes back their record without asking, because the install
-# wrote the rules without asking (ADR-0017).
+# An uninstall removes the rules that katai added there whatever the answer
+# to the settings question, because the install wrote them without asking
+# (ADR-0017).
 ALLOW_PATH = ("permissions", "allow")
 # One edit of a settings document, which `apply_edits` makes, and which the
 # installer prints before it makes it. ListEdit takes `removed` out of the
@@ -507,6 +510,9 @@ def markdown_subagent(s, tools):
 def toml_subagent(s):
     """Return the subagent's file for Codex: name, description, and the body as
     developer instructions."""
+    # Only an install of Codex renders this file, and step 1 of
+    # `install_agents` has already stopped such a run without tomlkit, when
+    # `read_settings` read `config.toml`.
     doc = tomlkit.document()
     doc["name"] = s.name
     doc["description"] = s.description
@@ -703,7 +709,8 @@ def read_skills(source):
 
 def plain_value(v):
     """Return v as a plain Python value, where tomlkit gave it as one of its
-    own types, such as a table or a string."""
+    own types, such as a table or a string, so that the value before in a
+    ChangedValue and a value in a message are plain JSON."""
     return v.unwrap() if hasattr(v, "unwrap") else v
 
 
@@ -749,9 +756,11 @@ def read_manifest(path):
         with open(path) as f:
             data = json.load(f)
         files = {p: WrittenFile(e["sha256"], tuple(e["agents"])) for p, e in data["files"].items()}
-        # A manifest without `installs` or `agents` reads as one that records
-        # no install, no handover tool and no key written into a settings
-        # file. An agent's record without `written_keys` stops the run below.
+        # A manifest without `installs` or `agents`, as the first katai wrote
+        # it, reads as one that records no install, no handover tool and no
+        # key written into a settings file. An agent's record without
+        # `written_keys`, as a katai before the applied settings wrote it,
+        # raises KeyError, which the `except` below reports.
         agents = {a: AgentRecord(r["handover_tool"], [parsed_written_key(k) for k in r["written_keys"]])
                   for a, r in data.get("agents", {}).items()}
         return Manifest(files, dict(data.get("installs", {})), agents)
@@ -867,10 +876,12 @@ def allow_rules(rendered, skills_root):
 
 
 def entries_change(present, wanted, recorded):
-    """Return (the entries to add, the entries to remove, the entries katai
-    owns after the change) for the entries present in a list, the entries
-    this run wants there, and the entries that the manifest recorded as
-    katai's.
+    """Decide how a list changes so that it holds the entries this run wants.
+
+    present holds the entries of the list, wanted the entries that this run
+    wants there, and recorded the entries that the manifest recorded as
+    katai's. Returns (the entries to add, the entries to remove, the entries
+    that katai owns after the change).
 
     An entry the person had before katai wanted it stays the person's, so an
     uninstall, which wants no entry, leaves it.
@@ -892,8 +903,8 @@ def read_settings(path):
     where the file does not exist.
 
     Raises InstallError that names path where the file does not parse, where
-    a JSON file holds no object, or where tomlkit is missing for a TOML file,
-    and then names `uv run install.py`.
+    a JSON file holds no object, or where tomlkit is missing for a TOML file.
+    The message of the last case names the command `uv run install.py`.
     """
     toml = is_toml(path)
     # The check comes before the file is opened, so that an install that
@@ -903,7 +914,7 @@ def read_settings(path):
         raise InstallError("%s: the installer needs the package tomlkit to edit this file; "
                            "run it as `uv run install.py`" % path)
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             text = f.read()
     except FileNotFoundError:
         return tomlkit.document() if toml else {}
@@ -912,7 +923,8 @@ def read_settings(path):
     except ValueError as e:
         raise InstallError("%s: no %s (%s)" % (path, "TOML" if toml else "JSON", e)) from e
     # `checked_document` checks each key that the installer reads, such as
-    # `permissions.allow`, so only the top of the file is checked here.
+    # `permissions.allow`, so only the top of the file is checked here. A
+    # TOML document is always a table, so only a JSON file fails the check.
     if not isinstance(settings, dict):
         raise InstallError("%s: no JSON object" % path)
     return settings
@@ -924,10 +936,13 @@ def write_settings(path, settings):
     no text."""
     if is_toml(path):
         text = tomlkit.dumps(settings)
-    else:
+    elif settings:
         # The person's own values may hold any text, which stays as it was
-        # written and is not escaped.
-        text = json.dumps(settings, indent=2, ensure_ascii=False) + "\n" if settings else ""
+        # written and is not escaped. Both files are read and written as
+        # UTF-8.
+        text = json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
+    else:
+        text = ""
     # A file that only katai's keys filled goes with them. A TOML file that
     # still holds the person's comments writes as text, and stays.
     if not text:
@@ -936,7 +951,7 @@ def write_settings(path, settings):
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     temporary = path + ".katai.tmp"
-    with open(temporary, "w") as f:
+    with open(temporary, "w", encoding="utf-8") as f:
         f.write(text)
     # The rename leaves the old file whole where the process stops before it.
     os.replace(temporary, path)
@@ -1101,8 +1116,10 @@ def install_edits(doc, keys, recorded):
     # each key that it writes gets an edit where doc does not meet it and a
     # record of what katai owns there.
     #
-    # 1. We keep each record of a key outside keys that doc still bears out,
-    #    so that a no leaves the record of an earlier yes.
+    # 1. We keep each record of a key outside keys that doc still bears out.
+    #    A run whose settings question was answered no passes only the
+    #    rules' key, and keeps the records of the settings that an earlier
+    #    install applied.
     # 2. We write each key of keys. A list goes through `entries_change`,
     #    which adds the entries that the list lacks, drops the entries that
     #    katai recorded and no longer wants, and says which entries katai
@@ -1133,14 +1150,9 @@ def take_back_edits(doc, records):
     changed its key since.
     """
     edits = []
-    # A key that the person changed since katai wrote it stays as it is.
     for r in kept_written_keys(doc, records):
         if isinstance(r, AddedEntries):
-            # `entries_change` with no wanted entry removes only the entries
-            # that the list still holds, because the person may have removed
-            # one already.
-            _, removed, _ = entries_change(list(read_key(doc, r.path)), [], r.entries)
-            edits.append(ListEdit(r.path, [], removed))
+            edits.append(ListEdit(r.path, [], r.entries))
         elif isinstance(r, ChangedValue):
             edits.append(ValueEdit(r.path, r.before))
         else:
@@ -1151,11 +1163,12 @@ def take_back_edits(doc, records):
 def holds_comment(c):
     """Return whether c, a list or a table of a settings document, holds a
     comment line of the person's."""
-    # Only tomlkit keeps comment lines: a table in the body of its container,
-    # and an array in its own text, where a `#` of an empty array opens a
-    # comment, because no value is left to hold one.
+    # Without tomlkit every document is JSON, which holds no comment.
     if tomlkit is None:
         return False
+    # tomlkit keeps the person's comment lines. A table keeps them in the
+    # body of its container. An array keeps them in its own text, and an
+    # empty array holds no value, so each `#` in its text opens a comment.
     if isinstance(c, tomlkit.items.Table):
         return any(isinstance(i, tomlkit.items.Comment) for _, i in c.value.body)
     return isinstance(c, tomlkit.items.Array) and not c and "#" in c.as_string()
@@ -1185,7 +1198,10 @@ def apply_edits(doc, edits):
     # 3. We delete the list or the tables that step 2 left empty, from the
     #    key up the path, so that an uninstall leaves no `[features]` or
     #    `permissions` that katai created. A TOML table that holds no key and
-    #    still holds a comment of the person's is not empty, and stays.
+    #    still holds a comment of the person's is not empty, and stays. An
+    #    empty list or table that the person had before katai wrote below it
+    #    goes too, and so does an empty one that a ValueEdit puts back, so an
+    #    uninstall restores values and not empty containers (ADR-0017).
     for e in edits:
         # 1. walk to the key's table
         table = doc
@@ -1280,8 +1296,8 @@ def agent_printer(agent, out):
 def answered_yes(question, ask, dry_run):
     """Ask question once through ask and return whether the person said yes.
 
-    A dry run, an ask of None and an answer of None ask nobody or reach
-    nobody, and return False.
+    Returns False without asking in a dry run and where ask is None, and
+    returns False where ask returns None because nobody could answer.
     """
     # A dry run changes nothing, so it asks nothing, and the caller prints
     # what it would have asked about.
@@ -1359,7 +1375,9 @@ def settings_paths(home, env):
     folder, and the cache folder of the review watch."""
     moved_cache = env.get("XDG_CACHE_HOME")
     # The review watch keeps its state below `XDG_CACHE_HOME` where that
-    # variable is set, and below `~/.cache` otherwise.
+    # variable is set, and below `~/.cache` otherwise. A relative variable
+    # is resolved against the current folder, as `root` resolves an agent's
+    # variable.
     cache = os.path.abspath(moved_cache) if moved_cache else os.path.join(home, CACHE_FOLDER)
     return {
         "state_folder": os.path.join(home, *STATE_FOLDER),
@@ -1414,6 +1432,8 @@ def read_agent_documents(agents, recorded, home, env):
         profile = PROFILES[agent]
         path = root(profile.settings_file, profile, home, env)
         records = recorded.agents.get(agent, AgentRecord(None, [])).written_keys
+        # The check reads only the path and the kind of each key, so the
+        # rules need not be rendered yet and no placeholder needs a value.
         doc = checked_document(read_settings(path), rules_keys(profile, ()) +
                                keys_of(profile.settings) + keys_of_records(records), path)
         read[agent] = (path, doc, records)
@@ -1465,7 +1485,8 @@ def settings_edits(doc, rules, setting_keys, records, installing, yes):
     if installing:
         return install_edits(doc, rules + (setting_keys if yes else ()), records)
     # The rules' record goes whatever the answer, because the install wrote
-    # the rules without asking.
+    # the rules without asking. On no the settings stay, and the manifest
+    # forgets them with the agent, so that they become the person's.
     rules_records, asked = split_rules_records(records)
     return take_back_edits(doc, rules_records + (asked if yes else [])), []
 
@@ -1526,8 +1547,8 @@ def install_agents(args, source, default_home, env, out, err, plugins):
     #    record of each file that was removed. A file cut short by the crash
     #    matches no hash and is a conflict.
     # 6. We check the handover plugin, for an install only, before the
-    #    settings are written, so that a check that fails leaves no setting
-    #    written and unrecorded.
+    #    settings are written. A check that raises stops the run, and the
+    #    settings file then holds no setting that the manifest misses.
     # 7. We read the agent's settings file again, edit it once with the
     #    permission rules and, on yes, the settings, write it, and record the
     #    files, the default models, the written keys and the tool. An
@@ -1599,6 +1620,8 @@ def install_agents(args, source, default_home, env, out, err, plugins):
             doc = checked_document(read_settings(path),
                                    rules + setting_keys + keys_of_records(records), path)
             edits, written = settings_edits(doc, rules, setting_keys, records, installing, yes)
+            # A dry run answers no, so it prints the edits of the rules alone,
+            # and the list of step 2 shows the settings.
             for e in edits:
                 for l in edit_lines(e):
                     print("%s: %s in %s" % (agent, l, path), file=out)
