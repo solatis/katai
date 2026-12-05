@@ -33,7 +33,8 @@ an agent has, of one optional thing below, and of nothing else:
 - A subagent by its name, which starts with a fresh context and returns its
   last message. The session passes the subagent's model when it starts the
   subagent. Each agent takes a model there, and Codex takes one only behind
-  a feature that the installer prints among its settings
+  a feature that the installer lists among its settings and applies on the
+  person's yes
   ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)). Claude Code
   reads a subagent from `~/.claude/agents/*.md`. Codex
   reads a subagent from `~/.codex/agents/*.toml` and starts it with

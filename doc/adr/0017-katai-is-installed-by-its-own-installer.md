@@ -12,10 +12,20 @@ helper agent that a skill starts by its name
 asked for a general-purpose installer that changes each skill as it
 installs it, to fit the coding agent it goes into (owner, 2026-11-30).
 
+The installer first printed the settings that each agent needs, and the
+person edited them by hand. The owner then asked that it apply them, as an
+application tells its user what it needs, with one question for the whole
+run: "think of what an actual application would tell their user", and "The
+script should just ask to do it all" (owner, 2026-12-05).
+
 ## Decision
 
-`install.py` at the root installs katai, with the standard library only. It
-has one profile per agent. From a profile it computes every file that the
+`install.py` at the root installs katai, with the standard library, and with
+`tomlkit` for Codex's `config.toml`. A PEP 723 header in the script declares
+`tomlkit`, so that `uv run install.py` brings it. The import is guarded, so
+that `python3 install.py` serves Claude Code and pi without it, and a run
+that names Codex without it stops before it writes anything, with one line
+that names the `uv run` command. It has one profile per agent. From a profile it computes every file that the
 agent gets, which the code calls the rendering, and it records every file
 it writes in a manifest with a hash per file.
 
@@ -90,24 +100,64 @@ Code asks the person before every command that the skill's script prints for
 its next step. pi's documentation lists the key among the fields of a skill,
 and Codex does not read it.
 
-After an install, the installer prints the settings that the agent needs
-so that katai can keep its files outside the project and reach GitHub:
-`permissions.additionalDirectories` in Claude Code, and the sandbox's
-`writable_roots` and `network_access` in Codex. It writes none of them,
-because each opens a folder or the network, which the person decides.
+A profile describes each setting that katai needs of its agent as data: a
+reason in a user's words, which says what the setting lets katai do, and the
+keys it writes, each with a wanted value. A wanted value is a list that must
+hold some entries beside the person's own, or a key that must read one
+value, where an absent key reads as the agent's default. The settings let
+katai keep its files outside the project and reach GitHub:
+`permissions.additionalDirectories` in Claude Code, the sandbox's
+`writable_roots` and `network_access` and the feature that lets a session
+pass a subagent's model in Codex
+([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)), and
+`enableSkillCommands` in pi.
 
-The installer writes one key of one settings file: for Claude Code, one
-rule per entry of the skills' `allowed-tools` lines, with each path through
-another skill's folder resolved, into `permissions.allow` of
+An install reads every settings file of the run before it writes anything,
+and a file that cannot be read, or a key that it cannot hold, stops the run
+there. A key below a value that is no table is one such key, because a write
+below it would replace the person's value. The installer lists only the
+settings that each file still misses, and asks one yes or no for the whole
+run, before the first agent. A yes applies all of them, and a setting
+already in place is not listed, so a second install asks nothing. Without a
+terminal and in a dry run it asks nothing and prints the list (owner,
+2026-12-05). Under `--home` it asks too, because the settings files of a
+trial install lie below its scratch folder.
+
+The installer also writes the permission rules for Claude Code, without
+asking: one rule per entry of the skills' `allowed-tools` lines, with each
+path through another skill's folder resolved, into `permissions.allow` of
 `settings.json`. A skill's `allowed-tools` approve its commands only while
 the skill is open, and after a handover
 ([0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)) no skill is
-open, so without the rules each command of the next stage asks. The
-manifest records, per agent, the rules that the install added, and leaves
-out a rule that the file held before, so that an uninstall removes exactly
-katai's rules and keeps the person's. A settings file that is no JSON object
-stops the install before it writes anything into it. The file is written
-back as JSON with two-space indent, in its own order of keys.
+open, so without the rules each command of the next stage asks (owner,
+2026-12-03).
+
+Each agent's settings file is read again right before its write, because
+the person may change it while the question waits, and it is written once,
+with the rules and, on yes, the settings. The write comes after the check of
+the handover plugin and before the manifest's write, so that a check that
+fails leaves no setting written and unrecorded. An agent whose files are in
+conflict gets nothing written, its settings included. A JSON file is written
+back with two-space indent in its own order of keys, and `tomlkit` keeps the
+comments and the order of keys of a TOML file.
+
+The manifest records, per agent, each key that the install wrote: the
+entries that it added to a list, without an entry that the list held
+before, a key that the file did not hold, or a key that it changed, with
+the value before. A record stays across installs while the file still holds
+katai's value. A key that the person changes after katai wrote it is the
+person's, as a package manager treats a configuration file that its user
+edited, and its record goes (owner, 2026-12-05).
+
+An uninstall asks one yes or no whether to take back the settings that
+katai applied, and on yes restores exactly what the records say: it removes
+the entries and keys that katai added, and writes back the value before
+where katai changed one (owner, 2026-12-05, "Ask it"). A value that the
+person had before katai, or changed after it, stays. On no, or without a
+terminal, it leaves them and prints them. The permission rules go whatever
+the answer, because the install wrote them without asking. A list or a
+table that katai's keys leave empty goes with them, and a file that only
+katai's keys filled is removed.
 
 For Claude Code the installer also checks the handover plugin with
 `claude plugin list --json`. Where it is missing or disabled, it asks on a
@@ -138,8 +188,8 @@ each gated skill. A run of Codex on 2026-12-01 opened such a skill when the
 owner typed its name.
 
 In pi a stage is typed `/skill:kt-start`, which works while pi's setting
-`enableSkillCommands` is on, its default. The installer prints that line
-with pi's settings.
+`enableSkillCommands` is on. pi reads the key as on while it is absent, so
+the installer lists it only where the person set it false.
 
 A profile holds its agent's default model for each role, and each install
 records them in the manifest beside the files, where `role_models.py` of
@@ -160,11 +210,16 @@ starts the subagent ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)
   next install forgot the option
   ([0018](0018-each-subagent-runs-on-the-model-of-its-role.md)).
 
-- An edit of `~/.claude/settings.json` and `~/.codex/config.toml` for the
-  folders and the network, which opens what the person decides. The
-  permission rules of Claude Code are written, because the manifest records
-  each rule that the install added and the uninstall takes back exactly
-  those, which answers the reason that an edit could not be taken back.
+- Printing the settings for the person to set by hand. An application tells
+  its user what it needs and applies it (owner, 2026-12-05).
+- One question per agent or per setting. The installer is mechanical, and
+  katai needs every setting (owner, 2026-12-05).
+- A TOML editor written for katai. It is a second parser to maintain, and
+  its first mistake loses the person's comments or order (owner,
+  2026-12-05).
+- Reading `config.toml` with the standard library's `tomllib` and writing it
+  with `tomlkit`: two libraries for one file, and a yes would still need
+  `tomlkit`, which would then stop the run after the question.
 - Printing the permission rules for the person to paste. Without them every
   command of a stage after a handover asks, and a printed line is easy to
   miss (owner, 2026-12-03).
@@ -227,6 +282,18 @@ leaves the first agent installed.
 An installed skill does not survive a move of its folder. In Codex, only a
 subagent's text keeps it from writing. The key `allowed-tools` is in
 Claude Code's form, and only Claude Code acts on it.
+
+A run that names Codex needs `tomlkit`, which `uv run` brings, and the
+tests of the installer run under `uv` with `tomlkit`. A person who wants
+only some settings answers no and sets those by hand. An empty list or
+table that the person had before katai wrote below it goes with katai's
+keys, so an uninstall restores values and not empty containers. A person
+who sets a key back to katai's value by hand makes no record, and an
+uninstall leaves it. A crash between the write of a settings file and the
+manifest's write leaves the settings unrecorded, and the next install finds
+them in place and does not record them. A manifest of a katai from before
+the records of written keys is not read: the person uninstalls with that
+katai first (owner, 2026-12-05, "old installs are irrelevant").
 
 katai maintains an installer and its tests, and every path in the tree
 that names a skill's folder changes once, as each skill moves into a `kt-`
