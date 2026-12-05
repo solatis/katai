@@ -14,8 +14,11 @@ file, fills the skill's own path into its `SKILL.md`, and writes each
 subagent of the skill into the agent's folder for subagents. For an agent
 whose profile names them, it also writes the permission rules of the skills'
 `allowed-tools` lines into the agent's settings, and offers the handover
-plugin (record 0021). An uninstall is an install of nothing, so it removes
-what an install wrote, and it leaves the plugin installed.
+plugin (record 0021). An install also reads each agent's settings file, lists
+the settings that katai still needs there, asks once whether to apply them
+all, and records each key that it wrote. An uninstall is an install of
+nothing, so it removes what an install wrote. It asks once whether to take
+back the settings that katai applied, and it leaves the plugin installed.
 
 `uv run` gives the installer the package `tomlkit`, which it needs to edit
 Codex's `config.toml`. `python3 install.py` serves Claude Code and pi
@@ -1098,6 +1101,29 @@ def install_edits(doc, keys, recorded):
     return edits, records
 
 
+def take_back_edits(doc, records):
+    """Return the edits that take each key of records in doc back to what it
+    held before katai wrote it.
+
+    A record that doc no longer bears out gives no edit, because the person
+    changed its key since.
+    """
+    edits = []
+    # A key that the person changed since katai wrote it stays as it is.
+    for r in kept_written_keys(doc, records):
+        if isinstance(r, AddedEntries):
+            # `entries_change` with no wanted entry removes only the entries
+            # that the list still holds, because the person may have removed
+            # one already.
+            _, removed, _ = entries_change(list(read_key(doc, r.path)), [], r.entries)
+            edits.append(ListEdit(r.path, [], removed))
+        elif isinstance(r, ChangedValue):
+            edits.append(ValueEdit(r.path, r.before))
+        else:
+            edits.append(KeyRemoval(r.path))
+    return edits
+
+
 def holds_comment(c):
     """Return whether c, a list or a table of a settings document, holds a
     comment line of the person's."""
@@ -1337,10 +1363,21 @@ def setting_lines(s):
     return lines
 
 
+def taken_back_line(r):
+    """Return the line that shows what taking record r back does to its key."""
+    key = ".".join(r.path)
+    if isinstance(r, AddedEntries):
+        return "- %s: remove %s" % (key, ", ".join(json.dumps(e) for e in r.entries))
+    if isinstance(r, ChangedValue):
+        return "- %s: set back to %s" % (key, json.dumps(r.before))
+    return "- %s: remove the key" % key
+
+
 def question_list(agents, command, recorded, home, env):
     """Return, per agent, the path of its settings file and what the
     settings question lists for it: the missing Settings for an install, and
-    nothing for an uninstall.
+    for an uninstall the records that the file still holds, without the
+    permission rules.
 
     Raises InstallError as `read_settings` and `checked_document` do.
     """
@@ -1352,32 +1389,44 @@ def question_list(agents, command, recorded, home, env):
         records = recorded.agents.get(agent, AgentRecord(None, [])).written_keys
         doc = checked_document(read_settings(path), rules_keys(profile, ()) +
                                keys_of(profile.settings) + record_keys(records), path)
-        settings = filled_settings(profile.settings, paths)
-        listed[agent] = (path, missing_settings(doc, settings) if command == "install" else [])
+        if command == "install":
+            listed[agent] = (path, missing_settings(doc, filled_settings(profile.settings, paths)))
+        else:
+            # The records pass through `kept_written_keys`, so that the
+            # question lists only what the file still holds.
+            listed[agent] = (path, [r for r in kept_written_keys(doc, records)
+                                    if r.path != ALLOW_PATH])
     return listed
 
 
-def question_lines(listed):
+def question_lines(listed, installing):
     """Return the lines that show what the settings question covers, per
     settings file, or none where it covers nothing."""
     lines = []
     for path, items in listed.values():
         if items:
             lines.append("In %s:" % path)
-            lines += [l for s in items for l in setting_lines(s)]
-    return ["katai needs these settings:"] + lines if lines else []
+            lines += [l for i in items
+                      for l in (setting_lines(i) if installing else [taken_back_line(i)])]
+    if not lines:
+        return []
+    return ["katai needs these settings:" if installing else "katai applied these settings:"] + lines
 
 
 def settings_edits(doc, rules, settings, records, installing, yes):
     """Return (the edits of an agent's settings document doc, the records of
-    what katai wrote there after them).
+    what katai wrote there after them, which are none for an uninstall).
 
     rules and settings hold the SettingKey values of the permission rules and
-    of the agent's settings, and records the records of its last install.
+    of the agent's settings, records the records of its last install, and yes
+    the answer to the settings question.
     """
     if installing:
         return install_edits(doc, rules + (settings if yes else ()), records)
-    return install_edits(doc, rules, records)[0], []
+    # The rules' record goes whatever the answer, because the install wrote
+    # the rules without asking (ADR-0017).
+    taken_back = [r for r in records if r.path == ALLOW_PATH or yes]
+    return take_back_edits(doc, taken_back), []
 
 
 def parse_args(argv):
@@ -1416,13 +1465,15 @@ def install_agents(args, source, default_home, env, out, err, plugins):
     # the settings question is asked once, before the first agent, so that
     # one answer covers every agent of the run.
     #
-    # 1. We list the settings that each agent's file still misses. Each file
-    #    passes `checked_document` for every key that the run may write. A
-    #    file that cannot be read, or a key that it cannot hold, stops the
-    #    run here, before anything is written.
-    # 2. We print the list and ask once whether to apply it. Without a
-    #    terminal and in a dry run nobody is asked, and a line under the list
-    #    says that the settings stay as they are.
+    # 1. We list what the question covers: for an install the settings that
+    #    each agent's file still misses, and for an uninstall the settings
+    #    that katai applied and the file still holds, without the permission
+    #    rules. Each file passes `checked_document` for every key that the
+    #    run may write. A file that cannot be read, or a key that it cannot
+    #    hold, stops the run here, before anything is written.
+    # 2. We print the list and ask once whether to apply it, or to take it
+    #    back. Without a terminal and in a dry run nobody is asked, and a
+    #    line under the list says that the settings stay as they are.
     # 3. For each agent we compute what it gets, which is nothing for an
     #    uninstall, and decide each path's change from the manifest and the
     #    disk. Only the paths of the rendering and of the manifest are read
@@ -1438,10 +1489,11 @@ def install_agents(args, source, default_home, env, out, err, plugins):
     #    written and unrecorded.
     # 7. We read the agent's settings file again, edit it once with the
     #    permission rules and, on yes, the settings, write it, and record the
-    #    files, the default models, the written keys and the tool. The file is
-    #    read again because the person may have changed it while the
-    #    question waited. The rules need no yes, because without them every
-    #    command of a stage after a handover asks (ADR-0017).
+    #    files, the default models, the written keys and the tool. An
+    #    uninstall takes them back instead. The file is read again because
+    #    the person may have changed it while the question waited. The rules
+    #    need no yes, because without them every command of a stage after a
+    #    handover asks (ADR-0017).
     home, env = home_and_env(args.home, default_home, env)
     manifest = os.path.join(home, *MANIFEST_PATH)
     installing = args.command == "install"
@@ -1455,11 +1507,12 @@ def install_agents(args, source, default_home, env, out, err, plugins):
         listed = question_list(agents, args.command, read_manifest(manifest), home, env)
 
         # 2. ask once
-        lines = question_lines(listed)
+        lines = question_lines(listed, installing)
         out.write("".join(l + "\n" for l in lines))
-        yes = bool(lines) and answered_yes("Apply these settings?", plugins.ask, args.dry_run)
+        question = "Apply these settings?" if installing else "Take these settings back?"
+        yes = bool(lines) and answered_yes(question, plugins.ask, args.dry_run)
         if lines and not yes:
-            out.write("The settings stay as they are. You can set them yourself.\n")
+            out.write("The settings stay as they are.\n")
 
         paths = settings_paths(home, env)
         for agent in agents:

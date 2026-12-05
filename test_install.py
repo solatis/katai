@@ -579,6 +579,66 @@ class InstallSettingsTest(unittest.TestCase):
                 self.assertEqual(install.install_edits(doc, keys, recorded), (edits, records))
 
 
+class TakeBackTest(unittest.TestCase):
+    def test_each_record_gives_its_edit(self):
+        # Each row holds a document, a record of the last install, and the
+        # edits that take it back.
+        entries = install.AddedEntries(LIST_PATH, ["a", "b"])
+        cases = {
+            "added entries the list still holds": (
+                {"t": {"l": ["p", "a", "b"]}}, entries, [install.ListEdit(LIST_PATH, [], ["a", "b"])]),
+            "added entries of which the person removed one": (
+                {"t": {"l": ["p", "b"]}}, entries, [install.ListEdit(LIST_PATH, [], ["b"])]),
+            "an added key that reads katai's value": (
+                {"t": {"v": True}}, install.AddedKey(VALUE_PATH, True), [install.KeyRemoval(VALUE_PATH)]),
+            "a changed value that reads katai's value": (
+                {"t": {"v": True}}, install.ChangedValue(VALUE_PATH, True, "x"),
+                [install.ValueEdit(VALUE_PATH, "x")]),
+            "a changed value the person changed again": (
+                {"t": {"v": "y"}}, install.ChangedValue(VALUE_PATH, True, "x"), []),
+        }
+        for name, (doc, record, edits) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(install.take_back_edits(doc, [record]), edits)
+
+
+def drawn_document(rng, keys):
+    """Return a JSON document drawn by rng, in which each key of keys is
+    absent, holds katai's value or holds another value, and each list holds
+    a drawn part of katai's entries and an entry of the person's."""
+    doc = {"model": "m"}
+    for k in keys:
+        state = rng.choice(("absent", "katai's", "other"))
+        if state == "absent":
+            continue
+        table = doc
+        for part in k.path[:-1]:
+            table = table.setdefault(part, {})
+        if isinstance(k.value, install.RequiredEntries):
+            table[k.path[-1]] = ["mine"] + [e for e in k.value.entries if rng.random() < 0.5]
+        else:
+            table[k.path[-1]] = k.value.value if state == "katai's" else "other"
+    return doc
+
+
+class SettingsRoundTripTest(unittest.TestCase):
+    def test_every_drawn_document_comes_back_after_install_and_take_back(self):
+        # The drawn documents hold no empty list or table, which the take
+        # back would not restore.
+        seed = random.randrange(1 << 32)
+        rng = random.Random(seed)
+        keys = install.keys_of(install.filled_settings(
+            install.PROFILES["codex"].settings + install.PROFILES["claude"].settings,
+            install.settings_paths("/h", {}))) + (RULES_KEY,)
+        for _ in range(300):
+            doc = drawn_document(rng, keys)
+            before = json.loads(json.dumps(doc))
+            edits, records = install.install_edits(doc, keys, [])
+            install.apply_edits(doc, edits)
+            install.apply_edits(doc, install.take_back_edits(doc, records))
+            self.assertEqual(doc, before, "seed %d" % seed)
+
+
 class ApplyEditsTest(unittest.TestCase):
     def test_each_edit_of_a_json_document_keeps_every_other_key(self):
         # Each row holds a document, the edits, and the document after them.
@@ -820,9 +880,12 @@ class InstallRoundTripTest(unittest.TestCase):
         return 'Bash(python3 "%s" *)' % os.path.join(self.home, ".claude", "skills", "kt-a",
                                                     "scripts", "a.py")
 
-    def test_one_yes_applies_the_settings_of_every_agent(self):
+    def test_one_yes_applies_the_settings_of_every_agent_and_an_uninstall_takes_them_back(self):
         # A config.toml with a comment and a settings.json with the person's
-        # `model` exist before the install of claude, codex and pi.
+        # `model` exist before the install of claude, codex and pi. The
+        # install asks once and applies every setting, a second install asks
+        # nothing, and an uninstall with yes gives back both files as they
+        # were.
         rule = self.with_a_rule()
         state = os.path.join(self.home, ".local", "state", "katai")
         toml_before = "# mine\nmodel = \"o\"\n"
@@ -847,6 +910,44 @@ class InstallRoundTripTest(unittest.TestCase):
         # A second install finds every setting in place and asks nothing.
         self.assertEqual(self.run_installer("install", "claude", "codex", "pi", ask=ask)[0], 0)
         self.assertEqual(len(asked), 1)
+        self.assertEqual(self.run_installer("uninstall", "claude", "codex", "pi", ask=ask)[0], 0)
+        self.assertEqual(len(asked), 2)
+        # tomlkit leaves the blank line that it put before the tables it
+        # created, so the text comes back with one more newline at its end.
+        toml = self.read(".codex", "config.toml")
+        self.assertEqual(toml.rstrip("\n"), toml_before.rstrip("\n"))
+        self.assertEqual(json.loads(self.read(".claude", "settings.json")), {"model": "m"})
+
+    def test_an_uninstall_answered_no_leaves_the_settings_and_forgets_them(self):
+        rule = self.with_a_rule()
+        state = os.path.join(self.home, ".local", "state", "katai")
+        yes, _ = asker(True)
+        self.assertEqual(self.run_installer("install", "claude", ask=yes)[0], 0)
+        no, asked = asker(False)
+        status, out, _ = self.run_installer("uninstall", "claude", ask=no)
+        self.assertEqual(status, 0)
+        self.assertEqual(len(asked), 1)
+        self.assertIn(state, out)
+        # The rules go whatever the answer, because the install wrote them
+        # without asking.
+        self.assertEqual(json.loads(self.read(".claude", "settings.json")),
+                         {"permissions": {"additionalDirectories": [state]}})
+        self.assertNotIn(rule, self.read(".claude", "settings.json"))
+        self.assertFalse(os.path.exists(os.path.join(self.home, *install.MANIFEST_PATH)))
+
+    def test_an_uninstall_asks_nothing_where_katai_applied_no_setting(self):
+        # The person had the setting of claude in place before katai, so the
+        # install lists nothing for claude and records nothing.
+        state = os.path.join(self.home, ".local", "state", "katai")
+        before = {"permissions": {"additionalDirectories": [state]}}
+        self.write(os.path.join(self.home, ".claude", "settings.json"), json.dumps(before).encode())
+        ask, asked = asker(True)
+        self.assertEqual(self.run_installer("install", "claude", "codex", ask=asker(False)[0])[0], 0)
+        status, out, _ = self.run_installer("uninstall", "claude", "codex", ask=ask)
+        self.assertEqual(status, 0)
+        self.assertEqual(asked, [])
+        self.assertEqual([l for l in out.splitlines() if not l.startswith(("claude: ", "codex: "))], [])
+        self.assertEqual(json.loads(self.read(".claude", "settings.json")), before)
 
     def test_without_an_answer_the_missing_settings_are_printed_and_nothing_is_applied(self):
         # The answer is no. The cases in which nobody answers are rows of
@@ -887,13 +988,10 @@ class InstallRoundTripTest(unittest.TestCase):
         self.assertEqual(self.run_installer("install", "codex", "codex", ask=ask)[0], 0)
         self.assertIn(install.AddedKey(("sandbox_workspace_write", "network_access"), True),
                       self.recorded_keys("codex"))
+        self.assertEqual(self.run_installer("uninstall", "codex", ask=ask)[0], 0)
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".codex", "config.toml")))
 
-    def test_an_uninstall_prints_no_settings(self):
-        self.run_installer("install", "claude", "codex")
-        _, out, _ = self.run_installer("uninstall", "claude", "codex")
-        self.assertEqual([l for l in out.splitlines() if not l.startswith(("claude: ", "codex: "))], [])
-
-    # The settings of Codex name the cache folder of the review watch, so
+    # The settings of Codex write the cache folder of the review watch, so
     # the installer's two names must be the ones the watch script uses.
     def test_the_codex_settings_name_the_cache_folder_of_the_review_watch(self):
         script = os.path.join(CLONE, "skills", "kt-github", "scripts", "gh-pr-watch.sh")
