@@ -13,7 +13,7 @@ The owner's answer on "How it works" of {{issue}} is one of these.
   pull request's CI runs and "How it works" is shown again.
 - The owner writes that a rule changes now.
 
-A line of "How it works" that the owner approved on its own, and that tells
-a proposal of the plan, settles that proposal as a line under "Proposed by
-the build:" of the guide does, in an approval and in a reply that asks for
-changes.
+Some lines of "How it works" tell a proposal of the plan. When the owner
+approves such a line on its own, the proposal is settled, in the same way
+as when the owner approves a line under "Proposed by the build:" in the
+guide. This holds in an approval and in a reply that asks for changes.
