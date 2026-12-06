@@ -38,7 +38,7 @@ implementation and how the code works", and not a list of decisions (owner,
 - The build session writes it, because the session knows what the build
   found. The cold reader reads it before the owner sees it, through a kind of
   task of its own, `read-explanation`, and the session fixes each place where
-  the reader stopped. The read runs once (owner, 2026-12-06).
+  the reader stopped (owner, 2026-12-06). The read runs once.
 - The guide goes out only after the owner approved "How it works" (owner,
   2026-12-06). The guide keeps its lists of the owner's decisions and of the
   build's proposals (owner, 2026-12-06).
@@ -46,6 +46,10 @@ implementation and how the code works", and not a list of decisions (owner,
   redirect goes back to that review. A redirect of "How it works" that
   changes code runs the pull request's CI and shows "How it works" again. A
   redirect of the guide goes back to the guide.
+- A rule change that the owner writes into an answer to "How it works" runs
+  as one written into an answer to the guide. A rule outside the repository
+  is no code that an input passes, so it gets no "How it works" of its own,
+  and the issue goes back to the review that the answer came from.
 - The text of "How it works" and the reader's answer are files of the plans
   folder, which the merge deletes with the plan. The approval is read back
   from the owner's review channel, as every approval is, and no plan status
@@ -69,7 +73,10 @@ implementation and how the code works", and not a list of decisions (owner,
   what the build found.
 - A plan status between `approved` and `reviewed` for the approval: the merge
   and the postmortem read `Status: reviewed` alone, and a new status would
-  reach both.
+  reach both. A file that records the approval: it would be a second record
+  of what the owner's review channel holds.
+- Showing "How it works" again after every redirect: after a redirect of the
+  guide, the owner would read a walk through the code that did not change.
 - An option of the task `read`: `change_parts.py`, which cuts a change into
   the parts of the cold read, refuses a path that names no file of the
   checkout, and the stops of `read` are those of changed code and changed
