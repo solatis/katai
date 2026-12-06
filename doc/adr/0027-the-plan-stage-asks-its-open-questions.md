@@ -44,8 +44,8 @@ review sat under a line that it did not illustrate.
   `steps/questions.md`, holds both.
 - The step's outcomes lead to `write` while an issue has no plan, to
   `review` once every plan is checked, to `write` for an answer that changes
-  the shape of a plan, its end state and its table of the pieces it meets,
-  to `check` for one that changes a checked plan and not its shape, and to
+  the shape of a plan, which is its end state and its table of the pieces
+  it meets, to `check` for one that changes a checked plan and not its shape, and to
   `items` for one that adds an issue. An answer that changes
   the Design, the Rationale or the Tests part runs the attack and the audits
   again, as a redirect does.
@@ -65,7 +65,8 @@ review sat under a line that it did not illustrate.
   stage and the build, and names no product for showing a review.
 - A mark settles three kinds of line. On a proposal row of the Rationale,
   the row becomes the owner's. On a piece that the plan keeps beside the new
-  code, the piece takes the ground `owner:`. On a declined finding of a
+  code, the reason for keeping it, which its row in the plan's table of
+  pieces names, becomes `owner:`. On a declined finding of a
   check, the line in the check's file reads
   `declined: <reason> | owner, <date>`. A line that reports a value or a
   verdict that a rule fixes, such as the place of a value or a piece that
