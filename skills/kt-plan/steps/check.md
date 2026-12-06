@@ -1,6 +1,7 @@
 Check the plans. A why you cannot verify, or a function you cannot place
-under the comment rules, is a question for the step `questions` after this
-one, and its answer goes into the plan.
+under the comment rules, is always a question for the owner, because a
+reason is never invented. The step `questions` after this one asks it, and
+its answer goes into the plan.
 
 Read each plan as the executor would: for each commit, can each comment be
 composed from its specification alone, with every claim traceable to its
