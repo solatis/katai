@@ -346,9 +346,10 @@ def built_key(issue):
 
 def starts_of(state, facts):
     """Return each issue of the run in landing order with where its build
-    started, as `open` recorded it, or as the state gives it before. An issue
-    whose CI this run reached counts at REVIEW, because nothing of it is left
-    to build, and its pull request waits for its reviews."""
+    started, as `open` recorded it, or as the state gives it before `open`
+    records it. An issue whose CI this run reached counts at REVIEW, because
+    nothing of it is left to build, and its pull request waits for its
+    reviews."""
     # The starts are recorded at `open`, because a review writes the pull
     # requests of a fresh read into the run file, and an issue that this run
     # pushed would then start at its review or stop on a head that no check
@@ -358,10 +359,12 @@ def starts_of(state, facts):
     else:
         issues, _ = issues_of(state, facts)
         recorded = [(slug_of(p), s.at) for p, s in issues]
-    # A redirect of the first issue's review after the run built the second
-    # leads through the first issue's CI. The recorded start of the second
-    # still reads `branch`, and without this the CI would cut its branch
-    # again.
+    # Say the run built issues a and b, and the owner asks for changes on a's
+    # review. The redirect leads to a's CI, and b's recorded start still
+    # reads `branch`, or `ci` where b's pull request was open at `open`.
+    # Counted at either, b would be built or watched again. A head of b that
+    # ends red later is handled by the CI watch, as the step `ci` says, and
+    # the next `open` starts b at its CI again.
     return [(slug, REVIEW if at in (BRANCH, CI) and facts.get(built_key(slug)) else at)
             for slug, at in recorded]
 
@@ -1311,7 +1314,8 @@ def facts_to_record(name, facts):
     name. After either review, the run records the step's name under the
     issue's `last_review_<issue>`, so that a later `ci` or `rule-change` leads
     back to that review, as after a redirect. After the step `ci`, it records
-    `built_<issue>`, so that no later outcome builds the issue again. The run
+    `built_<issue>`, which `starts_of` reads, so that no later outcome builds
+    the issue again. The run
     does not keep the call's `--reviewed`, because the call has written that
     status, and a later review of the same issue sets it back."""
     kept = {k: v for k, v in facts.items() if k != "reviewed"}
