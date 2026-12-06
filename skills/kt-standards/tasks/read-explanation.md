@@ -21,16 +21,19 @@ not tell you enough.
 
 ## What you report
 
-Report a stop at each of these:
+Report a row at each of these, of the kind that its item names:
 
-- a name from the code, such as a function, a field or a file, that the
-  explanation uses before it says in words what the name is
-- a term that the explanation uses without saying what it means
-- a sentence about the code that no snippet beside it bears out
-- a snippet that does not show what its sentence claims, or that is not the
-  code at the `path:line` it names
-- a place where you could not follow the input from one snippet to the next
-- a sentence you had to read twice
+- `term`: a name from the code, such as a function, a field or a file, that
+  the explanation uses before it says in words what the name is, or a term
+  that it uses without saying what it means
+- `unmatched`: a sentence about the code that no snippet beside it bears
+  out, or a snippet that does not show what its sentence claims
+- `false`: a statement that the code contradicts, or a snippet that is not
+  the code at the `path:line` it names, contradicted by that place
+- `gap`: a place where the input jumps from one snippet to the next, and you
+  could not say how it got there
+- `plain`: a sentence you had to read twice
+- `stop`: any other question you had to stop at and found no answer to
 
 These are not stops: what the language or its standard library does, and a
 common algorithm whose name gives its variant.
@@ -55,10 +58,6 @@ read-explanation {{explanation}}: <sections> sections, <snippets> snippets, <wro
 <explanation> | no stops
 ```
 
-`<line>` is a line of the explanation. A row kind means what it means in the
-cold read of a change, and `gap` is the one kind of this task alone: the
-input jumps from one snippet to the next, and you could not say how it got
-there. A snippet that is not the code at the `path:line` it names is a
-`false` row, contradicted by that place. Write one line per row, sorted by
+`<line>` is a line of the explanation. Write one line per row, sorted by
 line. An explanation where you stopped nowhere gets the one line
 `<explanation> | no stops`.
