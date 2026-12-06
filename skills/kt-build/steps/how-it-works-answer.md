@@ -7,8 +7,8 @@ The owner's answer on "How it works" of {{issue}} is one of these.
   CI for the head and restack, before the guided review is shown. The
   approval marks nothing in the plan, and the guided review of the pull
   request follows.
-- A reply that asks for changes to the text of "How it works": the step shows
-  it again and rewrites the places that the reply reaches.
+- A reply that asks for changes to the text of "How it works": you rewrite the
+  places that the reply reaches, and the step `how-it-works` shows it again.
 - A reply that asks for changes to the code: the redirect, after which the
   pull request's CI runs and "How it works" is shown again.
 - The owner writes that a rule changes now.
