@@ -1,3 +1,5 @@
+![katai](doc/header.png)
+
 # katai
 
 A staged workflow for coding agents: Claude Code, Codex and pi.
