@@ -2,6 +2,7 @@
 """Write the task of one reader of the katai standards into a file.
 
     reader_task.py read SCOPE K [--whole] --out FILE
+    reader_task.py read-explanation SCOPE --out FILE
     reader_task.py audit SCOPE [--lines] [--plan P] [--focus code|tests] [--also PATH]... --out FILE
     reader_task.py attack-build RANGE --out FILE
 
@@ -9,8 +10,13 @@ SCOPE is a range `<base>...<rev>` or a path. For a read it may also be
 several paths joined by commas, and K is the number of one part of it, as the
 part list `change_parts.py` beside this script cuts it. `--whole` puts the
 whole scope into part 1, and K must then be 1, because the part list refuses
-any other part. An audit without `--focus` covers comments and documents, and
-`--focus code` or `--focus tests` covers code or tests.
+any other part. For `read-explanation`, SCOPE is the path of one text that
+explains how a change works, such as a review that the build writes outside
+the checkout. The reader reads that text and opens the code it shows in the
+checkout of the working directory. The part list does not cut such a text,
+because it refuses a path that names no file of the checkout. An audit
+without `--focus` covers comments and documents, and `--focus code` or
+`--focus tests` covers code or tests.
 
 A reader is a subagent that starts with a fresh context: the cold reader, the
 auditor or the attacker. The script puts the reader's task together from the
@@ -137,7 +143,12 @@ def words_of_audit(scope, changed_only, plan, focus, also):
 def fragments_of_read(request):
     """Return the fragments of a cold read's task, which are the same for a
     range and for paths."""
-    return ["read"]
+    return ["read", "read-rows"]
+
+
+def fragments_of_read_explanation(request):
+    """Return the fragments of the task of a cold read of a text that explains a change."""
+    return ["read-explanation", "read-rows"]
 
 
 def fragments_of_audit(request):
@@ -225,6 +236,24 @@ def placeholders_of_read(request):
             "checkout": checkout_top()}
 
 
+def placeholders_of_read_explanation(request):
+    """Return the texts that the task of a cold read of an explanation holds:
+    the absolute path of the explanation and the top folder of the checkout.
+
+    Raises TaskError where the explanation is no file, before the task is
+    written.
+    """
+    # The reader starts in the session's project folder, which may be another
+    # folder than the one the script ran in, so a relative path would name
+    # another file there.
+    path = os.path.abspath(request.args.scope)
+    # A reader given a path that does not exist finds nothing to stop at and
+    # answers as if it had read the text, so the call is refused here.
+    if not os.path.isfile(path):
+        raise TaskError("the explanation %s is no file" % request.args.scope)
+    return {"explanation": path, "checkout": checkout_top()}
+
+
 def placeholders_of_audit(request):
     """Return the texts that an audit's task holds: the caller's words, the
     outline of a range's diff, the step check's output, the folder of the
@@ -289,16 +318,24 @@ AUDIT_ARGUMENTS = (
     (("--focus",), {"choices": ("code", "tests")}),
     (("--also",), {"action": "append", "default": []}),
 )
-ATTACK_ARGUMENTS = ((("scope",), {}),)
+# The arguments of a kind of task that takes its scope alone: the range of an
+# attack and the path of an explanation.
+SCOPE_ARGUMENTS = ((("scope",), {}),)
 
 # The kinds of task. The keys are the sub-commands, and `parse_args` and
 # `main` read this table and hold no other list of them.
 TaskKind = namedtuple("TaskKind", "subagent arguments fragments placeholders")
 TASK_KINDS = {
     "read": TaskKind("kt-cold-reader", READ_ARGUMENTS, fragments_of_read, placeholders_of_read),
+    # The cold reader reads an explanation as it reads a change, and only its
+    # task differs.
+    "read-explanation": TaskKind(
+        "kt-cold-reader", SCOPE_ARGUMENTS, fragments_of_read_explanation,
+        placeholders_of_read_explanation
+    ),
     "audit": TaskKind("kt-auditor", AUDIT_ARGUMENTS, fragments_of_audit, placeholders_of_audit),
     "attack-build": TaskKind(
-        "kt-attacker", ATTACK_ARGUMENTS, fragments_of_attack, placeholders_of_attack
+        "kt-attacker", SCOPE_ARGUMENTS, fragments_of_attack, placeholders_of_attack
     ),
 }
 

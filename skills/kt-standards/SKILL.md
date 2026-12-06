@@ -165,6 +165,7 @@ which writes the reader's task into a file:
 
 ```
 python3 "{{skill_dir}}/scripts/reader_task.py" read <range or paths> <part> [--whole] --out <file>
+python3 "{{skill_dir}}/scripts/reader_task.py" read-explanation <explanation file> --out <file>
 python3 "{{skill_dir}}/scripts/reader_task.py" audit <scope> [--lines] [--plan <plan>] [--focus code|tests] [--also <path>]... --out <file>
 python3 "{{skill_dir}}/scripts/reader_task.py" attack-build <base>...HEAD --out <file>
 ```

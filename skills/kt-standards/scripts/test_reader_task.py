@@ -78,7 +78,9 @@ def request(argv, is_range=True):
 # Each row holds the arguments of one kind of call, whether its scope is a
 # range, and the fragments of its task in their order.
 REQUESTS = {
-    "a read": (["read", "a...b", "1"], True, ["read"]),
+    "a read": (["read", "a...b", "1"], True, ["read", "read-rows"]),
+    "a read of an explanation": (["read-explanation", "e.md"], False,
+                                 ["read-explanation", "read-rows"]),
     "an audit of a range": (["audit", "a...b"], True,
                             ["audit", "audit-range", "audit-comments", "audit-checks", "audit-answer"]),
     "an audit of a path": (["audit", "src"], False,
@@ -192,6 +194,10 @@ class TaskInARepositoryTest(unittest.TestCase):
         self.write_home(role_models.MANIFEST_PATH,
                         '{"files": {"/x": {"sha256": "0", "agents": ["pi"]}}}')
         self.write_home(role_models.USER_MODELS_PATH, '{"pi": {"judge": "p/strong"}}')
+        # An explanation lies outside the repository, as the build's "How it
+        # works" lies in the plans folder.
+        self.explanation = os.path.join(self.home, "explanation.md")
+        self.write_home(("explanation.md",), "The input enters at a.py:2.\n")
 
     def write_home(self, parts, text):
         path = os.path.join(self.home, *parts)
@@ -219,6 +225,7 @@ class TaskInARepositoryTest(unittest.TestCase):
         cases = {
             "a read of a range": ["read", self.range, "1"],
             "a read with --whole": ["read", self.range, "1", "--whole"],
+            "a read of an explanation": ["read-explanation", self.explanation],
             "an audit of a range": ["audit", self.range, "--lines"],
             "an audit of a path": ["audit", "a.py"],
             "an audit of a range with a plan": ["audit", self.range, "--plan", "p.md"],
@@ -248,13 +255,24 @@ class TaskInARepositoryTest(unittest.TestCase):
                 # gives it, with the links of the scratch folder resolved.
                 self.assertIn(os.path.realpath(self.repo), self.task())
 
+    def test_a_read_of_an_explanation_names_it_by_its_absolute_path(self):
+        # main runs in the repository, so the call names the explanation in
+        # the scratch home by a path relative to the repository.
+        relative = os.path.relpath(self.explanation, self.repo)
+        self.assertEqual(self.run_main("read-explanation", relative)[0], 0)
+        self.assertIn(os.path.realpath(self.explanation), self.task())
+
     def test_an_unknown_range_fails_for_each_task_and_writes_no_file(self):
-        # The part list refuses the range of the read, the step check that of
-        # the audit, and git that of the attack.
+        # The part list refuses the range of the read. The step check refuses
+        # the range of the audit, and git refuses the range of the attack.
+        # `placeholders_of_read_explanation` refuses an explanation that does
+        # not exist.
         cases = {
             "a read": ["read", "nosuch...HEAD", "1"],
             "an audit": ["audit", "nosuch...HEAD"],
             "an attack": ["attack-build", "nosuch...HEAD"],
+            "a read of a missing explanation": [
+                "read-explanation", os.path.join(self.home, "missing.md")],
         }
         for name, argv in cases.items():
             with self.subTest(name):

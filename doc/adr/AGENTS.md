@@ -39,3 +39,4 @@ same commit, as "Changing a rule" in `skills/kt-standards/rule-changes.md` asks.
 | [0023](0023-the-merge-follows-the-host-s-merge-rule.md)                 | The merge follows the host's merge rule, and the owner may overrule a failed check                                               |
 | [0024](0024-the-postmortem-is-a-stage-of-its-own.md)                    | The postmortem is a stage of its own, between the build and the merge                                                            |
 | [0025](0025-the-cold-read-closes-its-rows-by-tier.md)                   | The cold read closes its rows by tier, and a second round reads only fixes of code                                               |
+| [0026](0026-the-build-explains-each-pull-request-before-its-guide.md)   | The build explains how each pull request works, by one input through its code, before its guided review                          |
