@@ -7,7 +7,7 @@ may overrule. The work of the checks stays in their files: the step check's
 last line, each finding of the attack and each row of the audits that a
 change to the plan closed, the searches, and the counts of pieces. A check
 reaches the review only through what it left for the owner: a decision the
-plan keeps against it, which is a proposal.
+plan keeps against it, which is a proposal until the owner settles it.
 
 The body, per plan in landing order: one line saying what the issue
 delivers, then four labeled lists, in this order.
@@ -19,9 +19,10 @@ delivers, then four labeled lists, in this order.
 - "Proposed here:" one line per decision the plan made that the owner may
   overrule: the decision, what it gains and what it costs, such as a copy,
   more memory or a guarantee given up, then "instead of <alternative>,
-  because <reason>", so the owner rules on it here and not at the code. These are the proposal rows of the
-  Rationale and these closures of the checks, each where the owner has not
-  settled it:
+  because <reason>", so the owner rules on it here and not at the code.
+  These are the proposal rows of the Rationale, and the findings of the
+  checks that the plan keeps against, each where the owner has not settled
+  it:
   - a `kept beside` row of the Design's table, with its ground: "<piece>
     stays beside the new code", instead of ending it;
   - a piece kept after a finding of the attack, and a rule, list of cases or
@@ -31,11 +32,12 @@ delivers, then four labeled lists, in this order.
     the alternative and the `path:line` that refutes it as the why;
   - a row of the audits that was declined, with the rule as the alternative
     and the reason as the why.
-    A proposal row that adds a type, an interface or a memory layout also
-    gets, under its line, the sentence that "Output" in the frame asks for
-    and a fenced block that shows a caller building one and reading a value
-    from it in the language of the code, or a drawing of its bytes for a
-    layout.
+
+  Any line of this list that adds a type, an interface or a memory layout
+  also gets, under it, the sentence that "Output" in the frame asks for and
+  a fenced block that shows a caller building one and reading a value from
+  it in the language of the code, or a drawing of its bytes for a layout.
+
 - "Removed or renamed:" one line per `ended`, `merged into`, `renamed to` or
   `moved to` row of the Design's table: the existing piece, what happens to
   it, and where its callers and tests go.
