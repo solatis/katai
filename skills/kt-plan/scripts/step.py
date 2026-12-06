@@ -394,8 +394,8 @@ STEPS = {
     ), None),
     # The step runs after `rules`, before the plans, for the seed report's
     # open questions and the rule conflicts, and after `check`, for what the
-    # checks left for the owner. A resumed review and an answer that adds an
-    # issue also lead here. Each place asks by the same rules, so one entry
+    # checks left for the owner. A resumed review also leads here, and an
+    # answer that adds an issue comes back through `items` and `rules`. Each place asks by the same rules, so one entry
     # and one text serve them all, and the outcomes tell the places apart by
     # whether every issue of the unit has a plan.
     "questions": Step("ask the owner", fixed_parts("questions"), plan_values, (
