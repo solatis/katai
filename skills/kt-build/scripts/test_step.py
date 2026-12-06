@@ -209,7 +209,7 @@ class StatusTest(unittest.TestCase):
         # a, and the status that the call sets on each plan that it changes.
         # Plan b reads approved in every row.
         cases = {
-            "the approval of a": ("review", {"issue": "b", "reviewed": "a"}, "approved",
+            "the approval of a": ("how-it-works", {"issue": "b", "reviewed": "a"}, "approved",
                                   {"a": "reviewed"}),
             "the approval of the last issue": ("message", {"issue": "a", "reviewed": "a"},
                                                "approved", {"a": "reviewed"}),
@@ -219,7 +219,7 @@ class StatusTest(unittest.TestCase):
                                                 {"a": "approved"}),
             "a review of an approved plan": ("review", {"issue": "a"}, "approved", {}),
             "the approval of a plan that is not approved": (
-                "review", {"issue": "b", "reviewed": "a"}, "draft", {}),
+                "how-it-works", {"issue": "b", "reviewed": "a"}, "draft", {}),
             # A redirect of b leads to b's review, which leaves a reviewed.
             "a review of another issue beside a reviewed plan": (
                 "review", {"issue": "b"}, "reviewed", {}),
@@ -537,6 +537,15 @@ class BackToTest(unittest.TestCase):
                              for review in ("how-it-works", "review")}
                     self.assertEqual({k: v for k, v in named.items() if v}, {expected: "a"})
 
+    def test_the_ci_of_a_redirected_issue_goes_back_to_that_issue(self):
+        # a and b wait for their reviews, b stacked on a. The run showed both
+        # their guides, and the owner asked for changes to b's guide. The CI
+        # of b names b, though a is the first issue to review.
+        facts = {"issue": "b", "starts": "a:review,b:review",
+                 "last_review_a": "review", "last_review_b": "review"}
+        state = a_state(plans=[plan("a"), plan("b", base="a")])
+        self.assertEqual(step.review_after_ci(state, facts), "b")
+
 
 class MainTest(unittest.TestCase):
     # A State that the test built stands for the read of the repository, a
@@ -687,6 +696,9 @@ class MainTest(unittest.TestCase):
                                "are going or ended red",
                           "no issue is left to build, and a pull request waits for How it works")
         self.assertEqual(self.status_on_disk("a"), "approved")
+        # The checks that How it works shows are those of the fresh read, and
+        # not the red ones that `open` read.
+        self.assertIn("checks SUCCESS", out)
 
     def test_a_review_shown_again_after_an_approval_sets_the_plan_back(self):
         # The command of a's approval shows How it works of b and marks a
@@ -712,7 +724,8 @@ class MainTest(unittest.TestCase):
         # stays as it was.
         shutil.rmtree(self.plans)
         open(self.plans, "w").close()
-        status, out, err = self.call("review", "--issue", "b", "--reviewed", "a", "--unit", "u")
+        status, out, err = self.call("how-it-works", "--issue", "b", "--reviewed", "a",
+                                     "--unit", "u")
         self.assertEqual(status, 2)
         self.assertEqual(out, "")
         self.assertEqual(len(err.splitlines()), 1)
@@ -929,10 +942,11 @@ class MainTest(unittest.TestCase):
 
     def test_a_refused_entry_leaves_the_plans(self):
         # Every step of an issue enters the unit's worktree before it writes
-        # a status, the review too.
+        # a status, How it works too.
         self.call("open")
         self.refusal = "the worktree holds changes"
-        status, _, _ = self.call("review", "--issue", "b", "--reviewed", "a", "--unit", "u")
+        status, _, _ = self.call("how-it-works", "--issue", "b", "--reviewed", "a",
+                                 "--unit", "u")
         self.assertEqual(status, 2)
         self.assertEqual(self.status_on_disk("a"), "approved")
 
