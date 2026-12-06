@@ -6,8 +6,9 @@ The review is for the owner to read, and it holds what the owner decides or
 may overrule. The work of the checks stays in their files: the step check's
 last line, each finding of the attack and each row of the audits that a
 change to the plan closed, the searches, and the counts of pieces. A check
-reaches the review only through what it left for the owner: a decision the
-plan keeps against it, which is a proposal until the owner settles it.
+reaches the review only through what it left for the owner: a decision that
+the plan keeps although the check found against it, which is a proposal
+until the owner settles it.
 
 The body, per plan in landing order: one line saying what the issue
 delivers, then four labeled lists, in this order.
@@ -20,8 +21,8 @@ delivers, then four labeled lists, in this order.
   overrule: the decision, what it gains and what it costs, such as a copy,
   more memory or a guarantee given up, then "instead of <alternative>,
   because <reason>", so the owner rules on it here and not at the code.
-  These are the proposal rows of the Rationale, and the findings of the
-  checks that the plan keeps against, each where the owner has not settled
+  These are the proposal rows of the Rationale, and the decisions that the
+  plan keeps although a check found against them, each where the owner has not settled
   it:
   - a `kept beside` row of the Design's table, with its ground: "<piece>
     stays beside the new code", instead of ending it;
