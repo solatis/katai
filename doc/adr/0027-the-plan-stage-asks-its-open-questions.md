@@ -44,8 +44,9 @@ review sat under a line that it did not illustrate.
   `steps/questions.md`, holds both.
 - The step's outcomes lead to `write` while an issue has no plan, to
   `review` once every plan is checked, to `write` for an answer that changes
-  the shape of a plan, to `check` for one that changes a checked plan and no
-  shape, and to `items` for one that adds an issue. An answer that changes
+  the shape of a plan, its end state and its table of the pieces it meets,
+  to `check` for one that changes a checked plan and not its shape, and to
+  `items` for one that adds an issue. An answer that changes
   the Design, the Rationale or the Tests part runs the attack and the audits
   again, as a redirect does.
 - Before any plan exists, the step writes each answer into the seed report's
@@ -62,9 +63,10 @@ review sat under a line that it did not illustrate.
   decision, with the date, and the next review shows it among the owner's
   decisions (owner, 2026-12-06). The rule stands in the frames of the plan
   stage and the build, and names no product for showing a review.
-- A mark settles a proposal row of the Rationale, a piece kept beside the
-  new code, which then takes an `owner:` ground, and a declined finding of a
-  check, whose line in the check's file then reads
+- A mark settles three kinds of line. On a proposal row of the Rationale,
+  the row becomes the owner's. On a piece that the plan keeps beside the new
+  code, the piece takes the ground `owner:`. On a declined finding of a
+  check, the line in the check's file reads
   `declined: <reason> | owner, <date>`. A line that reports a value or a
   verdict that a rule fixes, such as the place of a value or a piece that
   the change ends, holds no proposal, and a mark on it changes nothing.
@@ -112,6 +114,7 @@ review sat under a line that it did not illustrate.
   answers and the items into it.
 - The files of the checks in the plans folder take a fourth form of
   closure, a decline that the owner settled.
-- Every printed review carries the outcome of a resumed stage, whose words
-  name the resumed stage, so that a review that `questions` leads to does
-  not loop back.
+- The step `review` always prints the command that leads to `questions`,
+  also when no stage resumed. Its words say that it is for a resumed stage,
+  so that a session that reached the review from `questions` does not go
+  back there.
