@@ -32,8 +32,9 @@ implementation and how the code works", and not a list of decisions (owner,
   that the plan did not know (owner, 2026-12-06). A decision that shapes no
   code the input passes is left to the guide.
 - Where no single input passes the change, as for a change to stage texts,
-  it follows the one call or command the owner would run, and where none
-  passes it, it walks the pieces in the order they run.
+  it follows the one call or command the owner would run. Where no input
+  passes the change at all, it says so and walks the changed pieces in the
+  order in which the code runs them.
 - The build session writes it, because the session knows what the build
   found. The cold reader reads it before the owner sees it, through a kind of
   task of its own, `read-explanation`, and the session fixes each place where
@@ -49,9 +50,10 @@ implementation and how the code works", and not a list of decisions (owner,
   folder, which the merge deletes with the plan. The approval is read back
   from the owner's review channel, as every approval is, and no plan status
   records it.
-- The task `read-explanation` takes the path of a file outside the checkout,
-  and shares its two groups of rows and their limit with the cold read of a
-  change, through one fragment that both tasks end with.
+- The task `read-explanation` takes the path of a file outside the checkout.
+  Like the cold read of a change, it reports every row that says a text is
+  wrong and at most about 8 rows that say a text is missing or weak. Both
+  tasks end with one fragment that says so.
 
 ## Rejected alternatives
 
@@ -68,8 +70,9 @@ implementation and how the code works", and not a list of decisions (owner,
 - A plan status between `approved` and `reviewed` for the approval: the merge
   and the postmortem read `Status: reviewed` alone, and a new status would
   reach both.
-- An option of the task `read`: the part list refuses a path that names no
-  file of the checkout, and the stops of `read` are those of code.
+- An option of the task `read`: `change_parts.py`, which cuts a change into
+  the parts of the cold read, refuses a path that names no file of the
+  checkout, and the stops of `read` are those of code.
 - One run-wide fact for the review shown last: with one issue at its guide
   and the next still at its CI, a redirect of the guide would show the next
   issue's guide before its "How it works".
@@ -82,8 +85,9 @@ implementation and how the code works", and not a list of decisions (owner,
 - Each pull request costs one more round trip with the owner and one more
   reader before its guide.
 - A decision can appear in both reviews, because the guide keeps its lists.
-- A redirect of the guide that changes the path of the input leaves "How it
-  works" behind that head.
+- When the owner's remarks on the guide change code that the input passes,
+  the build shows the guide again and not "How it works", so the approved
+  "How it works" no longer matches the new head.
 - A fix of a reader's row is not read again, so a fix can carry a new
   unexplained name, which the owner then meets.
 - A session that cannot read the owner's review channel shows "How it works"
