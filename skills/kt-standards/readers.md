@@ -36,6 +36,13 @@ and the attack.
   `--whole` puts the whole range, or every file under the paths, into one
   part, for the one reader of the second round that step 4 of `checks.md`
   runs.
+- `read-explanation` takes the path of one file that explains how a change
+  works by following one input through its code, such as the review "How it
+  works" that the build writes. The file may lie outside the checkout. The
+  reader reads it once and opens the code of each snippet in the checkout of
+  the working directory. It returns every row that says a text is wrong, and
+  at most about 8 rows that say a text is missing or weak, such as a name
+  from the code that the explanation uses before it says what the name is.
 - `audit` takes a range or one path. `--lines` holds it to the lines the
   change adds or rewrites. It may also take a plan to reconcile against with
   `--plan`, and with `--also` the paths of documents that belong to the
