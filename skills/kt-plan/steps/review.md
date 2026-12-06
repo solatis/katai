@@ -22,8 +22,8 @@ delivers, then four labeled lists, in this order.
   more memory or a guarantee given up, then "instead of <alternative>,
   because <reason>", so the owner rules on it here and not at the code.
   These are the proposal rows of the Rationale, and the decisions that the
-  plan keeps although a check found against them, each where the owner has not settled
-  it:
+  plan keeps although a check found against them, each where the owner has
+  not settled it:
   - a `kept beside` row of the Design's table, with its ground: "<piece>
     stays beside the new code", instead of ending it;
   - a piece kept after a finding of the attack, and a rule, list of cases or
