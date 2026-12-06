@@ -56,22 +56,22 @@ UNIT_LINE = "Unit: %s"
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 # The steps that print without the frame.
 FRAMELESS = ("stop",)
-# The step that shows "How it works", which follows one input through the
-# code of a pull request before the step `review` walks its diff. The run
-# records per issue which of the two reviews it showed last, and a redirect
-# goes back to that review.
-HOW_IT_WORKS = "how-it-works"
+# The two reviews of a pull request: the step `how-it-works` follows one input
+# through its code, and then the step `review` walks its diff. The run records
+# per issue which of the two it showed last, and a redirect goes back to that
+# review.
+REVIEW_STEPS = ("how-it-works", "review")
 # The steps that judge a pull request, and so read the owner's pull requests
 # again before they print: the two reviews and the message report checks and
 # review states that changed since the stage opened.
-FRESH_STEPS = (HOW_IT_WORKS, "review", "message")
+FRESH_STEPS = REVIEW_STEPS + ("message",)
 # The folder of a unit's worktree in katai's folder of worktrees is the unit's
 # slug after this prefix. The release picks of the github skill name theirs
 # `<n>-<release>`, and a slug such as `42-hotfix` could meet such a name.
 WORKTREE_PREFIX = "unit-"
 # Where the build of an issue starts: the name of its first step, or why it
 # has none. REVIEW is the start of an issue whose pull request waits for its
-# reviews, and its first step is HOW_IT_WORKS, which comes before the step
+# reviews, and its first step is `how-it-works`, which comes before the step
 # `review`. PAST is the start of an issue whose plan reads `reviewed`. No step
 # of the build runs for such an issue.
 BRANCH, CI, REVIEW, HALTED, MERGED, PAST = "branch", "ci", "review", "halted", "merged", "past"
@@ -412,7 +412,7 @@ def back_to(review, pick):
         # An issue that the run has shown no review gets "How it works"
         # first, because its guided review goes out only after the owner
         # approved "How it works".
-        shown = facts.get(last_review_key(issue or ""), HOW_IT_WORKS)
+        shown = facts.get(last_review_key(issue or ""), "how-it-works")
         return issue if issue and shown == review else None
     return picked
 
@@ -819,7 +819,7 @@ STEPS = {
            to_build(BRANCH, first_at)),
         to("ci", "the first issue to build has an open pull request whose runs are going or "
                  "ended red", to_build(CI, first_at)),
-        to(HOW_IT_WORKS, "no issue is to build, and an open pull request waits for its review",
+        to("how-it-works", "no issue is to build, and an open pull request waits for its review",
            when_none(first_at(BRANCH, CI), first_at(REVIEW))),
         to("message", "every issue of the run is past the build or merged",
            first_past_issue_when_all_past_or_merged),
@@ -846,8 +846,8 @@ STEPS = {
            to_build(BRANCH, after_current)),
         to("ci", "the next issue to build has an open pull request whose runs are going or "
                  "ended red", to_build(CI, after_current)),
-        to(HOW_IT_WORKS, "no issue is left to build, and a pull request waits for How it works",
-           back_to(HOW_IT_WORKS, review_after_ci)),
+        to("how-it-works", "no issue is left to build, and a pull request waits for How it works",
+           back_to("how-it-works", review_after_ci)),
         to("review", "no issue is left to build, and a pull request waits for its guided review",
            back_to("review", review_after_ci)),
     ), None),
@@ -855,7 +855,7 @@ STEPS = {
     # `review`, because the guided review goes out only after the owner
     # approved "How it works". The session may also read that answer back
     # from the owner's review channel, where an earlier session showed it.
-    HOW_IT_WORKS: Step("show how the pull request works", fixed_parts("where", HOW_IT_WORKS),
+    "how-it-works": Step("show how the pull request works", fixed_parts("where", "how-it-works"),
                        issue_values, (
         to("how-it-works-answer", "the owner answered How it works, now or in an earlier "
                                   "session"),
@@ -863,7 +863,7 @@ STEPS = {
     "how-it-works-answer": Step("the owner's answer to How it works",
                                 fixed_parts("where", "how-it-works-answer"), issue_values, (
         to("review", "approved"),
-        to(HOW_IT_WORKS, "the owner asked for changes to the text of How it works"),
+        to("how-it-works", "the owner asked for changes to the text of How it works"),
         to("redirect", "the owner asked for changes to the code"),
         to("rule-change", "the owner wrote that a rule changes now"),
     ), None),
@@ -871,7 +871,7 @@ STEPS = {
         to("answer", "the owner answered the review"),
     ), None),
     "answer": Step("the owner's answer", fixed_parts("where", "answer"), issue_values, (
-        to(HOW_IT_WORKS, "approved, and the next pull request waits for its review",
+        to("how-it-works", "approved, and the next pull request waits for its review",
            after_current(*REVIEWED), options=(ISSUE, REVIEWED_ISSUE)),
         to("message", "approved, and no pull request waits for its review",
            when_none(after_current(*REVIEWED), current), options=(ISSUE, REVIEWED_ISSUE)),
@@ -887,8 +887,8 @@ STEPS = {
         # A rule outside the repository is no code that an input passes, so
         # it gets no "How it works" of its own, and the issue goes back to
         # the review that the owner's answer came from.
-        to(HOW_IT_WORKS, "the rule is a file outside the repository, and How it works waits "
-                         "for its approval", back_to(HOW_IT_WORKS, current)),
+        to("how-it-works", "the rule is a file outside the repository, and How it works waits "
+                         "for its approval", back_to("how-it-works", current)),
         to("review", "the rule is a file outside the repository, shown in a chapter of its "
                      "own", back_to("review", current)),
     ), None),
@@ -1298,7 +1298,7 @@ def facts_to_record(name, facts):
     kept = {k: v for k, v in facts.items() if k != "reviewed"}
     # The fact stays for the rest of the run, and `open` starts the next run
     # without it.
-    shown = {last_review_key(facts["issue"]): name} if name in (HOW_IT_WORKS, "review") else {}
+    shown = {last_review_key(facts["issue"]): name} if name in REVIEW_STEPS else {}
     return {**kept, **shown}
 
 
@@ -1315,7 +1315,7 @@ def status_change(step, plan, facts):
         return REVIEWED_STATUS if plan.get("Status") == APPROVED_STATUS else None
     # A review shown again, as after a red run, waits for an approval that
     # the owner has not given yet, and the merge lands no plan meanwhile.
-    if step in (HOW_IT_WORKS, "review") and slug == facts.get("issue") and \
+    if step in REVIEW_STEPS and slug == facts.get("issue") and \
             plan.get("Status") == REVIEWED_STATUS:
         return APPROVED_STATUS
     return None
