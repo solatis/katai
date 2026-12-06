@@ -172,6 +172,32 @@ class FirstAndNextStepTest(unittest.TestCase):
                 self.assertEqual(argv_of(commands[o.words])[0],
                                  step.next_step(o.step, state, {"unit": "u"}))
 
+    def test_each_outcome_of_the_questions_and_of_a_resumed_review_leads_to_its_step(self):
+        # GitHub issues are in use, so that the step `items` applies and the
+        # outcome that adds an issue prints it.
+        state = a_state(seed_reports=[report()], issues="4 in 90 days")
+        texts = step.read_texts(step.STEPS_FOLDER)
+        # The expected steps are written by hand, so that a wrong step in the
+        # table fails the test.
+        cases = {
+            "questions": {
+                "nothing is left to ask, and an issue of the unit has no plan yet": "write",
+                "nothing is left to ask, and every plan of the unit is checked": "review",
+                "an answer changes the shape of a written plan": "write",
+                "an answer changes a checked plan and no shape": "check",
+                "an answer adds an issue": "items",
+            },
+            "review": {
+                "the stage resumed, and a question of the plans waits or no review was sent":
+                    "questions",
+            },
+        }
+        for name, outcomes in cases.items():
+            commands = next_commands(step.render_step(name, state, {"unit": "u"}, texts, "s.py"))
+            for words, expected in outcomes.items():
+                with self.subTest(words):
+                    self.assertEqual(argv_of(commands[words])[0], expected)
+
     def test_the_handover_shows_the_plans_and_names_both_forms_of_the_build_script(self):
         state = a_state(plans=[plan("a", "approved")], tools={"claude": "tool-h"})
         texts = step.read_texts(step.STEPS_FOLDER)
@@ -240,8 +266,13 @@ class MainTest(unittest.TestCase):
         return status, out.getvalue(), err.getvalue()
 
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
-        path = ["each issue has its item", "the rules are read, and each conflict is asked",
+        # The step `questions` runs twice: after the rules, while no plan is
+        # written, and after the check, when every plan is checked.
+        path = ["each issue has its item",
+                "the rules are read, and each conflict is noted for the questions",
+                "nothing is left to ask, and an issue of the unit has no plan yet",
                 "each plan is written", "each answer is written down", "each plan is checked",
+                "nothing is left to ask, and every plan of the unit is checked",
                 "the owner answered the review", "the owner approved",
                 "the plans are approved and the message is written"]
         # The step `handover` reads the plans folder, where the approval has

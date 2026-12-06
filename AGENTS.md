@@ -53,7 +53,10 @@ This file is for agents that change katai itself.
   `python3 -m unittest` in that folder.
 - `skills/kt-plan/` is the plan stage in that form. `tasks/attack-plan.md` is
   the task of the attack on a plan, which `scripts/attack_task.py` fills and
-  writes into a file. `kt-plan` runs the audits of a plan through
+  writes into a file. Its step `questions` asks the owner what the planner
+  is unsure of, after the rules are read and again after the plans are
+  checked, and the review shows no open question (record 0027). `kt-plan`
+  runs the audits of a plan through
   `reader_task.py` of `kt-standards`, so it needs that skill beside it. Its
   step `handover`, after the approval of the plans, hands the session over
   where the install recorded a handover tool, with a text that ends by running

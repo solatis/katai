@@ -33,10 +33,11 @@ same commit, as "Changing a rule" in `skills/kt-standards/rule-changes.md` asks.
 | [0017](0017-katai-is-installed-by-its-own-installer.md)                 | katai is installed by its own installer, by a profile per agent and one manifest                                                 |
 | [0018](0018-each-subagent-runs-on-the-model-of-its-role.md)             | Each subagent runs on the model of its role, which the session passes when it starts the subagent                                |
 | [0019](0019-the-build-works-in-a-worktree-of-its-unit.md)               | The build works in one worktree per unit, which the step script sets up and the merge removes                                    |
-| [0020](0020-the-seed-hands-its-unit-to-the-plan-stage.md)               | The seed hands its unit to the plan stage, which carries the report's open questions into the plans                              |
+| [0020](0020-the-seed-hands-its-unit-to-the-plan-stage.md)               | The seed hands its unit to the plan stage, which asks the report's open questions                                                |
 | [0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)           | A stage hands its session over to a fresh one where the install recorded a handover tool                                         |
 | [0022](0022-a-stage-opens-the-next-stage-of-its-unit.md)                | A stage opens the next stage of its unit, by the path of its step script, and the plan's `Status:` line is the state of an issue |
 | [0023](0023-the-merge-follows-the-host-s-merge-rule.md)                 | The merge follows the host's merge rule, and the owner may overrule a failed check                                               |
 | [0024](0024-the-postmortem-is-a-stage-of-its-own.md)                    | The postmortem is a stage of its own, between the build and the merge                                                            |
 | [0025](0025-the-cold-read-closes-its-rows-by-tier.md)                   | The cold read closes its rows by tier, and a second round reads only fixes of code                                               |
 | [0026](0026-the-build-explains-each-pull-request-before-its-guide.md)   | The build explains how each pull request works, by one input through its code, before its guided review                          |
+| [0027](0027-the-plan-stage-asks-its-open-questions.md)                  | The plan stage asks its open questions in a step of its own                                                                      |

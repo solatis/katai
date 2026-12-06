@@ -80,10 +80,10 @@ Orientation section is omitted the same way where the seed gathered none.
   sources contradict or leave open, every stale entry or gap the survey
   found, every choice Shape each issue found was not yours to make, every
   question the owner deferred, each "Temporary:" note whose condition now
-  holds. Resolve none by assumption. The plan stage asks the owner each
-  question that would make an issue materially different work before it
-  writes the plans, and carries every other one into the plans with a
-  recommendation. Write "none" if there are none.
+  holds. Resolve none by assumption. Before it writes the plans, the plan
+  stage asks the owner each entry that it cannot settle as a proposal, and
+  makes every other entry a proposal row of a plan. Write "none" if there
+  are none.
 
 - `# Proposed commits` -- per issue, under its slug, numbered commit
   subjects in the commit form of "Names", in the order you would land them:

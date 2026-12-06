@@ -156,14 +156,6 @@ it is never dropped.
    a branch changed, so the build cannot reach the push without that
    commit. In a shared repository the step check reads only the lines the
    change adds or changes, and the list holds no such commit.
-7. Open questions and recommendations. Every question the owner has not
-   answered, and each entry of the seed report's Open questions, with your
-   recommendation, one line each. An entry goes into the plan of the issue
-   it concerns, and an entry that concerns no single issue goes into the
-   unit's first plan. An entry that would make an issue materially different
-   work is asked of the owner before the plans are written, and the answer
-   becomes a Rationale row settled by the owner. The review's approval
-   settles the rest, each as its recommendation says.
 
 ## The sketch
 

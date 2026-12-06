@@ -10,7 +10,7 @@ reaches the review only through what it left for the owner: a decision the
 plan keeps against it, which is a proposal, or a question.
 
 The body, per plan in landing order: one line saying what the issue
-delivers, then five labeled lists, in this order.
+delivers, then four labeled lists, in this order.
 
 - "Settled by you:" one line per owner row of the plan's Rationale, the
   decision and the date, nothing else.
@@ -41,14 +41,13 @@ delivers, then five labeled lists, in this order.
   value the step script read or the covering skill. A wrong value meets the
   owner here, before any code. Below them, each sentence that the step
   which writes down the owner's answers wrote, with where it went.
-- "Open questions:" one line per line of the plan's Open questions section, with its
-  recommendation, which the approval settles.
 
 A label with no rows is left out. One decision per line, the decision
 before its reason, in words the owner reads without opening the plan: a
 label of the plan's table, such as `kept beside` or `ended`, becomes what it
-says about the piece. The approval settles the proposals as it settles the
-open questions. Where the saved answer of the attack or of an audit is
+says about the piece. The review holds no open question, because the step
+`questions` asked each one before it. The approval settles the proposals.
+Where the saved answer of the attack or of an audit is
 missing, one line after the lists names that check as not run.
 
 Correct: the attack listed ten findings; nine changed the plan and one was

@@ -80,6 +80,10 @@ conversation.
   says which one you want before the owner has read the others.
 - An answer is the owner's decision. It is not argued with, and it opens no
   stage.
+- A question about the work that the owner skips is asked again in the next
+  round, with its context, until the owner answers it. The seed's question
+  about the model of a subagent role is no question about the work: a role
+  the owner skips keeps the session's model and is not asked again.
 - A review shows the owner what the stage produced.
 - An approval may carry remarks. Apply them, and the approval stands for the
   result.

@@ -1,0 +1,87 @@
+# 0027. The plan stage asks its open questions in a step of its own
+
+Date: 2026-12-06
+
+## Context
+
+The plan review listed open questions, each with a recommendation, for the
+approval to settle. In three plan reviews in a row, in katai and in another
+repository between 2026-12-05 and 2026-12-06, the review listed open
+questions that the plan had settled or that the owner had to answer, and the
+owner objected each time. The check step already said that a question is
+asked "now", and the list still came back, because nothing in the order of
+the steps made the session ask before it showed the review.
+
+The owner wants the planner to ask only where it is unsure and the choices
+make a difference: "it doesn't need to be very pedantic", and "open
+questions" has no real place in a plan or a review (owner, 2026-12-06).
+
+## Decision
+
+- The plan stage asks its questions in a step of its own, `questions`, in
+  the step script's table, and the review is printed only after it (owner,
+  2026-12-06).
+- The step asks only where the planner is unsure and the choices differ in
+  what the issue delivers or costs. Every other choice is a Rationale row
+  marked `proposal`, which the review shows under "Proposed here" and the
+  approval settles. A plan has no section of open questions, and the review
+  no list of them (owner, 2026-12-06).
+- A question about the work that the owner skips, in the seed or in the plan
+  stage, is asked again in the next round until the owner answers it (owner,
+  2026-12-06). The seed's question about the model of a subagent role keeps
+  its default: a role the owner skips keeps the session's model, as record
+  0018 says, and is not asked again (owner, 2026-12-06).
+- The step runs at two places. After the step `rules`, before any plan is
+  written, it asks the seed report's open questions, the rule conflicts that
+  `rules` noted and the choices that writing the plans raises, so that the
+  owner gets one round before the plans and not two. After the step `check`,
+  it asks what the checks left for the owner. The session tells the two
+  places apart by whether every issue of the unit has a plan, and one text,
+  `steps/questions.md`, holds both.
+- The step's outcomes lead to `write` while an issue has no plan, to
+  `review` once every plan is checked, to `write` for an answer that changes
+  the shape of a plan, to `check` for one that changes a checked plan and no
+  shape, and to `items` for one that adds an issue. An answer that changes
+  the Design, the Rationale or the Tests part runs the attack and the audits
+  again, as a redirect does.
+- Before any plan exists, the step writes each answer into the seed report's
+  Decisions, and the step `items` writes each item it makes into the
+  report's Issues entry and makes none for an entry that names one. A
+  cleared session then neither asks again nor makes an item twice. The step
+  first reads the owner's review channel for answers to the questions that a
+  session already sent.
+- A stage resumed at draft plans reaches the step through an outcome of the
+  step `review`, which its resume part names, where a question of the plans
+  waits or no review was sent.
+
+## Rejected alternatives
+
+- Text alone in the check step and the review step: tried, and the list of
+  open questions came back.
+- A list of open questions that the approval settles: the approval then
+  settles the owner's questions by silence.
+- Asking the owner every choice: pedantic, by the owner's words.
+- Making a skipped question a proposal, or stopping the stage at it.
+- One place of the step, after the checks: a plan written on a guess about
+  an open question is rewritten.
+- The step `rules` asking its conflicts in a round of its own: two rounds
+  in a row, each of which ends the turn.
+- Two entries of the step in the table, one per place: a redirect that adds
+  an issue to a unit with plans fits neither entry's outcomes.
+- Holding the answers and the items in the conversation until the plans are
+  written: a cleared session that resumes at `items` makes each item again.
+- `open` printing `questions` at draft plans: the review's parts would then
+  need a second way to tell a resumed run from a redirect.
+
+## Consequences
+
+- Where questions exist, the plan stage costs one more round trip with the
+  owner, before the plans and again after the checks.
+- A question that the owner keeps skipping holds the stage.
+- A proposal that the owner overlooks in the review is settled by the
+  approval.
+- The seed report changes after the seed, because the plan stage writes the
+  answers and the items into it.
+- Every printed review carries the outcome of a resumed stage, whose words
+  name the resumed stage, so that a review that `questions` leads to does
+  not loop back.

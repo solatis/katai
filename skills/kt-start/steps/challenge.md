@@ -41,8 +41,8 @@ to you is `proposal` and keeps your recommendation. An answer that gives an
 issue a new direction reshapes it before the report is written: run Shape each
 issue again for what the answer touches, and ask what the new shape raises.
 
-A question the owner defers goes under Open questions. The plan records your
-recommendation for it, and the approval of the plan review settles it.
+A question the owner defers to the planning goes under Open questions, and
+the plan stage asks it in its step `questions` before it writes the plans.
 
 Correct: `doc/architecture.md` says the feed is "paged by a cursor", no
 document says what the cursor holds, and the unit adds the first paged

@@ -14,8 +14,10 @@ them all is cut short and has to be read again.
 Then read the repository's rules for comments, code and tests at the places
 the seed report's Where names, and hold them against those files. A sentence
 there that conflicts with a rule file and does not name the rule, where a
-commit of the unit would meet the conflict, is a question to the owner,
-asked once, now: which rule wins there, and where the answer is kept.
+commit of the unit would meet the conflict, is a question to the owner:
+which rule wins there, and where the answer is kept. Note each such
+question. The step `questions` after this one asks it once, in its first
+round, so that the owner gets one round before the plans and not two.
 Propose the place where the repository already keeps its rules for the
 subject, and a sentence in the form of "Where a repository departs from a
 rule" in the guide. katai fixes no place, so the owner rules on the place in
