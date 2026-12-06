@@ -1,19 +1,19 @@
 Ask the owner what you are unsure of. This step runs after the rules are
 read, before the plans are written, and again after the plans are checked.
 A resumed review and an answer that adds an issue lead here too. Where an
-issue of the unit has no plan yet, this step comes before the plans;
-otherwise it comes after the checks.
+issue of the unit has no plan yet, this step comes before the plans.
+Otherwise it comes after the checks.
 
 First read the owner's review channel for the answers to the questions of
 this unit that a session already sent, and write each answer you find down
 as below. A question that waits unanswered ends your turn.
 
 Before the plans, the questions come from each entry of the seed report's
-Open questions at {{seed_report}}, where the step which read the rules also
-added each rule conflict, and from each choice that you already see the
-plans will need, from the seed report's Decisions and Existing pieces. After
-the checks, they come from each question that the check step,
-the attack and the audits left for the owner. After an answer adds an
+Open questions at {{seed_report}}, among them each rule conflict that the
+step `rules` added. They also come from each choice that you already see
+the plans will need, from the seed report's Decisions and Existing pieces.
+After the checks, they come from each question that the check step, the
+attack and the audits left for the owner. After an answer adds an
 issue to a unit whose plans are checked, some issues have plans and the new
 one has none. Both sources then hold, and the step `write` after this one
 writes the missing plan.
@@ -22,9 +22,9 @@ Ask a question where you are unsure and the choices differ in what the
 issue delivers or in what it costs. Also ask each entry of the Open
 questions whose choice is not yours to make, whatever you would pick: a
 question the owner deferred to the planning, a choice that contradicts a
-decision the owner settled, and a rule conflict. Every other choice is a Rationale row of
-its plan marked `proposal`, which the review shows under "Proposed here:"
-and the approval settles. An answer that leaves the choice to you also
+decision the owner settled, and a rule conflict. Every other choice is a
+Rationale row of its plan marked `proposal`, which the review shows under
+"Proposed here:" and the approval settles. An answer that leaves the choice to you also
 becomes such a row. Send the questions one round per subject, in the form
 that "Asking and reviews" in the frame gives, and end your turn until the
 answers come.
