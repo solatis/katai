@@ -72,7 +72,9 @@ implementation and how the code works", and not a list of decisions (owner,
   reach both.
 - An option of the task `read`: `change_parts.py`, which cuts a change into
   the parts of the cold read, refuses a path that names no file of the
-  checkout, and the stops of `read` are those of code.
+  checkout, and the stops of `read` are those of changed code and changed
+  documents, and not those of a text that follows one input through the
+  code.
 - One run-wide fact for the review shown last: with one issue at its guide
   and the next still at its CI, a redirect of the guide would show the next
   issue's guide before its "How it works".
