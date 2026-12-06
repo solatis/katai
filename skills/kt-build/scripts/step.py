@@ -56,16 +56,23 @@ UNIT_LINE = "Unit: %s"
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 # The steps that print without the frame.
 FRAMELESS = ("stop",)
+# The step that shows "How it works", which follows one input through the
+# code of a pull request before the step `review` walks its diff. The run
+# records per issue which of the two reviews it showed last, and a redirect
+# goes back to that review.
+HOW_IT_WORKS = "how-it-works"
 # The steps that judge a pull request, and so read the owner's pull requests
-# again before they print: a review and the message report checks and review
-# states that changed since the stage opened.
-FRESH_STEPS = ("review", "message")
+# again before they print: the two reviews and the message report checks and
+# review states that changed since the stage opened.
+FRESH_STEPS = (HOW_IT_WORKS, "review", "message")
 # The folder of a unit's worktree in katai's folder of worktrees is the unit's
 # slug after this prefix. The release picks of the github skill name theirs
 # `<n>-<release>`, and a slug such as `42-hotfix` could meet such a name.
 WORKTREE_PREFIX = "unit-"
 # Where the build of an issue starts: the name of its first step, or why it
-# has none. PAST is the start of an issue whose plan reads `reviewed`. No step
+# has none. REVIEW is the start of an issue whose pull request waits for its
+# reviews, and its first step is HOW_IT_WORKS, which comes before the step
+# `review`. PAST is the start of an issue whose plan reads `reviewed`. No step
 # of the build runs for such an issue.
 BRANCH, CI, REVIEW, HALTED, MERGED, PAST = "branch", "ci", "review", "halted", "merged", "past"
 # The plan's `Status:` once the owner approved the plans, which the plan
@@ -380,15 +387,34 @@ def to_build(at, pick_among):
     return pick
 
 
+def last_review_key(issue):
+    """Return the fact that holds the review the run showed last for the issue."""
+    return "last_review_" + issue
+
+
 def review_after_ci(state, facts):
-    """Return the issue whose head the step `ci` goes on to review: none
-    while an issue is left to build, the current one where the run is in its
-    reviews already, as after a redirect, and else the first to review."""
+    """Return the issue whose head the step `ci` goes on to show for review:
+    none while an issue is left to build, the current one where the run
+    showed it a review already, as after a redirect, and else the first to
+    review."""
     if after_current(BRANCH, CI)(state, facts):
         return None
-    if facts.get("in_review"):
+    if facts.get(last_review_key(facts.get("issue") or "")):
         return facts.get("issue")
     return first_at(*REVIEWED)(state, facts)
+
+
+def back_to(review, pick):
+    """Return a function that names the issue that pick names, where the
+    review the run showed that issue last is the step review."""
+    def picked(state, facts):
+        issue = pick(state, facts)
+        # An issue that the run has shown no review gets "How it works"
+        # first, because its guided review goes out only after the owner
+        # approved "How it works".
+        shown = facts.get(last_review_key(issue or ""), HOW_IT_WORKS)
+        return issue if issue and shown == review else None
+    return picked
 
 
 def when_none(blocker, pick):
@@ -793,7 +819,7 @@ STEPS = {
            to_build(BRANCH, first_at)),
         to("ci", "the first issue to build has an open pull request whose runs are going or "
                  "ended red", to_build(CI, first_at)),
-        to("review", "no issue is to build, and an open pull request waits for its review",
+        to(HOW_IT_WORKS, "no issue is to build, and an open pull request waits for its review",
            when_none(first_at(BRANCH, CI), first_at(REVIEW))),
         to("message", "every issue of the run is past the build or merged",
            first_past_issue_when_all_past_or_merged),
@@ -820,14 +846,32 @@ STEPS = {
            to_build(BRANCH, after_current)),
         to("ci", "the next issue to build has an open pull request whose runs are going or "
                  "ended red", to_build(CI, after_current)),
-        to("review", "no issue is left to build, and a pull request waits for its review",
-           review_after_ci),
+        to(HOW_IT_WORKS, "no issue is left to build, and a pull request waits for How it works",
+           back_to(HOW_IT_WORKS, review_after_ci)),
+        to("review", "no issue is left to build, and a pull request waits for its guided review",
+           back_to("review", review_after_ci)),
+    ), None),
+    # "How it works" and the owner's answer to it come before the step
+    # `review`, because the guided review goes out only after the owner
+    # approved "How it works". The session may also read that answer back
+    # from the owner's review channel, where an earlier session showed it.
+    HOW_IT_WORKS: Step("show how the pull request works", fixed_parts("where", HOW_IT_WORKS),
+                       issue_values, (
+        to("how-it-works-answer", "the owner answered How it works, now or in an earlier "
+                                  "session"),
+    ), None),
+    "how-it-works-answer": Step("the owner's answer to How it works",
+                                fixed_parts("where", "how-it-works-answer"), issue_values, (
+        to("review", "approved"),
+        to(HOW_IT_WORKS, "the owner asked for changes to the text of How it works"),
+        to("redirect", "the owner asked for changes to the code"),
+        to("rule-change", "the owner wrote that a rule changes now"),
     ), None),
     "review": Step("show the head for review", fixed_parts("where", "review"), issue_values, (
         to("answer", "the owner answered the review"),
     ), None),
     "answer": Step("the owner's answer", fixed_parts("where", "answer"), issue_values, (
-        to("review", "approved, and the next pull request waits for its review",
+        to(HOW_IT_WORKS, "approved, and the next pull request waits for its review",
            after_current(*REVIEWED), options=(ISSUE, REVIEWED_ISSUE)),
         to("message", "approved, and no pull request waits for its review",
            when_none(after_current(*REVIEWED), current), options=(ISSUE, REVIEWED_ISSUE)),
@@ -840,8 +884,13 @@ STEPS = {
     "rule-change": Step("change a rule", fixed_parts("where", "rule-change", "facts"),
                         issue_values, (
         to("ci", "the rule landed as a commit of this branch"),
+        # A rule outside the repository is no code that an input passes, so
+        # it gets no "How it works" of its own, and the issue goes back to
+        # the review that the owner's answer came from.
+        to(HOW_IT_WORKS, "the rule is a file outside the repository, and How it works waits "
+                         "for its approval", back_to(HOW_IT_WORKS, current)),
         to("review", "the rule is a file outside the repository, shown in a chapter of its "
-                     "own"),
+                     "own", back_to("review", current)),
     ), None),
     # The message leads on only where the unit is ready for its postmortem
     # and its merge, and else it ends the turn.
@@ -1241,21 +1290,23 @@ def with_call_facts(facts, call_facts):
 
 def facts_to_record(name, facts):
     """Return the facts that the run file keeps after a call printed the step
-    name. After a review, the run records `in_review`, so that a later `ci`
-    leads to the review of its own issue, as after a redirect. The run does
-    not keep the call's `--reviewed`, because the call has written that
-    status, and a later review of the same issue sets it back."""
+    name. After either review, the run records the step's name under the
+    issue's `last_review_<issue>`, so that a later `ci` or `rule-change` leads
+    back to that review, as after a redirect. The run does not keep the
+    call's `--reviewed`, because the call has written that status, and a
+    later review of the same issue sets it back."""
     kept = {k: v for k, v in facts.items() if k != "reviewed"}
-    # `in_review` stays for the rest of the run, and `open` starts the next
-    # run without it.
-    return {**kept, **({"in_review": "yes"} if name == "review" else {})}
+    # The fact stays for the rest of the run, and `open` starts the next run
+    # without it.
+    shown = {last_review_key(facts["issue"]): name} if name in (HOW_IT_WORKS, "review") else {}
+    return {**kept, **shown}
 
 
 def status_change(step, plan, facts):
     """Return the status that a call of step sets on the plan, or None:
     `reviewed` for the plan that the call's `--reviewed` names while it reads
-    `approved`, and `approved` for the plan whose review the step `review`
-    shows while the plan reads `reviewed`."""
+    `approved`, and `approved` for the plan whose "How it works" or guided
+    review the step shows while the plan reads `reviewed`."""
     slug = slug_of(plan)
     if slug == facts.get("reviewed"):
         # A plan that reads another status, such as one without a `Status:`
@@ -1264,7 +1315,7 @@ def status_change(step, plan, facts):
         return REVIEWED_STATUS if plan.get("Status") == APPROVED_STATUS else None
     # A review shown again, as after a red run, waits for an approval that
     # the owner has not given yet, and the merge lands no plan meanwhile.
-    if step == "review" and slug == facts.get("issue") and \
+    if step in (HOW_IT_WORKS, "review") and slug == facts.get("issue") and \
             plan.get("Status") == REVIEWED_STATUS:
         return APPROVED_STATUS
     return None
