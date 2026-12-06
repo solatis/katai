@@ -13,8 +13,10 @@ Open questions at {{seed_report}}, where the step which read the rules also
 added each rule conflict, and from each choice that you already see the
 plans will need, from the seed report's Decisions and Existing pieces. After
 the checks, they come from each question that the check step,
-the attack and the audits left for the owner. Where some issues have plans
-and others have none, both sources hold.
+the attack and the audits left for the owner. After an answer adds an
+issue to a unit whose plans are checked, some issues have plans and the new
+one has none. Both sources then hold, and the step `write` after this one
+writes the missing plan.
 
 Ask a question where you are unsure and the choices differ in what the
 issue delivers or in what it costs. Also ask each entry of the Open
