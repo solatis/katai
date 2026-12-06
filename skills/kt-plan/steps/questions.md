@@ -9,16 +9,18 @@ this unit that a session already sent, and write each answer you find down
 as below. A question that waits unanswered ends your turn.
 
 Before the plans, the questions come from each entry of the seed report's
-Open questions at {{seed_report}}, from each rule conflict that the step
-which read the rules noted, and from each choice that writing the plans
-raises. After the checks, they come from each question that the check step,
+Open questions at {{seed_report}}, where the step which read the rules also
+added each rule conflict, and from each choice that you already see the
+plans will need, from the seed report's Decisions and Existing pieces. After
+the checks, they come from each question that the check step,
 the attack and the audits left for the owner. Where some issues have plans
 and others have none, both sources hold.
 
 Ask a question where you are unsure and the choices differ in what the
 issue delivers or in what it costs. Also ask each entry of the Open
-questions that the seed marked as not yours to make, and each question that
-the owner deferred to the planning. Every other choice is a Rationale row of
+questions whose choice is not yours to make, whatever you would pick: a
+question the owner deferred to the planning, a choice that contradicts a
+decision the owner settled, and a rule conflict. Every other choice is a Rationale row of
 its plan marked `proposal`, which the review shows under "Proposed here:"
 and the approval settles. An answer that leaves the choice to you also
 becomes such a row. Send the questions one round per subject, in the form
@@ -30,8 +32,7 @@ Write each answer down where a cleared session finds it:
 - An answer about an issue that has no plan yet goes into the seed report's
   Decisions section, as `settled by owner, <date>`, and its entry leaves the
   Open questions section. The answer to a rule conflict goes there too, and
-  the step that writes down the owner's answers moves it where the owner
-  ruled.
+  the step `answers` after the plans moves it where the owner ruled.
 - An answer about an issue that has a plan becomes an owner row of the
   Rationale of that plan, and the plan changes as far as the answer reaches.
 
