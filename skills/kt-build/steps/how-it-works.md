@@ -1,8 +1,8 @@
 "How it works" shows the owner how the code of {{issue}}'s pull request works
 and how the change landed in it, before the guided review walks its diff.
 The owner has read the plan, and can read each function in the guide and
-still not see how the change works as a whole. "How it works" gives the owner
-that way in.
+still not see how the change works as a whole. "How it works" shows the owner
+how the change works as a whole.
 
 The pull request of {{issue}} as GitHub shows it now: {{pull}}.
 
