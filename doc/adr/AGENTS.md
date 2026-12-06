@@ -40,4 +40,4 @@ same commit, as "Changing a rule" in `skills/kt-standards/rule-changes.md` asks.
 | [0024](0024-the-postmortem-is-a-stage-of-its-own.md)                    | The postmortem is a stage of its own, between the build and the merge                                                            |
 | [0025](0025-the-cold-read-closes-its-rows-by-tier.md)                   | The cold read closes its rows by tier, and a second round reads only fixes of code                                               |
 | [0026](0026-the-build-explains-each-pull-request-before-its-guide.md)   | The build explains how each pull request works, by one input through its code, before its guided review                          |
-| [0027](0027-the-plan-stage-asks-its-open-questions.md)                  | The plan stage asks its open questions in a step of its own, and a line the owner marks in a review is settled                   |
+| [0027](0027-the-plan-stage-asks-its-open-questions.md)                  | The plan stage asks its open questions in a step, a marked review line is settled, and a code block opens with a sentence        |

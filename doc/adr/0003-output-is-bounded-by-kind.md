@@ -41,6 +41,10 @@ a check fixed, its counts, its searches and its last lines stay in its file.
 
 A file is read once, and again only when it changed.
 
+A code block in a message for the owner opens with a sentence that says what
+it shows, as record [0027](0027-the-plan-stage-asks-its-open-questions.md)
+says.
+
 The section shortens nothing that another rule asks for: a question keeps
 its context, a review its lists, a plan its sections and a comment its
 reason.

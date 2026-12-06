@@ -17,7 +17,8 @@ make a difference: "it doesn't need to be very pedantic", and "open
 questions" has no real place in a plan or a review (owner, 2026-12-06).
 
 In the third review, the owner marked single proposals as approved, and the
-next review showed them as proposals again.
+next review showed them as proposals again. A code example in the same
+review sat under a line that it did not illustrate.
 
 ## Decision
 
@@ -67,6 +68,13 @@ next review showed them as proposals again.
   `declined: <reason> | owner, <date>`. A line that reports a value or a
   verdict that a rule fixes, such as the place of a value or a piece that
   the change ends, holds no proposal, and a mark on it changes nothing.
+- A code block in any message for the owner, in every stage, opens with a
+  sentence directly above it that says what the block shows, and, where the
+  block shows code that a caller writes, who writes such code (owner,
+  2026-12-06). The rule is a bullet of the Output section of each stage's
+  frame, which record 0003 describes. A drawing of bytes or a snippet of the
+  pull request's own code has no other author, so its sentence says only
+  what it shows.
 
 ## Rejected alternatives
 
@@ -90,6 +98,8 @@ next review showed them as proposals again.
   on single proposals then come back as proposals.
 - Settling every marked line: a line that reports a value or a verdict has
   no decision that the owner's mark could change.
+- The sentence above a code block in the text of the plan review alone: the
+  build's "How it works" and the other stages show code too.
 
 ## Consequences
 
