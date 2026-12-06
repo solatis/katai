@@ -400,8 +400,8 @@ def review_after_ci(state, facts):
     review."""
     if after_current(BRANCH, CI)(state, facts):
         return None
-    if facts.get(last_review_key(facts.get("issue") or "")):
-        return facts.get("issue")
+    if facts.get(last_review_key(facts["issue"])):
+        return facts["issue"]
     return first_at(*REVIEWED)(state, facts)
 
 
