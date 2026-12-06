@@ -773,7 +773,6 @@ class MainTest(unittest.TestCase):
                              pulls=[pull(1, "a"), pull(2, "b", "PENDING")])
         self.fresh = (self.state.pulls, None)
         _, out, _ = self.call("open")
-        self.call("ci", "--issue", "b", "--unit", "u")
         # 1. How it works of a
         self.call("how-it-works", "--issue", "a", "--unit", "u")
         _, out, _ = self.call("how-it-works-answer", "--issue", "a", "--unit", "u")
@@ -793,6 +792,34 @@ class MainTest(unittest.TestCase):
         command = commands["no issue is left to build, and a pull request waits for its "
                            "guided review"]
         self.assertEqual(argv_of(command)[:3], ["review", "--issue", "a"])
+
+    def test_a_redirect_after_the_run_built_every_issue_goes_back_to_its_review(self):
+        # Issues a and b, b stacked on a, are built in this run, so `open`
+        # records both at the commits.
+        #
+        # 1. The run builds a and b, and reaches the CI of each.
+        # 2. The owner approves How it works of a and asks for changes to
+        #    a's guide.
+        # 3. The redirect leads to a's CI, whose outcomes name a's guide and
+        #    no step that builds b again.
+        _, out, _ = self.call("open")
+        # 1. build a and b
+        out = self.follow(out, "the first issue to build starts at the commits",
+                          "the branch is cut", "the plan's last commit landed",
+                          "every check ran and each finding is closed", "the pull request is open",
+                          "the next issue to build starts at the commits", "the branch is cut",
+                          "the plan's last commit landed",
+                          "every check ran and each finding is closed", "the pull request is open")
+        # 2. the reviews of a
+        out = self.follow(out, "no issue is left to build, and a pull request waits for How it works",
+                          "the owner answered How it works, now or in an earlier session",
+                          "approved", "the owner answered the review", "the owner asked for changes")
+        # 3. the CI of a
+        out = self.follow(out, "the changes are pushed")
+        commands = next_commands(out)
+        self.assertEqual(list(commands), ["no issue is left to build, and a pull request waits "
+                                          "for its guided review"])
+        self.assertEqual(argv_of(commands[list(commands)[0]])[:3], ["review", "--issue", "a"])
 
     def test_a_reply_on_the_text_of_how_it_works_shows_it_again(self):
         self.call("open")

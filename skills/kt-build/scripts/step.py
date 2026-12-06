@@ -339,17 +339,31 @@ def current(state, facts):
     return facts.get("issue")
 
 
+def built_key(issue):
+    """Return the fact that says the run reached the CI of the issue's pushed head."""
+    return "built_" + issue
+
+
 def starts_of(state, facts):
     """Return each issue of the run in landing order with where its build
-    started, as `open` recorded it, or as the state gives it before."""
+    started, as `open` recorded it, or as the state gives it before. An issue
+    whose CI this run reached counts at REVIEW, because nothing of it is left
+    to build, and its pull request waits for its reviews."""
     # The starts are recorded at `open`, because a review writes the pull
     # requests of a fresh read into the run file, and an issue that this run
     # pushed would then start at its review or stop on a head that no check
     # has reached yet.
     if "starts" in facts:
-        return [tuple(e.split(":", 1)) for e in facts["starts"].split(",") if e]
-    issues, _ = issues_of(state, facts)
-    return [(slug_of(p), s.at) for p, s in issues]
+        recorded = [tuple(e.split(":", 1)) for e in facts["starts"].split(",") if e]
+    else:
+        issues, _ = issues_of(state, facts)
+        recorded = [(slug_of(p), s.at) for p, s in issues]
+    # A redirect of the first issue's review after the run built the second
+    # leads through the first issue's CI. The recorded start of the second
+    # still reads `branch`, and without this the CI would cut its branch
+    # again.
+    return [(slug, REVIEW if at in (BRANCH, CI) and facts.get(built_key(slug)) else at)
+            for slug, at in recorded]
 
 
 def recorded_starts(state, facts):
@@ -1296,14 +1310,16 @@ def facts_to_record(name, facts):
     """Return the facts that the run file keeps after a call printed the step
     name. After either review, the run records the step's name under the
     issue's `last_review_<issue>`, so that a later `ci` or `rule-change` leads
-    back to that review, as after a redirect. The run does not keep the
-    call's `--reviewed`, because the call has written that status, and a
-    later review of the same issue sets it back."""
+    back to that review, as after a redirect. After the step `ci`, it records
+    `built_<issue>`, so that no later outcome builds the issue again. The run
+    does not keep the call's `--reviewed`, because the call has written that
+    status, and a later review of the same issue sets it back."""
     kept = {k: v for k, v in facts.items() if k != "reviewed"}
-    # The fact stays for the rest of the run, and `open` starts the next run
-    # without it.
+    # Both facts stay for the rest of the run, and `open` starts the next run
+    # without them.
     shown = {last_review_key(facts["issue"]): name} if name in REVIEW_STEPS else {}
-    return {**kept, **shown}
+    built = {built_key(facts["issue"]): "yes"} if name == "ci" else {}
+    return {**kept, **shown, **built}
 
 
 def status_change(step, plan, facts):
