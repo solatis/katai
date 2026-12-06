@@ -5,16 +5,18 @@ Date: 2026-12-06
 ## Context
 
 The plan review listed open questions, each with a recommendation, for the
-approval to settle. In three plan reviews in a row, in katai and in another
-repository between 2026-12-05 and 2026-12-06, the review listed open
+approval to settle. In three plan reviews in a row, the review of katai's
+unit `installer-applies-settings` (2026-12-05) and two reviews in another
+repository (2026-12-05 and 2026-12-06), the review listed open
 questions that the plan had settled or that the owner had to answer, and the
 owner objected each time. The check step already said that a question is
 asked "now", and the list still came back, because nothing in the order of
 the steps made the session ask before it showed the review.
 
 The owner wants the planner to ask only where it is unsure and the choices
-make a difference: "it doesn't need to be very pedantic", and "open
-questions" has no real place in a plan or a review (owner, 2026-12-06).
+make a difference, and said that "it doesn't need to be very pedantic". The
+owner also said that "open questions" has no real place in a plan or a
+review (owner, 2026-12-06).
 
 In the third review, the owner marked single proposals as approved, and the
 next review showed them as proposals again. A code example in the same
@@ -29,7 +31,7 @@ review sat under a line that it did not illustrate.
   what the issue delivers or costs. Every other choice is a Rationale row
   marked `proposal`, which the review shows under "Proposed here" and the
   approval settles. A plan has no section of open questions, and the review
-  no list of them (owner, 2026-12-06).
+  has no list of them (owner, 2026-12-06).
 - A question about the work that the owner skips, in the seed or in the plan
   stage, is asked again in the next round until the owner answers it (owner,
   2026-12-06). The seed's question about the model of a subagent role keeps
@@ -44,20 +46,20 @@ review sat under a line that it did not illustrate.
   `steps/questions.md`, holds both.
 - The step's outcomes lead to `write` while an issue has no plan, to
   `review` once every plan is checked, to `write` for an answer that changes
-  the shape of a plan, which is its end state and its table of the pieces
-  it meets, to `check` for one that changes a checked plan and not its shape, and to
-  `items` for one that adds an issue. An answer that changes
-  the Design, the Rationale or the Tests part runs the attack and the audits
-  again, as a redirect does.
+  the shape of a plan, to `check` for one that changes a checked plan and
+  not its shape, and to `items` for one that adds an issue. The shape of a
+  plan is its end state and its table of the pieces it meets. An answer
+  that changes the Design, the Rationale or the Tests part runs the attack
+  and the audits again, as a redirect does.
 - Before any plan exists, the step writes each answer into the seed report's
   Decisions, and the step `items` writes each item it makes into the
   report's Issues entry and makes none for an entry that names one. A
   cleared session then neither asks again nor makes an item twice. The step
   first reads the owner's review channel for answers to the questions that a
   session already sent.
-- A stage resumed at draft plans reaches the step through an outcome of the
-  step `review`, which its resume part names, where a question of the plans
-  waits or no review was sent.
+- When the stage resumes at draft plans, and a question of the plans waits
+  or no review was sent, the text that the step `review` prints for a
+  resumed stage leads to the step.
 - A remark that approves one line of a plan review or a build review, such
   as a mark on it, settles the proposal that the line shows as the owner's
   decision, with the date, and the next review shows it among the owner's
@@ -86,7 +88,8 @@ review sat under a line that it did not illustrate.
 - A list of open questions that the approval settles: the approval then
   settles the owner's questions by silence.
 - Asking the owner every choice: pedantic, by the owner's words.
-- Making a skipped question a proposal, or stopping the stage at it.
+- Making a skipped question a proposal, or stopping the stage at it:
+  rejected by the owner, who chose to ask it again (owner, 2026-12-06).
 - One place of the step, after the checks: a plan written on a guess about
   an open question is rewritten.
 - The step `rules` asking its conflicts in a round of its own: two rounds
