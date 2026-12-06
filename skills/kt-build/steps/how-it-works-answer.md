@@ -12,3 +12,8 @@ The owner's answer on "How it works" of {{issue}} is one of these.
 - A reply that asks for changes to the code: the redirect, after which the
   pull request's CI runs and "How it works" is shown again.
 - The owner writes that a rule changes now.
+
+A line of "How it works" that the owner approved on its own, and that tells
+a proposal of the plan, settles that proposal as a line under "Proposed by
+the build:" of the guide does, in an approval and in a reply that asks for
+changes.

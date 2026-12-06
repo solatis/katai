@@ -16,6 +16,9 @@ The owner wants the planner to ask only where it is unsure and the choices
 make a difference: "it doesn't need to be very pedantic", and "open
 questions" has no real place in a plan or a review (owner, 2026-12-06).
 
+In the third review, the owner marked single proposals as approved, and the
+next review showed them as proposals again.
+
 ## Decision
 
 - The plan stage asks its questions in a step of its own, `questions`, in
@@ -53,6 +56,17 @@ questions" has no real place in a plan or a review (owner, 2026-12-06).
 - A stage resumed at draft plans reaches the step through an outcome of the
   step `review`, which its resume part names, where a question of the plans
   waits or no review was sent.
+- A remark that approves one line of a plan review or a build review, such
+  as a mark on it, settles the proposal that the line shows as the owner's
+  decision, with the date, and the next review shows it among the owner's
+  decisions (owner, 2026-12-06). The rule stands in the frames of the plan
+  stage and the build, and names no product for showing a review.
+- A mark settles a proposal row of the Rationale, a piece kept beside the
+  new code, which then takes an `owner:` ground, and a declined finding of a
+  check, whose line in the check's file then reads
+  `declined: <reason> | owner, <date>`. A line that reports a value or a
+  verdict that a rule fixes, such as the place of a value or a piece that
+  the change ends, holds no proposal, and a mark on it changes nothing.
 
 ## Rejected alternatives
 
@@ -72,6 +86,10 @@ questions" has no real place in a plan or a review (owner, 2026-12-06).
   written: a cleared session that resumes at `items` makes each item again.
 - `open` printing `questions` at draft plans: the review's parts would then
   need a second way to tell a resumed run from a redirect.
+- Only the approval of the whole review settles anything: the owner's marks
+  on single proposals then come back as proposals.
+- Settling every marked line: a line that reports a value or a verdict has
+  no decision that the owner's mark could change.
 
 ## Consequences
 
@@ -82,6 +100,8 @@ questions" has no real place in a plan or a review (owner, 2026-12-06).
   approval.
 - The seed report changes after the seed, because the plan stage writes the
   answers and the items into it.
+- The files of the checks in the plans folder take a fourth form of
+  closure, a decline that the owner settled.
 - Every printed review carries the outcome of a resumed stage, whose words
   name the resumed stage, so that a review that `questions` leads to does
   not loop back.

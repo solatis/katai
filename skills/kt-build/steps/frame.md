@@ -116,6 +116,11 @@ conversation.
 - A reply that approves is an approval, in whatever form the owner's
   instructions give it. A reply that does not approve is a redirect: fold
   it in and show the result for review again.
+- A remark that approves one line of a review, such as a mark on it, settles
+  the proposal that the line shows. The proposal becomes the owner's
+  decision with the date, and the next review shows it among the owner's
+  decisions. A line that reports a value or a verdict that a rule fixes
+  holds no proposal, and a mark on it changes nothing.
 - An earlier approval is read back from the owner's review channel, never
   from memory of having seen it.
 

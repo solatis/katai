@@ -12,13 +12,16 @@ plan keeps against it, which is a proposal, or a question.
 The body, per plan in landing order: one line saying what the issue
 delivers, then four labeled lists, in this order.
 
-- "Settled by you:" one line per owner row of the plan's Rationale, the
+- "Settled by you:" one line per owner row of the plan's Rationale, per
+  piece kept beside the new code on an `owner:` ground, and per declined
+  finding whose line in its check's file reads `owner, <date>`: the
   decision and the date, nothing else.
 - "Proposed here:" one line per decision the plan made that the owner may
   overrule: the decision, what it gains and what it costs, such as a copy,
   more memory or a guarantee given up, then "instead of <alternative>,
   because <reason>", so the owner rules on it here and not at the code. These are the proposal rows of the
-  Rationale and these closures of the checks:
+  Rationale and these closures of the checks, each where the owner has not
+  settled it:
   - a `kept beside` row of the Design's table, with its ground: "<piece>
     stays beside the new code", instead of ending it;
   - a piece kept after a finding of the attack, and a rule, list of cases or

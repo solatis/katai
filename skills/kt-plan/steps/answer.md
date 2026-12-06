@@ -19,3 +19,14 @@ The owner's answer is one of two.
   adds gets its item and its plan. Run the step check again on the plans it
   changed, and show all of the unit's plans for review again. Never start
   code on a plan the owner redirected.
+
+In an approval and in a redirect, a line of the review that the owner
+approved on its own, as "Asking and reviews" in the frame says, becomes the
+owner's in its plan:
+
+- A proposal row of the Rationale reads `owner, <date>` in its "settled by"
+  cell, and its "why" quotes the line.
+- A piece kept beside the new code takes the ground `owner:`, with the line
+  quoted.
+- A declined finding of a check reads `declined: <reason> | owner, <date>`
+  in its line of the check's file.
