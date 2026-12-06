@@ -1,7 +1,8 @@
-Ask the owner what you are unsure of. This step runs at two places: after
-the rules are read, before any plan is written, and after the plans are
-checked. You tell the two apart by whether every issue of the unit has a
-plan.
+Ask the owner what you are unsure of. This step runs after the rules are
+read, before the plans are written, and again after the plans are checked.
+A resumed review and an answer that adds an issue lead here too. Where an
+issue of the unit has no plan yet, this step comes before the plans;
+otherwise it comes after the checks.
 
 First read the owner's review channel for the answers to the questions of
 this unit that a session already sent, and write each answer you find down
@@ -11,30 +12,30 @@ Before the plans, the questions come from each entry of the seed report's
 Open questions at {{seed_report}}, from each rule conflict that the step
 which read the rules noted, and from each choice that writing the plans
 raises. After the checks, they come from each question that the check step,
-the attack and the audits left for the owner.
+the attack and the audits left for the owner. Where some issues have plans
+and others have none, both sources hold.
 
-Ask a question only where you are unsure and the choices differ in what the
-issue delivers or in what it costs. Every other choice is a Rationale row of
+Ask a question where you are unsure and the choices differ in what the
+issue delivers or in what it costs. Also ask each entry of the Open
+questions that the seed marked as not yours to make, and each question that
+the owner deferred to the planning. Every other choice is a Rationale row of
 its plan marked `proposal`, which the review shows under "Proposed here:"
 and the approval settles. An answer that leaves the choice to you also
 becomes such a row. Send the questions one round per subject, in the form
 that "Asking and reviews" in the frame gives, and end your turn until the
-answers come. A question about the work that the owner skips goes into the
-next round again, with its context, until the owner answers it.
+answers come.
 
 Write each answer down where a cleared session finds it:
 
-- Before any plan exists, the answer goes into the seed report's Decisions
-  section, as `settled by owner, <date>`, and its entry leaves the Open
-  questions section. The answer to a rule conflict goes there too, and the
-  step that writes down the owner's answers moves it where the owner ruled.
-- Once the plans exist, the answer becomes an owner row of the Rationale of
-  each plan it reaches, and the plan changes as far as the answer reaches.
+- An answer about an issue that has no plan yet goes into the seed report's
+  Decisions section, as `settled by owner, <date>`, and its entry leaves the
+  Open questions section. The answer to a rule conflict goes there too, and
+  the step that writes down the owner's answers moves it where the owner
+  ruled.
+- An answer about an issue that has a plan becomes an owner row of the
+  Rationale of that plan, and the plan changes as far as the answer reaches.
 
-An answer that changes a checked plan and not its shape leads to the check
-step, which runs the step check, the attack and the audits again where the
-Design, the Rationale or the Tests part changed. Once this step ends, no
-plan and no review holds an open question.
+Once this step ends, no plan and no review holds an open question.
 
 Correct: the seed report holds two open questions. One is a choice that is
 yours to make, and it becomes a proposal row of its plan. The other decides
