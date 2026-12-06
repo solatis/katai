@@ -529,6 +529,9 @@ class BackToTest(unittest.TestCase):
                 "the guide of another issue shown last": ({"last_review_b": "review"},
                                                           "how-it-works")}
         state = a_state(plans=[plan("a")])
+        # review_after_ci picks the issue for the outcomes of the step `ci`,
+        # and current for those of the step `rule-change`. Both go back to
+        # the review that the issue showed last.
         for pick in (step.review_after_ci, step.current):
             for name, (shown, expected) in rows.items():
                 with self.subTest(pick=pick.__name__, row=name):
@@ -761,6 +764,8 @@ class MainTest(unittest.TestCase):
         self.call("ci", "--issue", "b", "--unit", "u")
         self.call("how-it-works", "--issue", "a", "--unit", "u")
         _, out, _ = self.call("how-it-works-answer", "--issue", "a", "--unit", "u")
+        # Each word is the outcome of the step that the call before printed,
+        # and "approved" is the approval of How it works.
         out = self.follow(out, "approved", "the owner answered the review",
                           "the owner asked for changes", "the changes are pushed",
                           "the next issue to build has an open pull request whose runs are "
