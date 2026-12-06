@@ -64,9 +64,14 @@ This file is for agents that change katai itself.
   every issue of a unit, the set of issues that the plans' `Unit:` line ties
   together, in one worktree of the unit, and switches that worktree from
   branch to branch. The worktree is `unit-<slug>` in `worktrees/` of katai's
-  state folder, unless a checkout already holds a branch of the unit. The
+  state folder, unless a checkout already holds a branch of the unit. Before
+  the guided review of each pull request, its step `how-it-works` shows "How
+  it works": one input followed through the new code, which the cold reader
+  reads first through the kind of task `read-explanation` of `reader_task.py`.
+  Its text and the reader's answer are files of the plans folder, and a
+  redirect goes back to the review it came from (record 0026). The
   script marks a plan `Status: reviewed` when the session runs the command of
-  the owner's approval of its build review, which carries
+  the owner's approval of its guided review, which carries
   `--reviewed <issue>`. The build-stage message is the build's report to the
   owner on each pull request of the run. Its step `message` writes the unit's
   handed file, `<unit>-handed.md`, which marks the unit as waiting for its
