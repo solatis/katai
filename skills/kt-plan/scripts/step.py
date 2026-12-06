@@ -392,10 +392,10 @@ STEPS = {
         Outcome("the rules are read, and each conflict is noted for the questions", "questions",
                 (UNIT,)),
     ), None),
-    # The step runs twice: after `rules`, before the plans, for the seed
-    # report's open questions and the rule conflicts, and after `check`, for
-    # what the checks left for the owner. Its outcomes lead back to `write`
-    # or on to `review`.
+    # The step runs after `rules`, before the plans, for the seed report's
+    # open questions and the rule conflicts, and after `check`, for what the
+    # checks left for the owner. A resumed review and an answer that adds an
+    # issue also lead here, so one text holds every place.
     "questions": Step("ask the owner", fixed_parts("questions"), plan_values, (
         Outcome("nothing is left to ask, and an issue of the unit has no plan yet", "write",
                 (UNIT,)),
