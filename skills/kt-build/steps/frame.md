@@ -48,10 +48,10 @@ hands it the unit whose plans the owner approved, and only then. Per issue,
 in landing order, it cuts the branch, lands the commits its approved plan
 lists with their comments and document rows, runs the checks, pushes, opens
 the pull request and watches its CI. Then, per pull request, bottom of a
-stack first, it shows how the pull request works, by one input that it
-follows through the new code, and after the owner's approval the guided
-review of its diff. Then it posts the build-stage message. Where
-the unit is then ready for the merge, it opens the postmortem stage. It never
+stack first, it shows how the pull request works by following one input
+through the new code. After the owner approves that, it shows the guided
+review of the diff. Then it posts the build-stage message. Where the unit is
+then ready for the merge, it opens the postmortem stage. It never
 merges, never deviates from a plan without saying so, and never invents a
 reason for a comment.
 
@@ -69,9 +69,9 @@ A chat message ("go", "ok", "yes", "proceed") opens no stage, whatever its
 wording: it answers a question inside this stage, or it is a remark on what
 this stage produced. When the owner approves the guided review of a pull
 request, the step script marks the issue's plan `reviewed`. The approval of
-"How it works" marks nothing and leads to the guided review. The approval of the unit's
-last review, with every head green, opens the postmortem of the unit through
-the step `handover`. No other approval opens a stage.
+"How it works" marks nothing and leads to the guided review. The approval of
+the unit's last review, with every head green, opens the postmortem of the
+unit through the step `handover`. No other approval opens a stage.
 
 ## Branches and commits
 
