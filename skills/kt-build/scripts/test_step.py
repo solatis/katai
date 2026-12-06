@@ -645,27 +645,34 @@ class MainTest(unittest.TestCase):
         # Plans a and b, b stacked on a, have open pull requests with green
         # heads, so `open` starts both at their reviews. The test runs the
         # printed command of each approval in landing order and reads the
-        # plans' files after each. The approval of How it works marks
-        # nothing, and the approval of a guide marks its plan. The approval
-        # of b's guide prints the message, which writes the unit's handed
-        # file. The message then leads to the step `handover`, and the call
-        # of that step prints it.
+        # plans' files after each.
+        #
+        # 1. The owner approves How it works of a, which marks nothing.
+        # 2. The owner approves a's guide, which marks a reviewed.
+        # 3. The owner approves both reviews of b. The approval of b's guide
+        #    marks b and prints the message, which writes the unit's handed
+        #    file.
+        # 4. The message leads to the step `handover`, and the call of that
+        #    step prints it.
         self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")],
                                           branches=[branch("a", "open", 1),
                                                     branch("b", "open", 2)],
                                           pulls=[pull(1, "a"), pull(2, "b")]))
         self.fresh = ([pull(1, "a"), pull(2, "b")], None)
         _, out, _ = self.call("open")
+        # 1. How it works of a
         out = self.follow(out, "no issue is to build, and an open pull request waits for its "
                                "review",
                           "the owner answered How it works, now or in an earlier session",
                           "approved")
         self.assertEqual((self.status_on_disk("a"), self.status_on_disk("b")),
                          ("approved", "approved"))
+        # 2. the guide of a
         out = self.follow(out, "the owner answered the review",
                           "approved, and the next pull request waits for its review")
         self.assertEqual((self.status_on_disk("a"), self.status_on_disk("b")),
                          ("reviewed", "approved"))
+        # 3. both reviews of b
         out = self.follow(out, "the owner answered How it works, now or in an earlier session",
                           "approved", "the owner answered the review",
                           "approved, and no pull request waits for its review")
@@ -673,6 +680,7 @@ class MainTest(unittest.TestCase):
                          ("reviewed", "reviewed"))
         self.assertEqual(self.handed_on_disk(),
                          "Unit: u\nDate: 2026-12-03\nBranch: a\nBranch: b\n")
+        # 4. the handover
         out = self.follow(out, "the message is written, and the unit is ready for its postmortem")
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["handover"].title), out)
 
@@ -752,24 +760,33 @@ class MainTest(unittest.TestCase):
 
     def test_a_redirect_of_one_guide_does_not_show_the_guide_of_the_next_issue(self):
         # Issue a waits for its reviews and b, stacked on a, is still at its
-        # CI. The run shows How it works of a, the owner approves it, and the
-        # run shows a's guide. A redirect of that guide leads through a's CI
-        # to b's CI, which goes back to a's guide, because b has shown no
-        # review and b's guide goes out only after b's How it works.
+        # CI, whose runs are going. The test checks that b's CI goes back to
+        # a's guide, because b has shown no review and b's guide goes out
+        # only after b's How it works.
+        #
+        # 1. The run shows How it works of a, and the owner approves it.
+        # 2. The run shows a's guide, and the owner asks for changes.
+        # 3. The redirect leads through a's CI to b's CI.
+        # 4. The outcomes of b's CI name a's guide and no How it works.
         self.state = a_state(plans=[plan("a"), plan("b", "a")],
                              branches=[branch("a", "open", 1), branch("b", "open", 2)],
                              pulls=[pull(1, "a"), pull(2, "b", "PENDING")])
         self.fresh = (self.state.pulls, None)
         _, out, _ = self.call("open")
         self.call("ci", "--issue", "b", "--unit", "u")
+        # 1. How it works of a
         self.call("how-it-works", "--issue", "a", "--unit", "u")
         _, out, _ = self.call("how-it-works-answer", "--issue", "a", "--unit", "u")
         # Each word is the outcome of the step that the call before printed,
         # and "approved" is the approval of How it works.
-        out = self.follow(out, "approved", "the owner answered the review",
-                          "the owner asked for changes", "the changes are pushed",
+        out = self.follow(out, "approved")
+        # 2. the guide of a
+        out = self.follow(out, "the owner answered the review", "the owner asked for changes")
+        # 3. the CI of a and of b
+        out = self.follow(out, "the changes are pushed",
                           "the next issue to build has an open pull request whose runs are "
                           "going or ended red")
+        # 4. the outcomes of b's CI
         commands = next_commands(out)
         self.assertNotIn("no issue is left to build, and a pull request waits for How it works",
                          commands)
