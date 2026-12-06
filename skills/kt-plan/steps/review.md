@@ -7,7 +7,7 @@ may overrule. The work of the checks stays in their files: the step check's
 last line, each finding of the attack and each row of the audits that a
 change to the plan closed, the searches, and the counts of pieces. A check
 reaches the review only through what it left for the owner: a decision the
-plan keeps against it, which is a proposal, or a question.
+plan keeps against it, which is a proposal.
 
 The body, per plan in landing order: one line saying what the issue
 delivers, then four labeled lists, in this order.
