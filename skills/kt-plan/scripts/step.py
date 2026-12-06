@@ -395,7 +395,9 @@ STEPS = {
     # The step runs after `rules`, before the plans, for the seed report's
     # open questions and the rule conflicts, and after `check`, for what the
     # checks left for the owner. A resumed review and an answer that adds an
-    # issue also lead here, so one text holds every place.
+    # issue also lead here. Each place asks by the same rules, so one entry
+    # and one text serve them all, and the outcomes tell the places apart by
+    # whether every issue of the unit has a plan.
     "questions": Step("ask the owner", fixed_parts("questions"), plan_values, (
         Outcome("nothing is left to ask, and an issue of the unit has no plan yet", "write",
                 (UNIT,)),
@@ -416,6 +418,8 @@ STEPS = {
     ), None),
     "review": Step("show the plans for review", review_parts, plan_values, (
         Outcome("the owner answered the review", "answer", (UNIT,)),
+        # A question waits when a session sent it and the owner has not
+        # answered it yet.
         Outcome("the stage resumed, and a question of the plans waits or no review was sent",
                 "questions", (UNIT,)),
     ), None),
