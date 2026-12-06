@@ -698,7 +698,8 @@ class MainTest(unittest.TestCase):
         self.assertEqual(self.status_on_disk("a"), "approved")
         # The checks that How it works shows are those of the fresh read, and
         # not the red ones that `open` read.
-        self.assertIn("checks SUCCESS", out)
+        self.assertIn("SUCCESS", out)
+        self.assertNotIn("FAILURE", out)
 
     def test_a_review_shown_again_after_an_approval_sets_the_plan_back(self):
         # The command of a's approval shows How it works of b and marks a
