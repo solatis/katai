@@ -874,7 +874,8 @@ STEPS = {
     "answer": Step("the owner's answer", fixed_parts("where", "answer"), issue_values, (
         # The next pull request opens its reviews with "How it works", also
         # where the run showed it a review before, because the remarks of an
-        # approval may restack it on a new head.
+        # approval may change the branch it stacks on, and its branch is then
+        # rebased onto that new head.
         to("how-it-works", "approved, and the next pull request waits for its review",
            after_current(*REVIEWED), options=(ISSUE, REVIEWED_ISSUE)),
         to("message", "approved, and no pull request waits for its review",
