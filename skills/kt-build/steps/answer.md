@@ -28,12 +28,12 @@ next time `kt-build` runs for the unit.
 
 Correct: `cache-expiry` and `cache-metrics` are built and pushed, metrics
 stacked on expiry, two CI watches running. You show how expiry works, and the
-owner approves it. You show the expiry review; the owner replies with two
+owner approves it. You show the expiry review, and the owner replies with two
 remarks. You fix them in two commits, push, start CI, rebase metrics onto the
-expiry head, push it with lease, start its CI, and show the expiry head again;
-the owner approves it with one remark. You apply the remark in one commit,
+expiry head, push it with lease, start its CI, and show the expiry head again.
+The owner approves it with one remark. You apply the remark in one commit,
 push, restack, show how metrics works and then the metrics review, and the
-owner approves both. Both heads go green; the message names their runs, the
+owner approves both. Both heads go green. The message names their runs, the
 remark's commit with its diff command, and the two superseded heads.
 
 Incorrect: a chapter overview stacks six decisions in one paragraph, each
