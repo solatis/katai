@@ -16,7 +16,9 @@ not run in this seed, it is omitted, not written as "none". The
 Orientation section is omitted the same way where the seed gathered none.
 
 - `# Where` -- first, one line naming the unit's slug, which names this report
-  and fills the plans' `Unit:` line. Then the `invoked:` line, the skill the
+  and fills the plans' `Unit:` line. The line holds the bare slug and no other
+  word, also where the slug changed during the seed, because the plan stage
+  finds this report by that line. Then the `invoked:` line, the skill the
   owner invoked or `none`, with the owner's words as its source, and the
   `steps:` line, the skill that takes each step or `none`, in the form of the
   plans' `Steps:` line, as
