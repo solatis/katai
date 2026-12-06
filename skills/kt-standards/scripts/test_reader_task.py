@@ -263,14 +263,14 @@ class TaskInARepositoryTest(unittest.TestCase):
         self.assertIn(os.path.realpath(self.explanation), self.task())
 
     def test_an_unknown_range_fails_for_each_task_and_writes_no_file(self):
-        # The part list refuses the range of the read, the step check that of
-        # the audit, git that of the attack, and the read of an explanation
-        # a file that does not exist.
+        # The part list refuses the range of the read. The step check refuses
+        # the range of the audit, and git refuses the range of the attack.
+        # `placeholders_of_read_explanation` refuses an explanation that does
+        # not exist.
         cases = {
             "a read": ["read", "nosuch...HEAD", "1"],
             "an audit": ["audit", "nosuch...HEAD"],
             "an attack": ["attack-build", "nosuch...HEAD"],
-            # The explanation's file is refused, which the test never writes.
             "a read of a missing explanation": [
                 "read-explanation", os.path.join(self.home, "missing.md")],
         }
