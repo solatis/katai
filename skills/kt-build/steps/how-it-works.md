@@ -10,23 +10,29 @@ Where `{{plans_folder}}/{{issue}}-how-it-works.md` exists, an earlier call
 wrote it. Read the owner's review channel first, and go by what it shows for
 "How it works" of this pull request:
 
-- An answer of the owner that this run has not acted on yet, such as an
-  approval given before the session was cleared: run the command of the
-  owner's answer below.
+- An answer of the owner that is the latest message about "How it works" of
+  this pull request, with no later "How it works" and no guided review after
+  it, such as an approval given before the session was cleared: run the
+  command of the owner's answer below.
 - "How it works" waits for the owner's answer: end your turn.
-- A reply that asks for changes, or a push of code since it was shown, as
-  after a redirect: keep the input and the file. Rewrite the places that the
-  reply or the changed code reaches, and show it for review again. The cold
-  read does not run again.
+- A reply that asks for changes, or code pushed since it was shown, as after
+  a redirect of "How it works": keep the input and the file. Rewrite the
+  places that the reply or the changed code reaches, and show it for review
+  again. The cold read does not run again.
+- The text was written and never shown, as where a session was cleared in
+  between: where `{{plans_folder}}/{{issue}}-how-it-works-read.md` exists, fix
+  its rows in the text as the paragraphs below say and show it. Otherwise
+  have it read cold first.
 - None of these: write it as the paragraphs below say.
 
 Pick one input from the repository's own domain that the new code takes,
 such as a request, a file or a command line that the repository's users give
 it. Take its values from the repository: its tests, its fixtures and its
-documents. Do not invent an input from another domain. Where no single input
-passes the change, as for a change to texts or a rename, follow the one call
-or command the owner would run. Where none passes it, say so and walk the
-pieces in the order they run.
+documents. Do not invent an input from another domain. A change may have no
+single input that passes all of it, such as a change to texts or a rename.
+Then follow the one call or command the owner would run. Where no input
+passes the change at all, say so and walk the changed pieces in the order in
+which the code runs them.
 
 Follow the input from where it enters the code to where it ends, in the order
 it passes. At each place, show a snippet of a few lines from
@@ -50,7 +56,8 @@ there it tells the decision that a price is compared in cents, because the
 catalogue stores cents. It ends where the order is stored.
 
 Write the text into `{{plans_folder}}/{{issue}}-how-it-works.md`. Then have it
-read cold. In {{worktree}}, run
+read cold. The worktree {{worktree}} holds {{branch}}, so the reader finds
+each snippet in its files. In {{worktree}}, run
 `python3 "{{standards}}/scripts/reader_task.py" read-explanation {{plans_folder}}/{{issue}}-how-it-works.md --out {{plans_folder}}/{{issue}}-how-it-works-read-task.md`,
 start the reader as `{{standards}}/readers.md` says, and save its answer as
 `{{plans_folder}}/{{issue}}-how-it-works-read.md`. Fix each row of the answer
@@ -59,8 +66,9 @@ The text is read once, and a fix is not read again.
 
 Show the text for review. The message opens with the pull request's URL and
 the head's SHA, because an approval covers that head. After a reply of the
-owner, it names next, for each kind of mark in the reply, the rule sentence
-you had followed at the marked places, or says that no rule covers them,
+owner, it names next, for each kind of remark in the reply, such as remarks
+on names or remarks on a missing reason, the rule sentence you had followed
+at the places the remarks mark, or says that no rule covers them,
 because the postmortem reads these lines. Then it holds the text of the file.
 
 Then end your turn. The owner's answer starts the next turn.
