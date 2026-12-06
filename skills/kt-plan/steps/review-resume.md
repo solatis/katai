@@ -10,5 +10,7 @@ these plans, because each earlier message was already handled.
 - A review that waits unanswered ends your turn.
 - A question that waits for its answer, the owner's answer to a question,
   or a channel that holds no review of these plans goes to the step
-  `questions`, through the command of the resumed stage below. That step
-  writes the answer down or asks, and it leads back to this review.
+  `questions`, through the command of the resumed stage below. Its words
+  name a question that waits, and a question that the owner answered while
+  no session wrote the answer down counts as one. That step writes the
+  answer down or asks, and it leads back to this review.
