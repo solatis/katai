@@ -553,10 +553,11 @@ class IssueFilesTest(unittest.TestCase):
     def test_each_file_of_an_issue_is_taken_and_no_other(self):
         names = ["a-plan.md", "a-read-1.md", "a-read-2.md", "a-audit.md", "a-audit-code.md",
                  "a-audit-tests.md", "a-plan-attack.md", "a-build-attack.md",
-                 "a-plan-attack-task.md", "a-read-1-task-3.md",
+                 "a-plan-attack-task.md", "a-read-1-task-3.md", "a-how-it-works.md",
+                 "a-how-it-works-read.md", "a-how-it-works-read-task.md",
                  "ab-plan.md", "ab-read-1.md", "a-seed.md", "a.md"]
         # The last four belong to another slug or to no check.
-        self.assertEqual(step.issue_files("a", names), sorted(names[:10]))
+        self.assertEqual(step.issue_files("a", names), sorted(names[:13]))
 
     def test_the_files_of_an_issue_whose_slug_ends_in_plan_are_its_own(self):
         names = ["retry-plan.md", "retry-plan-plan.md", "retry-plan-audit-code.md",

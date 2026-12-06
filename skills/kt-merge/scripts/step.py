@@ -107,10 +107,12 @@ PULLS_STEP = re.compile(r"\bpull requests\s+([^,\s]+)")
 CI_STEP = re.compile(r"\bCI\s+([^,\s]+)")
 # A GitHub issue on a plan's `Item:` line: `#<n>` or a bare number.
 GITHUB_ITEM = re.compile(r"#?([0-9]+)")
-# The stems of the files of the plans folder that belong to an issue: its plan
-# and the answers of its checks.
+# The stems of the files of the plans folder that belong to an issue: its
+# plan, the answers of its checks, and the text of "How it works" with the
+# answer of its cold read.
 ISSUE_FILE_STEMS = ("plan", "plan-attack", "plan-audit-code", "plan-audit-tests",
-                    "build-attack", "read-1", "read-2", "audit", "audit-code", "audit-tests")
+                    "build-attack", "read-1", "read-2", "audit", "audit-code", "audit-tests",
+                    "how-it-works", "how-it-works-read")
 
 
 class StepError(Exception):
