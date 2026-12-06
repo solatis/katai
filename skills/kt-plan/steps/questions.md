@@ -24,8 +24,8 @@ questions whose choice is not yours to make, whatever you would pick: a
 question the owner deferred to the planning, a choice that contradicts a
 decision the owner settled, and a rule conflict. Every other choice is a
 Rationale row of its plan marked `proposal`, which the review shows under
-"Proposed here:" and the approval settles. An answer that leaves the choice to you also
-becomes such a row. Send the questions one round per subject, in the form
+"Proposed here:" and the approval settles. An answer that leaves the choice
+to you also becomes such a row. Send the questions one round per subject, in the form
 that "Asking and reviews" in the frame gives, and end your turn until the
 answers come.
 
