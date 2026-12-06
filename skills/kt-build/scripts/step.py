@@ -57,9 +57,7 @@ PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 # The steps that print without the frame.
 FRAMELESS = ("stop",)
 # The two reviews of a pull request: the step `how-it-works` follows one input
-# through its code, and then the step `review` walks its diff. The run records
-# per issue which of the two it showed last, and a redirect goes back to that
-# review.
+# through its code, and then the step `review` walks its diff.
 REVIEW_STEPS = ("how-it-works", "review")
 # The steps that judge a pull request, and so read the owner's pull requests
 # again before they print. The two reviews and the message show the owner the
@@ -70,11 +68,11 @@ FRESH_STEPS = REVIEW_STEPS + ("message",)
 # slug after this prefix. The release picks of the github skill name theirs
 # `<n>-<release>`, and a slug such as `42-hotfix` could meet such a name.
 WORKTREE_PREFIX = "unit-"
-# Where the build of an issue starts: the name of its first step, or why it
-# has none. REVIEW is the start of an issue whose pull request waits for its
+# Where the build of an issue starts. BRANCH and CI name the issue's first
+# step. REVIEW is the start of an issue whose pull request waits for its
 # reviews, and its first step is `how-it-works`, which comes before the step
-# `review`. PAST is the start of an issue whose plan reads `reviewed`. No step
-# of the build runs for such an issue.
+# `review`. HALTED, MERGED and PAST say why the issue has no step. PAST is the
+# start of an issue whose plan reads `reviewed`.
 BRANCH, CI, REVIEW, HALTED, MERGED, PAST = "branch", "ci", "review", "halted", "merged", "past"
 # The plan's `Status:` once the owner approved the plans, which the plan
 # stage writes, and once the owner approved the build review of its pull
@@ -407,7 +405,7 @@ def review_after_ci(state, facts):
 
 def back_to(review, pick):
     """Return a function that names the issue that pick names, where the
-    review the run showed that issue last is the step review."""
+    review the run showed that issue last is the step that review names."""
     def picked(state, facts):
         issue = pick(state, facts)
         # An issue that the run has shown no review gets "How it works"
@@ -854,10 +852,11 @@ STEPS = {
     ), None),
     # "How it works" and the owner's answer to it come before the step
     # `review`, because the guided review goes out only after the owner
-    # approved "How it works". The session may also read that answer back
-    # from the owner's review channel, where an earlier session showed it.
+    # approved "How it works".
     "how-it-works": Step("show how the pull request works", fixed_parts("where", "how-it-works"),
                        issue_values, (
+        # The session may also read the owner's answer back from the review
+        # channel, where an earlier session showed "How it works".
         to("how-it-works-answer", "the owner answered How it works, now or in an earlier "
                                   "session"),
     ), None),
