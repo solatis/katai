@@ -60,5 +60,5 @@ read-explanation {{explanation}}: <sections> sections, <snippets> snippets, <wro
 
 `<sections>` counts the headed sections of the explanation, and `<snippets>`
 the snippets of code it shows. `<line>` is a line of the explanation. Write
-one line per row, sorted by line. An explanation where you stopped nowhere gets the one line
-`<explanation> | no stops`.
+one line per row, sorted by line. An explanation where you stopped nowhere
+gets the one line `<explanation> | no stops`.
