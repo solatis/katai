@@ -116,6 +116,11 @@ conversation.
 - A reply that approves is an approval, in whatever form the owner's
   instructions give it. A reply that does not approve is a redirect: fold
   it in and show the result for review again.
+- A remark that approves one line of a review, such as a mark on it, settles
+  the proposal that the line shows. The proposal becomes the owner's
+  decision with the date, and the next review shows it among the owner's
+  decisions. A line that reports a value or a verdict that a rule fixes
+  holds no proposal, and a mark on it changes nothing.
 - An earlier approval is read back from the owner's review channel, never
   from memory of having seen it.
 
@@ -151,6 +156,10 @@ What you write costs the owner reading time and the session tokens.
   number, or a label of katai's own, such as a row kind, comes only after
   the words that say what it is, or stays out. The owner who meets a name
   without its meaning has to ask, and the answer costs a round trip.
+- A code block in a message for the owner opens with a sentence directly
+  above it that says what the block shows, and, where the block shows code
+  that a caller writes, who writes such code. Without that sentence the
+  owner has to guess which line the block illustrates.
 - Read a file once, and again only when it changed.
 
 None of this shortens what a rule asks for: a question keeps its context, a

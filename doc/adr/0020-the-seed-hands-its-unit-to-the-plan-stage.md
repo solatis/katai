@@ -38,13 +38,10 @@ plan script's path therefore keeps that prefix, `..` included, and the
 seed's skills allow both scripts of the plan stage that a plan step runs.
 The agent then approves the plan stage's commands as it approves the seed's.
 
-The report keeps its Open questions section, as input of the plan stage. The
-plan stage asks the owner each question that would make an issue materially
-different work before it writes the plans, because a plan written on a guess
-about such a choice is rewritten. Every other question goes into the plan of
-the issue it concerns, or into the unit's first plan where it concerns no
-single issue, with a recommendation. The review lists them, and its approval
-settles them (owner, 2026-12-02).
+The report keeps its Open questions section, as input of the plan stage
+(owner, 2026-12-02). Before it writes the plans, the plan stage asks the
+owner each entry that it cannot settle as a proposal, as record
+[0027](0027-the-plan-stage-asks-its-open-questions.md) says.
 
 The leftovers leave the report, and the reply names one line per kind of
 leftover, with its count and its names, so that the owner sees a dirty or

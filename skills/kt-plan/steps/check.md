@@ -1,7 +1,7 @@
 Check the plans. A why you cannot verify, or a function you cannot place
-under the comment rules, is a question to the owner, asked now; the answer
-goes into the plan. What the owner leaves unanswered is an open question of
-the plan-stage message.
+under the comment rules, is always a question for the owner, because a
+reason is never invented. The step `questions` after this one asks it, and
+its answer goes into the plan.
 
 Read each plan as the executor would: for each commit, can each comment be
 composed from its specification alone, with every claim traceable to its
@@ -38,19 +38,20 @@ python3 "{{attack_script}}" "{{plans_folder}}/<slug>-plan.md" --out "{{plans_fol
 ```
 
 Save the answer verbatim as `<slug>-plan-attack.md` in {{plans_folder}}.
-Close each finding in one of three ways: a change to the plan, a question to
-the owner, or a decline with the `path:line` in the tree that refutes the
-case. A row of the plan refutes no finding, because the plan's author wrote
-it, except an owner row in the owner's words that it quotes. A finding about
+Close each finding in one of three ways: a change to the plan, a question
+for the step `questions`, or a decline with the `path:line` in the tree
+that refutes the case. A row of the plan refutes no finding, because the
+plan's author wrote it, except an owner row in the owner's words that it
+quotes. A finding about
 an existing piece closes as rule 15 and the section "The pieces a change
 meets" of `code.md` say, and a piece that the plan keeps beside the new code
 after a finding goes to the review with the attacker's case. Append one line
 per finding to the file, `<plan line> | changed`, `<plan line> | question`
 or `<plan line> | declined: <reason>`. A decline without a line that refutes
 the case is no decline. The attack runs once per plan, and again after a
-redirect only when the redirect changes the Design, the Rationale or the
-Tests part. Run the step check again on each plan that the closures changed,
-until its last line reports 0 findings.
+redirect or an answer of the step `questions` only when it changes the
+Design, the Rationale or the Tests part. Run the step check again on each
+plan that the closures changed, until its last line reports 0 findings.
 
 Then read every sketch whose style line says `bare`. Its `because:` line
 says why none of the function's lines makes the reader stop. When a sketch
@@ -78,5 +79,6 @@ row that a piece is left beside the new code is declined as rule 15 of
 `<slug>-plan-audit-tests.md` in {{plans_folder}}, and append one line per
 row, `<row> | changed`, `<row> | proposal` or `<row> | declined: <reason>`.
 The review shows the declined rows as proposals. The
-audits run once per plan and not again after a redirect, unless the redirect
-changes the Design or the Tests part.
+audits run once per plan, and again after a redirect or an answer of the
+step `questions` only when it changes the Design, the Rationale or the Tests
+part.

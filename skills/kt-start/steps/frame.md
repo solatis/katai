@@ -92,6 +92,11 @@ the answer comes. Where they say nothing, ask in this conversation.
   says which one you want before the owner has read the others.
 - An answer is the owner's decision. It is not argued with, and it opens no
   stage.
+- A question about the work that the owner skips is asked again in the next
+  round, with its context, until the owner answers it. The question about
+  the model of a subagent role is no question about the work: a role the
+  owner skips keeps the session's model, as the step that asks it says, and
+  is not asked again.
 
 ## What the sources are
 
@@ -155,4 +160,8 @@ What you write costs the owner reading time and the session tokens.
   number, or a label of katai's own, such as a row kind, comes only after
   the words that say what it is, or stays out. The owner who meets a name
   without its meaning has to ask, and the answer costs a round trip.
+- A code block in a message for the owner opens with a sentence directly
+  above it that says what the block shows, and, where the block shows code
+  that a caller writes, who writes such code. Without that sentence the
+  owner has to guess which line the block illustrates.
 - Read a file once, and again only when it changed.

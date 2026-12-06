@@ -43,7 +43,9 @@ over its base:
   {{plans_folder}}, `{{issue}}-build-attack.md`, `{{issue}}-audit-code.md`,
   `{{issue}}-audit-tests.md`, `{{issue}}-read-1.md`, `{{issue}}-read-2.md`
   and `{{issue}}-audit.md`, and from a run of the step check of `checks.md`,
-  step 1, at the pushed head. A file that does not exist is named as
+  step 1, at the pushed head. A declined finding whose line in its check's
+  file reads `owner, <date>` is shown as settled by the owner, with the
+  date, and not as one to overrule. A file that does not exist is named as
   missing, and its check as not run. With nothing to show, the section is
   left out. What a check fixed, its counts and its last lines stay in its
   file, because the owner reads the review and not the files.

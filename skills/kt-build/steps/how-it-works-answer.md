@@ -12,3 +12,9 @@ The owner's answer on "How it works" of {{issue}} is one of these.
 - A reply that asks for changes to the code: the redirect, after which the
   pull request's CI runs and "How it works" is shown again.
 - The owner writes that a rule changes now.
+
+Some lines of "How it works" tell a proposal of the plan. When the owner
+approves such a line on its own, the proposal is settled, in the same way
+as when the owner approves a line under "Proposed by the build:" in the
+guide: its row in the plan's Rationale reads `owner, <date>` and quotes the
+line. This holds in an approval and in a reply that asks for changes.

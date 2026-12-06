@@ -36,9 +36,10 @@ passes the change at all, say so and walk the changed pieces in the order in
 which the code runs them.
 
 Follow the input from where it enters the code to where it ends, in the order
-it passes. At each place, show a snippet of a few lines from
-`git show {{branch}}:<path>`, under its `path:line` at the pushed head. Say in
-plain words what happens to the input there, with its values.
+it passes. At each place, first say in plain words what happens to the input
+there, with its values, and end that sentence with the `path:line` of the
+snippet at the pushed head. Then show the snippet, a few lines from
+`git show {{branch}}:<path>`, directly below the sentence.
 
 Where the input meets a decision of the plan, {{plan}}, or a consequence that
 the build found and the plan did not know, say it at that place, in one or

@@ -15,6 +15,17 @@ The owner's answer on the review of {{issue}} is one of these.
 - A reply that does not approve: the owner's change requests.
 - The owner writes that a rule changes now.
 
+In an approval and in the owner's change requests, a line of the guide that
+the owner approved on its own, as "Asking and reviews" in the frame says,
+becomes the owner's:
+
+- A line under "Proposed by the build:" settles its proposal. Its row in the
+  plan's Rationale reads `owner, <date>` in its "settled by" cell, its "why"
+  quotes the line, and the next guide shows it under "You decided:".
+- A line of "Not acted on" settles its declined finding. The line of the
+  check's file reads `declined: <reason> | owner, <date>`, and the next
+  guide shows it as the owner's there.
+
 The review of an issue is over once the owner approved it and the pushed head
 holds the reviewed head and, after it, only the commits that apply the
 approval's remarks. After the last approval of the run the step script goes on

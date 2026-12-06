@@ -110,4 +110,8 @@ What you write costs the owner reading time and the session tokens.
   number, or a label of katai's own, such as a row kind, comes only after
   the words that say what it is, or stays out. The owner who meets a name
   without its meaning has to ask, and the answer costs a round trip.
+- A code block in a message for the owner opens with a sentence directly
+  above it that says what the block shows, and, where the block shows code
+  that a caller writes, who writes such code. Without that sentence the
+  owner has to guess which line the block illustrates.
 - Read a file once, and again only when it changed.

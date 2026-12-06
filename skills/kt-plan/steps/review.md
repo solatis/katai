@@ -6,19 +6,24 @@ The review is for the owner to read, and it holds what the owner decides or
 may overrule. The work of the checks stays in their files: the step check's
 last line, each finding of the attack and each row of the audits that a
 change to the plan closed, the searches, and the counts of pieces. A check
-reaches the review only through what it left for the owner: a decision the
-plan keeps against it, which is a proposal, or a question.
+reaches the review only through what it left for the owner: a decision that
+the plan keeps although the check found against it, which is a proposal
+until the owner settles it.
 
 The body, per plan in landing order: one line saying what the issue
-delivers, then five labeled lists, in this order.
+delivers, then four labeled lists, in this order.
 
-- "Settled by you:" one line per owner row of the plan's Rationale, the
+- "Settled by you:" one line per owner row of the plan's Rationale, per
+  piece kept beside the new code on an `owner:` ground, and per declined
+  finding whose line in its check's file reads `owner, <date>`: the
   decision and the date, nothing else.
 - "Proposed here:" one line per decision the plan made that the owner may
   overrule: the decision, what it gains and what it costs, such as a copy,
   more memory or a guarantee given up, then "instead of <alternative>,
-  because <reason>", so the owner rules on it here and not at the code. These are the proposal rows of the
-  Rationale and these closures of the checks:
+  because <reason>", so the owner rules on it here and not at the code.
+  These are the proposal rows of the Rationale, and the decisions that the
+  plan keeps although a check found against them, each where the owner has
+  not settled it:
   - a `kept beside` row of the Design's table, with its ground: "<piece>
     stays beside the new code", instead of ending it;
   - a piece kept after a finding of the attack, and a rule, list of cases or
@@ -28,10 +33,12 @@ delivers, then five labeled lists, in this order.
     the alternative and the `path:line` that refutes it as the why;
   - a row of the audits that was declined, with the rule as the alternative
     and the reason as the why.
-    A proposal row that adds a type, an interface or a memory layout also
-    gets, under its line, a fenced block that shows a caller building one and
-    reading a value from it in the language of the code, or a drawing of its
-    bytes for a layout.
+
+  Any line of this list that adds a type, an interface or a memory layout
+  also gets, under it, the sentence that "Output" in the frame asks for and
+  a fenced block that shows a caller building one and reading a value from
+  it in the language of the code, or a drawing of its bytes for a layout.
+
 - "Removed or renamed:" one line per `ended`, `merged into`, `renamed to` or
   `moved to` row of the Design's table: the existing piece, what happens to
   it, and where its callers and tests go.
@@ -41,14 +48,13 @@ delivers, then five labeled lists, in this order.
   value the step script read or the covering skill. A wrong value meets the
   owner here, before any code. Below them, each sentence that the step
   which writes down the owner's answers wrote, with where it went.
-- "Open questions:" one line per line of the plan's Open questions section, with its
-  recommendation, which the approval settles.
 
 A label with no rows is left out. One decision per line, the decision
 before its reason, in words the owner reads without opening the plan: a
 label of the plan's table, such as `kept beside` or `ended`, becomes what it
-says about the piece. The approval settles the proposals as it settles the
-open questions. Where the saved answer of the attack or of an audit is
+says about the piece. The review holds no open question, because the step
+`questions` asked each one before it. The approval settles the proposals.
+Where the saved answer of the attack or of an audit is
 missing, one line after the lists names that check as not run.
 
 Correct: the attack listed ten findings; nine changed the plan and one was
