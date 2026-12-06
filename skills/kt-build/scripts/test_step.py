@@ -795,7 +795,8 @@ class MainTest(unittest.TestCase):
 
     def test_a_redirect_after_the_run_built_every_issue_goes_back_to_its_review(self):
         # Issues a and b, b stacked on a, are built in this run, so `open`
-        # records both at the commits.
+        # records both at `branch`, the start of an issue whose branch is not
+        # cut yet.
         #
         # 1. The run builds a and b, and reaches the CI of each.
         # 2. The owner approves How it works of a and asks for changes to
