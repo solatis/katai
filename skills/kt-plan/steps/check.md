@@ -40,8 +40,9 @@ python3 "{{attack_script}}" "{{plans_folder}}/<slug>-plan.md" --out "{{plans_fol
 Save the answer verbatim as `<slug>-plan-attack.md` in {{plans_folder}}.
 Close each finding in one of three ways: a change to the plan, a question
 for the step `questions`, or a decline with the `path:line` in the tree
-that refutes the case. A row of the plan refutes no finding, because the plan's author wrote
-it, except an owner row in the owner's words that it quotes. A finding about
+that refutes the case. A row of the plan refutes no finding, because the
+plan's author wrote it, except an owner row in the owner's words that it
+quotes. A finding about
 an existing piece closes as rule 15 and the section "The pieces a change
 meets" of `code.md` say, and a piece that the plan keeps beside the new code
 after a finding goes to the review with the attacker's case. Append one line
