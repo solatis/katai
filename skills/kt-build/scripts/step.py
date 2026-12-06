@@ -62,8 +62,9 @@ FRAMELESS = ("stop",)
 # review.
 REVIEW_STEPS = ("how-it-works", "review")
 # The steps that judge a pull request, and so read the owner's pull requests
-# again before they print: the two reviews and the message report checks and
-# review states that changed since the stage opened.
+# again before they print. The two reviews and the message show the owner the
+# checks and the review state of each pull request, which may have changed
+# since the stage opened.
 FRESH_STEPS = REVIEW_STEPS + ("message",)
 # The folder of a unit's worktree in katai's folder of worktrees is the unit's
 # slug after this prefix. The release picks of the github skill name theirs
@@ -871,6 +872,9 @@ STEPS = {
         to("answer", "the owner answered the review"),
     ), None),
     "answer": Step("the owner's answer", fixed_parts("where", "answer"), issue_values, (
+        # The next pull request opens its reviews with "How it works", also
+        # where the run showed it a review before, because the remarks of an
+        # approval may restack it on a new head.
         to("how-it-works", "approved, and the next pull request waits for its review",
            after_current(*REVIEWED), options=(ISSUE, REVIEWED_ISSUE)),
         to("message", "approved, and no pull request waits for its review",
