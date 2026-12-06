@@ -104,5 +104,4 @@ read {{scope}} part {{part}}: <files> files, <functions> functions, <sections> s
 The first line names, for each changed file, the last line you read in it.
 Write one line per row. Sort the rows by path and line. A file where you
 stopped nowhere gets one line `<path> | no stops`. A question asks for a fact
-and does not suggest an answer. Read every changed function and section
-once.
+and does not suggest an answer.
