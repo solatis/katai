@@ -64,16 +64,17 @@ This file is for agents that change katai itself.
   session. So `kt-plan` needs `kt-build` beside it too (record 0022). Its
   tests are in its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-build/` is the build stage in that form. Its step script builds
-  every issue of a unit, the set of issues whose plans lie in the unit's
-  folder, `units/<number>-<unit>/` of katai's state folder, in one worktree of
-  the unit, and switches that worktree from
-  branch to branch. The worktree is `unit-<slug>` in `worktrees/` of katai's
+  every issue of a unit in one worktree of the unit, and switches that
+  worktree from branch to branch. The issues of a unit are those whose plans
+  lie in the unit's folder, `units/<number>-<unit>/` of katai's state
+  folder, where the number is the one the seed gave the unit. The worktree is `unit-<slug>` in `worktrees/` of katai's
   state folder, unless a checkout already holds a branch of the unit. Before
   the guided review of each pull request, the build's step `how-it-works`
   shows "How it works", which follows one input through the new code. The
   cold reader reads it first, through the kind of task `read-explanation` of
-  `reader_task.py`. Its text lies in the unit's folder, and the reader's task
-  and answer lie in the unit's `checks/` folder (records 0026 and 0028). The
+  `reader_task.py`. The build writes How it works into the unit's folder,
+  and the reader's task and answer into the unit's `checks/` folder (records
+  0026 and 0028). The
   script marks a plan `Status: reviewed` when the session runs the command of
   the owner's approval of its guided review, which carries
   `--reviewed <issue>`. The build-stage message is the build's report to the
@@ -101,8 +102,9 @@ This file is for agents that change katai itself.
   `handed.md` in the unit's folder, which the build writes when it prints its
   step `message` for a unit whose plans all read `Status: reviewed` and whose
   record, the `postmortem.md` that the postmortem writes, is absent.
-  Opened for a named unit without that file, whose postmortem ran or was never
-  asked for, it goes to its step `handover`, which opens the merge, where
+  When the owner names a unit that has no handed file, because its postmortem
+  ran or was never asked for, it goes to its step `handover`, which opens the
+  merge, where
   every plan of the unit reads `Status: reviewed`. It keeps one run file, the
   file in katai's state folder where `open` keeps what it read, per checkout
   and unit. It resumes from `candidates.md`, the file of the unit's
@@ -237,8 +239,10 @@ that repository's instruction file.
   2026-12-02, and with the plans of the stage handoffs, 2026-12-03).
 - An edit in a `kt-` folder reaches an agent when
   `uv run install.py install <agent>` runs again from the clone.
-- Rule 3 of `tests.md` departs here: a test of a stage's scripts that reads
-  or writes a temporary folder it creates counts as a unit test, because the
+- Rule 3 of `tests.md` counts a test with a real dependency, such as a
+  folder on disk, as an integration test, and katai departs from it here: a
+  test of a stage's scripts that reads or writes a temporary folder it
+  creates counts as a unit test, because the
   repository runs all tests of a scripts folder as one kind (owner,
   2026-12-07).
 - A sentence that several stages follow stands in the frame of each, and a
