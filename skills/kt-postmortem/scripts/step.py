@@ -564,8 +564,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-postmortem: <reason>` on stderr when the call
-    is refused, the step cannot be printed or the run file cannot be
-    written. read reads the repository, as `state_or_stop` does, and a test
+    is refused, the step cannot be printed, a version of the unit's files
+    cannot be kept or the run file cannot be written. read reads the
+    repository, as `state_or_stop` does, and a test
     passes a function of its own.
     """
     # `open` reads the state from the repository, and every later call reads
@@ -576,8 +577,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop):
     #    for before the path of the run file, which needs the unit, and keeps
     #    no run where it asks which unit or finds none. Every later call
     #    names its unit, which gives the run file.
-    # 2. We put the step together. It writes nothing, so the step's name is
-    #    known before the call's first write.
+    # 2. We put the step together. It writes nothing, and a call that it
+    #    refuses stops here, before the versions are kept.
     # 3. Where the call has a unit whose folder exists, we keep a version of
     #    each file of the unit that changed since its last kept copy, before
     #    any write, so that the version holds the files as the earlier call
