@@ -435,12 +435,19 @@ class MainTest(unittest.TestCase):
         self.assertIn(os.path.join(self.units, "0001-a", "seed.md"), out)
 
     def test_a_reshape_after_the_report_renames_the_claimed_folder(self):
+        # 1. The run claims `0001-old` and writes the report there.
+        # 2. A reshape gives the unit the slug `new`.
+        # 3. The report renames the folder to `0001-new`.
+
+        # 1. claim and write
         self.call("open")
         self.call("challenge", "--unit", "old")
         self.call("report")
         self.write_report()
+        # 2. reshape
         self.call("shape")
         self.call("challenge", "--unit", "new")
+        # 3. report again
         _, out, _ = self.call("report")
         self.assertEqual(os.listdir(self.units), ["0001-new"])
         self.assertIn(os.path.join(self.units, "0001-new", "seed.md"), out)

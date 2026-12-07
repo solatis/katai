@@ -764,14 +764,20 @@ def claim_unit_folder(units, unit):
     next free number, creating units first where it does not exist, and
     return its path. Raises OSError where the folder cannot be created, also
     where the units folder already holds the number `LAST_UNIT_NUMBER`."""
-    # Each round lists the units folder, creates the folder of the next
-    # number and lists again to see whether it holds that number alone. Of
-    # two seeds that took one number, at most one keeps it: the folder that
-    # a seed created before the other listed is seen by the other. Two seeds
-    # that each see the other both give up, and each then tries a number of
-    # its own, so the next round parts them.
+    # The claim runs in rounds until one folder keeps its number. Of two
+    # seeds that took one number, at most one keeps it, because the folder
+    # that a seed created before the other listed is seen by the other.
+    #
+    # 1. We list the units folder and take the next number, or a higher one
+    #    where an earlier round gave a number up.
+    # 2. We create the folder of that number. Where a seed of the same slug
+    #    created it first, the round starts again.
+    # 3. We list again, and keep the folder where no other folder has its
+    #    number. Otherwise we give it up, and each of two seeds that saw the
+    #    other tries a number of its own, so the next round parts them.
     lowest = 1
     while True:
+        # 1. list and take the next number
         os.makedirs(units, exist_ok=True)
         names, reason = listed(units)
         if names is None:
@@ -782,18 +788,17 @@ def claim_unit_folder(units, unit):
         if number > LAST_UNIT_NUMBER:
             raise OSError("the units folder %s has no free number up to %d, the last number "
                           "a unit folder can carry" % (units, LAST_UNIT_NUMBER))
+        # 2. create the folder
         name = unit_folder_name(number, unit)
         path = os.path.join(units, name)
-        # Another seed of the same slug created this folder first.
         try:
             os.mkdir(path)
         except FileExistsError:
             continue
+        # 3. keep the folder or give it up
         names, reason = listed(units)
         if names is None:
             raise OSError(reason)
-        # A seed of another slug took the same number, so this seed gives
-        # its folder up and takes a later number.
         if not shares_number(names, name):
             return path
         os.rmdir(path)
