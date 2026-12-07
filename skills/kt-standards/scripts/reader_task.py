@@ -209,7 +209,9 @@ def input_path(task):
 def write_task(out, text, source):
     """Write the task's text at out, and where source names a file, a copy of
     it at `input_path(out)`. Where a read or a write fails, it leaves no new
-    file and keeps the files of an earlier round, and raises the OSError."""
+    file and keeps the files of an earlier round, and raises the OSError. A
+    move of the copy that fails after the task moved is the one exception: it
+    leaves the new task beside the copy of the earlier round."""
     # The input is read before anything is written, so that a source that
     # cannot be read leaves no file.
     data = None
@@ -226,8 +228,8 @@ def write_task(out, text, source):
     if data is not None:
         files.append((input_path(out), data))
     # Each file is written beside its place first and moved there only once
-    # every file is written, the task first, so a failed write leaves no
-    # partial file and keeps the task and copy of an earlier round.
+    # every file is written, so a failed write leaves no partial file. The
+    # task moves first, so a task path that cannot take a file changes none.
     temps = []
     try:
         for path, content in files:
