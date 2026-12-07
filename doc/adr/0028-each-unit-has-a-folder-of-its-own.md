@@ -9,10 +9,10 @@ of katai's state folder. `plans/` held the seed reports, the plans, "How it
 works" and the tasks and answers of every reader, each file named with its
 unit or issue as a prefix. `lessons/` held the postmortem's records and the
 files that lead to them. A listing of `plans/` mixed the files of every unit
-in flight, that is every unit that has a seed report, a plan or a handed
-file and has not merged, and a file of one unit could take the name of another unit's
-file: the record of a unit named `x-handed` was named like the handed file of
-unit `x`. The stages read the first line of a handed file, a candidates file
+in flight. A unit is in flight while it has a seed report, a plan or a
+handed file and has not merged. A file of one unit could also take the name
+of another unit's file, as the record of a unit named `x-handed` was named
+like the handed file of unit `x`. The stages read the first line of a handed file, a candidates file
 and a record to tell them apart.
 
 A plan named its unit in its `Unit:` header line, and a seed report in the
