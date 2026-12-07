@@ -240,7 +240,7 @@ class ReadStateTest(unittest.TestCase):
     def test_the_read_finds_the_saved_drafts_in_the_checks_folder(self):
         self.make_units({"0001-a": {"checks/postmortem-draft.md": "Unit: a\nPicked: L1\n"}})
         s = state.state_or_stop(self.work, self.home, FakeGh().execute)
-        self.assertEqual(s.drafts_saved, ["a"])
+        self.assertEqual(s.full_drafts, ["a"])
 
     def test_the_postmortem_takes_the_unit_folder_from_its_read(self):
         # The unit a came back: its finished unit has its record in 0001-a,

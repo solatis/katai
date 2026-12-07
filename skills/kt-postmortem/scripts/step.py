@@ -361,7 +361,7 @@ def first_step(state, facts):
     found = state.candidates.get(unit)
     # A saved draft is the reader's answer, so a resume writes the record
     # from it, and a second read would replace it.
-    if found == "picked" and unit in state.drafts_saved:
+    if found == "picked" and unit in state.full_drafts:
         return "record"
     return {"unanswered": "pick", "picked none": "record",
             "picked": "draft"}.get(found, "candidates")

@@ -159,10 +159,10 @@ UNITS_UNREAD = "units unread"
 #   handover tool to that tool.
 # - unit_statuses maps each unit with a plan in its folder to the `Status:`
 #   of each of its plans, in the order of their files.
-# - drafts_saved holds the units whose checks folder holds a saved draft of
+# - full_drafts holds the units whose checks folder holds a saved draft of
 #   the record, and not a one-line answer.
 State = namedtuple("State", "by_label unit_folders waiting candidates rule_pulls"
-                   " handover_tools unit_statuses drafts_saved")
+                   " handover_tools unit_statuses full_drafts")
 
 
 # ---------------------------------------------------------------------------

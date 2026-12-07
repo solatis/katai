@@ -16,7 +16,7 @@ from state import (RECORD_FILE, UNITS_UNREAD, State, Stop, is_full_draft,  # noq
 
 
 def a_state(waiting=(), candidates=None, rule_pulls=(), units="/h/units", tools=None,
-            unit_statuses=None, folders=None, drafts_saved=()):
+            unit_statuses=None, folders=None, full_drafts=()):
     """Return a State as `state_or_stop` would read it: the values that the
     steps decide on from the arguments, and the checkout, the repository and
     the ownership as fixed lines. waiting holds the units whose record reads
@@ -26,7 +26,7 @@ def a_state(waiting=(), candidates=None, rule_pulls=(), units="/h/units", tools=
     by default no agent has one. unit_statuses maps a unit to the statuses of
     its plans, and by default no unit has a plan. folders maps each unit to
     its folder, and by default each unit of waiting, candidates and
-    unit_statuses has the folder `0001-<unit>` in units. drafts_saved holds
+    unit_statuses has the folder `0001-<unit>` in units. full_drafts holds
     the units whose draft is saved."""
     if folders is None:
         named = list(waiting) + list(candidates or {}) + list(unit_statuses or {})
@@ -34,7 +34,7 @@ def a_state(waiting=(), candidates=None, rule_pulls=(), units="/h/units", tools=
     by_label = {"checkout": ["/r (main)"], "main": ["/r"], "github": ["owner/repo"],
                 "owner": ["own"], "units": [units]}
     return State(by_label, dict(folders), list(waiting), dict(candidates or {}),
-                 list(rule_pulls), tools or {}, dict(unit_statuses or {}), list(drafts_saved))
+                 list(rule_pulls), tools or {}, dict(unit_statuses or {}), list(full_drafts))
 
 
 def unread(state):
@@ -154,7 +154,7 @@ class StepsTest(unittest.TestCase):
         rows = {"draft saved": (["u"], "record"), "no draft": ([], "draft")}
         for name, (saved, expected) in rows.items():
             with self.subTest(name):
-                state = a_state(["u"], {"u": "picked"}, drafts_saved=saved)
+                state = a_state(["u"], {"u": "picked"}, full_drafts=saved)
                 self.assertEqual(step.first_step(state, {}), expected)
 
     def test_a_one_line_draft_is_no_full_draft(self):
