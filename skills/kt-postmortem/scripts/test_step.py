@@ -290,7 +290,9 @@ class MainTest(unittest.TestCase):
         self.hand("u")
         versions = os.path.join(self.units, "0001-u", "versions")
         _, out, _ = self.call("open", "--unit", "u")
-        self.assertEqual(len(os.listdir(versions)), 1)
+        # The folder takes the step that the call names, `open`, and not the
+        # step that it prints.
+        self.assertEqual(os.listdir(versions), ["0001-%s-open" % step.STAGE])
         command = argv_of(next_commands(out)["the reader returned candidates"])
         self.call(*command)
         self.assertEqual(len(os.listdir(versions)), 1)
