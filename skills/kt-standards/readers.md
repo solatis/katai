@@ -71,8 +71,9 @@ folder of the change's answers.
 
 Some readers read a file that the session changes again in the same step,
 such as a plan or How it works. These are the attacker of a plan, the reader
-of `read-explanation`, and the reader of `audit` whose scope is one file or,
-for a range, whose `--plan` names the plan. The task script of each keeps a
+of `read-explanation`, and the reader of `audit`. An audit keeps the file it
+audits where its scope is one file, and else the plan that its `--plan`
+names. The task script of each keeps a
 copy of that file beside the task, as the reader read it, so
 that the answer can be read against the text it speaks of. The copy's name
 is the task's name with `-input` in place of its last `-task`, such as
