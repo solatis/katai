@@ -104,8 +104,8 @@ def main(argv=None, cwd=None, home=None):
         lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
         # The file is opened only after the task is filled and the model line
         # is read, so that a failure of either writes no task file. Its folder
-        # is created first, because the first task of a unit lands in the
-        # unit's `checks/` folder, which no earlier step creates.
+        # is created first, because the task lands in the unit's `checks/`
+        # folder, which does not exist where no reader has run for the unit.
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
