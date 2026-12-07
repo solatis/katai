@@ -544,9 +544,9 @@ def plan_of(unit, folder, name, text):
 
 
 def seed_report_of(unit, text):
-    """Return a seed report as a mapping: its unit, the slug of its folder,
-    its status, None where it has no `Status:` line, and the slugs of the
-    issues in its Issues section."""
+    """Return the seed report of the unit as a mapping of the unit's slug,
+    the report's status, which is None where it has no `Status:` line, and
+    the slugs of the issues in its Issues section."""
     status = plan_header(text).get("Status")
     lines = text.split("\n")
     if ISSUES_HEADING not in lines:
