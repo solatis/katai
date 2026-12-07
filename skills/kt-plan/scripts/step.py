@@ -756,7 +756,8 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
 
         # 3. keep the versions
         # A Stop of the read, and a unit without a seed report or a plan,
-        # have no folder to keep, and the call stops.
+        # have no folder, so the call keeps no version and goes on. The owner
+        # may also have removed the folder since the run file was written.
         folder = (folder_of_unit(state, the_unit(state, facts)) if isinstance(state, State)
                   else None)
         if folder is not None and os.path.isdir(folder):
