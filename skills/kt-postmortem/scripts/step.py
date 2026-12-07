@@ -108,9 +108,9 @@ def the_unit(state, facts):
     """Return the unit the run is for, or None. It is the unit that the call
     named, or else the only unit whose record waits, where exactly one does.
     The build writes a unit's record, `postmortem.md` in its folder, with
-    `Status: waiting` to mark the unit as waiting for its postmortem. The
-    candidates files name no unit here, because a postmortem runs only for a
-    unit whose record waits."""
+    `Status: waiting` to mark the unit as waiting for its postmortem. A
+    candidates file does not choose the unit, because a postmortem runs only
+    for a unit whose record waits."""
     return facts.get("unit") or (state.waiting[0] if len(state.waiting) == 1 else None)
 
 
@@ -294,7 +294,9 @@ STEPS = {
         Outcome("the owner picked no lesson", "record", (UNIT,), same_unit),
     )),
     # Both one-line answers keep the candidates and the waiting record, so
-    # that `kt-postmortem <unit>` resumes at the draft.
+    # that `kt-postmortem <unit>` resumes at the draft. The candidates pass
+    # found the owner's remarks, so a `no record` here means this pass could
+    # not reach them, unlike the same answer of the candidates pass.
     "draft": Step("the draft", opening_parts("draft"), unit_values, (
         Outcome("the reader returned the draft", "record", (UNIT,), same_unit),
         Outcome("the reader answered one line, `no draft` or `no record`", "after", (UNIT,),
@@ -340,8 +342,9 @@ def first_step(state, facts):
     # stop comes before the test of the record.
     if stop_reason(state, facts):
         return "stop"
-    # A named unit without a waiting record has had its postmortem, as after its
-    # record or its `no record`, or the build never marked it. Where every
+    # A named unit without a waiting record has had its postmortem, as after
+    # the step `record` or the candidates' `no record`, or the build never
+    # marked it. Where every
     # plan of the unit reads reviewed, which `stop_reason` tested, its merge
     # is the next stage, and the merge stops on its own where the unit has no
     # plan left.
