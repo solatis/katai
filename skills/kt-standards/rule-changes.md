@@ -23,6 +23,17 @@ This file is a rule file of the standards beside it. These read it whole:
   stage deletes a file of a unit. Every stage treats a plan whose status is
   `merged` as gone, and the seed and the plan stage treat a seed report
   whose status is `planned` as gone.
+- The folder also keeps the earlier versions of the unit's files. Before a
+  stage's step script does anything for a unit, it copies each file of the
+  unit that changed since its last kept copy into
+  `versions/<number>-<stage>-<step>/` of the unit's folder, under its path in
+  the folder. A call that finds no changed file makes no version folder. A
+  file at a given version is in the version folder with the highest number
+  at or before it that holds the file.
+- A task script whose reader reads a file of the unit, such as a plan or How
+  it works, keeps a copy of that file beside the task in `checks/`, as the
+  reader read it. The postmortem saves the draft of the record as
+  `checks/postmortem-draft.md`.
 - The unit's record, `postmortem.md`, says by its `Status:` line where the
   postmortem of the unit stands. The build writes it with `Status: waiting`
   once every plan of the unit reads `Status: reviewed`, and the postmortem

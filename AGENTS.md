@@ -148,8 +148,12 @@ This file is for agents that change katai itself.
   `tasks/audit-reconcile.md` holds how an audit reconciles a change against
   its plan.
 - `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
-  part list `change_parts.py`, `reader_task.py`, `role_models.py` and
-  `handover_tools.py`. `role_models.py` prints the line that names each
+  part list `change_parts.py`, `reader_task.py`, `role_models.py`,
+  `handover_tools.py` and `unit_versions.py`. Each stage's step script
+  imports `unit_versions.py`, as it imports `role_models.py`, and calls it
+  before anything else for a unit, so that each file of the unit that
+  changed since its last kept copy is copied into `versions/` of the unit's
+  folder (record 0030). `role_models.py` prints the line that names each
   installed agent's model for a role, and keeps the user's own models in
   `~/.local/state/katai/models.json`. `handover_tools.py` returns the
   handover tool that the manifest records for each installed agent.
