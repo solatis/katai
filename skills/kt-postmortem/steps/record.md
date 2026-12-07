@@ -3,7 +3,8 @@ reads `Status: waiting`. The record opens with the line `Status: recorded`,
 and below it holds:
 
 - Where the owner picked lessons, the draft that {{draft_answer}} holds, as
-  the reader returned it, whose header lines the draft's form gives.
+  the reader returned it, with the header lines that the task of the draft
+  pass asks for.
 - Where the owner picked no lesson, the lines of the candidates above the
   first lesson, from `Unit:` to `Went wrong:`, then
   `Picked: none`, and the lessons as one line each under "Not picked".
