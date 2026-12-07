@@ -489,8 +489,8 @@ def plans_to_merge(state, facts):
     pull request merged outside the stages."""
     unit = unit_of_run(state, facts)
     # For a pull request that merged outside the stages, the merge closes its
-    # item and deletes its plan, whatever the plan's status, so such a plan
-    # does not hold back the unit.
+    # item and marks its plan merged, whatever the plan's status, so such a
+    # plan does not hold back the unit.
     # Where the branches could not be read, no plan counts as merged, so a
     # plan that merged holds back the unit, because nothing shows its merge.
     merged = {b["name"] for b in state.branches or [] if b["state"] == "merged"}
