@@ -321,6 +321,8 @@ def slugs_in_flight(state):
     """Return the slugs in flight in the repository, sorted: the units of the
     plans, the seed reports and the waiting records, the issues of each seed
     report and the slugs of the plans."""
+    # A waiting unit keeps its slug, because `kt-postmortem <slug>` takes the
+    # newest folder of the slug, and a new unit of that slug would hide it.
     return sorted({unit_of_plan(p) for p in state.plans}
                   | {r["unit"] for r in state.seed_reports} | set(state.waiting or [])
                   | {i for r in state.seed_reports for i in r["issues"]}
