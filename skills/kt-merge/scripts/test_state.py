@@ -193,7 +193,7 @@ class UnitFoldersTest(unittest.TestCase):
         for name, status, kept in rows:
             with self.subTest(name):
                 plans = [{"file": "x-plan.md", "Status": status}]
-                self.assertEqual(state.in_flight_files(plans), plans if kept else [])
+                self.assertEqual(state.in_flight_plans(plans), plans if kept else [])
 
     def test_a_missing_units_folder_holds_no_unit(self):
         self.assertEqual(state.read_units(os.path.join(self.root, "units")), ({}, {}, None))

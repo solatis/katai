@@ -814,7 +814,7 @@ def read_units(units):
     return ({}, {}, reason) if names is None else (folders, names, None)
 
 
-def in_flight_files(plans):
+def in_flight_plans(plans):
     """Return the plans among plans that do not read `Status: merged`."""
     # A merged plan stays on disk for the history of its unit, and the merge
     # reads it as gone, as every other stage does.
@@ -824,7 +824,7 @@ def in_flight_files(plans):
 def read_plans(folders, names):
     """Return the plans in flight of every unit, from the folder of each unit
     and the names of its files that `read_unit_names` listed."""
-    return in_flight_files(
+    return in_flight_plans(
         [plan_of(unit, folders[unit], n, read_file(os.path.join(folders[unit], n)) or "")
          for unit in sorted(names) for n in names[unit] if n.endswith(PLAN_SUFFIX)])
 
