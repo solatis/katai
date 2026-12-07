@@ -20,14 +20,17 @@ This file is a rule file of the standards beside it. These read it whole:
   pushed.
 - The unit's folder keeps every file of the unit after its stage, so that a
   later analysis across units can read the whole history of each unit. No
-  stage deletes a file of a unit. A stage reads a plan that reads
-  `Status: merged` and a seed report that reads `Status: planned` as gone.
+  stage deletes a file of a unit. Every stage treats a plan whose status is
+  `merged` as gone, and the seed and the plan stage treat a seed report
+  whose status is `planned` as gone.
 - The unit's record, `postmortem.md`, says by its `Status:` line where the
   postmortem of the unit stands. The build writes it with `Status: waiting`
   once every plan of the unit reads `Status: reviewed`, and the postmortem
   stage finds a waiting unit by that line. The postmortem writes the record
-  over it with `Status: recorded`, also where its reader answers
-  `no record`. A record without a `Status:` line reads as recorded.
+  over it with `Status: recorded`, also where its reader's candidates pass
+  answers `no record`. A `no record` of the draft pass leaves the record
+  waiting, so that a later run resumes it. A record without a `Status:` line
+  reads as recorded.
 - Beside the record, the folder holds `asked.md`, which lists the katai rule
   changes the owner asked for during the unit, as "Changing a rule" says,
   and `candidates.md`, which holds the postmortem's candidate lessons and
