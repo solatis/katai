@@ -20,8 +20,9 @@ the stages to lose it.
 The build and the merge act on three facts that can come from the note
 alone: the merge style, the checks each commit runs and the body of a pull
 request. The plan stage marks the seed report `Status: planned` once the
-plans are approved, and every later stage reads such a report as gone, so
-these stages could not read them there.
+plans are approved. The build and the merge read no seed report, and the
+seed and the plan stage read a planned report as gone, so the build and the
+merge could not read these facts there.
 
 ## Decision
 
