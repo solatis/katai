@@ -140,6 +140,8 @@ class LatestFoldersTest(unittest.TestCase):
     def test_a_slug_names_its_latest_folder(self):
         seed = random.randrange(1 << 32)
         rng = random.Random(seed)
+        # The slug `0001-a` reads like a folder name itself, so `0005-0001-a`
+        # must give the slug `0001-a` and not the number 1.
         slugs = ["a", "b", "a-b", "0001-a"]
         for _ in range(500):
             # Each drawn slug gets folders under distinct numbers, and the
