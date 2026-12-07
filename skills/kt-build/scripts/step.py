@@ -1540,7 +1540,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         if name == "message":
             status = record_status(read_record(state, unit_of_run(state, facts)))
             # Two facts differ here. Any record keeps the unit from a second
-            # mark, and only a written record means its postmortem ran.
+            # mark, and only a written record means its postmortem ran. The
+            # step `handover`, a later call, reads `recorded` from the run file.
             facts = {**facts, "recorded": "yes" if status == RECORDED_STATUS else "no"}
             marked = unit_to_mark(state, facts, status)
         if marked:
