@@ -229,7 +229,8 @@ def write_task(out, text, source):
         files.append((input_path(out), data))
     # Each file is written beside its place first and moved there only once
     # every file is written, so a failed write leaves no partial file. The
-    # task moves first, so a task path that cannot take a file changes none.
+    # task moves first. Where a folder stands at the task's path, that move
+    # fails, and the copy of the earlier round stays where it was.
     temps = []
     try:
         for path, content in files:
