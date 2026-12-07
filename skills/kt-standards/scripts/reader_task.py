@@ -22,11 +22,13 @@ A reader is a subagent that starts with a fresh context: the cold reader, the
 auditor or the attacker. The script puts the reader's task together from the
 fragments in `tasks/` beside this folder, fills in what the reader is to see,
 such as the spans of a part or the output of the step check
-`check_steps.py`, and writes the task into the file that `--out` names. It
-then prints four lines: the task's file, the subagent's name, the line that
-`role_models.py` beside this script gives for the judge role, which names
-each installed agent's model for it, and the one line that the caller passes
-to the reader.
+`check_steps.py`, and writes the task into the file that `--out` names.
+Where the reader reads a file that the session changes again, such as a
+plan, the script also writes a copy of that file beside the task, named by
+`input_path`. It then prints four lines: the task's file, the subagent's
+name, the line that `role_models.py` beside this script gives for the judge
+role, which names each installed agent's model for it, and the one line that
+the caller passes to the reader.
 
 A call that cannot work, such as a range that git does not know or a file of
 models that cannot be read, exits 2 with one line `reader_task: <reason>` on
@@ -185,8 +187,9 @@ def dispatch_lines(subagent, model_line, out):
         out, subagent, model_line, PROMPT.format(path=out))
 
 
-# The name of a task file whose `-task` the copy of its input replaces: the
-# last `-task` before `.md` or before the number of a part, `-<n>.md`.
+# Matches a task's file name. The copy of its input puts `-input` in place of
+# the last `-task`, before `.md` or before a part's `-<n>.md`. The greedy
+# first group leaves that last `-task` to the mark.
 TASK_NAME = re.compile(r"(.*)-task(-[0-9]+)?\.md")
 
 
@@ -196,9 +199,8 @@ def input_path(task):
     replaced by `-input`, or `-input` before `.md` where the name holds no
     such `-task`."""
     folder, name = os.path.split(task)
-    # Only the file name is matched, because a folder of the path, or a slug
-    # such as `fix-task-queue`, may hold `-task` too, and the greedy group
-    # leaves the last one to the task's mark.
+    # Only the file name is matched, because a folder of the path may hold
+    # `-task` too.
     m = TASK_NAME.fullmatch(name)
     if m:
         return os.path.join(folder, "%s-input%s.md" % (m.group(1), m.group(2) or ""))
@@ -221,10 +223,10 @@ def write_task(out, text, source):
     # The unit's `checks/` folder does not exist before the unit's first
     # reader runs.
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    files = [(out, text.encode("utf-8"))]
     # The session changes the plan or How it works again within the same
     # step, after the reader read it, so the copy keeps the text the answer
     # speaks of.
-    files = [(out, text.encode("utf-8"))]
     if data is not None:
         files.append((input_path(out), data))
     # Each file is written beside its place first and moved there only once
@@ -366,7 +368,8 @@ def placeholders_of_attack(request):
 
 
 def no_input(request):
-    """Return None: the reader of a range reads git, which keeps the commits."""
+    """Return None, because the reader of a range reads git, which keeps the
+    commits."""
     return None
 
 
