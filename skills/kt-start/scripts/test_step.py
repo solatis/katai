@@ -434,8 +434,9 @@ class MainTest(unittest.TestCase):
         # Every call keeps a version of each file that differs from its
         # latest copy, or has none. The first call of the step `report`
         # keeps nothing, because the run has no folder yet when it keeps,
-        # and then claims an empty folder. The session then writes `seed.md`, which has no copy,
-        # so the next call makes one version folder that holds it.
+        # and then claims an empty folder. The session then writes `seed.md`,
+        # which has no copy, so the next call makes one version folder that
+        # holds it.
         self.call("open")
         self.call("challenge", "--unit", "a")
         self.call("report")
