@@ -2,7 +2,7 @@
 
 Write exactly these sections into the report, in this order. Every value,
 candidate, decision and code claim carries its source, for example
-`merge style:`, `doc/architecture.md` or `<path>:42-46`; a claim without a
+`merge style:`, `doc/architecture.md` or `<path>:42-46`. A claim without a
 source is not made. Do not summarize the documents; report only what the
 unit must honor. The plan stage may run in a cleared session or another
 checkout and reads this report from disk as its whole input, so the report
@@ -11,15 +11,15 @@ says everything the plans need.
 Each section is a markdown heading, `# Name`, on a line of its own with a
 blank line before and after it. Sections carry no numbers. A numbered list
 appears only where a section asks for one, and it starts at 1. The
-Candidates section belongs to `kt-start-next` only; when its step did
-not run in this seed, it is omitted, not written as "none". The
+Candidates section belongs to `kt-start-next` only. When its step did not
+run in this seed, it is omitted, not written as "none". The
 Orientation section is omitted the same way where the seed gathered none.
 
-- `# Where` -- holds no line for the unit's slug, because the report's
-  folder, {{unit_folder}}, names its unit. First the `invoked:` line, the skill the
-  owner invoked or `none`, with the owner's words as its source, and the
-  `steps:` line, the skill that takes each step or `none`, in the form of the
-  plans' `Steps:` line, as
+- `# Where` -- The section has no line for the unit's slug, because the
+  report's folder, {{unit_folder}}, names its unit. First the `invoked:`
+  line, the skill the owner invoked or `none`, with the owner's words as
+  its source, and the `steps:` line, the skill that takes each step or
+  `none`, in the form of the plans' `Steps:` line, as
   `steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <skill>`.
   Then one line per value the unit
   rests on ("The values the unit rests on", in the context step), with its
