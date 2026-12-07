@@ -192,10 +192,9 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
   later build message marks it again, and the reader runs its candidates
   pass again. The owner is asked nothing, because the answer is `no record`
   again or new candidates.
-- A misspelled slug typed with `kt-postmortem` names a unit with no handed
-  file and no plan, so no plan of it reads another status than reviewed, and
-  the stage opens a merge, which stops because no plan of the units folder
-  has a pull request to merge.
+- A misspelled slug typed with `kt-postmortem` names a unit with no folder,
+  and the stage stops with one line that names the slug and the units
+  folder, because every step of a unit names files in its folder.
 - After a one-line answer of the draft, the merge lands before the record,
   and the unit keeps its handed file until the owner types
   `kt-postmortem <unit>`.
