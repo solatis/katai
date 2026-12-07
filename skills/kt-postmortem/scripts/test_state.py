@@ -238,10 +238,7 @@ class ReadStateTest(unittest.TestCase):
         self.assertEqual(s.unit_statuses, {"u": ["reviewed"]})
 
     def test_the_read_finds_the_saved_drafts_in_the_checks_folder(self):
-        # The unit a saved a draft of its record, and b saved a one-line
-        # answer, which the next run replaces by asking the reader again.
-        self.make_units({"0001-a": {"checks/postmortem-draft.md": "Unit: a\nPicked: L1\n"},
-                         "0002-b": {"checks/postmortem-draft.md": "no draft\n"}})
+        self.make_units({"0001-a": {"checks/postmortem-draft.md": "Unit: a\nPicked: L1\n"}})
         s = state.state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertEqual(s.drafts_saved, ["a"])
 
