@@ -132,7 +132,8 @@ def stop_reason(state, facts):
         return "no folder of the unit %s in %s" % (unit, labelled(state, "units"))
     # A plan that does not read reviewed means that the unit's build is not
     # done, so the build is the unit's next stage. The merge would only stop
-    # each such plan as not reviewed.
+    # each such plan as not reviewed. `unit_statuses` holds no merged plan,
+    # because the read leaves those out.
     if unit not in state.waiting:
         unreviewed = [s for s in state.unit_statuses.get(unit, []) if s != "reviewed"]
         if unreviewed:
