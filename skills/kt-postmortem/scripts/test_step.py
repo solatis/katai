@@ -120,6 +120,8 @@ class StepsTest(unittest.TestCase):
             "two waiting units without one named": (a_state(["u", "w"]), {}, "unit"),
             "two waiting units with one named": (a_state(["u", "w"], {"w": "unanswered"}),
                                                  {"unit": "w"}, "pick"),
+            # A unit without a handed file had its postmortem or never asked
+            # for one, so the stage opens its merge.
             "a named unit without a handed file or candidates": (
                 a_state(["u"], folders={"u": "/h/units/0001-u", "x": "/h/units/0002-x"}),
                 {"unit": "x"}, "handover"),
