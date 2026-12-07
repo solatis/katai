@@ -36,8 +36,8 @@ owner in every repository. The owner's instructions are all of these.
   branch, one pull request and one plan, and it moves through the stages on
   its own.
 - A unit is the set of issues the owner chose to do in one go. Its seed
-  report and its plans lie in the unit's folder, `units/<number>-<slug>/`
-  in the folder of the `units:` line, which ties them together. The seed
+  report and its plans lie in the unit's folder, `<number>-<slug>/` in the
+  folder that the `units:` line names, which ties them together. The seed
   gave the unit its number.
 - An issue that needs another issue's code is its own pull request, stacked
   on that issue's branch, and its plan's `Base:` names that branch.
