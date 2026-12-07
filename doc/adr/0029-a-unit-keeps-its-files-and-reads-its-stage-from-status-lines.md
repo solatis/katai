@@ -9,8 +9,9 @@ Each unit has a folder of its own
 unit's files at fixed moments. The plan stage deleted the seed report and
 the task files of its checks when the owner approved the plans. The merge
 deleted a plan and its check files once the issue landed. The postmortem
-deleted its handed file, its candidates, the asked file and its task when it
-wrote the record. Which files still existed said where a unit stood, and the
+deleted its handed file, its candidates, `asked.md`, the list of rule
+changes the owner asked for during the unit, and its task when it wrote the
+record. Which files still existed said where a unit stood, and the
 build marked a unit as waiting for its postmortem by writing `handed.md`.
 
 The owner wants an analysis across units later, which needs every unit's
@@ -39,8 +40,9 @@ spelled out directly").
   because one path let the draft's task replace the candidates' task (owner,
   2026-12-07, approved in the review).
 - A unit's stage is read from status lines, not from which files exist
-  (owner, 2026-12-07: "Status lines"). Each status replaces one delete or one
-  marker file at the same moment, so no stage changes when it acts. The
+  (owner, 2026-12-07: "Status lines"). Each status is written at the moment
+  when a stage deleted a file or wrote a marker file before, so every stage
+  still acts at the same point of a unit. The
   writer of each status is the stage that deleted or wrote the file before
   (owner, 2026-12-07, approved in the review):
   - A plan's `Status:` goes `draft`, `approved`, `reviewed`, and ends at
@@ -82,7 +84,8 @@ spelled out directly").
   "maybe we should start numbering units?").
 - The record opens with header lines for an analysis across units:
   `Status:`, `Unit:`, `Repository:`, `Issues:` with each issue's item,
-  branch and pull request at its head, `Seeded:`, `Plans approved:`,
+  branch, pull request and the SHA of the pull request's head commit,
+  `Seeded:`, `Plans approved:`,
   `Reviewed:`, `Recorded:`, and `Review channel:` with the reference of each
   review conversation of the unit. katai names the reference only as the
   review channel's reference, and the reader fills it from the
