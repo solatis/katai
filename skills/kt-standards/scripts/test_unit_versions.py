@@ -86,7 +86,8 @@ class FolderTest(unittest.TestCase):
     def test_a_keep_copies_only_the_changed_files(self):
         # Each row holds the files written after a first keep, and the
         # entries at the top of the folder that the second keep makes, None
-        # where it makes no folder. A file in `checks/` keeps its folder.
+        # where it makes no folder. A copy of `checks/a.md` lies in a folder
+        # `checks/` of the version folder.
         rows = {"changed": ({"x-plan.md": b"v2"}, ["x-plan.md"]), "unchanged": ({}, None),
                 "in checks": ({"checks/a.md": b"a"}, ["checks"])}
         for name, (written, copied) in rows.items():
