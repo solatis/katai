@@ -32,8 +32,9 @@ spelled out directly").
   unit is merged, each at its last version (owner, 2026-12-07:
   "Everything").
 - The earlier versions of a file that a stage writes over, such as the first
-  round of a check that runs again, are kept by a change of their own,
-  because they reach every task script and their names are not uniform
+  round of a check that runs again, are kept by a change of their own. A
+  design that keeps them touches every task script, whose answer files are
+  named in several ways, so it got its own review
   (owner, 2026-12-07: "Every version, as a third issue").
   [0030](0030-a-unit-keeps-every-version-of-its-files.md) says how.
 - The postmortem's two reader passes write their tasks to two files,
