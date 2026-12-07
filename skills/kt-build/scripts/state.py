@@ -91,7 +91,7 @@ RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
 PLAN_SUFFIX = "-plan.md"
 CHECKS_FOLDER = "checks"
 # The last status of a plan, a copy of the merge's `MERGED_STATUS`, which its
-# step `cleanup` writes once the issue lands. A test pins the copy.
+# step `cleanup` writes once the issue's audit is settled. A test pins it.
 MERGED_STATUS = "merged"
 # The folder of a repository's katai folder that holds one folder per unit,
 # and the name of a unit's folder: a number of four digits, a hyphen and the
