@@ -430,6 +430,28 @@ class MainTest(unittest.TestCase):
         self.assertEqual(self.facts_of_run()["unit_folder"], os.path.join(self.units, "0001-a"))
         self.assertIn(os.path.join(self.units, "0001-a", "seed.md"), out)
 
+    def test_a_call_keeps_a_version_of_a_changed_file(self):
+        # Every call keeps a version of each file that differs from its
+        # latest copy, or has none.
+        #
+        # 1. The first call of `report` keeps nothing, because the run has
+        #    no folder yet when it keeps, and then claims an empty folder.
+        # 2. The session writes `seed.md`, which has no copy yet.
+        # 3. The next call makes one version folder that holds it.
+
+        # 1. claim the folder
+        self.call("open")
+        self.call("challenge", "--unit", "a")
+        self.call("report")
+        versions = os.path.join(self.units, "0001-a", "versions")
+        self.assertFalse(os.path.exists(versions))
+        # 2. write the report
+        self.write_report()
+        # 3. call again
+        status, _, err = self.call("report")
+        self.assertEqual(status, 0, err)
+        self.assertEqual(os.listdir(versions), ["0001-%s-report" % step.STAGE])
+
     def test_a_reshape_after_the_report_renames_the_claimed_folder(self):
         # 1. The run claims `0001-old` and writes the report there.
         # 2. A reshape gives the unit the slug `new`.
@@ -447,8 +469,11 @@ class MainTest(unittest.TestCase):
         _, out, _ = self.call("report")
         self.assertEqual(os.listdir(self.units), ["0001-new"])
         self.assertIn(os.path.join(self.units, "0001-new", "seed.md"), out)
-        # The report written under the old slug moved with the folder.
-        self.assertEqual(os.listdir(os.path.join(self.units, "0001-new")), ["seed.md"])
+        # The report written under the old slug moved with the folder, and so
+        # did `versions/`, where the call `shape` kept the report. What a
+        # version holds is the subject of the test above.
+        self.assertEqual(sorted(os.listdir(os.path.join(self.units, "0001-new"))),
+                         ["seed.md", "versions"])
 
     def test_a_claim_past_the_last_number_fails(self):
         units = os.path.join(self.root, "full")

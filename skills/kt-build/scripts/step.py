@@ -35,6 +35,7 @@ from state import (CHECKS_FOLDER, PLAN_HEADER_LINES, PLAN_SUFFIX, STANDARDS, STA
                    to_json, tree_lines)
 # `state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
+import unit_versions  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -148,13 +149,32 @@ def unit_of_plan(plan):
     return plan["unit"]
 
 
-def unit_folder(state, unit):
+def folder_of_unit(state, unit):
     """Return the folder of the unit, the folder that its plans lie in, or
-    `<unit folder>` where no plan of the state has the unit."""
+    None where no plan of the state has the unit."""
     # The read takes all plans of a unit from one folder, the newest of the
     # unit's slug, so the first plan's folder is the folder of every plan.
     return next((os.path.dirname(p["path"]) for p in state.plans if unit_of_plan(p) == unit),
-                "<unit folder>")
+                None)
+
+
+def unit_folder(state, unit):
+    """Return the folder of the unit for a printed step, or `<unit folder>`
+    where no plan of the state has the unit."""
+    return folder_of_unit(state, unit) or "<unit folder>"
+
+
+def keep_unit_versions(state, facts, step):
+    """Keep the versions of the files of the run's unit for a call of step,
+    where the unit's folder exists, and return the name of the version
+    folder, or None where the call kept none. Raises OSError where a file
+    cannot be read or copied."""
+    folder = folder_of_unit(state, unit_of_run(state, facts))
+    # The State comes from the run file of an earlier call, so the owner may
+    # have removed the folder since.
+    if folder is None or not os.path.isdir(folder):
+        return None
+    return unit_versions.keep_versions(folder, STAGE, step)
 
 
 def item_of(plan):
@@ -1432,10 +1452,11 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     refused, the step cannot be printed, the pull requests cannot be read
     again, a plan's status or the unit's waiting record cannot be written,
     the unit's record cannot be read or reads an unknown status, the unit's
-    worktree cannot be brought to the issue's branch or the run file cannot
-    be written. read reads the repository, fresh reads the owner's open pull
-    requests and enter brings the worktree to the branch, and a test passes
-    functions of its own. today is the date that a waiting record carries.
+    worktree cannot be brought to the issue's branch, a version of the
+    unit's files cannot be kept or the run file cannot be written. read
+    reads the repository, fresh reads the owner's open pull requests and
+    enter brings the worktree to the branch, and a test passes functions of
+    its own. today is the date that a waiting record carries.
     """
     # `open` reads the state from the repository, and every later call reads
     # it from the run file of the main checkout and the unit, so that two
@@ -1453,20 +1474,24 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     #    before anything is written. A refusal leaves the run and the plans as
     #    they were, and the same command runs the step again once its cause,
     #    such as a change in the worktree, is gone.
-    # 4. We write the status that the call sets into the plan's file and into
+    # 4. We keep the versions of the unit's files before the call writes into
+    #    the unit's folder, so that the version holds the files as the earlier
+    #    call left them. A copy that fails prints one line, because a call
+    #    that went on would lose the version.
+    # 5. We write the status that the call sets into the plan's file and into
     #    the state, before the step is put together, because the step reads
     #    the statuses: the lines of the message's issues and the test whether
     #    the unit is ready for its postmortem. The run file then records the
     #    new status, so that a later call and the plan files agree. A write
     #    that fails prints one line, and the same command writes the status
     #    again.
-    # 5. We put the step together, and record the state and the facts in the
+    # 6. We put the step together, and record the state and the facts in the
     #    run file. A message whose unit `unit_to_mark` names writes the
     #    unit's waiting record first, so that a postmortem that the owner
     #    types in a cleared session finds the unit, also where the chain
     #    stops at the message. A write that fails leaves the run file as it
     #    was, and the same command writes the waiting record again.
-    # 6. We print the step only after the run file is written, and print
+    # 7. We print the step only after the run file is written, and print
     #    nothing where a call was refused.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
@@ -1527,13 +1552,18 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
             if reason:
                 raise StepError(reason)
 
-        # 4. write the status
+        # 4. keep the versions
+        # A stop of `open` holds no plans, so it has no unit folder.
+        if isinstance(state, State):
+            keep_unit_versions(state, facts, step)
+
+        # 5. write the status
         if step != "open":
             changes = [(p, status_change(step, p, facts)) for p in state.plans]
             state = state._replace(plans=[write_status(p, status) if status else p
                                           for p, status in changes])
 
-        # 5. put the step together and record it
+        # 6. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
         marked = None
@@ -1566,7 +1596,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         print("%s: %s" % (STAGE, e), file=sys.stderr)
         return 2
 
-    # 6. print
+    # 7. print
     sys.stdout.write(text)
     return 0
 

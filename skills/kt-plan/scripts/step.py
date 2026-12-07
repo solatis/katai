@@ -30,6 +30,7 @@ from state import (CHECKS_FOLDER, PLANNED_STATUS, STANDARDS, STATE_FOLDER, State
                    from_json, git_out, read_plans, runner, state_or_stop, to_json, unknown_value)
 # `state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
+from unit_versions import keep_versions  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -124,16 +125,22 @@ def report_of(state, unit):
     return next((r for r in state.seed_reports if r["unit"] == unit), None)
 
 
-def unit_folder(state, unit):
+def folder_of_unit(state, unit):
     """Return the folder of the unit, where its seed report or its plans
-    lie, or "none" where it has neither."""
+    lie, or None where it has neither."""
     # The read takes all files of a unit from one folder, the newest of the
     # unit's slug, so the first file's folder is the folder of every file.
-    # `stop_reason` stops a unit that has neither before any step prints,
-    # so "none" reaches no printed path.
     paths = [r["path"] for r in state.seed_reports if r["unit"] == unit]
     paths += [p["path"] for p in plans_of(state, unit)]
-    return os.path.dirname(paths[0]) if paths else "none"
+    return os.path.dirname(paths[0]) if paths else None
+
+
+def unit_folder(state, unit):
+    """Return the folder of the unit for a printed step, or "none" where it
+    has neither a seed report nor a plan."""
+    # `stop_reason` stops a unit that has neither before any step prints,
+    # so "none" reaches no printed path.
+    return folder_of_unit(state, unit) or "none"
 
 
 def the_unit(state, facts):
@@ -704,8 +711,9 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-plan: <reason>` on stderr when the call is
-    refused, the step cannot be printed or the run file cannot be written.
-    read reads the repository, as `state_or_stop` does, and a test passes a
+    refused, the step cannot be printed, a version of the unit's files cannot
+    be kept or the run file cannot be written. read reads the repository, as
+    `state_or_stop` does, and a test passes a
     function that returns a State of its own.
     """
     # `open` reads the state from the repository, and every later call reads
@@ -716,9 +724,12 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     #    with the unit it is for. The steps of FRESH_PLANS_STEPS read the
     #    unit folders again.
     # 2. We add the facts of this call to the ones recorded.
-    # 3. We put the step together, and record in the run file which step it
+    # 3. We keep a version of each file of the unit that changed since its
+    #    last kept copy, before the call writes anything, so that the version
+    #    holds the files as the earlier call and the session left them.
+    # 4. We put the step together, and record in the run file which step it
     #    was.
-    # 4. We print the step only after the run file is written, so that a
+    # 5. We print the step only after the run file is written, so that a
     #    step the session never finishes still leaves what it reported, and
     #    we print nothing where a call was refused.
     cwd = cwd or os.getcwd()
@@ -744,7 +755,16 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         # 2. add the facts
         facts = {**facts, **call_facts}
 
-        # 3. put the step together and record it
+        # 3. keep the versions
+        # A Stop of the read, and a unit without a seed report or a plan,
+        # have no folder, so the call keeps no version and goes on. The owner
+        # may also have removed the folder since the run file was written.
+        folder = (folder_of_unit(state, the_unit(state, facts)) if isinstance(state, State)
+                  else None)
+        if folder is not None and os.path.isdir(folder):
+            keep_versions(folder, STAGE, step)
+
+        # 4. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
         # A stop writes no run file, also one that `stop_reason` gives for a
@@ -763,7 +783,7 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         print("%s: %s" % (STAGE, e), file=sys.stderr)
         return 2
 
-    # 4. print
+    # 5. print
     sys.stdout.write(text)
     return 0
 

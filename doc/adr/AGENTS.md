@@ -43,3 +43,4 @@ same commit, as "Changing a rule" in `skills/kt-standards/rule-changes.md` asks.
 | [0027](0027-the-plan-stage-asks-its-open-questions.md)                       | The plan stage asks its open questions in a step, a marked review line is settled, and a code block opens with a sentence        |
 | [0028](0028-each-unit-has-a-folder-of-its-own.md)                            | Each unit has a numbered folder of its own, with its stage files at the top and the readers' files in `checks/`                  |
 | [0029](0029-a-unit-keeps-its-files-and-reads-its-stage-from-status-lines.md) | A unit keeps every file, and its stage is read from the status lines of its plans, seed report and record                        |
+| [0030](0030-a-unit-keeps-every-version-of-its-files.md)                      | The step scripts keep every version of a unit's files, and a task script keeps the input its reader reads                        |

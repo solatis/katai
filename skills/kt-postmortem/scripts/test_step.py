@@ -11,12 +11,12 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
-from state import (RECORD_FILE, UNITS_UNREAD, State, Stop, lessons_of,  # noqa: E402
-                   read_file, unit_files)
+from state import (RECORD_FILE, UNITS_UNREAD, State, Stop, is_full_draft,  # noqa: E402
+                   lessons_of, read_file, unit_files)
 
 
 def a_state(waiting=(), candidates=None, rule_pulls=(), units="/h/units", tools=None,
-            unit_statuses=None, folders=None):
+            unit_statuses=None, folders=None, full_drafts=()):
     """Return a State as `state_or_stop` would read it: the values that the
     steps decide on from the arguments, and the checkout, the repository and
     the ownership as fixed lines. waiting holds the units whose record reads
@@ -26,14 +26,15 @@ def a_state(waiting=(), candidates=None, rule_pulls=(), units="/h/units", tools=
     by default no agent has one. unit_statuses maps a unit to the statuses of
     its plans, and by default no unit has a plan. folders maps each unit to
     its folder, and by default each unit of waiting, candidates and
-    unit_statuses has the folder `0001-<unit>` in units."""
+    unit_statuses has the folder `0001-<unit>` in units. full_drafts holds
+    the units whose draft is saved."""
     if folders is None:
         named = list(waiting) + list(candidates or {}) + list(unit_statuses or {})
         folders = {u: os.path.join(units, "0001-" + u) for u in named}
     by_label = {"checkout": ["/r (main)"], "main": ["/r"], "github": ["owner/repo"],
                 "owner": ["own"], "units": [units]}
     return State(by_label, dict(folders), list(waiting), dict(candidates or {}),
-                 list(rule_pulls), tools or {}, dict(unit_statuses or {}))
+                 list(rule_pulls), tools or {}, dict(unit_statuses or {}), list(full_drafts))
 
 
 def unread(state):
@@ -146,6 +147,25 @@ class StepsTest(unittest.TestCase):
         for name, (state, facts, expected) in cases.items():
             with self.subTest(name):
                 self.assertEqual(step.first_step(state, facts), expected)
+
+    def test_a_saved_draft_resumes_at_the_record(self):
+        # Each row holds whether the unit's draft is saved, and the step that
+        # `open` prints for its picked candidates.
+        rows = {"draft saved": (["u"], "record"), "no draft": ([], "draft")}
+        for name, (saved, expected) in rows.items():
+            with self.subTest(name):
+                state = a_state(["u"], {"u": "picked"}, full_drafts=saved)
+                self.assertEqual(step.first_step(state, {}), expected)
+
+    def test_a_one_line_draft_is_no_full_draft(self):
+        # Each row holds the text of the saved draft, None for none, and
+        # whether it is a draft of the record.
+        rows = {"none": (None, False), "one line": ("no record: x\n", False),
+                "one line and its reason": ("no record: x\nThe channel is down.\n", False),
+                "a draft": ("Unit: u\nPicked: L1\n", True)}
+        for name, (text, expected) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(is_full_draft(text), expected)
 
     def test_a_unit_whose_build_is_not_done_stops_with_the_build_s_command(self):
         state = a_state(unit_statuses={"x": ["approved"]})
@@ -262,6 +282,29 @@ class MainTest(unittest.TestCase):
                 self.assertIn(heading("handover"), out)
                 self.assertIn('kt-merge/scripts/step.py" open --unit u', out)
                 self.assertNotIn("## Next", out)
+
+    def test_a_call_keeps_a_version_of_a_changed_file(self):
+        # 1. `open` keeps the waiting record, which has no copy yet.
+        # 2. A later call finds no changed file and keeps nothing.
+        # 3. After the session writes the candidates, a call keeps a second
+        #    version.
+
+        # 1. open
+        self.hand("u")
+        versions = os.path.join(self.units, "0001-u", "versions")
+        _, out, _ = self.call("open", "--unit", "u")
+        # The folder takes the step that the call names, `open`, and not the
+        # step that it prints.
+        self.assertEqual(os.listdir(versions), ["0001-%s-open" % step.STAGE])
+        # 2. call with no change
+        command = argv_of(next_commands(out)["the reader returned candidates"])
+        self.call(*command)
+        self.assertEqual(len(os.listdir(versions)), 1)
+        # 3. write the candidates and call again
+        with open(os.path.join(self.units, "0001-u", "candidates.md"), "w") as f:
+            f.write("Unit: u\n- L1. a lesson\n")
+        self.call(*command)
+        self.assertEqual(len(os.listdir(versions)), 2)
 
     def test_two_units_of_one_checkout_keep_two_runs(self):
         # The build of u and the build of w hand both units over in the same

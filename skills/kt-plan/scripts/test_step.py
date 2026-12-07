@@ -303,6 +303,19 @@ class MainTest(unittest.TestCase):
         with open(os.path.join(folder, name + "-plan.md"), "w") as f:
             f.write("Status: %s\nBranch: %s\nBase: main\n" % (status, name))
 
+    def test_a_call_keeps_a_version_of_a_changed_file(self):
+        # The seed report in the unit's folder has no kept copy yet, so the
+        # first call of the run keeps it in a version folder.
+        folder = os.path.join(self.root, "units", "0001-u")
+        os.makedirs(folder)
+        seed = os.path.join(folder, "seed.md")
+        with open(seed, "w") as f:
+            f.write("Status: seeded\n")
+        self.state = a_state(seed_reports=[{**report(), "path": seed}])
+        status, _, err = self.call("open")
+        self.assertEqual(status, 0, err)
+        self.assertEqual(len(os.listdir(os.path.join(folder, "versions"))), 1)
+
     def test_the_handover_takes_only_the_plans_of_its_unit(self):
         # A draft plan of another unit lies in that unit's folder beside the
         # folder of the unit u, and the handover lists only the plan of u.

@@ -113,7 +113,11 @@ Per repository, outside any checkout:
                            how each pull request works and the postmortem
                            of one unit, numbered by the seed in the order
                            the units began
-    checks/                the tasks and answers of the readers that checked them
+    checks/                the tasks and answers of the readers that checked
+                           them, with a copy of each plan or How it works
+                           that a reader read
+    versions/              the earlier versions of the unit's files, one
+                           folder per call that found a changed file
   worktrees/               one worktree per unit in build
 ```
 

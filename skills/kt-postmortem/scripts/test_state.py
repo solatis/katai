@@ -216,7 +216,7 @@ class ReadStateTest(unittest.TestCase):
         maps to, and give each file its text, or `Status: reviewed` where
         folders names the files in a list."""
         for folder, files in folders.items():
-            os.makedirs(os.path.join(self.units(), folder))
+            os.makedirs(os.path.join(self.units(), folder, "checks"))
             texts = files if isinstance(files, dict) else dict.fromkeys(files, "Status: reviewed\n")
             for name, text in texts.items():
                 with open(os.path.join(self.units(), folder, name), "w") as f:
@@ -236,6 +236,11 @@ class ReadStateTest(unittest.TestCase):
         self.make_units({"0001-u": ["a-plan.md"]})
         s = state.state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertEqual(s.unit_statuses, {"u": ["reviewed"]})
+
+    def test_the_read_finds_the_saved_drafts_in_the_checks_folder(self):
+        self.make_units({"0001-a": {"checks/postmortem-draft.md": "Unit: a\nPicked: L1\n"}})
+        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        self.assertEqual(s.full_drafts, ["a"])
 
     def test_the_postmortem_takes_the_unit_folder_from_its_read(self):
         # The unit a came back: its finished unit has its record in 0001-a,

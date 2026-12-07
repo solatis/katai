@@ -35,11 +35,12 @@ import re
 import sys
 from collections import namedtuple
 
-from state import (CANDIDATES_FILE, CHECKS_FOLDER, RECORD_FILE, STANDARDS,
+from state import (CANDIDATES_FILE, CHECKS_FOLDER, DRAFT_ANSWER, RECORD_FILE, STANDARDS,
                    STATE_FOLDER, UNITS_UNREAD, Stop, from_json, git_out, runner,
                    state_or_stop, to_json)
 # `state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
+import unit_versions  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -207,6 +208,7 @@ def unit_values(state, facts):
         # of the unit.
         "candidates_task": os.path.join(folder, CHECKS_FOLDER, "postmortem-candidates-task.md"),
         "draft_task": os.path.join(folder, CHECKS_FOLDER, "postmortem-draft-task.md"),
+        "draft_answer": os.path.join(folder, CHECKS_FOLDER, DRAFT_ANSWER),
         # `render_step` adds the path this script ran by as `script`. The task
         # script keeps its prefix, and the `allowed-tools` lines of the skills
         # that reach this stage name both scripts by it (ADR-0022).
@@ -355,7 +357,12 @@ def first_step(state, facts):
     # pick without an answer, at the record where the answer picks no
     # lesson, and at the draft where it picks lessons. The reader then does
     # not run again, and the owner's pick is kept.
-    found = state.candidates.get(the_unit(state, facts))
+    unit = the_unit(state, facts)
+    found = state.candidates.get(unit)
+    # A saved draft is the reader's answer, so a resume writes the record
+    # from it, and a second read would replace it.
+    if found == "picked" and unit in state.full_drafts:
+        return "record"
     return {"unanswered": "pick", "picked none": "record",
             "picked": "draft"}.get(found, "candidates")
 
@@ -557,8 +564,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-postmortem: <reason>` on stderr when the call
-    is refused, the step cannot be printed or the run file cannot be
-    written. read reads the repository, as `state_or_stop` does, and a test
+    is refused, the step cannot be printed, a version of the unit's files
+    cannot be kept or the run file cannot be written. read reads the
+    repository, as `state_or_stop` does, and a test
     passes a function of its own.
     """
     # `open` reads the state from the repository, and every later call reads
@@ -569,10 +577,16 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop):
     #    for before the path of the run file, which needs the unit, and keeps
     #    no run where it asks which unit or finds none. Every later call
     #    names its unit, which gives the run file.
-    # 2. We put the step together, and record in the run file which step it
-    #    was, so that `opening_parts` prints the part `rules` above the first
-    #    step of a run and above no later one.
-    # 3. We print the step only after the run file is written. The commands
+    # 2. We put the step together. It writes nothing, and a call that it
+    #    refuses stops here, before the versions are kept.
+    # 3. Where the call has a unit whose folder exists, we keep a version of
+    #    each file of the unit that changed since its last kept copy, before
+    #    any write, so that the version holds the files as the earlier call
+    #    left them.
+    # 4. We record in the run file which step it was, so that
+    #    `opening_parts` prints the part `rules` above the first step of a
+    #    run and above no later one.
+    # 5. We print the step only after the run file is written. The commands
     #    that a step prints read that run file, so a step is never printed
     #    without it, and a call that was refused prints nothing.
     cwd = cwd or os.getcwd()
@@ -593,8 +607,18 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop):
             state, facts = read_run(run_path(top, call_facts["unit"], home))
         path = run_path(top, facts["unit"], home) if facts.get("unit") else None
 
-        # 2. put the step together and record it
+        # 2. put the step together
         name, text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
+
+        # 3. keep the versions
+        # The State comes from the run file of an earlier call, so the owner
+        # may have removed the folder since.
+        folder = (None if isinstance(state, Stop)
+                  else state.unit_folders.get(facts.get("unit")))
+        if folder and os.path.isdir(folder):
+            unit_versions.keep_versions(folder, STAGE, step)
+
+        # 4. record the step
         # A stop writes no run file and removes the run file of an earlier
         # run of its unit, so that a later call names `open`. The question
         # which unit has no unit and keeps no run.
@@ -606,7 +630,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop):
         print("%s: %s" % (STAGE, e), file=sys.stderr)
         return 2
 
-    # 3. print
+    # 5. print
     sys.stdout.write(text)
     return 0
 

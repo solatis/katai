@@ -69,10 +69,23 @@ cold reads of the parts of one change run side by side. An example is
 that the session can write and the reader can read, such as a file in the
 folder of the change's answers.
 
+Some readers read a file that the session changes again in the same step,
+such as a plan or How it works. These are the attacker of a plan, the reader
+of `read-explanation`, and the reader of `audit`. The task script of each
+keeps a copy of that file beside the task, as the reader read it, so that
+the answer can be read against the text it speaks of. For an audit, the
+script keeps the file it audits where its scope is one file, and else the
+plan that its `--plan` names. The copy's name
+is the task's name with `-input` in place of its last `-task`, such as
+`fix-plan-audit-code-input.md` beside `fix-plan-audit-code-task.md`, and a
+task name without `-task` gets `-input` before `.md`. A read of a range and
+the attack on a build read git, which keeps the commits, and keep no copy.
+
 A call that cannot work, such as one with a range that git does not know,
 fails at the command. The script exits 2 with one line
-`reader_task: <reason>` on stderr, writes no file and prints no line that
-starts a reader. The session corrects the call and runs the command again.
+`reader_task: <reason>` on stderr, writes no file, also no copy of an input,
+and prints no line that starts a reader. The session corrects the call and
+runs the command again.
 
 The caller of every check passes the `prompt:` line and adds no word,
 because the reader is useful only while it does not know what the author

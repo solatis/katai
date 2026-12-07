@@ -32,6 +32,8 @@ from collections import namedtuple
 
 from state import (CHECKS_FOLDER, MERGED_STATUS, NOTE_PATH, PLAN_SUFFIX, STATE_FOLDER, Stop, from_json, git_out, read_fresh,
                    runner, state_or_stop, to_json)
+# `state` puts the scripts folder of kt-standards on the path.
+import unit_versions  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -453,6 +455,21 @@ def judged(state, facts):
 
 def plan_of_issue(state, facts):
     return next((p for p in state.plans if slug_of(p) == facts.get("issue")), None)
+
+
+def keep_unit_versions(state, facts, step):
+    """Keep the versions of the files of the call's unit for a call of step,
+    where the unit's folder exists, and return the name of the version
+    folder, or None where the call kept none. The unit is the run's, or the
+    unit of the plan of the call's issue in a run that names no unit.
+    Raises OSError where a file cannot be read or copied."""
+    plan = plan_of_issue(state, facts)
+    unit = facts.get("unit") or (unit_of_plan(plan) if plan else None)
+    folder = state.unit_folders.get(unit)
+    # The State comes from the run file of an earlier call, so the owner may
+    # have removed the folder since.
+    return (unit_versions.keep_versions(folder, STAGE, step)
+            if folder and os.path.isdir(folder) else None)
 
 
 # ---------------------------------------------------------------------------
@@ -1368,8 +1385,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-merge: <reason>` on stderr when the call is
-    refused, the step cannot be printed, GitHub cannot be read again, or the
-    run file cannot be written. read reads the repository and fresh reads
+    refused, the step cannot be printed, GitHub cannot be read again, a
+    version of the unit's files cannot be kept, or the run file cannot be
+    written. read reads the repository and fresh reads
     the open pull requests and the local heads again, and a test passes
     functions of its own.
     """
@@ -1384,9 +1402,18 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
     #    the run file stays as it was, so the same command runs it again.
     # 3. We add the facts of this call. A `land` whose fresh read finds its
     #    pull request waiting adds its issue to the waiting issues, because
-    #    the outcomes of the step read them. We record the facts, or remove
-    #    the run file where the step stops the run.
-    # 4. We print the step only after the run file is written.
+    #    the outcomes of the step read them.
+    # 4. We keep the versions of the unit's files before the session acts on
+    #    this step, so that the version holds the files as the earlier step
+    #    left them. Each call of an issue's steps names `--issue`, so it finds
+    #    the unit. The calls that name neither, such as `wait`, `closing` and
+    #    an `open` without `--unit`, lead to no write into a unit's folder,
+    #    so there is nothing for them to keep.
+    #    A copy that fails prints one line, because a call that went on would
+    #    lose the version.
+    # 5. We put the step together and record the facts, or remove the run
+    #    file where the step stops the run.
+    # 6. We print the step only after the run file is written.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
     script = invoked_path(sys.argv[0])
@@ -1412,11 +1439,18 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
                                 "again" % reason)
             state = with_fresh(state, *found)
 
-        # 3. add the facts and record them
+        # 3. add the facts
         facts = with_call_facts(facts, call_facts, step)
         if step != "open":
             checked_call(state, facts, step)
         facts = with_found_wait(state, facts, step)
+
+        # 4. keep the versions
+        # A stop of `open` holds no plans, so it has no unit folder.
+        if not isinstance(state, Stop):
+            keep_unit_versions(state, facts, step)
+
+        # 5. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         name = printed_name(step, state, facts)
         if name == "stop" and os.path.exists(path):
@@ -1427,7 +1461,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
         print("%s: %s" % (STAGE, e), file=sys.stderr)
         return 2
 
-    # 4. print
+    # 6. print
     sys.stdout.write(text)
     return 0
 
