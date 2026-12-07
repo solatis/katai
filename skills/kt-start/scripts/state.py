@@ -237,15 +237,13 @@ def latest_folders(names):
     the units folder, as a mapping from the slug to the folder's name. The
     folder with the highest number is the newest, so `0001-a` and `0003-a`
     give `a` the folder `0003-a`. A name that is not four digits, a hyphen
-    and a slug, such as `notes`, belongs to no unit."""
+    and a slug, such as `notes`, belongs to no unit. Only the newest folder
+    of a slug can hold a unit in flight, because the seed refuses a slug
+    while a unit, seed report or plan of that slug is in flight."""
     latest = {}
     for name in sorted(n for n in names if UNIT_FOLDER_NAME.fullmatch(n)):
         # Two folders of one slug differ only in their four digits, so the
-        # sorted names bring the higher number last. A unit that ends keeps
-        # its folder, and a later unit may take its slug under a higher
-        # number. The seed refuses a slug while a unit, seed report or plan
-        # of that slug is open, so only the newest folder of a slug can hold
-        # an open unit.
+        # sorted names bring the higher number last.
         latest[UNIT_FOLDER_NAME.fullmatch(name).group(2)] = name
     return latest
 
@@ -530,10 +528,9 @@ def plan_header(text):
 
 
 def plan_of(unit, folder, name, text):
-    """Return the plan in the file name of the unit folder folder as a
-    mapping. It holds the unit's slug, which `unit_folders` read from the
-    folder's name, the file's name and absolute path, and the plan's header
-    values by key."""
+    """Return the plan in file `name` of `folder` as a mapping: the unit's
+    slug, the file's name and absolute path, and the plan's header values by
+    key."""
     return {"unit": unit, "file": name, "path": os.path.join(folder, name), **plan_header(text)}
 
 
