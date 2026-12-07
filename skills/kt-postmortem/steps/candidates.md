@@ -17,8 +17,8 @@ sees them.
 On `no record`, write the record, {{record_file}}, in place of the record
 that reads `Status: waiting`. It holds three lines: `Status: recorded`, the
 line `Unit: {{unit}}` and the reader's `no record` line. The unit then no
-longer waits for its postmortem. Delete no file: the task and `asked.md` in
-{{unit_folder}}, the list of rule changes the owner asked for during the
+longer waits for its postmortem. Delete no file. The task and `asked.md` in
+{{unit_folder}}, which lists the rule changes the owner asked for during the
 unit, stay in the unit's folder. Keep the reader's `no record` line for the
 step `after`, and go on with the command of the outcome "the reader answered
 `no record`" below.
