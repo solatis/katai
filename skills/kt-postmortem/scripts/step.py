@@ -610,6 +610,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop):
         name, text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
 
         # 3. keep the versions
+        # The State comes from the run file of an earlier call, so the owner
+        # may have removed the folder since.
         folder = (None if isinstance(state, Stop)
                   else state.unit_folders.get(facts.get("unit")))
         if folder and os.path.isdir(folder):
