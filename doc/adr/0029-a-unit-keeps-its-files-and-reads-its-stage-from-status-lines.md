@@ -8,10 +8,10 @@ Each unit has a folder of its own
 ([0028](0028-each-unit-has-a-folder-of-its-own.md)). The stages deleted the
 unit's files at fixed moments. The plan stage deleted the seed report and
 the task files of its checks when the owner approved the plans. The merge
-deleted a plan and its check files once the issue landed. The postmortem
-deleted its handed file, its candidates, `asked.md`, the list of rule
-changes the owner asked for during the unit, and its task when it wrote the
-record. Which files still existed said where a unit stood, and the
+deleted a plan and its check files once the issue landed. When the
+postmortem wrote the record, it deleted its handed file, its candidates, its
+task and `asked.md`. `asked.md` lists the rule changes the owner asked for
+during the unit. Which files still existed said where a unit stood, and the
 build marked a unit as waiting for its postmortem by writing `handed.md`.
 
 The owner wants an analysis across units later, which needs every unit's
