@@ -388,6 +388,22 @@ class TaskInARepositoryTest(unittest.TestCase):
         self.assertEqual(len(err.splitlines()), 1)
         self.assertFalse(os.path.exists(os.path.join(self.repo, "x-plan-audit-code-input.md")))
 
+    def test_a_rerun_that_cannot_write_its_task_keeps_the_earlier_round(self):
+        # The first round writes the task and the copy. Then a folder stands
+        # where the second round writes its task, so that round fails.
+        self.write("x-plan.md", "Status: approved\n")
+        copy = os.path.join(self.repo, "x-plan-audit-code-input.md")
+        self.out = os.path.join(self.repo, "x-plan-audit-code-task.md")
+        self.run_main("audit", "x-plan.md")
+        self.write("x-plan.md", "Status: reviewed\n")
+        os.remove(self.out)
+        os.mkdir(self.out)
+        status, _, _ = self.run_main("audit", "x-plan.md")
+        self.assertEqual(status, 2)
+        with open(copy) as f:
+            self.assertEqual(f.read(), "Status: approved\n")
+        self.assertEqual(sorted(n for n in os.listdir(self.repo) if n.endswith(".part")), [])
+
     def test_an_out_file_that_cannot_be_written_prints_one_line(self):
         # The repository is a folder, so no file can be written at its path.
         self.out = self.repo

@@ -208,8 +208,8 @@ def input_path(task):
 
 def write_task(out, text, source):
     """Write the task's text at out, and where source names a file, a copy of
-    it at `input_path(out)` first. Leaves no file where any read or write
-    fails, and raises the OSError."""
+    it at `input_path(out)`. Where a read or a write fails, it leaves no new
+    file and keeps the files of an earlier round, and raises the OSError."""
     # The input is read before anything is written, so that a source that
     # cannot be read leaves no file.
     data = None
@@ -219,20 +219,27 @@ def write_task(out, text, source):
     # The unit's `checks/` folder does not exist before the unit's first
     # reader runs.
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    copy = input_path(out)
     # The session changes the plan or How it works again within the same
     # step, after the reader read it, so the copy keeps the text the answer
     # speaks of.
+    files = [(out, text.encode("utf-8"))]
     if data is not None:
-        with open(copy, "wb") as f:
-            f.write(data)
+        files.append((input_path(out), data))
+    # Each file is written beside its place first and moved there only once
+    # every file is written, the task first, so a failed write leaves no
+    # partial file and keeps the task and copy of an earlier round.
+    temps = []
     try:
-        with open(out, "w") as f:
-            f.write(text)
+        for path, content in files:
+            temps.append(path + ".part")
+            with open(temps[-1], "wb") as f:
+                f.write(content)
+        for path, _ in files:
+            os.replace(path + ".part", path)
     except OSError:
-        # A task that cannot be written leaves no copy of its input either.
-        if data is not None:
-            os.remove(copy)
+        for t in temps:
+            if os.path.exists(t):
+                os.remove(t)
         raise
 
 
