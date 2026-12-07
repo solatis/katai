@@ -114,9 +114,9 @@ stage says, and asks for no rule change. When
 the owner writes that a rule changes now, it changes in that build, in a
 commit of its own, except a rule of katai, which changes only from a
 session in katai's own clone. What the owner wants of the work becomes a
-rule only through this section, as a fact or an instruction. A lesson stays in the
-record of its unit. A memory note may point at the rule, and it holds no lesson of its
-own.
+rule only through this section, as a fact or an instruction. A lesson stays
+in the record of its unit. A memory note may point at the rule, and it holds
+no lesson of its own.
 
 A lesson leads to a change in one of three homes. A lesson that holds
 unchanged for any repository, such as code standards, planning style or the
