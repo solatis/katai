@@ -497,9 +497,9 @@ def completed_units(state, facts):
     recorded yet."""
     # The State keeps every plan as `open` read it, also one that `cleanup`
     # marked merged later, so the run records the issues whose plans read
-    # merged in the fact `cleaned`. The call that follows `cleanup`, `milestone` or
-    # `after`, adds its issue there in `with_call_facts`, unless it carries
-    # `--kept`.
+    # merged in the fact `cleaned`. `with_call_facts` adds the issue there
+    # when a call follows `cleanup`, `milestone` or `after`, unless the call
+    # carries `--kept`.
     cleaned = listed(facts, "cleaned")
     # The step `unit-completed` records its unit in the fact
     # `units_completed`, so that a unit completes once.
