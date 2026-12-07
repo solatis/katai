@@ -30,16 +30,16 @@ where the unit's record, `postmortem.md` in the unit's folder, reads
 `Status: waiting`, and its command is `kt-postmortem <unit>`. Otherwise it
 waits for the merge, and its command is `kt-merge <item>`, also where its
 pull request is open with runs still going and where it is closed. The build
-stage writes that status when the owner approves the build review, and writes the waiting record once every plan of
-the unit reads reviewed. The postmortem writes the record with
+stage writes that status when the owner approves the build review, and
+writes the waiting record once every plan of the unit reads reviewed. The postmortem writes the record with
 `Status: recorded` and opens the merge of the unit when it ends. A unit
 whose record still reads `waiting` after its plans read merged, as after a
 typed `kt-merge`, has no plan in flight, so the list of work in flight shows
 it as a row of its own, `unit <unit>`, and its command is
 `kt-postmortem <unit>`. Where the units folder, the folder that holds every
 unit's folder, could not be read, the stage of a reviewed plan is unknown,
-and its command is `kt-postmortem <unit>` once the folder can be read, because the
-postmortem goes on to the merge where no postmortem waits. Two cases of a
+and its command is `kt-postmortem <unit>` once the folder can be read,
+because the postmortem goes on to the merge where no postmortem waits. Two cases of a
 reviewed plan go elsewhere. A pull request that merged outside the stages
 reads as merged. An open pull request whose checks read red waits for the
 build, which starts the issue at its CI and sets the status back to `approved`
