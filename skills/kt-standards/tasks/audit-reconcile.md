@@ -2,8 +2,8 @@
 
 A plan document says what the comments and documents were going to be,
 written while the reasons were still in context. The code says what they
-became. The gap between the two is where reasons get lost, because the plan
-is deleted once its work lands. You follow these steps when the caller
+became. The gap between the two is where reasons get lost, because no reader
+of the code opens the plan once its work lands. You follow these steps when the caller
 names a plan:
 
 1. Collect every promise the plan makes about prose: each claim in the
