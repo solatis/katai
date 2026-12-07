@@ -1,6 +1,7 @@
 For each plan or item in flight, the step script read its plan's header lines,
-its branch, its pull request and the handed files of the unit folders, and
-decided its stage. Read nothing more: the plan is the next stage's whole input
+its branch, its pull request and the records of the unit folders, and
+decided its stage. A plan that reads `Status: merged` and a seed report that
+reads `Status: planned` stay in their unit's folder, and are not in flight. Read nothing more: the plan is the next stage's whole input
 and is not re-read here.
 
 Each issue in flight, with its position and its stage:
@@ -23,14 +24,16 @@ merged one means "merged outside the stages", and the owner types
 `kt-merge <item>`, which runs what is left.
 
 A plan that reads `Status: reviewed` waits for the postmortem of its unit
-where the unit has a handed file, `handed.md` in the unit's folder,
-and its command is `kt-postmortem <unit>`. Otherwise it waits for the merge,
-and its command is `kt-merge <item>`, also where its pull request is closed.
-The build stage writes that status when the owner approves the build review,
-and writes the handed file once every plan of the unit reads reviewed. The
-postmortem opens the merge of the unit when it ends. A unit whose handed file
-stays after its plans are gone, as after a typed `kt-merge`, shows as
-`unit <unit>`, and its command is `kt-postmortem <unit>`. Where the units
+where the unit's record, `postmortem.md` in the unit's folder, reads
+`Status: waiting`, and its command is `kt-postmortem <unit>`. Otherwise it
+waits for the merge, and its command is `kt-merge <item>`, also where its
+pull request is closed. The build stage writes that status when the owner
+approves the build review, and writes the waiting record once every plan of
+the unit reads reviewed. The postmortem writes the record with
+`Status: recorded` and opens the merge of the unit when it ends. A unit
+whose record still reads `waiting` after its plans read merged, as after a
+typed `kt-merge`, shows as `unit <unit>`, and its command is
+`kt-postmortem <unit>`. Where the units
 folder could not be read, the stage of a reviewed plan is unknown, and its
 command is `kt-postmortem <unit>` once the folder can be read, because the
 postmortem goes on to the merge where no postmortem waits. Two cases of a
@@ -64,7 +67,7 @@ Correct: the argument is `#12`, the plan `retry-uploads-plan.md` says
 `Item: #12` and `Status: approved`, and no branch `retry-uploads` exists. You
 report the build stage waiting and name `kt-build #12`. Or: the plan says
 `Status: reviewed`, its pull request is open with a head whose runs still go,
-and its unit has no handed file. You report the merge stage waiting and name
+and its unit has no waiting record. You report the merge stage waiting and name
 `kt-merge #12`, which waits for the runs before it lands the pull request.
 
 Incorrect: the same state, and you seed the unit again, put the plan's

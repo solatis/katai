@@ -90,6 +90,11 @@ NOTE_PATH = os.path.join(".katai", "AGENTS.md")
 PLAN_SUFFIX = "-plan.md"
 SEED_FILE = "seed.md"
 CHECKS_FOLDER = "checks"
+# The final statuses of a seed report and of a plan. The step `approve` of
+# this stage writes `planned` into the seed report, and the merge writes
+# `merged` into a plan. A test pins the copy of `merged` to the merge's.
+PLANNED_STATUS = "planned"
+MERGED_STATUS = "merged"
 # A unit's folder is named by a number of four digits, a hyphen and the
 # unit's slug, such as `0001-unit-folders`, inside the units folder. The
 # seed creates it, and a test pins both copies to the seed's.
@@ -353,13 +358,13 @@ def where_value(lines, label):
 
 
 def seed_report_of(unit, folder, text):
-    """Return a seed report as a mapping: its unit, the slug that
-    `unit_folders` gave folder; its absolute path; the skill that takes its
-    tracker step or None; and its features."""
+    """Return the seed report in `folder` as a mapping: the unit's slug, the
+    report's absolute path, its `Status` where its header lines hold one, the
+    skill that takes its tracker step or None, and its features."""
     m = TRACKER_STEP.search(where_value(text.splitlines(), "steps") or "")
     tracker = m.group(1) if m and m.group(1) != "none" else None
-    return {"unit": unit, "path": os.path.join(folder, SEED_FILE), "tracker_skill": tracker,
-            **seed_features(text)}
+    return {"unit": unit, "path": os.path.join(folder, SEED_FILE), **plan_header(text),
+            "tracker_skill": tracker, **seed_features(text)}
 
 
 def format_approvals(prs):
@@ -649,10 +654,19 @@ def unit_folders(units):
     return {slug: os.path.join(units, name) for slug, name in latest_folders(names).items()}, None
 
 
+def in_flight_files(plans, reports):
+    """Return (the plans that do not read `merged`, the seed reports that do
+    not read `planned`) among plans and reports."""
+    # A merged plan and a planned seed report stay on disk for the history
+    # of the unit, and every stage reads them as gone.
+    return ([p for p in plans if p.get("Status") != MERGED_STATUS],
+            [r for r in reports if r.get("Status") != PLANNED_STATUS])
+
+
 def read_plans(units):
     """Return (the plans, the seed reports, None) of every unit folder in
-    units, in the order of the folders, or ([], [], reason) where a folder
-    cannot be read."""
+    units that are still in flight, in the order of the folders, or ([], [],
+    reason) where a folder cannot be read."""
     folders, reason = unit_folders(units)
     if reason:
         return [], [], reason
@@ -674,7 +688,7 @@ def read_plans(units):
         if SEED_FILE in names:
             reports.append(seed_report_of(unit, folder,
                                           read_file(os.path.join(folder, SEED_FILE)) or ""))
-    return plans, reports, None
+    return (*in_flight_files(plans, reports), None)
 
 
 def read_note(call, checkout):

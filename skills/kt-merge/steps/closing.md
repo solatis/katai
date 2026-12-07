@@ -32,7 +32,7 @@ The command keeps the overrules that the run holds: {{overrules}}.
 Correct: `cache-expiry` (#20) and `cache-metrics` (#21, stacked on expiry) are
 green, GitHub would accept #20, and the step check shows 0 findings for both.
 The style is fast-forward. You land #20 by its step, see it merged, retarget
-#21 to the base, delete `cache-expiry`, close #41 and delete its plan. The
+#21 to the base, delete `cache-expiry`, close #41 and mark its plan merged. The
 step of #21 reads its merge state again, now against the base, and you land
 it the same way. #21 closed the last open issue of its milestone, and the base
 meets every line of its list, so the milestone closes as the instruction

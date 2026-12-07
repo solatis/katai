@@ -112,7 +112,7 @@ class UnitFoldersTest(unittest.TestCase):
         # The unit a came back as unit 3, and its earlier folder 1 holds a
         # finished unit, whose plan is no plan in flight.
         files = {"0001-a": ["old-plan.md"], "0003-a": ["seed.md", "x-plan.md"],
-                 "0002-b": ["y-plan.md", "handed.md"]}
+                 "0002-b": ["y-plan.md", "postmortem.md"]}
         for folder, names in files.items():
             os.makedirs(os.path.join(root, folder, "checks"))
             for n in names:
@@ -123,6 +123,29 @@ class UnitFoldersTest(unittest.TestCase):
         self.assertEqual(sorted((p["unit"], p["file"], p["path"]) for p in plans),
                          [("a", "x-plan.md", os.path.join(root, "0003-a", "x-plan.md")),
                           ("b", "y-plan.md", os.path.join(root, "0002-b", "y-plan.md"))])
+
+    def test_a_merged_plan_is_not_in_flight(self):
+        # Each row holds a plan's status, None for no `Status:` line, and
+        # whether the plan is in flight.
+        rows = {"merged": ("merged", False), "reviewed": ("reviewed", True),
+                "approved": ("approved", True), "draft": ("draft", True),
+                "no status": (None, True)}
+        for name, (status, expected) in rows.items():
+            with self.subTest(name):
+                plan = {"file": "x-plan.md"} if status is None else \
+                    {"file": "x-plan.md", "Status": status}
+                self.assertEqual(state.in_flight_plans([plan]) == [plan], expected)
+
+    def test_a_merged_plan_in_a_unit_folder_is_read_as_gone(self):
+        root = tempfile.mkdtemp(prefix="kt-build-units-")
+        self.addCleanup(shutil.rmtree, root)
+        os.makedirs(os.path.join(root, "0001-u"))
+        for name, status in (("x-plan.md", "merged"), ("y-plan.md", "reviewed")):
+            with open(os.path.join(root, "0001-u", name), "w") as f:
+                f.write("Status: %s\n" % status)
+        plans, reason = state.read_plans(root)
+        self.assertIsNone(reason)
+        self.assertEqual([p["file"] for p in plans], ["y-plan.md"])
 
     def test_a_missing_units_folder_holds_no_plan(self):
         # A repository whose first unit has no seed report yet has no units

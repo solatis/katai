@@ -18,16 +18,14 @@ HEAD = "a" * 40
 
 
 def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestones="0 open",
-            tracked="0", sync="0 0", worktrees=("/r",), unit_names=None):
+            tracked="0", sync="0 0", worktrees=("/r",)):
     """Return a State with the values that the steps decide on, and others as
     the read gives them. Where no branches are given, each plan gets a local
     branch at HEAD.
     worktrees holds the folders that git lists, the main checkout `/r` alone
-    where the test names no other. unit_names maps a unit to the names of
-    its folder and of its checks folder, and each unit of a plan or of
-    unit_names gets the folder `/h/units/0001-<unit>`."""
-    unit_names = unit_names or {}
-    folders = {u: "/h/units/0001-" + u for u in {p["unit"] for p in plans} | set(unit_names)}
+    where the test names no other. Each unit of a plan gets the folder
+    `/h/units/0001-<unit>`."""
+    folders = {u: "/h/units/0001-" + u for u in {p["unit"] for p in plans}}
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "units": ["/h/units"], "base": ["main"],
                 "base vs origin": [sync], "tracked changes": [tracked], "ci": [ci],
@@ -37,7 +35,7 @@ def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestone
     checks = checks if checks is not None else {
         str(p["number"]): "check_steps: 0 findings in 3 files at abc" for p in pulls}
     return State(by_label, plans, list(branches), list(pulls), checks, list(worktrees),
-                 folders, unit_names)
+                 folders)
 
 
 def plan(name, base="main", unit="u", style="squash", item="none", lands="main",
@@ -543,40 +541,6 @@ class NextStepTest(unittest.TestCase):
             step.with_overrules({"overrule": "a:review:" + HEAD})
 
 
-class IssueFilesTest(unittest.TestCase):
-    def test_each_file_of_an_issue_is_taken_and_no_other(self):
-        # Each row: its name, the issue, the issues of the unit, the names of
-        # one folder of the unit, and the names that are the issue's.
-        own = ["a-plan.md", "a-read-1.md", "a-read-2.md", "a-audit.md", "a-audit-code.md",
-               "a-audit-tests.md", "a-plan-attack.md", "a-build-attack.md",
-               "a-plan-attack-task.md", "a-read-1-task-3.md", "a-how-it-works.md",
-               "a-how-it-works-read.md", "a-how-it-works-read-task.md"]
-        rows = [
-            # The last four names belong to another slug or to no check.
-            ("every file", "a", ["a", "ab"],
-             own + ["ab-plan.md", "ab-read-1.md", "seed.md", "a.md"], own),
-            # The other three are the files of the issue `retry-plan`.
-            ("slug ends in plan", "retry", ["retry", "retry-plan"],
-             ["retry-plan.md", "retry-plan-plan.md", "retry-plan-audit-code.md",
-              "retry-plan-audit-tests.md"], ["retry-plan.md"]),
-            # The checks folder holds no plan, and the unit's issues still
-            # tell `a-b-audit.md` to be the file of the issue `a-b`.
-            ("slug opens another", "a", ["a", "a-b"],
-             ["a-audit.md", "a-b-audit.md", "a-b-read-1.md"], ["a-audit.md"]),
-        ]
-        for name, slug, slugs, names, expected in rows:
-            with self.subTest(name):
-                self.assertEqual(step.issue_files(slug, slugs, names), sorted(expected))
-
-    def test_the_cleanup_names_the_files_where_they_lie(self):
-        state = a_state([plan("a")], unit_names={
-            "u": (["a-plan.md", "a-how-it-works.md", "seed.md"], ["a-audit.md", "a-read-1.md"])})
-        files = step.issue_values(state, {"issue": "a"})["files"].split()
-        self.assertEqual(files, ["/h/units/0001-u/a-how-it-works.md", "/h/units/0001-u/a-plan.md",
-                                 "/h/units/0001-u/checks/a-audit.md",
-                                 "/h/units/0001-u/checks/a-read-1.md"])
-
-
 class MainTest(unittest.TestCase):
     # A State that the test built stands for the read of the repository, and
     # the pair `self.fresh` stands for the fresh read: the open pull requests
@@ -606,9 +570,9 @@ class MainTest(unittest.TestCase):
         # `## Next` prints them. "no unit is left" ends the step
         # `unit-completed` where no other completed unit waits.
         path = ["the first pull request lands", "the pull request landed",
-                "the builds run", "the plan is deleted",
+                "the builds run", "the plan reads merged",
                 "the issue is done, and the next pull request lands",
-                "the pull request landed", "the builds run", "the plan is deleted",
+                "the pull request landed", "the builds run", "the plan reads merged",
                 "the issue is done, and the run completed a unit", "no unit is left"]
         status, out, _ = self.call("open")
         for words in path:

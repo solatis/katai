@@ -1,5 +1,5 @@
-More than one unit has a handed file in its folder, which marks it as
-waiting for its postmortem:
+More than one unit has a record, `postmortem.md` in its folder, that reads
+`Status: waiting`, which marks it as waiting for its postmortem:
 
 {{units}}
 

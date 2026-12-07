@@ -88,22 +88,27 @@ RULES_PREFIX = "rules-"
 
 # The files of a unit's folder that the postmortem reads. A unit is the set
 # of issues that one seed, the first stage of katai, started together. The
-# handed file marks the unit as waiting for its postmortem, a copy of
-# `HANDED_FILE` of the build's step script, which writes it, and a test pins
-# the two. The candidates file holds the unit's candidate lessons, the
-# lessons that the reader proposes and the owner picks from, which the step
-# `candidates` writes. A plan is `<issue>-plan.md`, a copy of the plan
-# stage's `PLAN_SUFFIX`, which a test pins.
-HANDED_FILE = "handed.md"
+# candidates file holds the unit's candidate lessons, the lessons that the
+# reader proposes and the owner picks from, which the step `candidates`
+# writes. A plan is `<issue>-plan.md`, a copy of the plan stage's
+# `PLAN_SUFFIX`, which a test pins.
 CANDIDATES_FILE = "candidates.md"
 PLAN_SUFFIX = "-plan.md"
 # A plan's header lines come first, and the build's state.py reads its first
 # 20 lines for them, so a `Status:` line further down is text of the plan.
 PLAN_HEADER_LINES = 20
-# The unit's record, which the step `record` writes. The build checks whether
-# it exists, to tell whether the unit's postmortem ran, through a copy of the
-# name that a test pins to this one.
+# The unit's record. The build writes it with `Status: waiting` once every
+# plan of the unit reads reviewed, which marks the unit as waiting for its
+# postmortem, and the step `record` writes it again with `Status: recorded`.
+# The build and the seed read it by copies of these names, which tests pin
+# to these. `WAITING_STATUS` is a copy of the build's, which writes it.
 RECORD_FILE = "postmortem.md"
+RECORDED_STATUS = "recorded"
+WAITING_STATUS = "waiting"
+# The status that the merge writes into a plan once its issue landed, a copy
+# of the merge's `MERGED_STATUS`, which a test pins. The plan stays in its
+# folder for the history of the unit, and the postmortem reads it as gone.
+MERGED_STATUS = "merged"
 # The folder of a unit's folder that holds the tasks and the answers of its
 # readers, a copy of the plan stage's `CHECKS_FOLDER`, which a test pins.
 CHECKS_FOLDER = "checks"
@@ -138,8 +143,8 @@ UNITS_UNREAD = "units unread"
 #   of the main checkout, which the reader opens.
 # - unit_folders maps the slug of each unit to the absolute path of its
 #   folder, the one with the highest number of that slug.
-# - waiting holds the units whose folder holds a handed file, in the order
-#   of their folders.
+# - waiting holds the units whose record reads `Status: waiting`, in the
+#   order of their folders.
 # - candidates maps each unit with a candidates file to "unanswered" where
 #   the file holds no answer of the owner, "picked none" where the answer
 #   picks no lesson, and "picked" where it picks lessons.
@@ -269,6 +274,16 @@ def answer_of(text):
     return "picked none" if PICKED_NONE in answer else "picked"
 
 
+def plan_status(text):
+    """Return the value of the first `Status:` line among the header lines
+    of a plan or a record, or None."""
+    for line in text.splitlines()[:PLAN_HEADER_LINES]:
+        key, sep, value = line.partition(":")
+        if sep and key == "Status":
+            return value.strip()
+    return None
+
+
 def lessons_of(files, read):
     """Return (the waiting units, the states of the candidates files) of the
     units in files, which maps each unit to the names of its folder's files.
@@ -276,10 +291,10 @@ def lessons_of(files, read):
     one file by its unit and name, or None."""
     waiting, candidates = [], {}
     for unit, names in files.items():
-        # The build writes the handed file once every plan of the unit reads
-        # reviewed. Its presence alone marks the unit as waiting, because the
-        # unit's folder holds no file of another unit.
-        if HANDED_FILE in names:
+        # A record without a `Status:` line was written before records had
+        # one and holds a finished postmortem, so it does not wait.
+        record = read(unit, RECORD_FILE) if RECORD_FILE in names else None
+        if record is not None and plan_status(record) == WAITING_STATUS:
             waiting.append(unit)
         # A candidates file that cannot be read gives no state, as one that
         # is missing.
@@ -289,25 +304,19 @@ def lessons_of(files, read):
     return waiting, candidates
 
 
-def plan_status(text):
-    """Return the value of the first `Status:` line among a plan's header
-    lines, or None."""
-    for line in text.splitlines()[:PLAN_HEADER_LINES]:
-        key, sep, value = line.partition(":")
-        if sep and key == "Status":
-            return value.strip()
-    return None
-
-
 def statuses_by_unit(files, read):
-    """Return the statuses of the plans of each unit, keyed by the unit.
+    """Return the statuses of the plans of each unit that are still in
+    flight, keyed by the unit, and no entry for a unit without such a plan.
     files maps each unit to the names of its folder's files, and read
     returns the text of one file by its unit and name, or None."""
     statuses = {}
     for unit, names in files.items():
-        plans = [n for n in names if n.endswith(PLAN_SUFFIX)]
-        if plans:
-            statuses[unit] = [plan_status(read(unit, n) or "") for n in plans]
+        found = [plan_status(read(unit, n) or "") for n in names if n.endswith(PLAN_SUFFIX)]
+        # A merged plan stays on disk for the history of the unit. The unit
+        # is judged by its other plans, as if the merge had deleted it.
+        found = [s for s in found if s != MERGED_STATUS]
+        if found:
+            statuses[unit] = found
     return statuses
 
 
@@ -532,9 +541,8 @@ def unit_files(units):
     files = {}
     for unit, folder in folders.items():
         names, reason = read_file_names(folder)
-        # A folder that cannot be listed may hold a waiting unit's handed
-        # file, so the read stops with its path rather than leave the unit
-        # out.
+        # A folder that cannot be listed may hold a waiting unit's record,
+        # so the read stops with its path rather than leave the unit out.
         if names is None:
             return {}, {}, reason
         files[unit] = names
@@ -588,7 +596,7 @@ def read_state(call, checkout, github, home):
 
     waiting, candidates = lessons_of(files, read)
     # The postmortem reads only the statuses of each unit's plans, to judge
-    # whether a unit without a handed file is ready for its merge.
+    # whether a unit whose record does not wait is ready for its merge.
     statuses = statuses_by_unit(files, read)
     rules, rules_reason = read_rule_pulls(call, repo)
     login = read_login(call)

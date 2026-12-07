@@ -212,18 +212,60 @@ class UnitFoldersTest(unittest.TestCase):
         self.assertEqual([(p["unit"], p["file"], p["path"]) for p in plans],
                          [("a", "x-plan.md", os.path.join(units, "0001-a", "x-plan.md")),
                           ("b", "y-plan.md", os.path.join(units, "0002-b", "y-plan.md"))])
-        self.assertEqual(reports, [{"unit": "a", "issues": ["x"]}])
+        self.assertEqual(reports, [{"unit": "a", "Status": None, "issues": ["x"]}])
 
-    def test_the_unit_folders_with_a_handed_file_wait_for_their_postmortem(self):
+    def test_a_merged_plan_in_a_unit_folder_is_read_as_gone(self):
+        units = make_units(self.root, {"0001-u": {"x-plan.md": "Status: merged\n",
+                                                  "y-plan.md": "Status: reviewed\n"}})
+        plans, _, _ = state.read_plans(units)
+        self.assertEqual([p["file"] for p in plans], ["y-plan.md"])
+
+    def test_a_planned_seed_report_on_disk_is_not_in_flight(self):
+        # Each row holds the report's first lines and whether it is in flight.
+        rows = {"planned": ("Status: planned\nSeeded: 2026-12-07\n", False),
+                "seeded": ("Status: seeded\nSeeded: 2026-12-07\n", True)}
+        for name, (text, in_flight) in rows.items():
+            with self.subTest(name):
+                units = make_units(os.path.join(self.root, name), {"0001-u": {"seed.md": text}})
+                _, reports, _ = state.read_plans(units)
+                self.assertEqual([r["unit"] for r in reports], ["u"] if in_flight else [])
+
+    def test_a_merged_plan_and_a_planned_seed_report_are_not_in_flight(self):
+        # Each row holds a plan's or a seed report's status, whether it is a
+        # seed report, and whether it stays in flight.
+        rows = {"merged plan": ("merged", False, False), "reviewed plan": ("reviewed", False, True),
+                "approved plan": ("approved", False, True), "draft plan": ("draft", False, True),
+                "planned seed": ("planned", True, False), "seeded seed": ("seeded", True, True)}
+        for name, (status, is_report, in_flight) in rows.items():
+            with self.subTest(name):
+                files = [{"Status": status}]
+                plans, reports = state.in_flight_files([] if is_report else files,
+                                                       files if is_report else [])
+                self.assertEqual(plans + reports, files if in_flight else [])
+
+    def test_a_record_that_reads_waiting_marks_its_unit(self):
+        # Each row holds a record's text, None for no record, and whether
+        # its unit waits. A record without a status was written before
+        # records had one, after a postmortem that ran.
+        rows = {"waiting": ("Status: waiting\nUnit: u\n", True),
+                "recorded": ("Status: recorded\nUnit: u\n", False),
+                "no status": ("Unit: u\n", False), "none": (None, False)}
+        for name, (text, expected) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(state.waits(text), expected)
+
+    def test_the_unit_folders_whose_record_waits_wait_for_their_postmortem(self):
         # Each row holds the unit folders with their files, and the units
         # that wait. None stands for a units folder that does not exist, as
         # before the first unit's seed report.
+        waiting = {"postmortem.md": "Status: waiting\n"}
         rows = {
             "no units folder": (None, []),
-            "one": ({"0001-u": ["handed.md"]}, ["u"]),
+            "one": ({"0001-u": waiting}, ["u"]),
             # The units come in the order of their folders' numbers, so a
             # read in the order the row lists them would fail.
-            "two handed files": ({"0002-b": ["handed.md"], "0001-a": ["handed.md"]}, ["a", "b"]),
+            "two waiting records": ({"0002-b": waiting, "0001-a": waiting}, ["a", "b"]),
+            "a recorded unit": ({"0001-u": {"postmortem.md": "Status: recorded\n"}}, []),
             "other files": ({"0001-u": ["seed.md"]}, []),
         }
         for name, (folders, expected) in rows.items():

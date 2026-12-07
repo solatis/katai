@@ -163,6 +163,15 @@ class FirstAndNextStepTest(unittest.TestCase):
             **a_state().by_label, "plan": ["unknown (/h/units: Permission denied)"]})
         self.assertIn("Permission denied", step.stop_reason(state, {}))
 
+    def test_a_seeded_report_whose_plans_are_all_approved_stops(self):
+        # The approval marks the report planned as its last write, so a report
+        # that still reads seeded beside approved plans was cut off there.
+        seeded = {**report(), "Status": "seeded"}
+        state = a_state(plans=[plan("x", "approved")], seed_reports=[seeded])
+        reason = step.stop_reason(state, {})
+        self.assertIsNotNone(reason)
+        self.assertIn(seeded["path"], reason)
+
     def test_each_command_names_the_next_step_that_applies(self):
         state = a_state(seed_reports=[report()])
         texts = step.read_texts(step.STEPS_FOLDER)

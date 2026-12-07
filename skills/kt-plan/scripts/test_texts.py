@@ -106,6 +106,11 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 self.assertEqual(getattr(state, name), getattr(kt_start, name))
         self.assertEqual(state.UNIT_FOLDER_NAME.pattern, kt_start.UNIT_FOLDER_NAME.pattern)
 
+    def test_the_final_statuses_are_their_writers(self):
+        # The merge writes `merged` into a plan, so it is the home of the
+        # status, and this stage reads a plan that holds it as gone.
+        self.assertEqual(state.MERGED_STATUS, load_state("kt-merge").MERGED_STATUS)
+
     def test_the_report_text_of_kt_start_holds_what_the_reader_looks_for(self):
         with open(REPORT_TEXT) as f:
             text = f.read()

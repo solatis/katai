@@ -114,9 +114,13 @@ the `release-2.x:` and `reviewer:` lines show.
 
 ## The two writes
 
-1. The seed report. Write it to `{{unit_folder}}/seed.md`. The step script
-   created the unit's folder when it printed this step for the first time,
-   and a second print of this step names the same folder.
+1. The seed report. Write it to `{{unit_folder}}/seed.md`, with
+   `Status: seeded` and `Seeded: <today>` as its first two lines, then a
+   blank line and the sections. The plan stage changes the status to
+   `planned` when the owner approves the plans, and the report stays in the
+   unit's folder. The step script created the unit's folder when it printed
+   this step for the first time, and a second print of this step names the
+   same folder.
 2. The answers to the values asked once, which the challenge round wrote
    into the local note as they came, at {{note_path}}, also when this
    session runs in a linked worktree. Where the note lay at the earlier

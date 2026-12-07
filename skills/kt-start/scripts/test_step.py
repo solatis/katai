@@ -27,8 +27,8 @@ def a_state(note=NOTE, milestones="0 open", plans=(), seed_reports=(), branches=
             tracked="0", sync="0 0", unset=None, tools=None, units_folder="/h/units",
             waiting=()):
     """Return a State with the values that the steps decide on, and others as the read gives them.
-    waiting holds the units whose folder holds a handed file, and None stands
-    for a units folder that could not be read."""
+    waiting holds the units whose record reads `Status: waiting`, and None
+    stands for a units folder that could not be read."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "units": [units_folder], "milestones": [milestones],
                 "tracked changes": [tracked], "base vs origin": [sync], "merge style": ["squash"]}
@@ -213,8 +213,8 @@ class StageOfTest(unittest.TestCase):
                 self.assertEqual(step.stage_of(p, [], [], [])[1], expected)
 
     def test_an_open_pull_request_names_the_stage_its_status_waits_for(self):
-        # Each row holds the plan, its pull request's checks, the units with
-        # a handed file, and the command. The unit of the plans is u, which
+        # Each row holds the plan, its pull request's checks, the units whose
+        # record waits, and the command. The unit of the plans is u, which
         # `plan` gives each plan.
         cases = {"a reviewed plan": (plan("a", status="reviewed"), "SUCCESS", [], "kt-merge a"),
                  "an approved plan": (plan("a"), "SUCCESS", [], "kt-build a"),
@@ -269,7 +269,7 @@ class InFlightAndLeftoversTest(unittest.TestCase):
             # An unread units folder may hide units that wait for their
             # postmortem, so the list has one entry that leaves them to the
             # owner.
-            "an unread units folder": ({"waiting": None}, ["handed files"], []),
+            "an unread units folder": ({"waiting": None}, ["waiting records"], []),
         }
         for name, (lists, in_flight, leftovers) in cases.items():
             with self.subTest(name):
@@ -285,8 +285,15 @@ class InFlightAndLeftoversTest(unittest.TestCase):
         self.assertEqual(step.slugs_in_flight(s), ["a", "a-x", "retry", "w", "x"])
 
     def test_a_waiting_unit_without_a_plan_names_its_postmortem(self):
-        s = a_state(waiting=["w"])
-        self.assertEqual(step.in_flight(s)[-1][2], "kt-postmortem w")
+        # Each row holds the units whose record waits, and whether the unit
+        # w, whose plans read merged, is listed. A recorded unit does not
+        # wait, so the read gives no unit.
+        rows = {"waiting": (["w"], True), "recorded": ([], False)}
+        for name, (waiting, listed) in rows.items():
+            with self.subTest(name):
+                entries = step.in_flight(a_state(waiting=waiting))
+                self.assertEqual(("unit w", "postmortem, its pull requests merged",
+                                  "kt-postmortem w") in entries, listed)
 
     def test_untracked_files_are_no_leftover_and_tracked_changes_are(self):
         s = a_state(tracked="2")

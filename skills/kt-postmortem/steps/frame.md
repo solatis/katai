@@ -35,7 +35,9 @@ record from the pick. Then the stage opens the merge of the unit. The step
 script reads where the postmortem stands from the files of the unit's
 folder, the folder outside every checkout where katai keeps the plans, the
 record and the tasks and answers of the readers of one unit of the
-repository.
+repository. No stage deletes a file there, so the record's `Status:` line
+says where the postmortem stands: `waiting` from the build's mark, and
+`recorded` once this stage wrote the record.
 
 The state comes from the unit folders and GitHub, never from the
 conversation. The stage writes only the files its steps name in the unit's

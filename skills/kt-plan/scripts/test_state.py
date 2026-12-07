@@ -160,6 +160,24 @@ class LatestFoldersTest(unittest.TestCase):
                              "seed %d" % seed)
 
 
+class InFlightFilesTest(unittest.TestCase):
+    def test_a_merged_plan_and_a_planned_seed_report_are_not_in_flight(self):
+        # Each row holds whether the file is a plan or a seed report, its
+        # status and whether it stays in flight.
+        rows = {"merged plan": ("plan", "merged", False),
+                "reviewed plan": ("plan", "reviewed", True),
+                "approved plan": ("plan", "approved", True),
+                "draft plan": ("plan", "draft", True),
+                "planned seed": ("seed", "planned", False),
+                "seeded seed": ("seed", "seeded", True)}
+        for name, (kind, status, kept) in rows.items():
+            with self.subTest(name):
+                f = {"unit": "u", "Status": status}
+                plans, reports = state.in_flight_files([f] if kind == "plan" else [],
+                                                       [f] if kind == "seed" else [])
+                self.assertEqual(plans + reports, [f] if kept else [])
+
+
 class ReadPlansTest(unittest.TestCase):
     def setUp(self):
         self.units = tempfile.mkdtemp(prefix="units-")
@@ -168,11 +186,33 @@ class ReadPlansTest(unittest.TestCase):
     def make_units(self, folders):
         """Create each unit folder of folders with its files, each holding a
         draft status."""
-        for folder, names in folders.items():
+        self.make_files({folder: [(n, "Status: draft\n") for n in names]
+                         for folder, names in folders.items()})
+
+    def make_files(self, folders):
+        """Create each unit folder of folders with its files, given as
+        (name, text)."""
+        for folder, files in folders.items():
             os.makedirs(os.path.join(self.units, folder))
-            for name in names:
+            for name, text in files:
                 with open(os.path.join(self.units, folder, name), "w") as f:
-                    f.write("Status: draft\n")
+                    f.write(text)
+
+    def test_a_merged_plan_in_a_unit_folder_is_read_as_gone(self):
+        self.make_files({"0001-u": [("x-plan.md", "Status: merged\n"),
+                                    ("y-plan.md", "Status: reviewed\n")]})
+        plans, _, reason = state.read_plans(self.units)
+        self.assertIsNone(reason)
+        self.assertEqual([p["file"] for p in plans], ["y-plan.md"])
+
+    def test_a_planned_seed_report_on_disk_is_not_in_flight(self):
+        # The report of `a` reads planned, and the report of `b` still reads
+        # seeded, so only `b` stays in flight, with its status read.
+        self.make_files({"0001-a": [("seed.md", "Status: planned\nSeeded: 2026-12-07\n")],
+                         "0002-b": [("seed.md", "Status: seeded\nSeeded: 2026-12-07\n")]})
+        _, reports, reason = state.read_plans(self.units)
+        self.assertIsNone(reason)
+        self.assertEqual([(r["unit"], r["Status"]) for r in reports], [("b", "seeded")])
 
     def test_the_units_folder_gives_each_plan_its_unit_and_path(self):
         self.make_units({"0001-a": ["seed.md", "x-plan.md"], "0002-b": ["y-plan.md"]})
