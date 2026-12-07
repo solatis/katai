@@ -906,9 +906,10 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-start: <reason>` on stderr when the call is
-    refused, the step cannot be printed or the run file cannot be written.
-    read reads the repository, as `state_or_stop` does, and a test passes a
-    function that returns a State of its own.
+    refused, the step cannot be printed, a version of the unit's files cannot
+    be kept or the run file cannot be written. read reads the repository, as
+    `state_or_stop` does, and a test passes a function that returns a State
+    of its own.
     """
     # `open` reads the state from the repository, and every later call reads
     # it from the run file, whose path follows from the checkout's folder
@@ -926,7 +927,8 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     # 4. Before the step `report`, which writes the seed report into the
     #    unit's folder, we claim that folder once per run and record it in
     #    the facts, so that a resumed run writes into the folder it began. A
-    #    reshape that gave the unit another slug renames the folder.
+    #    reshape that gave the unit another slug renames the folder, and its
+    #    versions move with it.
     # 5. We put the step together, and record in the run file that it moved
     #    the note where it did, and which step it was.
     # 6. We print the step only after the run file is written, so that a
@@ -957,10 +959,9 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         facts = {**facts, **call_facts}
 
         # 3. keep the versions
-        # The folder is the absolute path that the claim recorded, and the
-        # owner may have removed it since. A reshape renames it after this,
-        # and its versions move with it. A version kept by a call that is
-        # refused later stays, because it holds the files as they were.
+        # The claim recorded an absolute path, and the owner may have removed
+        # the folder since. A version kept by a call that is refused later
+        # stays, because it holds the files as they were.
         if facts.get("unit_folder") and os.path.isdir(facts["unit_folder"]):
             unit_versions.keep_versions(facts["unit_folder"], STAGE, step)
 
