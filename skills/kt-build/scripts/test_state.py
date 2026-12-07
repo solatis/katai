@@ -110,7 +110,8 @@ class UnitFoldersTest(unittest.TestCase):
         root = tempfile.mkdtemp(prefix="kt-build-units-")
         self.addCleanup(shutil.rmtree, root)
         # The unit a came back as unit 3, and its earlier folder 1 holds a
-        # finished unit, whose plan is no plan in flight.
+        # finished unit, whose plan is no plan in flight. The record beside
+        # the plan of b is no plan, although its first line is a status.
         files = {"0001-a": ["old-plan.md"], "0003-a": ["seed.md", "x-plan.md"],
                  "0002-b": ["y-plan.md", "postmortem.md"]}
         for folder, names in files.items():
