@@ -168,8 +168,11 @@ def stop_reason(state, facts):
         # The step `approve` writes each plan's status and then marks the seed
         # report planned, so a session that ended between the two leaves the
         # report in flight.
-        left = (" The seed report %s still reads `Status: seeded`, because an approval was "
-                "cut off: mark it %s as the step approve says." % (report["path"], PLANNED_STATUS)
+        # A report written before reports had a status has no `Status:` line.
+        status = ("`Status: %s`" % report["Status"] if report and report.get("Status")
+                  else "no `Status:` line")
+        left = (" The seed report %s still reads %s, because an approval was cut off: "
+                "mark it %s as the step approve says." % (report["path"], status, PLANNED_STATUS)
                 ) if report else ""
         return ("every plan of %s is approved or reviewed, so the unit is through this stage.%s"
                 % (unit, left))
