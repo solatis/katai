@@ -320,7 +320,8 @@ def fixed_parts(*names):
 def slugs_in_flight(state):
     """Return the slugs in flight in the repository, sorted: the units of the
     plans, the seed reports and the waiting records, the issues of each seed
-    report and the slugs of the plans."""
+    report and the slugs of the plans. The step `names` prints them, and a
+    new slug of the unit or of an issue must be none of them."""
     # A waiting unit keeps its slug, because `kt-postmortem <slug>` takes the
     # newest folder of the slug, and a new unit of that slug would hide it.
     return sorted({unit_of_plan(p) for p in state.plans}
