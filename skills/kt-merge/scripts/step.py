@@ -199,8 +199,8 @@ def branch_of(plan, state):
 
 
 def merged_outside(plan, state):
-    """Return whether the plan's pull request merged while the plan is still
-    there."""
+    """Return whether the plan's pull request merged while the plan does not
+    read `merged`."""
     branch = branch_of(plan, state)
     return bool(branch and branch["state"] == "merged")
 
@@ -1040,7 +1040,7 @@ STEPS = {
     "cleanup": Step("mark the plan merged", fixed_parts("cleanup"),
                     issue_values, (
         Outcome("the plan reads merged", "milestone", (ISSUE,), same_call),
-        Outcome("the plan stays, with its rows listed to the owner", "milestone",
+        Outcome("the plan keeps `reviewed`, with its rows listed to the owner", "milestone",
                 (ISSUE, KEPT), same_call),
     ), None),
     "milestone": Step("close a completed milestone", fixed_parts("milestone"), issue_values,
