@@ -5,7 +5,7 @@
 
 The task is put together from the parts in `tasks/` of this skill: the part
 both passes share, the part of the pass, and the end. The values of the
-repository, such as the lessons folder and whether the repository is the
+repository, such as the unit's folder and whether the repository is the
 owner's own, come from the run file of the postmortem stage for the unit
 in this checkout, the file in katai's state folder where the stage's `open`
 keeps what it read. The command therefore holds the unit, the pass and the file
@@ -70,7 +70,7 @@ def values_of(state, unit, pass_name):
         else labelled(state, "rule pull requests")
     return {"unit": unit, "pass": pass_name, "owner": labelled(state, "owner"),
             "main_checkout": labelled(state, "main"),
-            "lessons_folder": labelled(state, "lessons"), "standards": STANDARDS,
+            "unit_folder": state.unit_folders[unit], "standards": STANDARDS,
             "rule_pulls": rules}
 
 
@@ -103,7 +103,10 @@ def main(argv=None, cwd=None, home=None):
         text = fill(text.rstrip("\n") + "\n", values_of(state, args.unit, args.pass_name))
         lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
         # The file is opened only after the task is filled and the model line
-        # is read, so that a failure of either writes no task file.
+        # is read, so that a failure of either writes no task file. Its folder
+        # is created first, because the first task of a unit lands in the
+        # unit's `checks/` folder, which no earlier step creates.
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
     except (OSError, ValueError, StepError, RoleError) as e:

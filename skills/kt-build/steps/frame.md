@@ -33,8 +33,9 @@ their header lines.
   one tracker item, or none where the repository uses no tracker, one
   branch, one pull request and one plan, and it moves through the stages on
   its own.
-- A unit is the set of issues the owner chose to do in one go. Its slug
-  fills the `Unit:` line of each of its plans.
+- A unit is the set of issues the owner chose to do in one go. Its files,
+  its plans among them, lie in a folder of its own, whose name is a number
+  and the unit's slug.
 - An issue that needs another issue's code is its own pull request, stacked
   on that issue's branch, and its plan's `Base:` names that branch.
 - Stages apply per issue. The build opens the postmortem of the unit by

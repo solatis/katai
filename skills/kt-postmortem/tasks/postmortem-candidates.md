@@ -15,7 +15,7 @@ Went wrong: <one sentence>
   Assessment: <one sentence: what the work kept doing and why that is a defect>
   Marks: "<the owner's words>" (<review>); ...
   What failed: <one of the four>; home: <katai | this repository | the owner's configuration>
-  Asked: yes, where an entry of `<unit>-asked.md` is among its marks
+  Asked: yes, where an entry of `asked.md` is among its marks
 - L<n>. Place: <what was wrong, in a few words>
   Assessment: <one sentence>
   Mark: "<the owner's words>" (<review>, <kind of place>)

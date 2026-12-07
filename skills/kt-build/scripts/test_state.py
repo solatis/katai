@@ -2,6 +2,7 @@
 
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -22,7 +23,6 @@ ADDRESS = "git@github.com:owner/repo.git"
 # A plan with every header line that the build acts on.
 PLAN = """Status: approved
 Item: none
-Unit: u
 Branch: gone
 Base: main
 PR title: feat(x): add y
@@ -85,6 +85,51 @@ class FakeGh:
         return state.run(args, cwd, seconds, dict(env, **ISOLATED))
 
 
+class UnitFoldersTest(unittest.TestCase):
+    def test_a_slug_names_its_latest_folder(self):
+        seed = random.randrange(1 << 32)
+        rng = random.Random(seed)
+        # Names that are no unit folder: no number, a number of three digits,
+        # and a number without a slug.
+        others = ["notes", "123-a", "0001-", "README.md"]
+        for _ in range(300):
+            # Each slug draws the numbers of its folders, so that a slug that
+            # came back in a later unit has several, and its folder is the one
+            # of the highest number drawn.
+            numbers = {s: rng.sample(range(1, 40), rng.randint(1, 3))
+                       for s in rng.sample(["a", "b", "a-b", "0002-c"], rng.randint(0, 4))}
+            names = ["%04d-%s" % (n, s) for s, ns in numbers.items() for n in ns]
+            names += rng.sample(others, rng.randint(0, len(others)))
+            rng.shuffle(names)
+            expected = {s: "%04d-%s" % (max(ns), s) for s, ns in numbers.items()}
+            self.assertEqual(state.latest_folders(names), expected, "seed %d" % seed)
+
+    def test_the_units_folder_gives_each_plan_its_unit_and_path(self):
+        root = tempfile.mkdtemp(prefix="kt-build-units-")
+        self.addCleanup(shutil.rmtree, root)
+        # The unit a came back as unit 3, and its earlier folder 1 holds a
+        # finished unit, whose plan is no plan in flight.
+        files = {"0001-a": ["old-plan.md"], "0003-a": ["seed.md", "x-plan.md"],
+                 "0002-b": ["y-plan.md", "handed.md"]}
+        for folder, names in files.items():
+            os.makedirs(os.path.join(root, folder, "checks"))
+            for n in names:
+                with open(os.path.join(root, folder, n), "w") as f:
+                    f.write("Status: approved\n")
+        plans, reason = state.read_plans(root)
+        self.assertIsNone(reason)
+        self.assertEqual(sorted((p["unit"], p["file"], p["path"]) for p in plans),
+                         [("a", "x-plan.md", os.path.join(root, "0003-a", "x-plan.md")),
+                          ("b", "y-plan.md", os.path.join(root, "0002-b", "y-plan.md"))])
+
+    def test_a_missing_units_folder_holds_no_plan(self):
+        # A repository whose first unit has no seed report yet has no units
+        # folder.
+        root = tempfile.mkdtemp(prefix="kt-build-units-")
+        self.addCleanup(shutil.rmtree, root)
+        self.assertEqual(state.read_plans(os.path.join(root, "units")), ([], None))
+
+
 @unittest.skipUnless(shutil.which("git"), "git is not on PATH")
 class ReadStateTest(unittest.TestCase):
     # git runs for real in repositories that the test creates and removes,
@@ -108,9 +153,9 @@ class ReadStateTest(unittest.TestCase):
         git_in(self.work, "commit", "-q", "--allow-empty", "-m", "first")
         git_in(self.work, "push", "-q", "origin", "HEAD:main")
         git_in(self.work, "remote", "set-head", "origin", "main")
-        plans = state.plans_dir(self.home, "github.com", "owner/repo")
-        os.makedirs(plans)
-        with open(os.path.join(plans, "gone-plan.md"), "w") as f:
+        units = state.units_dir(self.home, "github.com", "owner/repo")
+        os.makedirs(os.path.join(units, "0001-u"))
+        with open(os.path.join(units, "0001-u", "gone-plan.md"), "w") as f:
             f.write(PLAN)
 
     def read(self, prs):
@@ -118,7 +163,7 @@ class ReadStateTest(unittest.TestCase):
 
     def test_a_plan_keeps_every_header_line_the_build_acts_on(self):
         plan = self.read([]).plans[0]
-        self.assertEqual(set(plan) - {"file"}, set(state.PLAN_KEYS))
+        self.assertEqual(set(plan) - {"unit", "file", "path"}, set(state.PLAN_KEYS))
         self.assertEqual(plan["Commit checks"], "make test")
 
     def test_the_read_holds_the_handover_tools_of_the_manifest(self):

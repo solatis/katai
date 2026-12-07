@@ -5,5 +5,5 @@ commit and a review chapter of its own, as its "Changing a rule" says: a
 tracked rule file of this repository on {{branch}}; a sentence of the local
 note by an edit, shown in that chapter; a rule of the owner's own
 configuration by an edit, shown as a diff. A rule of katai is not edited from
-here: the owner's words go into the lessons folder, {{lessons_folder}}, as
+here: the owner's words go into the unit's folder, {{unit_folder}}, as
 "Changing a rule" says for katai.

@@ -5,10 +5,10 @@
     step.py <step> --unit SLUG
 
 `open` reads the repository, keeps what it read in a run file of the unit and
-prints the first step that the lessons folder calls for. The lessons folder
-is the folder outside every checkout where katai keeps the lessons of the
-repository's units, and the files there say which units wait for their
-postmortem and how far each got. `first_step` picks one of four:
+prints the first step that the unit folders call for. A unit folder is the
+folder outside every checkout where katai keeps the files of one unit of
+the repository, and the files there say whether the unit waits for its
+postmortem and how far it got. `first_step` picks one of four:
 
 - the step `stop`, where the stage cannot run here or no unit waits;
 - the step `unit`, which asks the owner which unit, where several units
@@ -35,8 +35,9 @@ import re
 import sys
 from collections import namedtuple
 
-from state import (CANDIDATES_SUFFIX, HANDED_SUFFIX, LESSONS_UNREAD, PLANS_UNREAD, STANDARDS,
-                   STATE_FOLDER, Stop, from_json, git_out, runner, state_or_stop, to_json)
+from state import (CANDIDATES_FILE, CHECKS_FOLDER, HANDED_FILE, RECORD_FILE, STANDARDS,
+                   STATE_FOLDER, UNITS_UNREAD, Stop, from_json, git_out, runner,
+                   state_or_stop, to_json)
 # `state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
 
@@ -106,8 +107,8 @@ def bullets(lines):
 def the_unit(state, facts):
     """Return the unit the run is for, or None. It is the unit that the call
     named, or else the only unit with a handed file, where exactly one has
-    one. A handed file is the file in the lessons folder by which the build
-    marks a unit as waiting for its postmortem. The candidates files name no
+    one. A handed file is the file in a unit's folder by which the build
+    marks the unit as waiting for its postmortem. The candidates files name no
     unit here, because a postmortem runs only for a unit with a handed file."""
     return facts.get("unit") or (state.waiting[0] if len(state.waiting) == 1 else None)
 
@@ -116,20 +117,22 @@ def stop_reason(state, facts):
     """Return why the stage stops for its unit, or None where it goes on."""
     if isinstance(state, Stop):
         return state.reason
-    if state.by_label.get(LESSONS_UNREAD):
-        return "the lessons folder could not be read: %s" % labelled(state, LESSONS_UNREAD)
+    if state.by_label.get(UNITS_UNREAD):
+        return "the unit folders could not be read: %s" % labelled(state, UNITS_UNREAD)
     # `first_step` asks which unit before this, where several wait and the
     # call named none, so None here means that no unit waits.
     unit = the_unit(state, facts)
     if unit is None:
         return ("no unit waits for its postmortem in %s; the build marks a unit there once "
-                "every plan of the unit reads `Status: reviewed`" % labelled(state, "lessons"))
+                "every plan of the unit reads `Status: reviewed`" % labelled(state, "units"))
+    # Every step of a unit names files in its folder, and a slug without a
+    # folder names no unit that a stage started.
+    if unit not in state.unit_folders:
+        return "no folder of the unit %s in %s" % (unit, labelled(state, "units"))
     # A plan that does not read reviewed means that the unit's build is not
     # done, so the build is the unit's next stage. The merge would only stop
     # each such plan as not reviewed.
     if unit not in state.waiting:
-        if state.by_label.get(PLANS_UNREAD):
-            return "the plans folder could not be read: %s" % labelled(state, PLANS_UNREAD)
         unreviewed = [s for s in state.unit_statuses.get(unit, []) if s != "reviewed"]
         if unreviewed:
             return ("the unit %s has no handed file, and %d of its plans do not read "
@@ -187,17 +190,19 @@ def frame_values(state, facts):
 
 def unit_values(state, facts):
     """Return the values that the steps of the postmortem name: the unit,
-    the lessons folder, the files of the unit there, the task script and
-    the standards."""
+    its folder, the files of the unit there, the task script and the
+    standards."""
     unit = facts["unit"]
-    lessons = labelled(state, "lessons")
+    folder = state.unit_folders[unit]
     return {
         "unit": unit,
-        "lessons_folder": lessons,
-        "handed_file": os.path.join(lessons, unit + HANDED_SUFFIX),
-        "candidates_file": os.path.join(lessons, unit + CANDIDATES_SUFFIX),
-        "record_file": os.path.join(lessons, unit + ".md"),
-        "task_file": os.path.join(lessons, unit + "-postmortem-task.md"),
+        "unit_folder": folder,
+        "handed_file": os.path.join(folder, HANDED_FILE),
+        "candidates_file": os.path.join(folder, CANDIDATES_FILE),
+        "record_file": os.path.join(folder, RECORD_FILE),
+        # The reader's task is one of the unit as a whole, so its name has no
+        # issue's prefix.
+        "task_file": os.path.join(folder, CHECKS_FOLDER, "postmortem-task.md"),
         # `render_step` adds the path this script ran by as `script`. The task
         # script keeps its prefix, and the `allowed-tools` lines of the skills
         # that reach this stage name both scripts by it (ADR-0022).
@@ -232,7 +237,7 @@ def handover_parts(state, facts):
 
 def handover_values(state, facts):
     """Return the values of the step `handover`: the unit, the message for
-    the owner, the plans folder, the checkout, the handover tools, and the
+    the owner, the unit's folder, the checkout, the handover tools, and the
     merge's step script in two forms.
 
     Where no handover takes place, the session runs the path with `..`,
@@ -243,14 +248,15 @@ def handover_values(state, facts):
     # `render_step` adds the path that this script ran by as `script`.
     script = merge_script(facts["script"])
     unit = facts["unit"]
+    folder = state.unit_folders[unit]
     # `main` writes `last_step` into the run file after each step, so a run
     # without it is one that `open` started at this step, for a unit whose
     # postmortem ran no step in this run.
     message = ("the line of the step `after` on how the postmortem of %s ended" % unit
                if "last_step" in facts else
-               "one line that says that the unit %s has no postmortem waiting, because the "
-               "lessons folder holds no handed file of it" % unit)
-    return {"unit": unit, "message": message, "plans_folder": labelled(state, "plans"),
+               "one line that says that the unit %s has no postmortem waiting, because its "
+               "folder, %s, holds no handed file" % (unit, folder))
+    return {"unit": unit, "message": message, "unit_folder": folder,
             "checkout": labelled(state, "checkout"),
             "handover_tools": handover_tools.tools_entry(state.handover_tools),
             # The installer normalises the paths of its rules the same way,
@@ -326,8 +332,8 @@ def first_step(state, facts):
     # of a unit is read.
     if not facts.get("unit") and len(state.waiting) > 1:
         return "unit"
-    # A lessons folder that could not be read shows no handed file, so its
-    # stop comes before the test of the handed file.
+    # A unit folder that could not be read shows no handed file, so its stop
+    # comes before the test of the handed file.
     if stop_reason(state, facts):
         return "stop"
     # A named unit without a handed file has had its postmortem, as after its

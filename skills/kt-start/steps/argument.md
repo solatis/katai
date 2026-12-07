@@ -53,8 +53,8 @@ and the open pull requests.
 An argument with items in flight and items not started gets both: the
 report of where the work stands first, and the seed for the rest after it.
 
-Correct: the argument is "retry the uploads", and a plan with
-`Unit: upload-retries` is in flight. You ask whether the words name that
+Correct: the argument is "retry the uploads", and a plan of the unit
+`upload-retries` is in flight. You ask whether the words name that
 plan before you seed anything.
 
 Incorrect: you seed a second unit without asking whether the words name

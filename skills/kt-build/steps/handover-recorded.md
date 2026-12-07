@@ -1,4 +1,4 @@
-The postmortem of the unit already ran: the lessons folder holds its record,
+The postmortem of the unit already ran: the unit's folder holds its record,
 {{record_file}}, so the step `message` wrote no handed file. The postmortem
 stage finds none for the unit and goes on to the merge of the unit at once.
 

@@ -30,7 +30,7 @@ import shlex
 import sys
 from collections import namedtuple
 
-from state import (NOTE_PATH, PLAN_SUFFIX, STATE_FOLDER, Stop, from_json, git_out, read_fresh,
+from state import (CHECKS_FOLDER, NOTE_PATH, PLAN_SUFFIX, STATE_FOLDER, Stop, from_json, git_out, read_fresh,
                    runner, state_or_stop, to_json)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
@@ -107,9 +107,10 @@ PULLS_STEP = re.compile(r"\bpull requests\s+([^,\s]+)")
 CI_STEP = re.compile(r"\bCI\s+([^,\s]+)")
 # A GitHub issue on a plan's `Item:` line: `#<n>` or a bare number.
 GITHUB_ITEM = re.compile(r"#?([0-9]+)")
-# The stems of the files of the plans folder that belong to an issue: its
+# The stems of the files of a unit's folder that belong to an issue: its
 # plan, the answers of its checks, and the text of "How it works" with the
-# answer of its cold read.
+# answer of its cold read. The plan and "How it works" lie at the top of the
+# unit's folder, and the rest lies in its checks folder.
 ISSUE_FILE_STEMS = ("plan", "plan-attack", "plan-audit-code", "plan-audit-tests",
                     "build-attack", "read-1", "read-2", "audit", "audit-code", "audit-tests",
                     "how-it-works", "how-it-works-read")
@@ -178,11 +179,8 @@ def item_of(plan):
 
 
 def unit_of_plan(plan):
-    """Return the plan's `Unit:`, or its slug where it has none."""
-    # The build names a unit's worktree and its run by the same rule. A plan
-    # without the line is then a unit of its own, which `completed_units`
-    # completes once that plan is deleted.
-    return plan.get("Unit") or slug_of(plan)
+    """Return the unit of a plan, the name of the folder it lies in."""
+    return plan["unit"]
 
 
 def named_by(plan, words, state):
@@ -699,14 +697,14 @@ def issue_pattern(slug):
         re.escape(slug), "|".join(re.escape(s) for s in ISSUE_FILE_STEMS)))
 
 
-def issue_files(slug, names):
-    """Return the files of the plans folder that belong to the issue: its
-    plan, its check files and their task files."""
-    # `<slug>-*` also takes the files of an issue whose slug opens with this
-    # one, so a name that the pattern of such an issue, whose plan is in the
-    # folder, also takes is that issue's.
-    others = [n[: -len(PLAN_SUFFIX)] for n in names
-              if n.endswith(PLAN_SUFFIX) and n.startswith(slug + "-") and n != slug + PLAN_SUFFIX]
+def issue_files(slug, slugs, names):
+    """Return the names among names, the files of one folder of the unit,
+    that belong to the issue slug: its plan, its How it works, its check
+    files and their task files. slugs are the issues of the unit."""
+    # `<slug>-*` also takes the files of an issue of the same unit whose slug
+    # opens with this one, so a name that such an issue's pattern also takes
+    # is that issue's.
+    others = [s for s in slugs if s != slug and s.startswith(slug + "-")]
     return sorted(n for n in names if issue_pattern(slug).fullmatch(n)
                   and not any(issue_pattern(o).fullmatch(n) for o in others))
 
@@ -729,9 +727,9 @@ def stop_reason(state, facts):
         return "the local base is %s commits ahead of origin; the owner decides" % \
             sync.split(" ")[0]
     if state.by_label.get("plan"):
-        return "the plans folder could not be read: plan: %s" % state.by_label["plan"][0]
+        return "the units folder could not be read: plan: %s" % state.by_label["plan"][0]
     if not run_plans(state, facts):
-        return "no plan of the plans folder has a pull request to merge"
+        return "no plan in the units folder has a pull request to merge"
     return None
 
 
@@ -828,19 +826,24 @@ def issue_values(state, facts):
     plan = plan_of_issue(state, facts) or {}
     slug = facts.get("issue") or "<issue>"
     pull = pull_of(plan, state)
-    folder = labelled(state, "plans")
+    unit = plan.get("unit")
+    folder = (state.unit_folders or {}).get(unit) or "<unit folder>"
+    checks = os.path.join(folder, CHECKS_FOLDER)
     merge = MERGE_STEP.search(plan.get("Steps") or "")
     answer = issue_answer(state, facts)
-    # A plans folder that cannot be listed holds no file to delete, and the
-    # step `cleanup` then lists none, which leaves the plan where it is.
-    try:
-        names = os.listdir(folder)
-    except OSError:
-        names = []
+    # A unit without listed names gives the step `cleanup` no file to
+    # delete, which leaves the plan where it is.
+    top, checked = (state.unit_names or {}).get(unit) or ([], [])
+    # The checks folder holds no plan whose name would give the unit's
+    # issues, so they come from the plans that `open` read.
+    slugs = [slug_of(p) for p in state.plans if p.get("unit") == unit]
+    files = ([os.path.join(folder, n) for n in issue_files(slug, slugs, top)]
+             + [os.path.join(checks, n) for n in issue_files(slug, slugs, checked)])
     return {
         "issue": slug,
-        "plan": os.path.join(folder, slug + PLAN_SUFFIX),
-        "plans_folder": folder,
+        "plan": plan.get("path") or os.path.join(folder, slug + PLAN_SUFFIX),
+        "unit_folder": folder,
+        "checks_folder": checks,
         "branch": plan.get("Branch") or "<branch>",
         "base": labelled(state, "base"),
         "checkout": labelled(state, "checkout"),
@@ -856,7 +859,7 @@ def issue_values(state, facts):
         "existing": "yes" if "existing" in (plan.get("Item") or "") else "no",
         "release_lines": ", ".join(release_lines(plan, state)) or "none",
         "commit_checks": plan.get("Commit checks") or "none",
-        "files": " ".join(os.path.join(folder, n) for n in issue_files(slug, names)) or "none",
+        "files": " ".join(files) or "none",
         "note_path": os.path.join(main_checkout(state), NOTE_PATH),
         # The value of the note's line ends in `(excluded yes|no|unknown)`.
         "note_excluded": labelled(state, "local note").rpartition("(excluded ")[2].rstrip(")"),

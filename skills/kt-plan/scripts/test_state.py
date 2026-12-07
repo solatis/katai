@@ -4,6 +4,7 @@ and the read, with temporary repositories and a stand-in for gh."""
 import datetime
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -135,6 +136,56 @@ class SeedFeaturesTest(unittest.TestCase):
                 self.assertEqual(state.seed_features(text), expected)
 
 
+class LatestFoldersTest(unittest.TestCase):
+    def test_a_slug_names_its_latest_folder(self):
+        seed = random.randrange(1 << 32)
+        rng = random.Random(seed)
+        slugs = ["a", "b", "a-b", "0001-a"]
+        for _ in range(500):
+            # Each drawn slug gets folders under distinct numbers, and the
+            # highest number drawn for it is the folder the slug names.
+            numbers = rng.sample(range(1, 30), rng.randrange(0, 8))
+            drawn = [(n, rng.choice(slugs)) for n in numbers]
+            expected = {}
+            for n, slug in drawn:
+                expected[slug] = max(expected.get(slug, 0), n)
+            # Names that are no unit folder are mixed in, and none of them
+            # names a slug.
+            names = ["%04d-%s" % (n, slug) for n, slug in drawn] + ["notes", "12-a", "0003"]
+            rng.shuffle(names)
+            self.assertEqual(state.latest_folders(names),
+                             {slug: "%04d-%s" % (n, slug) for slug, n in expected.items()},
+                             "seed %d" % seed)
+
+
+class ReadPlansTest(unittest.TestCase):
+    def setUp(self):
+        self.units = tempfile.mkdtemp(prefix="units-")
+        self.addCleanup(shutil.rmtree, self.units)
+
+    def make_units(self, folders):
+        """Create each unit folder of folders with its files, each holding a
+        draft status."""
+        for folder, names in folders.items():
+            os.makedirs(os.path.join(self.units, folder))
+            for name in names:
+                with open(os.path.join(self.units, folder, name), "w") as f:
+                    f.write("Status: draft\n")
+
+    def test_the_units_folder_gives_each_plan_its_unit_and_path(self):
+        self.make_units({"0001-a": ["seed.md", "x-plan.md"], "0002-b": ["y-plan.md"]})
+        plans, reports, reason = state.read_plans(self.units)
+        a, b = os.path.join(self.units, "0001-a"), os.path.join(self.units, "0002-b")
+        self.assertIsNone(reason)
+        self.assertEqual(plans, [
+            {"unit": "a", "file": "x-plan.md", "path": os.path.join(a, "x-plan.md"),
+             "Status": "draft"},
+            {"unit": "b", "file": "y-plan.md", "path": os.path.join(b, "y-plan.md"),
+             "Status": "draft"}])
+        self.assertEqual([(r["unit"], r["path"]) for r in reports],
+                         [("a", os.path.join(a, "seed.md"))])
+
+
 @unittest.skipUnless(shutil.which("git"), "git is not on PATH")
 class ReadStateTest(unittest.TestCase):
     # git runs for real in repositories that the test creates and removes,
@@ -181,11 +232,12 @@ class ReadStateTest(unittest.TestCase):
         self.assertIn(path, s.reason)
 
     def test_a_seed_report_gives_its_unit_its_tracker_skill_and_its_features(self):
-        plans = state.plans_dir(self.home, "github.com", "owner/repo")
-        self.write(os.path.join(plans, "upload-retries-seed.md"), REPORT)
+        units = state.units_dir(self.home, "github.com", "owner/repo")
+        folder = os.path.join(units, "0001-upload-retries")
+        self.write(os.path.join(folder, "seed.md"), REPORT)
         s = self.read()
         self.assertEqual(s.seed_reports, [{
-            "file": "upload-retries-seed.md", "unit": "upload-retries",
+            "unit": "upload-retries", "path": os.path.join(folder, "seed.md"),
             "tracker_skill": "kt-tracker-skill", "orientation": True, "gitignore": True}])
 
     def test_the_note_line_says_whether_git_ignores_the_note(self):

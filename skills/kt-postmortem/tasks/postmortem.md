@@ -2,8 +2,9 @@
 
 The unit is `{{unit}}`, and the pass is `{{pass}}`. The repository is
 {{owner}}: `own` where it is the owner's own, `shared` where it is shared with
-other people. Its main checkout is {{main_checkout}}, and its lessons folder
-is {{lessons_folder}}.
+other people. Its main checkout is {{main_checkout}}, and the unit's folder,
+where katai keeps the files of the unit outside every checkout, is
+{{unit_folder}}.
 
 You read what the owner remarked while this unit was planned, built and
 reviewed, and you sum it up: what went right, what went wrong and which
@@ -15,7 +16,7 @@ section "Lessons" of `rule-changes.md` says. You read that file whole, as
    short entry each. A mark is a thing that the owner wrote about the unit's
    work, and the list of six words below defines it. The postmortem session
    asks the owner which to capture, and writes the owner's answer below your
-   candidates in `<unit>-candidates.md` in the lessons folder.
+   candidates in `candidates.md` in the unit's folder.
 2. `draft`: you read that file and return the draft of the record, with the
    lessons the owner picked worked out in full: the evidence, a before
    and after, and a direction, one sentence on what the work would do
@@ -27,7 +28,7 @@ its assessment plainly enough to be judged on its own, and leaves the
 weighing to the owner. A rule changes later, in the improvement session
 that "Lessons" names, so the record holds this unit's evidence, a short
 diagnosis and a direction where a clear one exists, and the sentence is
-written in that later session. The record stays in the lessons folder, and
+written in that later session. The record stays in the unit's folder, and
 no lesson goes into a commit.
 
 Six words have a fixed meaning here:
@@ -47,7 +48,7 @@ Six words have a fixed meaning here:
 - A direction is one sentence that says what the work would do instead, so
   that a lesson's defect does not come back. It is no rule text, because it
   names no file and no sentence to change.
-- A record is the file of one unit in the lessons folder.
+- A record is the file `postmortem.md` in the folder of one unit.
 
 ## What you read
 
@@ -59,7 +60,7 @@ repository:
    change needs from a record.
 2. The marks. Collect the owner's remarks on this unit's reviews from where
    the owner's review channel keeps them, and the entries of
-   `<unit>-asked.md` in this repository's lessons folder, where it exists.
+   `asked.md` in the unit's folder, where it exists.
    An entry there is a mark whose sort is a class, because the owner asked
    for the rule to change. Where neither keeps a remark, say that there is
    nothing to record.
@@ -149,7 +150,7 @@ improvement session starts its change from it.
 - A direction comes from this unit's evidence. The owner's words say what
   the owner wanted, and the after shows it done. A direction is clear when
   both point at the same change. Where the owner's words name the change,
-  as an entry of `<unit>-asked.md` does, the direction follows those words.
+  as an entry of `asked.md` does, the direction follows those words.
 - It says what the work does, for the kind of place the marks were about,
   such as "a message to the owner says what a rule asks for wherever it
   cites the rule". It names no file, quotes no sentence to replace and sets
@@ -169,7 +170,7 @@ improvement session starts its change from it.
 
 ## Your answer
 
-When neither the owner's review channel nor `<unit>-asked.md` keeps a
+When neither the owner's review channel nor `asked.md` keeps a
 remark on the unit, answer either pass with one line and nothing else:
 
 ```

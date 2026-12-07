@@ -5,9 +5,10 @@
 The postmortem stage is the part of katai's workflow, opened by the skill
 `kt-postmortem`, that records the lessons of a reviewed unit of work. Its
 values come from git, from GitHub through `gh`, from the install's manifest
-and from the repository's lessons folder and plans folder. The lessons
-folder lies outside every checkout and holds the lessons of the repository's
-units. `state_or_stop` returns them as a State, or a Stop where the stage
+and from the repository's units folder. The units folder lies outside every
+checkout and holds one folder per unit of work, with the unit's plans and
+the record of its postmortem. `state_or_stop` returns them as a State, or a
+Stop where the stage
 cannot run here: a folder in no git checkout, a checkout whose top folder is
 the home folder, as where git keeps the whole home folder and every project
 below it, a bare main checkout, an origin on no GitHub host, or a failure of
@@ -85,24 +86,32 @@ OPEN_PR_LIMIT = 200
 # as "Changing a rule" of the standards' `rule-changes.md` names it.
 RULES_PREFIX = "rules-"
 
-# The ending of the file that marks a unit, the issues that one seed, the
-# first stage of katai, started together, as waiting for its postmortem, a
-# copy of `HANDED_SUFFIX` of the build's step script, which writes the file.
-# A test pins the two.
-HANDED_SUFFIX = "-handed.md"
-# The first line of a handed file and of a candidates file, which names the
-# file's unit. The build's step script writes it into the handed file by its
-# own `UNIT_LINE`, and a test pins this copy to that one.
-UNIT_LINE = "Unit: %s"
-# The ending of a plan's file in the plans folder, and the count of its first
-# lines that hold its header, as the build's state.py reads them. A test pins
-# the unit that a plan gives here to the build's `unit_of_plan`.
+# The files of a unit's folder that the postmortem reads. A unit is the set
+# of issues that one seed, the first stage of katai, started together. The
+# handed file marks the unit as waiting for its postmortem, a copy of
+# `HANDED_FILE` of the build's step script, which writes it, and a test pins
+# the two. The candidates file holds the unit's candidate lessons, the
+# lessons that the reader proposes and the owner picks from, which the step
+# `candidates` writes. A plan is `<issue>-plan.md`, a copy of the plan
+# stage's `PLAN_SUFFIX`, which a test pins.
+HANDED_FILE = "handed.md"
+CANDIDATES_FILE = "candidates.md"
 PLAN_SUFFIX = "-plan.md"
+# The count of a plan's first lines that hold its header, as the build's
+# state.py reads them.
 PLAN_HEADER_LINES = 20
-# The ending of the file of a unit's candidate lessons, the lessons that the
-# reader proposes and the owner picks from, which the step `candidates`
-# writes.
-CANDIDATES_SUFFIX = "-candidates.md"
+# The unit's record, which the step `record` writes. The build reads it by a
+# copy, which a test pins to this one.
+RECORD_FILE = "postmortem.md"
+# The folder of a unit's folder that holds the tasks and the answers of its
+# readers, a copy of the plan stage's `CHECKS_FOLDER`, which a test pins.
+CHECKS_FOLDER = "checks"
+# The folder of the repository's katai folder that holds one folder per
+# unit, and the name of a unit's folder there: a number of four digits, a
+# hyphen and the unit's slug, such as `0001-unit-folders`. Both are copies of
+# the seed's, which numbers the folders, and a test pins them.
+UNITS_FOLDER = "units"
+UNIT_FOLDER_NAME = re.compile(r"([0-9]{4})-(.+)")
 # The heading below which the step `pick`, the step where the owner picks the
 # lessons to keep, appends the owner's answer to the candidates.
 ANSWER_HEADING = "## Owner's answer"
@@ -118,16 +127,18 @@ Worktree = namedtuple("Worktree", "path bare")
 # Why the stage cannot run here: the stop line of the read, or the reason the
 # read itself failed. It holds no other value, because none was read.
 Stop = namedtuple("Stop", "reason")
-# The labels of why the lessons folder and the plans folder could not be
-# read.
-LESSONS_UNREAD = "lessons unread"
-PLANS_UNREAD = "plans unread"
+# The label of the line that says why the units folder or a unit folder
+# could not be read. The stop of the step script names it. It differs from
+# the label `units` of the folder's path, which every State holds.
+UNITS_UNREAD = "units unread"
 # What the postmortem stage decides on.
-# - by_label maps a label, such as "checkout", "main", "github", "owner",
-#   "plans" or "lessons", to its values in the order they were read. "main"
-#   is the folder of the main checkout, which the reader opens.
-# - waiting holds the units with a handed file in the lessons folder, in the
-#   order of their files.
+# - by_label maps a label, such as "checkout", "main", "github", "owner" or
+#   "units", to its values in the order they were read. "main" is the folder
+#   of the main checkout, which the reader opens.
+# - unit_folders maps the slug of each unit to the absolute path of its
+#   folder, the one with the highest number of that slug.
+# - waiting holds the units whose folder holds a handed file, in the order
+#   of their folders.
 # - candidates maps each unit with a candidates file to "unanswered" where
 #   the file holds no answer of the owner, "picked none" where the answer
 #   picks no lesson, and "picked" where it picks lessons.
@@ -136,10 +147,10 @@ PLANS_UNREAD = "plans unread"
 #   be read.
 # - handover_tools maps each installed agent whose install recorded a
 #   handover tool to that tool.
-# - unit_statuses maps each unit with a plan in the plans folder to the
-#   `Status:` of each of its plans, in the order of their files.
-State = namedtuple("State", "by_label waiting candidates rule_pulls handover_tools"
-                   " unit_statuses")
+# - unit_statuses maps each unit with a plan in its folder to the `Status:`
+#   of each of its plans, in the order of their files.
+State = namedtuple("State", "by_label unit_folders waiting candidates rule_pulls"
+                   " handover_tools unit_statuses")
 
 
 # ---------------------------------------------------------------------------
@@ -224,10 +235,24 @@ def format_checkout(top, main):
     return "checkout: %s (linked, main %s)" % (top, main)
 
 
-def names_unit(text, unit):
-    """Return whether the first line of text is `Unit: <unit>`. text is None
-    for a file that could not be read, which names no unit."""
-    return (text or "").splitlines()[:1] == [UNIT_LINE % unit]
+def latest_folders(names):
+    """Return the folder of each slug among names, the names of the entries
+    of the units folder, as a mapping from the slug to the folder's name with
+    the highest number. A name that is not a number and a slug is no
+    unit."""
+    latest = {}
+    for name in sorted(names):
+        m = UNIT_FOLDER_NAME.fullmatch(name)
+        # A folder whose name is not a number and a slug, such as one that
+        # the owner copied there, is no unit.
+        if not m:
+            continue
+        # The names are sorted, so a later folder of a slug has the higher
+        # number. A slug that came back in a later unit names that unit, and
+        # its earlier folders hold finished units, because the seed gives no
+        # slug in flight to a new unit.
+        latest[m.group(2)] = name
+    return latest
 
 
 def answer_of(text):
@@ -244,55 +269,45 @@ def answer_of(text):
     return "picked none" if PICKED_NONE in answer else "picked"
 
 
-def waiting_and_candidates(names, read):
-    """Return the units that wait for their postmortem and the state of each
-    candidates file. names are the names of the lessons folder's files, and
-    the units come in their order. read is a function that returns the text
-    of one file by its name."""
+def lessons_of(files, read):
+    """Return (the waiting units, the states of the candidates files) of the
+    units in files, which maps each unit to the names of its folder's files.
+    The waiting units come in the order of files. read returns the text of
+    one file by its unit and name, or None."""
     waiting, candidates = [], {}
-    for name in names:
-        # `<unit>-handed.md` marks a unit whose plans the build marked
-        # reviewed.
-        if name.endswith(HANDED_SUFFIX):
-            unit = name[: -len(HANDED_SUFFIX)]
-            # The record of a unit, the file of its lessons, is `<unit>.md`,
-            # so the record of a unit `x-handed` is `x-handed.md`. Only a
-            # first line `Unit: x` makes it the handed file of `x`.
-            if names_unit(read(name), unit):
-                waiting.append(unit)
-        # `<unit>-candidates.md` holds the reader's candidates, with the
-        # owner's answer below its heading once the owner picked, and counts
-        # by its first line in the same way.
-        elif name.endswith(CANDIDATES_SUFFIX):
-            unit = name[: -len(CANDIDATES_SUFFIX)]
-            text = read(name)
-            if names_unit(text, unit):
-                candidates[unit] = answer_of(text)
+    for unit, names in files.items():
+        # The build writes the handed file once every plan of the unit reads
+        # reviewed. Its presence alone marks the unit as waiting, because the
+        # unit's folder holds no file of another unit.
+        if HANDED_FILE in names:
+            waiting.append(unit)
+        # A candidates file that cannot be read gives no state, as one that
+        # is missing.
+        text = read(unit, CANDIDATES_FILE) if CANDIDATES_FILE in names else None
+        if text is not None:
+            candidates[unit] = answer_of(text)
     return waiting, candidates
 
 
-def plan_unit_and_status(name, text):
-    """Return the unit and the status of the plan whose file is name and
-    whose text is text: its `Unit:` line, or its slug where the line is
-    missing or empty, and its `Status:` line, or None."""
-    values = {}
+def plan_status(text):
+    """Return the value of the first `Status:` line among a plan's header
+    lines, or None."""
     for line in text.splitlines()[:PLAN_HEADER_LINES]:
         key, sep, value = line.partition(":")
-        # The first line that names a key gives its value, as in the build.
-        if sep and key in ("Unit", "Status") and key not in values:
-            values[key] = value.strip()
-    return values.get("Unit") or name[: -len(PLAN_SUFFIX)], values.get("Status")
+        if sep and key == "Status":
+            return value.strip()
+    return None
 
 
-def unit_statuses_of(names, read):
-    """Return the statuses of the plans of each unit. names are the names of
-    the plans folder's files, and read is a function that returns the text of
-    one file by its name, or None."""
+def statuses_by_unit(files, read):
+    """Return the statuses of the plans of each unit, keyed by the unit.
+    files maps each unit to the names of its folder's files, and read
+    returns the text of one file by its unit and name, or None."""
     statuses = {}
-    for name in names:
-        if name.endswith(PLAN_SUFFIX):
-            unit, status = plan_unit_and_status(name, read(name) or "")
-            statuses.setdefault(unit, []).append(status)
+    for unit, names in files.items():
+        plans = [n for n in names if n.endswith(PLAN_SUFFIX)]
+        if plans:
+            statuses[unit] = [plan_status(read(unit, n) or "") for n in plans]
     return statuses
 
 
@@ -489,27 +504,39 @@ def read_file_names(folder):
         return None, "%s: %s" % (folder, e.strerror or e)
 
 
-def read_unit_statuses(folder):
-    """Return (the statuses of the plans of each unit, reason) of the plans
-    folder. Where the folder was read, reason is None. Where it was not,
-    there is no unit, and reason says why."""
-    names, reason = read_file_names(folder)
-    if names is None:
-        return {}, reason
-    return unit_statuses_of(names, lambda n: read_file(os.path.join(folder, n))), None
+def unit_folders(units):
+    """Return (the folder of each slug in units, as a mapping from the slug
+    to the folder's absolute path, None), or (None, reason) where the folder
+    cannot be listed. A units folder that does not exist yet holds no
+    unit."""
+    try:
+        names = [n for n in os.listdir(units) if os.path.isdir(os.path.join(units, n))]
+    except FileNotFoundError:
+        return {}, None
+    except OSError as e:
+        return None, "%s: %s" % (units, e.strerror or e)
+    return {slug: os.path.join(units, name)
+            for slug, name in sorted(latest_folders(names).items(),
+                                     key=lambda item: item[1])}, None
 
 
-def lessons_of(folder):
-    """Return (the waiting units, the states of the candidates files,
-    reason) of the lessons folder. Where the folder was read, reason is
-    None. Where it was not, there is no unit and no candidates file, and
-    reason says why."""
-    names, reason = read_file_names(folder)
-    if names is None:
-        return [], {}, reason
-    waiting, candidates = waiting_and_candidates(
-        names, lambda n: read_file(os.path.join(folder, n)))
-    return waiting, candidates, None
+def unit_files(units):
+    """Return (the folder of each unit, the names of the files of each unit's
+    folder, None) of the units folder, both mappings by the unit in the order
+    of the folders, or ({}, {}, reason) where the units folder or a unit
+    folder cannot be listed."""
+    folders, reason = unit_folders(units)
+    if folders is None:
+        return {}, {}, reason
+    files = {}
+    for unit, folder in folders.items():
+        names, reason = read_file_names(folder)
+        # A unit folder that cannot be listed stops the read with its path,
+        # as the units folder does.
+        if names is None:
+            return {}, {}, reason
+        files[unit] = names
+    return folders, files, None
 
 
 # ---------------------------------------------------------------------------
@@ -551,24 +578,24 @@ def read_state(call, checkout, github, home):
     # whose reason, cut at REASON_CHARS, still holds that path, so a broken
     # install shows before the postmortem's work.
     tools = handover_tools.read_handover_tools(home)
-    folder = state_dir(home, host, repo)
-    lessons = os.path.join(folder, "lessons")
-    waiting, candidates, lessons_reason = lessons_of(lessons)
+    units = os.path.join(state_dir(home, host, repo), UNITS_FOLDER)
+    folders, files, units_reason = unit_files(units)
+
+    def read(unit, name):
+        return read_file(os.path.join(folders[unit], name))
+
+    waiting, candidates = lessons_of(files, read)
+    # The postmortem reads only the statuses of each unit's plans, to judge
+    # whether a unit without a handed file is ready for its merge.
+    statuses = statuses_by_unit(files, read)
     rules, rules_reason = read_rule_pulls(call, repo)
     login = read_login(call)
-    # The postmortem reads only the units and statuses of the plans, to
-    # judge whether a unit without a handed file is ready for its merge. The
-    # step `handover` names the plans folder for the merge, which it opens.
-    plans = os.path.join(folder, "plans")
-    statuses, plans_reason = read_unit_statuses(plans)
     lines = ([format_checkout(checkout.top, checkout.main), "github: " + repo, "host: " + host,
-              "main: " + checkout.main, "plans: " + plans, "lessons: " + lessons,
-              owner_line(login, repo)]
+              "main: " + checkout.main, "units: " + units, owner_line(login, repo)]
              + [unknown(label, reason) for label, reason in
-                ((LESSONS_UNREAD, lessons_reason), (PLANS_UNREAD, plans_reason),
-                 ("rule pull requests", rules_reason))
+                ((UNITS_UNREAD, units_reason), ("rule pull requests", rules_reason))
                 if reason])
-    return State(label_values(lines), waiting, candidates, rules, tools, statuses)
+    return State(label_values(lines), folders, waiting, candidates, rules, tools, statuses)
 
 
 def state_or_stop(cwd, home, execute=run):

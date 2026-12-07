@@ -40,8 +40,9 @@ owner's instructions are all of these.
   its own.
 - A unit is the set of issues the owner chose to do in one go. Its value is
   shared context: one context load and one challenge round cover all its
-  issues. The tracker has no object for it. Its slug names its seed report
-  and fills the `Unit:` line of each of its plans, which ties them together.
+  issues. The tracker has no object for it. Its slug names its folder,
+  `units/<number>-<slug>/` in katai's state folder, which holds its seed
+  report and its plans and ties them together.
 - A unit lives in one repository, because its plans, its branches and the
   values its stages read all belong to one repository.
 - An issue that needs another issue's code is its own pull request, stacked

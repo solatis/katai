@@ -237,6 +237,10 @@ that repository's instruction file.
   2026-12-02, and with the plans of the stage handoffs, 2026-12-03).
 - An edit in a `kt-` folder reaches an agent when
   `uv run install.py install <agent>` runs again from the clone.
+- Rule 3 of `tests.md` departs here: a test of a stage's scripts that reads
+  or writes a temporary folder it creates counts as a unit test, because the
+  repository runs all tests of a scripts folder as one kind (owner,
+  2026-12-07).
 - A sentence that several stages follow stands in the frame of each, and a
   change to it changes each frame that holds it.
 - What the overhaul to stage skills left for later is listed in the

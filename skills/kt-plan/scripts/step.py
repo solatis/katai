@@ -26,8 +26,8 @@ import re
 import sys
 from collections import namedtuple
 
-from state import (STANDARDS, STATE_FOLDER, State, Stop, from_json, git_out, read_plans,
-                   runner, state_or_stop, to_json, unknown_value)
+from state import (CHECKS_FOLDER, STANDARDS, STATE_FOLDER, State, Stop, from_json, git_out,
+                   read_plans, runner, state_or_stop, to_json, unknown_value)
 # `state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
 
@@ -42,7 +42,7 @@ RUNS = STATE_FOLDER + ("runs",)
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
-# The steps that read the plans folder again, because a step before them
+# The steps that read the unit folders again, because a step before them
 # changed it after `open` read it.
 FRESH_PLANS_STEPS = ("handover",)
 # The steps that print without the frame, because they plan nothing.
@@ -108,20 +108,30 @@ def bullets(lines):
 def units_at_stage(state):
     """Return the unit slugs that have a seed report or a draft plan: those of
     the seed reports first, then those of the draft plans, each in the order
-    of their files."""
+    of their folders."""
     units = [r["unit"] for r in state.seed_reports]
-    units += [p.get("Unit") for p in state.plans if p.get("Status") == "draft"]
-    return list(dict.fromkeys(u for u in units if u))
+    units += [p["unit"] for p in state.plans if p.get("Status") == "draft"]
+    return list(dict.fromkeys(units))
 
 
 def plans_of(state, unit):
-    """Return the plans whose `Unit:` line names the unit."""
-    return [p for p in state.plans if p.get("Unit") == unit]
+    """Return the plans in the folder of the unit."""
+    return [p for p in state.plans if p["unit"] == unit]
 
 
 def report_of(state, unit):
     """Return the seed report of the unit, or None."""
     return next((r for r in state.seed_reports if r["unit"] == unit), None)
+
+
+def unit_folder(state, unit):
+    """Return the folder of the unit, where its seed report or its plans
+    lie, or "none" where it has neither."""
+    # The read takes each file from the folder with the highest number of its
+    # slug, so every file of the unit names that one folder.
+    paths = [r["path"] for r in state.seed_reports if r["unit"] == unit]
+    paths += [p["path"] for p in plans_of(state, unit)]
+    return os.path.dirname(paths[0]) if paths else "none"
 
 
 def the_unit(state, facts):
@@ -140,23 +150,23 @@ def stop_reason(state, facts):
     """Return why the stage stops for its unit, or None where it goes on."""
     if isinstance(state, Stop):
         return state.reason
-    # A plans folder that could not be read holds no unit that the stage can
+    # A unit folder that could not be read holds no unit that the stage can
     # tell, so its reason is shown and not read as an empty folder. The read
-    # gives that reason the label `plan`, beside the folder's own `plans`.
+    # gives that reason the label `plan`, beside the folder's own `units`.
     if state.by_label.get("plan"):
-        return "the plans folder could not be read: plan: %s" % state.by_label["plan"][0]
+        return "the unit folders could not be read: plan: %s" % state.by_label["plan"][0]
     unit = the_unit(state, facts)
     plans, report = plans_of(state, unit), report_of(state, unit)
     if unit is None or (not plans and report is None):
-        return ("no seed report and no draft plan of %s in the plans folder; the seed "
-                "of the unit comes first" % (unit or "any unit"))
+        return ("no seed report and no draft plan of %s in the units folder %s; the seed "
+                "of the unit comes first" % (unit or "any unit", labelled(state, "units")))
     # A plan that reads `approved` or `reviewed` is through this stage, and
     # the build writes `reviewed`.
     if plans and all(p.get("Status") in ("approved", "reviewed") for p in plans):
         # The step `approve` writes each status and then deletes the seed
         # report, so a session that ended between the two leaves the report.
         left = (" The seed report %s is still there, because an approval was cut off: delete "
-                "it." % report["file"]) if report else ""
+                "it." % report["path"]) if report else ""
         return ("every plan of %s is approved or reviewed, so the unit is through this stage.%s"
                 % (unit, left))
     return None
@@ -272,7 +282,7 @@ def plan_values(state, facts):
     skill and the evidence a step decides from."""
     unit = the_unit(state, facts)
     report = report_of(state, unit) or {}
-    folder = labelled(state, "plans")
+    folder = unit_folder(state, unit)
     script = facts["script"]
     # The attack script lies beside this script, and its path keeps the prefix
     # that this script was run by, so that the allowed-tools line of the seed,
@@ -280,8 +290,9 @@ def plan_values(state, facts):
     attack = os.path.join(os.path.dirname(script), "attack_task.py")
     return {
         "unit": unit,
-        "plans_folder": folder,
-        "seed_report": os.path.join(folder, report["file"]) if report else "none",
+        "unit_folder": folder,
+        "checks_folder": os.path.join(folder, CHECKS_FOLDER),
+        "seed_report": report.get("path", "none"),
         "plans": bullets(["%s, Status: %s" % (p["file"], p.get("Status"))
                           for p in plans_of(state, unit)]),
         "note_path": state.note.path,
@@ -315,21 +326,21 @@ def approved_plans(state, unit):
     """Return the file names of the unit's plans in the State, and only
     where every one of them reads `Status: approved`.
 
-    Raises StepError that names the step `approve` where the plans folder
+    Raises StepError that names the step `approve` where the unit folders
     could not be read, where the unit has no plan, or where a plan of the
     unit reads another status, because the build that the handover opens
     takes only the unit's approved plans and leaves out the others without a
     word.
     """
-    # The read puts the reason that the plans folder could not be read
+    # The read puts the reason that the unit folders could not be read
     # under the label `plan`.
     if state.by_label.get("plan"):
-        raise StepError("the plans folder could not be read: %s; approve the plans as the "
+        raise StepError("the unit folders could not be read: %s; approve the plans as the "
                         "step approve says" % state.by_label["plan"][0])
     mine = plans_of(state, unit)
     if not mine:
         raise StepError("no plan of %s in %s; approve the plans as the step approve says"
-                        % (unit, labelled(state, "plans")))
+                        % (unit, labelled(state, "units")))
     left = [p["file"] for p in mine if p.get("Status") != "approved"]
     if left:
         raise StepError("%s not approved on disk; set the Status lines as the step approve "
@@ -469,7 +480,7 @@ def first_step(state, facts):
     if not facts.get("unit") and len(units_at_stage(state)) > 1:
         return "unit"
     # Each stop of a unit is tested before its drafts and its seed report: a
-    # plans folder that could not be read, a unit with neither, and plans
+    # unit folder that could not be read, a unit with neither, and plans
     # that are all approved or reviewed. An approval that was cut off leaves
     # the report beside approved plans. Without the stop, `open` would go on
     # from the report to the step `items`, which would make each tracker item
@@ -567,10 +578,10 @@ def invoked_path(argv0):
 # ---------------------------------------------------------------------------
 
 def with_fresh_plans(state):
-    """Return the State with the plans and seed reports of the plans folder as
-    it is now, and the reason under the label `plan` where it cannot be
-    read."""
-    plans, reports, reason = read_plans(labelled(state, "plans"))
+    """Return the State with the plans and seed reports of the unit folders
+    as they are now, and the reason under the label `plan` where they cannot
+    be read."""
+    plans, reports, reason = read_plans(labelled(state, "units"))
     by_label = {k: v for k, v in state.by_label.items() if k != "plan"}
     if reason:
         by_label["plan"] = [unknown_value(reason)]
@@ -695,7 +706,7 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     #
     # 1. We get the state and the facts recorded so far. `open` starts a run
     #    with the unit it is for. The steps of FRESH_PLANS_STEPS read the
-    #    plans folder again.
+    #    unit folders again.
     # 2. We add the facts of this call to the ones recorded.
     # 3. We put the step together, and record in the run file which step it
     #    was.

@@ -2,6 +2,7 @@
 texts of the clone that they rest on."""
 
 import contextlib
+import importlib.util
 import io
 import os
 import re
@@ -12,11 +13,22 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import attack_task  # noqa: E402
+import state  # noqa: E402
 import step  # noqa: E402
 from test_step import SITUATIONS  # noqa: E402
 
 # The report text of the seed, which says which sections a seed report holds.
 REPORT_TEXT = os.path.join(os.path.dirname(step.SKILL), "kt-start", "steps", "report.md")
+
+
+def load_state(skill):
+    """Return the module `state.py` of another stage's scripts folder, under
+    a name of its own, because this folder holds a `state` module too."""
+    path = os.path.join(os.path.dirname(step.SKILL), skill, "scripts", "state.py")
+    spec = importlib.util.spec_from_file_location(skill.replace("-", "_") + "_state", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def write_models(home):
@@ -43,11 +55,12 @@ class StepTextsTest(unittest.TestCase):
             # A step that a run has no use for is never printed in it.
             for name in {step.next_step(n, state, facts) for n in step.STEPS}:
                 # The step `handover` prints only where the approval set the
-                # unit's plans to approved, and `approved_plans` reads only
-                # the file, the status and the unit of each plan in
+                # unit's plans to approved, and the step reads only the
+                # unit, the file, the path and the status of each plan in
                 # `state.plans`.
-                shown = (state._replace(plans=[{"file": "a-plan.md", "Status": "approved",
-                                                "Unit": "u"}])
+                shown = (state._replace(plans=[{"unit": "u", "file": "a-plan.md",
+                                                "path": "/h/units/0001-u/a-plan.md",
+                                                "Status": "approved"}])
                          if name == "handover" else state)
                 with self.subTest(situation=situation, step=name):
                     self.assertTrue(step.render_step(name, shown, facts, self.texts, "s.py"))
@@ -83,6 +96,16 @@ class TextsOfTheCloneTest(unittest.TestCase):
                     text = f.read()
                 self.assertIn('Bash(python3 "%s" *)' % step.build_script(script), text)
 
+    def test_the_names_of_a_units_files_are_their_writers(self):
+        # The seed is the home of these names, because it claims the unit's
+        # folder and writes its report there. The stages share no code, so
+        # the plan stage keeps copies, which must equal the seed's.
+        kt_start = load_state("kt-start")
+        for name in ("SEED_FILE", "UNITS_FOLDER"):
+            with self.subTest(name):
+                self.assertEqual(getattr(state, name), getattr(kt_start, name))
+        self.assertEqual(state.UNIT_FOLDER_NAME.pattern, kt_start.UNIT_FOLDER_NAME.pattern)
+
     def test_the_report_text_of_kt_start_holds_what_the_reader_looks_for(self):
         with open(REPORT_TEXT) as f:
             text = f.read()
@@ -90,7 +113,6 @@ class TextsOfTheCloneTest(unittest.TestCase):
             with self.subTest(heading):
                 self.assertIn(heading, text)
         self.assertIn("`steps: tracker <skill | none>,", text)
-        self.assertRegex(text, r"\nunit: [a-z-]+\n")
 
     def test_the_attack_task_of_a_plan_fills(self):
         root = tempfile.mkdtemp(prefix="attack-")
@@ -112,6 +134,19 @@ class TextsOfTheCloneTest(unittest.TestCase):
         self.assertNotIn("{{", task)
         self.assertIn("prompt: Read %s" % out, printed.getvalue())
         self.assertIn("model: judge -- pi p/strong", printed.getvalue())
+
+    def test_a_task_lands_in_a_checks_folder_that_does_not_exist_yet(self):
+        root = tempfile.mkdtemp(prefix="attack-")
+        self.addCleanup(shutil.rmtree, root)
+        plan = os.path.join(root, "0001-u", "a-plan.md")
+        out = os.path.join(root, "0001-u", "checks", "a-plan-attack-task.md")
+        os.makedirs(os.path.dirname(plan))
+        with open(plan, "w") as f:
+            f.write("# Outcome\n\nThe uploads retry.\n")
+        write_models(root)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(attack_task.main([plan, "--out", out], home=root), 0)
+        self.assertTrue(os.path.isfile(out))
 
     def test_a_file_of_models_that_cannot_be_read_writes_no_task(self):
         root = tempfile.mkdtemp(prefix="attack-")

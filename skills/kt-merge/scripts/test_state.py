@@ -3,6 +3,7 @@
 import concurrent.futures
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -117,7 +118,7 @@ class ReadStateTest(unittest.TestCase):
         git_in(self.work, "commit", "-q", "--allow-empty", "-m", "first")
         git_in(self.work, "push", "-q", "origin", "HEAD:main")
         git_in(self.work, "remote", "set-head", "origin", "main")
-        plans = state.plans_dir(self.home, "github.com", "owner/repo")
+        plans = os.path.join(state.units_dir(self.home, "github.com", "owner/repo"), "0001-u")
         os.makedirs(plans)
         for name in ("landed", "never"):
             with open(os.path.join(plans, name + "-plan.md"), "w") as f:
@@ -145,6 +146,56 @@ class ReadStateTest(unittest.TestCase):
         # A plan written while the merge judged its own rule holds a
         # `Merge when:` line, which the merge no longer reads.
         self.assertNotIn("Merge when", plan)
+
+
+def make_units(root, units):
+    """Create a units folder in root with one folder per name of units, each
+    holding the files of its list, and return the units folder. A name that
+    opens with `checks/` lands in the unit's checks folder."""
+    folder = os.path.join(root, "units")
+    for name, files in units.items():
+        os.makedirs(os.path.join(folder, name, state.CHECKS_FOLDER))
+        for f in files:
+            with open(os.path.join(folder, name, f), "w") as out:
+                out.write("Status: approved\nBranch: %s\n" % f.rpartition("/")[2])
+    return folder
+
+
+class UnitFoldersTest(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="units-")
+        self.addCleanup(shutil.rmtree, self.root)
+
+    def test_the_units_folder_gives_each_plan_its_unit_and_path(self):
+        units = make_units(self.root, {"0001-a": ["seed.md", "x-plan.md", "checks/x-audit.md"],
+                                       "0002-b": ["y-plan.md"]})
+        folders, names, reason = state.read_units(units)
+        self.assertIsNone(reason)
+        plans = state.read_plans(folders, names)
+        self.assertEqual([(p["unit"], p["path"]) for p in plans],
+                         [("a", os.path.join(units, "0001-a", "x-plan.md")),
+                          ("b", os.path.join(units, "0002-b", "y-plan.md"))])
+        self.assertEqual(names["a"], [["seed.md", "x-plan.md"], ["x-audit.md"]])
+
+    def test_a_missing_units_folder_holds_no_unit(self):
+        self.assertEqual(state.read_units(os.path.join(self.root, "units")), ({}, {}, None))
+
+    def test_a_slug_names_its_latest_folder(self):
+        seed = random.randrange(1 << 32)
+        rng = random.Random(seed)
+        for _ in range(300):
+            # Each drawn unit folder has a number and a slug of a few, so
+            # that slugs come back; the other names are no unit folder.
+            drawn = [(rng.randrange(1, 60), rng.choice(["a", "b", "a-b", "c-1"]))
+                     for _ in range(rng.randrange(8))]
+            names = ["%04d-%s" % d for d in drawn] + rng.sample(
+                ["notes", "1-a", "00001-a", "abcd-a", "0001-"], rng.randrange(3))
+            expected = {}
+            for number, slug in drawn:
+                expected[slug] = max(expected.get(slug, 0), number)
+            self.assertEqual(state.latest_folders(names),
+                             {s: "%04d-%s" % (n, s) for s, n in expected.items()},
+                             "seed %d" % seed)
 
 
 class PullRequestTest(unittest.TestCase):

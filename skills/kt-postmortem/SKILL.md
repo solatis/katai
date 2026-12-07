@@ -1,6 +1,6 @@
 ---
 name: kt-postmortem
-description: Open the postmortem stage of a reviewed unit -- a reader turns the owner's remarks on the unit's reviews into candidate lessons, the owner picks which to keep, the reader drafts the unit's record of the picked lessons, and the session writes that record into the lessons folder, which katai keeps outside the repository; then open the merge stage for the unit. The postmortem changes no rule. The build runs its step script once the owner has approved every build review of a unit and every head of the unit is green, before the merge, and the owner types it to resume a postmortem. No model opens it otherwise.
+description: Open the postmortem stage of a reviewed unit -- a reader turns the owner's remarks on the unit's reviews into candidate lessons, the owner picks which to keep, the reader drafts the unit's record of the picked lessons, and the session writes that record into the unit's folder, which katai keeps outside the repository; then open the merge stage for the unit. The postmortem changes no rule. The build runs its step script once the owner has approved every build review of a unit and every head of the unit is green, before the merge, and the owner types it to resume a postmortem. No model opens it otherwise.
 disable-model-invocation: true
 argument-hint: "[unit slug, only when more than one unit waits for its postmortem]"
 allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{skill_dir}}/scripts/postmortem_task.py" *), Bash(python3 "{{skill_dir}}/../kt-merge/scripts/step.py" *)

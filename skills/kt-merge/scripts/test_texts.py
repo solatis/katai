@@ -47,8 +47,8 @@ class StepTextsTest(unittest.TestCase):
 class TextsOfTheCloneTest(unittest.TestCase):
     def test_every_check_file_name_of_the_step_texts_is_taken(self):
         # The names that the texts of the plan and the build stages and the
-        # checks of the standards give the files of an issue in the plans
-        # folder, with `x` for the slug.
+        # checks of the standards give the files of an issue in its unit's
+        # folder and its checks folder, with `x` for the slug.
         texts = [os.path.join(SKILLS, "kt-plan", "steps", "check.md"),
                  os.path.join(SKILLS, "kt-build", "steps", "checks.md"),
                  os.path.join(SKILLS, "kt-standards", "checks.md")]
@@ -59,7 +59,23 @@ class TextsOfTheCloneTest(unittest.TestCase):
             for m in re.finditer(r"(?:<slug>|\{\{issue\}\})-([a-z0-9-]+)\.md", text):
                 names.add("x-%s.md" % m.group(1))
         self.assertTrue(names)
-        self.assertEqual(set(step.issue_files("x", sorted(names))), names)
+        self.assertEqual(set(step.issue_files("x", ["x"], sorted(names))), names)
+
+    def test_the_names_of_a_units_files_are_their_writers(self):
+        # The plan stage writes the plans and the checks folder, and the seed
+        # names and creates the unit folders. Each pin reads the constant of
+        # the writer's `state.py` from its text, because the merge imports
+        # no other stage.
+        homes = {"PLAN_SUFFIX": "kt-plan", "CHECKS_FOLDER": "kt-plan",
+                 "UNITS_FOLDER": "kt-start", "UNIT_FOLDER_NAME": "kt-start"}
+        for name, home in homes.items():
+            with self.subTest(name):
+                with open(os.path.join(SKILLS, home, "scripts", "state.py")) as f:
+                    found = re.search(r"^%s = (.+)$" % name, f.read(), re.M)
+                self.assertIsNotNone(found, "%s has no %s" % (home, name))
+                with open(os.path.join(step.SCRIPTS, "state.py")) as f:
+                    own = re.search(r"^%s = (.+)$" % name, f.read(), re.M)
+                self.assertEqual(own.group(1), found.group(1))
 
 
 if __name__ == "__main__":

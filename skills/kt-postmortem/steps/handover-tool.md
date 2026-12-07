@@ -14,7 +14,7 @@ instead.
 The handover holds:
 
 - the unit's slug, `{{unit}}`, and the checkout, {{checkout}};
-- the path of the plans folder, {{plans_folder}};
+- the path of the unit's folder, {{unit_folder}};
 - the message for the owner.
 
 It may also hold what this session knows and the plans do not need: what the
@@ -22,7 +22,7 @@ owner was already told or asked, and where, such as a thread of the owner's
 review channel, so that the merge asks nothing twice and reports in the same
 place. It may hold what the owner said about how to work that no instruction
 file holds. Of the facts that the merge needs, it holds only the unit, the
-checkout and the plans folder, because the merge reads every other fact from
+checkout and the unit's folder, because the merge reads every other fact from
 the plans and from GitHub.
 
 It ends with this block, word for word. The block names the merge's script by
@@ -40,7 +40,7 @@ NEXT -- you MUST do this now, before anything else:
    merge, edit or ask anything before you have run this command.
 ```
 
-Correct: the handover names the unit, the checkout and the plans folder,
+Correct: the handover names the unit, the checkout and the unit's folder,
 gives the line that the record of the unit lists two lessons, says that the
 reviews were approved in a thread of the owner's review channel, and ends
 with the block.

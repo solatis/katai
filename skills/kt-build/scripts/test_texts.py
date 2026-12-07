@@ -1,18 +1,18 @@
 """Tests of the texts of `kt-build` against the table of steps, of the
 `allowed-tools` lines of the skills whose sessions run the build's script,
-and of the build's form of a record against the postmortem's state.py."""
+and of the build's copies of the names of a unit's files against the stages
+that write them."""
 
 import importlib.util
 import os
 import re
-import shutil
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import state as reader  # noqa: E402
 import step  # noqa: E402
-from test_step import SITUATIONS, a_state, plan  # noqa: E402
+from test_step import SITUATIONS  # noqa: E402
 
 SKILLS = os.path.dirname(step.SKILL)
 
@@ -55,12 +55,12 @@ class StepTextsTest(unittest.TestCase):
 
 
 
-def postmortem_state():
-    """Return the postmortem stage's `state.py` of the clone as a module.
-    It is loaded by its path under a name of its own, because the build's
-    own `state` module already holds the name `state`."""
-    path = os.path.join(SKILLS, "kt-postmortem", "scripts", "state.py")
-    spec = importlib.util.spec_from_file_location("postmortem_state", path)
+def state_of(stage):
+    """Return the `state.py` of a stage of the clone as a module. It is
+    loaded by its path under a name of its own, because the build's own
+    `state` module already holds the name `state`."""
+    path = os.path.join(SKILLS, stage, "scripts", "state.py")
+    spec = importlib.util.spec_from_file_location(stage.replace("-", "_") + "_state", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -85,29 +85,19 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 for path in (postmortem, task):
                     self.assertIn('Bash(python3 "%s" *)' % path, text)
 
-    def test_the_record_form_is_the_postmortems(self):
-        # The build reads the first line of the unit's record and asks
-        # whether it names the unit, and the postmortem's `names_unit` asks
-        # the same of a whole file. The unit is `x-handed`, whose record has
-        # the name of the handed file of a unit `x`. Each row is the text of
-        # that file.
-        names_unit = postmortem_state().names_unit
-        unit = "x-handed"
-        rows = {"a record of the unit": "Unit: x-handed\nDate: 2026-12-03\n",
-                "a record of another unit": "Unit: w\n",
-                "the handed file of x": "Unit: x\nDate: 2026-12-03\nBranch: a\n",
-                "an empty file": ""}
-        root = tempfile.mkdtemp(prefix="kt-build-texts-")
-        self.addCleanup(shutil.rmtree, root)
-        state = a_state(plans=[plan("a", status="reviewed", unit=unit)])
-        state = state._replace(by_label={**state.by_label, "lessons": [root]})
-        for name, text in rows.items():
+    def test_the_names_of_a_units_files_are_their_writers(self):
+        # Each row holds the build's copy of a name and the stage that holds
+        # its home: the postmortem writes the record, the plan stage writes
+        # the plans and the checks folder, and the seed numbers the units.
+        rows = {"RECORD_FILE": (step.RECORD_FILE, "kt-postmortem"),
+                "PLAN_SUFFIX": (step.PLAN_SUFFIX, "kt-plan"),
+                "CHECKS_FOLDER": (step.CHECKS_FOLDER, "kt-plan"),
+                "UNITS_FOLDER": (step.UNITS_FOLDER, "kt-start"),
+                "UNIT_FOLDER_NAME": (reader.UNIT_FOLDER_NAME.pattern, "kt-start")}
+        for name, (copy, home) in rows.items():
             with self.subTest(name):
-                with open(os.path.join(root, unit + ".md"), "w") as f:
-                    f.write(text)
-                head = step.record_head(state, unit)
-                marked = step.unit_to_mark(state, {"unit": unit}, head)
-                self.assertEqual(marked is None, names_unit(text, unit))
+                value = getattr(state_of(home), name)
+                self.assertEqual(copy, getattr(value, "pattern", value))
 
 if __name__ == "__main__":
     unittest.main()

@@ -35,9 +35,9 @@ owner in every repository. The owner's instructions are all of these.
   one tracker item, or none where the repository uses no tracker, one
   branch, one pull request and one plan, and it moves through the stages on
   its own.
-- A unit is the set of issues the owner chose to do in one go. Its slug
-  names its seed report and fills the `Unit:` line of each of its plans,
-  which ties them together.
+- A unit is the set of issues the owner chose to do in one go. Its seed
+  report and its plans lie in the unit's folder, `units/<number>-<slug>/`
+  of katai's state folder, which ties them together.
 - An issue that needs another issue's code is its own pull request, stacked
   on that issue's branch, and its plan's `Base:` names that branch.
 - An existing tracker item that the owner named or picked is the unit's
@@ -49,11 +49,11 @@ owner in every repository. The owner's instructions are all of these.
 This stage opens when the owner types `kt-plan`, or when the seed hands
 its unit over after its report, in its own session or through a handover,
 and only then. It creates
-tracker items, writes plans in the plans folder and writes down the values
+tracker items, writes plans in the unit's folder and writes down the values
 the owner answers here. It changes no tracked file, creates no branch and
 makes no commit.
 
-The plans folder and GitHub are the state. The conversation is no source of
+The unit folders and GitHub are the state. The conversation is no source of
 state, so the stage runs the same in a cleared session, from any checkout
 and from a linked worktree.
 

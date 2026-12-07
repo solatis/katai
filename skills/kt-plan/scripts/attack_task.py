@@ -76,6 +76,9 @@ def main(argv=None, home=None):
         lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
         # The file is opened only after the task is filled and the model line
         # is read, so that a failure of either writes no task file.
+        # The first task of a unit lands in its `checks/` folder, which no
+        # earlier step creates.
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
     # A file that is no UTF-8 raises a ValueError.

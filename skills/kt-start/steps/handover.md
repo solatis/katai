@@ -1,7 +1,7 @@
 ## The unit goes to the plan stage
 
 The seed report is at {{seed_report}}. The plan stage takes the unit from
-that report and from the plans folder, {{plans_folder}}, and from nothing
+that report and from the unit's folder, {{unit_folder}}, and from nothing
 else of this session. A plan stage that the owner types later in a cleared
 session reads the same report. So where this session holds a fact that the
 plans need and the report lacks, add it to the report now, in the section it

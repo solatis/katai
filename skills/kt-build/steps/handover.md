@@ -1,8 +1,8 @@
 ## The unit goes to the postmortem stage
 
 The postmortem stage opens the merge of the unit when the unit's postmortem
-ends. The merge takes the unit from its reviewed plans in the plans folder,
-{{plans_folder}}, and from GitHub, and from nothing else of this session. A
+ends. The merge takes the unit from its reviewed plans in the unit's folder,
+{{unit_folder}}, and from GitHub, and from nothing else of this session. A
 merge that the owner types later in a cleared session reads the same plans.
 So where this session holds a fact that the merge needs and a plan lacks,
 add it to that plan now, in the section it belongs to, before anything

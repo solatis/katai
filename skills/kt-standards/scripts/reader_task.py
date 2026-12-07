@@ -381,6 +381,9 @@ def main(argv=None, home=None):
         # The file is written only after the task and the model line are
         # computed, so that a wrong call or a file of models that cannot be
         # read leaves no task and prints no line that starts a reader.
+        # The first task of a unit lands in the unit's `checks/` folder, which
+        # no earlier step creates.
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w") as f:
             f.write(text)
     except (TaskError, RoleError, OSError) as e:

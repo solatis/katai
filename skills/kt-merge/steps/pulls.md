@@ -10,7 +10,7 @@ an approval by someone else counts as the host counts it. A pull request is
 ready when all of these hold, and the line of one that is not says which
 failed:
 
-- Its plan is in the plans folder and its pull request is open. A pull
+- Its plan is in its unit's folder and its pull request is open. A pull
   request with no plan is not this stage's to merge.
 - Its plan reads `Status: reviewed`. The build stage writes that status when
   the owner approves the build review of the pull request. It shows that

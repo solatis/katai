@@ -2,7 +2,7 @@
 """Read what the plan stage of a katai unit acts on, for the step script of `kt-plan`.
 
 The values come from git, from GitHub through `gh`, and from the
-repository's plans folder. `state_or_stop` returns them as a State, or a
+repository's unit folders. `state_or_stop` returns them as a State, or a
 Stop where the stage cannot run here: a folder that is no repository of its
 own, a bare main checkout, an origin on no GitHub host, or a failure of the
 read itself. The read changes no file and runs no `git fetch`, because the
@@ -79,14 +79,21 @@ APPROVAL_SAMPLE = 20
 
 # An item key of a tracker, such as "ABC-123", in a branch name or a title.
 ITEM_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2,})-[0-9]+")
-PLAN_KEYS = ("Status", "Unit")
+PLAN_KEYS = ("Status",)
 # A plan's header lines come first in the file, so a key further down is text.
 PLAN_HEADER_LINES = 20
 NOTE_PATH = os.path.join(".katai", "AGENTS.md")
-# The endings of a plan's file and of a seed report's file in the plans
-# folder.
+# The names of a unit's files at the top of its folder, and of the folder of
+# its readers' tasks and answers. A plan is `<issue>-plan.md` there. The seed
+# writes the seed report, a copy of the seed's `SEED_FILE`, which a test pins.
 PLAN_SUFFIX = "-plan.md"
-SEED_SUFFIX = "-seed.md"
+SEED_FILE = "seed.md"
+CHECKS_FOLDER = "checks"
+# The name of a unit's folder: a number of four digits, a hyphen and the
+# unit's slug, such as `0001-unit-folders`. Both are copies of the seed's,
+# which a test pins.
+UNIT_FOLDER_NAME = re.compile(r"([0-9]{4})-(.+)")
+UNITS_FOLDER = "units"
 # The headings of the sections of a seed report that the plan stage looks
 # for before it reads the report.
 WHERE = "Where"
@@ -111,10 +118,11 @@ Note = namedtuple("Note", "path excluded")
 # read itself failed. It holds no other value, because none was read.
 Stop = namedtuple("Stop", "reason")
 # What the plan stage decides on.
-# - by_label maps a label, such as "plans" or "item keys", to its values in
+# - by_label maps a label, such as "units" or "item keys", to its values in
 #   the order they were read.
-# - plans holds one mapping per plan with its file and its header keys.
-# - seed_reports holds one mapping per seed report: its file, its unit, the
+# - plans holds one mapping per plan with its unit, its file, its path and
+#   its header keys.
+# - seed_reports holds one mapping per seed report: its unit, its path, the
 #   skill that its `steps:` line names for the tracker, and what
 #   `seed_features` found in it.
 # - note is the Note of the main checkout. The plan stage appends to the note
@@ -181,9 +189,26 @@ def state_dir(home, host, repo):
     return os.path.join(home, *STATE_FOLDER, host, owner, name)
 
 
-def plans_dir(home, host, repo):
-    """Return the plans folder of a repository, inside the repository's katai folder."""
-    return os.path.join(state_dir(home, host, repo), "plans")
+def units_dir(home, host, repo):
+    """Return the folder that holds one folder per unit of the repository, inside the repository's katai folder."""
+    return os.path.join(state_dir(home, host, repo), UNITS_FOLDER)
+
+
+def latest_folders(names):
+    """Return the folder of each slug among names, the names of the entries
+    of the units folder, as a mapping from the slug to the folder's name
+    with the highest number. A name that is not a number and a slug is no
+    unit."""
+    latest = {}
+    # A folder whose name is not a number and a slug, such as one the owner
+    # copied there, is no unit.
+    for m in filter(None, map(UNIT_FOLDER_NAME.fullmatch, names)):
+        # A slug that came back in a later unit names that later unit. The
+        # earlier folders of the slug hold finished units, because the seed
+        # gives no slug in flight to a new unit.
+        if m.group(2) not in latest or m.group(0) > latest[m.group(2)]:
+            latest[m.group(2)] = m.group(0)
+    return latest
 
 
 def same_path(a, b):
@@ -259,9 +284,11 @@ def plan_header(text):
     return values
 
 
-def plan_of(name, text):
-    """Return a plan as a mapping: its file name and its header values by key."""
-    return {"file": name, **plan_header(text)}
+def plan_of(unit, folder, name, text):
+    """Return a plan as a mapping: its unit, the slug that `unit_folders`
+    gave its folder; the name of its file; its absolute path in folder; and
+    its header values by key."""
+    return {"unit": unit, "file": name, "path": os.path.join(folder, name), **plan_header(text)}
 
 
 def headings(lines):
@@ -324,14 +351,14 @@ def where_value(lines, label):
     return None
 
 
-def seed_report_of(name, text):
-    """Return a seed report as a mapping: its file, its unit, the skill that
-    takes its tracker step or None, and its features."""
-    lines = text.splitlines()
-    m = TRACKER_STEP.search(where_value(lines, "steps") or "")
+def seed_report_of(unit, folder, text):
+    """Return a seed report as a mapping: its unit, the slug that
+    `unit_folders` gave folder; its absolute path; the skill that takes its
+    tracker step or None; and its features."""
+    m = TRACKER_STEP.search(where_value(text.splitlines(), "steps") or "")
     tracker = m.group(1) if m and m.group(1) != "none" else None
-    unit = where_value(lines, "unit") or name[: -len(SEED_SUFFIX)]
-    return {"file": name, "unit": unit, "tracker_skill": tracker, **seed_features(text)}
+    return {"unit": unit, "path": os.path.join(folder, SEED_FILE), "tracker_skill": tracker,
+            **seed_features(text)}
 
 
 def format_approvals(prs):
@@ -608,20 +635,42 @@ def read_approvals(call, repo):
     return format_approvals(nodes(data.get("merged")))
 
 
-def read_plans(folder):
-    """Return (the plans, the seed reports, None) of the plans folder, or
-    ([], [], reason) where it cannot be read. A folder that does not exist yet
-    holds no plan."""
+def unit_folders(units):
+    """Return (the folder of each slug in units, as a mapping from the slug
+    to the folder's absolute path, None), or (None, reason) where the folder
+    cannot be listed. A units folder that does not exist yet holds no unit."""
     try:
-        names = sorted(n for n in os.listdir(folder) if os.path.isfile(os.path.join(folder, n)))
+        names = [n for n in os.listdir(units) if os.path.isdir(os.path.join(units, n))]
     except FileNotFoundError:
         names = []
     except OSError as e:
-        return [], [], "%s: %s" % (folder, e.strerror or e)
-    plans = [plan_of(n, read_file(os.path.join(folder, n)) or "")
-             for n in names if n.endswith(PLAN_SUFFIX)]
-    reports = [seed_report_of(n, read_file(os.path.join(folder, n)) or "")
-               for n in names if n.endswith(SEED_SUFFIX)]
+        return None, "%s: %s" % (units, e.strerror or e)
+    return {slug: os.path.join(units, name) for slug, name in latest_folders(names).items()}, None
+
+
+def read_plans(units):
+    """Return (the plans, the seed reports, None) of every unit folder in
+    units, in the order of the folders, or ([], [], reason) where a folder
+    cannot be read."""
+    folders, reason = unit_folders(units)
+    if reason:
+        return [], [], reason
+    plans, reports = [], []
+    for unit, folder in sorted(folders.items(), key=lambda f: f[1]):
+        # A unit folder that cannot be listed stops the read with its path,
+        # as the units folder does.
+        try:
+            names = sorted(n for n in os.listdir(folder)
+                           if os.path.isfile(os.path.join(folder, n)))
+        except OSError as e:
+            return [], [], "%s: %s" % (folder, e.strerror or e)
+        plans += [plan_of(unit, folder, n, read_file(os.path.join(folder, n)) or "")
+                  for n in names if n.endswith(PLAN_SUFFIX)]
+        # A unit is named by its folder, so the report carries the unit and
+        # no file name of its own.
+        if SEED_FILE in names:
+            reports.append(seed_report_of(unit, folder,
+                                          read_file(os.path.join(folder, SEED_FILE)) or ""))
     return plans, reports, None
 
 
@@ -678,10 +727,10 @@ def read_state(call, pool, checkout, github, home, since):
     # once, or from GitHub, which costs one call in turn.
     base, base_reason = read_base(call, repo)
     merged = pool.submit(read_merged, call, repo, base) if base else None
-    plans, seed_reports, plans_reason = read_plans(plans_dir(home, host, repo))
+    plans, seed_reports, plans_reason = read_plans(units_dir(home, host, repo))
     note = read_note(call, checkout)
     lines = ([format_checkout(checkout.top, checkout.main), "github: " + repo,
-              "plans: " + plans_dir(home, host, repo), owner_line(login.result(), repo)]
+              "units: " + units_dir(home, host, repo), owner_line(login.result(), repo)]
              + tracker.result()
              + [item_keys_line(merged.result() if merged else (None, base_reason)),
                 approvals.result(),

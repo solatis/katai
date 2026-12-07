@@ -15,8 +15,7 @@ instead.
 The handover holds:
 
 - the unit's slug, `{{unit}}`, and the checkout, {{checkout}};
-- the path of the plans folder, {{plans_folder}}, and the path of the lessons
-  folder, {{lessons_folder}};
+- the path of the unit's folder, {{unit_folder}};
 - the build-stage message;
 - where the owner's review channel keeps the reviews of the unit, such as a
   thread, because the postmortem reads the owner's remarks there;
@@ -28,9 +27,9 @@ owner was already told or asked, so that the postmortem and the merge ask
 nothing twice and report in the same place. It may hold what the owner said
 about how to work that no instruction file holds. Of the facts that the
 postmortem and the merge need, it holds only the unit, the checkout, the
-folders and where the reviews are. The postmortem reads every other fact from
-the lessons folder and the owner's review channel, and the merge from the
-plans and from GitHub.
+unit's folder and where the reviews are. The postmortem reads every other
+fact from the unit's folder and the owner's review channel, and the merge
+from the plans and from GitHub.
 
 It ends with this block, word for word. The block names the postmortem's
 script by its path without `..`, because the next turn opens no skill, and the
@@ -46,8 +45,8 @@ NEXT -- you MUST do this now, before anything else:
    not merge, edit or ask anything before you have run this command.
 ```
 
-Correct: the handover names the unit, the checkout, the plans folder and the
-lessons folder, gives the build-stage message with two pull requests, says in
+Correct: the handover names the unit, the checkout and the unit's folder,
+gives the build-stage message with two pull requests, says in
 two sentences that the unit makes uploads retry, says that the reviews were
 approved in a thread of the owner's review channel, and ends with the block.
 

@@ -2,7 +2,7 @@
 """Read what the merge stage of katai acts on, for the step script of `kt-merge`.
 
 The values come from git, from GitHub through `gh`, and from the
-repository's plans folder. `state_or_stop` returns them as a State, or a
+repository's unit folders. `state_or_stop` returns them as a State, or a
 Stop where the stage cannot run here: a folder that is no repository of its
 own, a bare main checkout, an origin on no GitHub host, or a failure of the
 read itself. The read changes no file of the checkout and writes nothing into
@@ -92,13 +92,22 @@ PR_LIST_LIMIT = 200
 OPEN_PR_LIMIT = 50
 
 # The header lines of a plan that the merge acts on.
-PLAN_KEYS = ("Status", "Item", "Unit", "Branch", "Base", "PR title", "Lands on",
+PLAN_KEYS = ("Status", "Item", "Branch", "Base", "PR title", "Lands on",
              "Reviewer", "Merge style", "Commit checks", "PR body", "Steps")
 NOTE_PATH = os.path.join(".katai", "AGENTS.md")
 # A plan's header lines come first in the file, so a key further down is text.
 PLAN_HEADER_LINES = 20
 RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
+# The names of a unit's files at the top of its folder, and of the folder of
+# its readers' tasks and answers: copies of the plan stage's, which writes
+# them, and which a test pins.
 PLAN_SUFFIX = "-plan.md"
+CHECKS_FOLDER = "checks"
+# The name of a unit's folder: a number of four digits, a hyphen and the
+# unit's slug, such as `0001-unit-folders`. A copy of the seed's, which
+# creates the folder, and which a test pins with `UNITS_FOLDER`.
+UNIT_FOLDER_NAME = re.compile(r"([0-9]{4})-(.+)")
+UNITS_FOLDER = "units"
 
 Checkout = namedtuple("Checkout", "top main worktrees")
 # One entry of `git worktree list`. Its branch is None for a detached head.
@@ -109,7 +118,8 @@ Stop = namedtuple("Stop", "reason")
 # What the merge decides on.
 # - by_label maps a label, such as "base" or "ci", to its values in the order
 #   they were read.
-# - plans holds one mapping per plan with its file and its header keys.
+# - plans holds one mapping per plan with its unit, its file, its path and
+#   its header keys.
 # - branches holds one mapping per local branch other than the base, and one
 #   per plan's branch that is no local branch: its name, the state and the
 #   number of its pull request, the worktree that holds it, whether it is
@@ -123,7 +133,11 @@ Stop = namedtuple("Stop", "reason")
 #   last line of its step check.
 # - worktrees holds the path of every worktree that git lists, also one on a
 #   detached head.
-State = namedtuple("State", "by_label plans branches pulls step_checks worktrees")
+# - unit_folders maps each unit to the path of its folder.
+# - unit_names maps each unit to the names of the files at the top of its
+#   folder and the names of the files in its checks folder.
+State = namedtuple("State", "by_label plans branches pulls step_checks worktrees "
+                            "unit_folders unit_names")
 
 
 # ---------------------------------------------------------------------------
@@ -183,16 +197,16 @@ def state_dir(home, host, repo):
     return os.path.join(home, *STATE_FOLDER, host, owner, name)
 
 
-def plans_dir(home, host, repo):
-    """Return the plans folder of a repository, inside the repository's katai folder."""
-    return os.path.join(state_dir(home, host, repo), "plans")
+def units_dir(home, host, repo):
+    """Return the folder that holds one folder per unit of the repository, inside the repository's katai folder."""
+    return os.path.join(state_dir(home, host, repo), UNITS_FOLDER)
 
 
 def state_lines(home, host, repo):
     """Return the lines of the two folders of the repository's katai folder
-    that the merge reads: the plans and the worktrees."""
+    that the merge reads: the units and the worktrees."""
     return ["%s: %s" % (name, os.path.join(state_dir(home, host, repo), name))
-            for name in ("plans", "worktrees")]
+            for name in (UNITS_FOLDER, "worktrees")]
 
 
 def same_path(a, b):
@@ -372,9 +386,32 @@ def plan_header(text):
     return values
 
 
-def plan_of(name, text):
-    """Return a plan as a mapping: its file name and its header values by key."""
-    return {"file": name, **plan_header(text)}
+def plan_of(unit, folder, name, text):
+    """Return a plan as a mapping: its unit, the slug that `unit_folders`
+    gave its folder; the name of its file; its absolute path in folder; and
+    its header values by key."""
+    return {"unit": unit, "file": name, "path": os.path.join(folder, name), **plan_header(text)}
+
+
+def latest_folders(names):
+    """Return the folder of each slug among names, the names of the entries
+    of the units folder, as a mapping from the slug to the folder's name
+    with the highest number. A name that is not a number and a slug is no
+    unit."""
+    latest = {}
+    for name in names:
+        m = UNIT_FOLDER_NAME.fullmatch(name)
+        # A folder whose name is not a number and a slug, such as one the
+        # owner copied there, is no unit.
+        if not m:
+            continue
+        # A slug that came back in a later unit names that later unit. The
+        # earlier folders of the slug hold finished units, because the seed
+        # gives no slug in flight to a new unit.
+        number, slug = int(m.group(1)), m.group(2)
+        if slug not in latest or number > latest[slug][0]:
+            latest[slug] = (number, name)
+    return {slug: name for slug, (_, name) in latest.items()}
 
 
 def record_folder(paths):
@@ -730,17 +767,65 @@ def read_pulls(call, repo):
     return [pull_request(pr, login) for pr in nodes(data.get("open"))], None
 
 
-def read_plans(folder):
-    """Return (the plans, None) of the plans folder, or ([], reason) where it
-    cannot be read. A folder that does not exist yet holds no plan."""
+def file_names(folder):
+    """Return the sorted names of the files in folder, or an empty list where
+    the folder does not exist. Raises OSError where it cannot be listed."""
     try:
-        names = sorted(n for n in os.listdir(folder) if os.path.isfile(os.path.join(folder, n)))
+        return sorted(n for n in os.listdir(folder) if os.path.isfile(os.path.join(folder, n)))
+    except FileNotFoundError:
+        return []
+
+
+def unit_folders(units):
+    """Return (the folder of each slug in units, as a mapping from the slug
+    to the folder's absolute path, None), or (None, reason) where the folder
+    cannot be listed. A units folder that does not exist yet holds no
+    unit."""
+    try:
+        names = [n for n in os.listdir(units) if os.path.isdir(os.path.join(units, n))]
     except FileNotFoundError:
         names = []
     except OSError as e:
-        return [], "%s: %s" % (folder, e.strerror or e)
-    return [plan_of(n, read_file(os.path.join(folder, n)) or "")
-            for n in names if n.endswith(PLAN_SUFFIX)], None
+        return None, "%s: %s" % (units, e.strerror or e)
+    return {slug: os.path.join(units, name) for slug, name in latest_folders(names).items()}, None
+
+
+def read_unit_names(folders):
+    """Return (the names of each unit's files, as a mapping from the unit to
+    the names at the top of its folder and the names in its checks folder,
+    None), or (None, reason) where a unit folder cannot be listed."""
+    names = {}
+    for unit, folder in sorted(folders.items()):
+        try:
+            top = file_names(folder)
+        except OSError as e:
+            return None, "%s: %s" % (folder, e.strerror or e)
+        # A checks folder that cannot be listed holds no file for the step
+        # `cleanup` to delete, which then leaves the files where they are.
+        try:
+            checks = file_names(os.path.join(folder, CHECKS_FOLDER))
+        except OSError:
+            checks = []
+        names[unit] = [top, checks]
+    return names, None
+
+
+def read_units(units):
+    """Return (the folder of each unit, the names of each unit's files,
+    None) of the units folder, or ({}, {}, reason) where the units folder or
+    a unit folder cannot be listed."""
+    folders, reason = unit_folders(units)
+    if folders is None:
+        return {}, {}, reason
+    names, reason = read_unit_names(folders)
+    return ({}, {}, reason) if names is None else (folders, names, None)
+
+
+def read_plans(folders, names):
+    """Return the plans of every unit, from the folder of each unit and the
+    names of its files that `read_unit_names` listed."""
+    return [plan_of(unit, folders[unit], n, read_file(os.path.join(folders[unit], n)) or "")
+            for unit in sorted(names) for n in names[unit][0] if n.endswith(PLAN_SUFFIX)]
 
 
 # ---------------------------------------------------------------------------
@@ -923,7 +1008,8 @@ def read_state(call, pool, checkout, github, home):
     base, base_reason = read_base(call, repo)
     merged = pool.submit(read_merged, call, repo, base)
     tree = read_tree(call)
-    plans, plans_reason = read_plans(plans_dir(home, host, repo))
+    folders, names, plans_reason = read_units(units_dir(home, host, repo))
+    plans = read_plans(folders, names)
     milestones = pool.submit(read_milestones, call, repo)
     ci = read_ci(checkout.top, merged.result())
     fetched = fetch.result()
@@ -968,7 +1054,7 @@ def read_state(call, pool, checkout, github, home):
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", pulls_reason)) if reason])
     return State(label_values(lines), plans, branches, open_pulls, step_checks,
-                 [t.path for t in checkout.worktrees])
+                 [t.path for t in checkout.worktrees], folders, names)
 
 
 def state_or_stop(cwd, home, execute=run):
