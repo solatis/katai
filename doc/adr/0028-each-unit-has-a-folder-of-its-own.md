@@ -34,10 +34,11 @@ quite easily determine the unit itself" (owner, 2026-12-07).
 - The folder's name opens with a number of four digits. The seed's step
   script claims the folder when it prints the step `report`: it lists
   `units/`, creates the folder under the highest number plus one, starting
-  at `0001`, and takes the next number where another seed created that
-  folder first, because the create of an existing folder fails. After the
-  create it lists `units/` again, and where a seed of another slug took the
-  same number, it gives its folder up and takes a later number. The run
+  at `0001`. A seed of the same slug that took that number first makes the
+  create fail, and the seed takes the next number. A seed of another slug
+  creates a folder of another name, so after the create the seed lists
+  `units/` again, and where another folder has its number, it gives its
+  folder up and takes a later number. The run
   records the claimed folder, so a resumed seed writes into the folder it
   began, and a reshape that changes the unit's slug renames the folder and
   keeps its number. A claim past `9999` fails, because a fifth digit would
