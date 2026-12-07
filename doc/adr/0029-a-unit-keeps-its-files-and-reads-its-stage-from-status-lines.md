@@ -141,6 +141,4 @@ spelled out directly").
   record's header.
 - Until the earlier versions are kept, a check that runs again writes over
   its earlier round.
-- The plans of a repository left in flight before this change keep their
-  status, and the owner gives them `merged` by hand where they merged.
 - The analysis across units itself waits for a later unit.
