@@ -31,6 +31,6 @@ Decisions: "<the owner's words>" (<review>); ...
 ```
 
 Shorten a long mark to the words that carry it, with `...` where you cut.
-The header lines from `Repository:` to `Review channel:` take their values
-as "The header lines" above says, so that a record without a picked lesson
+The header lines from `Unit:` to `Review channel:` take their values as
+"The header lines" above says, so that a record without a picked lesson
 carries them too.
