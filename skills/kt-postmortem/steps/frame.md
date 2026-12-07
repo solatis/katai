@@ -34,7 +34,8 @@ suggest, the owner picks which to capture, and the reader drafts the unit's
 record from the pick. Then the stage opens the merge of the unit. The step
 script reads where the postmortem stands from the files of the unit's
 folder, the folder outside every checkout where katai keeps the plans, the
-checks and the record of one unit of the repository.
+record and the tasks and answers of the readers of one unit of the
+repository.
 
 The state comes from the unit folders and GitHub, never from the
 conversation. The stage writes only the files its steps name in the unit's
