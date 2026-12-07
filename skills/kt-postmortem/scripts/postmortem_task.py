@@ -102,11 +102,11 @@ def main(argv=None, cwd=None, home=None):
                 text += f.read().strip("\n") + "\n\n"
         text = fill(text.rstrip("\n") + "\n", values_of(state, args.unit, args.pass_name))
         lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
-        # The file is opened only after the task is filled and the model line
-        # is read, so that a failure of either writes no task file. Its folder
-        # is created first, because the task lands in the unit's `checks/`
-        # folder, which does not exist where no reader has run for the unit.
+        # The unit's `checks/` folder does not exist before the unit's first
+        # reader runs.
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+        # The file is opened only after the task is filled and the model line
+        # is read, so that a failure of either writes no task file.
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
     except (OSError, ValueError, StepError, RoleError) as e:
