@@ -113,6 +113,9 @@ MERGED_STATUS = "merged"
 # The folder of a unit's folder that holds the tasks and the answers of its
 # readers, a copy of the plan stage's `CHECKS_FOLDER`, which a test pins.
 CHECKS_FOLDER = "checks"
+# The reader's draft of the record in the checks folder, which the step
+# `draft` saves and the step `record` reads.
+DRAFT_ANSWER = "postmortem-draft.md"
 # The folder of the repository's katai folder that holds one folder per
 # unit, and the name of a unit's folder there: a number of four digits, a
 # hyphen and the unit's slug, such as `0001-unit-folders`. Both are copies of
@@ -156,8 +159,10 @@ UNITS_UNREAD = "units unread"
 #   handover tool to that tool.
 # - unit_statuses maps each unit with a plan in its folder to the `Status:`
 #   of each of its plans, in the order of their files.
+# - drafts_saved holds the units whose checks folder holds a saved draft of
+#   the record, and not a one-line answer.
 State = namedtuple("State", "by_label unit_folders waiting candidates rule_pulls"
-                   " handover_tools unit_statuses")
+                   " handover_tools unit_statuses drafts_saved")
 
 
 # ---------------------------------------------------------------------------
@@ -259,6 +264,14 @@ def latest_folders(names):
         # sorted names bring the higher number last.
         latest[m.group(2)] = name
     return latest
+
+
+def is_full_draft(text):
+    """Return whether text, a saved draft or None for none, holds a draft of
+    the record and not a one-line answer such as `no draft`."""
+    # A one-line answer is saved for the history of the unit, and the next
+    # run asks the reader again, which may reach what this one could not.
+    return text is not None and len([l for l in text.splitlines() if l.strip()]) > 1
 
 
 def answer_of(text):
@@ -599,6 +612,8 @@ def read_state(call, checkout, github, home):
     # The postmortem reads only the statuses of each unit's plans, to judge
     # whether a unit whose record does not wait is ready for its merge.
     statuses = statuses_by_unit(files, read)
+    drafts = [u for u, f in folders.items()
+              if is_full_draft(read_file(os.path.join(f, CHECKS_FOLDER, DRAFT_ANSWER)))]
     rules, rules_reason = read_rule_pulls(call, repo)
     login = read_login(call)
     lines = ([format_checkout(checkout.top, checkout.main), "github: " + repo, "host: " + host,
@@ -606,7 +621,8 @@ def read_state(call, checkout, github, home):
              + [unknown(label, reason) for label, reason in
                 ((UNITS_UNREAD, units_reason), ("rule pull requests", rules_reason))
                 if reason])
-    return State(label_values(lines), folders, waiting, candidates, rules, tools, statuses)
+    return State(label_values(lines), folders, waiting, candidates, rules, tools, statuses,
+                 drafts)
 
 
 def state_or_stop(cwd, home, execute=run):
