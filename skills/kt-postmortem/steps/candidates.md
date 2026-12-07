@@ -16,8 +16,9 @@ sees them.
 
 On `no record`, delete the task file, {{task_file}}, and then
 {{handed_file}}, because the unit no longer waits for its postmortem. Keep
-`asked.md` in {{unit_folder}} where it exists: no record carries its entries,
-and a later postmortem of the unit reads them. Keep that line for the step
+`asked.md` in {{unit_folder}} where it exists: no record carries its entries.
+A unit without a record gets a new handed file at the build's next message,
+and the postmortem that opens then reads them. Keep that line for the step
 `after`, and go on with the command of the outcome "the reader answered
 `no record`" below.
 
