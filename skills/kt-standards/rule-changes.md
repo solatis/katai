@@ -18,16 +18,20 @@ This file is a rule file of the standards beside it. These read it whole:
   higher number, and the unit of a slug is the one with the highest number.
   The folder lies outside every checkout, and nothing in it is committed or
   pushed.
-- The postmortem writes the unit's record, `postmortem.md`, into the unit's
-  folder. Before the record exists, the folder may also hold three files,
-  and the postmortem deletes each of them when it writes the record.
-  `asked.md` lists the katai rule changes the owner asked for during the
-  unit, as "Changing a rule" says. `candidates.md` holds the postmortem's
-  candidate lessons and the owner's pick while the record is made.
-  `handed.md` marks the unit as waiting for its postmortem. The build writes
-  it once every plan of the unit reads `Status: reviewed`. The postmortem
-  deletes it when it writes the record, or at its step `candidates` where
-  its reader answers `no record`.
+- The unit's folder keeps every file of the unit after its stage, so that a
+  later analysis across units can read the whole history of each unit. No
+  stage deletes a file of a unit. A stage reads a plan that reads
+  `Status: merged` and a seed report that reads `Status: planned` as gone.
+- The unit's record, `postmortem.md`, says by its `Status:` line where the
+  postmortem of the unit stands. The build writes it with `Status: waiting`
+  once every plan of the unit reads `Status: reviewed`, and the postmortem
+  stage finds a waiting unit by that line. The postmortem writes the record
+  over it with `Status: recorded`, also where its reader answers
+  `no record`. A record without a `Status:` line reads as recorded.
+- Beside the record, the folder holds `asked.md`, which lists the katai rule
+  changes the owner asked for during the unit, as "Changing a rule" says,
+  and `candidates.md`, which holds the postmortem's candidate lessons and
+  the owner's pick. Both stay after the record is written.
 - Once the owner approved the build review of each pull request of the unit,
   before its merge, the postmortem reads that unit alone. It sums up what went
   right and what went wrong, and sorts the owner's marks on the unit's reviews
