@@ -47,9 +47,11 @@ which may be another checkout.
 The build's run file is keyed by the main checkout and the unit, and every
 command of the build after `open` carries `--unit`, which `open` takes where
 the plans name several units. The unit of a run is the call's
-`--unit`, else the one unit that the plans of the run name. A plan without
-`Unit:` is a unit of its slug, in the build and in the merge. Where the plans
-name several units, `open` asks which one and keeps no run file.
+`--unit`, else the one unit that the plans of the run belong to. A plan's
+unit is the unit of the folder it lies in, `units/<number>-<unit>/`
+([0028](0028-each-unit-has-a-folder-of-its-own.md)), in the build and in the
+merge. Where the plans belong to several units, `open` asks which one and
+keeps no run file.
 
 After the unit's last pull request has landed, the merge removes
 `<worktrees>/unit-<slug>` with `git worktree remove`, without `--force`

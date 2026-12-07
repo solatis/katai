@@ -69,12 +69,13 @@ after. A direction names no file, quotes no sentence to replace and sets no
 number, so the draft holds no proposed rule text. A lesson gets no direction
 where its marks could be answered by two changes that pull apart, or where an
 opposite mark of the unit stands against the change. The postmortem stage
-writes the draft to
-`~/.local/state/katai/<host>/<owner>/<repo>/lessons/<unit>.md` as the second
-pass returned it, and the owner does not review it (owner, 2026-12-02). The
+writes the draft to `postmortem.md` in the unit's folder,
+`~/.local/state/katai/<host>/<owner>/<repo>/units/<number>-<unit>/`
+([0028](0028-each-unit-has-a-folder-of-its-own.md)), as the second pass
+returned it, and the owner does not review it (owner, 2026-12-02). The
 pick decides which lessons the second pass works out in full. Where the second
 pass answers one line instead of a draft, such as `no draft` where the owner's
-answer is missing from `<unit>-candidates.md`, the postmortem stage writes no
+answer is missing from `candidates.md`, the postmortem stage writes no
 record. It keeps the candidates file, so that `kt-postmortem <unit>` runs the
 second pass again from it, and it deletes the task file of the second pass,
 which a rerun writes again (owner, 2026-12-02). The postmortem's step `after`
@@ -82,15 +83,15 @@ names the line that the pass answered. The owner does not review the record,
 so that line is the only place where the owner sees the one-line answer. The
 postmortem stage asks nothing about rules.
 
-A lesson stays in the lessons folder and is never committed into a
+A lesson stays in the record of its unit and is never committed into a
 repository. It is input for a later change of documentation, code or
 structure, and that change states a fact or an instruction. No stage turns
 a record into a rule change. Reading the records of many units together,
 across repositories, belongs to a later improvement session outside the
 stages, which katai does not hold yet. A katai rule changes only from a
 session in katai's clone. Where the owner asks for a katai change from
-another repository, the request goes into `<unit>-asked.md` in the lessons
-folder and the postmortem carries it into the record.
+another repository, the request goes into `asked.md` in the unit's folder
+and the postmortem carries it into the record.
 
 ## Rejected alternatives
 

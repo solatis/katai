@@ -30,7 +30,7 @@ postmortem opens the merge, as
   unit. The plan stage passes `--unit` and not `--issues`, because the words
   of `--issues` would also match the item, branch or slug of another unit's
   plan.
-- The step `handover` reads the plans folder again and refuses to print
+- The step `handover` reads the unit's folder again and refuses to print
   until every plan of the unit reads `Status: approved` on disk, as the
   seed's step refuses before its report is written. The build that
   `--unit` opens takes only the unit's approved plans and leaves out a plan
@@ -75,7 +75,7 @@ postmortem opens the merge, as
   step, the list of the run's issues, which names the command of each.
   `kt-start` with no argument names `kt-postmortem <unit>` for a reviewed plan
   whose unit waits for its postmortem, which it reads from the unit's handed
-  file in the lessons folder, `kt-merge` for any other reviewed plan, and
+  file in the unit's folder, `kt-merge` for any other reviewed plan, and
   `kt-build` for one whose open pull request's checks read red. The plan stage
   counts a unit whose plans read `approved` or `reviewed` as through its
   stage.
@@ -127,7 +127,7 @@ postmortem opens the merge, as
   Rejected: two sources of the yes, and a merge that the build opens has no
   typed command.
 - The session writing `Status: reviewed`, and the step `message` reading the
-  plans folder again. Rejected: the build took only approved plans into its
+  plans again. Rejected: the build took only approved plans into its
   run, so after a fresh read the run held no reviewed plan. The call of the
   step `handover` then named an issue that was no issue of the run, and the
   step script refused it. The step script holds the state, so it writes the
