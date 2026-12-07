@@ -239,8 +239,8 @@ class TaskInARepositoryTest(unittest.TestCase):
             return f.read()
 
     def test_each_task_is_written_whole(self):
-        # The audit with a plan copies the plan beside its task, so the plan
-        # exists.
+        # The audit with a plan copies the plan beside its task, so the test
+        # writes the plan first.
         self.write("p.md", "Status: approved\n")
         cases = {
             "a read of a range": ["read", self.range, "1"],
@@ -380,7 +380,8 @@ class TaskInARepositoryTest(unittest.TestCase):
 
     def test_a_task_that_cannot_be_written_leaves_no_copy(self):
         self.write("x-plan.md", "Status: approved\n")
-        # A folder stands at the task's path, so only the task's write fails.
+        # A folder stands at the task's path, so the move of the task fails
+        # after both files were written beside their places.
         self.out = os.path.join(self.repo, "x-plan-audit-code-task.md")
         os.mkdir(self.out)
         status, _, err = self.run_main("audit", "x-plan.md")
