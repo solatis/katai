@@ -19,7 +19,8 @@ This file is a rule file of the standards beside it. These read it whole:
   The folder lies outside every checkout, and nothing in it is committed or
   pushed.
 - The postmortem writes the unit's record, `postmortem.md`, into the unit's
-  folder. Before the record exists, the folder may also hold three files.
+  folder. Before the record exists, the folder may also hold three files,
+  and the postmortem deletes each of them when it writes the record.
   `asked.md` lists the katai rule changes the owner asked for during the
   unit, as "Changing a rule" says. `candidates.md` holds the postmortem's
   candidate lessons and the owner's pick while the record is made.
