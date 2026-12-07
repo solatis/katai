@@ -100,8 +100,9 @@ PLAN_HEADER_LINES = 20
 # The unit's record. The build writes it with `Status: waiting` once every
 # plan of the unit reads reviewed, which marks the unit as waiting for its
 # postmortem, and the step `record` writes it again with `Status: recorded`.
-# The build and the seed read it by copies of these names, which tests pin
-# to these. `WAITING_STATUS` is a copy of the build's, which writes it.
+# The build's `RECORD_FILE` and `RECORDED_STATUS` and the seed's
+# `RECORD_FILE` are copies of these, which tests pin. `WAITING_STATUS` is a
+# copy of the build's, which writes it.
 RECORD_FILE = "postmortem.md"
 RECORDED_STATUS = "recorded"
 WAITING_STATUS = "waiting"
