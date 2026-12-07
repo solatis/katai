@@ -69,9 +69,9 @@ cold reads of the parts of one change run side by side. An example is
 that the session can write and the reader can read, such as a file in the
 folder of the change's answers.
 
-A reader of `audit` with a file as its scope or with `--plan`, a reader of
-`read-explanation` and the attacker of a plan read a file that the session
-changes again in the same step, such as a plan or How it works. Its task
+A reader of `audit` with a file as its scope, or else with `--plan`, a
+reader of `read-explanation` and the attacker of a plan read a file that the
+session changes again in the same step, such as a plan or How it works. Its task
 script keeps a copy of that file beside the task, as the reader read it, so
 that the answer can be read against the text it speaks of. The copy's name
 is the task's name with `-input` in place of its last `-task`, such as
