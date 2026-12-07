@@ -466,6 +466,8 @@ def keep_unit_versions(state, facts, step):
     plan = plan_of_issue(state, facts)
     unit = facts.get("unit") or (unit_of_plan(plan) if plan else None)
     folder = state.unit_folders.get(unit)
+    # The State comes from the run file of an earlier call, so the owner may
+    # have removed the folder since.
     return (unit_versions.keep_versions(folder, STAGE, step)
             if folder and os.path.isdir(folder) else None)
 
@@ -1402,8 +1404,10 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
     #    the outcomes of the step read them.
     # 4. We keep the versions of the unit's files before the session acts on
     #    this step, so that the version holds the files as the earlier step
-    #    left them. A copy that fails prints one line, because a call that
-    #    went on would lose the version.
+    #    left them. Each call of an issue's steps names `--issue`, so it finds
+    #    the unit; a call without a unit writes nothing into a unit's folder.
+    #    A copy that fails prints one line, because a call that went on would
+    #    lose the version.
     # 5. We put the step together and record the facts, or remove the run
     #    file where the step stops the run.
     # 6. We print the step only after the run file is written.
