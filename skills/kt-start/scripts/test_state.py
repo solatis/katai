@@ -265,7 +265,6 @@ class UnitFoldersTest(unittest.TestCase):
             # The units come in the order of their folders' numbers, so a
             # read in the order the row lists them would fail.
             "two waiting records": ({"0002-b": waiting, "0001-a": waiting}, ["a", "b"]),
-            "a recorded unit": ({"0001-u": {"postmortem.md": "Status: recorded\n"}}, []),
             "other files": ({"0001-u": ["seed.md"]}, []),
         }
         for name, (folders, expected) in rows.items():

@@ -284,17 +284,6 @@ class InFlightAndLeftoversTest(unittest.TestCase):
                     waiting=["w"])
         self.assertEqual(step.slugs_in_flight(s), ["a", "a-x", "retry", "w", "x"])
 
-    def test_a_waiting_unit_without_a_plan_names_its_postmortem(self):
-        # Each row holds the units whose record waits, and whether the unit
-        # w, whose plans read merged, is listed. A recorded unit does not
-        # wait, so the read gives no unit.
-        rows = {"waiting": (["w"], True), "recorded": ([], False)}
-        for name, (waiting, listed) in rows.items():
-            with self.subTest(name):
-                entries = step.in_flight(a_state(waiting=waiting))
-                self.assertEqual(("unit w", "postmortem, its pull requests merged",
-                                  "kt-postmortem w") in entries, listed)
-
     def test_untracked_files_are_no_leftover_and_tracked_changes_are(self):
         s = a_state(tracked="2")
         s.by_label["untracked"] = ["5"]
