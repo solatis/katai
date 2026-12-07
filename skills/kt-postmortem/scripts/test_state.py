@@ -240,7 +240,7 @@ class ReadStateTest(unittest.TestCase):
     def test_the_postmortem_takes_the_unit_folder_from_its_read(self):
         # The unit a came back: its finished unit has its record in 0001-a,
         # and the later unit, whose plans the merge marked merged, waits in
-        # 0003-a.
+        # 0003-a. The read leaves out a merged plan, so a has no status.
         self.make_units({"0001-a": {"postmortem.md": "Status: recorded\n"},
                          "0003-a": {"postmortem.md": "Status: waiting\n",
                                     "x-plan.md": "Status: merged\n"}})
