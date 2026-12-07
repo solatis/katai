@@ -127,8 +127,10 @@ def report_of(state, unit):
 def unit_folder(state, unit):
     """Return the folder of the unit, where its seed report or its plans
     lie, or "none" where it has neither."""
-    # The read takes each file from the folder with the highest number of its
-    # slug, so every file of the unit names that one folder.
+    # The read takes all files of a unit from one folder, the newest of the
+    # unit's slug, so the first file's folder is the folder of every file.
+    # `stop_reason` stops a unit that has neither before any step prints,
+    # so "none" reaches no printed path.
     paths = [r["path"] for r in state.seed_reports if r["unit"] == unit]
     paths += [p["path"] for p in plans_of(state, unit)]
     return os.path.dirname(paths[0]) if paths else "none"
