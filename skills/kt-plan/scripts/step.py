@@ -711,8 +711,9 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-plan: <reason>` on stderr when the call is
-    refused, the step cannot be printed or the run file cannot be written.
-    read reads the repository, as `state_or_stop` does, and a test passes a
+    refused, the step cannot be printed, a version of the unit's files cannot
+    be kept or the run file cannot be written. read reads the repository, as
+    `state_or_stop` does, and a test passes a
     function that returns a State of its own.
     """
     # `open` reads the state from the repository, and every later call reads
