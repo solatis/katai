@@ -431,9 +431,11 @@ class MainTest(unittest.TestCase):
         self.assertIn(os.path.join(self.units, "0001-a", "seed.md"), out)
 
     def test_a_call_keeps_a_version_of_a_changed_file(self):
-        # The first report claims the folder, which holds nothing to keep.
-        # The report written after it is new to the versions, so the next
-        # call keeps it.
+        # Every call keeps a version of each file that differs from its
+        # latest copy, or has none. The first call of the step `report`
+        # claims the empty folder, so it keeps nothing and makes no
+        # `versions/`. The session then writes `seed.md`, which has no copy,
+        # so the next call makes one version folder that holds it.
         self.call("open")
         self.call("challenge", "--unit", "a")
         self.call("report")
@@ -442,7 +444,7 @@ class MainTest(unittest.TestCase):
         self.write_report()
         status, _, err = self.call("report")
         self.assertEqual(status, 0, err)
-        self.assertEqual(len(os.listdir(versions)), 1)
+        self.assertEqual(os.listdir(versions), ["0001-%s-report" % step.STAGE])
 
     def test_a_reshape_after_the_report_renames_the_claimed_folder(self):
         # 1. The run claims `0001-old` and writes the report there.
@@ -462,7 +464,8 @@ class MainTest(unittest.TestCase):
         self.assertEqual(os.listdir(self.units), ["0001-new"])
         self.assertIn(os.path.join(self.units, "0001-new", "seed.md"), out)
         # The report written under the old slug moved with the folder, and so
-        # did the versions that the calls after it kept.
+        # did `versions/`, where the call `shape` kept the report. What a
+        # version holds is the subject of the test above.
         self.assertEqual(sorted(os.listdir(os.path.join(self.units, "0001-new"))),
                          ["seed.md", "versions"])
 
