@@ -83,15 +83,16 @@ PLAN_KEYS = ("Status",)
 # A plan's header lines come first in the file, so a key further down is text.
 PLAN_HEADER_LINES = 20
 NOTE_PATH = os.path.join(".katai", "AGENTS.md")
-# The names of a unit's files at the top of its folder, and of the folder of
-# its readers' tasks and answers. A plan is `<issue>-plan.md` there. The seed
-# writes the seed report, a copy of the seed's `SEED_FILE`, which a test pins.
+# A plan is `<issue>-plan.md` at the top of its unit's folder, and the
+# readers' tasks and answers lie in the unit's `checks/` folder. The seed
+# report is `seed.md` beside the plans. The seed writes it, and a test pins
+# this copy of its name to the seed's.
 PLAN_SUFFIX = "-plan.md"
 SEED_FILE = "seed.md"
 CHECKS_FOLDER = "checks"
-# The name of a unit's folder: a number of four digits, a hyphen and the
-# unit's slug, such as `0001-unit-folders`. Both are copies of the seed's,
-# which a test pins.
+# A unit's folder is named by a number of four digits, a hyphen and the
+# unit's slug, such as `0001-unit-folders`, inside the units folder. The
+# seed creates it, and a test pins both copies to the seed's.
 UNIT_FOLDER_NAME = re.compile(r"([0-9]{4})-(.+)")
 UNITS_FOLDER = "units"
 # The headings of the sections of a seed report that the plan stage looks
@@ -195,17 +196,19 @@ def units_dir(home, host, repo):
 
 
 def latest_folders(names):
-    """Return the folder of each slug among names, the names of the entries
-    of the units folder, as a mapping from the slug to the folder's name
-    with the highest number. A name that is not a number and a slug is no
-    unit."""
+    """Return the newest folder of each unit slug among names, the entries of
+    the units folder, as a mapping from the slug to the folder's name. The
+    folder with the highest number is the newest, so `0001-a` and `0003-a`
+    give `a` the folder `0003-a`. A name that is not four digits, a hyphen
+    and a slug, such as `notes`, belongs to no unit."""
     latest = {}
-    # A folder whose name is not a number and a slug, such as one the owner
-    # copied there, is no unit.
     for m in filter(None, map(UNIT_FOLDER_NAME.fullmatch, names)):
-        # A slug that came back in a later unit names that later unit. The
-        # earlier folders of the slug hold finished units, because the seed
-        # gives no slug in flight to a new unit.
+        # A unit that ends keeps its folder, and a later unit may take its
+        # slug under a higher number. The seed refuses a slug while a unit,
+        # seed report or plan of that slug is open, so only the newest
+        # folder of a slug can hold an open unit. Two folders of one slug
+        # differ only in their four digits, so the greater name has the
+        # higher number.
         if m.group(2) not in latest or m.group(0) > latest[m.group(2)]:
             latest[m.group(2)] = m.group(0)
     return latest
@@ -285,9 +288,10 @@ def plan_header(text):
 
 
 def plan_of(unit, folder, name, text):
-    """Return a plan as a mapping: its unit, the slug that `unit_folders`
-    gave its folder; the name of its file; its absolute path in folder; and
-    its header values by key."""
+    """Return the plan in the file name of the unit folder folder as a
+    mapping. It holds the unit's slug, which `unit_folders` read from the
+    folder's name, the file's name and absolute path, and the plan's header
+    values by key."""
     return {"unit": unit, "file": name, "path": os.path.join(folder, name), **plan_header(text)}
 
 
@@ -656,6 +660,8 @@ def read_plans(units):
     if reason:
         return [], [], reason
     plans, reports = [], []
+    # The folders' paths differ only in their numbers and slugs, so sorting
+    # by path keeps the plans in a fixed order from one read to the next.
     for unit, folder in sorted(folders.items(), key=lambda f: f[1]):
         # A unit folder that cannot be listed stops the read with its path,
         # as the units folder does.
