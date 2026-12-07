@@ -1,7 +1,7 @@
 ## Names
 
-Names are fixed once, in the seed report, and copied verbatim afterwards;
-they are never retyped or reworded. A session without the seed report reads
+Names are fixed once, in the seed report, and copied verbatim afterwards.
+They are never retyped or reworded. A session without the seed report reads
 them from the plan's header lines.
 
 Their forms come from the repository. Read them from the `recent:` values,
@@ -44,7 +44,7 @@ all of these, also for commits, and the seed loads it to read them.
 - A branch name is free only where neither this clone nor origin has it:
   `git show-ref --heads <name>` and `git ls-remote --heads origin <name>`
   both print nothing. Where the key's place is still open, run both on the
-  slug alone; they match the end of a branch name, so they find the slug
+  slug alone. They match the end of a branch name, so they find the slug
   under any key. A name that is taken gets another slug.
 
 Correct: the `recent:` values show `#812 ab-4410/upload-timeout "AB-4410 -
