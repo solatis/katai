@@ -9,7 +9,8 @@ of katai's state folder. `plans/` held the seed reports, the plans, "How it
 works" and the tasks and answers of every reader, each file named with its
 unit or issue as a prefix. `lessons/` held the postmortem's records and the
 files that lead to them. A listing of `plans/` mixed the files of every unit
-in flight, and a file of one unit could take the name of another unit's
+in flight, that is every unit that has a seed report, a plan or a handed
+file and has not merged, and a file of one unit could take the name of another unit's
 file: the record of a unit named `x-handed` was named like the handed file of
 unit `x`. The stages read the first line of a handed file, a candidates file
 and a record to tell them apart.
@@ -34,10 +35,14 @@ quite easily determine the unit itself" (owner, 2026-12-07).
   script claims the folder when it prints the step `report`: it lists
   `units/`, creates the folder under the highest number plus one, starting
   at `0001`, and takes the next number where another seed created that
-  folder first, because the create of an existing folder fails. The run
+  folder first, because the create of an existing folder fails. After the
+  create it lists `units/` again, and where a seed of another slug took the
+  same number, it gives its folder up and takes a later number. The run
   records the claimed folder, so a resumed seed writes into the folder it
-  began. Every stage reads only the folder with the highest number of each
-  slug, and the owner names a unit by its slug.
+  began, and a reshape that changes the unit's slug renames the folder and
+  keeps its number. A claim past `9999` fails, because a fifth digit would
+  give a name that no stage reads. Every stage reads only the folder with
+  the highest number of each slug, and the owner names a unit by its slug.
 - A file of the unit as a whole has no prefix: `seed.md`, `handed.md`,
   `candidates.md`, `asked.md` and `postmortem.md`. A file of one issue keeps
   the issue's slug as its prefix, such as `<issue>-plan.md`,
