@@ -26,9 +26,9 @@ import subprocess
 import sys
 from collections import namedtuple
 
-from state import (CHECKS_FOLDER, ISSUES_HEADING, NOTE_PATH, PLAN_SUFFIX, SEED_FILE, STANDARDS,
-                   STATE_FOLDER, UNIT_FOLDER_NAME, State, Stop, from_json, listed, next_number,
-                   note_case, state_or_stop, to_json)
+from state import (CHECKS_FOLDER, ISSUES_HEADING, LAST_UNIT_NUMBER, NOTE_PATH, PLAN_SUFFIX,
+                   SEED_FILE, STANDARDS, STATE_FOLDER, UNIT_FOLDER_NAME, State, Stop, from_json,
+                   listed, next_number, note_case, state_or_stop, to_json, unit_folder_name)
 # `state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
 
@@ -735,10 +735,6 @@ def checked_unit(facts, unit, step):
                         "to start again" % (facts["unit"], unit))
 
 
-# The highest number that the four digits of `UNIT_FOLDER_NAME` can hold.
-LAST_UNIT_NUMBER = 9999
-
-
 def shares_number(names, name):
     """Return whether another unit folder among names, the names of the
     entries of the units folder, has the number of the unit folder name."""
@@ -767,7 +763,7 @@ def claim_unit_folder(units, unit):
         if number > LAST_UNIT_NUMBER:
             raise OSError("the units folder %s holds unit %d, the last number a unit folder "
                           "can carry" % (units, LAST_UNIT_NUMBER))
-        name = "%04d-%s" % (number, unit)
+        name = unit_folder_name(number, unit)
         path = os.path.join(units, name)
         # Another seed of the same slug created this folder first.
         try:
@@ -784,22 +780,27 @@ def claim_unit_folder(units, unit):
         os.rmdir(path)
 
 
-def claimed_folder(units, facts):
-    """Return the folder of the run's unit: the folder that the run claimed,
-    renamed to the run's slug where a reshape gave the unit another slug, or
-    a folder claimed now where the run has none. Raises OSError where a
-    folder cannot be created or renamed."""
+def reshaped_folder(folder, unit):
+    """Return the path of the claimed unit folder folder under the slug unit,
+    with the number it has."""
+    number = int(UNIT_FOLDER_NAME.fullmatch(os.path.basename(folder)).group(1))
+    return os.path.join(os.path.dirname(folder), unit_folder_name(number, unit))
+
+
+def claim_or_rename_unit_folder(units, facts):
+    """Return the folder of the run's unit: a folder claimed now where the
+    run has none, else the folder that the run claimed, renamed where a
+    reshape gave the unit another slug. Raises OSError where a folder cannot
+    be created or renamed."""
     folder = facts.get("unit_folder")
     if not folder:
         return claim_unit_folder(units, facts["unit"])
-    number, slug = UNIT_FOLDER_NAME.fullmatch(os.path.basename(folder)).groups()
-    if slug == facts["unit"]:
-        return folder
-    # The folder keeps its number, and any file the seed wrote under the
-    # old slug moves with it.
-    renamed = os.path.join(os.path.dirname(folder), "%s-%s" % (number, facts["unit"]))
-    os.rename(folder, renamed)
-    return renamed
+    target = reshaped_folder(folder, facts["unit"])
+    # The folder keeps its number, and a seed report written under the old
+    # slug moves with it.
+    if target != folder:
+        os.rename(folder, target)
+    return target
 
 
 def write_run(path, state, facts):
@@ -922,7 +923,7 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         if printed_name(step, state, facts) == "report":
             if not facts.get("unit"):
                 raise StepError("the run names no unit; run `challenge` with `--unit` first")
-            facts["unit_folder"] = claimed_folder(labelled(state, "units"), facts)
+            facts["unit_folder"] = claim_or_rename_unit_folder(labelled(state, "units"), facts)
 
         # 4. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)

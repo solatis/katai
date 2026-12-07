@@ -380,9 +380,9 @@ def latest_folders(names):
         # A slug that came back in a later unit names that later unit. The
         # earlier folders of the slug hold finished units, because the seed
         # gives no slug in flight to a new unit.
-        if m.group(2) not in latest or int(m.group(1)) > int(latest[m.group(2)][:4]):
-            latest[m.group(2)] = m.group(0)
-    return latest
+        if m.group(2) not in latest or int(m.group(1)) > int(latest[m.group(2)].group(1)):
+            latest[m.group(2)] = m
+    return {slug: m.group(0) for slug, m in latest.items()}
 
 
 def record_folder(paths):
@@ -759,7 +759,7 @@ def read_pulls(call, repo):
     return [pull_request(pr, login) for pr in nodes(data.get("open"))], None
 
 
-def listed_files(folder):
+def read_file_names(folder):
     """Return (the sorted names of the files in folder, None), or (None,
     reason) where it cannot be listed. A folder that does not exist yet holds
     no file."""
@@ -794,7 +794,7 @@ def read_plans(units):
         return [], reason
     plans = []
     for unit, folder in sorted(folders.items(), key=lambda f: f[1]):
-        names, reason = listed_files(folder)
+        names, reason = read_file_names(folder)
         # A unit folder that cannot be listed stops the read with its path,
         # as the units folder does.
         if names is None:

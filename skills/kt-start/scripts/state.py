@@ -112,6 +112,15 @@ UNITS_FOLDER = "units"
 # The name of a unit's folder: a number of four digits, a hyphen and the
 # unit's slug, such as `0001-unit-folders`.
 UNIT_FOLDER_NAME = re.compile(r"([0-9]{4})-(.+)")
+# The highest number that the four digits of `UNIT_FOLDER_NAME` hold.
+LAST_UNIT_NUMBER = 9999
+
+
+def unit_folder_name(number, unit):
+    """Return the name of the folder of the unit with the slug unit under
+    number, in the form that `UNIT_FOLDER_NAME` reads."""
+    return "%04d-%s" % (number, unit)
+
 # The heading of the seed report's section of issues, and the slug of an
 # issue in it, as the step `report` asks for them.
 ISSUES_HEADING = "# Issues"

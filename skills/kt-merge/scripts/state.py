@@ -767,7 +767,7 @@ def read_pulls(call, repo):
     return [pull_request(pr, login) for pr in nodes(data.get("open"))], None
 
 
-def file_names(folder):
+def read_file_names(folder):
     """Return the sorted names of the files in folder, or an empty list where
     the folder does not exist. Raises OSError where it cannot be listed."""
     try:
@@ -797,13 +797,13 @@ def read_unit_names(folders):
     names = {}
     for unit, folder in sorted(folders.items()):
         try:
-            top = file_names(folder)
+            top = read_file_names(folder)
         except OSError as e:
             return None, "%s: %s" % (folder, e.strerror or e)
         # A checks folder that cannot be listed holds no file for the step
         # `cleanup` to delete, which then leaves the files where they are.
         try:
-            checks = file_names(os.path.join(folder, CHECKS_FOLDER))
+            checks = read_file_names(os.path.join(folder, CHECKS_FOLDER))
         except OSError:
             checks = []
         names[unit] = [top, checks]

@@ -827,13 +827,13 @@ def issue_values(state, facts):
     slug = facts.get("issue") or "<issue>"
     pull = pull_of(plan, state)
     unit = plan.get("unit")
-    folder = (state.unit_folders or {}).get(unit) or "<unit folder>"
+    folder = state.unit_folders.get(unit) or "<unit folder>"
     checks = os.path.join(folder, CHECKS_FOLDER)
     merge = MERGE_STEP.search(plan.get("Steps") or "")
     answer = issue_answer(state, facts)
     # A unit without listed names gives the step `cleanup` no file to
     # delete, which leaves the plan where it is.
-    top, checked = (state.unit_names or {}).get(unit) or ([], [])
+    top, checked = state.unit_names.get(unit) or ([], [])
     # The checks folder holds no plan whose name would give the unit's
     # issues, so they come from the plans that `open` read.
     slugs = [slug_of(p) for p in state.plans if p.get("unit") == unit]
