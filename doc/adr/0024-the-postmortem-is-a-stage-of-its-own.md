@@ -46,9 +46,10 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
   `Status: waiting` into the unit's folder, `units/<number>-<unit>/` of
   katai's state folder ([0028](0028-each-unit-has-a-folder-of-its-own.md)),
   when it prints its step `message` and every plan that the merge lands
-  reads `Status: reviewed`, also where a head's runs still go, and before it
-  records the run. The merge lands only a reviewed plan, so every unit that
-  the merge can land is marked before its merge, also one that the owner
+  reads `Status: reviewed`, also where the CI runs of a pull request's head
+  have not finished, and before it records the run. The merge lands only a
+  reviewed plan, so every unit that the merge can land is marked before its
+  merge, also one that the owner
   merges by a typed `kt-merge` while its runs still go. The waiting record
   holds its status, the unit, the date and one line per branch of the plans
   that the merge lands. A postmortem that the owner types in a cleared
@@ -57,9 +58,9 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
 - The build writes no waiting record where the unit's folder already holds
   its record. A `kt-build` typed after the mark comes to the message again
   for the reviewed unit, and a second mark would ask the owner for a second
-  pick or replace the lessons. Only a record that reads `Status: recorded`
-  makes the message record that the postmortem ran, and the build's
-  handover then says that the unit's postmortem already ran and that the
+  pick or replace the lessons. The message records that the postmortem ran
+  only where the record reads `Status: recorded`, and the build's handover
+  then says that the unit's postmortem already ran and that the
   postmortem goes on to the merge.
 - The record, the candidates file and the asked file of a unit lie in the
   unit's own folder, so no file of one unit can have the name of a file of
@@ -73,9 +74,11 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
   postmortem ends. The merge needs nothing of the postmortem, so a draft that
   the reader could not write holds no merge back.
 - The postmortem stage, opened for a named unit whose record does not read
-  `Status: waiting`, prints its step `handover` and opens the merge of that unit where every plan
-  of the unit reads `Status: reviewed`. Such a unit has its record or its
-  `no record` answer, or the build never marked it, and in each case the merge
+  `Status: waiting`, prints its step `handover` and opens the merge of that
+  unit where every plan of the unit reads `Status: reviewed`. A plan that
+  reads `merged` counts as gone and is left out of that test. Such a unit
+  has its record or its `no record` answer, or the build never marked it,
+  and in each case the merge
   is the next stage. The merge stops on its own where the unit has no plan
   left. Where a plan of the unit reads another status, the unit's build is not
   done, so its next stage is the build, and the stage stops with the command
@@ -102,7 +105,11 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
 - The draft is the second pass of the reader, which writes the record from
   the owner's pick. Where it answers one line, `no draft` or `no record`,
   the unit's record keeps `Status: waiting` and its candidates file keeps the
-  owner's answer, and `kt-postmortem <unit>` resumes it at the draft.
+  owner's answer, and `kt-postmortem <unit>` resumes it at the draft. The
+  candidates pass already found the owner's remarks, so a `no record` of the
+  draft means that it could not reach them, and a later run may. The same
+  answer of the candidates pass means that the unit has no remark at all,
+  so it ends the wait, as the next item says.
 - The postmortem stage resumes from the unit's folder. A candidates file
   without `## Owner's answer` resumes at the pick. One whose answer holds
   the line `Picked: none` resumes at the record, which writes the record of
