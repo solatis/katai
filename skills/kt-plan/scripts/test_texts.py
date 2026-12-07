@@ -191,8 +191,8 @@ class TextsOfTheCloneTest(unittest.TestCase):
         with open(plan, "w") as f:
             f.write("# Outcome\n\nThe uploads retry.\n")
         write_models(root)
-        # A folder at the task's path makes only the write of the task fail,
-        # after the copy of the plan could be written.
+        # A folder at the task's path makes the move of the task fail, after
+        # both files were written beside their places.
         os.mkdir(os.path.join(root, "x-plan-attack-task.md"))
         err = io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
