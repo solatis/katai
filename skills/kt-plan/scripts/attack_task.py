@@ -78,8 +78,7 @@ def main(argv=None, home=None):
         text = fill(task, {"plan": args.plan, "outcome": outcome, "standards": STANDARDS})
         lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
         # The task is written only after it is filled and the model line is
-        # read, so that a failure of either writes no file. The copy of the
-        # plan beside it keeps the text the attacker read.
+        # read, so that a failure of either writes no file.
         write_task(args.out, text, args.plan)
     # A file that is no UTF-8 raises a ValueError.
     except (OSError, ValueError, StepError, RoleError) as e:
