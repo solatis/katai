@@ -545,9 +545,9 @@ def unit_to_mark(state, facts, status):
     # the owner can type `kt-merge` for it.
     if not plans or any(p.get("Status") != REVIEWED_STATUS for p in plans):
         return None
-    # A record that waits or is written means the unit was marked. A second
+    # Any record, waiting or recorded, means the unit was marked. A second
     # mark would make the postmortem ask again which lessons to keep, or
-    # write a waiting record over the written one.
+    # write a waiting record over the recorded one.
     return None if status else unit_of_run(state, facts)
 
 
@@ -1540,7 +1540,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         if name == "message":
             status = record_status(read_record(state, unit_of_run(state, facts)))
             # Two facts differ here. Any record keeps the unit from a second
-            # mark, and only a written record means its postmortem ran. The
+            # mark, and only a record that reads `recorded` means its
+            # postmortem ran. The
             # step `handover`, a later call, reads `recorded` from the run file.
             facts = {**facts, "recorded": "yes" if status == RECORDED_STATUS else "no"}
             marked = unit_to_mark(state, facts, status)
