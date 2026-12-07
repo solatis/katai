@@ -4,7 +4,9 @@ The unit is `{{unit}}`, and the pass is `{{pass}}`. The repository is
 {{owner}}: `own` where it is the owner's own, `shared` where it is shared with
 other people. Its main checkout is {{main_checkout}}, and the unit's folder,
 where katai keeps the files of the unit outside every checkout, is
-{{unit_folder}}.
+{{unit_folder}}. It holds the seed report `seed.md`, one plan
+`<issue>-plan.md` per issue and the unit's record `postmortem.md`, which
+reads `Status: waiting` until the postmortem writes it.
 
 You read what the owner remarked while this unit was planned, built and
 reviewed, and you sum it up: what went right, what went wrong and which
@@ -30,6 +32,24 @@ that "Lessons" names, so the record holds this unit's evidence, a short
 diagnosis and a direction where a clear one exists, and the sentence is
 written in that later session. The record stays in the unit's folder, and
 no lesson goes into a commit.
+
+## The header lines
+
+Both passes open their answer with the same header lines, from `Unit:` to
+`Review channel:`. They serve a later analysis across units, so each takes
+its value from the unit's files and not from memory:
+
+- `Issues:` takes each issue's slug, item and branch from the header lines
+  of its plan in the unit's folder, and its pull request and head from
+  GitHub.
+- `Seeded:` and `Plans approved:` take their dates from the lines of the
+  same names in the seed report, `seed.md`, and `Reviewed:` takes the
+  `Date:` line of the waiting record, `postmortem.md`. A line that is
+  missing gives `unknown`.
+- `Recorded:` is today's date.
+- `Review channel:` names each review conversation of the unit that you
+  read, by the reference with which the owner's review channel finds it
+  again, such as the conversation's id or its address.
 
 Six words have a fixed meaning here:
 
