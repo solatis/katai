@@ -67,8 +67,9 @@ This file is for agents that change katai itself.
   every issue of a unit in one worktree of the unit, and switches that
   worktree from branch to branch. The issues of a unit are those whose plans
   lie in the unit's folder, `units/<number>-<unit>/` of katai's state
-  folder, where the number is the one the seed gave the unit. The worktree is `unit-<slug>` in `worktrees/` of katai's
-  state folder, unless a checkout already holds a branch of the unit. Before
+  folder, where the number is the one the seed gave the unit. The worktree
+  is `unit-<slug>` in `worktrees/` of katai's state folder, unless a
+  checkout already holds a branch of the unit. Before
   the guided review of each pull request, the build's step `how-it-works`
   shows "How it works", which follows one input through the new code. The
   cold reader reads it first, through the kind of task `read-explanation` of
