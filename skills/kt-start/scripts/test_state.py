@@ -171,8 +171,9 @@ def make_units(root, folders):
 
 def draw_names(rng):
     """Return (names of a units folder, the unit folders among them as
-    (number, slug)): unit folders of a few slugs under numbers that may
-    repeat a slug, and names that are no unit folder."""
+    (number, slug)). A few slugs each get one or more folders under drawn
+    numbers, as a slug that came back in a later unit does, and names that
+    are no unit folder join them."""
     # A slug may itself look like a folder's name, as `0001-a` does.
     slugs = ["a", "b", "a-b", "0001-a"]
     drawn = {(rng.randrange(1, 30), rng.choice(slugs)) for _ in range(rng.randrange(0, 8))}
@@ -220,6 +221,8 @@ class UnitFoldersTest(unittest.TestCase):
         rows = {
             "no units folder": (None, []),
             "one": ({"0001-u": ["handed.md"]}, ["u"]),
+            # The units come in the order of their folders' numbers, so a
+            # read in the order the row lists them would fail.
             "two handed files": ({"0002-b": ["handed.md"], "0001-a": ["handed.md"]}, ["a", "b"]),
             "other files": ({"0001-u": ["seed.md"]}, []),
         }
