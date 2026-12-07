@@ -7,21 +7,21 @@ This file is a rule file of the standards beside it. These read it whole:
 - the subagent that reads the owner's remarks for the postmortem;
 - a session in katai's own clone, at three moments: when the owner asks for
   a rule to change, before a rule file changes on a remark or a lesson, and
-  before the session reads or writes the lessons folder.
+  before the session reads or writes the record of a unit.
 
 ## Lessons
 
-- The lessons folder of a repository is the folder the `lessons:` line
-  names, next to the plans folder. Like the plans folder, it
-  lies outside every checkout, and nothing in it is committed or pushed.
-  The first stage that writes a file there creates the folder.
-- It holds one record per unit, `<unit>.md`. Until the record is written it
-  may hold `<unit>-asked.md`, the katai rule changes the owner asked for
-  during the unit, as "Changing a rule" says, `<unit>-candidates.md`, the
+- Each unit has a folder of its own, `<number>-<unit>` in the folder that
+  the `units:` line names, such as `units/0001-retry-backoff/`. The folder
+  of a unit is the one of the unit's slug with the highest number. It lies
+  outside every checkout, and nothing in it is committed or pushed.
+- The unit's folder holds the unit's record, `postmortem.md`. Until the
+  record is written it may hold `asked.md`, the katai rule changes the owner
+  asked for during the unit, as "Changing a rule" says, `candidates.md`, the
   postmortem's candidate lessons and the owner's pick while the record is
-  made, and `<unit>-handed.md`, which the build writes once every plan of the
-  unit reads `Status: reviewed` and the postmortem deletes with the record, or
-  at its step `candidates` where its reader answers `no record`.
+  made, and `handed.md`, which the build writes once every plan of the unit
+  reads `Status: reviewed` and the postmortem deletes with the record, or at
+  its step `candidates` where its reader answers `no record`.
 - Once the owner approved the build review of each pull request of the unit,
   before its merge, the postmortem reads that unit alone. It sums up what went
   right and what went wrong, and sorts the owner's marks on the unit's reviews
@@ -83,8 +83,8 @@ change costs before the owner approves it.
    rule had always been there, and it changes no other sentence.
 5. The replay. For each remark, the change says what the new sentence would
    have produced at that place. Then it searches the owner's earlier
-   remarks in this repository for the opposite complaint, in its lessons
-   folder and through the owner's review channel, with two or three
+   remarks in this repository for the opposite complaint, in the records of
+   its units and through the owner's review channel, with two or three
    wordings, and quotes up to three of them. It says why the new sentence
    does not provoke them, or it states the trade. A search across
    repositories belongs to the later improvement session that "Lessons"
@@ -108,8 +108,8 @@ stage says, and asks for no rule change. When
 the owner writes that a rule changes now, it changes in that build, in a
 commit of its own, except a rule of katai, which changes only from a
 session in katai's own clone. What the owner wants of the work becomes a
-rule only through this section, as a fact or an instruction. A lesson stays in the lessons
-folder. A memory note may point at the rule, and it holds no lesson of its
+rule only through this section, as a fact or an instruction. A lesson stays in the
+record of its unit. A memory note may point at the rule, and it holds no lesson of its
 own.
 
 A lesson leads to a change in one of three homes. A lesson that holds
@@ -126,7 +126,7 @@ How a rule change lands, once the owner asks for it:
 
 - katai. A stage in another repository never edits katai. Where the owner
   asks there for a katai rule to change, add the owner's words, dated, to
-  `<unit>-asked.md` in the lessons folder, and say so in the stage's
+  `asked.md` in the unit's folder, and say so in the stage's
   message. The postmortem carries them into the unit's record. The change
   itself is made in a session in katai's clone, as the clone's `AGENTS.md`
   says, and is stated in general words that quote nothing from the
@@ -155,7 +155,7 @@ Correct: the owner remarks on a missing step number in two reviews. After the
 build reviews, the postmortem drafts the class, the sentence that the build
 had read another way, and the unnumbered and numbered steps, after the owner
 picked it. Its direction says that a step carries its number whether or not it
-has a comment. Nobody asks about the rule, and the record stays in the lessons
+has a comment. Nobody asks about the rule, and the record stays in the unit's
 folder. Some units later, an improvement session in katai's clone reads the
 records together, finds the same class in two other repositories, and rewords
 the one sentence, with its decision record.
