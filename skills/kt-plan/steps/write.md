@@ -25,7 +25,8 @@ Steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <
   stage writes the plan, `approved` when the owner approved the review of
   the plans, `reviewed` when the owner approved the build review of its
   pull request, and `merged`, which the merge writes once the issue lands
-  and every reason of the plan is in a comment or a document. This stage
+  and each reason of the plan is in a comment or a document, or was
+  declined with its reason in the issue's audit. This stage
   writes the first two. The build stage writes the
   third, and sets it back to `approved` when it shows that build review
   again. It does so only where the checks of the head read red, which takes
@@ -54,5 +55,6 @@ Steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <
 
 The plan is the only memory of its issue across sessions, with the seed
 report before it. It exists on this machine only. The merge stage marks it
-merged after the issue lands, once every reason it carried is in a comment
-or a document, and the plan stays in the unit's folder.
+merged after the issue lands, once each reason it carried is in a comment or
+a document, or was declined with its reason in the issue's audit. The plan
+stays in the unit's folder.
