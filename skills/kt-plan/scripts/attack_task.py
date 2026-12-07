@@ -4,7 +4,10 @@
     attack_task.py PLAN --out FILE
 
 The task is `tasks/attack-plan.md` of this skill, with the plan's path, its
-Outcome section and the folder of the standards filled in. The script then
+Outcome section and the folder of the standards filled in. Beside the task
+the script writes a copy of the plan, named as the task with `-input` in
+place of its last `-task`, because the session fixes the plan after the
+attack and the answer speaks of the plan as it was. The script then
 prints the task's file, the subagent's name, the model line of the judge
 role and the one line that the caller passes to it, which starts the
 attacker with a fresh context.
@@ -29,7 +32,7 @@ from step import STANDARDS, StepError, fill
 
 # `state` put the scripts folder of kt-standards on the path, so
 # `reader_task` and `role_models` are imported from there.
-from reader_task import dispatch_lines  # noqa: E402
+from reader_task import dispatch_lines, write_task  # noqa: E402
 from role_models import RoleError, read_model_line  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
@@ -74,13 +77,10 @@ def main(argv=None, home=None):
         outcome = "\n".join(outcome_of(plan) or []).strip("\n")
         text = fill(task, {"plan": args.plan, "outcome": outcome, "standards": STANDARDS})
         lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
-        # The unit's `checks/` folder does not exist before the unit's first
-        # reader runs.
-        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-        # The file is opened only after the task is filled and the model line
-        # is read, so that a failure of either writes no task file.
-        with open(args.out, "w", encoding="utf-8") as f:
-            f.write(text)
+        # The task is written only after it is filled and the model line is
+        # read, so that a failure of either writes no file. The copy of the
+        # plan beside it keeps the text the attacker read.
+        write_task(args.out, text, args.plan)
     # A file that is no UTF-8 raises a ValueError.
     except (OSError, ValueError, StepError, RoleError) as e:
         print("attack_task: %s" % e, file=sys.stderr)

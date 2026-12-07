@@ -33,9 +33,11 @@ from collections import namedtuple
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 # The skill kt-standards lies beside this one, by the same relative path in
-# the clone and in an install. The read runs its step check.
+# the clone and in an install. The read runs its step check, and the step
+# script imports `unit_versions` from its scripts folder.
 STANDARDS = os.path.join(os.path.dirname(os.path.dirname(SCRIPTS)), "kt-standards")
 CHECK_STEPS = os.path.join(STANDARDS, "scripts", "check_steps.py")
+sys.path.insert(0, os.path.join(STANDARDS, "scripts"))
 # The step check denies the mark of an opening bracket, the word owner and a
 # comma, which carries a date of a decision, because a comment does not say
 # who decided something. It also denies the paths of the record folder

@@ -163,6 +163,23 @@ def git_in(repo, *args):
                           capture_output=True, text=True).stdout.strip()
 
 
+class InputPathTest(unittest.TestCase):
+    def test_the_input_copy_is_named_by_the_last_task_of_the_name(self):
+        # Each row holds the path of a task and the path of its input's copy.
+        rows = {
+            "plain": ("x-plan-attack-task.md", "x-plan-attack-input.md"),
+            "part": ("x-read-1-task-2.md", "x-read-1-input-2.md"),
+            "no -task": ("t.md", "t-input.md"),
+            "slug holds -task": (os.path.join("d", "fix-task-queue-plan-attack-task.md"),
+                                 os.path.join("d", "fix-task-queue-plan-attack-input.md")),
+            "folder holds -task": (os.path.join("a-task.md", "t.md"),
+                                   os.path.join("a-task.md", "t-input.md")),
+        }
+        for name, (task, expected) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(reader_task.input_path(task), expected)
+
+
 @unittest.skipUnless(shutil.which("git"), "git is not on PATH")
 class TaskInARepositoryTest(unittest.TestCase):
     # Each test builds a repository in a temporary folder: a base commit with
@@ -222,6 +239,9 @@ class TaskInARepositoryTest(unittest.TestCase):
             return f.read()
 
     def test_each_task_is_written_whole(self):
+        # The audit with a plan copies the plan beside its task, so the plan
+        # exists.
+        self.write("p.md", "Status: approved\n")
         cases = {
             "a read of a range": ["read", self.range, "1"],
             "a read with --whole": ["read", self.range, "1", "--whole"],
@@ -331,6 +351,42 @@ class TaskInARepositoryTest(unittest.TestCase):
         self.out = os.path.join(self.home, "units", "0001-u", "checks", "a-read-task.md")
         self.assertEqual(self.run_main("read", self.range, "1")[0], 0)
         self.assertIn("a.py:2-2", self.task())
+
+    def test_a_reader_task_keeps_the_input_its_reader_reads(self):
+        self.write("x-plan.md", "Status: approved\n")
+        self.out = os.path.join(self.repo, "x-task.md")
+        copy = os.path.join(self.repo, "x-input.md")
+        # Each row holds the call and whether a copy of the reader's input
+        # lies beside the task. A read of a range reads git, which keeps the
+        # commits, so it keeps no copy.
+        rows = {
+            "audit of a plan": (["audit", "x-plan.md"], "Status: approved\n"),
+            "audit with --plan": (["audit", self.range, "--plan", "x-plan.md"],
+                                  "Status: approved\n"),
+            "read-explanation": (["read-explanation", self.explanation],
+                                 "The input enters at a.py:2.\n"),
+            "read": (["read", self.range, "1"], None),
+        }
+        for name, (argv, expected) in rows.items():
+            with self.subTest(name):
+                if os.path.exists(copy):
+                    os.remove(copy)
+                self.assertEqual(self.run_main(*argv)[0], 0)
+                if expected is None:
+                    self.assertFalse(os.path.exists(copy))
+                else:
+                    with open(copy) as f:
+                        self.assertEqual(f.read(), expected)
+
+    def test_a_task_that_cannot_be_written_leaves_no_copy(self):
+        self.write("x-plan.md", "Status: approved\n")
+        # A folder stands at the task's path, so only the task's write fails.
+        self.out = os.path.join(self.repo, "x-plan-audit-code-task.md")
+        os.mkdir(self.out)
+        status, _, err = self.run_main("audit", "x-plan.md")
+        self.assertEqual(status, 2)
+        self.assertEqual(len(err.splitlines()), 1)
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "x-plan-audit-code-input.md")))
 
     def test_an_out_file_that_cannot_be_written_prints_one_line(self):
         # The repository is a folder, so no file can be written at its path.

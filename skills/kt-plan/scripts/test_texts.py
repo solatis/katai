@@ -171,6 +171,36 @@ class TextsOfTheCloneTest(unittest.TestCase):
         self.assertEqual(printed.getvalue(), "")
         self.assertFalse(os.path.exists(out))
 
+    def test_the_attack_task_keeps_the_plan_it_attacks(self):
+        root = tempfile.mkdtemp(prefix="attack-")
+        self.addCleanup(shutil.rmtree, root)
+        plan = os.path.join(root, "x-plan.md")
+        out = os.path.join(root, "x-plan-attack-task.md")
+        with open(plan, "w") as f:
+            f.write("# Outcome\n\nThe uploads retry.\n")
+        write_models(root)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(attack_task.main([plan, "--out", out], home=root), 0)
+        with open(os.path.join(root, "x-plan-attack-input.md")) as f:
+            self.assertEqual(f.read(), "# Outcome\n\nThe uploads retry.\n")
+
+    def test_an_attack_task_that_cannot_be_written_leaves_no_copy(self):
+        root = tempfile.mkdtemp(prefix="attack-")
+        self.addCleanup(shutil.rmtree, root)
+        plan = os.path.join(root, "x-plan.md")
+        with open(plan, "w") as f:
+            f.write("# Outcome\n\nThe uploads retry.\n")
+        write_models(root)
+        # A folder at the task's path makes only the write of the task fail,
+        # after the copy of the plan could be written.
+        os.mkdir(os.path.join(root, "x-plan-attack-task.md"))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(attack_task.main(
+                [plan, "--out", os.path.join(root, "x-plan-attack-task.md")], home=root), 2)
+        self.assertEqual(len(err.getvalue().splitlines()), 1)
+        self.assertFalse(os.path.exists(os.path.join(root, "x-plan-attack-input.md")))
+
     def test_a_plan_that_is_no_utf8_is_one_line(self):
         root = tempfile.mkdtemp(prefix="attack-")
         self.addCleanup(shutil.rmtree, root)

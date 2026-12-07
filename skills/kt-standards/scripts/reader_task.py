@@ -185,6 +185,57 @@ def dispatch_lines(subagent, model_line, out):
         out, subagent, model_line, PROMPT.format(path=out))
 
 
+# The name of a task file whose `-task` the copy of its input replaces: the
+# last `-task` before `.md` or before the number of a part, `-<n>.md`.
+TASK_NAME = re.compile(r"(.*)-task(-[0-9]+)?\.md")
+
+
+def input_path(task):
+    """Return the path of the copy of a reader's input beside the task at path
+    task: the path with its last `-task` before `.md` or before `-<n>.md`
+    replaced by `-input`, or `-input` before `.md` where the name holds no
+    such `-task`."""
+    folder, name = os.path.split(task)
+    # Only the file name is matched, because a folder of the path, or a slug
+    # such as `fix-task-queue`, may hold `-task` too, and the greedy group
+    # leaves the last one to the task's mark.
+    m = TASK_NAME.fullmatch(name)
+    if m:
+        return os.path.join(folder, "%s-input%s.md" % (m.group(1), m.group(2) or ""))
+    stem, ext = os.path.splitext(name)
+    return os.path.join(folder, stem + "-input" + ext)
+
+
+def write_task(out, text, source):
+    """Write the task's text at out, and where source names a file, a copy of
+    it at `input_path(out)` first. Leaves no file where any read or write
+    fails, and raises the OSError."""
+    # The input is read before anything is written, so that a source that
+    # cannot be read leaves no file.
+    data = None
+    if source:
+        with open(source, "rb") as f:
+            data = f.read()
+    # The unit's `checks/` folder does not exist before the unit's first
+    # reader runs.
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    copy = input_path(out)
+    # The session changes the plan or How it works again within the same
+    # step, after the reader read it, so the copy keeps the text the answer
+    # speaks of.
+    if data is not None:
+        with open(copy, "wb") as f:
+            f.write(data)
+    try:
+        with open(out, "w") as f:
+            f.write(text)
+    except OSError:
+        # A task that cannot be written leaves no copy of its input either.
+        if data is not None:
+            os.remove(copy)
+        raise
+
+
 def run_for_output(argv, passing, with_stderr):
     """Run a command and return what it printed.
 
@@ -304,6 +355,26 @@ def placeholders_of_attack(request):
     return {**attack_texts(scope, git_diff(scope)), "checkout": checkout_top()}
 
 
+def no_input(request):
+    """Return None: the reader of a range reads git, which keeps the commits."""
+    return None
+
+
+def input_of_audit(request):
+    """Return the file that an audit's reader reads and that the session may
+    change after the audit: its scope where the scope is one file, else its
+    plan, else None."""
+    args = request.args
+    if not request.scope_is_range and os.path.isfile(args.scope):
+        return args.scope
+    return args.plan
+
+
+def input_of_read_explanation(request):
+    """Return the text of How it works that the cold reader reads."""
+    return request.args.scope
+
+
 # The arguments of each kind of task, each as the names and the options that
 # `add_argument` takes. `parse_args` adds `--out` to every one.
 READ_ARGUMENTS = (
@@ -324,18 +395,22 @@ SCOPE_ARGUMENTS = ((("scope",), {}),)
 
 # The kinds of task. The keys are the sub-commands, and `parse_args` and
 # `main` read this table and hold no other list of them.
-TaskKind = namedtuple("TaskKind", "subagent arguments fragments placeholders")
+# `input_of` gives the file the reader reads, which `write_task` copies beside
+# the task.
+TaskKind = namedtuple("TaskKind", "subagent arguments fragments placeholders input_of")
 TASK_KINDS = {
-    "read": TaskKind("kt-cold-reader", READ_ARGUMENTS, fragments_of_read, placeholders_of_read),
+    "read": TaskKind("kt-cold-reader", READ_ARGUMENTS, fragments_of_read, placeholders_of_read,
+                     no_input),
     # The cold reader reads an explanation as it reads a change, and only its
     # task differs.
     "read-explanation": TaskKind(
         "kt-cold-reader", SCOPE_ARGUMENTS, fragments_of_read_explanation,
-        placeholders_of_read_explanation
+        placeholders_of_read_explanation, input_of_read_explanation
     ),
-    "audit": TaskKind("kt-auditor", AUDIT_ARGUMENTS, fragments_of_audit, placeholders_of_audit),
+    "audit": TaskKind("kt-auditor", AUDIT_ARGUMENTS, fragments_of_audit, placeholders_of_audit,
+                      input_of_audit),
     "attack-build": TaskKind(
-        "kt-attacker", SCOPE_ARGUMENTS, fragments_of_attack, placeholders_of_attack
+        "kt-attacker", SCOPE_ARGUMENTS, fragments_of_attack, placeholders_of_attack, no_input
     ),
 }
 
@@ -378,14 +453,10 @@ def main(argv=None, home=None):
         fragments = kind.fragments(request)
         text = task_text(fragments, kind.placeholders(request), read_fragments(fragments))
         lines = dispatch_lines(kind.subagent, read_model_line(READER_ROLE, home), args.out)
-        # The unit's `checks/` folder does not exist before the unit's first
-        # reader runs.
-        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         # The file is written only after the task and the model line are
         # computed, so that a wrong call or a file of models that cannot be
         # read leaves no task and prints no line that starts a reader.
-        with open(args.out, "w") as f:
-            f.write(text)
+        write_task(args.out, text, kind.input_of(request))
     except (TaskError, RoleError, OSError) as e:
         print("reader_task: %s" % e, file=sys.stderr)
         return 2

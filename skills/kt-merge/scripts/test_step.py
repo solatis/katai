@@ -563,6 +563,20 @@ class MainTest(unittest.TestCase):
                                fresh=lambda cwd, home: self.fresh)
         return status, out.getvalue(), err.getvalue()
 
+    def test_a_merge_call_by_issue_keeps_the_versions_of_its_unit(self):
+        # `open` names no unit, so the call that lands issue a finds the unit
+        # u by a's plan, and keeps the plan in u's folder.
+        units = os.path.join(self.root, "units")
+        folder = os.path.join(units, "0001-u")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "a-plan.md"), "w") as f:
+            f.write("Status: reviewed\n")
+        self.state = self.state._replace(unit_folders={"u": folder})
+        _, out, _ = self.call("open")
+        status, _, err = self.call(*argv_of(next_commands(out)["the first pull request lands"]))
+        self.assertEqual(status, 0, err)
+        self.assertTrue(os.listdir(os.path.join(units, "0001-u", "versions")))
+
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
         # Issues a and b of the unit u, which `plan` gives each plan, land in
         # order, the unit is recorded as completed, and the closing lines end

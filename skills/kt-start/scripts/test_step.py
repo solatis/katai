@@ -430,6 +430,20 @@ class MainTest(unittest.TestCase):
         self.assertEqual(self.facts_of_run()["unit_folder"], os.path.join(self.units, "0001-a"))
         self.assertIn(os.path.join(self.units, "0001-a", "seed.md"), out)
 
+    def test_a_call_keeps_a_version_of_a_changed_file(self):
+        # The first report claims the folder, which holds nothing to keep.
+        # The report written after it is new to the versions, so the next
+        # call keeps it.
+        self.call("open")
+        self.call("challenge", "--unit", "a")
+        self.call("report")
+        versions = os.path.join(self.units, "0001-a", "versions")
+        self.assertFalse(os.path.exists(versions))
+        self.write_report()
+        status, _, err = self.call("report")
+        self.assertEqual(status, 0, err)
+        self.assertEqual(len(os.listdir(versions)), 1)
+
     def test_a_reshape_after_the_report_renames_the_claimed_folder(self):
         # 1. The run claims `0001-old` and writes the report there.
         # 2. A reshape gives the unit the slug `new`.
@@ -447,8 +461,10 @@ class MainTest(unittest.TestCase):
         _, out, _ = self.call("report")
         self.assertEqual(os.listdir(self.units), ["0001-new"])
         self.assertIn(os.path.join(self.units, "0001-new", "seed.md"), out)
-        # The report written under the old slug moved with the folder.
-        self.assertEqual(os.listdir(os.path.join(self.units, "0001-new")), ["seed.md"])
+        # The report written under the old slug moved with the folder, and so
+        # did the versions that the calls after it kept.
+        self.assertEqual(sorted(os.listdir(os.path.join(self.units, "0001-new"))),
+                         ["seed.md", "versions"])
 
     def test_a_claim_past_the_last_number_fails(self):
         units = os.path.join(self.root, "full")

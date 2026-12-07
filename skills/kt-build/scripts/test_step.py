@@ -718,6 +718,27 @@ class MainTest(unittest.TestCase):
         out = self.follow(out, "the message is written, and the unit is ready for its postmortem")
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["handover"].title), out)
 
+    def test_the_build_keeps_the_plan_before_it_writes_its_status(self):
+        # The approval of a's guide writes `reviewed` into a's plan. Had the
+        # call kept the versions after that write, its version folder would
+        # hold the plan as `reviewed`, so the newest copy shows the order.
+        self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")],
+                                          branches=[branch("a", "open", 1),
+                                                    branch("b", "open", 2)],
+                                          pulls=[pull(1, "a"), pull(2, "b")]))
+        self.fresh = ([pull(1, "a"), pull(2, "b")], None)
+        _, out, _ = self.call("open")
+        self.follow(out, "no issue is to build, and an open pull request waits for its review",
+                    "the owner answered How it works, now or in an earlier session",
+                    "approved", "the owner answered the review",
+                    "approved, and the next pull request waits for its review")
+        self.assertEqual(self.status_on_disk("a"), "reviewed")
+        versions = os.path.join(self.plans, "versions")
+        newest = max(n for n in os.listdir(versions)
+                     if os.path.exists(os.path.join(versions, n, "a-plan.md")))
+        with open(os.path.join(versions, newest, "a-plan.md")) as f:
+            self.assertIn("Status: approved", f.read())
+
     def follow(self, out, *path):
         """Run the printed command of each outcome of path in turn, from the
         step that out holds, and return what the last call printed."""
@@ -994,14 +1015,15 @@ class MainTest(unittest.TestCase):
         # The unit's folder permits reads and no new file, so the read of the
         # record finds none, and the write of the waiting record fails. The
         # run file then holds what `open` wrote, and the same command can
-        # write the record again.
+        # write the record again. The folder turns read-only after `open`,
+        # which kept the versions, so that the message has no file to copy.
         self.state = self.on_disk(a_state(plans=[plan("a", status="reviewed")],
                                           branches=[branch("a", "open", 1)],
                                           pulls=[pull(1, "a")]))
         self.fresh = ([pull(1, "a")], None)
+        self.call("open")
         os.chmod(self.plans, 0o500)
         self.addCleanup(os.chmod, self.plans, 0o700)
-        self.call("open")
         path = step.run_path(self.root, "u", self.home)
         with open(path) as f:
             before = f.read()

@@ -31,6 +31,7 @@ from state import (ISSUES_HEADING, LAST_UNIT_NUMBER, NOTE_PATH, PLAN_SUFFIX,
                    listed, next_number, note_case, state_or_stop, to_json, unit_folder_name)
 # `state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
+import unit_versions  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(SCRIPTS)
@@ -918,13 +919,17 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     # 2. We add the facts of this call to the ones recorded, and a fact of
     #    this call wins over a recorded one of the same name, such as the
     #    slug of a unit that a reshape renamed.
-    # 3. Before the step `report`, which writes the seed report into the
+    # 3. Where the run has claimed the unit's folder, we keep a version of
+    #    each file of the unit that changed since its last kept copy. This
+    #    comes before every write of the call, so that the version holds the
+    #    files as the earlier call left them.
+    # 4. Before the step `report`, which writes the seed report into the
     #    unit's folder, we claim that folder once per run and record it in
     #    the facts, so that a resumed run writes into the folder it began. A
     #    reshape that gave the unit another slug renames the folder.
-    # 4. We put the step together, and record in the run file that it moved
+    # 5. We put the step together, and record in the run file that it moved
     #    the note where it did, and which step it was.
-    # 5. We print the step only after the run file is written, so that a
+    # 6. We print the step only after the run file is written, so that a
     #    step the session never finishes still leaves what it reported, and
     #    we print nothing where a call was refused.
     cwd = cwd or os.getcwd()
@@ -951,7 +956,14 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         # 2. add the facts
         facts = {**facts, **call_facts}
 
-        # 3. claim the unit's folder
+        # 3. keep the versions
+        # A reshape renames the folder after this, and its versions move
+        # with it.
+        if facts.get("unit_folder") and os.path.isdir(facts["unit_folder"]):
+            unit_versions.keep_versions(facts["unit_folder"], STAGE,
+                                        printed_name(step, state, facts))
+
+        # 4. claim the unit's folder
         if printed_name(step, state, facts) == "report":
             if not facts.get("unit"):
                 raise StepError("the run names no unit; run `challenge` with `--unit` first")
@@ -960,7 +972,7 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
             # missing here.
             facts["unit_folder"] = claim_or_rename_unit_folder(labelled(state, "units"), facts)
 
-        # 4. put the step together and record it
+        # 5. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         # A Stop writes no run file, because there may be no checkout whose
         # path names it.
@@ -973,7 +985,7 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         print("%s: %s" % (STAGE, e), file=sys.stderr)
         return 2
 
-    # 5. print
+    # 6. print
     sys.stdout.write(text)
     return 0
 
