@@ -28,20 +28,23 @@ reader again.
   for a unit first copies each file of the unit's folder that changed since
   its latest kept copy, or that has none, into
   `versions/<number>-<stage>-<step>/` of the unit's folder, under its path in
-  the folder. It does so before the call writes anything, such as the
-  build's status of a plan. The number has four digits or more and counts
-  the version folders of the unit from `0001`. The unit of a call is the
-  run's unit, or in the merge the unit of the plan of the call's issue.
+  the folder. `<step>` is the step that the call names, and the copy comes
+  before the call or the session acts on that step, such as the build's
+  status of a plan. So the folder holds the files as the earlier steps left
+  them. The number has four digits or more and counts the version folders
+  of the unit from `0001`. A call finds its unit in its run, and a call of
+  the merge that names an issue and no unit takes the unit of the issue's
+  plan.
 - A version folder holds only the files that changed. A call that finds no
-  changed file makes no version folder. A file at a given version is in the
-  version folder with the highest number at or before it that holds the
-  file.
+  changed file makes no version folder. To see a file as it was at version
+  `0005`, an analysis takes the copy in the highest version folder up to
+  `0005` that holds the file.
 - A task script whose reader reads a file of the unit keeps a copy of that
   file beside the task, as the reader read it. The attack on a plan keeps
-  the plan, an audit keeps its scope where the scope is one file and else
-  the file of its `--plan`, and the cold read of How it works keeps its
-  text. The copy's name is the task's name with `-input` in place of its
-  last `-task`. A task that cannot be written leaves no copy either.
+  the plan. An audit keeps the file it audits where that is one file, and
+  else the plan it holds the change against. The cold read of How it works
+  keeps its text. The copy's name is the task's name with `-input` in place
+  of its last `-task`. A task that cannot be written leaves no copy either.
 - The postmortem's step `draft` saves the reader's answer verbatim as
   `checks/postmortem-draft.md`, also where it is one line. A resumed
   postmortem whose candidates are picked and whose draft is saved goes on at
