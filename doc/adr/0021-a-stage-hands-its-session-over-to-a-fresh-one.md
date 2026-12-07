@@ -77,8 +77,9 @@ stage in a fresh session where the session has the handover tool (owner,
   2026-12-03).
 - A fact that the next stage needs goes into its state on disk first, never
   only into the handover: the seed report for the plan stage, the plans for
-  the build and the merge, and for the postmortem the unit's handed file in
-  the unit's folder, which the build writes. A stage that the owner types
+  the build and the merge, and for the postmortem the unit's record in the
+  unit's folder, which the build writes with `Status: waiting`. A stage that
+  the owner types
   later reads only that state (owner, 2026-12-03).
 - The stage's message to the owner goes into the handover, and the next turn
   shows it, because the swap removes this session's reply from view (owner,

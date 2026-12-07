@@ -80,9 +80,9 @@ This file is for agents that change katai itself.
   the owner's approval of its guided review, which carries
   `--reviewed <issue>`. The build-stage message is the build's report to the
   owner on each pull request of the run. Its step `message` writes the unit's
-  handed file, `handed.md`, which marks the unit as waiting for its
-  postmortem, into the unit's folder, once every plan of the unit reads
-  reviewed. After the message, where the checks of every pull request's
+  record, `postmortem.md`, with `Status: waiting` into the unit's folder,
+  which marks the unit as waiting for its postmortem, once every plan of the
+  unit reads reviewed (record 0029). After the message, where the checks of every pull request's
   head commit have also passed, the step `handover` hands the session over
   where the install recorded a handover tool, with a text that ends by running
   the step script of `kt-postmortem` for the unit, or runs that script in the
@@ -100,12 +100,13 @@ This file is for agents that change katai itself.
 - `skills/kt-postmortem/` is the postmortem stage in that form. The build
   opens it for a unit once every plan of the unit reads `Status: reviewed` and
   every head is green, and the owner types it to resume. It finds a unit by
-  `handed.md` in the unit's folder, which the build writes when it prints its
-  step `message` for a unit whose plans all read `Status: reviewed` and whose
-  record, the `postmortem.md` that the postmortem writes, is absent.
-  When the owner names a unit that has no handed file, because its postmortem
-  ran or was never asked for, it goes to its step `handover`, which opens the
-  merge, where
+  its record, `postmortem.md` in the unit's folder, where the record reads
+  `Status: waiting`. The build writes that record when it prints its step
+  `message` for a unit whose plans all read `Status: reviewed` and which has
+  no record yet, and the postmortem writes it again with
+  `Status: recorded`. When the owner names a unit whose record does not
+  wait, because its postmortem ran or was never asked for, it goes to its
+  step `handover`, which opens the merge, where
   every plan of the unit reads `Status: reviewed`. It keeps one run file, the
   file in katai's state folder where `open` keeps what it read, per checkout
   and unit. It resumes from `candidates.md`, the file of the unit's
