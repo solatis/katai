@@ -123,15 +123,23 @@ class TextsOfTheCloneTest(unittest.TestCase):
 
     def test_each_copied_file_name_equals_the_name_its_writer_uses(self):
         # Each row names a constant of this stage and the stage that is its
-        # home: the build writes the handed file, the plan stage the plans
-        # and the checks folder, and the seed numbers the unit folders.
-        rows = {"HANDED_FILE": "kt-build", "PLAN_SUFFIX": "kt-plan",
-                "CHECKS_FOLDER": "kt-plan", "UNITS_FOLDER": "kt-start",
-                "UNIT_FOLDER_NAME": "kt-start"}
+        # home: the plan stage writes the plans and the checks folder, and the
+        # seed numbers the unit folders.
+        rows = {"PLAN_SUFFIX": "kt-plan", "CHECKS_FOLDER": "kt-plan",
+                "UNITS_FOLDER": "kt-start", "UNIT_FOLDER_NAME": "kt-start"}
         for name, home in rows.items():
             with self.subTest(name):
                 own = getattr(postmortem_state, name)
                 self.assertEqual(constant_in(home, name), getattr(own, "pattern", own))
+
+    def test_each_copied_status_equals_the_status_its_writer_uses(self):
+        # Each row names a status of this stage and the stage whose step
+        # writes it: the build marks a unit as waiting, and the merge marks
+        # a plan as merged.
+        rows = {"WAITING_STATUS": "kt-build", "MERGED_STATUS": "kt-merge"}
+        for name, home in rows.items():
+            with self.subTest(name):
+                self.assertEqual(constant_in(home, name), getattr(postmortem_state, name))
 
     def run_task(self, which):
         """Return the text of the task that `postmortem_task.main` writes for

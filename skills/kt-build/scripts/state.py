@@ -90,6 +90,9 @@ RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
 # and answers. A test pins each copy to the plan stage's.
 PLAN_SUFFIX = "-plan.md"
 CHECKS_FOLDER = "checks"
+# The last status of a plan, a copy of the merge's `MERGED_STATUS`, which its
+# step `cleanup` writes once the issue's audit is settled. A test pins it.
+MERGED_STATUS = "merged"
 # The folder of a repository's katai folder that holds one folder per unit,
 # and the name of a unit's folder: a number of four digits, a hyphen and the
 # unit's slug, such as `0001-unit-folders`. Both are copies of the seed's,
@@ -785,9 +788,16 @@ def unit_folders(units):
             for slug, name in latest_folders(names).items()}, None
 
 
+def in_flight_plans(plans):
+    """Return the plans among plans that do not read `Status: merged`."""
+    # A merged plan stays on disk for the history of its unit, and the build
+    # reads it as gone, as if the merge had deleted it.
+    return [p for p in plans if p.get("Status") != MERGED_STATUS]
+
+
 def read_plans(units):
-    """Return (the plans, None) of every unit folder in units, or ([], reason)
-    where a folder cannot be read."""
+    """Return (the plans in flight, None) of every unit folder in units, or
+    ([], reason) where a folder cannot be read."""
     folders, reason = unit_folders(units)
     if folders is None:
         return [], reason
@@ -802,7 +812,7 @@ def read_plans(units):
             return [], reason
         plans += [plan_of(unit, folder, n, read_file(os.path.join(folder, n)) or "")
                   for n in names if n.endswith(PLAN_SUFFIX)]
-    return plans, None
+    return in_flight_plans(plans), None
 
 
 # ---------------------------------------------------------------------------

@@ -1,10 +1,12 @@
 Change each plan's `Status:` line from `draft` to `approved`, so that a
-cleared session reads them as approved, and delete the seed report,
-{{seed_report}}. Delete the task files of the attack and the audits,
-`<slug>-plan-attack-task.md`, `<slug>-plan-audit-code-task.md` and
-`<slug>-plan-audit-tests-task.md` in {{checks_folder}}. The answers of the
-attack and the audits, `<slug>-plan-attack.md`, `<slug>-plan-audit-code.md`
-and `<slug>-plan-audit-tests.md`, stay for the merge.
+cleared session reads them as approved. Then, as the last write, change the
+`Status:` line of the seed report, {{seed_report}}, from `seeded` to
+`{{planned_status}}`, and add the line `Plans approved: <today's date>` below
+it. The seed and the plan stage then read the report as planned and leave it
+out of the work in flight. An approval that a session cut off between the two writes leaves
+the report at `seeded`, and the stage's stop names it. The tasks and the
+answers of the attack and the audits stay in {{checks_folder}} for the history
+of the unit.
 
 Then write the plan-stage message. The step `handover` says where it goes, and
 the stage does not wait for the owner: it goes on to that step. It is exactly:
@@ -23,7 +25,8 @@ the seed report's title, then issue #42 with `Depends on #41`. You read the
 rule files, write both plans, check them, show both in one review and end
 your turn. The owner approves with one remark about a sketch; you rewrite
 that sketch, run the step check on that plan, set both statuses to
-approved, delete the seed report, write the message and run the next step.
+approved, mark the seed report planned, write the message and run the next
+step.
 
 Incorrect: the owner approves the plans and you create the first branch
 because the plans are approved. Or: you show each plan in its own review, so

@@ -15,8 +15,12 @@ yours follows it as `Earlier assessment:`. Answer in this form:
 ````
 Unit: <unit>
 Repository: <host>/<owner>/<repo>, <own | shared>
-Date: <YYYY-MM-DD>
-Pull requests: #<n> at <head sha>, ...
+Issues: <slug> (<item>, branch <branch>, #<n> at <head sha>); ...
+Seeded: <the `Seeded:` line of the seed report>
+Plans approved: <the `Plans approved:` line of the seed report>
+Reviewed: <the `Date:` line of the waiting record>
+Recorded: <YYYY-MM-DD>
+Review channel: <the reference of each review conversation of the unit>; ...
 Marks: <n> in <m> reviews: <k> decisions, <p> places, <c> in classes
 Picked: <L1, L3, ...> of <n> lessons
 Went right: <one sentence>
@@ -66,6 +70,8 @@ Before (...) and After (...), as for a class.
 
 - "<the owner's words>" (<date>, <review>)
 ````
+
+The header lines take their values as "The header lines" above says.
 
 The lessons the owner did not pick keep one line each under "Not picked",
 with no before and after, so that a later reading can see the same place

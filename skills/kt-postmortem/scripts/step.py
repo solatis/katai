@@ -35,7 +35,7 @@ import re
 import sys
 from collections import namedtuple
 
-from state import (CANDIDATES_FILE, CHECKS_FOLDER, HANDED_FILE, RECORD_FILE, STANDARDS,
+from state import (CANDIDATES_FILE, CHECKS_FOLDER, RECORD_FILE, STANDARDS,
                    STATE_FOLDER, UNITS_UNREAD, Stop, from_json, git_out, runner,
                    state_or_stop, to_json)
 # `state` puts the scripts folder of kt-standards on the path.
@@ -106,10 +106,11 @@ def bullets(lines):
 
 def the_unit(state, facts):
     """Return the unit the run is for, or None. It is the unit that the call
-    named, or else the only unit with a handed file, where exactly one has
-    one. A handed file is the file in a unit's folder by which the build
-    marks the unit as waiting for its postmortem. The candidates files name no
-    unit here, because a postmortem runs only for a unit with a handed file."""
+    named, or else the only unit whose record waits, where exactly one does.
+    The build writes a unit's record, `postmortem.md` in its folder, with
+    `Status: waiting` to mark the unit as waiting for its postmortem. A
+    candidates file does not choose the unit, because a postmortem runs only
+    for a unit whose record waits."""
     return facts.get("unit") or (state.waiting[0] if len(state.waiting) == 1 else None)
 
 
@@ -131,11 +132,12 @@ def stop_reason(state, facts):
         return "no folder of the unit %s in %s" % (unit, labelled(state, "units"))
     # A plan that does not read reviewed means that the unit's build is not
     # done, so the build is the unit's next stage. The merge would only stop
-    # each such plan as not reviewed.
+    # each such plan as not reviewed. `unit_statuses` holds no merged plan,
+    # because the read leaves those out.
     if unit not in state.waiting:
         unreviewed = [s for s in state.unit_statuses.get(unit, []) if s != "reviewed"]
         if unreviewed:
-            return ("the unit %s has no handed file, and %d of its plans do not read "
+            return ("the unit %s has no waiting record, and %d of its plans do not read "
                     "`Status: reviewed`, so its build is not done; `kt-build %s` resumes it"
                     % (unit, len(unreviewed), unit))
     return None
@@ -146,9 +148,10 @@ def same_unit(state, facts):
     return {"unit": facts.get("unit")}
 
 
-def no_handed_file(state, facts):
-    """Return whether the run's unit has no handed file, which `open` finds
-    for a unit whose postmortem ended or that the build never marked."""
+def no_waiting_record(state, facts):
+    """Return whether the run's unit has no record that reads `Status:
+    waiting`, which `open` finds for a unit whose postmortem ended or that
+    the build never marked."""
     return the_unit(state, facts) not in state.waiting
 
 
@@ -197,12 +200,13 @@ def unit_values(state, facts):
     return {
         "unit": unit,
         "unit_folder": folder,
-        "handed_file": os.path.join(folder, HANDED_FILE),
         "candidates_file": os.path.join(folder, CANDIDATES_FILE),
         "record_file": os.path.join(folder, RECORD_FILE),
-        # The reader's task is one of the unit as a whole, so its name has no
-        # issue's prefix.
-        "task_file": os.path.join(folder, CHECKS_FOLDER, "postmortem-task.md"),
+        # The reader's two passes are of the unit as a whole, so their tasks
+        # have no issue's prefix. Each pass keeps its own task for the history
+        # of the unit.
+        "candidates_task": os.path.join(folder, CHECKS_FOLDER, "postmortem-candidates-task.md"),
+        "draft_task": os.path.join(folder, CHECKS_FOLDER, "postmortem-draft-task.md"),
         # `render_step` adds the path this script ran by as `script`. The task
         # script keeps its prefix, and the `allowed-tools` lines of the skills
         # that reach this stage name both scripts by it (ADR-0022).
@@ -255,7 +259,7 @@ def handover_values(state, facts):
     message = ("the line of the step `after` on how the postmortem of %s ended" % unit
                if "last_step" in facts else
                "one line that says that the unit %s has no postmortem waiting, because its "
-               "folder, %s, holds no handed file" % (unit, folder))
+               "folder, %s, holds no record that reads `Status: waiting`" % (unit, folder))
     return {"unit": unit, "message": message, "unit_folder": folder,
             "checkout": labelled(state, "checkout"),
             "handover_tools": handover_tools.tools_entry(state.handover_tools),
@@ -280,7 +284,8 @@ STEPS = {
         # session to fill in with the owner's answer.
         Outcome("the owner named the unit", "open", (UNIT,), lambda s, f: {"unit": None}),
     )),
-    # On `no record` the text deletes the unit's handed file.
+    # On `no record` the text writes the unit's record with `Status:
+    # recorded`, so the unit no longer waits.
     "candidates": Step("the candidates", opening_parts("candidates"), unit_values, (
         Outcome("the reader returned candidates", "pick", (UNIT,), same_unit),
         Outcome("the reader answered `no record`", "after", (UNIT,), same_unit),
@@ -289,8 +294,10 @@ STEPS = {
         Outcome("the owner picked lessons", "draft", (UNIT,), same_unit),
         Outcome("the owner picked no lesson", "record", (UNIT,), same_unit),
     )),
-    # Both one-line answers keep the candidates and the handed file, so that
-    # `kt-postmortem <unit>` resumes at the draft.
+    # Both one-line answers keep the candidates and the waiting record, so
+    # that `kt-postmortem <unit>` resumes at the draft. The candidates pass
+    # found the owner's remarks, so a `no record` here means this pass could
+    # not reach them, unlike the same answer of the candidates pass.
     "draft": Step("the draft", opening_parts("draft"), unit_values, (
         Outcome("the reader returned the draft", "record", (UNIT,), same_unit),
         Outcome("the reader answered one line, `no draft` or `no record`", "after", (UNIT,),
@@ -322,7 +329,7 @@ def first_step(state, facts):
     repository or the Stop that the read returned."""
     # The cases are tested in order, and the first that applies returns. A Stop
     # comes first, the question which unit comes before the stops of one
-    # unit, and a unit without a handed file goes to the merge only after
+    # unit, and a unit without a waiting record goes to the merge only after
     # those stops.
     #
     # A Stop is tested first, by its type, because it holds no other value.
@@ -332,16 +339,17 @@ def first_step(state, facts):
     # of a unit is read.
     if not facts.get("unit") and len(state.waiting) > 1:
         return "unit"
-    # A unit folder that could not be read shows no handed file, so its stop
-    # comes before the test of the handed file.
+    # A unit folder that could not be read shows no waiting record, so its
+    # stop comes before the test of the record.
     if stop_reason(state, facts):
         return "stop"
-    # A named unit without a handed file has had its postmortem, as after its
-    # record or its `no record`, or the build never marked it. Where every
+    # A named unit without a waiting record has had its postmortem, as after
+    # the step `record` or the candidates' `no record`, or the build never
+    # marked it. Where every
     # plan of the unit reads reviewed, which `stop_reason` tested, its merge
     # is the next stage, and the merge stops on its own where the unit has no
     # plan left.
-    if no_handed_file(state, facts):
+    if no_waiting_record(state, facts):
         return "handover"
     # A candidates file resumes where the owner's answer leaves it: at the
     # pick without an answer, at the record where the answer picks no

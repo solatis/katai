@@ -99,5 +99,16 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 value = getattr(state_of(home), name)
                 self.assertEqual(copy, getattr(value, "pattern", value))
 
+    def test_each_copied_status_equals_the_status_its_writer_uses(self):
+        # Each row holds the build's copy of a status and the stage whose
+        # step writes it: the postmortem writes `recorded`, and the merge
+        # writes `merged`.
+        rows = {"RECORDED_STATUS": (step.RECORDED_STATUS, "kt-postmortem"),
+                "MERGED_STATUS": (reader.MERGED_STATUS, "kt-merge")}
+        for name, (copy, home) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(copy, getattr(state_of(home), name))
+
+
 if __name__ == "__main__":
     unittest.main()

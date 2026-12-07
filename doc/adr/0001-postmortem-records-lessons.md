@@ -77,9 +77,10 @@ pick decides which lessons the second pass works out in full. Where the second
 pass answers one line instead of a draft, such as `no draft` where the owner's
 answer is missing from `candidates.md`, the postmortem stage writes no
 record. It keeps the candidates file, so that `kt-postmortem <unit>` runs the
-second pass again from it, and it deletes the task file of the second pass,
-which a rerun writes again (owner, 2026-12-02). The postmortem's step `after`
-names the line that the pass answered. The owner does not review the record,
+second pass again from it (owner, 2026-12-02). The task files of both passes
+stay in the unit's `checks/` folder, as every file of a unit stays
+([0029](0029-a-unit-keeps-its-files-and-reads-its-stage-from-status-lines.md)).
+The postmortem's step `after` names the line that the pass answered. The owner does not review the record,
 so that line is the only place where the owner sees the one-line answer. The
 postmortem stage asks nothing about rules.
 
@@ -131,8 +132,10 @@ and the postmortem carries it into the record.
   missing candidates file leaves the pick nothing to offer, and an answer
   that the second pass cannot read would loop the pick and the draft
   without end.
-- Write the one-line answer of the second pass as the record. Rejected: the
-  record step deletes the candidates file, which holds the owner's pick.
+- Write the one-line answer of the second pass as the record. Rejected: a
+  record that reads `Status: recorded` ends the unit's wait for its
+  postmortem, so a rerun of the second pass from the owner's pick would no
+  longer start.
 - Let the postmortem propose a pick. Rejected: a weight shown first is the
   weight the owner starts from.
 - Find classes and opposite complaints in the records and remarks of every

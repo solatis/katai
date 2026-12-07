@@ -128,8 +128,8 @@ def stage_of(plan, branches, pulls, waiting):
     # applies returns. The draft plan comes first, the merged pull request
     # before the reviewed plan, and the reviewed plan before the open pull
     # request, for the reasons in the notes at each. A reviewed plan waits
-    # for the postmortem where its unit has a handed file, and else for the
-    # merge.
+    # for the postmortem where its unit's record reads `waiting`, and else
+    # for the merge.
     item = item_of(plan)
     # A draft plan comes first, because no branch is cut before its plan is
     # approved.
@@ -151,7 +151,7 @@ def stage_of(plan, branches, pulls, waiting):
     # the approval, takes the issue back to the build, which starts it at its
     # CI.
     if plan.get("Status") == "reviewed" and not (pull and pull["checks"] in RED):
-        # Without the handed files, nothing tells the two stages apart.
+        # Without the waiting records, nothing tells the two stages apart.
         # `kt-postmortem` opens the merge itself where no postmortem waits, so
         # its command serves in both cases once the folder can be read.
         if waiting is None:
@@ -195,10 +195,11 @@ def in_flight(state):
     entries += [("pull request #%s (%s)" % (p["number"], p["head"]), "outside the stages",
                  "the owner decides") for p in pulls if p["head"] not in heads]
     if state.waiting is None:
-        entries.append(("handed files", "unknown, because the units folder could not be read",
+        entries.append(("waiting records", "unknown, because the units folder could not be read",
                         "the owner decides"))
     # A typed `kt-merge` may land a unit that the build marked before its
-    # postmortem ran, and its plans are then gone while its handed file stays.
+    # postmortem ran. Its plans then read merged while its record still reads
+    # waiting.
     entries += [("unit %s" % u, "postmortem, its pull requests merged",
                  "kt-postmortem %s" % u) for u in state.waiting or [] if u not in units]
     return entries
@@ -318,8 +319,11 @@ def fixed_parts(*names):
 
 def slugs_in_flight(state):
     """Return the slugs in flight in the repository, sorted: the units of the
-    plans, the seed reports and the handed files, the issues of each seed
-    report and the slugs of the plans."""
+    plans, the seed reports and the waiting records, the issues of each seed
+    report and the slugs of the plans. The step `names` prints them, and a
+    new slug of the unit or of an issue must be none of them."""
+    # A waiting unit keeps its slug, because `kt-postmortem <slug>` takes the
+    # newest folder of the slug, and a new unit of that slug would hide it.
     return sorted({unit_of_plan(p) for p in state.plans}
                   | {r["unit"] for r in state.seed_reports} | set(state.waiting or [])
                   | {i for r in state.seed_reports for i in r["issues"]}

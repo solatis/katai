@@ -45,22 +45,6 @@ class StepTextsTest(unittest.TestCase):
 
 
 class TextsOfTheCloneTest(unittest.TestCase):
-    def test_every_check_file_name_of_the_step_texts_is_taken(self):
-        # The names that the texts of the plan and the build stages and the
-        # checks of the standards give the files of an issue in its unit's
-        # folder and its checks folder, with `x` for the slug.
-        texts = [os.path.join(SKILLS, "kt-plan", "steps", "check.md"),
-                 os.path.join(SKILLS, "kt-build", "steps", "checks.md"),
-                 os.path.join(SKILLS, "kt-standards", "checks.md")]
-        names = set()
-        for path in texts:
-            with open(path) as f:
-                text = f.read()
-            for m in re.finditer(r"(?:<slug>|\{\{issue\}\})-([a-z0-9-]+)\.md", text):
-                names.add("x-%s.md" % m.group(1))
-        self.assertTrue(names)
-        self.assertEqual(set(step.issue_files("x", ["x"], sorted(names))), names)
-
     def test_each_copied_file_name_equals_the_name_its_writer_uses(self):
         # The plan stage writes the plans and the checks folder, and the seed
         # names and creates the unit folders. Each pin reads the constant of

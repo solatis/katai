@@ -9,11 +9,11 @@ of katai's state folder. `plans/` held the seed reports, the plans, "How it
 works" and the tasks and answers of every reader, each file named with its
 unit or issue as a prefix. `lessons/` held the postmortem's records and the
 files that lead to them. A listing of `plans/` mixed the files of every unit
-in flight. A unit is in flight while it has a seed report, a plan or a
-handed file and has not merged. A file of one unit could also take the name
-of another unit's file, as the record of a unit named `x-handed` was named
-like the handed file of unit `x`. The stages read the first line of a handed file, a candidates file
-and a record to tell them apart.
+in flight. A unit is in flight until its plans have merged and its
+postmortem no longer waits. A file of one unit could also take the name of
+another unit's file, as the record of a unit named `x-handed` was named like
+the handed file of unit `x`. The stages read the first line of a handed
+file, a candidates file and a record to tell them apart.
 
 A plan named its unit in its `Unit:` header line, and a seed report in the
 `unit:` line of its Where section. A slug could not come back in a later
@@ -44,9 +44,11 @@ quite easily determine the unit itself" (owner, 2026-12-07).
   keeps its number. A claim past `9999` fails, because a fifth digit would
   give a name that no stage reads. Every stage reads only the folder with
   the highest number of each slug, and the owner names a unit by its slug.
-- A file of the unit as a whole has no prefix: `seed.md`, `handed.md`,
-  `candidates.md`, `asked.md` and `postmortem.md`. A file of one issue keeps
-  the issue's slug as its prefix, such as `<issue>-plan.md`,
+- A file of the unit as a whole has no prefix: `seed.md`, `candidates.md`,
+  `asked.md` and `postmortem.md`. The record also marks a unit that waits
+  for its postmortem, by its `Status:` line
+  ([0029](0029-a-unit-keeps-its-files-and-reads-its-stage-from-status-lines.md)).
+  A file of one issue keeps the issue's slug as its prefix, such as `<issue>-plan.md`,
   `<issue>-how-it-works.md` and `checks/<issue>-plan-attack.md` (owner,
   2026-12-07, approved in the review).
 - The postmortem's record is `postmortem.md`. The record states what went

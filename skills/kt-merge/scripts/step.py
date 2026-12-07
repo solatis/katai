@@ -30,7 +30,7 @@ import shlex
 import sys
 from collections import namedtuple
 
-from state import (CHECKS_FOLDER, NOTE_PATH, PLAN_SUFFIX, STATE_FOLDER, Stop, from_json, git_out, read_fresh,
+from state import (CHECKS_FOLDER, MERGED_STATUS, NOTE_PATH, PLAN_SUFFIX, STATE_FOLDER, Stop, from_json, git_out, read_fresh,
                    runner, state_or_stop, to_json)
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
@@ -107,13 +107,6 @@ PULLS_STEP = re.compile(r"\bpull requests\s+([^,\s]+)")
 CI_STEP = re.compile(r"\bCI\s+([^,\s]+)")
 # A GitHub issue on a plan's `Item:` line: `#<n>` or a bare number.
 GITHUB_ITEM = re.compile(r"#?([0-9]+)")
-# The stems of the files of a unit's folder that belong to an issue: its
-# plan, the answers of its checks, and the text of "How it works" with the
-# answer of its cold read. The plan and "How it works" lie at the top of the
-# unit's folder, and the rest lies in its checks folder.
-ISSUE_FILE_STEMS = ("plan", "plan-attack", "plan-audit-code", "plan-audit-tests",
-                    "build-attack", "read-1", "read-2", "audit", "audit-code", "audit-tests",
-                    "how-it-works", "how-it-works-read")
 
 
 class StepError(Exception):
@@ -206,8 +199,8 @@ def branch_of(plan, state):
 
 
 def merged_outside(plan, state):
-    """Return whether the plan's pull request merged while the plan is still
-    there."""
+    """Return whether the plan's pull request merged while the plan does not
+    read `merged`."""
     branch = branch_of(plan, state)
     return bool(branch and branch["state"] == "merged")
 
@@ -217,7 +210,7 @@ def run_plans(state, facts):
     plan with an open pull request, and of these the ones of the named unit.
     A plan whose pull request merged outside the stages is of the run only
     where the owner's words name it, because what is left of it closes its
-    item and deletes its plan."""
+    item and marks its plan merged."""
     words = [w for w in re.split(r"[\s,]+", facts.get("issues", "")) if w]
     plans = [p for p in state.plans
              if (named_by(p, words, state) if words and "all" not in words
@@ -499,14 +492,15 @@ def next_issue(state, facts):
 
 
 def completed_units(state, facts):
-    """Return the units of which this run deleted the last plan, in the order
-    they completed, and which the step `unit-completed` has not recorded
-    yet."""
-    # The State keeps every plan that `open` read, also one that `cleanup`
-    # deleted later, so the run records the issues whose plans are gone in
-    # the fact `cleaned`. The call that follows `cleanup`, `milestone` or
-    # `after`, adds its issue there in `with_call_facts`, unless it carries
-    # `--kept`.
+    """Return the units of which this run marked the last plan merged, in the
+    order they completed, and which the step `unit-completed` has not
+    recorded yet."""
+    # The State keeps every plan as `open` read it, also one that `cleanup`
+    # marked merged later, so the run records the issues whose plans read
+    # merged in the fact `cleaned`. `with_call_facts` adds the issue there
+    # when a call follows `cleanup`, `milestone` or `after`, unless the call
+    # carries `--kept`, which says that `cleanup` kept the plan at
+    # `reviewed`, because a row of its audit is not settled.
     cleaned = listed(facts, "cleaned")
     # The step `unit-completed` records its unit in the fact
     # `units_completed`, so that a unit completes once.
@@ -690,26 +684,6 @@ def has_milestones(state, facts):
     return not labelled(state, "milestones").startswith("0 ")
 
 
-def issue_pattern(slug):
-    """Return the pattern of the names of an issue's files: the slug, one of
-    the stems of a check file, and an optional `-task` with a part's
-    number."""
-    return re.compile(r"%s-(%s)(-task(-[0-9]+)?)?\.md" % (
-        re.escape(slug), "|".join(re.escape(s) for s in ISSUE_FILE_STEMS)))
-
-
-def issue_files(slug, slugs, names):
-    """Return the names among names, the files of one folder of the unit,
-    that belong to the issue slug: its plan, its How it works, its check
-    files and their task files. slugs are the issues of the unit."""
-    # `a-plan-audit-code.md` is the plan's code audit of `a` and the code
-    # audit of `a-plan`. A name that reads as two issues' file is left to
-    # the issue with the longer slug.
-    others = [s for s in slugs if s != slug and s.startswith(slug + "-")]
-    return sorted(n for n in names if issue_pattern(slug).fullmatch(n)
-                  and not any(issue_pattern(o).fullmatch(n) for o in others))
-
-
 def stop_reason(state, facts):
     """Return why the merge cannot run on this state, or None."""
     if isinstance(state, Stop):
@@ -832,15 +806,6 @@ def issue_values(state, facts):
     checks = os.path.join(folder, CHECKS_FOLDER)
     merge = MERGE_STEP.search(plan.get("Steps") or "")
     answer = issue_answer(state, facts)
-    # A unit without listed names gives the step `cleanup` no file to
-    # delete, which leaves the plan where it is.
-    top, checked = state.unit_names.get(unit) or ([], [])
-    # A file name alone does not say where an issue's slug ends, as in
-    # `a-plan-audit-code.md`, so the unit's issues come from the plans that
-    # `open` read, for both folders.
-    slugs = [slug_of(p) for p in state.plans if p.get("unit") == unit]
-    files = ([os.path.join(folder, n) for n in issue_files(slug, slugs, top)]
-             + [os.path.join(checks, n) for n in issue_files(slug, slugs, checked)])
     return {
         "issue": slug,
         "plan": plan.get("path") or os.path.join(folder, slug + PLAN_SUFFIX),
@@ -861,7 +826,7 @@ def issue_values(state, facts):
         "existing": "yes" if "existing" in (plan.get("Item") or "") else "no",
         "release_lines": ", ".join(release_lines(plan, state)) or "none",
         "commit_checks": plan.get("Commit checks") or "none",
-        "files": " ".join(files) or "none",
+        "merged_status": MERGED_STATUS,
         "note_path": os.path.join(main_checkout(state), NOTE_PATH),
         # The value of the note's line ends in `(excluded yes|no|unknown)`.
         "note_excluded": labelled(state, "local note").rpartition("(excluded ")[2].rstrip(")"),
@@ -888,7 +853,7 @@ def unit_branches(state, unit):
     """Return the branches of the unit's plans, in the order of the plans.
     A plan file without a `Branch:` line names no branch, and adds none."""
     # The State holds the plans as `open` read them, also those that a later
-    # `cleanup` deleted.
+    # `cleanup` marked merged.
     return [p.get("Branch") for p in state.plans if unit_of_plan(p) == unit and p.get("Branch")]
 
 
@@ -1072,10 +1037,10 @@ STEPS = {
     "item": Step("close the tracker item", item_parts, issue_values, (
         Outcome("the item is closed or left", "cleanup", (ISSUE,), same_call),
     ), has_item),
-    "cleanup": Step("delete the plan and its check files", fixed_parts("cleanup"),
+    "cleanup": Step("mark the plan merged", fixed_parts("cleanup"),
                     issue_values, (
-        Outcome("the plan is deleted", "milestone", (ISSUE,), same_call),
-        Outcome("the plan stays, with its rows listed to the owner", "milestone",
+        Outcome("the plan reads merged", "milestone", (ISSUE,), same_call),
+        Outcome("the plan keeps `reviewed`, with its rows listed to the owner", "milestone",
                 (ISSUE, KEPT), same_call),
     ), None),
     "milestone": Step("close a completed milestone", fixed_parts("milestone"), issue_values,

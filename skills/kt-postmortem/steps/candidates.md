@@ -6,7 +6,7 @@ as `kt-standards/readers.md` says. The
 command:
 
 ```
-python3 "{{postmortem_task}}" {{unit}} candidates --out "{{task_file}}"
+python3 "{{postmortem_task}}" {{unit}} candidates --out "{{candidates_task}}"
 ```
 
 The reader has not seen this session. It returns the candidate lessons, or
@@ -14,13 +14,13 @@ one line that starts with `no record`. Do not tell it which remarks you think
 matter, so that it does not sort them the way the session that built the code
 sees them.
 
-On `no record`, delete the task file, {{task_file}}, and then
-{{handed_file}}, because the unit no longer waits for its postmortem. Keep
-`asked.md` in {{unit_folder}} where it exists, the list of rule changes the
-owner asked for during the unit, because no record carries its entries. A unit
-without a record gets a new handed file at the build's next message, and the
-postmortem that opens then reads them. Keep the reader's `no record` line for
-the step `after`, and go on with the command of the outcome "the reader answered
+On `no record`, write the record, {{record_file}}, in place of the record
+that reads `Status: waiting`. It holds three lines: `Status: recorded`, the
+line `Unit: {{unit}}` and the reader's `no record` line. The unit then no
+longer waits for its postmortem. Delete no file. The task and `asked.md` in
+{{unit_folder}}, which lists the rule changes the owner asked for during the
+unit, stay in the unit's folder. Keep the reader's `no record` line for the
+step `after`, and go on with the command of the outcome "the reader answered
 `no record`" below.
 
 Otherwise write the candidates as they came into {{candidates_file}}. The

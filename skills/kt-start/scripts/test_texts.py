@@ -24,8 +24,18 @@ class TextsOfTheCloneTest(unittest.TestCase):
     def test_each_copied_file_name_equals_the_name_its_writer_uses(self):
         # Each row holds the constant and the script of the stage that
         # writes the file or the folder it names.
-        homes = {"HANDED_FILE": os.path.join(SKILLS, "kt-build", "scripts", "step.py"),
+        homes = {"RECORD_FILE": os.path.join(SKILLS, "kt-postmortem", "scripts", "state.py"),
                  "PLAN_SUFFIX": os.path.join(SKILLS, "kt-plan", "scripts", "state.py")}
+        for name, path in homes.items():
+            with self.subTest(name):
+                self.assertEqual(constant_of(path, name), getattr(state, name))
+
+    def test_each_copied_status_equals_the_status_its_writer_uses(self):
+        # Each row holds the constant and the script of the stage whose step
+        # writes the status.
+        homes = {"MERGED_STATUS": os.path.join(SKILLS, "kt-merge", "scripts", "state.py"),
+                 "PLANNED_STATUS": os.path.join(SKILLS, "kt-plan", "scripts", "state.py"),
+                 "WAITING_STATUS": os.path.join(SKILLS, "kt-build", "scripts", "step.py")}
         for name, path in homes.items():
             with self.subTest(name):
                 self.assertEqual(constant_of(path, name), getattr(state, name))

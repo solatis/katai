@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
-from state import (HANDED_FILE, UNITS_UNREAD, State, Stop, lessons_of,  # noqa: E402
+from state import (RECORD_FILE, UNITS_UNREAD, State, Stop, lessons_of,  # noqa: E402
                    read_file, unit_files)
 
 
@@ -19,8 +19,8 @@ def a_state(waiting=(), candidates=None, rule_pulls=(), units="/h/units", tools=
             unit_statuses=None, folders=None):
     """Return a State as `state_or_stop` would read it: the values that the
     steps decide on from the arguments, and the checkout, the repository and
-    the ownership as fixed lines. waiting holds the units with a handed file,
-    the file by which the build marks a unit for its postmortem, and
+    the ownership as fixed lines. waiting holds the units whose record reads
+    `Status: waiting`, by which the build marks a unit for its postmortem, and
     candidates maps a unit to the state of its candidates file. units is the
     path of the units folder. tools maps an agent to its handover tool, and
     by default no agent has one. unit_statuses maps a unit to the statuses of
@@ -79,8 +79,8 @@ SITUATIONS = {
     "candidates with the owner's answer": (a_state(["u"], {"u": "picked"}), {"unit": "u"}),
     "two waiting units": (a_state(["u", "w"]), {"unit": "u"}),
     "a later step of a run": (a_state(["u"]), {"unit": "u", "last_step": "candidates"}),
-    # The run read the handed file of u at `open`, and the step `record`
-    # deleted it since. The step `handover` follows `after`.
+    # The run read the waiting record of u at `open`, and the step `record`
+    # wrote it as recorded since. The step `handover` follows `after`.
     "after the record": (a_state(["u"]), {"unit": "u", "last_step": "after"}),
     "after the record with a handover tool": (a_state(["u"], tools={"claude": "tool-h"}),
                                               {"unit": "u", "last_step": "after"}),
@@ -120,25 +120,25 @@ class StepsTest(unittest.TestCase):
             "two waiting units without one named": (a_state(["u", "w"]), {}, "unit"),
             "two waiting units with one named": (a_state(["u", "w"], {"w": "unanswered"}),
                                                  {"unit": "w"}, "pick"),
-            # A unit without a handed file had its postmortem or never asked
-            # for one, so the stage opens its merge.
-            "a named unit without a handed file or candidates": (
+            # A unit without a waiting record had its postmortem or never
+            # asked for one, so the stage opens its merge.
+            "a named unit without a waiting record or candidates": (
                 a_state(["u"], folders={"u": "/h/units/0001-u", "x": "/h/units/0002-x"}),
                 {"unit": "x"}, "handover"),
             # Every step of a unit names files in its folder.
             "a named unit without a folder": (a_state(["u"]), {"unit": "x"}, "stop"),
-            "a named unit without a handed file whose plans are reviewed": (
+            "a named unit without a waiting record whose plans are reviewed": (
                 a_state(unit_statuses={"x": ["reviewed", "reviewed"]}), {"unit": "x"},
                 "handover"),
             # The build of x is not done, so its next stage is the build, and
             # the merge would only stop the approved plan as not reviewed.
-            "a named unit without a handed file whose plan is approved": (
+            "a named unit without a waiting record whose plan is approved": (
                 a_state(unit_statuses={"x": ["reviewed", "approved"]}), {"unit": "x"}, "stop"),
-            "a named unit without a handed file and unread unit folders": (
+            "a named unit without a waiting record and unread unit folders": (
                 unread(a_state(unit_statuses={"x": ["reviewed"]})), {"unit": "x"}, "stop"),
-            # The unit u has a candidates file and no handed file, so no unit
-            # waits.
-            "candidates without a handed file": (a_state([], {"u": "picked"}), {}, "stop"),
+            # The unit u has a candidates file and no waiting record, so no
+            # unit waits.
+            "candidates without a waiting record": (a_state([], {"u": "picked"}), {}, "stop"),
             "no waiting unit": (a_state(), {}, "stop"),
             "unit folders that cannot be read": (
                 unread(a_state(["u"])), {}, "stop"),
@@ -209,12 +209,12 @@ class MainTest(unittest.TestCase):
         os.makedirs(self.units)
 
     def hand(self, unit):
-        """Write the handed file of unit into the unit's folder `0001-<unit>`.
-        The stage reads only whether the file exists."""
+        """Write the waiting record of unit into the unit's folder
+        `0001-<unit>`, as the build marks a unit for its postmortem."""
         folder = os.path.join(self.units, "0001-" + unit)
         os.makedirs(folder)
-        with open(os.path.join(folder, HANDED_FILE), "w") as f:
-            f.write("2026-12-07\n")
+        with open(os.path.join(folder, RECORD_FILE), "w") as f:
+            f.write("Status: waiting\nUnit: %s\nDate: 2026-12-07\n" % unit)
 
     def read(self, cwd, home):
         """Return the State of the units folder of the test, as `open` reads it."""

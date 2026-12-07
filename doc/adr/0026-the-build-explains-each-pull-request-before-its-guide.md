@@ -52,8 +52,10 @@ implementation and how the code works", and not a list of decisions (owner,
   and the issue goes back to the review that the answer came from.
 - The text of "How it works" lies in the unit's folder, and the reader's
   task and answer lie in the unit's `checks/` folder
-  ([0028](0028-each-unit-has-a-folder-of-its-own.md)). The merge deletes them
-  with the plan. The approval is read back
+  ([0028](0028-each-unit-has-a-folder-of-its-own.md)). They stay after the
+  merge, as every file of a unit stays
+  ([0029](0029-a-unit-keeps-its-files-and-reads-its-stage-from-status-lines.md)).
+  The approval is read back
   from the owner's review channel, as every approval is, and no plan status
   records it.
 - The task `read-explanation` takes the path of a file outside the checkout.

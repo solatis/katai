@@ -30,7 +30,7 @@ from collections import namedtuple
 
 from state import (CHECKS_FOLDER, PLAN_HEADER_LINES, PLAN_SUFFIX, STANDARDS, STATE_FOLDER,
                    UNITS_FOLDER, State, Stop,
-                   fresh_pulls, from_json, git_out, header_key, label_values,
+                   fresh_pulls, from_json, git_out, header_key, label_values, plan_header,
                    main_checkout_in, parse_worktrees, read_tree, runner, state_or_stop,
                    to_json, tree_lines)
 # `state` puts the scripts folder of kt-standards on the path.
@@ -44,14 +44,15 @@ STEPS_FOLDER = os.path.join(SKILL, "steps")
 STAGE = os.path.basename(SKILL)
 # The run files of every repository lie in one folder of katai's state folder.
 RUNS = STATE_FOLDER + ("runs",)
-# The file in a unit's folder that marks the unit as waiting for its
-# postmortem. The postmortem stage finds the unit by it, and the seed names
-# `kt-postmortem <unit>` for a unit that has it. The tests of both stages pin
-# their copies to this one.
-HANDED_FILE = "handed.md"
-# The postmortem's record of a unit, in the unit's folder, a copy of the
-# postmortem's `RECORD_FILE`, which writes it. A test pins the copy.
+# The unit's record is `postmortem.md` in the unit's folder. The build writes
+# it with `Status: waiting` once every plan of the unit reads reviewed, and
+# the postmortem writes it again with `Status: recorded`. The postmortem
+# stage finds a waiting unit by the first status, and the seed names
+# `kt-postmortem <unit>` for it. `WAITING_STATUS` has its home here, and the
+# other two names have theirs in the postmortem's state.py. Tests pin them.
 RECORD_FILE = "postmortem.md"
+WAITING_STATUS = "waiting"
+RECORDED_STATUS = "recorded"
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
@@ -487,8 +488,8 @@ def plans_to_merge(state, facts):
     pull request merged outside the stages."""
     unit = unit_of_run(state, facts)
     # For a pull request that merged outside the stages, the merge closes its
-    # item and deletes its plan, whatever the plan's status, so such a plan
-    # does not hold back the unit.
+    # item and marks its plan merged, whatever the plan's status, so such a
+    # plan does not hold back the unit.
     # Where the branches could not be read, no plan counts as merged, so a
     # plan that merged holds back the unit, because nothing shows its merge.
     merged = {b["name"] for b in state.branches or [] if b["state"] == "merged"}
@@ -533,20 +534,21 @@ def issue_when_unit_ready(state, facts):
     return None
 
 
-def unit_to_mark(state, facts, recorded):
-    """Return the run's unit where every plan that the merge lands reads
-    `Status: reviewed` and recorded is False, else None. recorded says
-    whether the unit's record exists, as `record_exists` found it."""
+def unit_to_mark(state, facts, status):
+    """Return the run's unit when the build should mark it as waiting for its
+    postmortem, else None. That is when every plan that the merge lands
+    reads `Status: reviewed` and the unit has no record yet, which `status`
+    gives as None."""
     plans = plans_to_merge(state, facts)
     # Only the statuses count, and the heads do not, because the merge lands
     # every reviewed plan. A unit whose runs still go is then marked before
     # the owner can type `kt-merge` for it.
     if not plans or any(p.get("Status") != REVIEWED_STATUS for p in plans):
         return None
-    # A unit with a record has had its postmortem. A `kt-build` typed after
-    # the record comes to the message again, and a second mark would make
-    # the postmortem ask the owner again which lessons to keep.
-    return None if recorded else unit_of_run(state, facts)
+    # Any record, waiting or recorded, means the unit was marked. A second
+    # mark would make the postmortem ask again which lessons to keep, or
+    # write a waiting record over the recorded one.
+    return None if status else unit_of_run(state, facts)
 
 
 # ---------------------------------------------------------------------------
@@ -759,14 +761,16 @@ def postmortem_script(script):
                         "scripts", "step.py")
 
 
-def handed_file(state, unit):
-    """Return the path of the file that marks the unit for its postmortem."""
-    return os.path.join(unit_folder(state, unit), HANDED_FILE)
+def record_path(state, unit):
+    """Return the path of the unit's record, `postmortem.md` in its folder."""
+    return os.path.join(unit_folder(state, unit), RECORD_FILE)
 
 
-def handed_text(branches, today):
-    """Return the text of a handed file: the date and one line per branch."""
-    return "".join(["Date: %s\n" % today.isoformat()]
+def waiting_record(unit, branches, today):
+    """Return the text of the record of a unit that waits for its postmortem:
+    `Status: waiting`, its `Unit:` line, the date and one line per branch."""
+    return "".join(["Status: %s\n" % WAITING_STATUS, "Unit: %s\n" % unit,
+                    "Date: %s\n" % today.isoformat()]
                    + ["Branch: %s\n" % b for b in branches])
 
 
@@ -775,8 +779,8 @@ def handover_parts(state, facts):
     the unit, the handover where the install recorded a tool for it, and in
     every case the way on in this session, which a session without such a
     tool takes."""
-    # The step `message` records whether the unit's record exists, and then
-    # it wrote no handed file, so the postmortem goes on to the merge at once.
+    # The step `message` records whether the unit's record reads `recorded`.
+    # The postmortem then has nothing to do and goes on to the merge at once.
     found = "handover-recorded" if facts.get("recorded") == "yes" else "handover-marked"
     return (["handover", found] + (["handover-tool"] if state.handover_tools else [])
             + ["handover-here"])
@@ -784,8 +788,8 @@ def handover_parts(state, facts):
 
 def handover_values(state, facts):
     """Return the values of the step `handover`: the unit, the unit's
-    folder, the files of the plans that the merge lands, the unit's handed
-    file and record, the checkout, the handover tools, and the
+    folder, the files of the plans that the merge lands, the unit's record,
+    the checkout, the handover tools, and the
     postmortem stage's step script in two forms. `main` prints the step only
     where `checked_ready` finds every one of those plans reviewed and green.
 
@@ -797,8 +801,7 @@ def handover_values(state, facts):
     script = postmortem_script(facts["script"])
     return {"unit": unit, "unit_folder": unit_folder(state, unit),
             "plans": bullets([p["file"] for p in plans_to_merge(state, facts)]),
-            "handed_file": handed_file(state, unit),
-            "record_file": os.path.join(unit_folder(state, unit), RECORD_FILE),
+            "record_file": record_path(state, unit),
             "checkout": labelled(state, "checkout"),
             "handover_tools": handover_tools.tools_entry(state.handover_tools),
             # The installer normalises the paths of its rules the same way,
@@ -1371,16 +1374,43 @@ def write_status(plan, status):
     return {**plan, "Status": status}
 
 
-def record_exists(state, unit):
-    """Return whether the unit's record, `postmortem.md` in its folder, exists."""
+def read_record(state, unit):
+    """Return the text of the unit's record, `postmortem.md` in its folder,
+    or None where the file does not exist. Raises OSError where the file
+    cannot be read."""
     # A unit without a plan gets the placeholder folder, which holds no
     # record, and `unit_to_mark` marks no unit without a plan anyway.
-    return os.path.exists(os.path.join(unit_folder(state, unit), RECORD_FILE))
+    try:
+        with open(record_path(state, unit)) as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
 
 
-def write_handed_file(path, text):
-    """Write the text of a handed file at path, in the unit's folder, which
-    holds the unit's plans."""
+def record_status(text):
+    """Return the status of a record from its text: None for no record,
+    `waiting` or `recorded` from its `Status:` line, and `recorded` for a
+    record without one. Raises StepError that names the value where the
+    line holds another status."""
+    if text is None:
+        return None
+    status = plan_header(text).get("Status")
+    # A record written before records had a status holds a finished
+    # postmortem, as the seed and the postmortem read it too.
+    if status is None:
+        return RECORDED_STATUS
+    # A status that no stage writes would mark the unit here and leave it
+    # out of the postmortem's waiting units, so the call stops on it.
+    if status not in (WAITING_STATUS, RECORDED_STATUS):
+        raise StepError("the unit's record reads `Status: %s`, which is neither %s nor %s"
+                        % (status, WAITING_STATUS, RECORDED_STATUS))
+    return status
+
+
+def write_waiting_record(path, text):
+    """Write the waiting record at path, and create its folder where it does
+    not exist."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
         f.write(text)
 
@@ -1400,12 +1430,12 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
 
     Returns 2 with one line `kt-build: <reason>` on stderr when the call is
     refused, the step cannot be printed, the pull requests cannot be read
-    again, a plan's status or the unit's handed file cannot be written, the
-    unit's worktree cannot be brought to the issue's branch or the run file
-    cannot be written. read reads the repository, fresh reads the owner's
-    open pull requests and enter brings the worktree to the branch, and a
-    test passes functions of its own. today is the date that a handed file
-    carries.
+    again, a plan's status or the unit's waiting record cannot be written,
+    the unit's record cannot be read or reads an unknown status, the unit's
+    worktree cannot be brought to the issue's branch or the run file cannot
+    be written. read reads the repository, fresh reads the owner's open pull
+    requests and enter brings the worktree to the branch, and a test passes
+    functions of its own. today is the date that a waiting record carries.
     """
     # `open` reads the state from the repository, and every later call reads
     # it from the run file of the main checkout and the unit, so that two
@@ -1432,10 +1462,10 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     #    again.
     # 5. We put the step together, and record the state and the facts in the
     #    run file. A message whose unit `unit_to_mark` names writes the
-    #    unit's handed file first, so that a postmortem that the owner types
-    #    in a cleared session finds the unit, also where the chain stops at
-    #    the message. A write that fails leaves the run file as it was, and
-    #    the same command writes the handed file again.
+    #    unit's waiting record first, so that a postmortem that the owner
+    #    types in a cleared session finds the unit, also where the chain
+    #    stops at the message. A write that fails leaves the run file as it
+    #    was, and the same command writes the waiting record again.
     # 6. We print the step only after the run file is written, and print
     #    nothing where a call was refused.
     cwd = cwd or os.getcwd()
@@ -1508,14 +1538,20 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         name = printed_name(step, state, facts)
         marked = None
         if name == "message":
-            recorded = record_exists(state, unit_of_run(state, facts))
-            # The step `handover` reads the fact to say whether the unit's
-            # postmortem already ran.
-            facts = {**facts, "recorded": "yes" if recorded else "no"}
-            marked = unit_to_mark(state, facts, recorded)
+            status = record_status(read_record(state, unit_of_run(state, facts)))
+            # Two facts differ here. Any record keeps the unit from a second
+            # mark, and only a record that reads `recorded` means its
+            # postmortem ran. The
+            # step `handover`, a later call, reads `recorded` from the run file.
+            facts = {**facts, "recorded": "yes" if status == RECORDED_STATUS else "no"}
+            marked = unit_to_mark(state, facts, status)
         if marked:
+            # The record names the branches of the plans that the merge
+            # lands, and a pull request that merged outside the stages has
+            # no plan among them.
             branches = [p["Branch"] for p in plans_to_merge(state, facts) if p.get("Branch")]
-            write_handed_file(handed_file(state, marked), handed_text(branches, today))
+            write_waiting_record(record_path(state, marked),
+                                 waiting_record(marked, branches, today))
         # A stop writes no run file, and removes the run file of its unit, so
         # that a later call names `open`. The runs of other units belong to
         # other sessions and stay. A run without a unit has no run file.

@@ -26,8 +26,8 @@ import re
 import sys
 from collections import namedtuple
 
-from state import (CHECKS_FOLDER, STANDARDS, STATE_FOLDER, State, Stop, from_json, git_out,
-                   read_plans, runner, state_or_stop, to_json, unknown_value)
+from state import (CHECKS_FOLDER, PLANNED_STATUS, STANDARDS, STATE_FOLDER, State, Stop,
+                   from_json, git_out, read_plans, runner, state_or_stop, to_json, unknown_value)
 # `state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
 
@@ -165,10 +165,15 @@ def stop_reason(state, facts):
     # A plan that reads `approved` or `reviewed` is through this stage, and
     # the build writes `reviewed`.
     if plans and all(p.get("Status") in ("approved", "reviewed") for p in plans):
-        # The step `approve` writes each status and then deletes the seed
-        # report, so a session that ended between the two leaves the report.
-        left = (" The seed report %s is still there, because an approval was cut off: delete "
-                "it." % report["path"]) if report else ""
+        # The step `approve` writes each plan's status and then marks the seed
+        # report planned, so a session that ended between the two leaves the
+        # report in flight.
+        # A report written before reports had a status has no `Status:` line.
+        status = ("`Status: %s`" % report["Status"] if report and report.get("Status")
+                  else "no `Status:` line")
+        left = (" The seed report %s still reads %s, because an approval was cut off: "
+                "mark it %s as the step approve says." % (report["path"], status, PLANNED_STATUS)
+                ) if report else ""
         return ("every plan of %s is approved or reviewed, so the unit is through this stage.%s"
                 % (unit, left))
     return None
@@ -295,6 +300,7 @@ def plan_values(state, facts):
         "unit_folder": folder,
         "checks_folder": os.path.join(folder, CHECKS_FOLDER),
         "seed_report": report.get("path", "none"),
+        "planned_status": PLANNED_STATUS,
         "plans": bullets(["%s, Status: %s" % (p["file"], p.get("Status"))
                           for p in plans_of(state, unit)]),
         "note_path": state.note.path,
@@ -443,8 +449,8 @@ STEPS = {
         Outcome("a redirect changes the shape of a plan", "write", (UNIT,)),
         Outcome("a redirect changes no shape", "check", (UNIT,)),
     ), None),
-    # The approval writes the statuses and deletes the seed report before the
-    # handover, which checks the statuses on disk.
+    # The approval writes the plans' statuses and marks the seed report
+    # planned before the handover, which checks the statuses on disk.
     "approve": Step("approve and write the message", fixed_parts("approve"), plan_values, (
         Outcome("the plans are approved and the message is written", "handover", (UNIT,)),
     ), None),

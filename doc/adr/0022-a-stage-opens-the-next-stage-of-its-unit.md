@@ -24,7 +24,7 @@ postmortem opens the merge, as
 [0024](0024-the-postmortem-is-a-stage-of-its-own.md) orders them.
 
 - The plan stage opens the build. Its step `approve` sets each plan's
-  `Status:` to `approved` and deletes the seed report, and its step
+  `Status:` to `approved` and the seed report's to `planned`, and its step
   `handover` then runs the build's step script with `open --unit <unit>`.
   The build's `open` takes `--unit` and keeps the approved plans of that
   unit. The plan stage passes `--unit` and not `--issues`, because the words
@@ -74,9 +74,10 @@ postmortem opens the merge, as
   still go. A run whose issues all merged outside the stages ends at its first
   step, the list of the run's issues, which names the command of each.
   `kt-start` with no argument names `kt-postmortem <unit>` for a reviewed plan
-  whose unit waits for its postmortem, which it reads from the unit's handed
-  file in the unit's folder, `kt-merge` for any other reviewed plan, and
-  `kt-build` for one whose open pull request's checks read red. The plan stage
+  whose unit waits for its postmortem, which `kt-start` reads from the unit's
+  record where the record reads `Status: waiting`, `kt-merge` for any other
+  reviewed plan, and `kt-build` for one whose open pull request's checks
+  read red. The plan stage
   counts a unit whose plans read `approved` or `reviewed` as through its
   stage.
 - The next stage is reached by the path of its step script, built from the

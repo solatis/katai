@@ -67,8 +67,8 @@ batch. You do not know, so you ask, and the answer becomes the note.
 Incorrect: the comment says "the client drops an empty batch for safety",
 because that sounded right. Or: the plan lands the rejection of the
 per-request signature in a decision record, the pull request is opened
-without that record, and the reason dies with the plan, which the merge
-stage deletes. Or: every walkthrough item names an alternative the plan
+without that record, and the reason stays only in the plan, which no reader
+of the code opens. Or: every walkthrough item names an alternative the plan
 rejected, and the code reads like the planning session. Or: the build lands
 the note claims the plan sketched for two guards of a parser, and the
 closures and tuple patterns of its helpers stay bare, because the plan did

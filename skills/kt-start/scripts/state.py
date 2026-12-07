@@ -103,9 +103,17 @@ RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
 # `<issue>-plan.md` beside it.
 PLAN_SUFFIX = "-plan.md"
 SEED_FILE = "seed.md"
-# The file that marks a unit as waiting for its postmortem, a copy of the
-# build's `HANDED_FILE`, which writes it. A test pins the copy to the build's.
-HANDED_FILE = "handed.md"
+# The final statuses of a plan and of a seed report, copies of the merge's
+# `MERGED_STATUS` and the plan stage's `PLANNED_STATUS`, whose steps write
+# them. No stage deletes a unit's files, so a file with its final status reads
+# as gone. A test pins each copy to its home.
+MERGED_STATUS = "merged"
+PLANNED_STATUS = "planned"
+# The postmortem's record of a unit, and the status that the build writes
+# into it while the unit waits for its postmortem: copies of the
+# postmortem's `RECORD_FILE` and the build's `WAITING_STATUS`, which tests pin.
+RECORD_FILE = "postmortem.md"
+WAITING_STATUS = "waiting"
 # The folder of the repository's katai folder that holds one folder per unit.
 UNITS_FOLDER = "units"
 # The name of a unit's folder: a number of four digits, a hyphen and the
@@ -139,9 +147,9 @@ Stop = namedtuple("Stop", "reason")
 # What the seed decides on, apart from the values it shows.
 # - by_label maps a label, such as "base" or "recent", to its values in the
 #   order they were read.
-# - plans holds one mapping per plan with its unit, its file, its path and its
-#   header keys, and seed_reports one mapping per seed report with its unit
-#   and the slugs of its issues.
+# - plans holds one mapping per plan in flight with its unit, its file, its
+#   path and its header keys, and seed_reports one mapping per seed report in
+#   flight with its unit, its status and the slugs of its issues.
 # - branches holds one mapping per local branch other than the base, and one
 #   per plan's branch that is gone from this clone: its name, the state and
 #   the number of its pull request, the worktree that holds it, whether it is
@@ -156,8 +164,9 @@ Stop = namedtuple("Stop", "reason")
 #   model to those roles.
 # - handover_tools maps each installed agent whose install recorded a
 #   handover tool to that tool.
-# - waiting holds the units whose folder holds a handed file, in the order of
-#   their folders. It is None where the units folder could not be read.
+# - waiting holds the units whose record reads `Status: waiting`, in the
+#   order of their folders. It is None where the units folder could not be
+#   read.
 State = namedtuple("State", "by_label plans seed_reports branches pulls note model_lines"
                    " roles_without_model handover_tools waiting")
 # The roles in which the seed's scouts run.
@@ -535,17 +544,34 @@ def plan_of(unit, folder, name, text):
 
 
 def seed_report_of(unit, text):
-    """Return a seed report as a mapping: its unit, the slug of its folder,
-    and the slugs of the issues in its Issues section."""
+    """Return the seed report of the unit as a mapping of the unit's slug,
+    the report's status, which is None where it has no `Status:` line, and
+    the slugs of the issues in its Issues section."""
+    status = plan_header(text).get("Status")
     lines = text.split("\n")
     if ISSUES_HEADING not in lines:
-        return {"unit": unit, "issues": []}
+        return {"unit": unit, "Status": status, "issues": []}
     start = lines.index(ISSUES_HEADING) + 1
     # The section ends at the next heading of its level.
     end = next((i for i in range(start, len(lines)) if lines[i].startswith("# ")), len(lines))
-    return {"unit": unit,
+    return {"unit": unit, "Status": status,
             "issues": [m.group(1) for line in lines[start:end] for m in [ISSUE_SLUG.search(line)]
                        if m]}
+
+
+def in_flight_files(plans, reports):
+    """Return (the plans that do not read `merged`, the seed reports that do
+    not read `planned`) of the plans and reports that were read."""
+    # A merged plan and a planned seed report stay on disk for the history of
+    # the unit, and every stage reads them as gone.
+    return ([p for p in plans if p.get("Status") != MERGED_STATUS],
+            [r for r in reports if r.get("Status") != PLANNED_STATUS])
+
+
+def waits(text):
+    """Return whether text, a record's text or None for a missing record,
+    reads `Status: waiting` in its header lines."""
+    return text is not None and plan_header(text).get("Status") == WAITING_STATUS
 
 
 def section_headings(text):
@@ -1072,7 +1098,8 @@ def unit_folders(units):
 
 def read_plans(units):
     """Return (the plans, the seed reports, None) of every unit folder in
-    units, or ([], [], reason) where a folder cannot be read."""
+    units that are still in flight, or ([], [], reason) where a folder cannot
+    be read."""
     folders, reason = unit_folders(units)
     if folders is None:
         return [], [], reason
@@ -1089,18 +1116,19 @@ def read_plans(units):
         # and drops its file name.
         if SEED_FILE in names:
             reports.append(seed_report_of(unit, read_file(os.path.join(folder, SEED_FILE)) or ""))
+    plans, reports = in_flight_files(plans, reports)
     return plans, reports, None
 
 
 def read_waiting(units):
-    """Return (the units whose folder holds a handed file, in the order of
-    their folders, None), or (None, reason) where the units folder cannot be
-    read."""
+    """Return (the units whose record reads `Status: waiting`, in the order
+    of their folders, None), or (None, reason) where the units folder cannot
+    be read."""
     folders, reason = unit_folders(units)
     if folders is None:
         return None, reason
     return [u for u, f in sorted(folders.items(), key=lambda f: f[1])
-            if os.path.isfile(os.path.join(f, HANDED_FILE))], None
+            if waits(read_file(os.path.join(f, RECORD_FILE)))], None
 
 
 def exclude_state(result):
@@ -1276,7 +1304,7 @@ def read_state(call, pool, checkout, github, home, since):
              + docs + [note_line(note)]
              + [unknown(label, reason) for label, reason in
                 (("branch", branches_reason), ("plan", plans_reason),
-                 ("pull request", mine_reason), ("handed files", waiting_reason))
+                 ("pull request", mine_reason), ("waiting records", waiting_reason))
                 if reason])
     return State(label_values(lines), plans, seed_reports, branches, pulls, note, model_lines,
                  unset, tools, waiting)

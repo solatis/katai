@@ -7,6 +7,13 @@ by number and the `draft` pass keeps the numbers:
 
 ```
 Unit: <unit>
+Repository: <host>/<owner>/<repo>, <own | shared>
+Issues: <slug> (<item>, branch <branch>, #<n> at <head sha>); ...
+Seeded: <the `Seeded:` line of the seed report>
+Plans approved: <the `Plans approved:` line of the seed report>
+Reviewed: <the `Date:` line of the waiting record>
+Recorded: <YYYY-MM-DD>
+Review channel: <the reference of each review conversation of the unit>; ...
 Marks: <n> in <m> reviews: <k> decisions, <p> places, <c> in classes
 Went right: <one sentence>
 Went wrong: <one sentence>
@@ -24,3 +31,6 @@ Decisions: "<the owner's words>" (<review>); ...
 ```
 
 Shorten a long mark to the words that carry it, with `...` where you cut.
+The header lines from `Unit:` to `Review channel:` take their values as
+"The header lines" above says, so that a record without a picked lesson
+carries them too.

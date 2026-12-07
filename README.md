@@ -117,6 +117,9 @@ Per repository, outside any checkout:
   worktrees/               one worktree per unit in build
 ```
 
+No stage deletes a unit's files, so every unit's history stays there after
+its merge, for you to read across units later.
+
 Repository-specific answers (merge style, release branches, which of your
 skills handle the tracker or CI) go in `.katai/AGENTS.md` in your checkout,
 untracked. The first `kt-start` in a repository asks these questions.

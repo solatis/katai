@@ -110,35 +110,45 @@ class LatestFoldersTest(unittest.TestCase):
 
 
 class LessonsTest(unittest.TestCase):
-    def test_the_handed_files_and_the_candidates_name_the_waiting_units_and_their_answers(self):
+    def test_the_waiting_records_and_the_candidates_name_the_waiting_units_and_their_answers(
+            self):
         # Each row holds the files of each unit's folder, the units that wait
         # and the state of each candidates file. The candidates files hold
         # the reader's lessons, such as `- L1. Place: x`, which the read does
         # not parse, and the owner's answer below its heading.
         answer = "Unit: %s\n- L1. Place: x\n\n## Owner's answer\n\n2026-12-03\nPicked: %s\n"
+        waits = "Status: waiting\nUnit: %s\nDate: 2026-12-03\n"
         rows = {
-            "a handed file": ({"a": {"handed.md": "2026-12-03\n"}}, ["a"], {}),
+            "a waiting record": ({"a": {"postmortem.md": waits % "a"}}, ["a"], {}),
             "candidates that pick lessons": (
-                {"a": {"handed.md": "", "candidates.md": answer % ("a", "L1")}},
+                {"a": {"postmortem.md": waits % "a", "candidates.md": answer % ("a", "L1")}},
                 ["a"], {"a": "picked"}),
             "candidates without an answer": (
-                {"b": {"handed.md": "", "candidates.md": "Unit: b\n- L1. Place: x\n"}},
+                {"b": {"postmortem.md": waits % "b",
+                       "candidates.md": "Unit: b\n- L1. Place: x\n"}},
                 ["b"], {"b": "unanswered"}),
             "candidates that pick none": (
-                {"c": {"handed.md": "", "candidates.md": answer % ("c", "none")}},
+                {"c": {"postmortem.md": waits % "c", "candidates.md": answer % ("c", "none")}},
                 ["c"], {"c": "picked none"}),
-            "a record": ({"a": {"postmortem.md": "Unit: a\n"}}, [], {}),
+            "a recorded record": ({"a": {"postmortem.md": "Status: recorded\nUnit: a\n"}}, [], {}),
+            # A record written before records had a status holds a finished
+            # postmortem.
+            "a record without a status": ({"a": {"postmortem.md": "Unit: a\n"}}, [], {}),
+            # A record that cannot be read gives no status, as one that is
+            # missing.
+            "an unread record": ({"a": {"postmortem.md": None}}, [], {}),
             # A lesson that quotes the heading inside its own line holds no
             # answer of the owner.
             "the heading inside a lesson": (
-                {"e": {"handed.md": "",
+                {"e": {"postmortem.md": waits % "e",
                        "candidates.md": "Unit: e\n- L1. Place: a line of `## Owner's answer`\n"}},
                 ["e"], {"e": "unanswered"}),
             # The waiting units keep the order of files, which the read
             # builds in the order of the folders' numbers. The row puts b
             # first, so a result sorted by slug would fail.
-            "two handed files": ({"b": {"handed.md": ""}, "a": {"handed.md": ""}},
-                                 ["b", "a"], {}),
+            "two waiting records": (
+                {"b": {"postmortem.md": waits % "b"}, "a": {"postmortem.md": waits % "a"}},
+                ["b", "a"], {}),
         }
         for name, (units, waiting, candidates) in rows.items():
             with self.subTest(name):
@@ -161,8 +171,14 @@ class LessonsTest(unittest.TestCase):
             "a status named twice": ({"u": {"a-plan.md": "Status: reviewed\nStatus: x\n"}},
                                      {"u": ["reviewed"]}),
             "a plan without a status": ({"u": {"a-plan.md": "Base: main\n"}}, {"u": [None]}),
-            "a seed report and a handed file": (
-                {"u": {"seed.md": "Status: x\n", "handed.md": ""}}, {}),
+            "a seed report and a record": (
+                {"u": {"seed.md": "Status: x\n", "postmortem.md": "Status: waiting\n"}}, {}),
+            # A merged plan stays on disk, and the unit is judged by its other
+            # plans, as if the merge had deleted it.
+            "a merged plan beside a reviewed one": (
+                {"u": {"a-plan.md": "Status: merged\n", "b-plan.md": "Status: reviewed\n"}},
+                {"u": ["reviewed"]}),
+            "only merged plans": ({"u": {"a-plan.md": "Status: merged\n"}}, {}),
         }
         for name, (units, expected) in rows.items():
             with self.subTest(name):
@@ -197,12 +213,14 @@ class ReadStateTest(unittest.TestCase):
 
     def make_units(self, folders):
         """Create the unit folders that folders names, each with the files it
-        maps to, and give each file the text `Status: reviewed`."""
-        for folder, names in folders.items():
+        maps to, and give each file its text, or `Status: reviewed` where
+        folders names the files in a list."""
+        for folder, files in folders.items():
             os.makedirs(os.path.join(self.units(), folder))
-            for name in names:
+            texts = files if isinstance(files, dict) else dict.fromkeys(files, "Status: reviewed\n")
+            for name, text in texts.items():
                 with open(os.path.join(self.units(), folder, name), "w") as f:
-                    f.write("Status: reviewed\n")
+                    f.write(text)
 
     def test_the_read_gives_the_lines_of_the_repository(self):
         prs = [{"number": 3, "headRefName": "rules-steps"}]
@@ -221,11 +239,15 @@ class ReadStateTest(unittest.TestCase):
 
     def test_the_postmortem_takes_the_unit_folder_from_its_read(self):
         # The unit a came back: its finished unit has its record in 0001-a,
-        # and the later unit, whose plans the merge deleted, waits in 0003-a.
-        self.make_units({"0001-a": ["postmortem.md"], "0003-a": ["handed.md"]})
+        # and the later unit, whose plans the merge marked merged, waits in
+        # 0003-a. The read leaves out a merged plan, so a has no status.
+        self.make_units({"0001-a": {"postmortem.md": "Status: recorded\n"},
+                         "0003-a": {"postmortem.md": "Status: waiting\n",
+                                    "x-plan.md": "Status: merged\n"}})
         s = state.state_or_stop(self.work, self.home, FakeGh().execute)
         values = step.unit_values(s, {"unit": "a", "script": "s.py"})
         self.assertEqual(s.waiting, ["a"])
+        self.assertEqual(s.unit_statuses, {})
         self.assertEqual(values["unit_folder"], os.path.join(self.units(), "0003-a"))
 
     def write_manifest(self, text):

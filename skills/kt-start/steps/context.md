@@ -29,9 +29,9 @@ skipping what an earlier survey already covered:
    diffs of the commits that introduced or last changed the functions the
    unit will touch, so that you know why each piece the unit meets has its
    shape.
-5. Plans in flight: every plan in the units folder whose item is still
-   open, as "What is in flight" below names them, for work the unit would
-   collide with or build on.
+5. Plans in flight: every plan in the units folder that does not read
+   `Status: merged`, as "What is in flight" below names them, for work the
+   unit would collide with or build on.
 6. Memory: any recalled note about this repository that bears on the unit,
    verified against the tree before you rely on it.
 

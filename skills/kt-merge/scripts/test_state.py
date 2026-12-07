@@ -148,16 +148,20 @@ class ReadStateTest(unittest.TestCase):
         self.assertNotIn("Merge when", plan)
 
 
-def make_units(root, units):
+def make_units(root, units, statuses=None):
     """Create a units folder in root with one folder per name of units, each
     holding the files of its list, and return the units folder. A name that
-    opens with `checks/` lands in the unit's checks folder."""
+    opens with `checks/` lands in the unit's checks folder. statuses maps a
+    file's name to its `Status:`, which is `approved` for any other file.
+    Each file's name is also its `Branch:`, so that no two plans share a
+    branch."""
     folder = os.path.join(root, "units")
     for name, files in units.items():
         os.makedirs(os.path.join(folder, name, state.CHECKS_FOLDER))
         for f in files:
             with open(os.path.join(folder, name, f), "w") as out:
-                out.write("Status: approved\nBranch: %s\n" % f.rpartition("/")[2])
+                out.write("Status: %s\nBranch: %s\n" % ((statuses or {}).get(f, "approved"),
+                                                         f.rpartition("/")[2]))
     return folder
 
 
@@ -175,7 +179,25 @@ class UnitFoldersTest(unittest.TestCase):
         self.assertEqual([(p["unit"], p["path"]) for p in plans],
                          [("a", os.path.join(units, "0001-a", "x-plan.md")),
                           ("b", os.path.join(units, "0002-b", "y-plan.md"))])
-        self.assertEqual(names["a"], [["seed.md", "x-plan.md"], ["x-audit.md"]])
+        # The names are those at the top of the unit's folder, so the audit
+        # in `checks/` is not among them.
+        self.assertEqual(names["a"], ["seed.md", "x-plan.md"])
+
+    def test_a_merged_plan_in_a_unit_folder_is_read_as_gone(self):
+        units = make_units(self.root, {"0001-u": ["x-plan.md", "y-plan.md"]},
+                           {"x-plan.md": "merged", "y-plan.md": "reviewed"})
+        folders, names, _ = state.read_units(units)
+        self.assertEqual([p["file"] for p in state.read_plans(folders, names)], ["y-plan.md"])
+
+    def test_a_merged_plan_is_not_in_flight(self):
+        # Each row: its name, the plan's status, and whether the plan is in
+        # flight.
+        rows = [("merged", "merged", False), ("reviewed", "reviewed", True),
+                ("approved", "approved", True), ("draft", "draft", True)]
+        for name, status, kept in rows:
+            with self.subTest(name):
+                plans = [{"file": "x-plan.md", "Status": status}]
+                self.assertEqual(state.in_flight_plans(plans), plans if kept else [])
 
     def test_a_missing_units_folder_holds_no_unit(self):
         self.assertEqual(state.read_units(os.path.join(self.root, "units")), ({}, {}, None))

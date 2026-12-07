@@ -108,6 +108,10 @@ CHECKS_FOLDER = "checks"
 # seed creates it, and a test pins both copies to the seed's.
 UNIT_FOLDER_NAME = re.compile(r"([0-9]{4})-(.+)")
 UNITS_FOLDER = "units"
+# The last status of a plan, which the step `cleanup` writes once its issue
+# landed and every reason of the plan is in the code or the documents. The
+# plan stays on disk for the history of its unit.
+MERGED_STATUS = "merged"
 
 Checkout = namedtuple("Checkout", "top main worktrees")
 # One entry of `git worktree list`. Its branch is None for a detached head.
@@ -134,10 +138,8 @@ Stop = namedtuple("Stop", "reason")
 # - worktrees holds the path of every worktree that git lists, also one on a
 #   detached head.
 # - unit_folders maps each unit to the path of its folder.
-# - unit_names maps each unit to the names of the files at the top of its
-#   folder and the names of the files in its checks folder.
 State = namedtuple("State", "by_label plans branches pulls step_checks worktrees "
-                            "unit_folders unit_names")
+                            "unit_folders")
 
 
 # ---------------------------------------------------------------------------
@@ -789,22 +791,15 @@ def unit_folders(units):
 
 
 def read_unit_names(folders):
-    """Return (the names of each unit's files, as a mapping from the unit to
-    the names at the top of its folder and the names in its checks folder,
-    None), or (None, reason) where a unit folder cannot be listed."""
+    """Return (the names of the files at the top of each unit's folder, as a
+    mapping from the unit, None), or (None, reason) where a unit folder
+    cannot be listed."""
     names = {}
     for unit, folder in sorted(folders.items()):
         try:
-            top = read_file_names(folder)
+            names[unit] = read_file_names(folder)
         except OSError as e:
             return None, "%s: %s" % (folder, e.strerror or e)
-        # A checks folder that cannot be listed holds no file for the step
-        # `cleanup` to delete, which then leaves the files where they are.
-        try:
-            checks = read_file_names(os.path.join(folder, CHECKS_FOLDER))
-        except OSError:
-            checks = []
-        names[unit] = [top, checks]
     return names, None
 
 
@@ -819,13 +814,19 @@ def read_units(units):
     return ({}, {}, reason) if names is None else (folders, names, None)
 
 
+def in_flight_plans(plans):
+    """Return the plans among plans that do not read `Status: merged`."""
+    # A merged plan stays on disk for the history of its unit, and the merge
+    # reads it as gone, as every other stage does.
+    return [p for p in plans if p.get("Status") != MERGED_STATUS]
+
+
 def read_plans(folders, names):
-    """Return the plans of every unit, from the folder of each unit and the
-    names of its files that `read_unit_names` listed."""
-    # Each unit's names are a pair: the files at the top of its folder, where
-    # the plans lie, and the files in its `checks/` folder.
-    return [plan_of(unit, folders[unit], n, read_file(os.path.join(folders[unit], n)) or "")
-            for unit in sorted(names) for n in names[unit][0] if n.endswith(PLAN_SUFFIX)]
+    """Return the plans in flight of every unit, from the folder of each unit
+    and the names of its files that `read_unit_names` listed."""
+    return in_flight_plans(
+        [plan_of(unit, folders[unit], n, read_file(os.path.join(folders[unit], n)) or "")
+         for unit in sorted(names) for n in names[unit] if n.endswith(PLAN_SUFFIX)])
 
 
 # ---------------------------------------------------------------------------
@@ -1054,7 +1055,7 @@ def read_state(call, pool, checkout, github, home):
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", pulls_reason)) if reason])
     return State(label_values(lines), plans, branches, open_pulls, step_checks,
-                 [t.path for t in checkout.worktrees], folders, names)
+                 [t.path for t in checkout.worktrees], folders)
 
 
 def state_or_stop(cwd, home, execute=run):

@@ -20,7 +20,7 @@ from state import State, Stop  # noqa: E402
 from test_state import git_in  # noqa: E402
 
 TOP = "/r"
-# The date that a handed file of `MainTest` carries.
+# The date that a waiting record of `MainTest` carries.
 TODAY = datetime.date(2026, 12, 3)
 
 
@@ -256,16 +256,18 @@ class StatusTest(unittest.TestCase):
 class MergeTest(unittest.TestCase):
     def test_the_unit_to_mark_is_the_one_whose_plans_all_read_reviewed(self):
         # Each row holds the statuses of plans a and b, whether b's pull
-        # request merged outside the stages, whether the unit's record
-        # exists, and whether the unit is marked. The heads play no part.
+        # request merged outside the stages, the status of the unit's record
+        # or None where it has none, and whether the unit is marked. The
+        # heads play no part.
         rows = {
-            "every plan reviewed": (("reviewed", "reviewed"), False, False, True),
-            "a plan approved": (("reviewed", "approved"), False, False, False),
-            "a plan without a status": (("reviewed", None), False, False, False),
+            "every plan reviewed": (("reviewed", "reviewed"), False, None, True),
+            "a plan approved": (("reviewed", "approved"), False, None, False),
+            "a plan without a status": (("reviewed", None), False, None, False),
             # The merge lands no plan whose pull request merged outside.
-            "an approved plan that merged outside": (("reviewed", "approved"), True, False,
+            "an approved plan that merged outside": (("reviewed", "approved"), True, None,
                                                      True),
-            "the unit's record": (("reviewed", "reviewed"), False, True, False),
+            "a waiting record": (("reviewed", "reviewed"), False, "waiting", False),
+            "a recorded record": (("reviewed", "reviewed"), False, "recorded", False),
         }
         for name, ((status_a, status_b), merged, recorded, marked) in rows.items():
             with self.subTest(name):
@@ -276,6 +278,26 @@ class MergeTest(unittest.TestCase):
                                 branches=[branch("b", "merged", 2)] if merged else [])
                 self.assertEqual(step.unit_to_mark(state, {"unit": "u"}, recorded) == "u",
                                  marked)
+
+    def test_the_status_of_a_record(self):
+        # Each row holds a record's text, None for no file, and its status,
+        # or StepError where the call stops.
+        rows = {
+            "no file": (None, None),
+            "waiting": ("Status: waiting\nUnit: u\n", "waiting"),
+            "recorded": ("Status: recorded\nUnit: u\n", "recorded"),
+            # A record written before records had a status holds a finished
+            # postmortem.
+            "no status": ("Unit: u\n", "recorded"),
+            "another status": ("Status: done\n", step.StepError),
+        }
+        for name, (text, expected) in rows.items():
+            with self.subTest(name):
+                if expected is step.StepError:
+                    with self.assertRaises(step.StepError):
+                        step.record_status(text)
+                else:
+                    self.assertEqual(step.record_status(text), expected)
 
     def test_the_unit_is_ready_for_the_merge_only_when_every_head_is_reviewed_and_green(self):
         # Each row holds the plans, the branches and the open pull requests
@@ -573,7 +595,7 @@ class MainTest(unittest.TestCase):
         os.makedirs(self.home)
         self.units = os.path.join(self.root, "units")
         # The folder of the unit u, which holds its plans and where a call
-        # writes the unit's handed file.
+        # writes the unit's waiting record.
         self.plans = os.path.join(self.units, "0001-u")
         os.makedirs(self.plans)
         self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")]))
@@ -599,10 +621,10 @@ class MainTest(unittest.TestCase):
         return state._replace(plans=plans,
                               by_label={**state.by_label, "units": [self.units]})
 
-    def handed_on_disk(self):
-        """Return the text of the unit u's handed file, or None where the
-        unit's folder holds none."""
-        path = os.path.join(self.plans, step.HANDED_FILE)
+    def record_on_disk(self):
+        """Return the text of the unit u's record, or None where the unit's
+        folder holds none."""
+        path = os.path.join(self.plans, step.RECORD_FILE)
         if not os.path.exists(path):
             return None
         with open(path) as f:
@@ -662,8 +684,8 @@ class MainTest(unittest.TestCase):
         # 1. The owner approves How it works of a, which marks nothing.
         # 2. The owner approves a's guide, which marks a reviewed.
         # 3. The owner approves both reviews of b. The approval of b's guide
-        #    marks b and prints the message, which writes the unit's handed
-        #    file.
+        #    marks b and prints the message, which writes the unit's waiting
+        #    record.
         # 4. The message leads to the step `handover`, and the call of that
         #    step prints it.
         self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")],
@@ -690,8 +712,8 @@ class MainTest(unittest.TestCase):
                           "approved, and no pull request waits for its review")
         self.assertEqual((self.status_on_disk("a"), self.status_on_disk("b")),
                          ("reviewed", "reviewed"))
-        self.assertEqual(self.handed_on_disk(),
-                         "Date: 2026-12-03\nBranch: a\nBranch: b\n")
+        self.assertEqual(self.record_on_disk(),
+                         "Status: waiting\nUnit: u\nDate: 2026-12-03\nBranch: a\nBranch: b\n")
         # 4. the handover
         out = self.follow(out, "the message is written, and the unit is ready for its postmortem")
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["handover"].title), out)
@@ -904,23 +926,23 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertEqual(out, "")
         self.assertIn("message", err)
-        self.assertIsNone(self.handed_on_disk())
+        self.assertIsNone(self.record_on_disk())
 
-    def test_the_message_of_a_reviewed_unit_writes_its_handed_file(self):
-        # Each row holds the statuses of plans a and b and the handed file
-        # that the message writes, or None. The heads of the pull requests
-        # are still running, which holds no mark back. `unit_to_mark` holds
-        # the other cases, which its own test lists.
-        handed = "Date: 2026-12-03\nBranch: a\nBranch: b\n"
+    def test_the_message_of_a_reviewed_unit_writes_its_waiting_record(self):
+        # Each row holds the statuses of plans a and b and the record that
+        # the message writes, or None. The heads of the pull requests are
+        # still running, which holds no mark back. `unit_to_mark` holds the
+        # other cases, which its own test lists.
+        waiting = "Status: waiting\nUnit: u\nDate: 2026-12-03\nBranch: a\nBranch: b\n"
         rows = {
-            "every plan reviewed": (("reviewed", "reviewed"), handed),
+            "every plan reviewed": (("reviewed", "reviewed"), waiting),
             "a plan not reviewed": (("reviewed", "approved"), None),
         }
         running = [pull(1, "a", "PENDING"), pull(2, "b", "PENDING")]
         for name, ((status_a, status_b), expected) in rows.items():
             with self.subTest(name):
                 with contextlib.suppress(FileNotFoundError):
-                    os.remove(os.path.join(self.plans, step.HANDED_FILE))
+                    os.remove(os.path.join(self.plans, step.RECORD_FILE))
                 self.state = self.on_disk(a_state(
                     plans=[plan("a", status=status_a), plan("b", "a", status=status_b)],
                     branches=[branch("a", "open", 1), branch("b", "open", 2)], pulls=running))
@@ -928,35 +950,51 @@ class MainTest(unittest.TestCase):
                 self.call("open")
                 status, _, err = self.call("message", "--issue", "a", "--unit", "u")
                 self.assertEqual(status, 0, err)
-                self.assertEqual(self.handed_on_disk(), expected)
+                self.assertEqual(self.record_on_disk(), expected)
 
-    def test_the_handover_of_a_recorded_unit_names_its_record(self):
-        # The unit's postmortem wrote its record, and a head that ended red
-        # took the unit back through its review to the message. The message
-        # writes no handed file, and the handover names the record.
-        self.state = self.on_disk(a_state(plans=[plan("a", status="reviewed")],
-                                          branches=[branch("a", "open", 1)],
-                                          pulls=[pull(1, "a")]))
-        self.fresh = ([pull(1, "a")], None)
-        record = os.path.join(self.plans, step.RECORD_FILE)
-        with open(record, "w") as f:
-            f.write("# The postmortem of u\n")
-        self.call("open")
-        _, out, _ = self.call("message", "--issue", "a", "--unit", "u")
-        self.assertIsNone(self.handed_on_disk())
-        status, out, err = self.call(
-            *argv_of(next_commands(out)["the message is written, and the unit is ready for "
-                                        "its postmortem"]))
-        self.assertEqual(status, 0, err)
-        self.assertIn(record, out)
-        self.assertNotIn(os.path.join(self.plans, step.HANDED_FILE), out)
+    def test_the_status_of_a_record_picks_the_handover(self):
+        # A head that ended red took the unit back through its review to the
+        # message, after the build marked the unit or after its postmortem.
+        # Each row holds the record before the message, None for none, and
+        # whether the step `handover` says that the postmortem already ran,
+        # as its part `handover-recorded` does. The message writes a waiting
+        # record only where none exists, and only a record that reads
+        # `recorded` says that the postmortem ran.
+        ran = "The postmortem of the unit already ran."
+        waiting = "Status: waiting\nUnit: u\nDate: 2026-12-01\nBranch: a\n"
+        rows = {
+            "none": (None, False),
+            "waiting": (waiting, False),
+            "recorded": ("Status: recorded\nUnit: u\n", True),
+        }
+        for name, (before, recorded) in rows.items():
+            with self.subTest(name):
+                record = os.path.join(self.plans, step.RECORD_FILE)
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(record)
+                if before is not None:
+                    with open(record, "w") as f:
+                        f.write(before)
+                self.state = self.on_disk(a_state(plans=[plan("a", status="reviewed")],
+                                                  branches=[branch("a", "open", 1)],
+                                                  pulls=[pull(1, "a")]))
+                self.fresh = ([pull(1, "a")], None)
+                self.call("open")
+                _, out, _ = self.call("message", "--issue", "a", "--unit", "u")
+                if before is not None:
+                    self.assertEqual(self.record_on_disk(), before)
+                status, out, err = self.call(
+                    *argv_of(next_commands(out)["the message is written, and the unit is "
+                                                "ready for its postmortem"]))
+                self.assertEqual(status, 0, err)
+                self.assertEqual(ran in out, recorded)
 
     @unittest.skipIf(os.geteuid() == 0, "root writes into a folder that permits no write")
-    def test_a_handed_file_that_cannot_be_written_leaves_the_run(self):
+    def test_a_waiting_record_that_cannot_be_written_leaves_the_run(self):
         # The unit's folder permits reads and no new file, so the read of the
-        # record finds none, and the write of the handed file fails. The run
-        # file then holds what `open` wrote, and the same command can write
-        # the file again.
+        # record finds none, and the write of the waiting record fails. The
+        # run file then holds what `open` wrote, and the same command can
+        # write the record again.
         self.state = self.on_disk(a_state(plans=[plan("a", status="reviewed")],
                                           branches=[branch("a", "open", 1)],
                                           pulls=[pull(1, "a")]))
@@ -971,9 +1009,9 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertEqual(out, "")
         self.assertEqual(len(err.splitlines()), 1)
-        # The line names the handed file's path, so the write of the handed
-        # file failed and not the read of the record.
-        self.assertIn(os.path.join(self.plans, step.HANDED_FILE), err)
+        # The line names the record's path. The read found no file, so the
+        # write is what failed.
+        self.assertIn(os.path.join(self.plans, step.RECORD_FILE), err)
         with open(path) as f:
             self.assertEqual(f.read(), before)
 
