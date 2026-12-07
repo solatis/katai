@@ -31,8 +31,8 @@ reader again.
   the folder. `<step>` is the step that the call names. The copy comes
   before the call writes anything, such as the status that the build writes
   into a plan, and before the session acts on the step. So the folder holds
-  the files as the earlier steps left them. The number has four digits or more and counts the version folders
-  of the unit from `0001`. A call finds its unit in its run, and a call of
+  the files as the earlier steps left them. The number has four digits or
+  more and counts the version folders of the unit from `0001`. A call finds its unit in its run, and a call of
   the merge that names an issue and no unit takes the unit of the issue's
   plan.
 - A version folder holds only the files that changed. A call that finds no
