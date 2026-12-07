@@ -1452,10 +1452,11 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     refused, the step cannot be printed, the pull requests cannot be read
     again, a plan's status or the unit's waiting record cannot be written,
     the unit's record cannot be read or reads an unknown status, the unit's
-    worktree cannot be brought to the issue's branch or the run file cannot
-    be written. read reads the repository, fresh reads the owner's open pull
-    requests and enter brings the worktree to the branch, and a test passes
-    functions of its own. today is the date that a waiting record carries.
+    worktree cannot be brought to the issue's branch, a version of the
+    unit's files cannot be kept or the run file cannot be written. read
+    reads the repository, fresh reads the owner's open pull requests and
+    enter brings the worktree to the branch, and a test passes functions of
+    its own. today is the date that a waiting record carries.
     """
     # `open` reads the state from the repository, and every later call reads
     # it from the run file of the main checkout and the unit, so that two
