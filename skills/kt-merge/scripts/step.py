@@ -1405,7 +1405,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
     # 4. We keep the versions of the unit's files before the session acts on
     #    this step, so that the version holds the files as the earlier step
     #    left them. Each call of an issue's steps names `--issue`, so it finds
-    #    the unit; a call without a unit writes nothing into a unit's folder.
+    #    the unit. The calls that name neither, such as `wait`, `closing` and
+    #    an `open` without `--unit`, lead to no write into a unit's folder,
+    #    so there is nothing for them to keep.
     #    A copy that fails prints one line, because a call that went on would
     #    lose the version.
     # 5. We put the step together and record the facts, or remove the run
