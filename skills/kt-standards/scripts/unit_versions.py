@@ -2,13 +2,14 @@
 """Keep the earlier versions of the files of a katai unit.
 
 Each stage writes a unit's files under fixed names in the unit's folder, so a
-later write replaces the earlier text. Before a call of a stage's step script
-writes into the unit's folder, the script calls `keep_versions`, which copies
-each file of the unit's folder that changed since its latest copy into a new
-version folder, `versions/<number>-<stage>-<step>/`, under its path in the
-unit folder. The step is the one the call names, so a folder holds the files
-as the earlier calls left them. The files keep their names and their last
-version, so no reader of them changes.
+later write replaces the earlier text. At the start of each call for a unit,
+a stage's step script calls `keep_versions`, which copies each file of the
+unit's folder that changed since its latest copy into a new version folder,
+`versions/<number>-<stage>-<step>/`, under its path in the unit folder. The
+copy comes before the call or the session acts on its step, so the folder of
+the call `check` holds the plan as the earlier steps left it. The files in
+the unit's folder keep their names and hold their newest text, so no stage
+reads them anywhere else.
 """
 
 import os
@@ -26,6 +27,8 @@ def changed_files(current, kept):
     """Return the paths, in their order, of the files of current whose bytes
     differ from their copy in kept or that kept does not hold. current and
     kept map a path in the unit folder to the file's bytes."""
+    # A copy of a file that is gone from the unit folder stays as it is,
+    # because no stage removes a file of a unit.
     return [p for p, data in current.items() if kept.get(p) != data]
 
 
