@@ -134,8 +134,9 @@ class LessonsTest(unittest.TestCase):
                 {"e": {"handed.md": "",
                        "candidates.md": "Unit: e\n- L1. Place: a line of `## Owner's answer`\n"}},
                 ["e"], {"e": "unanswered"}),
-            # The units come in the order of their folders, which the read
-            # gives.
+            # The waiting units keep the order of files, which the read
+            # builds in the order of the folders' numbers. The row puts b
+            # first, so a result sorted by slug would fail.
             "two handed files": ({"b": {"handed.md": ""}, "a": {"handed.md": ""}},
                                  ["b", "a"], {}),
         }
