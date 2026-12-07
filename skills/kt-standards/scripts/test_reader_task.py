@@ -398,11 +398,13 @@ class TaskInARepositoryTest(unittest.TestCase):
         self.write("x-plan.md", "Status: reviewed\n")
         os.remove(self.out)
         os.mkdir(self.out)
+        before = sorted(os.listdir(self.repo))
         status, _, _ = self.run_main("audit", "x-plan.md")
         self.assertEqual(status, 2)
         with open(copy) as f:
             self.assertEqual(f.read(), "Status: approved\n")
-        self.assertEqual(sorted(n for n in os.listdir(self.repo) if n.endswith(".part")), [])
+        # The failed round leaves no file of its own under any name.
+        self.assertEqual(sorted(os.listdir(self.repo)), before)
 
     def test_an_out_file_that_cannot_be_written_prints_one_line(self):
         # The repository is a folder, so no file can be written at its path.
