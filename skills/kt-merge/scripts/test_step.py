@@ -588,7 +588,8 @@ class MainTest(unittest.TestCase):
         self.state = a_state([plan("a")], pulls=[pull(1, "a")])
         self.call("open")
         _, out, _ = self.call("cleanup", "--issue", "a")
-        command = next_commands(out)["the plan stays, with its rows listed to the owner"]
+        command = next_commands(out)[
+            "the plan keeps `reviewed`, with its rows listed to the owner"]
         _, out, _ = self.call(*argv_of(command))
         steps = [argv_of(c)[0] for c in next_commands(out).values()]
         self.assertNotIn("unit-completed", steps)
