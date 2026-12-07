@@ -1385,8 +1385,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-merge: <reason>` on stderr when the call is
-    refused, the step cannot be printed, GitHub cannot be read again, or the
-    run file cannot be written. read reads the repository and fresh reads
+    refused, the step cannot be printed, GitHub cannot be read again, a
+    version of the unit's files cannot be kept, or the run file cannot be
+    written. read reads the repository and fresh reads
     the open pull requests and the local heads again, and a test passes
     functions of its own.
     """
