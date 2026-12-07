@@ -2,7 +2,7 @@
 """Read what the seed of a katai unit acts on, for the step script of `kt-start`.
 
 The values come from git, from GitHub through `gh`, from the repository's
-plans folder, from the local note, and from katai's manifest and the user's
+unit folders, from the local note, and from katai's manifest and the user's
 file of models. `state_or_stop` returns them as a
 State, or a Stop where the stage cannot run here: a folder that is no
 repository of its own, a bare main checkout, an origin on no GitHub host, or
@@ -90,26 +90,40 @@ SEARCH_LIMIT = 1000
 # An item key of a tracker, such as "ABC-123", in a branch name or a title.
 ITEM_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2,})-[0-9]+")
 
-PLAN_KEYS = ("Status", "Item", "Unit", "Branch", "Base")
+PLAN_KEYS = ("Status", "Item", "Branch", "Base")
 # A plan's header lines come first in the file, so a key further down is text.
 PLAN_HEADER_LINES = 20
-CHECK_FILE_SUFFIXES = ("-read-1.md", "-read-2.md", "-audit.md", "-audit-code.md",
-                       "-audit-tests.md", "-plan-attack.md", "-build-attack.md")
 
 NOTE_PATH = os.path.join(".katai", "AGENTS.md")
 # Where an earlier version of katai kept the note. The seed moves a note it
 # finds there to NOTE_PATH.
 EARLIER_NOTE_PATH = os.path.join(".claude", "AGENTS.md")
 RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
-# The endings of a plan's file and of a seed report's file in the plans
-# folder.
+# The seed report is `seed.md` at the top of a unit's folder, and a plan is
+# `<issue>-plan.md` beside it.
 PLAN_SUFFIX = "-plan.md"
-SEED_SUFFIX = "-seed.md"
-# The ending and the first line of the file in the lessons folder that marks
-# a unit as waiting for its postmortem, copies of those of the build's step
-# script, which writes the file. A test pins the copies to the build's.
-HANDED_SUFFIX = "-handed.md"
-UNIT_LINE = "Unit: %s"
+SEED_FILE = "seed.md"
+# The file that marks a unit as waiting for its postmortem, a copy of the
+# build's `HANDED_FILE`, which writes it. A test pins the copy to the build's.
+HANDED_FILE = "handed.md"
+# The folder of the repository's katai folder that holds one folder per unit.
+UNITS_FOLDER = "units"
+# The name of a unit's folder: a number of four digits, a hyphen and the
+# unit's slug, such as `0001-unit-folders`.
+UNIT_FOLDER_NAME = re.compile(r"([0-9]{4})-(.+)")
+# The highest number that the four digits of `UNIT_FOLDER_NAME` hold.
+LAST_UNIT_NUMBER = 9999
+
+
+def unit_folder_name(number, unit):
+    """Return the name of the folder of the unit with the slug unit under
+    number, in the form that `UNIT_FOLDER_NAME` reads."""
+    return "%04d-%s" % (number, unit)
+
+# The heading of the seed report's section of issues, and the slug of an
+# issue in it, as the step `report` asks for them.
+ISSUES_HEADING = "# Issues"
+ISSUE_SLUG = re.compile(r"\bslug: (\S+)")
 
 Checkout = namedtuple("Checkout", "top main worktrees")
 # The local note of the main checkout. Its text is None where the file does not
@@ -125,8 +139,9 @@ Stop = namedtuple("Stop", "reason")
 # What the seed decides on, apart from the values it shows.
 # - by_label maps a label, such as "base" or "recent", to its values in the
 #   order they were read.
-# - plans holds one mapping per plan with its file and its header keys, and
-#   seed_reports the file names of the seed reports.
+# - plans holds one mapping per plan with its unit, its file, its path and its
+#   header keys, and seed_reports one mapping per seed report with its unit
+#   and the slugs of its issues.
 # - branches holds one mapping per local branch other than the base, and one
 #   per plan's branch that is gone from this clone: its name, the state and
 #   the number of its pull request, the worktree that holds it, whether it is
@@ -141,8 +156,8 @@ Stop = namedtuple("Stop", "reason")
 #   model to those roles.
 # - handover_tools maps each installed agent whose install recorded a
 #   handover tool to that tool.
-# - waiting holds the units with a handed file in the lessons folder, in the
-#   order of their files. It is None where the folder could not be read.
+# - waiting holds the units whose folder holds a handed file, in the order of
+#   their folders. It is None where the units folder could not be read.
 State = namedtuple("State", "by_label plans seed_reports branches pulls note model_lines"
                    " roles_without_model handover_tools waiting")
 # The roles in which the seed's scouts run.
@@ -206,20 +221,39 @@ def state_dir(home, host, repo):
     return os.path.join(home, *STATE_FOLDER, host, owner, name)
 
 
-def plans_dir(home, host, repo):
-    """Return the plans folder of a repository, inside the repository's katai folder."""
-    return os.path.join(state_dir(home, host, repo), "plans")
-
-
-def lessons_dir(home, host, repo):
-    """Return the lessons folder of a repository, inside the repository's katai folder."""
-    return os.path.join(state_dir(home, host, repo), "lessons")
+def units_dir(home, host, repo):
+    """Return the folder that holds one folder per unit of the repository, inside the repository's katai folder."""
+    return os.path.join(state_dir(home, host, repo), UNITS_FOLDER)
 
 
 def state_lines(home, host, repo):
-    """Return the lines of the three folders of the repository's katai folder."""
+    """Return the lines of the two folders of the repository's katai folder."""
     return ["%s: %s" % (name, os.path.join(state_dir(home, host, repo), name))
-            for name in ("plans", "lessons", "worktrees")]
+            for name in (UNITS_FOLDER, "worktrees")]
+
+
+def latest_folders(names):
+    """Return the newest folder of each unit slug among names, the entries of
+    the units folder, as a mapping from the slug to the folder's name. The
+    folder with the highest number is the newest, so `0001-a` and `0003-a`
+    give `a` the folder `0003-a`. A name that is not four digits, a hyphen
+    and a slug, such as `notes`, belongs to no unit. Only the newest folder
+    of a slug can hold a unit in flight, because the seed refuses a slug
+    while a unit, seed report or plan of that slug is in flight."""
+    latest = {}
+    for name in sorted(n for n in names if UNIT_FOLDER_NAME.fullmatch(n)):
+        # Two folders of one slug differ only in their four digits, so the
+        # sorted names bring the higher number last.
+        latest[UNIT_FOLDER_NAME.fullmatch(name).group(2)] = name
+    return latest
+
+
+def next_number(names):
+    """Return the number of a new unit folder: the highest number among
+    names, the names of the entries of the units folder, plus one, or 1 where
+    none is a unit folder."""
+    return max((int(m.group(1)) for m in map(UNIT_FOLDER_NAME.fullmatch, names) if m),
+               default=0) + 1
 
 
 def same_path(a, b):
@@ -493,9 +527,25 @@ def plan_header(text):
     return values
 
 
-def plan_of(name, text):
-    """Return a plan as a mapping: its file name and its header values by key."""
-    return {"file": name, **plan_header(text)}
+def plan_of(unit, folder, name, text):
+    """Return the plan in file `name` of `folder` as a mapping: the unit's
+    slug, the file's name and absolute path, and the plan's header values by
+    key."""
+    return {"unit": unit, "file": name, "path": os.path.join(folder, name), **plan_header(text)}
+
+
+def seed_report_of(unit, text):
+    """Return a seed report as a mapping: its unit, the slug of its folder,
+    and the slugs of the issues in its Issues section."""
+    lines = text.split("\n")
+    if ISSUES_HEADING not in lines:
+        return {"unit": unit, "issues": []}
+    start = lines.index(ISSUES_HEADING) + 1
+    # The section ends at the next heading of its level.
+    end = next((i for i in range(start, len(lines)) if lines[i].startswith("# ")), len(lines))
+    return {"unit": unit,
+            "issues": [m.group(1) for line in lines[start:end] for m in [ISSUE_SLUG.search(line)]
+                       if m]}
 
 
 def section_headings(text):
@@ -997,48 +1047,60 @@ def read_docs(call, top):
             "submodules: %d" % submodule_count(read_file(os.path.join(top, ".gitmodules")) or "")]
 
 
-def read_plans(folder):
-    """Return (the plans, the seed reports, None) of the plans folder, or
-    ([], [], reason) where it cannot be read. A folder that does not exist yet
-    holds no plan."""
+def listed(folder):
+    """Return (the sorted names of folder's entries, None), or (None, reason)
+    where the folder cannot be listed. A folder that does not exist yet holds
+    no entry."""
     try:
-        names = sorted(n for n in os.listdir(folder) if os.path.isfile(os.path.join(folder, n)))
-    except FileNotFoundError:
-        names = []
-    except OSError as e:
-        return [], [], "%s: %s" % (folder, e.strerror or e)
-    plans = [plan_of(n, read_file(os.path.join(folder, n)) or "")
-             for n in names if n.endswith(PLAN_SUFFIX)]
-    return plans, [n for n in names if n.endswith(SEED_SUFFIX)], None
-
-
-def names_unit(text, unit):
-    """Return whether the first line of text is `Unit: <unit>`. text is None
-    for a file that could not be read, which names no unit."""
-    return (text or "").splitlines()[:1] == [UNIT_LINE % unit]
-
-
-def waiting_units(names, read):
-    """Return the units with a handed file, in the order of names, the names
-    of the lessons folder's files. read is a function that returns the text
-    of one file by its name, or None."""
-    units = [n[: -len(HANDED_SUFFIX)] for n in names if n.endswith(HANDED_SUFFIX)]
-    # The record of a unit `x-handed` is `x-handed.md`, so only a first line
-    # `Unit: x` makes the file the handed file of `x`.
-    return [u for u in units if names_unit(read(u + HANDED_SUFFIX), u)]
-
-
-def read_waiting(folder):
-    """Return (the units with a handed file in the lessons folder, in the
-    order of their files, None), or (None, reason) where the folder cannot be
-    read. A folder that does not exist yet holds no handed file."""
-    try:
-        names = sorted(os.listdir(folder))
+        return sorted(os.listdir(folder)), None
     except FileNotFoundError:
         return [], None
     except OSError as e:
         return None, "%s: %s" % (folder, e.strerror or e)
-    return waiting_units(names, lambda n: read_file(os.path.join(folder, n))), None
+
+
+def unit_folders(units):
+    """Return (the folder of each slug in units, as a mapping from the slug
+    to the folder's absolute path, None), or (None, reason) where the folder
+    cannot be listed. A units folder that does not exist yet holds no unit."""
+    names, reason = listed(units)
+    if names is None:
+        return None, reason
+    folders = [n for n in names if os.path.isdir(os.path.join(units, n))]
+    return {u: os.path.join(units, n) for u, n in latest_folders(folders).items()}, None
+
+
+def read_plans(units):
+    """Return (the plans, the seed reports, None) of every unit folder in
+    units, or ([], [], reason) where a folder cannot be read."""
+    folders, reason = unit_folders(units)
+    if folders is None:
+        return [], [], reason
+    plans, reports = [], []
+    for unit, folder in sorted(folders.items(), key=lambda f: f[1]):
+        names, reason = listed(folder)
+        # A unit folder that cannot be listed stops the read with its path,
+        # as the units folder does.
+        if names is None:
+            return [], [], reason
+        plans += [plan_of(unit, folder, n, read_file(os.path.join(folder, n)) or "")
+                  for n in names if n.endswith(PLAN_SUFFIX)]
+        # Every seed report is `seed.md`, so the read keeps the report's unit
+        # and drops its file name.
+        if SEED_FILE in names:
+            reports.append(seed_report_of(unit, read_file(os.path.join(folder, SEED_FILE)) or ""))
+    return plans, reports, None
+
+
+def read_waiting(units):
+    """Return (the units whose folder holds a handed file, in the order of
+    their folders, None), or (None, reason) where the units folder cannot be
+    read."""
+    folders, reason = unit_folders(units)
+    if folders is None:
+        return None, reason
+    return [u for u, f in sorted(folders.items(), key=lambda f: f[1])
+            if os.path.isfile(os.path.join(f, HANDED_FILE))], None
 
 
 def exclude_state(result):
@@ -1173,8 +1235,8 @@ def read_state(call, pool, checkout, github, home, since):
     merged = pool.submit(read_merged, call, repo, base)
     tree = read_tree(call)
     local_branches, branches_reason = read_local_branches(call, base)
-    plans, seed_reports, plans_reason = read_plans(plans_dir(home, host, repo))
-    waiting, waiting_reason = read_waiting(lessons_dir(home, host, repo))
+    plans, seed_reports, plans_reason = read_plans(units_dir(home, host, repo))
+    waiting, waiting_reason = read_waiting(units_dir(home, host, repo))
     docs = read_docs(call, checkout.top)
     note = read_note(call, checkout)
     # A file of models that cannot be read raises RoleError, which

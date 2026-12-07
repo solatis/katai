@@ -64,23 +64,25 @@ This file is for agents that change katai itself.
   session. So `kt-plan` needs `kt-build` beside it too (record 0022). Its
   tests are in its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-build/` is the build stage in that form. Its step script builds
-  every issue of a unit, the set of issues that the plans' `Unit:` line ties
-  together, in one worktree of the unit, and switches that worktree from
-  branch to branch. The worktree is `unit-<slug>` in `worktrees/` of katai's
-  state folder, unless a checkout already holds a branch of the unit. Before
+  every issue of a unit in one worktree of the unit, and switches that
+  worktree from branch to branch. The issues of a unit are those whose plans
+  lie in the unit's folder, `units/<number>-<unit>/` of katai's state
+  folder, where the number is the one the seed gave the unit. The worktree
+  is `unit-<slug>` in `worktrees/` of katai's state folder, unless a
+  checkout already holds a branch of the unit. Before
   the guided review of each pull request, the build's step `how-it-works`
   shows "How it works", which follows one input through the new code. The
   cold reader reads it first, through the kind of task `read-explanation` of
-  `reader_task.py`. Its text and the reader's answer are files of the plans
-  folder (record 0026). The
+  `reader_task.py`. The build writes How it works into the unit's folder,
+  and the reader's task and answer into the unit's `checks/` folder (records
+  0026 and 0028). The
   script marks a plan `Status: reviewed` when the session runs the command of
   the owner's approval of its guided review, which carries
   `--reviewed <issue>`. The build-stage message is the build's report to the
   owner on each pull request of the run. Its step `message` writes the unit's
-  handed file, `<unit>-handed.md`, which marks the unit as waiting for its
-  postmortem, into the lessons folder, the folder of katai's state folder that
-  holds the lessons of the repository's units, once every plan of the unit
-  reads reviewed. After the message, where the checks of every pull request's
+  handed file, `handed.md`, which marks the unit as waiting for its
+  postmortem, into the unit's folder, once every plan of the unit reads
+  reviewed. After the message, where the checks of every pull request's
   head commit have also passed, the step `handover` hands the session over
   where the install recorded a handover tool, with a text that ends by running
   the step script of `kt-postmortem` for the unit, or runs that script in the
@@ -98,14 +100,15 @@ This file is for agents that change katai itself.
 - `skills/kt-postmortem/` is the postmortem stage in that form. The build
   opens it for a unit once every plan of the unit reads `Status: reviewed` and
   every head is green, and the owner types it to resume. It finds a unit by
-  `<unit>-handed.md` in the lessons folder, which the build writes when it
-  prints its step `message` for a unit whose plans all read `Status: reviewed`
-  and whose record, the `<unit>.md` that the postmortem writes, is absent.
-  Opened for a named unit without that file, whose postmortem ran or was never
-  asked for, it goes to its step `handover`, which opens the merge, where
+  `handed.md` in the unit's folder, which the build writes when it prints its
+  step `message` for a unit whose plans all read `Status: reviewed` and whose
+  record, the `postmortem.md` that the postmortem writes, is absent.
+  When the owner names a unit that has no handed file, because its postmortem
+  ran or was never asked for, it goes to its step `handover`, which opens the
+  merge, where
   every plan of the unit reads `Status: reviewed`. It keeps one run file, the
   file in katai's state folder where `open` keeps what it read, per checkout
-  and unit. It resumes from `<unit>-candidates.md`, the file of the unit's
+  and unit. It resumes from `candidates.md`, the file of the unit's
   candidate lessons and the owner's answer to them, at the step where the
   owner picks the lessons, the step where its reader, the subagent
   `kt-remark-reader`, drafts the record, or the step that writes the record.
@@ -237,6 +240,12 @@ that repository's instruction file.
   2026-12-02, and with the plans of the stage handoffs, 2026-12-03).
 - An edit in a `kt-` folder reaches an agent when
   `uv run install.py install <agent>` runs again from the clone.
+- Rule 3 of `tests.md` counts a test with a real dependency, such as a
+  folder on disk, as an integration test, and katai departs from it here: a
+  test of a stage's scripts that reads or writes a temporary folder it
+  creates counts as a unit test, because the
+  repository runs all tests of a scripts folder as one kind (owner,
+  2026-12-07).
 - A sentence that several stages follow stands in the frame of each, and a
   change to it changes each frame that holds it.
 - What the overhaul to stage skills left for later is listed in the

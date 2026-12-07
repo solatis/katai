@@ -1,4 +1,5 @@
-More than one unit waits for its postmortem in the lessons folder:
+More than one unit has a handed file in its folder, which marks it as
+waiting for its postmortem:
 
 {{units}}
 

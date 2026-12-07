@@ -29,7 +29,8 @@ where shared:
   katai: no stage, plan or local note, no workflow fact, and no sentence
   that asks anyone to use katai or a coding assistant, or to keep items or
   milestones through one.
-- A lesson goes into katai's lessons folder only.
+- A lesson goes only into the postmortem's record, in the unit's folder of
+  katai's state folder.
 - A rule of a skill the owner invoked stays in the seed report and the
   plans, because the next unit may run without that skill. So does the
   skill that takes a step for one unit, on its `steps:` line.

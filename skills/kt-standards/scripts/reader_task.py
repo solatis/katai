@@ -378,6 +378,9 @@ def main(argv=None, home=None):
         fragments = kind.fragments(request)
         text = task_text(fragments, kind.placeholders(request), read_fragments(fragments))
         lines = dispatch_lines(kind.subagent, read_model_line(READER_ROLE, home), args.out)
+        # The unit's `checks/` folder does not exist before the unit's first
+        # reader runs.
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         # The file is written only after the task and the model line are
         # computed, so that a wrong call or a file of models that cannot be
         # read leaves no task and prints no line that starts a reader.

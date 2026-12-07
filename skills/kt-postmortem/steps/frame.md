@@ -32,14 +32,15 @@ This stage runs the postmortem of one unit: a reader that has not seen this
 session lists the lessons that the owner's remarks on the unit's reviews
 suggest, the owner picks which to capture, and the reader drafts the unit's
 record from the pick. Then the stage opens the merge of the unit. The step
-script reads where the postmortem stands from the files of the lessons
-folder, the folder outside every checkout where katai keeps the lessons of
-the repository.
+script reads where the postmortem stands from the files of the unit's
+folder, the folder outside every checkout where katai keeps the plans, the
+record and the tasks and answers of the readers of one unit of the
+repository.
 
-The state comes from the lessons folder, the plans folder and GitHub, never
-from the conversation. The stage writes only the files its steps name in the
-lessons folder, and only its step `handover` may add to a plan a fact that the
-merge needs. It changes no tracked file, writes no rule file, makes no
+The state comes from the unit folders and GitHub, never from the
+conversation. The stage writes only the files its steps name in the unit's
+folder, and only its step `handover` may add to a plan a fact that the merge
+needs. It changes no tracked file, writes no rule file, makes no
 commit, and posts nothing on GitHub.
 
 A chat message ("go", "ok", "yes", "proceed") opens no stage, whatever its
@@ -74,7 +75,7 @@ conversation.
 
 - No stage asks the owner for a rule change, and a stage that runs in a
   repository other than katai's own clone never edits katai.
-- A lesson stays in the lessons folder and is never committed into a
+- A lesson stays in the unit's folder and is never committed into a
   repository. It is input for a later change of documentation, code or
   structure. Write no lesson into a memory note, a note that the coding
   agent keeps across sessions. Such a note may point at a rule.

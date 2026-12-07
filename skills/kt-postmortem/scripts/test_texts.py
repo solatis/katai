@@ -1,8 +1,8 @@
 """Tests of the texts of `kt-postmortem` against the table of steps, against
-the build's step script and through the task script."""
+the scripts of the stages that write a unit's files and through the task
+script."""
 
 import contextlib
-import importlib.util
 import io
 import os
 import re
@@ -31,26 +31,19 @@ def write_models(home):
         f.write('{"pi": {"judge": "p/strong"}}')
 
 
-def build_modules():
-    """Return the build's `state` and `step` modules of the clone, loaded by
-    their paths under names of their own. The build's step script imports
-    `state`, which is this skill's module by that name, so the build's
-    `state` stands under that name while its step script loads, and this
-    skill's module stands there again afterwards."""
-    folder = os.path.join(SKILLS, "kt-build", "scripts")
-    modules = []
-    for name in ("state", "step"):
-        spec = importlib.util.spec_from_file_location("build_" + name,
-                                                      os.path.join(folder, name + ".py"))
-        modules.append(importlib.util.module_from_spec(spec))
-    own = sys.modules["state"]
-    sys.modules["state"] = modules[0]
-    try:
-        for module in modules:
-            module.__spec__.loader.exec_module(module)
-    finally:
-        sys.modules["state"] = own
-    return modules
+def constant_in(skill, name):
+    """Return the value of the constant name as the scripts of skill define
+    it at the start of a line: the string of `NAME = "..."`, or the pattern of
+    `NAME = re.compile(r"...")`, or None where no script defines it."""
+    folder = os.path.join(SKILLS, skill, "scripts")
+    form = re.compile(r'^%s = (?:re\.compile\(r)?"([^"]+)"\)?$' % name, re.M)
+    for script in sorted(os.listdir(folder)):
+        if script.endswith(".py") and not script.startswith("test_"):
+            with open(os.path.join(folder, script)) as f:
+                found = form.search(f.read())
+            if found:
+                return found.group(1)
+    return None
 
 
 class StepTextsTest(unittest.TestCase):
@@ -128,29 +121,17 @@ class TextsOfTheCloneTest(unittest.TestCase):
                     text = f.read()
                 self.assertIn('Bash(python3 "%s" *)' % step.merge_script(script), text)
 
-    def test_the_form_of_the_handed_file_is_the_builds(self):
-        # The build's step script writes the handed file, and this stage
-        # finds a unit by its name and its `Unit:` line.
-        with open(os.path.join(SKILLS, "kt-build", "scripts", "step.py")) as f:
-            build = f.read()
-        for name in ("HANDED_SUFFIX", "UNIT_LINE"):
+    def test_each_copied_file_name_equals_the_name_its_writer_uses(self):
+        # Each row names a constant of this stage and the stage that is its
+        # home: the build writes the handed file, the plan stage the plans
+        # and the checks folder, and the seed numbers the unit folders.
+        rows = {"HANDED_FILE": "kt-build", "PLAN_SUFFIX": "kt-plan",
+                "CHECKS_FOLDER": "kt-plan", "UNITS_FOLDER": "kt-start",
+                "UNIT_FOLDER_NAME": "kt-start"}
+        for name, home in rows.items():
             with self.subTest(name):
-                found = re.search(r'^%s = "([^"]+)"$' % name, build, re.M)
-                self.assertEqual(found.group(1), getattr(postmortem_state, name))
-
-    def test_the_unit_of_a_plan_is_the_builds(self):
-        # The texts are a plan with a `Unit:` line, one without, one whose
-        # line is empty, and one that names the key twice.
-        build_state, build_step = build_modules()
-        plans = {"a-plan.md": "Status: reviewed\nUnit: u\n",
-                 "solo-plan.md": "Status: approved\n",
-                 "b-plan.md": "Unit:\nStatus: reviewed\n",
-                 "c-plan.md": "Unit: u\nUnit: w\n"}
-        for name, text in plans.items():
-            with self.subTest(name):
-                built = build_step.unit_of_plan({"file": name,
-                                                 **build_state.plan_header(text)})
-                self.assertEqual(postmortem_state.plan_unit_and_status(name, text)[0], built)
+                own = getattr(postmortem_state, name)
+                self.assertEqual(constant_in(home, name), getattr(own, "pattern", own))
 
     def run_task(self, which):
         """Return the text of the task that `postmortem_task.main` writes for
@@ -163,7 +144,10 @@ class TextsOfTheCloneTest(unittest.TestCase):
         # The folder of the test stands for both the checkout and the home.
         path = step.run_path(self.root, "u", self.root)
         step.write_run(path, state, {"unit": "u"})
-        out = os.path.join(self.root, "task.md")
+        # The script writes the task wherever `--out` names, so the path
+        # need not be the State's unit folder. It lies in a checks folder
+        # that does not exist yet, which the script creates.
+        out = os.path.join(self.root, "0001-u", "checks", "postmortem-task.md")
         write_models(self.root)
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
@@ -193,6 +177,11 @@ class TextsOfTheCloneTest(unittest.TestCase):
         self.assertEqual(len(err.getvalue().splitlines()), 1)
         self.assertEqual(printed.getvalue(), "")
         self.assertFalse(os.path.exists(out))
+
+    def test_a_task_lands_in_a_checks_folder_that_does_not_exist_yet(self):
+        # run_task fails where the script writes no task, so a text that it
+        # returns is the task in the folder that the script created.
+        self.assertIn("### The `draft` pass", self.run_task("draft"))
 
     def test_both_passes_of_the_postmortem_task_fill(self):
         for which in postmortem_task.PASSES:

@@ -24,12 +24,13 @@ MODEL_LINES = {"explore": "model: explore -- claude haiku", "trace": "model: tra
 
 
 def a_state(note=NOTE, milestones="0 open", plans=(), seed_reports=(), branches=(), pulls=(),
-            tracked="0", sync="0 0", unset=None, tools=None, plans_folder="/h/plans",
+            tracked="0", sync="0 0", unset=None, tools=None, units_folder="/h/units",
             waiting=()):
     """Return a State with the values that the steps decide on, and others as the read gives them.
-    waiting holds the units with a handed file in the lessons folder."""
+    waiting holds the units whose folder holds a handed file, and None stands
+    for a units folder that could not be read."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
-                "plans": [plans_folder], "lessons": ["/h/lessons"], "milestones": [milestones],
+                "units": [units_folder], "milestones": [milestones],
                 "tracked changes": [tracked], "base vs origin": [sync], "merge style": ["squash"]}
     return State(by_label, list(plans), list(seed_reports), list(branches), list(pulls), note,
                  dict(MODEL_LINES), dict(unset or {}), dict(tools or {}),
@@ -41,8 +42,14 @@ ISSUES = ("# Issues\n\n1. Retry uploads   (new)\n     slug: retry   branch: retr
 
 
 def plan(name, status="approved", branch=None, base="main", unit="u", item="none"):
-    return {"file": name + "-plan.md", "Status": status, "Item": item, "Unit": unit,
-            "Branch": branch or name, "Base": base}
+    return {"unit": unit, "file": name + "-plan.md", "path": "/h/units/0001-%s/%s-plan.md"
+            % (unit, name), "Status": status, "Item": item, "Branch": branch or name,
+            "Base": base}
+
+
+def report(unit, issues=()):
+    """Return a seed report as the State holds it."""
+    return {"unit": unit, "issues": list(issues)}
 
 
 def branch(name, state="no pull request", number=None, commits=0, worktree=None):
@@ -209,23 +216,18 @@ class StageOfTest(unittest.TestCase):
         # Each row holds the plan, its pull request's checks, the units with
         # a handed file, and the command. The unit of the plans is u, which
         # `plan` gives each plan.
-        no_unit = {**plan("a", status="reviewed"), "Unit": None}
         cases = {"a reviewed plan": (plan("a", status="reviewed"), "SUCCESS", [], "kt-merge a"),
                  "an approved plan": (plan("a"), "SUCCESS", [], "kt-build a"),
                  "a reviewed plan of a waiting unit": (
                      plan("a", status="reviewed"), "SUCCESS", ["u"], "kt-postmortem u"),
                  "a reviewed plan of another waiting unit": (
                      plan("a", status="reviewed"), "SUCCESS", ["w"], "kt-merge a"),
-                 # The build writes `<slug>-handed.md` for a plan without a
-                 # `Unit:` line.
-                 "a reviewed plan without a unit, whose slug waits": (
-                     no_unit, "SUCCESS", ["a"], "kt-postmortem a"),
                  "a red head of a waiting unit": (
                      plan("a", status="reviewed"), "FAILURE", ["u"], "kt-build a"),
-                 # None stands for a lessons folder that could not be read.
-                 "a reviewed plan and an unread lessons folder": (
+                 # None stands for a units folder that could not be read.
+                 "a reviewed plan and an unread units folder": (
                      plan("a", status="reviewed"), "SUCCESS", None, "kt-postmortem u once the "
-                     "lessons folder can be read")}
+                     "units folder can be read")}
         for name, (p, checks, waiting, expected) in cases.items():
             with self.subTest(name):
                 command = step.stage_of(p, [branch("a", "open", number=5, commits=2)],
@@ -244,14 +246,10 @@ class InFlightAndLeftoversTest(unittest.TestCase):
         # Each row holds the State's lists, the names in flight and the
         # leftovers.
         cases = {
-            "a seed report that a plan names": (
-                {"plans": [a], "seed_reports": ["u-seed.md"]}, ["a-plan.md"], []),
-            "a seed report that no plan names": (
-                {"seed_reports": ["v-seed.md"]}, ["v-seed.md"], []),
-            # A plan without a `Unit:` line is the unit of its slug.
-            "a seed report of a plan without a unit": (
-                {"plans": [{**plan("solo"), "Unit": None}], "seed_reports": ["solo-seed.md"]},
-                ["solo-plan.md"], []),
+            "a seed report of a unit with a plan": (
+                {"plans": [a], "seed_reports": [report("u")]}, ["a-plan.md"], []),
+            "a seed report of a unit without a plan": (
+                {"seed_reports": [report("v")]}, ["seed report of v"], []),
             "a pull request that a plan names": (
                 {"plans": [a], "pulls": [pull(3, "a")]}, ["a-plan.md"], []),
             "a pull request that no plan names": (
@@ -268,13 +266,23 @@ class InFlightAndLeftoversTest(unittest.TestCase):
             # after a typed `kt-merge`, while the unit u still has its plan.
             "a waiting unit without a plan": (
                 {"plans": [a], "waiting": ["u", "w"]}, ["a-plan.md", "unit w"], []),
-            "an unread lessons folder": ({"waiting": None}, ["handed files"], []),
+            # An unread units folder may hide units that wait for their
+            # postmortem, so the list has one entry that leaves them to the
+            # owner.
+            "an unread units folder": ({"waiting": None}, ["handed files"], []),
         }
         for name, (lists, in_flight, leftovers) in cases.items():
             with self.subTest(name):
                 s = a_state(**lists)
                 self.assertEqual([e[0] for e in step.in_flight(s)], in_flight)
                 self.assertEqual(step.leftovers(s), leftovers)
+
+    def test_the_slugs_in_flight_hold_units_issues_and_plans(self):
+        # The issue retry has only a seed report, so no plan or branch holds
+        # its slug yet.
+        s = a_state(seed_reports=[report("x", ["retry"])], plans=[plan("a-x", unit="a")],
+                    waiting=["w"])
+        self.assertEqual(step.slugs_in_flight(s), ["a", "a-x", "retry", "w", "x"])
 
     def test_a_waiting_unit_without_a_plan_names_its_postmortem(self):
         s = a_state(waiting=["w"])
@@ -391,7 +399,8 @@ class MainTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         self.home = os.path.join(self.root, "home")
         os.makedirs(self.home)
-        self.state = a_state()
+        self.units = os.path.join(self.home, "units")
+        self.state = a_state(units_folder=self.units)
 
     def call(self, *argv):
         """Run main with argv and return the status, stdout and stderr."""
@@ -414,13 +423,86 @@ class MainTest(unittest.TestCase):
         self.call("open")
         self.call("challenge", "--unit", "upload-retries")
         _, out, _ = self.call("report")
-        self.assertIn("/h/plans/upload-retries-seed.md", out)
+        self.assertIn(os.path.join(self.units, "0001-upload-retries", "seed.md"), out)
+
+    def test_a_resumed_report_writes_into_the_folder_it_claimed(self):
+        self.call("open")
+        self.call("challenge", "--unit", "a")
+        self.call("report")
+        _, out, _ = self.call("report")
+        self.assertEqual(os.listdir(self.units), ["0001-a"])
+        self.assertEqual(self.facts_of_run()["unit_folder"], os.path.join(self.units, "0001-a"))
+        self.assertIn(os.path.join(self.units, "0001-a", "seed.md"), out)
+
+    def test_a_reshape_after_the_report_renames_the_claimed_folder(self):
+        # 1. The run claims `0001-old` and writes the report there.
+        # 2. A reshape gives the unit the slug `new`.
+        # 3. The report renames the folder to `0001-new`.
+
+        # 1. claim and write
+        self.call("open")
+        self.call("challenge", "--unit", "old")
+        self.call("report")
+        self.write_report()
+        # 2. reshape
+        self.call("shape")
+        self.call("challenge", "--unit", "new")
+        # 3. report again
+        _, out, _ = self.call("report")
+        self.assertEqual(os.listdir(self.units), ["0001-new"])
+        self.assertIn(os.path.join(self.units, "0001-new", "seed.md"), out)
+        # The report written under the old slug moved with the folder.
+        self.assertEqual(os.listdir(os.path.join(self.units, "0001-new")), ["seed.md"])
+
+    def test_a_claim_past_the_last_number_fails(self):
+        units = os.path.join(self.root, "full")
+        os.makedirs(os.path.join(units, "9999-a"))
+        with self.assertRaises(OSError):
+            step.claim_unit_folder(units, "b")
+        self.assertEqual(os.listdir(units), ["9999-a"])
+
+    def test_two_claims_that_gave_up_one_number_try_two_numbers(self):
+        names = ["0004-x", "0005-a", "0005-b"]
+        self.assertEqual(step.number_after_giving_up(names, "0005-a"), 6)
+        self.assertEqual(step.number_after_giving_up(names, "0005-b"), 7)
+
+    def test_a_run_whose_rename_was_not_recorded_finds_the_renamed_folder(self):
+        os.makedirs(os.path.join(self.units, "0001-new"))
+        facts = {"unit": "new", "unit_folder": os.path.join(self.units, "0001-old")}
+        self.assertEqual(step.claim_or_rename_unit_folder(self.units, facts),
+                         os.path.join(self.units, "0001-new"))
+
+    def test_a_folder_shares_its_number_only_with_another_unit_folder(self):
+        # Each row holds the names of the units folder, the name of the
+        # folder a claim created and whether another folder has its number.
+        rows = {"alone": (["0004-x", "0005-a"], "0005-a", False),
+                "another slug": (["0005-b", "0005-a"], "0005-a", True),
+                "no unit folder": (["0005", "0005-a"], "0005-a", False)}
+        for name, (names, claimed, expected) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(step.shares_number(names, claimed), expected)
+
+    def test_a_claim_takes_the_next_free_number(self):
+        # Each row holds the folders already in the units folder, None for
+        # no units folder, the slug of the new unit and its folder.
+        rows = {"no units folder": (None, "a", "0001-a"),
+                "beside a finished unit": (["0003-a"], "a", "0004-a")}
+        for name, (existing, unit, expected) in rows.items():
+            with self.subTest(name):
+                units = os.path.join(self.root, name)
+                for folder in existing or []:
+                    os.makedirs(os.path.join(units, folder, "x"))
+                path = step.claim_unit_folder(units, unit)
+                self.assertEqual(path, os.path.join(units, expected))
+                self.assertEqual(sorted(os.listdir(units)), sorted((existing or []) + [expected]))
+                # The finished unit's folder keeps the entry it held.
+                for folder in existing or []:
+                    self.assertEqual(os.listdir(os.path.join(units, folder)), ["x"])
 
     def test_the_printed_commands_of_one_path_lead_to_the_handover(self):
         # The path of a description: the argument, the context, the shape,
         # the challenge round, the report and the handover, which reads the
-        # report from the plans folder.
-        self.state = a_state(plans_folder=os.path.join(self.home, "plans"))
+        # report from the unit's folder.
         path = ["the argument describes new work", "the context of the unit is loaded",
                 "each issue is shaped, and the unit has its slug", "the choices are settled"]
         status, out, _ = self.call("open")
@@ -429,24 +511,23 @@ class MainTest(unittest.TestCase):
             status, out, _ = self.call(*argv_of(next_commands(out)[words]))
         self.assertEqual(status, 0)
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["report"].title), out)
-        self.write_report(self.unit_of_run())
-        status, out, err = self.call(*argv_of(next_commands(out)["the report and the note are written"]))
+        self.write_report()
+        status, out, err = self.call(*argv_of(next_commands(out)["the report and the note are written"],
+                                             unit=self.facts_of_run()["unit"]))
         self.assertEqual(status, 0, err)
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["handover"].title), out)
         self.assertNotIn("## Next", out)
 
-    def unit_of_run(self):
-        """Return the unit's slug that the run file of this checkout holds."""
+    def facts_of_run(self):
+        """Return the facts that the run file of this checkout holds."""
         with open(step.run_path(self.root, self.home)) as f:
-            return json.load(f)["facts"]["unit"]
+            return json.load(f)["facts"]
 
-    def write_report(self, unit, issues=ISSUES):
-        """Write the seed report of unit into the plans folder of the State."""
-        folder = self.state.by_label["plans"][0]
-        os.makedirs(folder, exist_ok=True)
-        with open(os.path.join(folder, unit + "-seed.md"), "w") as f:
-            f.write("# Where\n\nunit: %s\n\n# Brief\n\nB.\n\n%s# Decisions\n\nnone\n"
-                    % (unit, issues))
+    def write_report(self, issues=ISSUES):
+        """Write the seed report into the unit's folder that the run claimed."""
+        with open(os.path.join(self.facts_of_run()["unit_folder"], "seed.md"), "w") as f:
+            f.write("# Where\n\ninvoked: none\n\n# Brief\n\nB.\n\n%s# Decisions\n\nnone\n"
+                    % issues)
 
     def test_the_handover_shows_the_issues_and_names_the_resolved_plan_script(self):
         # Each row holds the handover tools that the install recorded, and
@@ -454,10 +535,11 @@ class MainTest(unittest.TestCase):
         cases = {"a tool recorded": ({"claude": "tool-h"}, True), "no tool": ({}, False)}
         for name, (tools, handed) in cases.items():
             with self.subTest(name):
-                self.state = a_state(tools=tools, plans_folder=os.path.join(self.home, "plans"))
+                self.state = a_state(tools=tools, units_folder=self.units)
                 self.call("open")
                 self.call("challenge", "--unit", "u")
-                self.write_report("u")
+                self.call("report")
+                self.write_report()
                 status, out, err = self.call("handover", "--unit", "u")
                 self.assertEqual(status, 0, err)
                 self.assertIn("1. Retry uploads", out)
@@ -472,14 +554,14 @@ class MainTest(unittest.TestCase):
                     self.assertNotIn("/../", resolved)
 
     def test_a_handover_without_a_written_report_names_the_step_report(self):
-        self.state = a_state(plans_folder=os.path.join(self.home, "plans"))
         self.call("open")
         self.call("challenge", "--unit", "u")
+        self.call("report")
         status, out, err = self.call("handover", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertIn("report", err)
         self.assertEqual(out, "")
-        self.write_report("u", issues="")
+        self.write_report(issues="")
         status, _, err = self.call("handover", "--unit", "u")
         self.assertEqual(status, 2)
         self.assertIn("# Issues", err)
@@ -513,7 +595,7 @@ class MainTest(unittest.TestCase):
         status, out, _ = self.call("challenge", "--unit", "b")
         self.assertEqual(status, 0)
         _, out, _ = self.call("report")
-        self.assertIn("/h/plans/b-seed.md", out)
+        self.assertIn(os.path.join(self.units, "0001-b", "seed.md"), out)
 
     def test_a_stop_ends_the_run_of_an_earlier_open(self):
         self.call("open")

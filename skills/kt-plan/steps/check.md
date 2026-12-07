@@ -16,7 +16,7 @@ branch, and its commits assume only what the other plan's commits deliver.
 Run the step check on each plan:
 
 ```
-python3 "{{standards}}/scripts/check_steps.py" --plan "{{plans_folder}}/<slug>-plan.md"
+python3 "{{standards}}/scripts/check_steps.py" --plan "{{unit_folder}}/<slug>-plan.md"
 ```
 
 Fix every finding in the sketches, the table of pieces and the Tests part,
@@ -34,10 +34,10 @@ the coding agent you run in, and no model where the line gives your agent the
 session's model, as `kt-standards/readers.md` says. The command:
 
 ```
-python3 "{{attack_script}}" "{{plans_folder}}/<slug>-plan.md" --out "{{plans_folder}}/<slug>-plan-attack-task.md"
+python3 "{{attack_script}}" "{{unit_folder}}/<slug>-plan.md" --out "{{checks_folder}}/<slug>-plan-attack-task.md"
 ```
 
-Save the answer verbatim as `<slug>-plan-attack.md` in {{plans_folder}}.
+Save the answer verbatim as `<slug>-plan-attack.md` in {{checks_folder}}.
 Close each finding in one of three ways: a change to the plan, a question
 for the step `questions`, or a decline with the `path:line` in the tree
 that refutes the case. A row of the plan refutes no finding, because the
@@ -67,8 +67,8 @@ subagent it names with the `prompt:` line it prints, and no other word, on
 the model that its `model:` line names, as for the attack:
 
 ```
-python3 "{{standards}}/scripts/reader_task.py" audit "{{plans_folder}}/<slug>-plan.md" --focus code --out "{{plans_folder}}/<slug>-plan-audit-code-task.md"
-python3 "{{standards}}/scripts/reader_task.py" audit "{{plans_folder}}/<slug>-plan.md" --focus tests --out "{{plans_folder}}/<slug>-plan-audit-tests-task.md"
+python3 "{{standards}}/scripts/reader_task.py" audit "{{unit_folder}}/<slug>-plan.md" --focus code --out "{{checks_folder}}/<slug>-plan-audit-code-task.md"
+python3 "{{standards}}/scripts/reader_task.py" audit "{{unit_folder}}/<slug>-plan.md" --focus tests --out "{{checks_folder}}/<slug>-plan-audit-tests-task.md"
 ```
 
 Each row is closed in one of three ways: a change to the plan, a Rationale
@@ -76,7 +76,7 @@ row marked `proposal` that names the rule the plan departs from and why, so
 that the owner rules on it in the review, or a decline with its reason. A
 row that a piece is left beside the new code is declined as rule 15 of
 `code.md` says. Save each answer verbatim as `<slug>-plan-audit-code.md` and
-`<slug>-plan-audit-tests.md` in {{plans_folder}}, and append one line per
+`<slug>-plan-audit-tests.md` in {{checks_folder}}, and append one line per
 row, `<row> | changed`, `<row> | proposal` or `<row> | declined: <reason>`.
 The review shows the declined rows as proposals. The
 audits run once per plan, and again after a redirect or an answer of the

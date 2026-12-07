@@ -5,5 +5,5 @@ its sections.
 
 Change no rule file: not katai's, not this repository's instruction files,
 not the owner's own configuration. A picked lesson is no request for a rule
-change, and it goes into no commit. It waits in the lessons folder as input
+change, and it goes into no commit. It waits in the unit's folder as input
 for the later improvement session that "Lessons" names.

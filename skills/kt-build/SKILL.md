@@ -14,7 +14,7 @@ the step script with `--unit <slug>`, which takes the approved plans of that
 unit. The owner's argument,
 where the owner gave one, names the issues: an item, a branch, or a unit's
 slug for all of its issues. Words that name every plan, such as "all plans",
-take every plan of the plans folder. The issue of a plan that is neither
+take every plan of every unit's folder. The issue of a plan that is neither
 approved nor reviewed then stops, and the others go on. Without an argument
 the run takes every plan that reads `Status: approved` or `Status: reviewed`.
 The build writes `reviewed` when the owner approves the build review of the

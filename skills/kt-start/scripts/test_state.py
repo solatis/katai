@@ -3,6 +3,7 @@
 import datetime
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -129,7 +130,7 @@ class ReadStateTest(unittest.TestCase):
         git_in(self.work, "switch", "-q", "-c", "b")
         git_in(self.work, "commit", "-q", "--allow-empty", "-m", "b")
         plans = os.path.join(self.home, ".local", "state", "katai", "github.com", "owner",
-                             "repo", "plans")
+                             "repo", "units", "0001-u")
         self.write(os.path.join(plans, "a-plan.md"), "Status: approved\nBranch: a\nBase: main\n")
         self.write(os.path.join(plans, "b-plan.md"), "Status: approved\nBranch: b\nBase: a\n")
         s = self.read(self.work)
@@ -153,43 +154,87 @@ class ReadStateTest(unittest.TestCase):
         self.assertEqual(s, state.Stop(state.NO_REPOSITORY))
 
 
-class LessonsTest(unittest.TestCase):
-    def test_the_handed_files_name_the_units_that_wait_for_their_postmortem(self):
-        # Each row holds the files of the lessons folder and the units that
-        # wait.
+def make_units(root, folders):
+    """Create a units folder in root with folders, a mapping from each unit
+    folder's name to its files, and return the units folder's path. Each file
+    holds the text that folders gives it, or a header line where folders
+    lists its name alone."""
+    units = os.path.join(root, "units")
+    for folder, files in folders.items():
+        os.makedirs(os.path.join(units, folder), exist_ok=True)
+        named = files if isinstance(files, dict) else {n: "Status: approved\n" for n in files}
+        for name, text in named.items():
+            with open(os.path.join(units, folder, name), "w") as f:
+                f.write(text)
+    return units
+
+
+def draw_names(rng):
+    """Return (names of a units folder, the unit folders among them as
+    (number, slug)). A few slugs each get one or more folders under drawn
+    numbers, as a slug that came back in a later unit does, and names that
+    are no unit folder join them."""
+    # A slug may itself look like a folder's name, as `0001-a` does.
+    slugs = ["a", "b", "a-b", "0001-a"]
+    drawn = {(rng.randrange(1, 30), rng.choice(slugs)) for _ in range(rng.randrange(0, 8))}
+    others = rng.sample(["notes", "1-a", "00001", "x-0002-a"], rng.randrange(0, 3))
+    return sorted(["%04d-%s" % d for d in drawn] + others), drawn
+
+
+class UnitFoldersTest(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="units-")
+        self.addCleanup(shutil.rmtree, self.root)
+
+    def test_a_slug_names_its_latest_folder_and_a_new_unit_the_next_number(self):
+        seed = random.randrange(1 << 32)
+        rng = random.Random(seed)
+        for _ in range(500):
+            names, drawn = draw_names(rng)
+            latest = state.latest_folders(names)
+            self.assertEqual(set(latest), {s for _, s in drawn}, "seed %d" % seed)
+            for slug, folder in latest.items():
+                self.assertEqual(int(folder[:4]), max(n for n, s in drawn if s == slug),
+                                 "seed %d" % seed)
+            self.assertEqual(state.next_number(names), max([n for n, _ in drawn], default=0) + 1,
+                             "seed %d" % seed)
+
+    def test_the_first_unit_of_a_repository_is_number_one(self):
+        self.assertEqual(state.next_number([]), 1)
+
+    def test_the_units_folder_gives_each_plan_its_unit_and_path(self):
+        units = make_units(self.root, {
+            "0001-a": {"seed.md": "# Issues\n\n1. X   (new)\n     slug: x   branch: x\n",
+                       "x-plan.md": "Status: approved\n"},
+            "0002-b": ["y-plan.md"]})
+        plans, reports, reason = state.read_plans(units)
+        self.assertIsNone(reason)
+        self.assertEqual([(p["unit"], p["file"], p["path"]) for p in plans],
+                         [("a", "x-plan.md", os.path.join(units, "0001-a", "x-plan.md")),
+                          ("b", "y-plan.md", os.path.join(units, "0002-b", "y-plan.md"))])
+        self.assertEqual(reports, [{"unit": "a", "issues": ["x"]}])
+
+    def test_the_unit_folders_with_a_handed_file_wait_for_their_postmortem(self):
+        # Each row holds the unit folders with their files, and the units
+        # that wait. None stands for a units folder that does not exist, as
+        # before the first unit's seed report.
         rows = {
-            "a handed file": ({"a-handed.md": "Unit: a\nDate: 2026-12-03\nBranch: a\n"},
-                              ["a"]),
-            # The record of the unit `x-handed` names that unit and not `x`.
-            "the record of a unit x-handed": ({"x-handed.md": "Unit: x-handed\n"}, []),
-            "a Unit line below the first line": ({"d-handed.md": "Date: x\nUnit: d\n"}, []),
-            "a record and candidates": ({"a.md": "Unit: a\n", "a-candidates.md": "Unit: a\n"},
-                                        []),
-            "two handed files": ({"b-handed.md": "Unit: b\n", "a-handed.md": "Unit: a\n"},
-                                 ["a", "b"]),
+            "no units folder": (None, []),
+            "one": ({"0001-u": ["handed.md"]}, ["u"]),
+            # The units come in the order of their folders' numbers, so a
+            # read in the order the row lists them would fail.
+            "two handed files": ({"0002-b": ["handed.md"], "0001-a": ["handed.md"]}, ["a", "b"]),
+            "other files": ({"0001-u": ["seed.md"]}, []),
         }
-        for name, (files, expected) in rows.items():
+        for name, (folders, expected) in rows.items():
             with self.subTest(name):
-                self.assertEqual(state.waiting_units(sorted(files), files.get), expected)
+                root = os.path.join(self.root, name)
+                units = make_units(root, folders) if folders else os.path.join(root, "units")
+                self.assertEqual(state.read_waiting(units), (expected, None))
 
-    def test_a_lessons_folder_on_disk_gives_its_waiting_units(self):
-        # Rows: a folder with a handed file, and a folder that does not
-        # exist, as before the first unit's build review.
-        root = tempfile.mkdtemp(prefix="lessons-")
-        self.addCleanup(shutil.rmtree, root)
-        with open(os.path.join(root, "a-handed.md"), "w") as f:
-            f.write("Unit: a\n")
-        rows = {"a folder with a handed file": (root, ["a"]),
-                "a folder that does not exist": (os.path.join(root, "missing"), [])}
-        for name, (folder, expected) in rows.items():
-            with self.subTest(name):
-                self.assertEqual(state.read_waiting(folder), (expected, None))
-
-    def test_a_lessons_folder_that_cannot_be_read_gives_its_reason(self):
+    def test_a_units_folder_that_cannot_be_read_gives_its_reason(self):
         # A file stands where the folder goes, so listing it fails.
-        root = tempfile.mkdtemp(prefix="lessons-")
-        self.addCleanup(shutil.rmtree, root)
-        path = os.path.join(root, "lessons")
+        path = os.path.join(self.root, "units")
         open(path, "w").close()
         units, reason = state.read_waiting(path)
         self.assertIsNone(units)

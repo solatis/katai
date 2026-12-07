@@ -6,7 +6,7 @@ how the change works as a whole.
 
 The pull request of {{issue}} as GitHub shows it now: {{pull}}.
 
-Where `{{plans_folder}}/{{issue}}-how-it-works.md` exists, an earlier call
+Where `{{unit_folder}}/{{issue}}-how-it-works.md` exists, an earlier call
 wrote it. Read the owner's review channel first, and go by what it shows for
 "How it works" of this pull request:
 
@@ -20,7 +20,7 @@ wrote it. Read the owner's review channel first, and go by what it shows for
   keep the file. Rewrite the places that the reply or the changed code
   reaches, and show it for review again. The cold read does not run again.
 - The text was written and never shown, as where a session was cleared in
-  between: where `{{plans_folder}}/{{issue}}-how-it-works-read.md` exists, fix
+  between: where `{{checks_folder}}/{{issue}}-how-it-works-read.md` exists, fix
   its rows in the text as the paragraphs below say and show it. Otherwise
   have it read cold first.
 - None of these: write it as the paragraphs below say.
@@ -57,12 +57,12 @@ gives back for that line: the quantity 3, the item `widget` and the price
 there it tells the decision that a price is compared in cents, because the
 catalogue stores cents. It ends where the order is stored.
 
-Write the text into `{{plans_folder}}/{{issue}}-how-it-works.md`. Then have it
+Write the text into `{{unit_folder}}/{{issue}}-how-it-works.md`. Then have it
 read cold. The worktree {{worktree}} holds {{branch}}, so the reader finds
 each snippet in its files. In {{worktree}}, run
-`python3 "{{standards}}/scripts/reader_task.py" read-explanation {{plans_folder}}/{{issue}}-how-it-works.md --out {{plans_folder}}/{{issue}}-how-it-works-read-task.md`,
+`python3 "{{standards}}/scripts/reader_task.py" read-explanation {{unit_folder}}/{{issue}}-how-it-works.md --out {{checks_folder}}/{{issue}}-how-it-works-read-task.md`,
 start the reader as `{{standards}}/readers.md` says, and save its answer as
-`{{plans_folder}}/{{issue}}-how-it-works-read.md`. Fix each row of the answer
+`{{checks_folder}}/{{issue}}-how-it-works-read.md`. Fix each row of the answer
 in the text, so that the place where the reader stopped answers its question.
 The text is read once, and a fix is not read again.
 

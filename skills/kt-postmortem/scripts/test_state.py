@@ -2,6 +2,7 @@
 
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import state  # noqa: E402
+import step  # noqa: E402
 
 # The environment of every git command of a test, so that the user's own git
 # configuration changes nothing.
@@ -78,66 +80,95 @@ class ReadCheckoutTest(unittest.TestCase):
         self.assertNotEqual(stop, state.NO_REPOSITORY)
 
 
+def draw_names(rng):
+    """Return (the names of the entries of a units folder, the folder of each
+    slug with its highest number), drawn from rng. The names hold unit
+    folders of a few slugs, a slug that comes back under several numbers, and
+    names that are no unit folder, in a drawn order."""
+    # A slug may hold a hyphen and digits, as `x-0001` does.
+    slugs = ["a", "b", "a-b", "x-0001"]
+    drawn = {(rng.randrange(1, 30), rng.choice(slugs)) for _ in range(rng.randrange(0, 12))}
+    latest = {}
+    for number, slug in sorted(drawn):
+        latest[slug] = "%04d-%s" % (number, slug)
+    # Names without a number of four digits, a hyphen and a slug, such as a
+    # folder that the owner copied there.
+    others = rng.sample(["notes", "001-a", "0001", "0001-", "12345-a", "abcd-a"],
+                        rng.randrange(0, 3))
+    names = ["%04d-%s" % d for d in drawn] + others
+    rng.shuffle(names)
+    return names, latest
+
+
+class LatestFoldersTest(unittest.TestCase):
+    def test_a_slug_names_its_latest_folder(self):
+        seed = random.randrange(1 << 32)
+        rng = random.Random(seed)
+        for _ in range(500):
+            names, latest = draw_names(rng)
+            self.assertEqual(state.latest_folders(names), latest, "seed %d" % seed)
+
+
 class LessonsTest(unittest.TestCase):
-    def test_the_lessons_folder_names_the_waiting_units_and_their_answers(self):
-        # Each row holds the files of the lessons folder, the units that wait
+    def test_the_handed_files_and_the_candidates_name_the_waiting_units_and_their_answers(self):
+        # Each row holds the files of each unit's folder, the units that wait
         # and the state of each candidates file. The candidates files hold
         # the reader's lessons, such as `- L1. Place: x`, which the read does
         # not parse, and the owner's answer below its heading.
         answer = "Unit: %s\n- L1. Place: x\n\n## Owner's answer\n\n2026-12-03\nPicked: %s\n"
         rows = {
-            "a handed file": ({"a-handed.md": "Unit: a\n"}, ["a"], {}),
-            # The record of the unit `x-handed` names that unit and not `x`.
-            "the record of a unit x-handed": ({"x-handed.md": "Unit: x-handed\n"}, [], {}),
-            # The record of the unit `y-candidates` is no candidates file of y.
-            "the record of a unit y-candidates": (
-                {"y-candidates.md": "Unit: y-candidates\n"}, [], {}),
+            "a handed file": ({"a": {"handed.md": "2026-12-03\n"}}, ["a"], {}),
             "candidates that pick lessons": (
-                {"a-handed.md": "Unit: a\n", "a-candidates.md": answer % ("a", "L1")},
+                {"a": {"handed.md": "", "candidates.md": answer % ("a", "L1")}},
                 ["a"], {"a": "picked"}),
             "candidates without an answer": (
-                {"b-handed.md": "Unit: b\n", "b-candidates.md": "Unit: b\n- L1. Place: x\n"},
+                {"b": {"handed.md": "", "candidates.md": "Unit: b\n- L1. Place: x\n"}},
                 ["b"], {"b": "unanswered"}),
             "candidates that pick none": (
-                {"c-handed.md": "Unit: c\n", "c-candidates.md": answer % ("c", "none")},
+                {"c": {"handed.md": "", "candidates.md": answer % ("c", "none")}},
                 ["c"], {"c": "picked none"}),
-            # The record of the unit a ends in neither suffix.
-            "a record": ({"a.md": "Unit: a\n"}, [], {}),
-            "a Unit line below the first line": ({"d-handed.md": "Date: 2026-12-03\nUnit: d\n"},
-                                                 [], {}),
+            "a record": ({"a": {"postmortem.md": "Unit: a\n"}}, [], {}),
             # A lesson that quotes the heading inside its own line holds no
             # answer of the owner.
             "the heading inside a lesson": (
-                {"e-handed.md": "Unit: e\n",
-                 "e-candidates.md": "Unit: e\n- L1. Place: a line of `## Owner's answer`\n"},
+                {"e": {"handed.md": "",
+                       "candidates.md": "Unit: e\n- L1. Place: a line of `## Owner's answer`\n"}},
                 ["e"], {"e": "unanswered"}),
-            "two handed files": ({"b-handed.md": "Unit: b\n", "a-handed.md": "Unit: a\n"},
-                                 ["a", "b"], {}),
+            # The waiting units keep the order of files, which the read
+            # builds in the order of the folders' numbers. The row puts b
+            # first, so a result sorted by slug would fail.
+            "two handed files": ({"b": {"handed.md": ""}, "a": {"handed.md": ""}},
+                                 ["b", "a"], {}),
         }
-        for name, (files, waiting, candidates) in rows.items():
+        for name, (units, waiting, candidates) in rows.items():
             with self.subTest(name):
-                self.assertEqual(state.waiting_and_candidates(sorted(files), files.get),
-                                 (waiting, candidates))
+                files = {u: sorted(texts) for u, texts in units.items()}
+                read = lambda u, n: units[u].get(n)  # noqa: E731
+                self.assertEqual(state.lessons_of(files, read), (waiting, candidates))
 
-    def test_the_plans_folder_gives_the_statuses_of_each_unit(self):
-        # Each row holds the files of the plans folder and the statuses of
+    def test_the_statuses_of_the_plans_are_keyed_by_their_unit(self):
+        # Each row holds the files of each unit's folder and the statuses of
         # each unit that they give.
         rows = {
             "two plans of one unit": (
-                {"a-plan.md": "Status: reviewed\nUnit: u\n",
-                 "b-plan.md": "Status: approved\nUnit: u\n"}, {"u": ["reviewed", "approved"]}),
-            # The build takes the slug of a plan without a `Unit:` line, or
-            # with an empty one, as its unit.
-            "a plan without a unit": ({"solo-plan.md": "Status: reviewed\n"},
-                                      {"solo": ["reviewed"]}),
-            "a plan with an empty unit": ({"solo-plan.md": "Status: reviewed\nUnit:\n"},
-                                          {"solo": ["reviewed"]}),
-            "a seed report and a check file": (
-                {"u-seed.md": "Unit: u\n", "a-audit.md": "Status: x\n"}, {}),
+                {"u": {"a-plan.md": "Status: reviewed\n", "b-plan.md": "Status: approved\n"}},
+                {"u": ["reviewed", "approved"]}),
+            "plans of two units": (
+                {"u": {"x-plan.md": "Status: reviewed\n"},
+                 "v": {"z-plan.md": "Status: approved\n", "seed.md": "Status: x\n"}},
+                {"u": ["reviewed"], "v": ["approved"]}),
+            # The first `Status:` line gives the status, as in the build.
+            "a status named twice": ({"u": {"a-plan.md": "Status: reviewed\nStatus: x\n"}},
+                                     {"u": ["reviewed"]}),
+            "a plan without a status": ({"u": {"a-plan.md": "Base: main\n"}}, {"u": [None]}),
+            "a seed report and a handed file": (
+                {"u": {"seed.md": "Status: x\n", "handed.md": ""}}, {}),
         }
-        for name, (files, expected) in rows.items():
+        for name, (units, expected) in rows.items():
             with self.subTest(name):
-                self.assertEqual(state.unit_statuses_of(sorted(files), files.get), expected)
+                files = {u: sorted(texts) for u, texts in units.items()}
+                read = lambda u, n: units[u].get(n)  # noqa: E731
+                self.assertEqual(state.statuses_by_unit(files, read), expected)
 
     def test_only_the_rules_pull_requests_are_kept(self):
         prs = [{"number": 3, "headRefName": "rules-steps"}, {"number": 4, "headRefName": "fix-x"},
@@ -159,27 +190,43 @@ class ReadStateTest(unittest.TestCase):
         git_in(self.work, "init", "-q", "-b", "main")
         git_in(self.work, "remote", "add", "origin", ADDRESS)
 
+    def units(self):
+        """Return the units folder of the repository below the home folder."""
+        return os.path.join(self.home, ".local", "state", "katai", "github.com", "owner",
+                            "repo", "units")
+
+    def make_units(self, folders):
+        """Create the unit folders that folders names, each with the files it
+        maps to, and give each file the text `Status: reviewed`."""
+        for folder, names in folders.items():
+            os.makedirs(os.path.join(self.units(), folder))
+            for name in names:
+                with open(os.path.join(self.units(), folder, name), "w") as f:
+                    f.write("Status: reviewed\n")
+
     def test_the_read_gives_the_lines_of_the_repository(self):
         prs = [{"number": 3, "headRefName": "rules-steps"}]
         s = state.state_or_stop(self.work, self.home, FakeGh(prs).execute)
-        lessons = os.path.join(self.home, ".local", "state", "katai", "github.com", "owner",
-                               "repo", "lessons")
         self.assertEqual(s.by_label["github"], ["owner/repo"])
         self.assertEqual(s.by_label["owner"], ["own"])
-        self.assertEqual(s.by_label["lessons"], [lessons])
-        self.assertEqual(s.by_label["plans"], [os.path.join(os.path.dirname(lessons), "plans")])
+        self.assertEqual(s.by_label["units"], [self.units()])
         self.assertEqual(s.by_label["checkout"], [os.path.realpath(self.work) + " (main)"])
         self.assertEqual(s.by_label["main"], [os.path.realpath(self.work)])
         self.assertEqual((s.waiting, s.rule_pulls), ([], ["#3 (rules-steps)"]))
 
     def test_the_read_holds_the_statuses_of_the_plans(self):
-        plans = os.path.join(self.home, ".local", "state", "katai", "github.com", "owner",
-                             "repo", "plans")
-        os.makedirs(plans)
-        with open(os.path.join(plans, "a-plan.md"), "w") as f:
-            f.write("Status: reviewed\nUnit: u\n")
+        self.make_units({"0001-u": ["a-plan.md"]})
         s = state.state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertEqual(s.unit_statuses, {"u": ["reviewed"]})
+
+    def test_the_postmortem_takes_the_unit_folder_from_its_read(self):
+        # The unit a came back: its finished unit has its record in 0001-a,
+        # and the later unit, whose plans the merge deleted, waits in 0003-a.
+        self.make_units({"0001-a": ["postmortem.md"], "0003-a": ["handed.md"]})
+        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        values = step.unit_values(s, {"unit": "a", "script": "s.py"})
+        self.assertEqual(s.waiting, ["a"])
+        self.assertEqual(values["unit_folder"], os.path.join(self.units(), "0003-a"))
 
     def write_manifest(self, text):
         """Write the manifest of the install below the home folder and return its path."""

@@ -26,8 +26,9 @@ import subprocess
 import sys
 from collections import namedtuple
 
-from state import (NOTE_PATH, PLAN_SUFFIX, SEED_SUFFIX, STANDARDS, STATE_FOLDER, State, Stop,
-                   from_json, note_case, state_or_stop, to_json)
+from state import (ISSUES_HEADING, LAST_UNIT_NUMBER, NOTE_PATH, PLAN_SUFFIX,
+                   SEED_FILE, STANDARDS, STATE_FOLDER, UNIT_FOLDER_NAME, State, Stop, from_json,
+                   listed, next_number, note_case, state_or_stop, to_json, unit_folder_name)
 # `state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
 
@@ -39,9 +40,6 @@ STEPS_FOLDER = os.path.join(SKILL, "steps")
 STAGE = os.path.basename(SKILL)
 # The run files of every repository lie in one folder of katai's state folder.
 RUNS = STATE_FOLDER + ("runs",)
-# The heading of the seed report's section that the step `handover` shows the
-# owner.
-ISSUES_HEADING = "# Issues"
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
@@ -102,11 +100,9 @@ def item_of(plan):
 
 
 def unit_of_plan(plan):
-    """Return the plan's `Unit:`, or its slug where it has none, as the
-    build reads a plan's unit."""
-    # The build writes `<slug>-handed.md` for a plan without a `Unit:` line,
-    # so the seed matches the waiting units by the same rule.
-    return plan.get("Unit") or slug_of(plan)
+    """Return the unit of a plan: the slug in the name of the unit folder it
+    lies in, `a` for `0001-a`."""
+    return plan["unit"]
 
 
 def branch_and_pull(plan, branches, pulls):
@@ -159,8 +155,8 @@ def stage_of(plan, branches, pulls, waiting):
         # `kt-postmortem` opens the merge itself where no postmortem waits, so
         # its command serves in both cases once the folder can be read.
         if waiting is None:
-            return ("postmortem or merge, unknown because the lessons folder could not be "
-                    "read", "kt-postmortem %s once the lessons folder can be read"
+            return ("postmortem or merge, unknown because the units folder could not be "
+                    "read", "kt-postmortem %s once the units folder can be read"
                     % unit_of_plan(plan))
         # The build marks the unit when its last plan reads reviewed, and the
         # postmortem opens the merge when it ends, so the merge comes after.
@@ -185,22 +181,21 @@ def in_flight(state):
     seed report that no plan names, each open pull request that no plan
     names, and each unit that waits for its postmortem and has no plan
     left."""
-    # A plan without a `Unit:` line is a unit of its own under its slug, as
-    # the build reads it, so its seed report is the slug's.
     units = {unit_of_plan(p) for p in state.plans}
     heads = {p.get("Branch") for p in state.plans}
     entries = [(p["file"],) + stage_of(p, state.branches, state.pulls, state.waiting)
                for p in state.plans]
     pulls = state.pulls or []
-    entries += [(r, "plan waits", "kt-plan") for r in state.seed_reports
-                if r[: -len(SEED_SUFFIX)] not in units]
+    # A unit with a seed report and no plan waits for its plan stage.
+    entries += [("seed report of %s" % r["unit"], "plan waits", "kt-plan")
+                for r in state.seed_reports if r["unit"] not in units]
     if state.pulls is None:
         entries.append(("pull requests", "unknown, because they could not be read",
                         "the owner decides"))
     entries += [("pull request #%s (%s)" % (p["number"], p["head"]), "outside the stages",
                  "the owner decides") for p in pulls if p["head"] not in heads]
     if state.waiting is None:
-        entries.append(("handed files", "unknown, because the lessons folder could not be read",
+        entries.append(("handed files", "unknown, because the units folder could not be read",
                         "the owner decides"))
     # A typed `kt-merge` may land a unit that the build marked before its
     # postmortem ran, and its plans are then gone while its handed file stays.
@@ -321,15 +316,30 @@ def fixed_parts(*names):
     return lambda state, facts: list(names)
 
 
+def slugs_in_flight(state):
+    """Return the slugs in flight in the repository, sorted: the units of the
+    plans, the seed reports and the handed files, the issues of each seed
+    report and the slugs of the plans."""
+    return sorted({unit_of_plan(p) for p in state.plans}
+                  | {r["unit"] for r in state.seed_reports} | set(state.waiting or [])
+                  | {i for r in state.seed_reports for i in r["issues"]}
+                  | {slug_of(p) for p in state.plans})
+
+
 def paths_values(state, facts):
-    """Return the values that several steps name: the folders and the note's
+    """Return the values that several steps name: the units folder, the
+    unit's folder, the slugs in flight, the note's
     place, the unit's slug where the session reported it, and the skill the
-    owner invoked."""
+    owner invoked. The unit's folder is the folder that the step `report`
+    created for the unit and recorded in the run's facts, and a placeholder
+    before that step."""
     # The note's path is the main checkout's path with NOTE_PATH after it.
     main = state.note.path[: -len(NOTE_PATH) - 1]
+    unit_folder = facts.get("unit_folder", "<the unit's folder>")
     return {
-        "plans_folder": labelled(state, "plans"),
-        "lessons_folder": labelled(state, "lessons"),
+        "units_folder": labelled(state, "units"),
+        "unit_folder": unit_folder,
+        "slugs_in_flight": ", ".join(slugs_in_flight(state)) or "none",
         "note_path": state.note.path,
         "earlier_note": state.note.earlier_path,
         "exclude_file": os.path.join(main, ".git", "info", "exclude"),
@@ -428,7 +438,7 @@ def handover_values(state, facts):
     permission rules that the installer writes approve.
     """
     values = in_flight_values(state, facts)
-    report = os.path.join(values["plans_folder"], values["unit"] + SEED_SUFFIX)
+    report = os.path.join(values["unit_folder"], SEED_FILE)
     script = plan_script(facts["script"])
     return {**values, "checkout": labelled(state, "checkout"), "seed_report": report,
             "issues": written_issues(report),
@@ -726,6 +736,101 @@ def checked_unit(facts, unit, step):
                         "to start again" % (facts["unit"], unit))
 
 
+def shares_number(names, name):
+    """Return whether another unit folder among names, the names of the
+    entries of the units folder, has the number of the unit folder name."""
+    return len(folders_of_number(names, name)) > 1
+
+
+def folders_of_number(names, name):
+    """Return the sorted unit folders among names, the names of the entries
+    of the units folder, that have the number of the unit folder name."""
+    number = UNIT_FOLDER_NAME.fullmatch(name).group(1)
+    return sorted(n for n in names
+                  if (m := UNIT_FOLDER_NAME.fullmatch(n)) and m.group(1) == number)
+
+
+def number_after_giving_up(names, name):
+    """Return the lowest number that a claim tries after it gave up the
+    unit folder name, which shares its number with other folders among
+    names. Each folder of that number takes the next number after its place
+    among them, so `0005-a` and `0005-b` try 6 and 7."""
+    number = int(UNIT_FOLDER_NAME.fullmatch(name).group(1))
+    return number + 1 + folders_of_number(names, name).index(name)
+
+
+def claim_unit_folder(units, unit):
+    """Create the folder of a new unit with the slug unit in units under the
+    next free number, creating units first where it does not exist, and
+    return its path. Raises OSError where the folder cannot be created, also
+    where the units folder already holds the number `LAST_UNIT_NUMBER`."""
+    # The claim runs in rounds until one folder keeps its number. Of two
+    # seeds that took one number, at most one keeps it, because the folder
+    # that a seed created before the other listed is seen by the other.
+    #
+    # 1. We list the units folder and take the next number, or a higher one
+    #    where an earlier round gave a number up.
+    # 2. We create the folder of that number. Where a seed of the same slug
+    #    created it first, the round starts again.
+    # 3. We list again, and keep the folder where no other folder has its
+    #    number. Otherwise we give it up, and each of two seeds that saw the
+    #    other tries a number of its own, so the next round parts them.
+    lowest = 1
+    while True:
+        # 1. list and take the next number
+        os.makedirs(units, exist_ok=True)
+        names, reason = listed(units)
+        if names is None:
+            raise OSError(reason)
+        number = max(next_number(names), lowest)
+        # A folder of five digits would match no `UNIT_FOLDER_NAME`, so no
+        # stage would find it and every later claim would take its number.
+        if number > LAST_UNIT_NUMBER:
+            raise OSError("the units folder %s has no free number up to %d, the last number "
+                          "a unit folder can carry" % (units, LAST_UNIT_NUMBER))
+        # 2. create the folder
+        name = unit_folder_name(number, unit)
+        path = os.path.join(units, name)
+        try:
+            os.mkdir(path)
+        except FileExistsError:
+            continue
+        # 3. keep the folder or give it up
+        names, reason = listed(units)
+        if names is None:
+            raise OSError(reason)
+        if not shares_number(names, name):
+            return path
+        os.rmdir(path)
+        lowest = number_after_giving_up(names, name)
+
+
+def reshaped_folder(folder, unit):
+    """Return the path that the unit folder folder gets when its unit takes
+    the slug unit: the same number with the new slug, `0003-b` for `0003-a`
+    and `b`."""
+    number = int(UNIT_FOLDER_NAME.fullmatch(os.path.basename(folder)).group(1))
+    return os.path.join(os.path.dirname(folder), unit_folder_name(number, unit))
+
+
+def claim_or_rename_unit_folder(units, facts):
+    """Return the folder of the run's unit: a folder claimed now where the
+    run has none, else the folder that the run claimed, renamed where a
+    reshape gave the unit another slug. Raises OSError where a folder cannot
+    be created or renamed."""
+    folder = facts.get("unit_folder")
+    if not folder:
+        return claim_unit_folder(units, facts["unit"])
+    target = reshaped_folder(folder, facts["unit"])
+    # The folder keeps its number, and a seed report written under the old
+    # slug moves with it. Where the write of the run file failed after a
+    # rename, the facts still hold the old path, and the next call finds
+    # the folder already renamed.
+    if target != folder and not (os.path.isdir(target) and not os.path.exists(folder)):
+        os.rename(folder, target)
+    return target
+
+
 def write_run(path, state, facts):
     """Write the State and the facts as the run file."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -809,9 +914,13 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     # 2. We add the facts of this call to the ones recorded, and a fact of
     #    this call wins over a recorded one of the same name, such as the
     #    slug of a unit that a reshape renamed.
-    # 3. We put the step together, and record in the run file that it moved
+    # 3. Before the step `report`, which writes the seed report into the
+    #    unit's folder, we claim that folder once per run and record it in
+    #    the facts, so that a resumed run writes into the folder it began. A
+    #    reshape that gave the unit another slug renames the folder.
+    # 4. We put the step together, and record in the run file that it moved
     #    the note where it did, and which step it was.
-    # 4. We print the step only after the run file is written, so that a
+    # 5. We print the step only after the run file is written, so that a
     #    step the session never finishes still leaves what it reported, and
     #    we print nothing where a call was refused.
     cwd = cwd or os.getcwd()
@@ -838,7 +947,16 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         # 2. add the facts
         facts = {**facts, **call_facts}
 
-        # 3. put the step together and record it
+        # 3. claim the unit's folder
+        if printed_name(step, state, facts) == "report":
+            if not facts.get("unit"):
+                raise StepError("the run names no unit; run `challenge` with `--unit` first")
+            # A run file holds a State that `open` read, and every read of
+            # the repository writes the `units` line, so the label is never
+            # missing here.
+            facts["unit_folder"] = claim_or_rename_unit_folder(labelled(state, "units"), facts)
+
+        # 4. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
         # A Stop writes no run file, because there may be no checkout whose
         # path names it.
@@ -851,7 +969,7 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         print("%s: %s" % (STAGE, e), file=sys.stderr)
         return 2
 
-    # 4. print
+    # 5. print
     sys.stdout.write(text)
     return 0
 

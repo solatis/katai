@@ -41,3 +41,4 @@ same commit, as "Changing a rule" in `skills/kt-standards/rule-changes.md` asks.
 | [0025](0025-the-cold-read-closes-its-rows-by-tier.md)                   | The cold read closes its rows by tier, and a second round reads only fixes of code                                               |
 | [0026](0026-the-build-explains-each-pull-request-before-its-guide.md)   | The build explains how each pull request works, by one input through its code, before its guided review                          |
 | [0027](0027-the-plan-stage-asks-its-open-questions.md)                  | The plan stage asks its open questions in a step, a marked review line is settled, and a code block opens with a sentence        |
+| [0028](0028-each-unit-has-a-folder-of-its-own.md)                       | Each unit has a numbered folder of its own, with its stage files at the top and the readers' files in `checks/`                  |

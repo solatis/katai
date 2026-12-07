@@ -40,7 +40,7 @@ over its base:
 - Last in the body, a section "Not acted on", which holds what the checks
   left for the owner to overrule, as "What the review shows" in
   `{{standards}}/checks.md` lists it, from the six files of the checks in
-  {{plans_folder}}, `{{issue}}-build-attack.md`, `{{issue}}-audit-code.md`,
+  {{checks_folder}}, `{{issue}}-build-attack.md`, `{{issue}}-audit-code.md`,
   `{{issue}}-audit-tests.md`, `{{issue}}-read-1.md`, `{{issue}}-read-2.md`
   and `{{issue}}-audit.md`, and from a run of the step check of `checks.md`,
   step 1, at the pushed head. A declined finding whose line in its check's

@@ -36,7 +36,7 @@ overrules a failed check in words. A step that ends
 with the command `open` of the step script, such as after a watcher's report,
 goes on with this stage and needs no new `kt-merge` from the owner.
 
-The state comes from GitHub, the plans folder and this checkout, never from
+The state comes from GitHub, the unit folders and this checkout, never from
 the conversation: a build-stage message that says green is a claim, and
 GitHub is the evidence. The stage posts, replies to and resolves nothing on
 GitHub in the owner's name beyond the merge itself, with the retargets and

@@ -7,10 +7,10 @@ audits of code and tests take `--plan {{plan}}`. The deny patterns of its step
 1 come from the decision records, {{records}}, and the repository is
 {{owner}}, which says whether the checks hold only the lines that the owner
 wrote, as `checks.md` says in "Held to the owner's lines". Each task file goes
-into {{plans_folder}}. `checks.md` holds the procedure, and the build adds
+into {{checks_folder}}. `checks.md` holds the procedure, and the build adds
 this:
 
-- Each answer is saved verbatim in {{plans_folder}} before any of its
+- Each answer is saved verbatim in {{checks_folder}} before any of its
   findings is closed: the attack as `{{issue}}-build-attack.md`, the audits of
   code and tests as `{{issue}}-audit-code.md` and `{{issue}}-audit-tests.md`,
   the answers of the first reader round, in the order of the parts, as

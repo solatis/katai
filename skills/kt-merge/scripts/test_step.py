@@ -18,27 +18,33 @@ HEAD = "a" * 40
 
 
 def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestones="0 open",
-            tracked="0", sync="0 0", worktrees=("/r",)):
+            tracked="0", sync="0 0", worktrees=("/r",), unit_names=None):
     """Return a State with the values that the steps decide on, and others as
     the read gives them. Where no branches are given, each plan gets a local
     branch at HEAD.
     worktrees holds the folders that git lists, the main checkout `/r` alone
-    where the test names no other."""
+    where the test names no other. unit_names maps a unit to the names of
+    its folder and of its checks folder, and each unit of a plan or of
+    unit_names gets the folder `/h/units/0001-<unit>`."""
+    unit_names = unit_names or {}
+    folders = {u: "/h/units/0001-" + u for u in {p["unit"] for p in plans} | set(unit_names)}
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
-                "plans": ["/h/plans"], "base": ["main"],
+                "units": ["/h/units"], "base": ["main"],
                 "base vs origin": [sync], "tracked changes": [tracked], "ci": [ci],
                 "milestones": [milestones], "worktrees": ["/h/worktrees"]}
     if branches is None:
         branches = [branch(p["Branch"]) for p in plans]
     checks = checks if checks is not None else {
         str(p["number"]): "check_steps: 0 findings in 3 files at abc" for p in pulls}
-    return State(by_label, plans, list(branches), list(pulls), checks, list(worktrees))
+    return State(by_label, plans, list(branches), list(pulls), checks, list(worktrees),
+                 folders, unit_names)
 
 
 def plan(name, base="main", unit="u", style="squash", item="none", lands="main",
          steps="tracker none, pull requests kt-github, CI none, merge kt-github",
          reviewer=None, status="reviewed"):
-    p = {"file": name + "-plan.md", "Status": status, "Item": item, "Unit": unit,
+    p = {"unit": unit, "file": name + "-plan.md",
+         "path": "/h/units/0001-%s/%s-plan.md" % (unit, name), "Status": status, "Item": item,
          "Branch": name, "Base": base, "PR title": "feat(x): " + name, "Lands on": lands,
          "Steps": steps}
     lines = {"Merge style": style, "Reviewer": reviewer}
@@ -510,18 +516,6 @@ class NextStepTest(unittest.TestCase):
         child = {"order": "a:ready,b:ready", "issue": "b", "waiting": "a"}
         self.assertEqual(step.issue_answer(state, child).condition, step.PARENT_WAITS)
 
-    def test_a_plan_without_a_unit_completes_as_a_unit_of_its_slug(self):
-        state = a_state([{**plan("solo"), "Unit": None}], pulls=[pull(1, "solo")])
-        facts = {"order": "solo:ready", "issue": "solo", "cleaned": "solo"}
-        self.assertEqual(step.completed_units(state, facts), ["solo"])
-        # The run of `--unit solo` holds the plan, as the run of the build
-        # does, and the plan counts as a unit beside the unit u.
-        beside = a_state([{**plan("solo"), "Unit": None}, plan("a")],
-                         pulls=[pull(1, "solo"), pull(2, "a")])
-        self.assertEqual([step.slug_of(p) for p in step.run_plans(beside, {"unit": "solo"})],
-                         ["solo"])
-        self.assertTrue(step.spans_units(beside, {}))
-
     def test_a_pull_request_is_named_by_its_number(self):
         state = a_state([plan("a"), plan("b", "a")], pulls=[pull(1, "a"), pull(2, "b", base="a")])
         self.assertEqual(step.order_of(state, {"issues": "#1"}), [("a", "ready")])
@@ -551,20 +545,36 @@ class NextStepTest(unittest.TestCase):
 
 class IssueFilesTest(unittest.TestCase):
     def test_each_file_of_an_issue_is_taken_and_no_other(self):
-        names = ["a-plan.md", "a-read-1.md", "a-read-2.md", "a-audit.md", "a-audit-code.md",
-                 "a-audit-tests.md", "a-plan-attack.md", "a-build-attack.md",
-                 "a-plan-attack-task.md", "a-read-1-task-3.md", "a-how-it-works.md",
-                 "a-how-it-works-read.md", "a-how-it-works-read-task.md",
-                 "ab-plan.md", "ab-read-1.md", "a-seed.md", "a.md"]
-        # The last four belong to another slug or to no check.
-        self.assertEqual(step.issue_files("a", names), sorted(names[:13]))
+        # Each row: its name, the issue, the issues of the unit, the names of
+        # one folder of the unit, and the names that are the issue's.
+        own = ["a-plan.md", "a-read-1.md", "a-read-2.md", "a-audit.md", "a-audit-code.md",
+               "a-audit-tests.md", "a-plan-attack.md", "a-build-attack.md",
+               "a-plan-attack-task.md", "a-read-1-task-3.md", "a-how-it-works.md",
+               "a-how-it-works-read.md", "a-how-it-works-read-task.md"]
+        rows = [
+            # The last four names belong to another slug or to no check.
+            ("every file", "a", ["a", "ab"],
+             own + ["ab-plan.md", "ab-read-1.md", "seed.md", "a.md"], own),
+            # The other three are the files of the issue `retry-plan`.
+            ("slug ends in plan", "retry", ["retry", "retry-plan"],
+             ["retry-plan.md", "retry-plan-plan.md", "retry-plan-audit-code.md",
+              "retry-plan-audit-tests.md"], ["retry-plan.md"]),
+            # The checks folder holds no plan, and the unit's issues still
+            # tell `a-b-audit.md` to be the file of the issue `a-b`.
+            ("slug opens another", "a", ["a", "a-b"],
+             ["a-audit.md", "a-b-audit.md", "a-b-read-1.md"], ["a-audit.md"]),
+        ]
+        for name, slug, slugs, names, expected in rows:
+            with self.subTest(name):
+                self.assertEqual(step.issue_files(slug, slugs, names), sorted(expected))
 
-    def test_the_files_of_an_issue_whose_slug_ends_in_plan_are_its_own(self):
-        names = ["retry-plan.md", "retry-plan-plan.md", "retry-plan-audit-code.md",
-                 "retry-plan-audit-tests.md"]
-        # The other three are the files of the issue `retry-plan`, whose plan
-        # is in the folder.
-        self.assertEqual(step.issue_files("retry", names), ["retry-plan.md"])
+    def test_the_cleanup_names_the_files_where_they_lie(self):
+        state = a_state([plan("a")], unit_names={
+            "u": (["a-plan.md", "a-how-it-works.md", "seed.md"], ["a-audit.md", "a-read-1.md"])})
+        files = step.issue_values(state, {"issue": "a"})["files"].split()
+        self.assertEqual(files, ["/h/units/0001-u/a-how-it-works.md", "/h/units/0001-u/a-plan.md",
+                                 "/h/units/0001-u/checks/a-audit.md",
+                                 "/h/units/0001-u/checks/a-read-1.md"])
 
 
 class MainTest(unittest.TestCase):

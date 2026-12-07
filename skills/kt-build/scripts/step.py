@@ -28,7 +28,8 @@ import shlex
 import sys
 from collections import namedtuple
 
-from state import (PLAN_HEADER_LINES, PLAN_SUFFIX, STANDARDS, STATE_FOLDER, State, Stop,
+from state import (CHECKS_FOLDER, PLAN_HEADER_LINES, PLAN_SUFFIX, STANDARDS, STATE_FOLDER,
+                   UNITS_FOLDER, State, Stop,
                    fresh_pulls, from_json, git_out, header_key, label_values,
                    main_checkout_in, parse_worktrees, read_tree, runner, state_or_stop,
                    to_json, tree_lines)
@@ -43,14 +44,14 @@ STEPS_FOLDER = os.path.join(SKILL, "steps")
 STAGE = os.path.basename(SKILL)
 # The run files of every repository lie in one folder of katai's state folder.
 RUNS = STATE_FOLDER + ("runs",)
-# The ending of the file in the lessons folder that marks a reviewed unit as
-# waiting for its postmortem, `<unit>-handed.md`. The postmortem stage finds
-# the unit by it, and the seed names `kt-postmortem <unit>` for a unit that
-# has it. The tests of both stages pin their copies to this one.
-HANDED_SUFFIX = "-handed.md"
-# The first line of a handed file, which names its unit. The record of a
-# unit, `<unit>.md` in the same folder, opens with the same line.
-UNIT_LINE = "Unit: %s"
+# The file in a unit's folder that marks the unit as waiting for its
+# postmortem. The postmortem stage finds the unit by it, and the seed names
+# `kt-postmortem <unit>` for a unit that has it. The tests of both stages pin
+# their copies to this one.
+HANDED_FILE = "handed.md"
+# The postmortem's record of a unit, in the unit's folder, a copy of the
+# postmortem's `RECORD_FILE`, which writes it. A test pins the copy.
+RECORD_FILE = "postmortem.md"
 # Any text between two pairs of braces counts as a placeholder, so that a
 # misspelled one is refused and not printed.
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
@@ -141,10 +142,18 @@ def slug_of(plan):
 
 
 def unit_of_plan(plan):
-    """Return the plan's `Unit:`, or its slug where it has none."""
-    # The unit keys the run file, and a missing line would give every such
-    # plan the same run.
-    return plan.get("Unit") or slug_of(plan)
+    """Return the unit of a plan: the slug in the name of the unit folder it
+    lies in, `a` for `0001-a`."""
+    return plan["unit"]
+
+
+def unit_folder(state, unit):
+    """Return the folder of the unit, the folder that its plans lie in, or
+    `<unit folder>` where no plan of the state has the unit."""
+    # The read takes all plans of a unit from one folder, the newest of the
+    # unit's slug, so the first plan's folder is the folder of every plan.
+    return next((os.path.dirname(p["path"]) for p in state.plans if unit_of_plan(p) == unit),
+                "<unit folder>")
 
 
 def item_of(plan):
@@ -507,7 +516,7 @@ def merge_hold(plan, state):
 
 def merge_holds(state, facts):
     """Return one line per plan that holds the merge of the run's unit back,
-    its slug and its reason, in the order of the plans folder."""
+    its slug and its reason, in the order of the plans of the state."""
     return ["%s: %s" % (slug_of(p), merge_hold(p, state)) for p in plans_to_merge(state, facts)
             if merge_hold(p, state)]
 
@@ -524,17 +533,10 @@ def issue_when_unit_ready(state, facts):
     return None
 
 
-def names_the_unit(head, unit):
-    """Return whether head, the first line of a file of the lessons folder,
-    or None for a file that does not exist, names unit."""
-    return head == UNIT_LINE % unit
-
-
-def unit_to_mark(state, facts, head):
+def unit_to_mark(state, facts, recorded):
     """Return the run's unit where every plan that the merge lands reads
-    `Status: reviewed` and head, the first line of the unit's record as
-    `record_head` read it, does not name the unit, else None."""
-    unit = unit_of_run(state, facts)
+    `Status: reviewed` and recorded is False, else None. recorded says
+    whether the unit's record exists, as `record_exists` found it."""
     plans = plans_to_merge(state, facts)
     # Only the statuses count, and the heads do not, because the merge lands
     # every reviewed plan. A unit whose runs still go is then marked before
@@ -542,10 +544,9 @@ def unit_to_mark(state, facts, head):
     if not plans or any(p.get("Status") != REVIEWED_STATUS for p in plans):
         return None
     # A unit with a record has had its postmortem. A `kt-build` typed after
-    # the record comes to the message again, and a second mark would ask the
-    # owner for a second pick. Only the first line names the record's unit,
-    # because the record of a unit `x-handed` is the handed file of `x`.
-    return None if names_the_unit(head, unit) else unit
+    # the record comes to the message again, and a second mark would make
+    # the postmortem ask the owner again which lessons to keep.
+    return None if recorded else unit_of_run(state, facts)
 
 
 # ---------------------------------------------------------------------------
@@ -631,9 +632,11 @@ def stop_reason(state, facts):
         return ("the fetch failed (%s), and the branches are cut from what the fetch brought"
                 % labelled(state, "base vs origin"))
     if state.by_label.get("plan"):
-        return "the plans folder could not be read: plan: %s" % state.by_label["plan"][0]
+        return ("the units folder or the folder of a unit could not be read: plan: %s"
+                % state.by_label["plan"][0])
     if not run_plans(state, facts):
-        return "no plan of the plans folder is named, or none is approved or reviewed"
+        return ("no plan in the units folder, %s, is named, or none is approved or reviewed"
+                % labelled(state, UNITS_FOLDER))
     if unit_of_run(state, facts) and labelled(state, "worktrees") == "unknown":
         return "the folder of katai's worktrees could not be read"
     if unit_of_run(state, facts) and worktree_of(state, facts) is None:
@@ -692,15 +695,15 @@ def issue_values(state, facts):
     skills of its steps and the pull requests."""
     plan = plan_of_issue(state, facts) or {}
     slug = facts.get("issue") or "<issue>"
-    folder = labelled(state, "plans")
+    folder = unit_folder(state, unit_of_run(state, facts))
     pr_step = PULL_REQUEST_STEP.search(plan.get("Steps") or "")
     pull = pull_of(plan.get("Branch"), state)
     return {
         "issue": slug,
         "worktree": worktree_of(state, facts) or "<worktree>",
         "plan": os.path.join(folder, slug + PLAN_SUFFIX),
-        "plans_folder": folder,
-        "lessons_folder": labelled(state, "lessons"),
+        "unit_folder": folder,
+        "checks_folder": os.path.join(folder, CHECKS_FOLDER),
         "note_path": os.path.join(main_checkout(state), ".katai", "AGENTS.md"),
         "branch": plan.get("Branch") or "<branch>",
         "base_branch": plan.get("Base") or "<base>",
@@ -758,13 +761,12 @@ def postmortem_script(script):
 
 def handed_file(state, unit):
     """Return the path of the file that marks the unit for its postmortem."""
-    return os.path.join(labelled(state, "lessons"), unit + HANDED_SUFFIX)
+    return os.path.join(unit_folder(state, unit), HANDED_FILE)
 
 
-def handed_text(unit, branches, today):
-    """Return the text of the handed file of unit: its `Unit:` line, the
-    date and one line per branch."""
-    return "".join([UNIT_LINE % unit + "\n", "Date: %s\n" % today.isoformat()]
+def handed_text(branches, today):
+    """Return the text of a handed file: the date and one line per branch."""
+    return "".join(["Date: %s\n" % today.isoformat()]
                    + ["Branch: %s\n" % b for b in branches])
 
 
@@ -781,9 +783,9 @@ def handover_parts(state, facts):
 
 
 def handover_values(state, facts):
-    """Return the values of the step `handover`: the unit, the plans folder,
-    the files of the plans that the merge lands, the lessons folder, the
-    unit's handed file and record, the checkout, the handover tools, and the
+    """Return the values of the step `handover`: the unit, the unit's
+    folder, the files of the plans that the merge lands, the unit's handed
+    file and record, the checkout, the handover tools, and the
     postmortem stage's step script in two forms. `main` prints the step only
     where `checked_ready` finds every one of those plans reviewed and green.
 
@@ -793,11 +795,10 @@ def handover_values(state, facts):
     """
     unit = unit_of_run(state, facts)
     script = postmortem_script(facts["script"])
-    return {"unit": unit, "plans_folder": labelled(state, "plans"),
+    return {"unit": unit, "unit_folder": unit_folder(state, unit),
             "plans": bullets([p["file"] for p in plans_to_merge(state, facts)]),
-            "lessons_folder": labelled(state, "lessons"),
             "handed_file": handed_file(state, unit),
-            "record_file": os.path.join(labelled(state, "lessons"), unit + ".md"),
+            "record_file": os.path.join(unit_folder(state, unit), RECORD_FILE),
             "checkout": labelled(state, "checkout"),
             "handover_tools": handover_tools.tools_entry(state.handover_tools),
             # The installer normalises the paths of its rules the same way,
@@ -1360,51 +1361,26 @@ def with_status(text, status):
     return "".join(lines)
 
 
-def write_status(folder, plan, status):
-    """Write status into the plan's file in folder, and return the plan with
-    that status. Raises OSError where the file cannot be read or written."""
-    path = os.path.join(folder, plan["file"])
-    with open(path) as f:
+def write_status(plan, status):
+    """Write status into the plan's file, and return the plan with that
+    status. Raises OSError where the file cannot be read or written."""
+    with open(plan["path"]) as f:
         text = f.read()
-    with open(path, "w") as f:
+    with open(plan["path"], "w") as f:
         f.write(with_status(text, status))
     return {**plan, "Status": status}
 
 
-def first_line(path):
-    """Return the first line of the file at path, or None where the file does
-    not exist. Raises OSError where the file cannot be read."""
-    try:
-        with open(path) as f:
-            return f.readline().rstrip("\r\n")
-    except FileNotFoundError:
-        return None
-
-
-def record_head(state, unit):
-    """Return the first line of the unit's record, `<unit>.md` in the lessons
-    folder, or None where the file does not exist."""
-    return first_line(os.path.join(labelled(state, "lessons"), unit + ".md"))
-
-
-def checked_handed_target(path, head, unit):
-    """Refuse to write the handed file of unit at path where a file is there
-    and head, its first line, does not name the unit.
-
-    Raises StepError that names the file, because the record of a unit such
-    as `x-handed` has the name of the handed file of `x`, and the write
-    would replace it.
-    """
-    if head is not None and head != UNIT_LINE % unit:
-        raise StepError("%s is the file of another unit (first line %r), and the handed file "
-                        "of %s would replace it; the owner decides, and the same command "
-                        "writes the handed file once that path is free" % (path, head, unit))
+def record_exists(state, unit):
+    """Return whether the unit's record, `postmortem.md` in its folder, exists."""
+    # A unit without a plan gets the placeholder folder, which holds no
+    # record, and `unit_to_mark` marks no unit without a plan anyway.
+    return os.path.exists(os.path.join(unit_folder(state, unit), RECORD_FILE))
 
 
 def write_handed_file(path, text):
-    """Write the text of a handed file at path, and create its folder where
-    it does not exist."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    """Write the text of a handed file at path, in the unit's folder, which
+    holds the unit's plans."""
     with open(path, "w") as f:
         f.write(text)
 
@@ -1451,16 +1427,15 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
     #    the state, before the step is put together, because the step reads
     #    the statuses: the lines of the message's issues and the test whether
     #    the unit is ready for its postmortem. The run file then records the
-    #    new status, so that a later call and the plans folder agree. A write
+    #    new status, so that a later call and the plan files agree. A write
     #    that fails prints one line, and the same command writes the status
     #    again.
     # 5. We put the step together, and record the state and the facts in the
     #    run file. A message whose unit `unit_to_mark` names writes the
     #    unit's handed file first, so that a postmortem that the owner types
     #    in a cleared session finds the unit, also where the chain stops at
-    #    the message. A write that fails, or that `checked_handed_target`
-    #    refuses because another unit's file has that name, leaves the run
-    #    file as it was, and the same command writes the handed file again.
+    #    the message. A write that fails leaves the run file as it was, and
+    #    the same command writes the handed file again.
     # 6. We print the step only after the run file is written, and print
     #    nothing where a call was refused.
     cwd = cwd or os.getcwd()
@@ -1524,9 +1499,8 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
 
         # 4. write the status
         if step != "open":
-            folder = labelled(state, "plans")
             changes = [(p, status_change(step, p, facts)) for p in state.plans]
-            state = state._replace(plans=[write_status(folder, p, status) if status else p
+            state = state._replace(plans=[write_status(p, status) if status else p
                                           for p, status in changes])
 
         # 5. put the step together and record it
@@ -1534,16 +1508,14 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
         name = printed_name(step, state, facts)
         marked = None
         if name == "message":
-            head = record_head(state, unit_of_run(state, facts))
+            recorded = record_exists(state, unit_of_run(state, facts))
             # The step `handover` reads the fact to say whether the unit's
             # postmortem already ran.
-            facts = {**facts, "recorded": "yes" if names_the_unit(head, unit) else "no"}
-            marked = unit_to_mark(state, facts, head)
+            facts = {**facts, "recorded": "yes" if recorded else "no"}
+            marked = unit_to_mark(state, facts, recorded)
         if marked:
             branches = [p["Branch"] for p in plans_to_merge(state, facts) if p.get("Branch")]
-            target = handed_file(state, marked)
-            checked_handed_target(target, first_line(target), marked)
-            write_handed_file(target, handed_text(marked, branches, today))
+            write_handed_file(handed_file(state, marked), handed_text(branches, today))
         # A stop writes no run file, and removes the run file of its unit, so
         # that a later call names `open`. The runs of other units belong to
         # other sessions and stay. A run without a unit has no run file.

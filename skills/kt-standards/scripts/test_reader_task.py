@@ -195,7 +195,7 @@ class TaskInARepositoryTest(unittest.TestCase):
                         '{"files": {"/x": {"sha256": "0", "agents": ["pi"]}}}')
         self.write_home(role_models.USER_MODELS_PATH, '{"pi": {"judge": "p/strong"}}')
         # An explanation lies outside the repository, as the build's "How it
-        # works" lies in the plans folder.
+        # works" lies in the folder of its unit.
         self.explanation = os.path.join(self.home, "explanation.md")
         self.write_home(("explanation.md",), "The input enters at a.py:2.\n")
 
@@ -327,8 +327,14 @@ class TaskInARepositoryTest(unittest.TestCase):
         task = self.task()
         self.assertLess(task.index("skipped notes.txt"), task.index("b.py:2"))
 
+    def test_a_task_lands_in_a_checks_folder_that_does_not_exist_yet(self):
+        self.out = os.path.join(self.home, "units", "0001-u", "checks", "a-read-task.md")
+        self.assertEqual(self.run_main("read", self.range, "1")[0], 0)
+        self.assertIn("a.py:2-2", self.task())
+
     def test_an_out_file_that_cannot_be_written_prints_one_line(self):
-        self.out = os.path.join(self.repo, "no", "such", "t.md")
+        # The repository is a folder, so no file can be written at its path.
+        self.out = self.repo
         status, out, err = self.run_main("read", self.range, "1")
         self.assertEqual(status, 2)
         self.assertEqual(out, "")

@@ -74,6 +74,9 @@ def main(argv=None, home=None):
         outcome = "\n".join(outcome_of(plan) or []).strip("\n")
         text = fill(task, {"plan": args.plan, "outcome": outcome, "standards": STANDARDS})
         lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
+        # The unit's `checks/` folder does not exist before the unit's first
+        # reader runs.
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         # The file is opened only after the task is filled and the model line
         # is read, so that a failure of either writes no task file.
         with open(args.out, "w", encoding="utf-8") as f:

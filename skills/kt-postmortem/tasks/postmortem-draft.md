@@ -1,9 +1,9 @@
 ### The `draft` pass
 
-Read `<unit>-candidates.md` in the lessons folder: your candidates, then
+Read `candidates.md` in the unit's folder: your candidates, then
 `## Owner's answer` with the numbers the owner picked and the owner's words.
 Where the file or its answer is missing, answer `no draft: no answer of the
-owner in <unit>-candidates.md` and nothing else.
+owner in candidates.md` and nothing else.
 
 Take the sort, the numbers and the two summary lines from your candidates,
 and sort nothing again. Read again only what the draft needs: the marks,

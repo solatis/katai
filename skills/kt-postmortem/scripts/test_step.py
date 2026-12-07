@@ -11,31 +11,35 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
-from state import HANDED_SUFFIX, LESSONS_UNREAD, State, Stop, lessons_of  # noqa: E402
+from state import (HANDED_FILE, UNITS_UNREAD, State, Stop, lessons_of,  # noqa: E402
+                   read_file, unit_files)
 
 
-def a_state(waiting=(), candidates=None, rule_pulls=(), lessons="/h/lessons", tools=None,
-            unit_statuses=None):
+def a_state(waiting=(), candidates=None, rule_pulls=(), units="/h/units", tools=None,
+            unit_statuses=None, folders=None):
     """Return a State as `state_or_stop` would read it: the values that the
-    steps decide on from the arguments, and the checkout, the repository, the
-    plans folder and the ownership as fixed lines. waiting holds the units
-    with a handed file, the file by which the build marks a unit for its
-    postmortem, and candidates maps a unit to the state of its candidates
-    file. lessons is the path of the lessons folder, which the steps name in
-    the paths of the unit's files. tools maps an agent to its handover tool,
-    and by default no agent has one. unit_statuses maps a unit to the
-    statuses of its plans, and by default the plans folder holds none."""
+    steps decide on from the arguments, and the checkout, the repository and
+    the ownership as fixed lines. waiting holds the units with a handed file,
+    the file by which the build marks a unit for its postmortem, and
+    candidates maps a unit to the state of its candidates file. units is the
+    path of the units folder. tools maps an agent to its handover tool, and
+    by default no agent has one. unit_statuses maps a unit to the statuses of
+    its plans, and by default no unit has a plan. folders maps each unit to
+    its folder, and by default each unit of waiting, candidates and
+    unit_statuses has the folder `0001-<unit>` in units."""
+    if folders is None:
+        named = list(waiting) + list(candidates or {}) + list(unit_statuses or {})
+        folders = {u: os.path.join(units, "0001-" + u) for u in named}
     by_label = {"checkout": ["/r (main)"], "main": ["/r"], "github": ["owner/repo"],
-                "owner": ["own"],
-                "plans": ["/h/plans"], "lessons": [lessons]}
-    return State(by_label, list(waiting), dict(candidates or {}), list(rule_pulls),
-                 tools or {}, dict(unit_statuses or {}))
+                "owner": ["own"], "units": [units]}
+    return State(by_label, dict(folders), list(waiting), dict(candidates or {}),
+                 list(rule_pulls), tools or {}, dict(unit_statuses or {}))
 
 
 def unread(state):
-    """Return state with the line that a failed read of the lessons folder
-    gives, `lessons unread: unknown (<reason>)`, here with the reason x."""
-    return state._replace(by_label={**state.by_label, LESSONS_UNREAD: ["unknown (x)"]})
+    """Return state with the line that a failed read of the unit folders
+    gives, `units unread: unknown (<reason>)`, here with the reason x."""
+    return state._replace(by_label={**state.by_label, UNITS_UNREAD: ["unknown (x)"]})
 
 
 def heading(name):
@@ -102,7 +106,7 @@ class StepsTest(unittest.TestCase):
                 with self.assertRaises(step.StepError):
                     step.parse_args([name, "--unit", "u"])
 
-    def test_open_prints_the_step_that_the_files_of_the_lessons_folder_call_for(self):
+    def test_open_prints_the_step_that_the_files_of_the_unit_folders_call_for(self):
         # Each row holds a State, the facts of `open` and the step it prints.
         cases = {
             "a Stop of the read": (Stop("no GitHub origin"), {}, "stop"),
@@ -116,8 +120,13 @@ class StepsTest(unittest.TestCase):
             "two waiting units without one named": (a_state(["u", "w"]), {}, "unit"),
             "two waiting units with one named": (a_state(["u", "w"], {"w": "unanswered"}),
                                                  {"unit": "w"}, "pick"),
-            "a named unit without a handed file or candidates": (a_state(["u"]), {"unit": "x"},
-                                                                 "handover"),
+            # A unit without a handed file had its postmortem or never asked
+            # for one, so the stage opens its merge.
+            "a named unit without a handed file or candidates": (
+                a_state(["u"], folders={"u": "/h/units/0001-u", "x": "/h/units/0002-x"}),
+                {"unit": "x"}, "handover"),
+            # Every step of a unit names files in its folder.
+            "a named unit without a folder": (a_state(["u"]), {"unit": "x"}, "stop"),
             "a named unit without a handed file whose plans are reviewed": (
                 a_state(unit_statuses={"x": ["reviewed", "reviewed"]}), {"unit": "x"},
                 "handover"),
@@ -125,15 +134,13 @@ class StepsTest(unittest.TestCase):
             # the merge would only stop the approved plan as not reviewed.
             "a named unit without a handed file whose plan is approved": (
                 a_state(unit_statuses={"x": ["reviewed", "approved"]}), {"unit": "x"}, "stop"),
-            "a named unit without a handed file and an unread plans folder": (
-                a_state()._replace(by_label={**a_state().by_label,
-                                             "plans unread": ["unknown (x)"]}),
-                {"unit": "x"}, "stop"),
+            "a named unit without a handed file and unread unit folders": (
+                unread(a_state(unit_statuses={"x": ["reviewed"]})), {"unit": "x"}, "stop"),
             # The unit u has a candidates file and no handed file, so no unit
             # waits.
             "candidates without a handed file": (a_state([], {"u": "picked"}), {}, "stop"),
             "no waiting unit": (a_state(), {}, "stop"),
-            "a lessons folder that cannot be read": (
+            "unit folders that cannot be read": (
                 unread(a_state(["u"])), {}, "stop"),
         }
         for name, (state, facts, expected) in cases.items():
@@ -153,7 +160,8 @@ class StepsTest(unittest.TestCase):
                 "opened at the handover": ({"unit": "u"}, False)}
         for name, (facts, after) in rows.items():
             with self.subTest(name):
-                message = step.handover_values(a_state(), {**facts, "script": "s.py"})["message"]
+                message = step.handover_values(a_state(["u"]),
+                                               {**facts, "script": "s.py"})["message"]
                 self.assertEqual("step `after`" in message, after)
 
     def test_the_handover_names_the_resolved_merge_script(self):
@@ -189,28 +197,32 @@ class StepsTest(unittest.TestCase):
 
 
 class MainTest(unittest.TestCase):
-    # A State that the test builds from the lessons folder of the test stands
+    # A State that the test builds from the units folder of the test stands
     # for the read of the repository, and the run files lie in a home folder
     # of the test.
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="kt-postmortem-")
         self.addCleanup(shutil.rmtree, self.root)
         self.home = os.path.join(self.root, "home")
-        self.lessons = os.path.join(self.root, "lessons")
+        self.units = os.path.join(self.root, "units")
         os.makedirs(self.home)
-        os.makedirs(self.lessons)
+        os.makedirs(self.units)
 
     def hand(self, unit):
-        """Write the handed file of unit with the `Unit:` line, the one line of
-        it that the stage reads."""
-        with open(os.path.join(self.lessons, unit + HANDED_SUFFIX), "w") as f:
-            f.write("Unit: %s\n" % unit)
+        """Write the handed file of unit into the unit's folder `0001-<unit>`.
+        The stage reads only whether the file exists."""
+        folder = os.path.join(self.units, "0001-" + unit)
+        os.makedirs(folder)
+        with open(os.path.join(folder, HANDED_FILE), "w") as f:
+            f.write("2026-12-07\n")
 
     def read(self, cwd, home):
-        """Return the State of the lessons folder of the test, as `open` reads it."""
-        # The test made the folder, so its read gives no reason.
-        waiting, candidates, _ = lessons_of(self.lessons)
-        return a_state(waiting, candidates, lessons=self.lessons)
+        """Return the State of the units folder of the test, as `open` reads it."""
+        # The test made the folders, so their read gives no reason.
+        folders, files, _ = unit_files(self.units)
+        waiting, candidates = lessons_of(
+            files, lambda u, n: read_file(os.path.join(folders[u], n)))
+        return a_state(waiting, candidates, units=self.units, folders=folders)
 
     def call(self, *argv):
         out, err = io.StringIO(), io.StringIO()
@@ -263,10 +275,10 @@ class MainTest(unittest.TestCase):
         status, out, err = self.call(*argv_of(command))
         self.assertEqual(status, 0, err)
         self.assertIn(heading("pick"), out)
-        self.assertIn(os.path.join(self.lessons, "u-candidates.md"), out)
+        self.assertIn(os.path.join(self.units, "0001-u", "candidates.md"), out)
 
     def test_a_stop_removes_the_run_of_its_unit_and_no_other(self):
-        # u and w each have a run. The lessons folder then cannot be read,
+        # u and w each have a run. The unit folders then cannot be read,
         # and `open --unit u` stops, which removes u's run and keeps w's.
         for unit in ("u", "w"):
             self.hand(unit)

@@ -1,5 +1,5 @@
 Delete the plan of {{issue}} and the files of the build's checks, but only
-when `{{issue}}-audit.md` exists in {{plans_folder}} and each finding of its
+when `{{issue}}-audit.md` exists in {{checks_folder}} and each finding of its
 "Unlanded from the plan" section has an `applied` or `declined` line below the
 report. The files of the issue are:
 

@@ -51,7 +51,7 @@ a fact holds the rule.
   commit proposes a root `AGENTS.md`. Orientation names nothing of katai and
   no workflow fact. The owner may drop the commit at the plan review, and
   the drop is a workflow fact.
-- A lesson goes into the lessons folder only, as
+- A lesson goes into the record of its unit only, as
   [0001](0001-postmortem-records-lessons.md) decides.
 - A rule of a skill the owner invoked stays in the seed report and the
   plans, as [0008](0008-the-seed-records-which-skill-takes-each-step.md)

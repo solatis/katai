@@ -116,7 +116,7 @@ review sat under a line that it did not illustrate.
   approval.
 - The seed report changes after the seed, because the plan stage writes the
   answers and the items into it.
-- The files of the checks in the plans folder take a fourth form of
+- The files of the checks in the unit's `checks/` folder take a fourth form of
   closure, a decline that the owner settled.
 - The step `review` always prints the command that leads to `questions`,
   also when no stage resumed. Its words say that it is for a resumed stage,

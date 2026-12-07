@@ -13,7 +13,7 @@ turn shows the owner the message instead.
 The handover holds:
 
 - the unit's slug, `{{unit}}`, and the checkout, {{checkout}};
-- the path of the plans folder;
+- the path of the unit's folder, {{unit_folder}};
 - the plan-stage message;
 - two or three sentences on what the unit is, from the Outcome section of
   the plans.
@@ -23,7 +23,7 @@ owner was already told or asked, and where, such as a thread of the owner's
 review channel, so that the build asks nothing twice and shows its reviews in
 the same place. It may hold what the owner said about how to work that no
 instruction file holds. It holds no fact that the build needs beyond where to
-find it, the unit, the checkout and the plans folder, because the build reads
+find it, the unit, the checkout and the unit's folder, because the build reads
 every such fact from the plans.
 
 It ends with this block, word for word:
@@ -38,7 +38,7 @@ NEXT -- you MUST do this now, before anything else:
    build, edit or ask anything before you have run this command.
 ```
 
-Correct: the handover names the unit, the checkout and the plans folder,
+Correct: the handover names the unit, the checkout and the unit's folder,
 gives the plan-stage message with two issues, says in two sentences that the
 unit makes uploads retry, says that the plans were approved in a thread of
 the owner's review channel, and ends with the block.

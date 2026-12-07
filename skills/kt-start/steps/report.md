@@ -2,7 +2,7 @@
 
 Write exactly these sections into the report, in this order. Every value,
 candidate, decision and code claim carries its source, for example
-`merge style:`, `doc/architecture.md` or `<path>:42-46`; a claim without a
+`merge style:`, `doc/architecture.md` or `<path>:42-46`. A claim without a
 source is not made. Do not summarize the documents; report only what the
 unit must honor. The plan stage may run in a cleared session or another
 checkout and reads this report from disk as its whole input, so the report
@@ -11,18 +11,15 @@ says everything the plans need.
 Each section is a markdown heading, `# Name`, on a line of its own with a
 blank line before and after it. Sections carry no numbers. A numbered list
 appears only where a section asks for one, and it starts at 1. The
-Candidates section belongs to `kt-start-next` only; when its step did
-not run in this seed, it is omitted, not written as "none". The
+Candidates section belongs to `kt-start-next` only. When its step did not
+run in this seed, it is omitted, not written as "none". The
 Orientation section is omitted the same way where the seed gathered none.
 
-- `# Where` -- first, one line naming the unit's slug, which names this report
-  and fills the plans' `Unit:` line. The line reads `unit: <slug>`, with no
-  word after the slug, because the plan stage reads the report's unit from
-  this line. Where the owner renamed the unit during the seed, the line holds
-  the new slug and says nothing of the old one. Then the `invoked:` line, the skill the
-  owner invoked or `none`, with the owner's words as its source, and the
-  `steps:` line, the skill that takes each step or `none`, in the form of the
-  plans' `Steps:` line, as
+- `# Where` -- The section has no line for the unit's slug, because the
+  report's folder, {{unit_folder}}, names its unit. First the `invoked:`
+  line, the skill the owner invoked or `none`, with the owner's words as
+  its source, and the `steps:` line, the skill that takes each step or
+  `none`, in the form of the plans' `Steps:` line, as
   `steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <skill>`.
   Then one line per value the unit
   rests on ("The values the unit rests on", in the context step), with its
@@ -98,7 +95,6 @@ Orientation section is omitted the same way where the seed gathered none.
 Here is an example of a Where section:
 
 ```
-unit: upload-retries
 invoked: none -- kt-start names no way of working
 steps: tracker none, pull requests kt-github, CI none, merge kt-github
 checkout: linked worktree, main checkout /src/widget -- checkout:
@@ -118,8 +114,9 @@ the `release-2.x:` and `reviewer:` lines show.
 
 ## The two writes
 
-1. The seed report. Write it to `{{plans_folder}}/{{unit}}-seed.md`. Create
-   the folder with `mkdir -p` where it does not exist yet.
+1. The seed report. Write it to `{{unit_folder}}/seed.md`. The step script
+   created the unit's folder when it printed this step for the first time,
+   and a second print of this step names the same folder.
 2. The answers to the values asked once, which the challenge round wrote
    into the local note as they came, at {{note_path}}, also when this
    session runs in a linked worktree. Where the note lay at the earlier
@@ -138,5 +135,5 @@ Incorrect: the brief says "add event ingestion, 2 issues, 11 commits", and
 the owner learns what ingestion does from the commit subjects. Or: the
 session runs in a linked worktree, and the answer about a release line goes
 to the worktree's own `.katai/AGENTS.md`, where no later seed reads it.
-Or: the orientation names the plans folder and the local note, so the root
+Or: the orientation names the unit's folder and the local note, so the root
 `AGENTS.md` that other people read tells them about katai.

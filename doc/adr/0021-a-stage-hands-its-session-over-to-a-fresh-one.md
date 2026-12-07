@@ -61,12 +61,12 @@ stage in a fresh session where the session has the handover tool (owner,
 - The session writes the handover itself, because the step script cannot know
   all that this session holds. The step names what the handover must hold,
   with the values it read: for the seed, the unit, the checkout, the report's
-  path, the plans folder, the issues of the report and the leftovers; for the
-  plan stage, the unit, the checkout, the plans folder and the message that
+  path, the unit's folder, the issues of the report and the leftovers; for the
+  plan stage, the unit, the checkout, the unit's folder and the message that
   the plan stage writes after the approval; for the build, the unit, the
-  checkout, the plans folder, the lessons folder and the build-stage message,
+  checkout, the unit's folder and the build-stage message,
   the build's report to the owner on each pull request of its run; for the
-  postmortem stage, the unit, the checkout, the plans folder and the line for
+  postmortem stage, the unit, the checkout, the unit's folder and the line for
   the owner that its step `after`, the step after the postmortem ends, writes
   on how the unit's postmortem ended. It suggests what may help, such as what
   the owner was already told and where (owner, 2026-12-03).
@@ -78,7 +78,7 @@ stage in a fresh session where the session has the handover tool (owner,
 - A fact that the next stage needs goes into its state on disk first, never
   only into the handover: the seed report for the plan stage, the plans for
   the build and the merge, and for the postmortem the unit's handed file in
-  the lessons folder, which the build writes. A stage that the owner types
+  the unit's folder, which the build writes. A stage that the owner types
   later reads only that state (owner, 2026-12-03).
 - The stage's message to the owner goes into the handover, and the next turn
   shows it, because the swap removes this session's reply from view (owner,

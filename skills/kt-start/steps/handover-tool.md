@@ -11,7 +11,7 @@ gives the owner that message.
 The handover holds:
 
 - the unit's slug, `{{unit}}`, and the checkout, {{checkout}};
-- the path of the seed report and of the plans folder;
+- the path of the seed report and of the unit's folder;
 - the owner's message, with the report's path, the issues and the leftovers
   above;
 - two or three sentences on what the unit is, from the report's Brief.
@@ -35,7 +35,7 @@ NEXT -- you MUST do this now, before anything else:
    plan, edit or ask anything before you have run this command.
 ```
 
-Correct: the handover names the unit, the report's path and the plans
+Correct: the handover names the unit, the report's path and the unit's
 folder, gives the owner's message with two issues and one leftover, says in
 two sentences that the unit makes uploads retry, says that the owner's
 question on the retry limit went to the owner's review channel and was
