@@ -267,7 +267,7 @@ class MergeTest(unittest.TestCase):
             "an approved plan that merged outside": (("reviewed", "approved"), True, None,
                                                      True),
             "a waiting record": (("reviewed", "reviewed"), False, "waiting", False),
-            "a written record": (("reviewed", "reviewed"), False, "recorded", False),
+            "a recorded record": (("reviewed", "reviewed"), False, "recorded", False),
         }
         for name, ((status_a, status_b), merged, recorded, marked) in rows.items():
             with self.subTest(name):
@@ -958,8 +958,8 @@ class MainTest(unittest.TestCase):
         # Each row holds the record before the message, None for none, and
         # whether the step `handover` says that the postmortem already ran,
         # as its part `handover-recorded` does. The message writes a waiting
-        # record only where none exists, and only a written record says that
-        # the postmortem ran.
+        # record only where none exists, and only a record that reads
+        # `recorded` says that the postmortem ran.
         ran = "The postmortem of the unit already ran."
         waiting = "Status: waiting\nUnit: u\nDate: 2026-12-01\nBranch: a\n"
         rows = {
