@@ -432,17 +432,22 @@ class MainTest(unittest.TestCase):
 
     def test_a_call_keeps_a_version_of_a_changed_file(self):
         # Every call keeps a version of each file that differs from its
-        # latest copy, or has none. The first call of the step `report`
-        # keeps nothing, because the run has no folder yet when it keeps,
-        # and then claims an empty folder. The session then writes `seed.md`,
-        # which has no copy, so the next call makes one version folder that
-        # holds it.
+        # latest copy, or has none.
+        #
+        # 1. The first call of `report` keeps nothing, because the run has
+        #    no folder yet when it keeps, and then claims an empty folder.
+        # 2. The session writes `seed.md`, which has no copy yet.
+        # 3. The next call makes one version folder that holds it.
+
+        # 1. claim the folder
         self.call("open")
         self.call("challenge", "--unit", "a")
         self.call("report")
         versions = os.path.join(self.units, "0001-a", "versions")
         self.assertFalse(os.path.exists(versions))
+        # 2. write the report
         self.write_report()
+        # 3. call again
         status, _, err = self.call("report")
         self.assertEqual(status, 0, err)
         self.assertEqual(os.listdir(versions), ["0001-%s-report" % step.STAGE])
