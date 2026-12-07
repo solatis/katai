@@ -74,11 +74,11 @@ def main(argv=None, home=None):
         outcome = "\n".join(outcome_of(plan) or []).strip("\n")
         text = fill(task, {"plan": args.plan, "outcome": outcome, "standards": STANDARDS})
         lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
+        # The unit's `checks/` folder does not exist before the unit's first
+        # reader runs.
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         # The file is opened only after the task is filled and the model line
         # is read, so that a failure of either writes no task file.
-        # The first task of a unit lands in its `checks/` folder, which no
-        # earlier step creates.
-        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text)
     # A file that is no UTF-8 raises a ValueError.
