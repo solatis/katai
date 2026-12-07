@@ -957,8 +957,10 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         facts = {**facts, **call_facts}
 
         # 3. keep the versions
-        # A reshape renames the folder after this, and its versions move
-        # with it.
+        # The folder is the absolute path that the claim recorded, and the
+        # owner may have removed it since. A reshape renames it after this,
+        # and its versions move with it. A version kept by a call that is
+        # refused later stays, because it holds the files as they were.
         if facts.get("unit_folder") and os.path.isdir(facts["unit_folder"]):
             unit_versions.keep_versions(facts["unit_folder"], STAGE, step)
 
