@@ -284,18 +284,23 @@ class MainTest(unittest.TestCase):
                 self.assertNotIn("## Next", out)
 
     def test_a_call_keeps_a_version_of_a_changed_file(self):
-        # The waiting record is new to the versions, so `open` keeps it. A
-        # later call with no changed file keeps nothing, and one after the
-        # session wrote the candidates keeps a second version.
+        # 1. `open` keeps the waiting record, which has no copy yet.
+        # 2. A later call finds no changed file and keeps nothing.
+        # 3. After the session writes the candidates, a call keeps a second
+        #    version.
+
+        # 1. open
         self.hand("u")
         versions = os.path.join(self.units, "0001-u", "versions")
         _, out, _ = self.call("open", "--unit", "u")
         # The folder takes the step that the call names, `open`, and not the
         # step that it prints.
         self.assertEqual(os.listdir(versions), ["0001-%s-open" % step.STAGE])
+        # 2. call with no change
         command = argv_of(next_commands(out)["the reader returned candidates"])
         self.call(*command)
         self.assertEqual(len(os.listdir(versions)), 1)
+        # 3. write the candidates and call again
         with open(os.path.join(self.units, "0001-u", "candidates.md"), "w") as f:
             f.write("Unit: u\n- L1. a lesson\n")
         self.call(*command)
