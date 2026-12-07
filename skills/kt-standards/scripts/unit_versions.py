@@ -6,10 +6,11 @@ later write replaces the earlier text. At the start of each call for a unit,
 a stage's step script calls `keep_versions`, which copies each file of the
 unit's folder that changed since its latest copy into a new version folder,
 `versions/<number>-<stage>-<step>/`, under its path in the unit folder. The
-copy comes before the call or the session acts on its step, so the folder of
-the call `check` holds the plan as the earlier steps left it. The files in
-the unit's folder keep their names and hold their newest text, so no stage
-reads them anywhere else.
+copy comes before the call or the session acts on its step. So the folder
+that the plan stage's call `check` makes holds the unit's plans as the steps
+before `check` left them. The files in the unit's folder keep their names
+and their newest text, so every stage reads them where it read them before
+the versions were kept.
 """
 
 import os
