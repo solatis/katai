@@ -23,14 +23,15 @@ This file is a rule file of the standards beside it. These read it whole:
   stage deletes a file of a unit. Every stage treats a plan whose status is
   `merged` as gone, and the seed and the plan stage treat a seed report
   whose status is `planned` as gone.
-- The folder also keeps the earlier versions of the unit's files. Before a
-  stage's step script writes into the unit's folder, it copies each file of
+- The folder also keeps the earlier versions of the unit's files. At the
+  start of each call for a unit, a stage's step script copies each file of
   the unit that changed since its last kept copy into
   `versions/<number>-<stage>-<step>/` of the unit's folder, under its path in
-  the folder. The step is the one the call names, so a version folder holds
-  the files as the earlier calls left them. A call that finds no changed
-  file makes no version folder. A file at a given version is in the version
-  folder with the highest number at or before it that holds the file.
+  the folder. `<step>` is the step that the call names, and the copy comes
+  before that step acts, so the folder holds the files as the earlier steps
+  left them. A call that finds no changed file makes no version folder. To
+  see a file as it was at version `0005`, take the copy in the highest
+  version folder up to `0005` that holds the file.
 - A task script whose reader reads a file of the unit, such as a plan or How
   it works, keeps a copy of that file beside the task in `checks/`, as the
   reader read it. The postmortem saves the draft of the record as
