@@ -106,8 +106,8 @@ This file is for agents that change katai itself.
   no record yet, and the postmortem writes it again with
   `Status: recorded`. When the owner names a unit whose record does not
   wait, because its postmortem ran or was never asked for, it goes to its
-  step `handover`, which opens the merge, where
-  every plan of the unit reads `Status: reviewed`. It keeps one run file, the
+  step `handover`, which opens the merge, provided that every plan of the
+  unit in flight reads `Status: reviewed`. It keeps one run file, the
   file in katai's state folder where `open` keeps what it read, per checkout
   and unit. It resumes from `candidates.md`, the file of the unit's
   candidate lessons and the owner's answer to them, at the step where the
