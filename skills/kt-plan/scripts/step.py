@@ -125,16 +125,22 @@ def report_of(state, unit):
     return next((r for r in state.seed_reports if r["unit"] == unit), None)
 
 
-def unit_folder(state, unit):
+def folder_of_unit(state, unit):
     """Return the folder of the unit, where its seed report or its plans
-    lie, or "none" where it has neither."""
+    lie, or None where it has neither."""
     # The read takes all files of a unit from one folder, the newest of the
     # unit's slug, so the first file's folder is the folder of every file.
-    # `stop_reason` stops a unit that has neither before any step prints,
-    # so "none" reaches no printed path.
     paths = [r["path"] for r in state.seed_reports if r["unit"] == unit]
     paths += [p["path"] for p in plans_of(state, unit)]
-    return os.path.dirname(paths[0]) if paths else "none"
+    return os.path.dirname(paths[0]) if paths else None
+
+
+def unit_folder(state, unit):
+    """Return the folder of the unit for a printed step, or "none" where it
+    has neither a seed report nor a plan."""
+    # `stop_reason` stops a unit that has neither before any step prints,
+    # so "none" reaches no printed path.
+    return folder_of_unit(state, unit) or "none"
 
 
 def the_unit(state, facts):
@@ -751,9 +757,9 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         # 3. keep the versions
         # A Stop of the read, and a unit without a seed report or a plan,
         # have no folder to keep, and the call stops.
-        folder = (unit_folder(state, the_unit(state, facts)) if isinstance(state, State)
-                  else "none")
-        if os.path.isabs(folder) and os.path.isdir(folder):
+        folder = (folder_of_unit(state, the_unit(state, facts)) if isinstance(state, State)
+                  else None)
+        if folder is not None and os.path.isdir(folder):
             keep_versions(folder, STAGE, step)
 
         # 4. put the step together and record it

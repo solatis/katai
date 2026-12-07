@@ -149,13 +149,19 @@ def unit_of_plan(plan):
     return plan["unit"]
 
 
-def unit_folder(state, unit):
+def folder_of_unit(state, unit):
     """Return the folder of the unit, the folder that its plans lie in, or
-    `<unit folder>` where no plan of the state has the unit."""
+    None where no plan of the state has the unit."""
     # The read takes all plans of a unit from one folder, the newest of the
     # unit's slug, so the first plan's folder is the folder of every plan.
     return next((os.path.dirname(p["path"]) for p in state.plans if unit_of_plan(p) == unit),
-                "<unit folder>")
+                None)
+
+
+def unit_folder(state, unit):
+    """Return the folder of the unit for a printed step, or `<unit folder>`
+    where no plan of the state has the unit."""
+    return folder_of_unit(state, unit) or "<unit folder>"
 
 
 def keep_unit_versions(state, facts, step):
@@ -163,8 +169,10 @@ def keep_unit_versions(state, facts, step):
     where the unit's folder exists, and return the name of the version
     folder, or None where the call kept none. Raises OSError where a file
     cannot be read or copied."""
-    folder = unit_folder(state, unit_of_run(state, facts))
-    return unit_versions.keep_versions(folder, STAGE, step) if os.path.isdir(folder) else None
+    folder = folder_of_unit(state, unit_of_run(state, facts))
+    if folder is None or not os.path.isdir(folder):
+        return None
+    return unit_versions.keep_versions(folder, STAGE, step)
 
 
 def item_of(plan):
