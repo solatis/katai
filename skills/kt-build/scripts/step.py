@@ -170,6 +170,8 @@ def keep_unit_versions(state, facts, step):
     folder, or None where the call kept none. Raises OSError where a file
     cannot be read or copied."""
     folder = folder_of_unit(state, unit_of_run(state, facts))
+    # The State comes from the run file of an earlier call, so the owner may
+    # have removed the folder since.
     if folder is None or not os.path.isdir(folder):
         return None
     return unit_versions.keep_versions(folder, STAGE, step)
