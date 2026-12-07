@@ -28,10 +28,10 @@ reader again.
   for a unit first copies each file of the unit's folder that changed since
   its latest kept copy, or that has none, into
   `versions/<number>-<stage>-<step>/` of the unit's folder, under its path in
-  the folder. `<step>` is the step that the call names, and the copy comes
-  before the call or the session acts on that step, such as the build's
-  status of a plan. So the folder holds the files as the earlier steps left
-  them. The number has four digits or more and counts the version folders
+  the folder. `<step>` is the step that the call names. The copy comes
+  before the call writes anything, such as the status that the build writes
+  into a plan, and before the session acts on the step. So the folder holds
+  the files as the earlier steps left them. The number has four digits or more and counts the version folders
   of the unit from `0001`. A call finds its unit in its run, and a call of
   the merge that names an issue and no unit takes the unit of the issue's
   plan.
