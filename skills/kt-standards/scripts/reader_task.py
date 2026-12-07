@@ -372,7 +372,7 @@ def input_of_audit(request):
     change after the audit: its scope where the scope is one file, else its
     plan, else None."""
     args = request.args
-    if not request.scope_is_range and os.path.isfile(args.scope):
+    if os.path.isfile(args.scope):
         return args.scope
     return args.plan
 
