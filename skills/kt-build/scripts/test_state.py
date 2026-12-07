@@ -95,7 +95,9 @@ class UnitFoldersTest(unittest.TestCase):
         for _ in range(300):
             # Each slug draws the numbers of its folders, so that a slug that
             # came back in a later unit has several, and its folder is the one
-            # of the highest number drawn.
+            # of the highest number drawn. The slug `0002-c` reads like a
+            # folder name itself, so `0005-0002-c` must give the slug
+            # `0002-c` and not the number 2.
             numbers = {s: rng.sample(range(1, 40), rng.randint(1, 3))
                        for s in rng.sample(["a", "b", "a-b", "0002-c"], rng.randint(0, 4))}
             names = ["%04d-%s" % (n, s) for s, ns in numbers.items() for n in ns]
