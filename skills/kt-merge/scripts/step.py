@@ -179,7 +179,8 @@ def item_of(plan):
 
 
 def unit_of_plan(plan):
-    """Return the unit of a plan, the name of the folder it lies in."""
+    """Return the unit of a plan: the slug in the name of the unit folder it
+    lies in, `a` for `0001-a`."""
     return plan["unit"]
 
 
@@ -701,9 +702,9 @@ def issue_files(slug, slugs, names):
     """Return the names among names, the files of one folder of the unit,
     that belong to the issue slug: its plan, its How it works, its check
     files and their task files. slugs are the issues of the unit."""
-    # `<slug>-*` also takes the files of an issue of the same unit whose slug
-    # opens with this one, so a name that such an issue's pattern also takes
-    # is that issue's.
+    # The pattern of an issue `a` also matches the files of an issue `a-b`
+    # of the same unit, so a file that the longer slug's pattern matches is
+    # left to that issue.
     others = [s for s in slugs if s != slug and s.startswith(slug + "-")]
     return sorted(n for n in names if issue_pattern(slug).fullmatch(n)
                   and not any(issue_pattern(o).fullmatch(n) for o in others))
@@ -834,8 +835,9 @@ def issue_values(state, facts):
     # A unit without listed names gives the step `cleanup` no file to
     # delete, which leaves the plan where it is.
     top, checked = state.unit_names.get(unit) or ([], [])
-    # The checks folder holds no plan whose name would give the unit's
-    # issues, so they come from the plans that `open` read.
+    # A file name alone does not say where an issue's slug ends, as in
+    # `a-b-plan-attack.md`, so the unit's issues come from the plans that
+    # `open` read, for both folders.
     slugs = [slug_of(p) for p in state.plans if p.get("unit") == unit]
     files = ([os.path.join(folder, n) for n in issue_files(slug, slugs, top)]
              + [os.path.join(checks, n) for n in issue_files(slug, slugs, checked)])
