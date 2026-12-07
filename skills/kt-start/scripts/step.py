@@ -780,8 +780,8 @@ def claim_unit_folder(units, unit):
         # A folder of five digits would match no `UNIT_FOLDER_NAME`, so no
         # stage would find it and every later claim would take its number.
         if number > LAST_UNIT_NUMBER:
-            raise OSError("the units folder %s holds unit %d, the last number a unit folder "
-                          "can carry" % (units, LAST_UNIT_NUMBER))
+            raise OSError("the units folder %s has no free number up to %d, the last number "
+                          "a unit folder can carry" % (units, LAST_UNIT_NUMBER))
         name = unit_folder_name(number, unit)
         path = os.path.join(units, name)
         # Another seed of the same slug created this folder first.
@@ -818,9 +818,9 @@ def claim_or_rename_unit_folder(units, facts):
         return claim_unit_folder(units, facts["unit"])
     target = reshaped_folder(folder, facts["unit"])
     # The folder keeps its number, and a seed report written under the old
-    # slug moves with it. A call whose run file failed after the rename
-    # left the old path in the facts, and the next call finds the folder
-    # already renamed.
+    # slug moves with it. Where the write of the run file failed after a
+    # rename, the facts still hold the old path, and the next call finds
+    # the folder already renamed.
     if target != folder and not (os.path.isdir(target) and not os.path.exists(folder)):
         os.rename(folder, target)
     return target
