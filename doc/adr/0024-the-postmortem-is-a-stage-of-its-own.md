@@ -133,8 +133,8 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
   plan whose unit's record reads `Status: waiting`, and `kt-merge <item>`
   for any other reviewed plan. It also names `kt-postmortem <unit>` for a
   unit whose record still waits after its plans read `Status: merged`, as
-  after a typed `kt-merge`. The unit of a plan is the unit of the folder it lies in, as
-  the build reads it.
+  after a typed `kt-merge`. The unit of a plan is the unit of the folder it
+  lies in, as the build reads it.
 - The skill keeps `disable-model-invocation: true`, as the other stages do,
   and the build reaches it by the path of its step script, as the postmortem
   reaches the merge. Each skill whose session can reach the postmortem names
