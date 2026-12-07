@@ -61,7 +61,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
         self.assertTrue(names)
         self.assertEqual(set(step.issue_files("x", ["x"], sorted(names))), names)
 
-    def test_the_names_of_a_units_files_are_their_writers(self):
+    def test_each_copied_file_name_equals_the_name_its_writer_uses(self):
         # The plan stage writes the plans and the checks folder, and the seed
         # names and creates the unit folders. Each pin reads the constant of
         # the writer's `state.py` from its text, because the merge imports

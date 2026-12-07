@@ -121,7 +121,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
                     text = f.read()
                 self.assertIn('Bash(python3 "%s" *)' % step.merge_script(script), text)
 
-    def test_the_names_of_a_units_files_are_their_writers(self):
+    def test_each_copied_file_name_equals_the_name_its_writer_uses(self):
         # Each row names a constant of this stage and the stage that is its
         # home: the build writes the handed file, the plan stage the plans
         # and the checks folder, and the seed numbers the unit folders.
@@ -144,8 +144,9 @@ class TextsOfTheCloneTest(unittest.TestCase):
         # The folder of the test stands for both the checkout and the home.
         path = step.run_path(self.root, "u", self.root)
         step.write_run(path, state, {"unit": "u"})
-        # The task lands in a checks folder that does not exist yet, as the
-        # first task of a unit does.
+        # The script writes the task wherever `--out` names, so the path
+        # need not be the State's unit folder. It lies in a checks folder
+        # that does not exist yet, which the script creates.
         out = os.path.join(self.root, "0001-u", "checks", "postmortem-task.md")
         write_models(self.root)
         printed = io.StringIO()

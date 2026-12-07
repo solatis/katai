@@ -96,7 +96,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
                     text = f.read()
                 self.assertIn('Bash(python3 "%s" *)' % step.build_script(script), text)
 
-    def test_the_names_of_a_units_files_are_their_writers(self):
+    def test_each_copied_file_name_equals_the_name_its_writer_uses(self):
         # The seed is the home of these names, because it claims the unit's
         # folder and writes its report there. The stages share no code, so
         # the plan stage keeps copies, which must equal the seed's.

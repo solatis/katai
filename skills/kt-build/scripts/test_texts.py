@@ -85,7 +85,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 for path in (postmortem, task):
                     self.assertIn('Bash(python3 "%s" *)' % path, text)
 
-    def test_the_names_of_a_units_files_are_their_writers(self):
+    def test_each_copied_file_name_equals_the_name_its_writer_uses(self):
         # Each row holds the build's copy of a name and the stage that holds
         # its home: the postmortem writes the record, the plan stage writes
         # the plans and the checks folder, and the seed numbers the units.

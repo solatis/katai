@@ -269,7 +269,7 @@ class MergeTest(unittest.TestCase):
         }
         for name, ((status_a, status_b), merged, recorded, marked) in rows.items():
             with self.subTest(name):
-                b = {**plan("b", "a", status=status_b)}
+                b = plan("b", "a", status=status_b)
                 if status_b is None:
                     b.pop("Status")
                 state = a_state(plans=[plan("a", status=status_a), b],
