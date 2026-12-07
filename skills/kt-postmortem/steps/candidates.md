@@ -17,7 +17,7 @@ sees them.
 On `no record`, delete the task file, {{task_file}}, and then
 {{handed_file}}, because the unit no longer waits for its postmortem. Keep
 `asked.md` in {{unit_folder}} where it exists, the list of rule changes the
-owner asked for during the unit: no record carries its entries. A unit
+owner asked for during the unit, because no record carries its entries. A unit
 without a record gets a new handed file at the build's next message, and the
 postmortem that opens then reads them. Keep the reader's `no record` line for
 the step `after`, and go on with the command of the outcome "the reader answered
