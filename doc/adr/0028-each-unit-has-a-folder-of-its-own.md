@@ -47,8 +47,8 @@ quite easily determine the unit itself" (owner, 2026-12-07).
 - A file of the unit as a whole has no prefix: `seed.md`, `candidates.md`,
   `asked.md` and `postmortem.md`. The record also marks a unit that waits
   for its postmortem, by its `Status:` line
-  ([0029](0029-a-unit-keeps-its-files-and-reads-its-stage-from-status-lines.md)). A file of one issue keeps
-  the issue's slug as its prefix, such as `<issue>-plan.md`,
+  ([0029](0029-a-unit-keeps-its-files-and-reads-its-stage-from-status-lines.md)).
+  A file of one issue keeps the issue's slug as its prefix, such as `<issue>-plan.md`,
   `<issue>-how-it-works.md` and `checks/<issue>-plan-attack.md` (owner,
   2026-12-07, approved in the review).
 - The postmortem's record is `postmortem.md`. The record states what went
