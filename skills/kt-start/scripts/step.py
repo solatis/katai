@@ -960,8 +960,7 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         # A reshape renames the folder after this, and its versions move
         # with it.
         if facts.get("unit_folder") and os.path.isdir(facts["unit_folder"]):
-            unit_versions.keep_versions(facts["unit_folder"], STAGE,
-                                        printed_name(step, state, facts))
+            unit_versions.keep_versions(facts["unit_folder"], STAGE, step)
 
         # 4. claim the unit's folder
         if printed_name(step, state, facts) == "report":

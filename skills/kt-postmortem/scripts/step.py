@@ -613,7 +613,7 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop):
         folder = (None if isinstance(state, Stop)
                   else state.unit_folders.get(facts.get("unit")))
         if folder and os.path.isdir(folder):
-            unit_versions.keep_versions(folder, STAGE, name)
+            unit_versions.keep_versions(folder, STAGE, step)
 
         # 4. record the step
         # A stop writes no run file and removes the run file of an earlier
