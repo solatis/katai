@@ -702,9 +702,10 @@ def issue_files(slug, slugs, names):
     """Return the names among names, the files of one folder of the unit,
     that belong to the issue slug: its plan, its How it works, its check
     files and their task files. slugs are the issues of the unit."""
-    # The pattern of an issue `a` also matches the files of an issue `a-b`
-    # of the same unit, so a file that the longer slug's pattern matches is
-    # left to that issue.
+    # A name can read as a file of two issues of the unit: the plan's code
+    # audit of `a` and the code audit of `a-plan` are both
+    # `a-plan-audit-code.md`. Such a file is left to the issue with the
+    # longer slug.
     others = [s for s in slugs if s != slug and s.startswith(slug + "-")]
     return sorted(n for n in names if issue_pattern(slug).fullmatch(n)
                   and not any(issue_pattern(o).fullmatch(n) for o in others))
@@ -836,7 +837,7 @@ def issue_values(state, facts):
     # delete, which leaves the plan where it is.
     top, checked = state.unit_names.get(unit) or ([], [])
     # A file name alone does not say where an issue's slug ends, as in
-    # `a-b-plan-attack.md`, so the unit's issues come from the plans that
+    # `a-plan-audit-code.md`, so the unit's issues come from the plans that
     # `open` read, for both folders.
     slugs = [slug_of(p) for p in state.plans if p.get("unit") == unit]
     files = ([os.path.join(folder, n) for n in issue_files(slug, slugs, top)]
