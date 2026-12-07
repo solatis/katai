@@ -823,7 +823,7 @@ class MainTest(unittest.TestCase):
                           "the next issue to build starts at the commits", "the branch is cut",
                           "the plan's last commit landed",
                           "every check ran and each finding is closed", "the pull request is open")
-        # 2. the reviews of a
+        # 2. approve How it works of a, redirect its guide
         out = self.follow(out, "no issue is left to build, and a pull request waits for How it works",
                           "the owner answered How it works, now or in an earlier session",
                           "approved", "the owner answered the review", "the owner asked for changes")
