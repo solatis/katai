@@ -42,8 +42,9 @@ this:
 - In the audit of step 5 of `checks.md`, a proposal to cut a note that closed
   a reader's stop is declined, with that stop as the reason. An "Unlanded
   from the plan" finding lands in a commit, or it is declined with the reason
-  it was dropped. The merge stage marks the plan merged only when each of
-  these has its line. A "Rationale unknown" finding is a question to the owner.
+  it was dropped. The merge stage marks the plan merged only when each
+  "Unlanded from the plan" finding has its line. A "Rationale unknown"
+  finding is a question to the owner.
   "Dropped on purpose" and "Needs a human" findings get no commit.
 - Ask the questions of the reader rounds and of the audit together, before
   step 6 of `checks.md`, in one message for the issue, one question per
