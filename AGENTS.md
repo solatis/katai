@@ -150,11 +150,11 @@ This file is for agents that change katai itself.
 - `skills/kt-standards/scripts/` holds the step check `check_steps.py`, the
   part list `change_parts.py`, `reader_task.py`, `role_models.py`,
   `handover_tools.py` and `unit_versions.py`. Each stage's step script
-  imports `unit_versions.py`, as it imports `role_models.py`, and calls it
-  before a call writes into the unit's folder, so that each file of the
-  unit that changed since its last kept copy is copied into `versions/` of
-  the unit's folder (record 0030). `role_models.py` prints the line that
-  names each installed agent's model for a role, and keeps the user's own models in
+  imports `unit_versions.py` and calls it at the start of each call for a
+  unit, so that each file of the unit that changed since its last kept copy
+  is copied into `versions/` of the unit's folder (record 0030).
+  `role_models.py` prints the line that names each installed agent's model
+  for a role, and keeps the user's own models in
   `~/.local/state/katai/models.json`. `handover_tools.py` returns the
   handover tool that the manifest records for each installed agent.
   Each folder of scripts holds its tests:
