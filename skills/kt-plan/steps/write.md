@@ -1,7 +1,7 @@
 Write one plan per issue, `<slug>-plan.md` in {{unit_folder}}, in the
 shape below, with `Status: draft`. The plan's folder names its unit, so the
-plan has no line for it. The names are copied from the seed report verbatim;
-they are never retyped or reworded.
+plan has no line for it. The names are copied from the seed report verbatim,
+and never retyped or reworded.
 
 A plan starts with these header lines, in this order. They are how every
 later stage finds an issue's item, branch, base, title and state.
