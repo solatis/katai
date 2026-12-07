@@ -114,9 +114,10 @@ Per repository, outside any checkout:
                            of one unit, numbered by the seed in the order
                            the units began
     checks/                the tasks and answers of the readers that checked
-                           them, with a copy of the file each reader read
+                           them, with a copy of each plan or How it works
+                           that a reader read
     versions/              the earlier versions of the unit's files, one
-                           folder per step that changed one
+                           folder per call that found a changed file
   worktrees/               one worktree per unit in build
 ```
 
