@@ -97,11 +97,12 @@ RULES_PREFIX = "rules-"
 HANDED_FILE = "handed.md"
 CANDIDATES_FILE = "candidates.md"
 PLAN_SUFFIX = "-plan.md"
-# The count of a plan's first lines that hold its header, as the build's
-# state.py reads them.
+# A plan's header lines come first, and the build's state.py reads its first
+# 20 lines for them, so a `Status:` line further down is text of the plan.
 PLAN_HEADER_LINES = 20
-# The unit's record, which the step `record` writes. The build reads it by a
-# copy, which a test pins to this one.
+# The unit's record, which the step `record` writes. The build checks whether
+# it exists, to tell whether the unit's postmortem ran, through a copy of the
+# name that a test pins to this one.
 RECORD_FILE = "postmortem.md"
 # The folder of a unit's folder that holds the tasks and the answers of its
 # readers, a copy of the plan stage's `CHECKS_FOLDER`, which a test pins.
@@ -236,21 +237,22 @@ def format_checkout(top, main):
 
 
 def latest_folders(names):
-    """Return the folder of each slug among names, the names of the entries
-    of the units folder, as a mapping from the slug to the folder's name with
-    the highest number. A name that is not a number and a slug is no
-    unit."""
+    """Return the newest folder of each unit slug among names, the entries of
+    the units folder, as a mapping from the slug to the folder's name. The
+    folder with the highest number is the newest, so `0001-a` and `0003-a`
+    give `a` the folder `0003-a`. A name that is not four digits, a hyphen
+    and a slug, such as `notes`, belongs to no unit."""
     latest = {}
     for name in sorted(names):
         m = UNIT_FOLDER_NAME.fullmatch(name)
-        # A folder whose name is not a number and a slug, such as one that
-        # the owner copied there, is no unit.
         if not m:
             continue
-        # The names are sorted, so a later folder of a slug has the higher
-        # number. A slug that came back in a later unit names that unit, and
-        # its earlier folders hold finished units, because the seed gives no
-        # slug in flight to a new unit.
+        # Two folders of one slug differ only in their four digits, so the
+        # sorted names bring the higher number last. A unit that ends keeps
+        # its folder, and a later unit may take its slug under a higher
+        # number. The seed refuses a slug while a unit, seed report or plan
+        # of that slug is open, so only the newest folder of a slug can hold
+        # an open unit.
         latest[m.group(2)] = name
     return latest
 
@@ -521,18 +523,20 @@ def unit_folders(units):
 
 
 def unit_files(units):
-    """Return (the folder of each unit, the names of the files of each unit's
-    folder, None) of the units folder, both mappings by the unit in the order
-    of the folders, or ({}, {}, reason) where the units folder or a unit
-    folder cannot be listed."""
+    """List the folder of each unit in the units folder units and the files
+    in it. Returns (folders, files, None), where folders maps each unit to
+    its folder's path and files maps it to the names of the files there,
+    both in the order of the folders' numbers. Returns ({}, {}, reason) where
+    the units folder or a unit folder cannot be listed."""
     folders, reason = unit_folders(units)
     if folders is None:
         return {}, {}, reason
     files = {}
     for unit, folder in folders.items():
         names, reason = read_file_names(folder)
-        # A unit folder that cannot be listed stops the read with its path,
-        # as the units folder does.
+        # A folder that cannot be listed may hold a waiting unit's handed
+        # file, so the read stops with its path rather than leave the unit
+        # out.
         if names is None:
             return {}, {}, reason
         files[unit] = names
