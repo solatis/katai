@@ -183,8 +183,9 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
 
 - The owner has a fifth command, `kt-postmortem`, typed with the unit's
   slug where more than one unit waits.
-- The unit's folder holds one more kind of file, `handed.md`, from the
-  build's message to the unit's record.
+- The unit's folder holds one more file, `handed.md`. The build writes it
+  with its message, and the postmortem deletes it when it writes the
+  unit's record.
 - A remark that the owner makes during the merge reaches no record.
 - The postmortem can run while a head's runs still go.
 - A unit whose candidates pass answered `no record` has no record, so a
