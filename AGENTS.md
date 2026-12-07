@@ -82,8 +82,8 @@ This file is for agents that change katai itself.
   owner on each pull request of the run. Its step `message` writes the unit's
   record, `postmortem.md`, with `Status: waiting` into the unit's folder,
   which marks the unit as waiting for its postmortem, once every plan of the
-  unit reads reviewed (record 0029). After the message, where the checks of every pull request's
-  head commit have also passed, the step `handover` hands the session over
+  unit reads reviewed (record 0029). After the message, where the checks of
+  every pull request's head commit have also passed, the step `handover` hands the session over
   where the install recorded a handover tool, with a text that ends by running
   the step script of `kt-postmortem` for the unit, or runs that script in the
   same session. So `kt-build` needs `kt-postmortem` beside it, and
