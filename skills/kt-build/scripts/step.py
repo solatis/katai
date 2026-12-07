@@ -44,13 +44,12 @@ STEPS_FOLDER = os.path.join(SKILL, "steps")
 STAGE = os.path.basename(SKILL)
 # The run files of every repository lie in one folder of katai's state folder.
 RUNS = STATE_FOLDER + ("runs",)
-# The postmortem's record of a unit, in the unit's folder, a copy of the
-# postmortem's `RECORD_FILE`, and its two statuses. The build writes
-# `waiting` once every plan of the unit reads reviewed, and the postmortem
-# writes `recorded` with the record. The postmortem stage finds a waiting
-# unit by the first, and the seed names `kt-postmortem <unit>` for it. This
-# is the home of `WAITING_STATUS`, and the postmortem's state.py is the home
-# of the other two. The tests pin each copy to its home.
+# The unit's record is `postmortem.md` in the unit's folder. The build writes
+# it with `Status: waiting` once every plan of the unit reads reviewed, and
+# the postmortem writes it again with `Status: recorded`. The postmortem
+# stage finds a waiting unit by the first status, and the seed names
+# `kt-postmortem <unit>` for it. `WAITING_STATUS` has its home here, and the
+# other two names have theirs in the postmortem's state.py. Tests pin them.
 RECORD_FILE = "postmortem.md"
 WAITING_STATUS = "waiting"
 RECORDED_STATUS = "recorded"
@@ -536,10 +535,10 @@ def issue_when_unit_ready(state, facts):
 
 
 def unit_to_mark(state, facts, status):
-    """Return the run's unit where every plan that the merge lands reads
-    `Status: reviewed` and status, the status of the unit's record as
-    `record_status` gives it, is None for a unit without a record, else
-    None."""
+    """Return the run's unit when the build should mark it as waiting for its
+    postmortem, else None. That is when every plan that the merge lands
+    reads `Status: reviewed` and the unit has no record yet, which `status`
+    gives as None."""
     plans = plans_to_merge(state, facts)
     # Only the statuses count, and the heads do not, because the merge lands
     # every reviewed plan. A unit whose runs still go is then marked before
@@ -1545,6 +1544,9 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=fresh_pulls,
             facts = {**facts, "recorded": "yes" if status == RECORDED_STATUS else "no"}
             marked = unit_to_mark(state, facts, status)
         if marked:
+            # The record names the branches of the plans that the merge
+            # lands, and a pull request that merged outside the stages has
+            # no plan among them.
             branches = [p["Branch"] for p in plans_to_merge(state, facts) if p.get("Branch")]
             write_waiting_record(record_path(state, marked),
                                  waiting_record(marked, branches, today))
