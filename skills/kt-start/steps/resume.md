@@ -3,8 +3,8 @@ its branch, its pull request and the record `postmortem.md` of each unit
 folder, and decided its stage. A plan that reads `Status: merged` and a seed
 report that reads `Status: planned` stay in their unit's folder, and are not
 in flight. A seed report that reads `Status: seeded` is in flight and waits
-for the plan stage. Read nothing more: the plan is the next stage's whole input
-and is not re-read here.
+for the plan stage. Read nothing more. The plan is the next stage's whole
+input, and this step does not read it again.
 
 Each issue in flight, with its position and its stage:
 
