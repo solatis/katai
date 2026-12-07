@@ -21,12 +21,11 @@ def constant_of(path, name):
 
 
 class TextsOfTheCloneTest(unittest.TestCase):
-    def test_the_names_of_a_units_files_are_their_writers(self):
+    def test_each_copied_file_name_equals_the_name_its_writer_uses(self):
         # Each row holds the constant and the script of the stage that
         # writes the file or the folder it names.
         homes = {"HANDED_FILE": os.path.join(SKILLS, "kt-build", "scripts", "step.py"),
-                 "PLAN_SUFFIX": os.path.join(SKILLS, "kt-plan", "scripts", "state.py"),
-                 "CHECKS_FOLDER": os.path.join(SKILLS, "kt-plan", "scripts", "state.py")}
+                 "PLAN_SUFFIX": os.path.join(SKILLS, "kt-plan", "scripts", "state.py")}
         for name, path in homes.items():
             with self.subTest(name):
                 self.assertEqual(constant_of(path, name), getattr(state, name))

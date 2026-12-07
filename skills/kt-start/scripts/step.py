@@ -26,7 +26,7 @@ import subprocess
 import sys
 from collections import namedtuple
 
-from state import (CHECKS_FOLDER, ISSUES_HEADING, LAST_UNIT_NUMBER, NOTE_PATH, PLAN_SUFFIX,
+from state import (ISSUES_HEADING, LAST_UNIT_NUMBER, NOTE_PATH, PLAN_SUFFIX,
                    SEED_FILE, STANDARDS, STATE_FOLDER, UNIT_FOLDER_NAME, State, Stop, from_json,
                    listed, next_number, note_case, state_or_stop, to_json, unit_folder_name)
 # `state` puts the scripts folder of kt-standards on the path.
@@ -100,7 +100,8 @@ def item_of(plan):
 
 
 def unit_of_plan(plan):
-    """Return the unit of a plan, the name of the folder it lies in."""
+    """Return the unit of a plan: the slug in the name of the unit folder it
+    lies in, `a` for `0001-a`."""
     return plan["unit"]
 
 
@@ -327,17 +328,17 @@ def slugs_in_flight(state):
 
 def paths_values(state, facts):
     """Return the values that several steps name: the units folder, the
-    unit's folder and its checks folder, the slugs in flight, the note's
+    unit's folder, the slugs in flight, the note's
     place, the unit's slug where the session reported it, and the skill the
-    owner invoked. The unit's folder is the one the run claimed, and a
-    placeholder before the step `report` claims it."""
+    owner invoked. The unit's folder is the folder that the step `report`
+    created for the unit and recorded in the run's facts, and a placeholder
+    before that step."""
     # The note's path is the main checkout's path with NOTE_PATH after it.
     main = state.note.path[: -len(NOTE_PATH) - 1]
     unit_folder = facts.get("unit_folder", "<the unit's folder>")
     return {
         "units_folder": labelled(state, "units"),
         "unit_folder": unit_folder,
-        "checks_folder": os.path.join(unit_folder, CHECKS_FOLDER),
         "slugs_in_flight": ", ".join(slugs_in_flight(state)) or "none",
         "note_path": state.note.path,
         "earlier_note": state.note.earlier_path,
@@ -738,9 +739,24 @@ def checked_unit(facts, unit, step):
 def shares_number(names, name):
     """Return whether another unit folder among names, the names of the
     entries of the units folder, has the number of the unit folder name."""
+    return len(folders_of_number(names, name)) > 1
+
+
+def folders_of_number(names, name):
+    """Return the sorted unit folders among names, the names of the entries
+    of the units folder, that have the number of the unit folder name."""
     number = UNIT_FOLDER_NAME.fullmatch(name).group(1)
-    return any(m and m.group(1) == number and n != name
-               for n, m in ((n, UNIT_FOLDER_NAME.fullmatch(n)) for n in names))
+    return sorted(n for n in names
+                  if (m := UNIT_FOLDER_NAME.fullmatch(n)) and m.group(1) == number)
+
+
+def number_after_giving_up(names, name):
+    """Return the lowest number that a claim tries after it gave up the
+    unit folder name, which shares its number with other folders among
+    names. Each folder of that number takes the next number after its place
+    among them, so `0005-a` and `0005-b` try 6 and 7."""
+    number = int(UNIT_FOLDER_NAME.fullmatch(name).group(1))
+    return number + 1 + folders_of_number(names, name).index(name)
 
 
 def claim_unit_folder(units, unit):
@@ -751,13 +767,16 @@ def claim_unit_folder(units, unit):
     # Each round lists the units folder, creates the folder of the next
     # number and lists again to see whether it holds that number alone. Of
     # two seeds that took one number, at most one keeps it: the folder that
-    # a seed created before the other listed is seen by the other.
+    # a seed created before the other listed is seen by the other. Two seeds
+    # that each see the other both give up, and each then tries a number of
+    # its own, so the next round parts them.
+    lowest = 1
     while True:
         os.makedirs(units, exist_ok=True)
         names, reason = listed(units)
         if names is None:
             raise OSError(reason)
-        number = next_number(names)
+        number = max(next_number(names), lowest)
         # A folder of five digits would match no `UNIT_FOLDER_NAME`, so no
         # stage would find it and every later claim would take its number.
         if number > LAST_UNIT_NUMBER:
@@ -778,11 +797,13 @@ def claim_unit_folder(units, unit):
         if not shares_number(names, name):
             return path
         os.rmdir(path)
+        lowest = number_after_giving_up(names, name)
 
 
 def reshaped_folder(folder, unit):
-    """Return the path of the claimed unit folder folder under the slug unit,
-    with the number it has."""
+    """Return the path that the unit folder folder gets when its unit takes
+    the slug unit: the same number with the new slug, `0003-b` for `0003-a`
+    and `b`."""
     number = int(UNIT_FOLDER_NAME.fullmatch(os.path.basename(folder)).group(1))
     return os.path.join(os.path.dirname(folder), unit_folder_name(number, unit))
 
@@ -797,8 +818,10 @@ def claim_or_rename_unit_folder(units, facts):
         return claim_unit_folder(units, facts["unit"])
     target = reshaped_folder(folder, facts["unit"])
     # The folder keeps its number, and a seed report written under the old
-    # slug moves with it.
-    if target != folder:
+    # slug moves with it. A call whose run file failed after the rename
+    # left the old path in the facts, and the next call finds the folder
+    # already renamed.
+    if target != folder and not (os.path.isdir(target) and not os.path.exists(folder)):
         os.rename(folder, target)
     return target
 
@@ -923,6 +946,9 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         if printed_name(step, state, facts) == "report":
             if not facts.get("unit"):
                 raise StepError("the run names no unit; run `challenge` with `--unit` first")
+            # A run file holds a State that `open` read, and every read of
+            # the repository writes the `units` line, so the label is never
+            # missing here.
             facts["unit_folder"] = claim_or_rename_unit_folder(labelled(state, "units"), facts)
 
         # 4. put the step together and record it

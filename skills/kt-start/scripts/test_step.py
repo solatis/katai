@@ -27,7 +27,8 @@ def a_state(note=NOTE, milestones="0 open", plans=(), seed_reports=(), branches=
             tracked="0", sync="0 0", unset=None, tools=None, units_folder="/h/units",
             waiting=()):
     """Return a State with the values that the steps decide on, and others as the read gives them.
-    waiting holds the units whose folder holds a handed file."""
+    waiting holds the units whose folder holds a handed file, and None stands
+    for a units folder that could not be read."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "units": [units_folder], "milestones": [milestones],
                 "tracked changes": [tracked], "base vs origin": [sync], "merge style": ["squash"]}
@@ -265,6 +266,9 @@ class InFlightAndLeftoversTest(unittest.TestCase):
             # after a typed `kt-merge`, while the unit u still has its plan.
             "a waiting unit without a plan": (
                 {"plans": [a], "waiting": ["u", "w"]}, ["a-plan.md", "unit w"], []),
+            # An unread units folder may hide units that wait for their
+            # postmortem, so the list has one entry that leaves them to the
+            # owner.
             "an unread units folder": ({"waiting": None}, ["handed files"], []),
         }
         for name, (lists, in_flight, leftovers) in cases.items():
@@ -450,6 +454,17 @@ class MainTest(unittest.TestCase):
             step.claim_unit_folder(units, "b")
         self.assertEqual(os.listdir(units), ["9999-a"])
 
+    def test_two_claims_that_gave_up_one_number_try_two_numbers(self):
+        names = ["0004-x", "0005-a", "0005-b"]
+        self.assertEqual(step.number_after_giving_up(names, "0005-a"), 6)
+        self.assertEqual(step.number_after_giving_up(names, "0005-b"), 7)
+
+    def test_a_run_whose_rename_was_not_recorded_finds_the_renamed_folder(self):
+        os.makedirs(os.path.join(self.units, "0001-new"))
+        facts = {"unit": "new", "unit_folder": os.path.join(self.units, "0001-old")}
+        self.assertEqual(step.claim_or_rename_unit_folder(self.units, facts),
+                         os.path.join(self.units, "0001-new"))
+
     def test_a_folder_shares_its_number_only_with_another_unit_folder(self):
         # Each row holds the names of the units folder, the name of the
         # folder a claim created and whether another folder has its number.
@@ -473,7 +488,7 @@ class MainTest(unittest.TestCase):
                 path = step.claim_unit_folder(units, unit)
                 self.assertEqual(path, os.path.join(units, expected))
                 self.assertEqual(sorted(os.listdir(units)), sorted((existing or []) + [expected]))
-                # The finished unit's folder keeps its file.
+                # The finished unit's folder keeps the entry it held.
                 for folder in existing or []:
                     self.assertEqual(os.listdir(os.path.join(units, folder)), ["x"])
 
