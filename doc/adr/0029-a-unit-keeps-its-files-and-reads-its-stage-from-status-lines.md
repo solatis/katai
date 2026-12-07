@@ -32,9 +32,10 @@ spelled out directly").
   unit is merged, each at its last version (owner, 2026-12-07:
   "Everything").
 - The earlier versions of a file that a stage writes over, such as the first
-  round of a check that runs again, are the work of a later change of its
-  own, because they reach every task script and their names are not uniform
+  round of a check that runs again, are kept by a change of their own,
+  because they reach every task script and their names are not uniform
   (owner, 2026-12-07: "Every version, as a third issue").
+  [0030](0030-a-unit-keeps-every-version-of-its-files.md) says how.
 - The postmortem's two reader passes write their tasks to two files,
   `checks/postmortem-candidates-task.md` and `checks/postmortem-draft-task.md`,
   because one path let the draft's task replace the candidates' task (owner,
@@ -139,6 +140,4 @@ spelled out directly").
 - A record that reads `waiting` holds no lessons yet.
 - A review conversation that the reader did not read has no reference in the
   record's header.
-- Until the earlier versions are kept, a check that runs again writes over
-  its earlier round.
 - The analysis across units itself waits for a later unit.
