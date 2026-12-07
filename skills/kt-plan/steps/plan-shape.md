@@ -7,8 +7,8 @@ the plan is all that crosses over. It lives outside every checkout and is
 never committed. The merge marks it merged once the issue lands, and no
 reader of the code opens it then, so a reason it carries is lost to the code
 unless it lands in a comment, a document or a decision record. Mark
-`plan only` a reason that should die with the plan, such as an owner's answer in the
-conversation or an alternative no reader of the code would propose. Where
+`plan only` a reason that should die with the plan, such as an owner's
+answer in the conversation or an alternative no reader of the code would propose. Where
 the repository has no tracker, the plan is also the issue's item. Write for
 an executor who writes every commit, comment and document row from the plan
 alone, without guessing or asking, and who could defend each choice to the
