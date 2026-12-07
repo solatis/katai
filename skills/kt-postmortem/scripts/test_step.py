@@ -161,6 +161,7 @@ class StepsTest(unittest.TestCase):
         # Each row holds the text of the saved draft, None for none, and
         # whether it is a draft of the record.
         rows = {"none": (None, False), "one line": ("no record: x\n", False),
+                "one line and its reason": ("no record: x\nThe channel is down.\n", False),
                 "a draft": ("Unit: u\nPicked: L1\n", True)}
         for name, (text, expected) in rows.items():
             with self.subTest(name):

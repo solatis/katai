@@ -270,8 +270,10 @@ def is_full_draft(text):
     """Return whether text, a saved draft or None for none, holds a draft of
     the record and not a one-line answer such as `no draft`."""
     # A one-line answer is saved for the history of the unit, and the next
-    # run asks the reader again, which may reach what this one could not.
-    return text is not None and len([l for l in text.splitlines() if l.strip()]) > 1
+    # run asks the reader again, which may reach what this one could not. Its
+    # first line tells it apart, also where the reader added a line of reason.
+    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
+    return bool(lines) and not lines[0].startswith(("no draft", "no record"))
 
 
 def answer_of(text):
