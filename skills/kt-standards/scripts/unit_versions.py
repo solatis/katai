@@ -3,11 +3,12 @@
 
 Each stage writes a unit's files under fixed names in the unit's folder, so a
 later write replaces the earlier text. Before a call of a stage's step script
-writes anything, the script calls `keep_versions`, which copies each file of
-the unit's folder that changed since its latest copy into a new version
-folder, `versions/<number>-<stage>-<step>/`, under its path in the unit
-folder. The files keep their names and their last version, so no reader of
-them changes.
+writes into the unit's folder, the script calls `keep_versions`, which copies
+each file of the unit's folder that changed since its latest copy into a new
+version folder, `versions/<number>-<stage>-<step>/`, under its path in the
+unit folder. The step is the one the call names, so a folder holds the files
+as the earlier calls left them. The files keep their names and their last
+version, so no reader of them changes.
 """
 
 import os
