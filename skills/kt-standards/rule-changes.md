@@ -11,17 +11,22 @@ This file is a rule file of the standards beside it. These read it whole:
 
 ## Lessons
 
-- Each unit has a folder of its own, `<number>-<unit>` in the folder that
-  the `units:` line names, such as `units/0001-retry-backoff/`. The folder
-  of a unit is the one of the unit's slug with the highest number. It lies
-  outside every checkout, and nothing in it is committed or pushed.
-- The unit's folder holds the unit's record, `postmortem.md`. Until the
-  record is written it may hold `asked.md`, the katai rule changes the owner
-  asked for during the unit, as "Changing a rule" says, `candidates.md`, the
-  postmortem's candidate lessons and the owner's pick while the record is
-  made, and `handed.md`, which the build writes once every plan of the unit
-  reads `Status: reviewed` and the postmortem deletes with the record, or at
-  its step `candidates` where its reader answers `no record`.
+- Each unit has a folder of its own, such as `units/0001-retry-backoff/`.
+  Its name is the number that the seed gave the unit, a hyphen and the
+  unit's slug. Each stage prints the path of the units folder on a line
+  that starts with `units:`. A slug may come back in a later unit under a
+  higher number, and the unit of a slug is the one with the highest number.
+  The folder lies outside every checkout, and nothing in it is committed or
+  pushed.
+- The postmortem writes the unit's record, `postmortem.md`, into the unit's
+  folder. Before the record exists, the folder may also hold three files.
+  `asked.md` lists the katai rule changes the owner asked for during the
+  unit, as "Changing a rule" says. `candidates.md` holds the postmortem's
+  candidate lessons and the owner's pick while the record is made.
+  `handed.md` marks the unit as waiting for its postmortem. The build writes
+  it once every plan of the unit reads `Status: reviewed`. The postmortem
+  deletes it when it writes the record, or at its step `candidates` where
+  its reader answers `no record`.
 - Once the owner approved the build review of each pull request of the unit,
   before its merge, the postmortem reads that unit alone. It sums up what went
   right and what went wrong, and sorts the owner's marks on the unit's reviews
