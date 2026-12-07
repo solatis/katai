@@ -2,8 +2,8 @@ Change each plan's `Status:` line from `draft` to `approved`, so that a
 cleared session reads them as approved. Then, as the last write, change the
 `Status:` line of the seed report, {{seed_report}}, from `seeded` to
 `{{planned_status}}`, and add the line `Plans approved: <today's date>` below
-it. Every stage then reads the report as planned and leaves it out of the work
-in flight. An approval that a session cut off between the two writes leaves
+it. The seed and the plan stage then read the report as planned and leave it
+out of the work in flight. An approval that a session cut off between the two writes leaves
 the report at `seeded`, and the stage's stop names it. The tasks and the
 answers of the attack and the audits stay in {{checks_folder}} for the history
 of the unit.
