@@ -174,7 +174,7 @@ class LessonsTest(unittest.TestCase):
             "a seed report and a record": (
                 {"u": {"seed.md": "Status: x\n", "postmortem.md": "Status: waiting\n"}}, {}),
             # A merged plan stays on disk, and the unit is judged by its other
-            # plans, as when the merge deleted it.
+            # plans, as if the merge had deleted it.
             "a merged plan beside a reviewed one": (
                 {"u": {"a-plan.md": "Status: merged\n", "b-plan.md": "Status: reviewed\n"}},
                 {"u": ["reviewed"]}),
