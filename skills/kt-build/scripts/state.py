@@ -362,24 +362,26 @@ def plan_header(text):
 
 
 def plan_of(unit, folder, name, text):
-    """Return a plan as a mapping: its unit, the slug that `unit_folders` gave
-    its folder; the name of its file; its absolute path in folder; and its
-    header values by key."""
+    """Return the plan in the file name of the unit folder folder as a
+    mapping. It holds the unit's slug, which `unit_folders` read from the
+    folder's name, the file's name and absolute path, and the plan's header
+    values by key."""
     return {"unit": unit, "file": name, "path": os.path.join(folder, name),
             **plan_header(text)}
 
 
 def latest_folders(names):
-    """Return the folder of each slug among names, the names of the entries
-    of the units folder, as a mapping from the slug to the folder's name with
-    the highest number. A name that is not a number and a slug is no unit."""
+    """Return the newest folder of each unit slug among names, the entries of
+    the units folder, as a mapping from the slug to the folder's name. The
+    folder with the highest number is the newest, so `0001-a` and `0003-a`
+    give `a` the folder `0003-a`. A name that is not four digits, a hyphen
+    and a slug, such as `notes`, belongs to no unit."""
     latest = {}
-    # A folder whose name is not a number and a slug, such as one the owner
-    # copied there, is no unit.
     for m in filter(None, (UNIT_FOLDER_NAME.fullmatch(n) for n in names)):
-        # A slug that came back in a later unit names that later unit. The
-        # earlier folders of the slug hold finished units, because the seed
-        # gives no slug in flight to a new unit.
+        # A unit that ends keeps its folder, and a later unit may take its
+        # slug under a higher number. The seed refuses a slug while a unit,
+        # seed report or plan of that slug is open, so only the newest
+        # folder of a slug can hold an open unit.
         if m.group(2) not in latest or int(m.group(1)) > int(latest[m.group(2)].group(1)):
             latest[m.group(2)] = m
     return {slug: m.group(0) for slug, m in latest.items()}
@@ -793,6 +795,8 @@ def read_plans(units):
     if folders is None:
         return [], reason
     plans = []
+    # The folders' paths differ only in their numbers and slugs, so sorting
+    # by path keeps the plans in a fixed order from one read to the next.
     for unit, folder in sorted(folders.items(), key=lambda f: f[1]):
         names, reason = read_file_names(folder)
         # A unit folder that cannot be listed stops the read with its path,
