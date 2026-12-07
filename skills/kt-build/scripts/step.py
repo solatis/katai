@@ -142,15 +142,16 @@ def slug_of(plan):
 
 
 def unit_of_plan(plan):
-    """Return the unit of a plan, the name of the folder it lies in."""
+    """Return the unit of a plan: the slug in the name of the unit folder it
+    lies in, `a` for `0001-a`."""
     return plan["unit"]
 
 
 def unit_folder(state, unit):
     """Return the folder of the unit, the folder that its plans lie in, or
     `<unit folder>` where no plan of the state has the unit."""
-    # The read takes each unit's plans from one folder, the folder of the
-    # unit's slug with the highest number, so every plan of the unit names it.
+    # The read takes all plans of a unit from one folder, the newest of the
+    # unit's slug, so the first plan's folder is the folder of every plan.
     return next((os.path.dirname(p["path"]) for p in state.plans if unit_of_plan(p) == unit),
                 "<unit folder>")
 
@@ -543,8 +544,8 @@ def unit_to_mark(state, facts, recorded):
     if not plans or any(p.get("Status") != REVIEWED_STATUS for p in plans):
         return None
     # A unit with a record has had its postmortem. A `kt-build` typed after
-    # the record comes to the message again, and a second mark would ask the
-    # owner for a second pick.
+    # the record comes to the message again, and a second mark would make
+    # the postmortem ask the owner again which lessons to keep.
     return None if recorded else unit_of_run(state, facts)
 
 
@@ -1372,6 +1373,8 @@ def write_status(plan, status):
 
 def record_exists(state, unit):
     """Return whether the unit's record, `postmortem.md` in its folder, exists."""
+    # A unit without a plan gets the placeholder folder, which holds no
+    # record, and `unit_to_mark` marks no unit without a plan anyway.
     return os.path.exists(os.path.join(unit_folder(state, unit), RECORD_FILE))
 
 
