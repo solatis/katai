@@ -109,9 +109,10 @@ Per repository, outside any checkout:
 
 ```
 ~/.local/state/katai/<host>/<owner>/<repo>/
-  units/<number>-<unit>/   the seed report, the plans, the explanation of how each pull request works
-                           and the postmortem of one unit,
-                           numbered by the seed in the order the units began
+  units/<number>-<unit>/   the seed report, the plans, the explanation of
+                           how each pull request works and the postmortem
+                           of one unit, numbered by the seed in the order
+                           the units began
     checks/                the tasks and answers of the readers that checked them
   worktrees/               one worktree per unit in build
 ```
@@ -138,5 +139,5 @@ already does.
 
 After you approve every pull request of a unit, katai lists lessons
 suggested by your review remarks and asks which to keep. It writes those
-with evidence to `postmortem.md` in the unit's folder. It never changes a rule itself: you read records
-across several units and decide.
+with evidence to `postmortem.md` in the unit's folder. It never changes a
+rule itself: you read records across several units and decide.
