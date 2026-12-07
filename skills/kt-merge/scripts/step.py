@@ -702,10 +702,9 @@ def issue_files(slug, slugs, names):
     """Return the names among names, the files of one folder of the unit,
     that belong to the issue slug: its plan, its How it works, its check
     files and their task files. slugs are the issues of the unit."""
-    # A name can read as a file of two issues of the unit: the plan's code
-    # audit of `a` and the code audit of `a-plan` are both
-    # `a-plan-audit-code.md`. Such a file is left to the issue with the
-    # longer slug.
+    # `a-plan-audit-code.md` is the plan's code audit of `a` and the code
+    # audit of `a-plan`. A name that reads as two issues' file is left to
+    # the issue with the longer slug.
     others = [s for s in slugs if s != slug and s.startswith(slug + "-")]
     return sorted(n for n in names if issue_pattern(slug).fullmatch(n)
                   and not any(issue_pattern(o).fullmatch(n) for o in others))
