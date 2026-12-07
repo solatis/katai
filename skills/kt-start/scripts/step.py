@@ -27,8 +27,8 @@ import sys
 from collections import namedtuple
 
 from state import (CHECKS_FOLDER, ISSUES_HEADING, NOTE_PATH, PLAN_SUFFIX, SEED_FILE, STANDARDS,
-                   STATE_FOLDER, State, Stop, from_json, listed, next_number, note_case,
-                   state_or_stop, to_json)
+                   STATE_FOLDER, UNIT_FOLDER_NAME, State, Stop, from_json, listed, next_number,
+                   note_case, state_or_stop, to_json)
 # `state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
 
@@ -735,25 +735,71 @@ def checked_unit(facts, unit, step):
                         "to start again" % (facts["unit"], unit))
 
 
+# The highest number that the four digits of `UNIT_FOLDER_NAME` can hold.
+LAST_UNIT_NUMBER = 9999
+
+
+def shares_number(names, name):
+    """Return whether another unit folder among names, the names of the
+    entries of the units folder, has the number of the unit folder name."""
+    number = UNIT_FOLDER_NAME.fullmatch(name).group(1)
+    return any(m and m.group(1) == number and n != name
+               for n, m in ((n, UNIT_FOLDER_NAME.fullmatch(n)) for n in names))
+
+
 def claim_unit_folder(units, unit):
     """Create the folder of a new unit with the slug unit in units under the
     next free number, creating units first where it does not exist, and
-    return its path. Raises OSError where the folder cannot be created for
-    another reason than an existing name."""
-    os.makedirs(units, exist_ok=True)
+    return its path. Raises OSError where the folder cannot be created, also
+    where the units folder already holds the number `LAST_UNIT_NUMBER`."""
+    # Each round lists the units folder, creates the folder of the next
+    # number and lists again to see whether it holds that number alone. Of
+    # two seeds that took one number, at most one keeps it: the folder that
+    # a seed created before the other listed is seen by the other.
     while True:
+        os.makedirs(units, exist_ok=True)
         names, reason = listed(units)
         if names is None:
             raise OSError(reason)
-        path = os.path.join(units, "%04d-%s" % (next_number(names), unit))
-        # Creating a folder whose name exists fails, so of two seeds that
-        # took one number, the second takes the next one, also when it
-        # listed the units folder before the first created its folder.
+        number = next_number(names)
+        # A folder of five digits would match no `UNIT_FOLDER_NAME`, so no
+        # stage would find it and every later claim would take its number.
+        if number > LAST_UNIT_NUMBER:
+            raise OSError("the units folder %s holds unit %d, the last number a unit folder "
+                          "can carry" % (units, LAST_UNIT_NUMBER))
+        name = "%04d-%s" % (number, unit)
+        path = os.path.join(units, name)
+        # Another seed of the same slug created this folder first.
         try:
             os.mkdir(path)
-            return path
         except FileExistsError:
             continue
+        names, reason = listed(units)
+        if names is None:
+            raise OSError(reason)
+        # A seed of another slug took the same number, so this seed gives
+        # its folder up and takes a later number.
+        if not shares_number(names, name):
+            return path
+        os.rmdir(path)
+
+
+def claimed_folder(units, facts):
+    """Return the folder of the run's unit: the folder that the run claimed,
+    renamed to the run's slug where a reshape gave the unit another slug, or
+    a folder claimed now where the run has none. Raises OSError where a
+    folder cannot be created or renamed."""
+    folder = facts.get("unit_folder")
+    if not folder:
+        return claim_unit_folder(units, facts["unit"])
+    number, slug = UNIT_FOLDER_NAME.fullmatch(os.path.basename(folder)).groups()
+    if slug == facts["unit"]:
+        return folder
+    # The folder keeps its number, and any file the seed wrote under the
+    # old slug moves with it.
+    renamed = os.path.join(os.path.dirname(folder), "%s-%s" % (number, facts["unit"]))
+    os.rename(folder, renamed)
+    return renamed
 
 
 def write_run(path, state, facts):
@@ -841,7 +887,8 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
     #    slug of a unit that a reshape renamed.
     # 3. Before the step `report`, which writes the seed report into the
     #    unit's folder, we claim that folder once per run and record it in
-    #    the facts, so that a resumed run writes into the folder it began.
+    #    the facts, so that a resumed run writes into the folder it began. A
+    #    reshape that gave the unit another slug renames the folder.
     # 4. We put the step together, and record in the run file that it moved
     #    the note where it did, and which step it was.
     # 5. We print the step only after the run file is written, so that a
@@ -872,10 +919,10 @@ def main(argv=None, cwd=None, home=None, today=None, read=state_or_stop):
         facts = {**facts, **call_facts}
 
         # 3. claim the unit's folder
-        if printed_name(step, state, facts) == "report" and "unit_folder" not in facts:
+        if printed_name(step, state, facts) == "report":
             if not facts.get("unit"):
                 raise StepError("the run names no unit; run `challenge` with `--unit` first")
-            facts["unit_folder"] = claim_unit_folder(labelled(state, "units"), facts["unit"])
+            facts["unit_folder"] = claimed_folder(labelled(state, "units"), facts)
 
         # 4. put the step together and record it
         text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)

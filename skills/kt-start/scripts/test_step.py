@@ -430,6 +430,36 @@ class MainTest(unittest.TestCase):
         self.assertEqual(self.facts_of_run()["unit_folder"], os.path.join(self.units, "0001-a"))
         self.assertIn(os.path.join(self.units, "0001-a", "seed.md"), out)
 
+    def test_a_reshape_after_the_report_renames_the_claimed_folder(self):
+        self.call("open")
+        self.call("challenge", "--unit", "old")
+        self.call("report")
+        self.write_report()
+        self.call("shape")
+        self.call("challenge", "--unit", "new")
+        _, out, _ = self.call("report")
+        self.assertEqual(os.listdir(self.units), ["0001-new"])
+        self.assertIn(os.path.join(self.units, "0001-new", "seed.md"), out)
+        # The report written under the old slug moved with the folder.
+        self.assertEqual(os.listdir(os.path.join(self.units, "0001-new")), ["seed.md"])
+
+    def test_a_claim_past_the_last_number_fails(self):
+        units = os.path.join(self.root, "full")
+        os.makedirs(os.path.join(units, "9999-a"))
+        with self.assertRaises(OSError):
+            step.claim_unit_folder(units, "b")
+        self.assertEqual(os.listdir(units), ["9999-a"])
+
+    def test_a_folder_shares_its_number_only_with_another_unit_folder(self):
+        # Each row holds the names of the units folder, the name of the
+        # folder a claim created and whether another folder has its number.
+        rows = {"alone": (["0004-x", "0005-a"], "0005-a", False),
+                "another slug": (["0005-b", "0005-a"], "0005-a", True),
+                "no unit folder": (["0005", "0005-a"], "0005-a", False)}
+        for name, (names, claimed, expected) in rows.items():
+            with self.subTest(name):
+                self.assertEqual(step.shares_number(names, claimed), expected)
+
     def test_a_claim_takes_the_next_free_number(self):
         # Each row holds the folders already in the units folder, None for
         # no units folder, the slug of the new unit and its folder.
