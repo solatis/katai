@@ -210,7 +210,7 @@ def run_plans(state, facts):
     plan with an open pull request, and of these the ones of the named unit.
     A plan whose pull request merged outside the stages is of the run only
     where the owner's words name it, because what is left of it closes its
-    item and deletes its plan."""
+    item and marks its plan merged."""
     words = [w for w in re.split(r"[\s,]+", facts.get("issues", "")) if w]
     plans = [p for p in state.plans
              if (named_by(p, words, state) if words and "all" not in words
