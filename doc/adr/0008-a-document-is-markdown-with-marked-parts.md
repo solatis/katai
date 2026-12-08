@@ -182,7 +182,8 @@ is.
   by the message's title, and later messages of that session without
   `--thread` join it. Where a command takes a `<thread>`, that is the name
   or the number of a thread outside a stage, so a thread without a name
-  can be viewed and posted into by its number.
+  can be viewed by its number, and posted into by its number from its own
+  repository.
 - **The two kinds are addressed apart.** `--unit <unit>`, or `--run
 <number>` before the unit exists, stands in a `<thread>`'s place for the
   thread of a unit, in `katai thread view`. A run keeps its number for
@@ -216,7 +217,18 @@ is.
 - **The owner can assign a thread to another session, on the web.** "It
   is driven by the UI / user, the user can assign different agents to a
   thread" (owner, 2026-12-08). The thread's view names the session that
-  holds it and offers the sessions that the program knows.
+  holds it and offers the sessions of the thread's repository.
+- **A thread belongs to one repository, and no session of another one
+  touches it.** The owner expects that "an agent in the katai repo can
+  never take over a thread of an agent in the rest api repo" (owner,
+  2026-12-09). A session posts into, opens and holds only the threads of
+  the repository that its command runs in, also where it names a thread
+  by its number, and a command that names a thread of another repository
+  is a fault that says so. The owner's control offers no session of
+  another repository. A worktree of a repository is that repository. A
+  thread of a folder that is no repository belongs to that folder in the
+  same way. Reading stays open: a session lists and views the threads of
+  every repository, which a postmortem across several of them needs.
 - **A session that opens a stage of a unit takes the unit's thread.**
   `katai step <stage> open` binds the thread to the session that calls,
   as a post does. The owner picked "Open takes the thread": "A thread and

@@ -257,7 +257,8 @@ nothing and holds no state.
 A thread is bound to one session at a time, and the owner's replies in it
 go to that session. The session that posted into a thread last holds it, and
 a session that opens a stage of a unit takes the unit's thread.
-The owner can assign it to another session on the web, and the binding
+The owner can assign it to another session of its repository on the web,
+no session touches a thread of another repository, and the binding
 follows a session over a clear. No command that views and no other step
 of a stage moves it. A reply on its way belongs to the thread and goes to the
 session that holds the thread when it is handed. What is pushed is the

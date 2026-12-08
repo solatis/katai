@@ -148,7 +148,10 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit f
   opens a stage takes the thread, the owner picked "Open takes the
   thread", because "a thread and steps are somewhat the same" (owner,
   2026-12-08). The owner can also assign a thread to another session on
-  the web, also to one of the other agent. The binding follows a session
+  the web, also to one of the other agent, and only to one that works in
+  the thread's repository
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The binding
+  follows a session
   over a clear. Nothing else moves it: no command that views, and no
   other step of a stage.
 - **An assignment tells the session.** When the owner assigns a thread,

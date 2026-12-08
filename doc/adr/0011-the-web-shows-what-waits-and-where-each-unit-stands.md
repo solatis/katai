@@ -79,12 +79,12 @@ The web has these in its first version:
   that was handed has a button that queues it again. The thread names
   the session that holds it, which is the one that posted into it or
   opened a stage of its unit last, with a
-  control by which the owner assigns it to another session that the
-  program knows (owner, 2026-12-08)
+  control by which the owner assigns it to another session of the
+  thread's repository (owner, 2026-12-08)
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The
-  control marks a session that runs in another repository than the
-  thread's, because a unit is found from the folder that a command runs
-  in. The owner can write into
+  control offers no session that works in another repository
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The owner
+  can write into
   the thread without a message that asks (owner, 2026-12-08, "You write
   first").
 - **The view of a unit.** The unit's thread, and above it the unit's
