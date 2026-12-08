@@ -241,7 +241,7 @@ address, and returns
 server keeps the document as it was posted, with the text of each embed and
 the bytes of each figure, so a message shows what it showed when the file,
 the commit or the checkout is gone
-([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 
 - A message is open while it holds an item that the owner has neither
   answered nor skipped in any reply, or asks for a decision that no reply
@@ -271,10 +271,10 @@ the commit or the checkout is gone
   stage. So no session picks by mistake which message counts. A session
   may post any other message beside it, and such a message approves
   nothing.
-- **A message of a stage keeps what the owner saw.** Its row names the
+- **A message of a stage keeps what the owner saw.** Its event names the
   commits of its embeds, and the kept version of the unit's files at the
   moment of the post
-  ([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
   The step that follows an approval prints each thing that changed since:
   a plan that was edited after the review was posted, and a pull request
   whose head is no longer the commit of the review's diffs. The step's
@@ -355,7 +355,7 @@ the commit or the checkout is gone
 - The program acts on the typed reply. A step that follows an approval is
   refused unless a reply to the latest message of the name that it rests
   on, posted for the unit's run of that stage, gave the decision `approve`
-  ([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)),
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
   so no session judges from words whether a reply approves, and a reply to
   a message that was revised since approves nothing. The session still
   reads the comments to choose among the outcomes that the decision
@@ -402,7 +402,7 @@ the commit or the checkout is gone
   for a session that nothing was pushed to.
 
 - **Each reply is a file of its own**, beside the message
-  ([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)),
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
   also a second reply to one message and the owner's own words.
 
 ### A comment's place

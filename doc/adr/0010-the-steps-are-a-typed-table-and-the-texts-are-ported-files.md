@@ -99,9 +99,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   when their stage is ported: the writers of a reader's task, the check of
   a pull request's steps, the list of a change's parts, the watchers of
   checks and reviews, and the command that records the model of a
-  subagent's role, which becomes `katai models set` and writes the
-  program's state
-  ([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+  subagent's role, which becomes `katai models set` and writes a key of the
+  settings file
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - **The rule files of the standards stay files that a session opens.** The
   installer writes them into each agent as a skill, as before, and a step
   names the rule files it reads by their paths.
@@ -109,14 +109,14 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
 The texts change in these places when their stage is ported, and each
 change belongs to a record of this design:
 
-| Text                                                                        | Change                                                                | Record                                                                 |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| The part of each frame on asking, and each text that names a review channel | A question and a review are a message, posted by `katai message post` | [0008](0008-a-document-is-markdown-with-marked-parts.md)               |
-| Each text that tells the session to write a `Status:` line                  | The program writes the state when the step is called                  | [0005](0005-the-state-is-one-database-and-the-units-markdown-files.md) |
-| Each text that says which reply approves                                    | The decision of the owner's reply says it                             | [0008](0008-a-document-is-markdown-with-marked-parts.md)               |
-| Each command under "Next"                                                   | `katai step <stage> <step>`                                           | [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)    |
-| Each text on resuming a review from the channel                             | The program reads the message's state and prints the step that fits   | [0005](0005-the-state-is-one-database-and-the-units-markdown-files.md) |
-| The names of the skills and subagents                                       | `katai-<name>` where the first katai wrote `kt-<name>`                | [0014](0014-the-new-katai-is-built-beside-the-old-one.md)              |
+| Text                                                                        | Change                                                                | Record                                                                             |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| The part of each frame on asking, and each text that names a review channel | A question and a review are a message, posted by `katai message post` | [0008](0008-a-document-is-markdown-with-marked-parts.md)                           |
+| Each text that tells the session to write a `Status:` line                  | The program writes the state when the step is called                  | [0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md) |
+| Each text that says which reply approves                                    | The decision of the owner's reply says it                             | [0008](0008-a-document-is-markdown-with-marked-parts.md)                           |
+| Each command under "Next"                                                   | `katai step <stage> <step>`                                           | [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)                |
+| Each text on resuming a review from the channel                             | The program reads the message's state and prints the step that fits   | [0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md) |
+| The names of the skills and subagents                                       | `katai-<name>` where the first katai wrote `kt-<name>`                | [0014](0014-the-new-katai-is-built-beside-the-old-one.md)                          |
 
 ## Rejected alternatives
 

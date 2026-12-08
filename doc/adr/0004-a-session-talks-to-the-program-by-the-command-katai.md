@@ -150,7 +150,7 @@ katai status                                     where each unit of this reposit
 - A call that the program refuses exits 2 with one line `katai: <reason>`
   on standard error, and changes nothing. A call whose answer is lost on
   the way back may have done its work
-  ([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - The owner types a skill by its name, as `/katai-start` in Claude Code
   and as `$katai-start` in Codex, because a skill that a model must not
   open by itself is opened in each agent's own way (read).
@@ -237,7 +237,7 @@ katai status                                     where each unit of this reposit
   keeps git's own folder from being written, refuses the fetch that a
   stage's first read does (both read). The command then says which of the
   two failed, and the snapshot keeps the read as failed
-  ([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
   One profile was run: a command in it reached a server on the loopback
   address. A server that is bound to another address was not run from
   the sandbox.

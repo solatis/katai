@@ -100,9 +100,11 @@ to another session, on the web.
 - The program `katai`, installed by a package.
 - The server, a process that the first command of katai starts and that
   runs until it is stopped.
-- `~/.local/share/katai/`, with the database and one folder per unit, which
-  holds the unit's seed report, its plans, its other documents, the
-  messages, the owner's replies as text, and every version of each file.
+- `~/.local/share/katai/`, with one folder per unit, which holds the
+  unit's seed report, its plans, its other documents, the messages, the
+  owner's replies as text, every version of each file, and the log of
+  what happened in the unit, one event per line. There is no database:
+  everything is a file that a person and a session can read.
 - `~/.config/katai/config.yaml`, the settings.
 - In each coding agent: the skills that the owner types, a skill that says
   how a message is written, katai's subagents, and for Claude Code a small

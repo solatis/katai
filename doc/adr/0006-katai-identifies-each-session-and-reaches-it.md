@@ -68,7 +68,7 @@ both in its environment.
 
 A session is one conversation of one agent. Its identity is the pair of
 the agent and the agent's own id of the conversation. The program gives it
-no id of its own: the pair is the key of its row and stands in the routes
+no id of its own: the pair names it in every event and stands in the routes
 of the adapter.
 
 The program learns of a session from every command of katai that runs in
@@ -105,11 +105,10 @@ thread does that
 ### What the program pushes
 
 The program pushes the owner's reply itself, and the session runs no
-command to read it (owner, 2026-12-08). What is pushed is a row of the
-database
-([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)),
-written in the transaction that makes it due: a reply to a message, the
-owner's own words in a thread, or the notice of an assignment. The text of
+command to read it (owner, 2026-12-08). What is pushed follows from an event of the thread's log
+([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+and is due from the moment that event is written: a reply to a message,
+the owner's own words in a thread, or the notice of an assignment. The text of
 a reply is the reply as Markdown, and its first line names the reply, the
 message that it answers and the thread
 ([0008](0008-a-document-is-markdown-with-marked-parts.md)):
@@ -158,19 +157,22 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit f
   before the replies of the thread that are queued. A post that moves a
   thread needs no such line.
 - **A reply on its way belongs to its thread, and names no session until
-  it is handed.** It has one of three states, each with its time:
+  it is handed.** It has one of three states:
   - `queued`: no agent has it. It goes to whichever session holds the
-    thread when an adapter asks.
+    thread when an adapter asks. A reply is queued by the event that sent
+    it.
   - `given`: the server gave it to one request of an adapter, which has
-    not said yet what became of it. Each time is an attempt with a
-    number. After a minute without word the reply is queued again, also
-    over a restart of the server. What an adapter reports names the reply
-    on its way and the attempt. A report that an earlier attempt was
-    handed is written into the row, because the agent took the reply
-    then. A refusal of an earlier attempt changes nothing.
-  - `handed`: the agent took it, and the row names the session that took
-    it, which the adapter's report names. In Claude Code the prompt was
-    submitted, and in Codex `codex queue` stored it. A reply that was
+    not said yet what became of it. This state is in the server's memory
+    alone and is no event. Each time is an attempt with an id of its own.
+    After a minute without word the reply is queued again, and after a
+    restart of the server every given reply is queued. What an adapter
+    reports names the reply on its way and the attempt. A report that an
+    earlier attempt was handed is still written as an event, also for an
+    attempt from before a restart, because the agent took the reply then.
+    A refusal of an earlier attempt changes nothing.
+  - `handed`: the agent took it, and the event names the session that
+    took it, which the adapter's report names. In Claude Code the prompt
+    was submitted, and in Codex `codex queue` stored it. A reply that was
     handed is not handed again by itself.
 - **The replies of one thread are handed in the order in which the owner
   sent them.** The server gives the next one only when the one before it
@@ -178,7 +180,7 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit f
 - **A thread that moves takes its queued replies along, and no reply that
   is given or handed.** The binding changes at once, by a post and by the
   owner's assignment alike. A reply that is given at that moment is not
-  called back. Where its adapter then reports it handed, the row names the
+  called back. Where its adapter then reports it handed, the event names the
   earlier holder, and the web shows that.
 - **A reply can arrive twice, and none is lost.** The owner set the rule
   for every such choice: "when needing to decide on delivery consistency
@@ -193,14 +195,15 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit f
   applied when a server runs again (below), so a server that ends and
   starts by itself hands nothing twice. The first line names the reply's
   number, so the session sees that it is the same reply.
-- **The row keeps the time of the first command that the session itself
-  ran after the hand**: a step, or a command of messages or threads, and
-  no command of the adapter. In Claude Code that command comes from a turn
+- **The web shows the time of the first thing that the session itself
+  did after the hand**: a step or a post, which are events. A command
+  that views is no event and does not count, and neither does a command
+  of the adapter. In Claude Code that command comes from a turn
   after the prompt, because the module submits only to an idle session. In
   Codex it can come from a turn that ran when the reply was stored, before
   the model read it. So the time tells the owner that the session lived
   after the hand, and not that the model read the reply.
-- **A reply that the agent refused** is queued, and its row keeps the time
+- **A reply that the agent refused** is queued, and an event keeps the time
   of the refusal and the session. It is not given to that session again by
   itself until a command that the session itself ran arrives, which shows
   that a turn runs there again, or until the owner queues it again, or
@@ -274,7 +277,7 @@ the data folder, named by its time, its process and a random part. The
 server applies those files and removes each, at its start and before it
 answers any request of an adapter.
 
-- A hand that is applied from a file is written into the reply's row like
+- A hand that is applied from a file is written as an event like
   any report of a hand, before the server queues again what was given for
   more than a minute.
 - A change is a fact: the id before, the id after and its time. Applying
@@ -336,8 +339,8 @@ replies in full, each with the path of its file.
   the thread of the unit, or of the run before a unit exists, to the
   session that calls. The queued replies come along with the thread, and
   the command prints each as new, which hands it to that session. It also
-  prints each reply that was handed to another session which ran no
-  command since, under a line that says so and names that session,
+  prints each reply that was handed to another session which called no
+  step and posted nothing since, under a line that says so and names that session,
   because that session may still act on it. An `open` by the session that
   already holds the thread, as the last line of a pushed reply asks for,
   moves nothing.
@@ -539,7 +542,7 @@ take`. Rejected by the owner: "an agent can never take over a thread
   thread.
 - A reply that is handed tells the owner that the agent took it, and not
   that the model acted on it. A turn that fails after the hand leaves the
-  reply handed, and the thread's view shows that no command followed.
+  reply handed, and the thread's view shows that no step and no post followed.
 - The server runs Codex as the session's own commands found it. On a
   machine where Codex is started through a package runner, that is the
   runner's copy with the runner's interpreter, and both paths are recorded

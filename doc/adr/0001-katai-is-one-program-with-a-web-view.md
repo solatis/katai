@@ -94,7 +94,7 @@ server).
 
 ## Consequences
 
-- katai becomes a compiled program with a long-lived server, a database and
+- katai becomes a compiled program with a long-lived server, a state of its own and
   a network port, where it was texts and scripts that a clone held.
 - A user needs a browser to answer katai.
 - Every stage text that names the owner's review channel changes when its

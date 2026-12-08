@@ -1,4 +1,4 @@
-# 0011. The web shows what waits for the owner and where each unit stands, and the trail is the journal first
+# 0011. The web shows what waits for the owner and where each unit stands, and the trail is the thread's events first
 
 Date: 2026-12-08
 
@@ -19,7 +19,7 @@ The research found three possible sources of a trail:
 
 - **What the program does itself.** It prints every step, takes every
   message, receives every reply and pushes it
-  ([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - **The hooks of the agents.** Both agents run a command of the user's at
   the start and the end of a session, at a prompt, before and after a
   tool call and at the end of a turn, with the session's id. Both document
@@ -66,7 +66,7 @@ The web has these in its first version:
   form of its reply, and the others as one line each, with each question
   and what he picked. Each message names the agent and the session that
   posted it, and each reply shows whether it is queued, given or handed,
-  to which session, and when that session next ran a command. Every reply
+  to which session, and when that session next called a step or posted. Every reply
   that was handed has a button that queues it again. The thread names
   the session that holds it, which is the one that posted into it or
   opened a stage of its unit last, with a
@@ -91,24 +91,30 @@ The web has these in its first version:
   of its reply ([0008](0008-a-document-is-markdown-with-marked-parts.md)),
   for a review that is long.
 
-Each of them follows the journal
+Each of them follows the events
 ([0009](0009-pages-are-rendered-on-the-server.md)), so a step that a
 session takes shows on the view of its unit without a reload.
 
-The trail of a unit is the rows of the journal about it, in order, one line
-each: a step with its title, a message with its title, a reply with its
-decision and whether it arrived in its session, a thread that passed to
-another session, a session that started, cleared or ended. This is what "not verbatim" shows: what the
-workflow did, in the workflow's own words, and nothing of the session's
-conversation. It exists from the first version, because the program writes
-those rows anyway.
+The trail of a unit is the log of its thread
+([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+in order, one line per event: a step with its title, a message with its
+title, a reply with its decision and whether it arrived in its session, a
+thread that passed to another session, a session that was cleared or
+ended. The view of a thread shows it as one timeline: the messages and
+the replies in full, and each other event as its line between them. The
+owner asked for that: "A thread and steps are somewhat the same. If, at
+any point, we capture full trace logs and progress logs of steps, those
+would be collected under the same thread" (owner, 2026-12-08). This is
+what "not verbatim" shows: what the workflow did, in the workflow's own
+words, and nothing of the session's conversation. It exists from the
+first version, because the program writes those events anyway.
 
 A live trail of what a session does between two steps is no requirement of
 the first version (owner, 2026-12-08). The design carries it in two steps,
 each with the evidence that brings it up:
 
-1. The hooks of the agents report each tool call to the program, as a row
-   of the journal of a kind of its own. In Claude Code the interface of a
+1. The hooks of the agents report each tool call to the program, as an
+   event of a kind of its own in the log of the unit's thread. In Claude Code the interface of a
    plugin's module has an event for a tool call as well, which was read in
    another plugin and not run. This step comes with a unit where the owner
    says that he could not tell whether a session still worked.
@@ -116,17 +122,17 @@ each with the evidence that brings it up:
    crate of its own, open to others, as the owner said. It comes with a
    review where the owner asks what a session was thinking.
 
-The design leaves room for both: a session's row keeps the agent's id of
+The design leaves room for both: a session's event keeps the agent's id of
 the session, by which both agents name the session's file where they keep
-one, which Codex does not for every way it is started (read); a row of the
-journal has a kind and a payload, so a new kind needs no change of the
-schema; and a page can add finished HTML for each new row.
+one, which Codex does not for every way it is started (read); an event
+has a kind and what it carries, so a new kind changes no other; and a
+page can add finished HTML for each new event.
 
 ## Rejected alternatives
 
 - A reader of the session files as the first source, the owner's direction.
   Rejected as the first: both vendors say that the format can break with
-  any release, and the journal and the hooks give the trail from interfaces
+  any release, and the events and the hooks give the trail from interfaces
   that are documented. What the owner gives up until step 2: the trail
   shows that a session ran a command, and not what the session wrote about
   it.
@@ -154,13 +160,14 @@ schema; and a page can add finished HTML for each new row.
 - A mark for what is new in a thread since the owner last looked is left
   out of the first version, by his pick. It comes back with a thread that
   grew long enough for him to lose his place.
-- The trail of the first version has one row per step, so a step that takes
+- The trail of the first version has one event per step, so a step that takes
   an hour shows nothing for an hour. Step 1 above answers that.
 - The list of what waits is where the owner starts on every device, and no
   message leaves katai to tell him that something waits. A notice on a
   phone comes back with a message that waited because he did not look.
-- The journal grows by a row per step, message and reply. With tool calls
-  it grows by a row per call, and a rule for how long those rows are kept
-  comes with that step.
+- A log grows by a line per step, message and reply. With tool calls it
+  grows by a line per call, and the server reads every line at its start,
+  so a rule for where those lines are kept and for how long comes with
+  that step.
 - What the view of a unit shows of a pull request is what the last step read, with
   the time of that read.

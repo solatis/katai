@@ -1,11 +1,11 @@
-# 0002. The program is written in Rust, on axum, askama and SQLite
+# 0002. The program is written in Rust, on axum and askama
 
 Date: 2026-12-08
 
 ## Context
 
 The first katai was Python with the standard library alone, so that a clone
-ran on any machine with Python 3. One program with a server, a database and
+ran on any machine with Python 3. One program with a server, a state and
 pages needs more than the standard library offers
 ([0001](0001-katai-is-one-program-with-a-web-view.md)). The owner has much
 more experience with Rust than with the alternatives, and named it:
@@ -20,6 +20,9 @@ stripped binary of 9 MB. The probe also held an SDK for MCP and a cleaner
 of HTML, which this record does not pick, and it lacked the editor of TOML
 files. Without the SDK the binary is about 2 MB smaller. The bundled
 SQLite, the code highlighter and the final link dominate both numbers.
+The probe held SQLite, which this record no longer picks
+([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+so the program is smaller than the probe by that much.
 
 ## Decision
 
@@ -31,7 +34,7 @@ assets, and the texts of the stages.
 | ----------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Web framework           | axum on tokio                                                    | It is the smallest of the maintained frameworks (66 crates for a minimal server), serves event streams, and a test calls a router with no socket                                                                                                                        |
 | Templates               | askama                                                           | A template is checked when the program is compiled, and one block of a template renders alone, which gives a page its parts. The step texts of the stages are templates of the same engine ([0010](0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md)) |
-| Storage                 | SQLite through rusqlite, bundled, on one writer thread           | [0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)                                                                                                                                                                                                  |
+| Storage                 | files: one log of JSON lines per thread, through serde_json      | [0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md). No database                                                                                                                                                                         |
 | Markdown                | pulldown-cmark                                                   | It gives the place in the source of every part, and it reads an id after a heading and the first line of a fence, which the documents use                                                                                                                               |
 | Diff inside a line      | similar                                                          | It has no dependency                                                                                                                                                                                                                                                    |
 | Reading git and GitHub  | the commands `git` and `gh`, run by the `katai` command          | The session's environment has the user's credentials, and the first katai's reads are ported as they are                                                                                                                                                                |

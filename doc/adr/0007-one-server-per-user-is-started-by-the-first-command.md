@@ -91,10 +91,11 @@ One server per user serves every repository, unit and session of that user
   version of the server and the number of the interface between a command
   and a server, so a command knows that the listener is this user's katai,
   and no other program on that port.
-- **What the server holds in memory.** The open streams of pages and the
-  waiting requests of sessions, and nothing else. Every other state is in
-  the data folder
-  ([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+- **What the server holds in memory.** The state, which it builds from the
+  logs of the data folder at its start, the open streams of pages and the
+  waiting requests of sessions. Whatever has to outlive the server is an
+  event in a log of the data folder
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - **It runs until it is stopped.** `katai server stop` stops it. It does
   not end by itself while nothing is open, because the page that shows
   where each unit stands has to answer, and the next command would only
@@ -115,7 +116,7 @@ One server per user serves every repository, unit and session of that user
   the server answers again. An update that puts the new binary where the
   old one lay, as each package of a release does
   ([0013](0013-ci-builds-tests-and-releases-the-binary.md)), is found
-  this way. The new server runs the migrations of the database. A message
+  this way. The new server rewrites the logs where the form of an event changed. A message
   that waited before the update waits after it.
   - The server's record keeps the highest version that it replaced itself
     for, so it does that once per version.
@@ -126,8 +127,8 @@ One server per user serves every repository, unit and session of that user
   - A command with a lower version, such as an old binary that still lies
     on a `PATH`, asks for nothing: it talks to the server that runs where
     both have the same number of the interface, and else exits 2 and names
-    both versions. So an old command cannot end a server whose database it
-    could not open.
+    both versions. So an old command cannot end a server whose logs it
+    could not read.
 - **Work on katai itself.** A build from a clone uses a data folder and an
   address of its own, through two options or their environment variables,
   so it never meets the installed server.

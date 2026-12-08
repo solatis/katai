@@ -38,19 +38,24 @@ the same command. A session that nothing was pushed to explores with
 
 ```
 ~/.local/share/katai/
-  katai.db                               where everything stands
+  events.jsonl                           what belongs to no thread: repositories and sessions
+  threads.jsonl                          every thread in one line, written for a person and an agent
   server.json                            the running server: its process, address and build
   install.json                           what `katai install` wrote, with a hash per file
-  runs/<run>/                            messages of a stage's run that has no unit yet
+  runs/<run>/                            the log and the messages of a run that has no unit yet
   spool/                                 what an adapter told while no server took it
   threads/0031-scratch/                  a thread of a folder that is no repository
   repos/<host>/<owner>/<repo>/
     threads/0014-review-server/          a thread outside a stage, by its number and name
+      events.jsonl                       what happened in it, one event per line
       m0041-notes.md                     a message as the owner saw it
       r0052-to-m0041.md                  a reply to it, as text
       r0057.md                           the owner's own words in the thread
     units/0007-feed-paging/
+      events.jsonl                       what happened in the unit, one event per line
+      thread.json                        the unit as it stands, written from the events
       seed.md, <issue>-plan.md, ...      what the stages wrote
+      drafts/                            the owner's replies that he has not sent
       checks/                            the tasks and answers of the readers
       messages/m0012-plan-review.md      a message as the owner saw it
       messages/m0012-figure-1.png        a figure of it, as it was posted
@@ -72,8 +77,8 @@ the same command. A session that nothing was pushed to explores with
    +------------------------------------------->|   steps of the stages|
                                                 |   document model     |
  what katai installed in the agent              |   adapters           |
-   runs katai session next --- /agent/... ----->|   state  -> katai.db |
-   <--- the owner's reply ------ adapter -------|   journal            |
+   runs katai session next --- /agent/... ----->|   state, in memory   |
+   <--- the owner's reply ------ adapter -------|   logs of events     |
                                                 +----------------------+
 ```
 
@@ -86,9 +91,11 @@ the same command. A session that nothing was pushed to explores with
   settings say, which is a port of the loopback address where they say
   nothing
   ([0007](adr/0007-one-server-per-user-is-started-by-the-first-command.md)).
-  It alone writes the database.
-- **The state** is the database and the unit folders
-  ([0005](adr/0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+  It alone writes the logs.
+- **The state** is in the server's memory. It is built from the logs of
+  events, one per thread, which lie in the folders of the threads and the
+  units beside their documents. There is no database
+  ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - **The steps** are a table per stage with the texts of the stage
   ([0010](adr/0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md)).
 - **The document model** parses a document, places a comment and checks a
@@ -158,7 +165,7 @@ has its slug, as in the seed, each command that a step prints names the
 run, `--run <number>`. An `open` that names neither is what the owner
 types: the seed's starts a new run, and a later stage's finds the unit
 that waits for it
-([0005](adr/0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 
 ## One step, from the call to the print
 
@@ -173,9 +180,9 @@ that waits for it
    the latest message of the name that the step's table gives, posted for
    the unit's run of that stage. It also compares what that message showed
    with what stands now, and the step names each difference.
-4. It keeps a version of each changed file of the unit. Then, in one
-   transaction, it writes the run's facts and each state and appends a row
-   to the journal.
+4. It keeps a version of each changed file of the unit. Then it appends
+   one event to the unit's log, with the run's facts and each state that
+   the step earned, and applies it to its state.
 5. It puts the step's text together: the parts that the facts and the
    session's capabilities call for, with the values filled in, and the
    command of each outcome.
@@ -192,19 +199,20 @@ that waits for it
    is posted.
 3. The server finds the thread: the unit's where the command names a
    stage, and else the one that the command names or a new one. It stores
-   the document as posted, with what the command read for each embed,
-   binds the thread to the calling session and appends a journal row. An
-   earlier message that this one revises is marked as replaced. The
+   the document as posted, with what the command read for each embed, as
+   files, and appends one event to the thread's log. That event binds the
+   thread to the calling session and marks an earlier message that this
+   one revises as replaced. The
    command prints the message's number and address. A session in a stage
    ends its turn.
-4. Everything open in a browser hears of the journal row on its stream and
+4. Everything open in a browser hears of the event on its stream and
    fetches its changed part. A message that asks something stands in the
    list of what waits, and a report apart from it.
 5. The owner opens the thread. Each change of his reply is saved as a
-   draft, which writes no journal row. He sends.
-6. In one transaction the server checks the reply against the document,
-   stores it as it was sent, appends a journal
-   row and queues the reply for the thread. After the transaction it
+   draft, which is a file and no event. He sends.
+6. The server checks the reply against the document and appends one event
+   to the thread's log, which holds the reply as it was sent and queues it
+   for the thread. After that it
    writes the reply's text as a file of its own into the folder of the
    thread, and at its start it writes the file of each reply that has
    none.
@@ -278,7 +286,7 @@ something and comes from a page of another name
 | `POST /threads/<id>/assign`, `POST /replies/<number>/queue`                                                                                | The owner's assignment of a thread to another session, and his queueing of a reply again  |
 | `/settings`, `POST /settings`                                                                                                              | The settings of the server, and a change of them                                          |
 | `/parts/...`                                                                                                                               | The HTML of one part, which the browser fetches again                                     |
-| `/events`                                                                                                                                  | The stream of journal rows                                                                |
+| `/events`                                                                                                                                  | The stream of new events                                                                  |
 | `/agent/hello`, `/agent/step`, `/agent/messages`, `/agent/threads`, `/agent/sessions/<agent>/<id>/next`, `/handed`, `/refused`, `/changed` | The command, for a session and for an adapter                                             |
 
 Everything on the web is HTML from a template. A part that shows state

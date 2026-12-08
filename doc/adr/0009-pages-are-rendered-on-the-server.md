@@ -1,4 +1,4 @@
-# 0009. Pages are rendered on the server, follow the journal by a stream, and a stage picks a layout
+# 0009. Pages are rendered on the server, follow the events by a stream, and a stage picks a layout
 
 Date: 2026-12-08
 
@@ -18,7 +18,7 @@ made its guided reviews hard to comprehend
 He named, as a direction and no pick, the way of an earlier program of his:
 a projection on the server, and differences sent to the browser. That
 program was studied
-([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 Its browser held the whole state a second time, in types written by hand.
 
 What the research adds about a stream of server-sent events: a browser
@@ -29,8 +29,8 @@ page.
 
 ## Decision
 
-- **The server renders every page** from the database and the stored
-  documents, with templates that are checked when the program is built
+- **The server renders every page** from the state in its memory and the
+  stored documents, with templates that are checked when the program is built
   ([0002](0002-the-program-is-written-in-rust.md)). The browser holds no
   state of katai.
 - **A page works without JavaScript for reading and replying.** A message
@@ -54,15 +54,16 @@ page.
   and what the owner picked. Each message names the agent and the session that posted it. Below the last one the owner can write into the
   thread unasked
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
-- **Every page follows the journal.** A part that shows state names the
+- **Every page follows the events.** A part that shows state names the
   address of its own HTML. The page opens one stream of server-sent
-  events, on which the server sends the number of each new journal row with
-  what it is about, a unit, a thread or a message. For a row that a part
-  is about, the page fetches that part's HTML again and puts it in place.
-  After a reconnect it fetches every part again, so a first load, a
+  events, on which the server sends the number of each new event of a log
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md))
+  with what it is about, a unit, a thread or a message. For an event that
+  a part is about, the page fetches that part's HTML again and puts it in
+  place. After a reconnect it fetches every part again, so a first load, a
   dropped stream and a restart of the server take one path. A page and
-  each part carry the number of the journal row that they were drawn at.
-  The page opens its stream from the number of the page, so a row that
+  each part carry the number of the event that they were drawn at.
+  The page opens its stream from the number of the page, so an event that
   was written between the drawing and the stream is not missed, and it
   drops a part that arrives with a lower number than the part that
   stands. The form of a
@@ -112,7 +113,7 @@ page.
   where the earlier program paid. What the owner gives up: a page changes
   by whole parts and not by single values, which is enough for a list of
   steps and too coarse for a text that grows word by word. The live trail
-  can send finished HTML for each new row
+  can send finished HTML for each new event
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
 - A library that swaps parts of a page by attributes, such as htmx.
   Rejected for now: the pages need one behaviour of it, a fetch of a part
