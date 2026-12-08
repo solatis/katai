@@ -81,7 +81,7 @@ The web has these in its first version:
 - **The view of a unit.** The unit's thread, and above it the unit's
   issues with the state of each, its stage and the last step that was
   printed, the session that called that step and the session that holds
-  the thread, each named as that and with when it last called, its
+  the thread, each named as that and with when it last called a step or posted, its
   documents, and its trail.
 - **The settings.** The address that the server binds, the address that
   links are printed with, and the names that the server answers under,
@@ -99,8 +99,9 @@ The trail of a unit is the log of its thread
 ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
 in order, one line per event: a step with its title, a message with its
 title, a reply with its decision and whether it arrived in its session, a
-thread that passed to another session, a session that was cleared or
-ended. The view of a thread shows it as one timeline: the messages and
+thread that passed to another session, also by a clear. That the session
+which holds the thread ended is no event of the thread, and the view
+shows it from the state. The view of a thread shows it as one timeline: the messages and
 the replies in full, and each other event as its line between them. The
 owner asked for that: "A thread and steps are somewhat the same. If, at
 any point, we capture full trace logs and progress logs of steps, those

@@ -42,7 +42,8 @@ One server per user serves every repository, unit and session of that user
 - **The first command starts it** (owner, 2026-12-08). A command that a
   session or a person runs and that finds no server starts one as a process
   of its own, which outlives the command, waits until it answers, and goes
-  on. A lock in the data folder lets two commands at once start one server.
+  on. A lock in the data folder lets two commands at once start one server,
+  and keeps a second server from the folder.
   The server writes a record of itself into the data folder: its process,
   its address, its build and the path that it was started by.
 - **`katai serve` also runs by hand**, in a terminal or under whatever the
@@ -93,8 +94,9 @@ One server per user serves every repository, unit and session of that user
   and no other program on that port.
 - **What the server holds in memory.** The state, which it builds from the
   logs of the data folder at its start, the open streams of pages and the
-  waiting requests of sessions. Whatever has to outlive the server is an
-  event in a log of the data folder
+  waiting requests of sessions. Whatever has to outlive the server is a
+  file of the data folder: an event in a log, or one of the files that
+  the record of the state names
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - **It runs until it is stopped.** `katai server stop` stops it. It does
   not end by itself while nothing is open, because the page that shows
@@ -120,6 +122,11 @@ One server per user serves every repository, unit and session of that user
   that waited before the update waits after it.
   - The server's record keeps the highest version that it replaced itself
     for, so it does that once per version.
+  - The server keeps its lock and its listening port over the
+    replacement, and hands both to the program that takes its place. So
+    a command that arrives while the new program rewrites and reads the
+    logs waits for its answer, finds no free lock and starts no second
+    server.
   - Where the server still has the lower version after that, the command's
     binary lies at another path than the server's. The command then talks
     to the server where both have the same number of the interface, and

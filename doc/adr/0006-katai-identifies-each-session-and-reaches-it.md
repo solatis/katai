@@ -154,7 +154,9 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit f
 - **An assignment tells the session.** When the owner assigns a thread,
   the program pushes one line to the new session, which names the thread
   and the command that prints it, `katai thread view`. The line goes
-  before the replies of the thread that are queued. A post that moves a
+  before the replies of the thread that are queued. It is delivered as a
+  reply is: the event of the assignment queues it, its first line names
+  the number of that event, and its hand is an event. A post that moves a
   thread needs no such line.
 - **A reply on its way belongs to its thread, and names no session until
   it is handed.** It has one of three states:
@@ -163,7 +165,8 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit f
     it.
   - `given`: the server gave it to one request of an adapter, which has
     not said yet what became of it. This state is in the server's memory
-    alone and is no event. Each time is an attempt with an id of its own.
+    alone and is no event. Each time is an attempt with an id that no
+    attempt had before, also not before a restart.
     After a minute without word the reply is queued again, and after a
     restart of the server every given reply is queued. What an adapter
     reports names the reply on its way and the attempt. A report that an
@@ -207,7 +210,9 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit f
   of the refusal and the session. It is not given to that session again by
   itself until a command that the session itself ran arrives, which shows
   that a turn runs there again, or until the owner queues it again, or
-  until the thread moves.
+  until the thread moves. That a turn runs again is in the server's
+  memory alone. After a restart the reply waits for the next such command
+  once more, and it is not lost.
 - The list of what waits names a reply as not delivered while it is
   queued or given, and a refused one as refused. The thread's view shows
   the state of each reply with its times. Every reply that was handed has
@@ -280,11 +285,15 @@ answers any request of an adapter.
 - A hand that is applied from a file is written as an event like
   any report of a hand, before the server queues again what was given for
   more than a minute.
-- A change is a fact: the id before, the id after and its time. Applying
-  it moves each thread that the earlier id held at that time and still
-  holds to the session that the change names. Where that session was
-  itself left later, the thread goes on by the next change of that
-  session, and so on.
+- A change is a fact: the id before, the id after and its time. It is
+  one event of the log without a thread
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  Applying it writes one event into the log of each thread that the
+  earlier id held at that time and still holds, which binds the thread to
+  the session that the change names. Where that session was itself left
+  later, the thread goes on by the next change of that session, and so
+  on. Where the server ends before every such event is written, it writes
+  the missing ones at its next start.
 - One session can be left more than once: a conversation that was cleared
   can be loaded again and cleared again. The sessions that follow one
   another are therefore a tree, and the rule names no end of a chain. It
@@ -338,7 +347,10 @@ replies in full, each with the path of its file.
 - `katai step <stage> open` is how a session takes up a run, so it binds
   the thread of the unit, or of the run before a unit exists, to the
   session that calls. The queued replies come along with the thread, and
-  the command prints each as new, which hands it to that session. It also
+  the command prints each as new, which hands it to that session. As
+  with a view, the command tells the server after the print, and that
+  hand is an event of its own. A command that is killed in between
+  leaves the replies queued for the session that now holds the thread. It also
   prints each reply that was handed to another session which called no
   step and posted nothing since, under a line that says so and names that session,
   because that session may still act on it. An `open` by the session that

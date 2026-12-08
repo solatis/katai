@@ -48,9 +48,11 @@ the same command. A session that nothing was pushed to explores with
   repos/<host>/<owner>/<repo>/
     threads/0014-review-server/          a thread outside a stage, by its number and name
       events.jsonl                       what happened in it, one event per line
-      m0041-notes.md                     a message as the owner saw it
-      r0052-to-m0041.md                  a reply to it, as text
-      r0057.md                           the owner's own words in the thread
+      thread.json                        the thread as it stands, written from the events
+      messages/m0041-notes.md            a message as the owner saw it
+      messages/r0052-to-m0041.md         a reply to it, as text
+      messages/r0057.md                  the owner's own words in the thread
+      drafts/                            the owner's replies that he has not sent
     units/0007-feed-paging/
       events.jsonl                       what happened in the unit, one event per line
       thread.json                        the unit as it stands, written from the events

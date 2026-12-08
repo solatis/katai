@@ -89,26 +89,46 @@ Markdown file. There is no database.
   that builds each part makes the list exact. What it holds, by what the
   first form of this record kept in tables:
 
-  | In the log of              | Events                                                                                                                                                         |
-  | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | a thread                   | the thread was made; a message was posted, with what it showed and which message it replaces; a reply was sent, with each answer, each comment and its anchors |
-  | a thread, for delivery     | a reply was handed, with the session; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open` or the owner |
-  | a thread that is a unit's  | a run was opened; a step was printed, with the facts that the session reported and whether the frame was printed; a run ended; the unit got its name           |
-  | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                              |
-  | the log that has no thread | a repository was seen, or its remote changed; a session was seen, with how it is reached; a session was cleared into another one, compacted, or ended          |
+  | In the log of              | Events                                                                                                                                                                                                                                          |
+  | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | a thread                   | the thread was made; a message was posted, with what it showed, which message it replaces and where each earlier comment stands on it; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
+  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear                                          |
+  | a thread that is a unit's  | a run was opened; a step was printed, with the facts that the session reported and whether the frame was printed; a run ended; the unit got its name                                                                                            |
+  | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                               |
+  | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it changed; a session was cleared into another one, compacted, or ended                                                                                   |
 
-- **One command writes one event, and one event is one line.** A reply
-  with its answers, its comments and their anchors is one line, and so is
-  a post that also takes the thread. A line is written whole or not at
-  all, so no reply exists without its answers, and nothing has to be
-  written in two places at once.
+- **What has to hold together is one event, and one event is one line.**
+  A reply with its answers, its comments and their anchors is one line,
+  and so is a post that also takes the thread. A line is written whole or
+  not at all, so no reply exists without its answers, and nothing has to
+  be written in two places at once. A command writes a second event only
+  where each stands by itself:
+  - The first that the program sees of a session or of a repository, and a
+    change of how a session is reached, is an event of the log without a
+    thread, written before the event of the thread. A crash between the
+    two leaves a session that is known and has done nothing.
+  - A reply that a command hands by printing it is handed by an event
+    after the print
+    ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). A
+    command that is killed between the two leaves the reply queued.
+- **The state of a thread follows from its own log.** What happens to a
+  thread is an event of that thread, also where another thing caused it.
+  A session that is cleared is one event of the log without a thread, and
+  then one event in the log of each thread that the session held, which
+  binds that thread to the session that follows. Where the server ends in
+  between, it writes at its next start the events that are missing: for
+  each thread that the earlier session held at the time of the clear and
+  still holds. So the folder of a unit says who held its thread at every
+  moment.
 - **A number orders the events across all logs.** The server gives each
-  event the next number, `seq`, whichever log it goes into. A thing that
-  one event causes in another thread, such as the clear of a session that
-  moves each thread it held, is no second event: the state follows from
-  the events in the order of their numbers.
+  event the next number, `seq`, whichever log it goes into. A page
+  follows that number
+  ([0009](0009-pages-are-rendered-on-the-server.md)).
 - **The numbers of threads, messages, replies, runs and units** come from
-  the logs as well. Each is one more than the highest that the logs hold.
+  the logs as well. Each is one more than the highest that the lines hold
+  which the server could read, plus the count of the lines that it could
+  not read, so a damaged log never makes the server give a number twice.
+  A cut last line counts as no line: nothing was told of it.
 
 ### The server
 
@@ -118,36 +138,43 @@ Markdown file. There is no database.
   applies the event to the state, and tells the open pages
   ([0009](0009-pages-are-rendered-on-the-server.md)). Nothing changes the
   state in another way.
-- **At its start the server reads every log** and applies each event, in
-  the order of the numbers, through the same function that applies a new
-  event. So the code that replays runs at every start, and a fix of that
-  function reaches every thread at the next start.
+- **At its start the server reads every log** and applies each event
+  through the same function that applies a new event. So the code that
+  replays runs at every start, and a fix of that function reaches every
+  thread at the next start. It finds a log only where a thread's folder
+  lies, and never inside a folder of versions.
 - **What the state holds** is where each unit and issue stands, the runs,
   the threads with their messages and replies and what is open, which
   session holds each thread, what is on its way to a session, and for each
   part of a page the number of the last event that changed it.
 - **What is in memory alone:** whether a session lives right now, a reply
-  that was given to an adapter and not yet reported
+  that was given to an adapter and not yet reported, that a session whose
+  agent refused a reply shows a turn again
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), the open
   streams of pages and the waiting requests. After a restart every session
-  is quiet and every given reply is queued.
+  is quiet, every given reply is queued, and a refused reply waits again
+  for its session.
 - **The last line of a log that is cut off**, because the server ended
-  while it wrote, is dropped at the next start, and the server says so.
-  Any other line that cannot be read makes its thread unreadable: the
-  server names the file and the line, shows the thread as damaged, and
-  serves the others. A line of the log without a thread that cannot be
-  read keeps the server from starting.
+  while it wrote, is cut out of the file at the next start, and the server
+  says so. Any other line that cannot be read makes its thread unreadable:
+  the server names the file and the line, shows the thread as damaged,
+  takes no command for it, and serves the others. A line of the log
+  without a thread that cannot be read keeps the server from starting.
 - **A read is never an event.** A page that is opened, a command that
-  views, and the save of a draft write no line.
+  views, and the save of a draft write no line. Where the print of a
+  command hands a reply, the hand is an event, as every hand is, and the
+  view is none.
 - **A release that changes the form of an event rewrites the logs once.**
   Each log names the number of its form in its first line. A server that
   starts with a newer form writes each log again beside its place and
-  renames it, before it reads any. So the code knows the events of its own
-  form only, and none for an event that was retired. A server that finds a
-  form newer than its own does not start, and says so. A step back to an
-  older katai needs the backup of the data folder from before the update.
-  A release that renames or removes a step rewrites the events of the runs
-  that stand at it.
+  renames it, before it reads any. The program holds the rewrite of each
+  earlier form into the next one and runs them one after another, so a
+  user who skips a release loses nothing. The function that applies an
+  event knows the events of the newest form only, and none that was
+  retired. A server that finds a form newer than its own does not start,
+  and says so. A step back to an older katai needs the backup of the data
+  folder from before the update. A release that renames or removes a step
+  rewrites every event that names it, also in the runs that are finished.
 
 ### The summaries
 
@@ -164,17 +191,21 @@ serialization of a projection".
   its way, and the number of the last event that it includes.
 - **`<data>/threads.jsonl` lists every thread**, one line each, also the
   ones that are long finished: its number, its folder, its repository and
-  unit, its title, when it started, when its last event was, and whether
-  something in it waits for the owner. It is one file that a person or an
-  agent searches to find a thread of last month.
+  unit, its title, when it started, the number and the time of its last
+  event, and whether something in it waits for the owner. It is one file
+  that a person or an agent searches to find a thread of last month.
 - **The server writes them and never reads them.** The owner picked "Only
   written". After each event of a thread the server writes that thread's
   `thread.json` whole. It writes `threads.jsonl` whole where a line
   changed, at most once a second. At its start, when it has read the
-  logs, it writes every summary again. So a summary is at most one event
-  behind its log, after a crash between the two, and the next event or
-  the next start brings it up. Each names the number of its last event,
-  so a reader sees how fresh it is.
+  logs, it writes every summary again. Each names the number of its last
+  event, so a reader who compares it with the log sees how fresh it is.
+- **How far a summary can be behind.** A `thread.json` is one event
+  behind its log where the server ended between the two. `threads.jsonl`
+  can be behind by the events of its last second. Both stay so until a
+  server runs again.
+- **A thread that is damaged** has a `thread.json` that says so and names
+  the line, and `threads.jsonl` lists it as damaged.
 - A summary that is wrong or missing changes nothing that the server
   does, because the server builds its state from the logs alone.
 
@@ -187,23 +218,37 @@ serialization of a projection".
   `<data>/repos/<host>/<owner>/<repo>/units/<number>-<slug>/`, with the
   readers' files in `checks/`. A unit keeps every file, and no stage deletes
   one.
-- **A file that an event names is written before the event.** The document
-  of a message, the text of each of its embeds and the bytes of a figure
-  are files beside each other, and the event of the post names them. A
-  file whose event was never written is left and named by nothing.
+- **Every thread's folder has the same parts**: `events.jsonl`,
+  `thread.json`, `messages/` with the documents and the replies, and
+  `drafts/`. A unit's folder holds the unit's documents beside them.
+- **A file that an event names is on the disk before the event.** The
+  document of a message, the text of each of its embeds and the bytes of
+  a figure are files beside each other, and the event of the post names
+  them. The server has the system write each file and its folder to the
+  disk before it appends the event. A file whose event was never written
+  is named by nothing, and its number is free. Before the server writes
+  the files of a number, it moves each file of that number that no event
+  names into `lost/` of the folder, so the files of a post that a crash
+  cut never lie beside the next post of that number.
 - **The owner's reply to a message is also written as a Markdown file**
   into `messages/` of the thread's folder, beside the document as he saw
   it. The event holds the typed reply that the program acts on. The file
   holds the same reply as text, for the postmortem's reader and for a
   search across units. The file is derived: the server writes it after the
-  event, and at its start it writes the file of each reply that has none.
+  event, and at its start it writes the file of each reply that has none
+  or an empty one.
   Each reply is a file of its own, named by its number and the message
   that it answers, as `r0031-to-m0012.md` beside `m0012-plan-review.md`,
   so a second reply to one message and the owner's own words in a thread
   have files too.
 - **A draft of the owner's reply is a file of its own**, in `drafts/` of
-  the thread's folder, written whole at each save with its revision and
-  removed when the reply is sent. It is no event.
+  the thread's folder, named by its message, written whole at each save
+  with its revision and the mark of its form. It is no event. The server
+  removes it after the event of the reply, and at its start it removes
+  each draft whose mark a sent reply holds. A draft is never moved: the
+  form of a message that has no draft shows the draft of the message that
+  it replaces
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
 - **A file that the program writes is written whole or not at all.** It
   writes a file beside its place and renames it, so no reader meets half
   a reply. A log is the one file that it appends to.
@@ -212,7 +257,11 @@ serialization of a projection".
   seed's questions. When the unit gets its name, the server appends that
   event and then renames the folder to the unit's folder. At its start it
   renames each run's folder whose log names a unit, so a crash between
-  the two loses nothing and leaves no file in two places.
+  the two loses nothing and leaves no file in two places. It never
+  renames onto a folder that exists, and says so instead. A file that
+  something still writes into the run's old folder after the rename lies
+  in a folder without a log. The server moves such files into the unit's
+  folder at the unit's next step and at its start.
 - **A thread outside a stage lies with its repository**, in
   `threads/<number>-<name>/` of the repository's folder, and a thread
   without a name has its number alone. A thread of a folder that is no
@@ -224,17 +273,26 @@ serialization of a projection".
   second.** Its event keeps the path of its folder in the data folder,
   which is `repos/<host>/<owner>/<repo>/` from the remote `origin` at the
   first call, and `repos/local/<name>-<number>/` where it has no remote,
-  so two checkouts of one name that have no remote have two folders. A
+  with a number that is one more than the highest of the repositories
+  that the events hold, so two checkouts of one name that have no remote
+  have two folders. A
   remote that is added, renamed or moved later is one more event and
   leaves the folder where it is, so no unit and no thread loses its files.
 - **Every version of a unit's files is kept as files.** Each call of a step
-  for a unit first copies each file of the unit's folder that changed since
-  its last kept copy into `versions/<number>-<stage>-<step>/`, as in the
-  first katai, so that a later analysis and a reader can open a version by
-  its path. What is kept is each file as it stood at a step, and not what
-  a session wrote and wrote over between two steps. A folder of versions
-  whose step was never written, because the server ended in between, is
-  left, and the next call copies what changed since.
+  for a unit, and each post of a message of a stage, first copies each
+  document of the unit's folder that changed since its last kept copy
+  into `versions/<number>-<stage>-<step>/`, as in the first katai, so
+  that a later analysis and a reader can open a version by its path. The
+  log, the summary, the drafts and the versions themselves are not
+  copied. The number is one more than the highest folder that
+  `versions/` holds, and a call that finds nothing changed makes no
+  folder. The event of a post names the folder that holds what the
+  message showed
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). What is
+  kept is each file as it stood at a step or at a post, and not what a
+  session wrote and wrote over in between. A folder of versions whose
+  event was never written, because the server ended in between, is left,
+  and the next call copies what changed since.
 - **What a command reads from git and GitHub is a snapshot of a run**, kept
   as a file of the run that the step's event names, and read again at the
   steps that judge a pull request. It is derived, and the page that shows
@@ -283,8 +341,8 @@ serialization of a projection".
   event, so a command whose answer was lost can be run again.
 - **A thread is bound to one session, and each change of that is an
   event**, with its time and with what made it: a post, the open of a
-  stage or the owner's assignment. A clear is an event of the session, and
-  the threads that the session held follow from it. So the web can say
+  stage, the owner's assignment or a clear of the session that held it.
+  So the web and the thread's own log can say
   who held a thread when
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - **The events are the trail.** What the web shows as the trail of a unit
@@ -337,9 +395,17 @@ serialization of a projection".
   asks the server for its changed part again.
 - A read as an event, as the earlier program had it. Rejected: it is what
   made every page a case of the fold there.
-- Code that still reads the events of an earlier form. Rejected: in the
-  earlier program such cases stayed and nothing ran them. A release
-  rewrites the logs.
+- A function that applies events which still knows the events of an
+  earlier form. Rejected: in the earlier program such cases stayed and
+  nothing ran them. A release rewrites the logs. What stays in the program
+  is the rewrite of each form into the next, which a test runs against a
+  log of that form.
+- A clear of a session as one event, with the threads that follow it
+  worked out from the order of the numbers, which this record held for an
+  hour. Rejected after an attack: the log and the summary of a unit would
+  not say who held its thread after a clear.
+- A number of each kind that is kept in a file of its own. Rejected: it
+  would be a second truth beside the logs.
 - The versions of a unit's files inside the events. Rejected: a reader is
   a subagent that opens files by their paths.
 
@@ -369,6 +435,11 @@ serialization of a projection".
   A second server on the same folder would give numbers twice.
 - A command that views is no event, so the logs do not say that a session
   only looked.
+- A log that is put back from an older copy holds lower numbers than the
+  files beside it. The server then gives those numbers again and moves
+  the files that no event names into `lost/`.
+- The rewrites of the earlier forms stay in the program for as long as a
+  user may come from such a form.
 - The record of the first katai on status lines ends, and so does the sentence
   of each frame that tells a session to edit a status. The owner decided
   status lines one day before this record, against reading the stage from

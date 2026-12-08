@@ -66,7 +66,14 @@ page.
   The page opens its stream from the number of the page, so an event that
   was written between the drawing and the stream is not missed, and it
   drops a part that arrives with a lower number than the part that
-  stands. The form of a
+  stands. Some of what a part shows is in the server's memory alone and
+  changes without an event: whether a session works, waits or is quiet,
+  and a reply that was given to an adapter. For such a change the server
+  sends the number of the last event again with what the change is
+  about, and the page fetches that part again. A stream opens with the
+  number of the server's last event. Where that is lower than the page's
+  own, as after a log was put back from an older copy, the page loads
+  itself anew. The form of a
   reply is no such part: nothing that arrives on the stream replaces a
   field that the owner types in. A message that was answered or replaced
   elsewhere shows that as a notice above the form.

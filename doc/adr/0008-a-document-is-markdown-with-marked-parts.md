@@ -256,8 +256,10 @@ the commit or the checkout is gone
   already, or the post is a fault. So a message has one revision at most,
   and the revisions of a review are one chain. A message that is revised
   is `replaced`, whether it was still open or the owner had answered all
-  of it. The draft of its reply goes to the new message, with each comment
-  placed again and each pick kept where the new message offers a choice
+  of it. The form of the new message shows the draft of the replaced one, which
+  is not moved
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+  with each comment placed again and each pick kept where the new message offers a choice
   whose whole line is the same. A choice that kept its label and changed
   its words is no longer picked, and the form says that it changed. The
   replaced message says that a revision waits, takes no reply and refuses
@@ -293,8 +295,9 @@ the commit or the checkout is gone
   draft is saved with each change, and a save names the draft it was based
   on. The server refuses a save that is based on an older draft and answers
   with the newer one, which the web offers to load. So a second tab cannot
-  write over a newer one. A form carries a mark of its own, and the
-  server sends a reply once for one mark, so a send that the browser
+  write over a newer one. A form carries a mark of its own, which the
+  event of the reply and the draft keep, and the server takes a reply
+  once for one mark, also after a restart. So a send that the browser
   repeats after a lost answer is one reply.
 - **A reply may leave an item open.** The message then stays open with that
   item, and a later reply to it can answer it. The owner can also skip an
@@ -419,7 +422,9 @@ The server places an anchor, because it drew the text that the owner
 selected. An anchor keeps what the owner selected, as he selected it, for
 good. When a message revises an earlier one, each anchor of each comment
 on that one and on every message of its chain is placed again in the part
-of the same id, and the place is kept per anchor and per message: `exact`
+of the same id, and the place is kept per anchor and per message, in the
+event of the post that placed it, so a later fix of the placing changes
+no place that the owner saw: `exact`
 where the words stand where they stood, `moved` where they stand elsewhere
 in the part, `outdated` where the part is there and the words are gone or
 cannot be told from others, and `unplaced` where the part is gone. An
