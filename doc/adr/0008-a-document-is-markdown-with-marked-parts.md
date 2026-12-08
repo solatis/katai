@@ -554,6 +554,10 @@ without a place with its words.
   judge, and no state that a step wrote is taken back.
 - A session that passes `--stage` and `--unit` by its own choice posts
   into that unit's thread, and holds it from then on.
+- A post of a stage that is run again, because its answer was lost, is
+  one message: where the latest message of that name in the unit's run
+  holds the same bytes, also as the revision that the command asks for,
+  the command gets the number of that message again.
 - The same file posted twice outside a stage without `--revises` leaves
   two open messages. The first stays open until the owner answers or
   skips what it asks.

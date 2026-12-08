@@ -43,7 +43,9 @@ One server per user serves every repository, unit and session of that user
   session or a person runs and that finds no server starts one as a process
   of its own, which outlives the command, waits until it answers, and goes
   on. A lock in the data folder lets two commands at once start one server,
-  and keeps a second server from the folder.
+  and keeps a second server from the folder. The lock is one file that is
+  never replaced or removed. The record of the server is a hint that a
+  command checks by asking the server, and no lock.
   The server writes a record of itself into the data folder: its process,
   its address, its build and the path that it was started by.
 - **`katai serve` also runs by hand**, in a terminal or under whatever the
@@ -78,8 +80,13 @@ One server per user serves every repository, unit and session of that user
   asked for both: the settings lie in a file at one place, and "these
   things should be configurable through UI as well" (owner, 2026-12-08).
   A page of the web shows `bind`, `public_url` and `hosts` and changes
-  them. The server then writes the file whole, changes the keys that it
-  knows, and keeps the rest of the file with its comments.
+  them. The page sends the keys that the owner changed and the state of
+  the file that it showed. The server reads the file again, changes those
+  keys and keeps the rest with its comments, and writes the file whole.
+  Where a key that the page changes was changed in the file meanwhile,
+  as by the owner in a terminal, it writes nothing and shows both values.
+  That the comments are kept rests on a crate that was not run
+  ([0002](0002-the-program-is-written-in-rust.md)).
   - A change of `public_url` or of `hosts` holds at once.
   - A change of `bind` holds from the next start of the server, and the
     page says so, because a new address can cut off the device that
@@ -88,7 +95,10 @@ One server per user serves every repository, unit and session of that user
     own request came.
 - **How a command finds the server.** It reads the address from the
   settings and asks `/agent/hello`. Where the setting binds every address
-  of the machine, the command asks the loopback one. The answer names the data folder, the
+  of the machine, the command asks the loopback one. Where no server
+  answers there and the lock is held, a server runs at another address,
+  as after a change of `bind` that holds from the next start: the command
+  then asks the address that the server's record names. The answer names the data folder, the
   version of the server and the number of the interface between a command
   and a server, so a command knows that the listener is this user's katai,
   and no other program on that port.
@@ -136,9 +146,11 @@ One server per user serves every repository, unit and session of that user
     both have the same number of the interface, and else exits 2 and names
     both versions. So an old command cannot end a server whose logs it
     could not read.
-- **Work on katai itself.** A build from a clone uses a data folder and an
-  address of its own, through two options or their environment variables,
-  so it never meets the installed server.
+- **Work on katai itself.** A build from a clone uses a data folder, a
+  settings file and an address of its own, through one option that names
+  a folder for all three, or its environment variable. So it never meets
+  the installed server, and its page of settings never writes the user's
+  file.
 - **What an adapter runs never starts a server.** The command that the
   plugin's module runs for what is due for a session
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)) stays

@@ -54,26 +54,24 @@ page.
   and what the owner picked. Each message names the agent and the session that posted it. Below the last one the owner can write into the
   thread unasked
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
-- **Every page follows the events.** A part that shows state names the
-  address of its own HTML. The page opens one stream of server-sent
-  events, on which the server sends the number of each new event of a log
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md))
-  with what it is about, a unit, a thread or a message. For an event that
-  a part is about, the page fetches that part's HTML again and puts it in
-  place. After a reconnect it fetches every part again, so a first load, a
-  dropped stream and a restart of the server take one path. A page and
-  each part carry the number of the event that they were drawn at.
-  The page opens its stream from the number of the page, so an event that
-  was written between the drawing and the stream is not missed, and it
-  drops a part that arrives with a lower number than the part that
-  stands. Some of what a part shows is in the server's memory alone and
-  changes without an event: whether a session works, waits or is quiet,
-  and a reply that was given to an adapter. For such a change the server
-  sends the number of the last event again with what the change is
-  about, and the page fetches that part again. A stream opens with the
-  number of the server's last event. Where that is lower than the page's
-  own, as after a log was put back from an older copy, the page loads
-  itself anew. The form of a
+- **Every page follows the state.** A part that shows state names the
+  address of its own HTML. The server counts the changes of its state in
+  memory: each event of a log
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+  and each change of what is in memory alone, such as a session that
+  stops waiting and a reply that was given to an adapter. That count
+  starts anew with each start of the server and is no number of an
+  event. The page opens one stream of server-sent events, on which the
+  server sends the count of each change with what it is about, a unit, a
+  thread or a message. For a change that a part is about, the page
+  fetches that part's HTML again and puts it in place. A page and each
+  part carry the count that they were drawn at, with a mark of the
+  server's start. The page opens its stream from its own count, so a
+  change between the drawing and the stream is not missed, and it drops a
+  part that arrives with a lower count than the part that stands. After a
+  reconnect, and where the mark of the start is another one, it fetches
+  every part again, so a first load, a dropped stream and a restart of
+  the server take one path. The form of a
   reply is no such part: nothing that arrives on the stream replaces a
   field that the owner types in. A message that was answered or replaced
   elsewhere shows that as a notice above the form.

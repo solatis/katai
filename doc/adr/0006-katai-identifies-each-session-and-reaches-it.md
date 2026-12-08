@@ -169,9 +169,13 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit f
     attempt had before, also not before a restart.
     After a minute without word the reply is queued again, and after a
     restart of the server every given reply is queued. What an adapter
-    reports names the reply on its way and the attempt. A report that an
-    earlier attempt was handed is still written as an event, also for an
-    attempt from before a restart, because the agent took the reply then.
+    reports names the request to deliver and the attempt. A request to
+    deliver is the event that made the reply due: the send, or each time
+    that the owner queued it again. A report that an earlier attempt was
+    handed is still written as an event, also for an attempt from before
+    a restart, because the agent took the reply then. It completes the
+    request that it belongs to and no other, so a late report of an old
+    hand does not swallow a reply that the owner has queued again since.
     A refusal of an earlier attempt changes nothing.
   - `handed`: the agent took it, and the event names the session that
     took it, which the adapter's report names. In Claude Code the prompt
@@ -278,9 +282,21 @@ Two things that the module tells must not be lost, because it tells each
 once and keeps no state of katai: that a reply was handed, and that the
 session changed. Where no server takes `katai session handed` or
 `katai session changed`, the command writes what it tells into a file of
-the data folder, named by its time, its process and a random part. The
-server applies those files and removes each, at its start and before it
-answers any request of an adapter.
+the data folder. The server applies those files and removes each, at its
+start and before it answers any request of an adapter.
+
+- **A report has an id of its own, which the module gives it**, and the
+  command sends the same id to a server and writes it into the file. The
+  event that a report becomes keeps the id. So a report that reached the
+  server and whose answer was lost, and that was then written into a file
+  as well, is one event, and so is a file that was applied before a crash
+  kept it from being removed.
+- **The module numbers what it tells of a session's changes**, one after
+  the other within its process, and the server applies the changes of one
+  process in that order, whatever the names or the times of the files
+  say. Between two processes the time of the report decides.
+- The command writes a file beside its place and renames it, so the
+  server never reads half a file.
 
 - A hand that is applied from a file is written as an event like
   any report of a hand, before the server queues again what was given for
