@@ -39,6 +39,7 @@ assets, and the texts of the stages.
 | Assets                  | rust-embed                                                       | A debug build reads the styles and the scripts from disk, and a release build holds them in the binary. The stage texts are templates and are compiled in every build                                                                                                   |
 | Command line            | clap                                                             |                                                                                                                                                                                                                                                                         |
 | Settings files of Codex | toml_edit                                                        | It keeps the comments and the order of a user's file                                                                                                                                                                                                                    |
+| The settings of katai   | a YAML file, changed through yaml-edit                           | The owner picked YAML. The crate keeps the comments of a user's file (read, not run)                                                                                                                                                                                    |
 
 The repository is a Cargo workspace. The document model, which is the
 parsing of a document, the placing of a comment and the typed result, is a
@@ -76,3 +77,10 @@ server.
   ranges for text of more than one byte per character, is read in its
   documentation and not run. The first issue that parses a document tests
   both.
+- katai's own settings are a YAML file, which the owner picked
+  ([0007](0007-one-server-per-user-is-started-by-the-first-command.md)),
+  and the server changes it and keeps its comments. A crate for that,
+  yaml-edit, was read in its documentation and not run, and it is young.
+  The issue that builds the page of the settings runs it, and where it
+  does not hold, the server writes the file again from its values and
+  the comments of a user's file are lost.

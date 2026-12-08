@@ -103,7 +103,7 @@ to another session, on the web.
 - `~/.local/share/katai/`, with the database and one folder per unit, which
   holds the unit's seed report, its plans, its other documents, the
   messages, the owner's replies as text, and every version of each file.
-- `~/.config/katai/config.toml`, the settings.
+- `~/.config/katai/config.yaml`, the settings.
 - In each coding agent: the skills that the owner types, a skill that says
   how a message is written, katai's subagents, and for Claude Code a small
   plugin through which a reply starts a session's next turn.

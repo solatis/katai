@@ -57,7 +57,7 @@ the same command. A session that nothing was pushed to explores with
       messages/r0031-to-m0012.md         each reply to it, as text
       versions/0012-plan-check/          every earlier version of each file
     worktrees/unit-0007-feed-paging/     where the build works
-~/.config/katai/config.toml              the port and the public address
+~/.config/katai/config.yaml              the address, the public address and the names
 ```
 
 ## The parts

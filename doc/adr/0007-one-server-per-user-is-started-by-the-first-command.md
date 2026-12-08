@@ -53,13 +53,18 @@ One server per user serves every repository, unit and session of that user
   open on the same machine. A user who wants more names the address to
   bind, and the address that links are printed with:
 
-  ```toml
-  # ~/.config/katai/config.toml
-  [server]
-  bind = "127.0.0.1:5282"
-  public_url = "https://katai.example.net"
-  hosts = ["katai.lan"]
+  ```yaml
+  # ~/.config/katai/config.yaml
+  server:
+    bind: "127.0.0.1:5282"
+    public_url: "https://katai.example.net"
+    hosts:
+      - katai.lan
   ```
+
+  The file is YAML, which the owner picked over the TOML of this
+  record's first form: "I'm generally more familiar with YAML and all my
+  applications use that" (owner, 2026-12-08).
 
   The server answers only under the names that it is set up with: the
   loopback names, the address of `bind`, the host of `public_url` and
