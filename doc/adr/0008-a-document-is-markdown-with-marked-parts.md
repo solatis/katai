@@ -1,0 +1,554 @@
+# 0008. A document is Markdown with marked parts, a reply is typed, and a comment keeps its place
+
+Date: 2026-12-08
+
+## Context
+
+A session shows the owner things of several sorts: questions, such as the
+rounds of the seed, reviews, such as the plans of a unit, "How it works"
+and the walk through a pull request, and reports. In the first katai each
+was a message for an outside tool, and the answer came back as prose.
+
+The owner decided the form: "Must be relatively 'simple', markdown-centric
+communication", and he picked "Markdown with marked blocks" over a JSON
+document: a session writes Markdown, prose is plain Markdown, and a typed
+part is a marked block (owner, 2026-12-08). He also decided that a closed
+browser tab ends nothing: "The review stays open" (owner, 2026-12-08), and
+that the first thing to work is a round of the seed's questions.
+
+He then asked for one general thing in place of a form per sort, which
+"can have different types of rich content -- code snippets, questions, an
+'accepted' / 'looks good', etc. they should be general purpose" (owner,
+2026-12-08). He picked its words: a session posts a message into a thread,
+and the owner replies (owner, 2026-12-08, "Thread, message, reply")
+([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+
+A study of five weeks of his answers gave the requirements:
+
+- He answers item by item, with accept, defer or redirect. In 64
+  submissions of feedback he left 138 marks on single passages and 192
+  comments. 194 of 435 answers to questions answered two to eight questions
+  at once, and 268 of 942 answers carried a note in his words. He says of
+  the notes: "which i use a lot" (owner, 2026-12-08).
+- A mark on a single line was once not carried into the next version of a
+  plan: "I gave a lot of explicit 'looks good' approvals, why did you not
+  make them 'settled' but rather still 'proposed'?" (owner, 2026-12-06).
+- He repeated one remark on 15 lines of one diff and on 18 of another, and
+  pointed back at an earlier comment five times in one review.
+- A proposal had no pointer to its code, and a section took no comment.
+- A session judged from his words whether a reply approved.
+
+The outside tool that katai leaves gave four more: its block ids are
+positions, which move with every edit; its page composes a feedback text
+beside the structured fields, so the two can differ; a line that only looks
+like the end of a question block ends the block, also inside a sample; and a
+choice's label ends at the first hyphen with a space on each side. It also
+gave what the owner wants kept: a note on every question, the reason for a
+recommendation shown beside it, which he calls "very useful", one draft
+that collects a whole reply, and a place to write into a thread unasked
+(owner, 2026-12-08).
+
+The Markdown parser of the program reads an id and a kind in braces after a
+heading, and the first line of a fenced block. It reads no block that opens
+with a line of three colons
+([0002](0002-the-program-is-written-in-rust.md)).
+
+## Decision
+
+### The words
+
+- **A thread** holds the messages and the replies of one piece of work. A
+  unit is a thread by itself.
+- **A message** is one Markdown document that a session posts into a
+  thread.
+- **A reply** is what the owner sends back on one message.
+
+There are no kinds of message. What a document holds decides what the
+owner can do on it (owner, 2026-12-08).
+
+### The document
+
+A document's head names it. Its headings make sections. A typed part is a
+marked block, as the owner decided: a block of the document that carries a
+mark which the program reads. Two kinds of block are marked, a section on
+its heading and a fenced block on its first line. Everything else is plain
+Markdown. The owner decided the marked block against a JSON document, and
+he picked the heading with braces as the form of the mark (owner,
+2026-12-08).
+
+````markdown
+---
+katai: 1
+title: The cursor of the feed
+---
+
+## The form of the cursor {#cursor-form .question}
+
+A client reads the feed in parts, and each answer carries a cursor that the
+client sends back. This issue adds the first cursor, so its form is fixed
+for every client now. What does the cursor hold?
+
+- [ ] **The last item's id** A client can build it, and it breaks if ids
+      are ever reused.
+- [ ] **An opaque offset** The server can change it later, and a client
+      cannot build one.
+
+Recommended: **The last item's id**, because every client stores it.
+
+## Cut in the handler {#cut-in-handler .proposal}
+
+The handler cuts the result after `limit` items, and the query stays as it
+is.
+
+```katai-code path=src/feed.rs commit=4f2a9c1 lines=41-52
+
+```
+````
+
+- **The head** is lines of `key: value` between two lines of three hyphens.
+  `katai` is the version of the form, and `title` is what the owner sees in
+  a list. The line `decisions` asks the owner for one of the decisions it
+  names, such as `decisions: approve, changes`, which the web offers as
+  "Looks good" and "Needs changes". A document without that line asks for
+  no decision. The line `layout` names how the message is drawn
+  ([0009](0009-pages-are-rendered-on-the-server.md)).
+- **A section** is a heading with what follows it up to the next heading of
+  its level or a higher one. Its id stands in braces after the heading. A
+  heading without one takes its id from its words, below the id of the
+  section that holds it, such as `cache-expiry/rationale`. So two plans in
+  one message may each have a heading "Rationale". The session names an id
+  by what the section shows, and keeps it in a revision while the section
+  shows the same thing.
+- **An item** is a section whose braces name a kind. The owner answers an
+  item. A `.question` offers the choices of its task list, and it holds
+  one task list: a second one is a fault, because a list of things to do
+  that stands before the choices would be taken for them. `pick=several`
+  lets him take more than one, and the form then also offers "none of
+  these", which answers with no pick. A question with `pick=text` offers
+  no choice and holds no task list. A `.proposal` offers accept and
+  overrule with no list. The label of a choice is the bold words that open
+  its line, and the rest of the line says what the choice does and costs.
+  Two choices of one item have two labels. A paragraph that opens
+  with `Recommended:` names the label that the session recommends, in
+  bold, and the rest of the paragraph is the reason, which the web shows
+  beside the choices as "Why". The owner can add a note in his words to
+  every item. A note alone answers an item that offers no choice, and it
+  does not answer one that offers choices.
+- **An embed** is a fenced block whose first word names what the program
+  puts there. `katai-code` names a path, a commit and lines, and
+  `katai-diff` a path, a base commit and a head commit, each with an empty
+  body. `katai-figure` names a file that the session wrote, and its body is
+  the caption. What follows the first word is words of `key=value`. A
+  value that holds a space stands in double quotes, and a key that the
+  embed does not know, or that stands twice, is a fault. A diff of a file
+  that was renamed names the earlier path too, as `old-path`. The command
+  `katai message post` reads the text of code and of a diff from git, and
+  the bytes of a figure's file, in the session's checkout, and sends them
+  with the document. So an embed cannot differ from the code. An embed may
+  carry an `id`, and one without takes its id from its section and its
+  place among that section's embeds.
+- A document may hold any mix of these. One with questions only asks. One
+  with proposals, embeds and decisions is a review. One with prose alone
+  is a report, which waits for nothing: the web lists it apart from what
+  waits, and the owner may still reply to it.
+- The server checks a document, and `katai message post` posts nothing
+  where it finds a fault: an id twice, whether two headings name it in
+  their braces or two headings of one section have the same words, a kind
+  it does not know, a decision it does not know, a question without a
+  choice that is not `pick=text`, a question with two task lists, a choice
+  without a label, a label twice in one item, a `Recommended:` that names
+  no label, a word of an embed that it cannot read, a path that the commit
+  does not hold, and for a diff a path that neither of its commits holds.
+  Each fault is one line with the file's line.
+
+### The thread
+
+- **A unit's thread is reached through the unit, and never by a name or a
+  number.** A step of a stage prints the command that posts, and that
+  command names the stage and the unit:
+  `katai message post <file> --stage plan --unit feed-paging`. The message
+  goes into the thread of that unit and belongs to the run of that stage.
+  Before the unit exists, as in a repository's first seed, the command
+  names the run in the unit's place, `--stage seed --run 41`, the thread
+  is the run's, and it becomes the unit's. So a post is inside a stage
+  exactly where its command names one, and the program guesses nothing
+  from what else the session has open.
+- **A thread outside a stage has a number, and a name where the session
+  gives one.** `katai message post notes.md --thread review-server` posts
+  into the thread of that name in the session's repository, and makes it
+  where there is none. The same name in the same repository is the same
+  thread, also from another session, after a clear, and from the other
+  agent. A message without `--thread` starts a thread of its own, titled
+  by the message's title, and later messages of that session without
+  `--thread` join it. Where a command takes a `<thread>`, that is the name
+  or the number of a thread outside a stage, so a thread without a name
+  can be viewed and posted into by its number.
+- **The two kinds are addressed apart.** `--unit <unit>`, or `--run
+<number>` before the unit exists, stands in a `<thread>`'s place for the
+  thread of a unit, in `katai thread view`. A run keeps its number for
+  good, so `--run <number>` still reaches the thread after the unit has
+  its name. A name
+  or a number that would reach a unit's thread is a fault, also where a
+  name equals a unit's slug. So a session reaches a unit's thread only by
+  naming the unit, and none reaches it by a collision.
+- These are faults: a name that is not letters, digits, hyphens, dots and
+  underscores, longer than 64 of them or digits alone; `--thread` together
+  with `--stage`, `--unit` or `--run`; and, for a post, `--unit` or
+  `--run` without `--stage`.
+- A unit is named by its slug where one unit of the repository in flight
+  has that slug, and else by its number and slug, as `0019-feed-paging`. A
+  slug that fits two units is a fault that names both.
+- **A thread is bound to one session at a time.** The owner's replies in
+  the thread go to that session and to no other. A thread can be handed
+  from one session to another, also of the other agent: "a thread can be
+  handed over from one agent to another, but it is 'bound' to a single
+  agent (i.e. responses only go to a single agent)" (owner, 2026-12-08).
+- **The session that posted into a thread last holds it.** "When any
+  coding agent posts in a thread / replies to a message / whatever, it
+  assumes ownership of that thread and be the next target for a response"
+  (owner, 2026-12-08, who picked "To whoever posted" and called it the
+  simplest). So a session that posts a question gets the reply, with no
+  word of the owner's in between. Where session A posts a question, and
+  session B posts into the same thread before the owner answers, his reply
+  to A's question goes to B. Its first line names the message that it
+  answers. The owner read that case and marked it "Looks good"
+  (2026-12-08).
+- **The owner can assign a thread to another session, on the web.** "It
+  is driven by the UI / user, the user can assign different agents to a
+  thread" (owner, 2026-12-08). The thread's view names the session that
+  holds it and offers the sessions that the program knows.
+- **A session that opens a stage of a unit takes the unit's thread.**
+  `katai step <stage> open` binds the thread to the session that calls,
+  as a post does. The owner picked "Open takes the thread": "A thread and
+  steps are somewhat the same. If, at any point, we capture full trace
+  logs and progress logs of steps, those would be collected under the
+  same thread" (owner, 2026-12-08).
+- **Nothing else that a session runs moves a thread.** A command that
+  views moves none, and neither does any other step of a stage. A clear
+  moves a thread without a post, because the session that follows is the
+  same conversation going on
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+- A reply on its way belongs to the thread and goes to whichever session
+  holds the thread when it is handed. The thread's view names each
+  session that held it, with when and by what: a post, the open of a
+  stage, the owner's assignment or a clear.
+
+### The message
+
+`katai message post <file>` posts a message, prints its number and its
+address, and returns
+([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)). The
+server keeps the document as it was posted, with the text of each embed and
+the bytes of each figure, so a message shows what it showed when the file,
+the commit or the checkout is gone
+([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+
+- A message is open while it holds an item that the owner has neither
+  answered nor skipped in any reply, or asks for a decision that no reply
+  gave. That is read from the replies and stored nowhere. A decision
+  cannot be skipped. A closed tab changes nothing (owner, 2026-12-08).
+- **A message can be revised.** A revision is a new message that names
+  the one it revises, with `--revises <number>`. Two files of one name in
+  one thread are two messages unless the second says so. Inside a stage
+  the step prints that option, where the run already posted the review
+  that the step posts again, so a session adds it nowhere by itself. The
+  message that it names has to be in the same thread and not replaced
+  already, or the post is a fault. So a message has one revision at most,
+  and the revisions of a review are one chain. A message that is revised
+  is `replaced`, whether it was still open or the owner had answered all
+  of it. The draft of its reply goes to the new message, with each comment
+  placed again and each pick kept where the new message offers a choice
+  whose whole line is the same. A choice that kept its label and changed
+  its words is no longer picked, and the form says that it changed. The
+  replaced message says that a revision waits, takes no reply and refuses
+  a further save of its draft.
+- **A step names the message that it rests on.** The step of a stage that
+  posts a message for an approval prints the path that the session writes
+  and the command that posts it. The stage's table gives that path, and
+  where a step runs once per issue the file's name carries the issue, as
+  `<issue>-review.md`. The step that follows the approval checks the
+  latest message of that name that was posted for the unit's run of that
+  stage. So no session picks by mistake which message counts. A session
+  may post any other message beside it, and such a message approves
+  nothing.
+- **A message of a stage keeps what the owner saw.** Its row names the
+  commits of its embeds, and the kept version of the unit's files at the
+  moment of the post
+  ([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+  The step that follows an approval prints each thing that changed since:
+  a plan that was edited after the review was posted, and a pull request
+  whose head is no longer the commit of the review's diffs. The step's
+  text says what the first katai's said, that an approval covers the
+  commits that apply the owner's remarks, and the session decides whether
+  it posts the review again. The step tells and does not refuse: asked
+  whether it should do nothing, tell the session or refuse, the owner
+  picked "Tell the session" (2026-12-08). A refusal would ask him a
+  second time after every review that he approved with remarks.
+
+### The reply
+
+- **A reply is one draft that the owner sends once.** It collects his pick
+  and his note on each item, his comments on passages, a decision where the
+  message asks for one, and words of its own that belong to no item. The
+  draft is saved with each change, and a save names the draft it was based
+  on. The server refuses a save that is based on an older draft and answers
+  with the newer one, which the web offers to load. So a second tab cannot
+  write over a newer one. A form carries a mark of its own, and the
+  server sends a reply once for one mark, so a send that the browser
+  repeats after a lost answer is one reply.
+- **A reply may leave an item open.** The message then stays open with that
+  item, and a later reply to it can answer it. The owner can also skip an
+  item, which says that he will not answer it. Each item offers "leave open",
+  which is where the form starts, and "skip" beside its choices, and a
+  decision offers "not yet" in the same way, so the form has one button
+  that sends and needs no script
+  ([0009](0009-pages-are-rendered-on-the-server.md)). What a stage does
+  with a skipped question is the stage's own rule. A reply that holds
+  nothing is not sent.
+- **A reply holds only what the owner touched.** An item that he left at
+  "leave open" and a decision that he left at "not yet" are not in the
+  reply, and stay as they were. The form of a message that he answered
+  before starts there too: it shows beside each item what he picked last,
+  as text, and selects nothing for him. So a form that stood open in an
+  old tab cannot send an earlier pick or an earlier "Looks good" again.
+- **A later reply can answer again.** The owner can pick again on an item
+  that an earlier reply answered or skipped, and give a decision again
+  (owner, 2026-12-08, "Changeable"). The program keeps each reply as it was sent and
+  pushes each, and it does not say whether a reply repeats, changes or
+  contradicts an earlier one: "This is all dynamic in the agent's context,
+  and for the agent to resolve. Katai itself should not be aware of
+  whether or not a question is being re-asked, or a follow up message
+  contradicts / changes an answer, that's for the agent to decide" (owner,
+  2026-12-08). A session that has lost its memory reads the replies in
+  order with `katai message view`. Two replies from two tabs are two
+  replies.
+- Where the program itself has to read a reply, it reads the latest. The
+  list of what waits names a message while an item or a decision of it has
+  no answer and no skip in any reply. An approval is the latest decision
+  that any reply gave on the message.
+- **The owner can write first.** He writes into a thread without a message
+  that asks, and his words are a reply to no message (owner, 2026-12-08,
+  who picked "You write first"). They go to the session that holds the
+  thread.
+- **A reply is at most 128 kilobytes**, and the web refuses to send a
+  longer one: "let's be strict until we have a reason not to" (owner,
+  2026-12-08). The bound is 128,000 bytes of the text that is pushed
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+- The reply is typed. The server builds it from the fields of the form and
+  checks it against the document:
+
+  ```
+  reply      31, to message 12 in the thread of unit feed-paging, sent at 2026-12-08T14:31Z
+  decision   approve | changes        (where the document names decisions)
+  answers    cursor-form: picked ["The last item's id"], note "..."
+             another-item: skipped       (an item that the reply does not name stays as it was)
+             lessons: picked []          ("none of these" on an item with pick=several)
+  comments   { words, anchors: [ { section, quote?, before, after } |
+                                 { embed, side, path, commit, lines, quote? } ] }
+  words      "..."
+  ```
+
+  In a diff the path and the commit of an anchor are those of its side,
+  the base or the head. An anchor without a quote is a comment on the
+  whole part.
+
+- The program acts on the typed reply. A step that follows an approval is
+  refused unless a reply to the latest message of the name that it rests
+  on, posted for the unit's run of that stage, gave the decision `approve`
+  ([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)),
+  so no session judges from words whether a reply approves, and a reply to
+  a message that was revised since approves nothing. The session still
+  reads the comments to choose among the outcomes that the decision
+  leaves, because a remark beside an approval can reopen a plan.
+- **The reply itself is pushed into the session**, as Markdown, with the
+  number of the message that it answers
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The
+  session runs no command to read it:
+
+  ```markdown
+  katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit feed-paging
+
+  ## The form of the cursor (cursor-form)
+
+  Picked: The last item's id (your recommendation)
+  The owner's note: "ids are never reused here"
+
+  ## Cut in the handler (cut-in-handler)
+
+  Still open. The owner's note: "show me the query first"
+
+  ## Comments
+
+  1. On `src/feed.rs` lines 44-45 at 4f2a9c1, "if items.len() > limit":
+     "why not cut in the query?"
+
+  ## The owner's words
+
+  "Go on with the rest, I answer the second one tonight."
+  ```
+
+  An item that the owner skipped reads "Skipped." The first line names a
+  thread outside a stage as `in thread review-server`, or by its number,
+  and the thread of a run without a unit as `in the thread of run 41`. The
+  owner's own words have a first line of their own,
+  `katai: reply 57, the owner's own words in thread review-server`. In
+  the thread of a unit the pushed text ends with one more line, the
+  command that resumes the unit where it stands then:
+  `katai step <stage> open --unit <unit>`, or with `--run <number>` before
+  the unit exists
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). It
+  prints the step that the run is at, so that a session that was compacted
+  or cleared can go on. `katai message view <number>` prints the same text
+  for a session that nothing was pushed to.
+
+- **Each reply is a file of its own**, beside the message
+  ([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)),
+  also a second reply to one message and the owner's own words.
+
+### A comment's place
+
+A comment holds one or more anchors, because the owner repeats one remark
+on many lines. An anchor names a section or an embed by its id, the quoted
+words, and some words before and after them. In code and in a diff it also
+names the side, and the path, the commit and the lines of that side. An
+anchor without quoted words is a comment on the whole part, which is what
+a phone offers ([0009](0009-pages-are-rendered-on-the-server.md)). A
+selection that runs over several parts becomes one anchor per part.
+
+The server places an anchor, because it drew the text that the owner
+selected. An anchor keeps what the owner selected, as he selected it, for
+good. When a message revises an earlier one, each anchor of each comment
+on that one and on every message of its chain is placed again in the part
+of the same id, and the place is kept per anchor and per message: `exact`
+where the words stand where they stood, `moved` where they stand elsewhere
+in the part, `outdated` where the part is there and the words are gone or
+cannot be told from others, and `unplaced` where the part is gone. An
+anchor on a whole part is `exact` while the part is there. No anchor is
+drawn on words that differ from the ones it quotes, each carried comment
+shows the words it was made on, and the message lists every comment
+without a place with its words.
+
+## Rejected alternatives
+
+- A JSON document of typed blocks. Rejected by the owner: the session would
+  write prose inside JSON strings.
+- A kind per document, `questions` or `review`, named in its head, with
+  what each kind may hold. Rejected by the owner, who asked for one general
+  thing that holds any mix of content.
+- An item that is answered once and then closed, with a later reply that
+  offers only what is open. Rejected by the owner: the program is not to
+  judge whether a reply changes an earlier one.
+- A command with which a session takes a thread over. Rejected by the
+  owner: "an agent can never take over a thread themselves". A post is
+  what moves a thread to its poster, and the open of a stage moves the
+  unit's thread to the session that opens.
+- A thread that stays with the session that made it until the owner
+  assigns it, also when another session posts into it, which this record
+  held for a day. Rejected by the owner, who picked "To whoever posted":
+  the session that asked would not get its answer.
+- A thread that only a post moves, so that a session which opened a stage
+  held the unit's thread from its first post there, which this record
+  held for some hours. Rejected by the owner: "to me it seems like they
+  should be identical" (owner, 2026-12-08).
+- A form that starts with what the owner picked last. Rejected after
+  Codex's attack: an old tab would send an earlier decision again.
+- The first task list of a question as its choices, with further lists
+  allowed. Rejected after the same attack: a list of things to do in front
+  of the choices would be offered as the answers, with no fault.
+- The word "round" for what a session posts, and then the word "page".
+  Both rejected by the owner, the second with "maybe 'page' is also not the
+  best idea". The words are thread, message and reply.
+- A marked block that opens and closes with a line of three colons, the
+  form of the outside tool, in which the owner first saw the marked blocks.
+  Rejected: the Markdown parser does not read it, so katai would hold a
+  parser of its own for it, and a line of three colons inside a sample ends
+  such a block.
+- Every item as a fenced block. Rejected: its body is code to every reader
+  of Markdown, a sketch of code inside it needs a longer fence around it,
+  and the program would parse the body a second time. An item as a section
+  reads as prose in any viewer, and a sketch under a proposal is an
+  ordinary code block.
+- A label that ends at a hyphen with a space on each side. Rejected: a
+  label could then hold no such hyphen, and a rule that a writer has to
+  remember fails without a sign.
+- An id for every paragraph. Rejected: the session would mark each
+  paragraph, and a comment on prose is found by its words in its section.
+- A position as an id, and a comment placed by a position in the document.
+  Rejected: both move with every edit.
+- A feedback text that the web composes. Rejected: it is a second home of
+  what the fields say.
+- A message that ends when the tab closes. Rejected by the owner.
+- A reply that names the next step. Rejected: the owner would pick among
+  the stage's steps, and what a redirect reaches is in its comments.
+- The text of a snippet written by the session. Rejected: it can differ
+  from the code.
+- `katai message post` refusing, inside a stage, every message that the
+  run's step does not name, which an earlier draft of this record had.
+  Rejected: the owner wants no restriction, and the check of an approval
+  needs only that the table names the message it reads.
+- A reply to several sessions at once. Rejected by the owner: a thread is
+  bound to one session.
+- Files that the owner attaches to a reply, and a mark for what is new in
+  a thread since he last looked. The owner left both out of the first
+  version (2026-12-08). Each comes back with a reply where he misses it.
+- A longer reply handed to the session as a line that names
+  `katai message view`. Left for later by the owner, who named it as the
+  way out if the bound of 128 kilobytes ever hurts.
+
+## Consequences
+
+- A stage's text says how its message is written, and the part of each
+  frame on asking is rewritten for it when the stage is ported.
+- The form of a section's braces is one that not every viewer of Markdown
+  draws. Such a viewer shows the braces as text at the end of the heading.
+- A plain paragraph has no id. A comment on it is `outdated` once its words
+  are rewritten.
+- The anchors of a revised message rest on the session keeping its ids. A
+  section that gets a new id leaves its earlier comments unplaced, and the
+  owner reads them in a list.
+- An anchor is found by its words. Where a revision takes the quoted
+  words away and a later one writes the same words with the same
+  neighbours into the same part about another thing, the comment is drawn
+  there. The comment shows the words it was made on and the message it
+  came from, and nothing else tells the two apart.
+- The form of a document has a version. The server reads each version that
+  a stored message was posted in, because the owner can reply to a message
+  of any age.
+- A comment on a region of a figure has no anchor. It comes back with a
+  review where the owner points at a part of a diagram in words.
+- The mark's form departs from the one that the owner saw when he picked
+  marked blocks, which was a line of three colons. The alternative that
+  stays closest to what he saw is every item as a fenced block, which the
+  same parser reads. Asked, he picked the heading with braces (owner,
+  2026-12-08).
+- The program parses what a session wrote, and a session can get the form
+  wrong. No such document reaches the owner: the command that posts it
+  answers the session with each fault and its line, and the session
+  repairs the file and posts it again. The owner read this and marked it
+  "Looks good" (2026-12-08).
+- A message cannot be approved once a revision of it is posted, also where
+  the revision differs by a word.
+- What the owner types into the reply of a message after it was replaced
+  is not carried to the revision. The web keeps his words on the screen
+  and says so.
+- A session receives a reply for each time the owner sends one, so a
+  message with five questions can bring several replies. A stage's step
+  says whether it goes on with a part of the answers or waits for the
+  rest.
+- A session that posts into a thread which another session holds takes
+  the thread from it, and the earlier holder gets no further reply there,
+  also none to a question of its own. It posts again, or the owner assigns
+  the thread back.
+- An approval can stand beside a question that is still open in the same
+  message, and a later reply can take an approval back. The step that
+  follows an approval checks the latest decision at the moment it is
+  called, and a state that it wrote stays written.
+- A reply to a message of a stage that the unit has left, and one to a
+  message of a unit that is merged, reach the session that holds the
+  thread as every reply does. What it changes is for that session to
+  judge, and no state that a step wrote is taken back.
+- A session that passes `--stage` and `--unit` by its own choice posts
+  into that unit's thread, and holds it from then on.
+- The same file posted twice outside a stage without `--revises` leaves
+  two open messages. The first stays open until the owner answers or
+  skips what it asks.

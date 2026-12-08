@@ -1,0 +1,154 @@
+# What katai is
+
+katai is a staged workflow for coding agents. A person, whom katai calls
+the owner, describes a piece of work to a coding agent. katai takes that
+work through five stages, and at each point where a person has to decide
+something, it asks the owner on the web and waits.
+
+This document says what the owner does and sees from the start of a unit to
+its merge. `architecture.md` says how the program does it, and
+`requirements.md` lists what the owner requires of it.
+
+## The words
+
+- **The owner** is the person who typed a stage's command in a session.
+  The owner answers each question and approves each review, on the web.
+  katai does not check who answers there ("Reading from another device").
+- **A session** is one conversation of a coding agent, in a terminal.
+  katai serves Claude Code and Codex.
+- **An issue** is one piece of work that can merge on its own: one branch,
+  one pull request, one plan.
+- **A unit** is the set of issues that the owner chose to do in one go.
+- **A stage** is one of seed, plan, build, postmortem and merge. A stage
+  runs as steps, and katai prints one step at a time into the session.
+- **A message** is one document that a session posts for the owner. It
+  holds any mix of prose, code, diffs, figures, questions and proposals,
+  and it may ask for a decision such as "Looks good". A stage posts its
+  questions and its reviews as messages, and any session may post one
+  outside a stage.
+- **A reply** is what the owner sends back on a message: picks, notes,
+  comments on passages, a decision, and words of their own.
+- **A thread** holds the messages and the replies of one piece of work. A
+  unit is a thread by itself.
+
+## The parts
+
+katai is one program, `katai`.
+
+- Its **server** runs on the owner's machine from the first command of
+  katai on. It keeps where every unit stands, and it serves the web view.
+- Its **commands** run in a session. A session runs `katai` to get its next
+  step and to post a message for the owner.
+- Its **web view** is where the owner reads and replies. It works on a
+  phone, a tablet and a desktop.
+
+## From the start of a unit to its merge
+
+1. **The owner starts a unit.** In a session of a coding agent, in a
+   repository, the owner types the seed's skill with what the work is,
+   such as `katai-start add paging to the feed`. A skill is typed as
+   `/katai-start` in Claude Code and as `$katai-start` in Codex.
+2. **The seed reads and asks.** The session reads the repository and shapes
+   the work into issues. Then it asks the owner each choice that the code
+   would rest on. It writes the questions of one subject as a document,
+   posts it as a message, and ends its turn.
+3. **The owner replies on the web.** The list "What waits for you" names
+   the message under its thread. The owner opens it, on any device, reads
+   each question with its context, picks a choice or writes words of their
+   own, and sends the reply.
+4. **The session goes on by itself.** The reply arrives in the session as
+   its next prompt and starts its next turn. The seed writes its report and
+   opens the plan stage.
+5. **The plan stage writes a plan per issue**, has each plan attacked and
+   audited, and posts the plans for review. The owner approves on the web,
+   or remarks on single passages and proposals and asks for changes.
+6. **The build writes the code** of each issue on its branch, opens a pull
+   request, and explains how the change works by following one input
+   through the new code. The owner reviews that explanation and then the
+   pull request's diff, each as a message, with comments on any line.
+7. **The postmortem records** what went right and wrong in the unit, from
+   the owner's remarks on its reviews.
+8. **The merge lands** each pull request of the unit.
+
+Between two replies the owner can look at the view of a unit. It shows the
+unit's thread, with its messages and replies in order, the issues of the
+unit, the step that the session is at, and a trail of what happened. The
+owner can also write into a thread without being asked, and those words
+reach the session as a reply does.
+
+Several sessions can work at once, in one repository or in several. Each
+waits for its own replies, and the list of what waits names all of them.
+
+## Outside a stage
+
+A session that runs no stage can post a message as well: a report, a
+question, a proposal to accept. It writes a Markdown document and runs
+`katai message post <file>`, with the name of a thread where the work has
+one. The owner's reply arrives in that session by itself. A session that
+picks up old work looks around with `katai thread list`,
+`katai thread view` and `katai message view`. Nothing restricts where a
+session does this.
+
+A thread belongs to one session at a time, and the owner's replies in it
+go to that session. It is the session that posted into the thread last,
+so a session that asks gets its answer, and a session that opens a stage
+of a unit takes the unit's thread. The owner can also give a thread
+to another session, on the web.
+
+## What lies on the owner's machine
+
+- The program `katai`, installed by a package.
+- The server, a process that the first command of katai starts and that
+  runs until it is stopped.
+- `~/.local/share/katai/`, with the database and one folder per unit, which
+  holds the unit's seed report, its plans, its other documents, the
+  messages, the owner's replies as text, and every version of each file.
+- `~/.config/katai/config.toml`, the settings.
+- In each coding agent: the skills that the owner types, a skill that says
+  how a message is written, katai's subagents, and for Claude Code a small
+  plugin through which a reply starts a session's next turn.
+
+## Installing it
+
+1. Install the binary: by Homebrew, by the shell installer, or by the
+   package for Linux of a release.
+2. Run `katai install claude-code codex`, with the agents in use. It lists
+   the settings that each agent still needs and asks once.
+3. Type `katai-start` with a piece of work in a session. The first command
+   of katai starts the server and prints the address of its web view. In
+   Codex a command runs in a sandbox and starts no server, so a user of
+   Codex runs `katai serve` in a terminal first, once per login.
+
+## Reading from another device
+
+Without settings the server listens on the loopback address of the owner's
+machine, and the web view opens in a browser on that machine. Nothing more
+is needed for that.
+
+katai has no login in this version. Whoever reaches the server can read
+everything, reply as the owner and call as a session. A reply becomes the
+next prompt of a session that runs commands, so whoever reaches the server
+can run commands as the user. The server answers only under the names
+that it is set up with, so a page of another site that is open in the
+owner's browser can send it nothing. Without settings those are the names
+of the loopback address. To read and reply
+from a phone, the owner makes the server reachable in a way of their own
+and decides thereby who reaches it. Three common ways:
+
+- The server binds an address of a private network, such as one of a
+  VPN, by the setting `bind`.
+- A proxy with a login of its own stands in front of the loopback port.
+- A tunnel with a login of its own points at the loopback port.
+
+In each, the setting `public_url` names the address that the phone uses,
+so that the links that katai prints work there and the server answers
+under that name. A further name goes into the setting `hosts`. The
+settings lie in one file, and a page of the web changes them too. Whatever stands in front
+of the server has to pass a stream of events without buffering it.
+
+## What katai is not
+
+katai does not show a session's conversation. It does not run a coding
+agent: the owner starts each session. It has no board and no integrations
+with other tools: its web view shows katai's units and the threads that
+sessions post into.

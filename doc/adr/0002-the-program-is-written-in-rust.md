@@ -1,0 +1,78 @@
+# 0002. The program is written in Rust, on axum, askama and SQLite
+
+Date: 2026-12-08
+
+## Context
+
+The first katai was Python with the standard library alone, so that a clone
+ran on any machine with Python 3. One program with a server, a database and
+pages needs more than the standard library offers
+([0001](0001-katai-is-one-program-with-a-web-view.md)). The owner has much
+more experience with Rust than with the alternatives, and named it:
+"very rich type system, solid web frameworks and a solid asyncio story", and
+"I don't like typescript personally" (owner, 2026-12-08). He picked "Rust is
+decided" over a comparison of languages, and "It can hold any dependency it
+needs/wants".
+
+A probe measured a set of crates close to the one below, once, on a laptop
+with 16 cores: 252 crates, a clean release build of 34 seconds, and a
+stripped binary of 9 MB. The probe also held an SDK for MCP and a cleaner
+of HTML, which this record does not pick, and it lacked the editor of TOML
+files. Without the SDK the binary is about 2 MB smaller. The bundled
+SQLite, the code highlighter and the final link dominate both numbers.
+
+## Decision
+
+The program is written in Rust (owner, 2026-12-08). It is one binary,
+`katai`, which holds the commands, the server, the pages' templates and
+assets, and the texts of the stages.
+
+| Part                    | Pick                                                             | Why                                                                                                                                                                                                                                                                     |
+| ----------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web framework           | axum on tokio                                                    | It is the smallest of the maintained frameworks (66 crates for a minimal server), serves event streams, and a test calls a router with no socket                                                                                                                        |
+| Templates               | askama                                                           | A template is checked when the program is compiled, and one block of a template renders alone, which gives a page its parts. The step texts of the stages are templates of the same engine ([0010](0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md)) |
+| Storage                 | SQLite through rusqlite, bundled, on one writer thread           | [0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)                                                                                                                                                                                                  |
+| Markdown                | pulldown-cmark                                                   | It gives the place in the source of every part, and it reads an id after a heading and the first line of a fence, which the documents use                                                                                                                               |
+| Diff inside a line      | similar                                                          | It has no dependency                                                                                                                                                                                                                                                    |
+| Reading git and GitHub  | the commands `git` and `gh`, run by the `katai` command          | The session's environment has the user's credentials, and the first katai's reads are ported as they are                                                                                                                                                                |
+| Code highlighting       | syntect, with classes in the HTML and its pure-Rust regex engine | Its grammars cover the common languages at 2 MB. A highlighter on tree-sitter cost 25 MB for 16 languages                                                                                                                                                               |
+| Assets                  | rust-embed                                                       | A debug build reads the styles and the scripts from disk, and a release build holds them in the binary. The stage texts are templates and are compiled in every build                                                                                                   |
+| Command line            | clap                                                             |                                                                                                                                                                                                                                                                         |
+| Settings files of Codex | toml_edit                                                        | It keeps the comments and the order of a user's file                                                                                                                                                                                                                    |
+
+The repository is a Cargo workspace. The document model, which is the
+parsing of a document, the placing of a comment and the typed result, is a
+crate of its own without a web framework, so that its tests run without a
+server.
+
+## Rejected alternatives
+
+- Staying on Python. Rejected by the owner, who asked for a typed language.
+- TypeScript, on Node or Bun. Rejected by the owner.
+- actix-web and Rocket. Rejected: each builds more than twice as many crates
+  for the same server, and Rocket had no release for two years.
+- A template engine that reads its templates at runtime, such as minijinja.
+  Rejected: a mistake in a template would show on a page and not in the
+  build. It comes back if the pages need templates that change without a
+  build.
+- A Markdown parser that builds a tree, such as comrak. Rejected: it reads
+  no attributes after a heading, which the documents use for the id and the
+  kind of a section.
+- A library for git inside the program. Rejected: it adds 150 crates, and
+  the reads of the first katai are command lines that are ported one to one.
+- An SDK for MCP. Rejected with MCP itself
+  ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+
+## Consequences
+
+- A user installs a binary for their platform, and nothing runs from a
+  clone ([0013](0013-ci-builds-tests-and-releases-the-binary.md)).
+- A change to a stage text reaches a user with a new binary.
+- A clean build on a CI runner takes several times the 34 seconds, because
+  a runner has 3 or 4 cores.
+- The versions of the crates are pinned by the lock file, and the review of
+  licences and advisories is a step of CI.
+- That pulldown-cmark gives the whole first line of a fence, and byte
+  ranges for text of more than one byte per character, is read in its
+  documentation and not run. The first issue that parses a document tests
+  both.

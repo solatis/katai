@@ -1,0 +1,86 @@
+# katai
+
+katai is a staged workflow for coding agents: one program that runs the
+steps of each stage, keeps the state of every unit and serves a web view on
+which the owner replies to the messages that sessions post, such as
+questions and reviews. `doc/overview.md` says what
+it does for a user. This file is for agents that change katai itself.
+
+This branch is the second katai, built from scratch beside the first one,
+which lives on `main` until the switch
+(`doc/adr/0014-the-new-katai-is-built-beside-the-old-one.md`). It starts as
+documents. Each other folder below arrives with the issue that builds it.
+
+## Layout
+
+| Path                 | What it holds                                                                                                                                                                                              | State   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `doc/`               | The overview, the architecture, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                            | here    |
+| `Cargo.toml`         | The Cargo workspace                                                                                                                                                                                        | planned |
+| `crates/katai-doc/`  | The document model: the parsing of a document, the placing of a comment, the typed reply. It knows no server                                                                                               | planned |
+| `crates/katai/`      | The binary: the commands, the server and its pages, the state, the table of steps of each stage, the adapter of each agent                                                                                 | planned |
+| `stages/<stage>/`    | The texts of one stage: `frame.md`, `steps/<part>.md`, `tasks/<task>.md`. Each is a template that the build puts into the binary, with values and loops and no condition                                   | planned |
+| `skills/`            | What `katai install` writes into an agent: the skills that the owner types, the skill on posting a message, the standards, the github skill, the subagents, and the plugin that hands a reply to a session | planned |
+| `web/`               | The templates, the styles and the scripts of the pages                                                                                                                                                     | planned |
+| `.github/workflows/` | CI and the release                                                                                                                                                                                         | planned |
+
+## Where each kind of knowledge lives
+
+- A decision that a later change could undo without knowing why is a
+  record in `doc/adr/`. `doc/adr/AGENTS.md` says the form of a record. When
+  a decision changes, its record is rewritten in place.
+- What a part of the program is and how it talks to the others is in
+  `doc/architecture.md`.
+- What the owner requires is a line of `doc/requirements.md`.
+- A rule that a stage follows lives in the texts of that stage, in
+  `stages/<stage>/`, or in a rule file of the standards.
+- What a user needs is in `README.md` and `doc/overview.md`.
+- A reason that concerns one function lives in the comments of that
+  function.
+
+## What may go into katai
+
+katai is public and has to work for someone who has never heard of its
+author. A sentence belongs in katai only if a stranger with a GitHub
+repository could use it unchanged.
+
+- No company, no person, no private repository. katai's author and its
+  repositories are named only where a file needs them: the copyright line
+  of `LICENSE`, the install lines of `README.md`, and a plugin of a coding
+  agent that the installer offers.
+- No tracker product other than GitHub, and no id of a real item.
+- No product for asking the user or showing a review. katai asks and shows
+  on its own pages. Where a record has to speak of the tool that the first
+  katai left, it says "the outside tool".
+- No coding agent by name in a stage text, a rule file or a subagent's
+  text. A coding agent is named in the adapter of that agent, in `doc/` and
+  in `README.md`. A stage text speaks of what every agent has, and a part
+  of a step is printed only for a session that has the capability it needs
+  (`doc/adr/0003-katai-serves-two-agents-and-adapts-to-each.md`).
+- No outside skill by name.
+- The owner's own words may be quoted in a record, as "owner, <date>".
+
+What holds for one user in every repository belongs in that user's own
+configuration of the coding agent. What holds in one repository belongs in
+that repository's instruction file.
+
+## Changing katai
+
+- A change opens its design with the end state: what the owner types and
+  sees, what a session runs and receives, and what lies on disk.
+- No TypeScript anywhere in the repository. The pages' scripts, and the one
+  module of the plugin for a coding agent, are plain JavaScript with no
+  build step.
+- A claim about a coding agent that a change rests on is verified by a run
+  with the installed version, and the record names the run with its date
+  and the agent's version.
+- A stage text that is ported from the first katai changes only where a
+  record of this branch asks for it.
+- The records of the first katai are inspiration and are not copied.
+  `doc/adr/0016-the-records-of-the-first-katai.md` lists each. The issue
+  that builds a stage writes a record from scratch for each of the stage's
+  subjects that still applies.
+- Commit messages are one line: `type(scope): subject`, imperative and
+  lowercase, with no body.
+- A change reaches the branch through a pull request, which is
+  squash-merged with the subject `<PR title> (#<n>)`.

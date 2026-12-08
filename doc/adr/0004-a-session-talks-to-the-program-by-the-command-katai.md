@@ -1,0 +1,249 @@
+# 0004. A session talks to the program by the command `katai`
+
+Date: 2026-12-08
+
+## Context
+
+In the first katai a session ran a shell command that printed one step, and
+the command of each way the step can end stood at the end of the step. The
+step scripts lay in the folders of the skills, so every command carried a
+long path, and the installer wrote one permission rule per path.
+
+The program is now one binary with a long-lived server
+([0001](0001-katai-is-one-program-with-a-web-view.md),
+[0007](0007-one-server-per-user-is-started-by-the-first-command.md)). A session has to
+reach it, and the program has to know which session calls, so that an answer
+finds that session
+([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+
+The owner's direction was MCP: "i don't think we should reinvent this
+poorly, so if mcp works for [the outside tool], it'll likely work for us as
+well" (owner, 2026-12-08). He also decided that a session does not wait for
+an answer inside a tool call of MCP: "claude code's mcp tool calls also end
+after X seconds, so MCP tool calls aren't suitable for 'blocking'" (owner,
+2026-12-08). What was read since: Codex ends such a call after a time that
+a setting gives, which its source puts at 300 seconds and its
+documentation at 60 where nothing is set. Claude Code's documentation gives
+a limit of about a day, and says that a call moves to the background after
+two minutes, both where nothing is set. The decision stands with either
+reading, because a wait has to work in both agents. The research also found
+how the outside tool uses MCP, and what each way knows about the calling
+session:
+
+| Way                                                | Claude Code                                                                                             | Codex                                                                                                                             |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| A shell command                                    | `CLAUDE_CODE_SESSION_ID` in its environment, new after `/clear` (run)                                   | `CODEX_THREAD_ID` in its environment (run)                                                                                        |
+| An MCP server that the agent starts                | the session id of the moment the server started, which stays after `/clear` (read in the documentation) | no id in its environment where nothing is set, and the id in a field of each call that no document describes (read in its source) |
+| A tool that a plugin's code registers in the agent | the current session id (run)                                                                            | not possible: a plugin of Codex holds skills and hooks, and no code that registers a tool (read)                                  |
+
+The outside tool uses the third way in Claude Code and the second in Codex.
+So "MCP" there is two mechanisms, and the one for Claude Code needs code of
+its own inside the agent.
+
+Shown a first set of commands, in which each stage had its own and one
+pair asked the owner, he asked for general ones: "we need slightly more
+general purpose tools [...] these are _not_ the step commands, by the way,
+but rather 'present a page to the user', for example. any page can have
+different types of rich content -- code snippets, questions, an 'accepted'
+/ 'looks good', etc. they should be general purpose" (owner, 2026-12-08).
+
+Shown a pair of commands, one to show and one to read the answer, he
+corrected the workflow. The answer is pushed into the session, so no
+command reads it, and there are two ways: "realtime/dynamic", in which the
+post "yields immediately" and "can return some unique message identifier",
+and "manual", "a set of commands that are available to the agent that it
+can explore anything. existing threads, list threads, list responses,
+read, etc." He found the name `show` ambiguous beside such commands
+(owner, 2026-12-08).
+
+## Decision
+
+A session talks to the program by one shell command, `katai`, which is on
+the `PATH` (owner, 2026-12-08: "A shell command is fine"). The command
+reads which session calls from the environment that the agent gives it,
+does the reads of git and GitHub in the session's checkout, sends its
+request to the server at the address that the settings name, which is the
+loopback address where they name none
+([0007](0007-one-server-per-user-is-started-by-the-first-command.md)),
+prints the answer and ends.
+Every command that a session runs returns at once. Nothing waits in a call
+for the owner (owner, 2026-12-08). The one request that waits is the
+adapter's own, with which it asks for a session's next message, and no
+session runs it
+([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+
+Every command names a thing first and what is done to it second, as `gh`
+does (owner, 2026-12-08, who picked "Thing first"). The commands of a
+session are two groups.
+
+Messages and threads, which are general purpose (owner, 2026-12-08, who
+picked the words "Thread, message, reply"):
+
+```
+katai message post <file.md> [--thread <thread>] [--revises <number>]
+                                                  realtime: post, print the message's number, return
+katai message post <file.md> --stage <stage> (--unit <unit> | --run <number>) [--revises <number>]
+                                                  the same inside a stage, as a step prints it
+katai message view <number>                       manual: one message and each reply to it
+katai thread list [--all]                         manual: the threads of this repository, or of all
+katai thread view (<thread> | --unit <unit> | --run <number>)
+                                                  manual: a thread's messages and replies, in order
+```
+
+The owner picked the four commands by their names. The options were added
+after two attacks on the design, because a unit's thread must not be
+reached by a collision of names
+([0008](0008-a-document-is-markdown-with-marked-parts.md)). A `<thread>` is
+the name or the number of a thread outside a stage. A session holds a
+thread from its post into it, and the thread of a unit from its `open` of
+a stage of that unit. No command exists only to take one or to
+hand one on: the owner assigns a thread on the web
+([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+
+Steps, which only the stages use:
+
+```
+katai step <stage> open [--unit <unit> | --run <number>] [--<fact> <value>]...
+                                                 start or resume a run, and print the step that it is at
+katai step <stage> <step> (--unit <unit> | --run <number>) [--<fact> <value>]...
+                                                 print that step, as the command of an outcome names it
+katai status                                     where each unit of this repository stands
+```
+
+- **Realtime.** `katai message post` puts a message on the web and returns
+  at once with the message's number. When the owner replies, the program
+  pushes the reply itself into the session, with that number
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The
+  session runs no second command.
+- **Manual.** The other commands let a session explore what is there: the
+  threads, the messages of a thread, and one message with its replies. A
+  session uses them where nothing was pushed to it: a new session that
+  picks up old work, and a session that the program cannot reach. The
+  commands that view change no thread and no message. For a session that
+  the program cannot push to, a view is also how a reply arrives, and
+  after the print it tells the server that those replies are handed
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+- A message is one Markdown file. What it holds decides what the owner can
+  do on it: read, answer a question, accept or overrule a proposal,
+  comment, and give a decision such as "Looks good"
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). There are no
+  kinds of message, and a stage has no command of its own for a question
+  or a review. A step of a stage posts with the same command as any other
+  session.
+- Any session may post a message: inside a stage or outside one, in any
+  repository, and in a folder that is no repository. "It can be called
+  ad-hoc, no restrictions. [...] one of the principles of katai is to
+  dynamically adapt to the environment it's run in, and don't be too rigid
+  or create friction" (owner, 2026-12-08).
+- A message goes into a thread. A step of a stage prints the command that
+  posts, with the stage and the unit, as
+  `katai message post <file> --stage plan --unit feed-paging`, and the
+  message goes into the unit's thread. A post is inside a stage exactly
+  where its command names one. Outside a stage the session names the
+  thread with `--thread`, or the message starts one
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
+- A step ends with the command of each way it can end, as in the first
+  katai. The command is now `katai step plan answer --unit <unit>` where it
+  was `python3 "<path>/step.py" answer --unit <unit>`. The word `step`
+  stands in front, because `katai plan answer` read as a command that
+  answers something, where it prints the plan stage's step named `answer`.
+- A call that the program refuses exits 2 with one line `katai: <reason>`
+  on standard error, and changes nothing. A call whose answer is lost on
+  the way back may have done its work
+  ([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+- The owner types a skill by its name, as `/katai-start` in Claude Code
+  and as `$katai-start` in Codex, because a skill that a model must not
+  open by itself is opened in each agent's own way (read).
+- The session never passes its own id. The command reads it, so no step text
+  holds an id and no model is asked to send one. In a run, the model of
+  Codex refused to send its session id to a server that a script named, and
+  it ran the same script once the script read the id itself.
+- A call from outside a session, such as the owner's own `katai status` in
+  a terminal, has no session and is allowed for the commands that need none.
+- The server offers no MCP endpoint, and the installer registers no MCP
+  server.
+
+## Rejected alternatives
+
+- An MCP server over standard input and output that each agent starts, as
+  the owner's direction named it. Rejected for three reasons. In Claude Code
+  such a server keeps the session id of its start, so after `/clear` every
+  call would name a session that no longer exists. In Codex the id comes in
+  a field that no document describes. And the command exists anyway, for
+  the server, the install and the owner's own use, so MCP would be a second
+  way to say the same things. What the owner gives up: a call is a line of
+  shell and not a tool with a schema, and in Codex's sandbox the command
+  needs the network access that katai's installer already asks for, where an
+  MCP server runs outside the sandbox (read).
+- A tool that a plugin's code registers in Claude Code, as the outside tool
+  does. Rejected: it serves one agent, so Codex would need the second
+  mechanism beside it. katai does install a plugin into Claude Code, which
+  hands a message to a session and decides nothing, and this alternative
+  would move the stages' whole interface into it.
+- Both the command and MCP. Rejected: two ways to reach one program have to
+  be kept equal, and a step would print two forms of each command.
+- A call that waits for the owner's answer. Rejected by the owner for a
+  tool call. Where nothing is set, a shell command in the foreground ends
+  after ten minutes at most in Claude Code, and Codex returns from one
+  after 10 to 30 seconds while it still runs (both read), and the owner's
+  reply takes hours at times.
+- The session passing its id as an option. Rejected: a step text would hold
+  an id for the model to copy, and the run above shows a model that will not
+  send it.
+- A command per stage for asking and for showing a review, such as one for
+  questions and one for reviews. Rejected by the owner, who asked for
+  general-purpose commands.
+- The names `katai show` and `katai read`, which the owner first accepted.
+  Rejected by him: `show` is ambiguous beside commands that list and view,
+  and a command that reads the answer has no place where the answer is
+  pushed. He named "render" and "post-message" as directions. "Render"
+  reads as output in the terminal, and "post" is the usual word for
+  putting a message into a thread.
+- Short verbs, `katai post`, `katai threads`. Rejected by the owner for
+  one pattern in every command.
+- `katai thread take`, with which a session binds a thread to itself.
+  Rejected by the owner: "an agent can never take over a thread
+  themselves". A post is what gives a session a thread.
+- A post only inside a stage, and refused elsewhere. Rejected by the
+  owner. What he gives up: the narrow scope of the first brief, in which
+  katai's web view served katai's units and nothing else
+  ([0001](0001-katai-is-one-program-with-a-web-view.md)).
+
+## Consequences
+
+- One permission rule approves every command of katai in Claude Code, where
+  the first katai wrote a rule per script path
+  ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
+- A skill's file holds one command, and no skill reaches another skill's
+  folder by a path.
+- A session outside a stage has to learn the form of a message from
+  somewhere. The installer writes one skill that holds the form and the
+  commands of messages and threads, which a model loads when it wants to show or ask the
+  owner something
+  ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
+  Whether a session outside a stage asks the owner through katai at all is
+  the user's own instruction to the agent.
+- The commands of the adapter and of the owner follow the same pattern:
+  `katai session next`, `katai server stop`, `katai models set`,
+  `katai state set`.
+- The command has two halves. The half that runs in the session reads the
+  checkout with the user's credentials, and the server keeps the state. The
+  server therefore needs neither `git` nor `gh` in its environment.
+- In Codex the command runs inside the sandbox, so it needs the sandbox's
+  network access to reach the server and GitHub. A user who turns that off
+  gets no katai in Codex, as in the first katai. Network access alone does
+  not promise the rest: a profile that sends the network through a proxy
+  can keep local addresses out, and a sandbox that only reads, or that
+  keeps git's own folder from being written, refuses the fetch that a
+  stage's first read does (both read). The command then says which of the
+  two failed, and the snapshot keeps the read as failed
+  ([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)).
+  One profile was run: a command in it reached a server on the loopback
+  address. A server that is bound to another address was not run from
+  the sandbox.
+- A long answer of a command can reach the model cut short. Claude Code
+  shows the model the start of a long output with the path of a file that
+  holds all of it, and Codex bounds what a tool returns (both read). A
+  view therefore prints the path of each reply's file beside it.
+- pi could come back with the same command. An agent without a shell could
+  not, and MCP would come back for it, with the evidence of such an agent.

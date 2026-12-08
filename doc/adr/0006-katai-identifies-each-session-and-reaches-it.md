@@ -1,0 +1,576 @@
+# 0006. katai identifies each session by its agent's own id and pushes the owner's replies into it
+
+Date: 2026-12-08
+
+## Context
+
+Several sessions work side by side, in one repository or in several
+([0001](0001-katai-is-one-program-with-a-web-view.md)). The owner replies
+to a message on the web, minutes or hours after a session posted it. His
+first reply to a review took 8 minutes at the median and 166 minutes at the
+90th percentile. He decided that "after the owner answers on the web, the
+session goes on by itself where the agent can" (owner, 2026-12-08), and
+asked for this part by name: "We'll need a system to properly identify and
+reach the different active agents, needs to be properly designed" (owner,
+2026-12-08). He expects the wake to work by "putting a message into the
+session", as in Codex, and not by a command that the session leaves running.
+
+A first design pushed one line that named a command, and the session ran
+that command to read the reply. The owner corrected it: "we're already
+pushing the responses into the session, right? so why would it then need
+to invoke `read` manually". He described two ways (owner, 2026-12-08):
+
+- "realtime/dynamic -- this is with the responses being pushed. [The post]
+  triggers the UI in the background, and yields immediately. it can return
+  some unique message identifier. when the user answers, the answer (with
+  the 'this is in response to message <identifier>') is pushed directly
+  into the session".
+- "manual -- this is a set of commands that are available to the agent
+  that it can explore anything. existing threads, list threads, list
+  responses, read, etc."
+
+In the first katai a reply reached a session through the outside tool, and
+twice it woke no session. A cleared session found an earlier answer by
+reading that tool for its latest message.
+
+What each agent offers was read and then run, with Claude Code 2.1.334 and
+Codex 0.174.0 on 2026-12-08
+([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)):
+
+| Question                              | Claude Code                                                                                                     | Codex                                                                                                         |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| What a session is                     | one conversation, with an id that is also the name of its session file (read)                                   | one thread, with an id                                                                                        |
+| How a command learns the id           | `CLAUDE_CODE_SESSION_ID` (run)                                                                                  | `CODEX_THREAD_ID` (run)                                                                                       |
+| What a clear does                     | a new id in the same process, which a plugin's code sees at once (run)                                          | a new thread id (read)                                                                                        |
+| What keeps the id                     | a compaction and a resume (read)                                                                                | a compaction and a resume (read)                                                                              |
+| How a program outside starts a turn   | a plugin's code that submits a prompt (run); a hook that waits in the background and exits with code 2 (run)    | `codex queue --thread <id> --message <text>`, which started a turn in an idle session within 30 seconds (run) |
+| What the model does with what arrives | it acts on a plugin's prompt, also in a fresh session (run). It declined a hook's text in a fresh session (run) | it acts on a queued text, which the terminal shows as a prompt (run)                                          |
+| How the text is handed over           | as the prompt that the plugin's code submits (run)                                                              | as an argument of the command, and in no other way (read in the command's help)                               |
+
+The two ways for Claude Code were run against each other. A hook that had
+waited 13 minutes started a turn in a fresh session, and the model answered
+that the instruction "came in a stop-hook notification, not from you", and
+did not follow it. The same session file records the hook's text with the
+origin of a task's notice. A prompt that a plugin's code submitted to
+another fresh session, with the same instruction, was followed.
+
+Codex itself then attacked the design, with its source and its
+documentation at hand (2026-12-08). Three of its cases shaped this record.
+A command of a turn that already ran says nothing about a reply that Codex
+stored during that turn. Each run of `codex queue` makes a new id for what
+it stores, so Codex cannot tell a second hand of one reply from a new
+reply. And a shell that one agent started inside the other has the ids of
+both in its environment.
+
+## Decision
+
+### What a session is to the program
+
+A session is one conversation of one agent. Its identity is the pair of
+the agent and the agent's own id of the conversation. The program gives it
+no id of its own: the pair is the key of its row and stands in the routes
+of the adapter.
+
+The program learns of a session from every command of katai that runs in
+it: the command sends the pair, the folder it runs in, and the adapter's
+data on how the session is reached. In Claude Code the plugin below also
+reports a session from its start to its end. The command never asks the
+model for an id
+([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+
+- **Where the environment names a session of both agents**, one agent runs
+  inside the other, and each wrote its own variable. The command walks up
+  its parent processes and takes the agent whose process it meets first.
+  Where it meets neither, it exits 2 and says that it cannot tell which
+  session calls. That walk was not run.
+- **A subagent's command carries the id of its session.** What a subagent
+  posts is posted by the session that started it (read).
+
+A session has one of four states, which the view of a thread shows:
+
+- `working`: a turn runs, which the module said at its last call, or a
+  command of the session arrived within the last minute.
+- `waiting`: the session is idle and a reply can reach it. In Claude Code
+  the module's last call is younger than a minute and named no turn. In
+  Codex nothing says it, so a session of Codex is never `waiting`.
+- `quiet`: the program cannot tell. Every session is quiet a minute after
+  the last thing that the program saw of it, and after a restart of the
+  server.
+- `ended`: the module said so. A session that calls again lives again.
+
+The session id says where a reply goes. It does not group anything: the
+thread does that
+([0008](0008-a-document-is-markdown-with-marked-parts.md)).
+
+### What the program pushes
+
+The program pushes the owner's reply itself, and the session runs no
+command to read it (owner, 2026-12-08). What is pushed is a row of the
+database
+([0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)),
+written in the transaction that makes it due: a reply to a message, the
+owner's own words in a thread, or the notice of an assignment. The text of
+a reply is the reply as Markdown, and its first line names the reply, the
+message that it answers and the thread
+([0008](0008-a-document-is-markdown-with-marked-parts.md)):
+
+```
+katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit feed-paging
+```
+
+- The text is put together when the reply is given to an adapter, and not
+  when it is queued, so its last line fits where the unit stands then.
+- **In the thread of a unit the text ends with one line, the command that
+  resumes the unit**: `katai step <stage> open --unit <unit>`, or with
+  `--run <number>` before the unit exists. The stage is the one that the
+  unit is in when the text is given, also where the reply answers a
+  message of an earlier stage or is the owner's own words. A unit with no
+  run in flight gets no such line. The command prints the step that the
+  run is at, and it prints the stage's frame first where the program
+  cannot tell that this conversation still holds it: for a session that is
+  new to the run, after a compaction that the adapter reported, and each
+  time for a session of an agent whose adapter reports no compaction,
+  which is Codex in this version. So a session that remembers nothing can
+  go on from a pushed reply.
+- **The pushed text of a reply is at most 128,000 bytes** in UTF-8, without
+  its last line. The owner set the bound: "we can cap responses at, say,
+  128kb (let's be strict until we have a reason not to)" (owner,
+  2026-12-08). The server counts when the owner sends and refuses a longer
+  reply with the count, and his draft stays. The bound is counted on the
+  pushed text and in bytes, because Linux bounds one argument of a command
+  at 131,072 bytes, and Codex takes the text as one argument.
+- **A reply goes to the session that holds its thread**, and to no other
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The session
+  that posted into a thread last holds it: "When any coding agent posts in
+  a thread / replies to a message / whatever, it assumes ownership of that
+  thread and be the next target for a response" (owner, 2026-12-08). The
+  session that opens a stage of a unit, with `katai step <stage> open`,
+  takes the unit's thread in the same way: asked whether a session that
+  opens a stage takes the thread, the owner picked "Open takes the
+  thread", because "a thread and steps are somewhat the same" (owner,
+  2026-12-08). The owner can also assign a thread to another session on
+  the web, also to one of the other agent. The binding follows a session
+  over a clear. Nothing else moves it: no command that views, and no
+  other step of a stage.
+- **An assignment tells the session.** When the owner assigns a thread,
+  the program pushes one line to the new session, which names the thread
+  and the command that prints it, `katai thread view`. The line goes
+  before the replies of the thread that are queued. A post that moves a
+  thread needs no such line.
+- **A reply on its way belongs to its thread, and names no session until
+  it is handed.** It has one of three states, each with its time:
+  - `queued`: no agent has it. It goes to whichever session holds the
+    thread when an adapter asks.
+  - `given`: the server gave it to one request of an adapter, which has
+    not said yet what became of it. Each time is an attempt with a
+    number. After a minute without word the reply is queued again, also
+    over a restart of the server. What an adapter reports names the reply
+    on its way and the attempt. A report that an earlier attempt was
+    handed is written into the row, because the agent took the reply
+    then. A refusal of an earlier attempt changes nothing.
+  - `handed`: the agent took it, and the row names the session that took
+    it, which the adapter's report names. In Claude Code the prompt was
+    submitted, and in Codex `codex queue` stored it. A reply that was
+    handed is not handed again by itself.
+- **The replies of one thread are handed in the order in which the owner
+  sent them.** The server gives the next one only when the one before it
+  is handed.
+- **A thread that moves takes its queued replies along, and no reply that
+  is given or handed.** The binding changes at once, by a post and by the
+  owner's assignment alike. A reply that is given at that moment is not
+  called back. Where its adapter then reports it handed, the row names the
+  earlier holder, and the web shows that.
+- **A reply can arrive twice, and none is lost.** The owner set the rule
+  for every such choice: "when needing to decide on delivery consistency
+  algorithms, prefer 'at least once' over 'at most once'" (owner,
+  2026-12-08). The server gives a reply again where no
+  report of its hand reached it within the minute, and the agent can have
+  taken the reply all the same: the server ended before the report was
+  written, the command of the report failed, or `codex queue` stored the
+  text and did not end in time. The program cannot tell these from a
+  reply that the agent never took, and Codex cannot tell the second hand
+  from a new text. A report that finds no server is kept in a file and
+  applied when a server runs again (below), so a server that ends and
+  starts by itself hands nothing twice. The first line names the reply's
+  number, so the session sees that it is the same reply.
+- **The row keeps the time of the first command that the session itself
+  ran after the hand**: a step, or a command of messages or threads, and
+  no command of the adapter. In Claude Code that command comes from a turn
+  after the prompt, because the module submits only to an idle session. In
+  Codex it can come from a turn that ran when the reply was stored, before
+  the model read it. So the time tells the owner that the session lived
+  after the hand, and not that the model read the reply.
+- **A reply that the agent refused** is queued, and its row keeps the time
+  of the refusal and the session. It is not given to that session again by
+  itself until a command that the session itself ran arrives, which shows
+  that a turn runs there again, or until the owner queues it again, or
+  until the thread moves.
+- The list of what waits names a reply as not delivered while it is
+  queued or given, and a refused one as refused. The thread's view shows
+  the state of each reply with its times. Every reply that was handed has
+  a button that queues it again, for the session that holds the thread
+  then, whatever the session did since.
+
+### How a reply reaches a session
+
+**Claude Code.** The installer writes a plugin with one module of plain
+JavaScript into the user's skills folder, where Claude Code loads it
+([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)). The
+module knows the names of four commands of katai and nothing of the server:
+no address and no route. It keeps no state of katai and decides
+nothing. Each of the four commands takes the session's id as an argument,
+because a process that a module starts does not have it in its environment
+(run). The module does three things:
+
+1. In a loop, it runs `katai session next` with the session's current id
+   and whether a turn runs. The command asks the server, which holds the
+   request for up to 20 seconds, and prints nothing, or one line that
+   names the reply on its way and the attempt, with the text below it.
+   This call is also how the program knows that the session lives, and
+   that the session can be woken. The module paces its calls as the
+   owner set it: "Start with 1 seconds, exponential backoff until 16
+   seconds" (owner, 2026-12-08). After a call that printed a text it
+   starts the next one at once. After a call that printed nothing it
+   starts the next one no sooner than a pause after the start of that
+   call. The pause is 1 second at first, doubles with each call that
+   printed nothing, up to 16 seconds, and is 1 second again after a text.
+   The pause counts from the start of a call, so a call that the server
+   held for 20 seconds is followed at once, and a reply never waits for
+   the pause while a server runs. A server that does not answer, or one
+   that answers at once, costs one process in 16 seconds.
+2. Where a text came and the session is still idle, it submits the text
+   as a prompt, and runs `katai session handed` with that first line and
+   the id of the conversation that it submitted to. Where Claude Code
+   drops the prompt, which the outside tool's source says it does after
+   the owner stopped the session until he types again, it runs
+   `katai session refused`. Where the session is no longer idle when the
+   text comes, it submits nothing and reports nothing, and the reply is
+   queued again after its minute.
+3. It runs `katai session changed` at a clear, with the id before and
+   after, at a compaction and at the session's end. A clear is a
+   conversation that a new and empty one replaces in the same process,
+   and only that makes the threads follow. A load of another conversation
+   that already exists, as a resume does, ends the one and starts the
+   other, and no thread follows. The interface of a module has an event
+   for each of these (read in the outside tool's plugin and in the
+   interface's public declarations, and not run).
+
+The server keeps what the module does not. It gives one reply to one
+request: a second process on the same session gets nothing while the reply
+is `given`.
+
+Where the command fails, or no server takes its request, the command
+prints nothing and the module asks again later. No server takes a request
+where none answers in time, and where the one that answers speaks another
+number of the interface
+([0007](0007-one-server-per-user-is-started-by-the-first-command.md)). No
+error of katai becomes a prompt.
+
+Two things that the module tells must not be lost, because it tells each
+once and keeps no state of katai: that a reply was handed, and that the
+session changed. Where no server takes `katai session handed` or
+`katai session changed`, the command writes what it tells into a file of
+the data folder, named by its time, its process and a random part. The
+server applies those files and removes each, at its start and before it
+answers any request of an adapter.
+
+- A hand that is applied from a file is written into the reply's row like
+  any report of a hand, before the server queues again what was given for
+  more than a minute.
+- A change is a fact: the id before, the id after and its time. Applying
+  it moves each thread that the earlier id held at that time and still
+  holds to the session that the change names. Where that session was
+  itself left later, the thread goes on by the next change of that
+  session, and so on.
+- One session can be left more than once: a conversation that was cleared
+  can be loaded again and cleared again. The sessions that follow one
+  another are therefore a tree, and the rule names no end of a chain. It
+  reads who held a thread at the time of the change, so the order in which
+  changes are applied does not matter, and a change that is applied twice
+  changes nothing the second time.
+
+The four commands keep their form over the versions of katai, so a module
+that a session loaded before an update works with the command after it. A
+command of the adapter never starts a server. After an update its version
+is higher than the server's, and the server then replaces itself as for
+any other command
+([0007](0007-one-server-per-user-is-started-by-the-first-command.md)), so
+the push does not wait for a command that a session or a person runs.
+
+**Codex.** The server runs `codex queue --thread=<id> --message=<text>`,
+with the reply as the text. Codex stores it and starts a turn when the
+session is idle. The server ends a `codex queue` that has not ended after
+a minute, and the reply is then queued again like any that was given
+without word. The adapter records, from the environment of the
+session's commands, how that session's Codex is run: its program, the
+interpreter where a package runner starts it, and Codex's home folder. The
+server runs the same one with the same home. katai installs nothing into
+Codex for this in its first version.
+
+`codex queue` reaches a session that a terminal on this machine holds open
+or resumes later. A session that is connected to a Codex server elsewhere,
+and one that was started without a terminal that waits, as `codex exec`
+does, are not woken: the text is stored and waits for a resume of that
+thread (read).
+
+### Where nothing is pushed
+
+The manual commands serve a session that no reply was pushed to
+([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+`katai thread list` names the threads with what is open in each and with
+the count of replies that are not delivered, and it prints no reply.
+`katai thread view` and `katai message view` print the messages and the
+replies in full, each with the path of its file.
+
+- For a session that the program can push to, the commands that view
+  change the state of no reply. A session that looks up an old decision in
+  the middle of a turn therefore swallows no new reply.
+- For a session that the program cannot push to, and that holds the
+  thread, they are how a reply arrives: each reply that is queued is
+  printed as new, and that print hands it to the session. The first
+  milestone works this way, before the push is built. The command prints
+  first and tells the server after the print that the replies are handed.
+  A command that is killed in between leaves the reply queued, and the
+  next view prints it again.
+- `katai step <stage> open` is how a session takes up a run, so it binds
+  the thread of the unit, or of the run before a unit exists, to the
+  session that calls. The queued replies come along with the thread, and
+  the command prints each as new, which hands it to that session. It also
+  prints each reply that was handed to another session which ran no
+  command since, under a line that says so and names that session,
+  because that session may still act on it. An `open` by the session that
+  already holds the thread, as the last line of a pushed reply asks for,
+  moves nothing.
+- No command that views moves a binding, and no step of a stage other
+  than `open`.
+
+### A session that was cleared, closed or replaced
+
+- **Cleared.** In Claude Code the module tells the program that the new id
+  follows the old one, and the threads of the old one go to the new one. A
+  reply that is given at that moment is submitted by the same module to
+  the conversation that it has then, and its report names that one. In
+  Codex the program does not learn of the clear (read). A reply is handed
+  to the thread of Codex that was left, and it waits there. The session
+  that follows holds katai's thread from its next post, or from its next
+  `open` of a stage.
+- **Closed.** In Claude Code a reply for an ended session stays queued. A
+  session that is resumed keeps its id and gets it (read). In Codex the
+  program does not learn that a session was closed, so the reply is
+  handed, which there means stored, and Codex brings it when the thread is
+  resumed (read).
+- **A change that the module could not tell.** Claude Code gives a module
+  little time at the session's end, and a process that is killed tells
+  nothing. The thread then stays with a session that is gone, and its
+  replies are named as not delivered. The next post of the session that
+  follows takes the thread, or its next `open` of a stage, or the owner
+  assigns it.
+- **Never reached.** A reply is in the state whatever happens to its
+  delivery, and the list of what waits names it as not delivered
+  ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
+  The owner assigns the thread to a session that lives, and that session
+  gets it.
+- **Two sessions of one unit.** Both write one run. The thread is with the
+  one that posted or opened a stage last, and a reply goes there.
+- **A session that opened a stage and has not posted there yet.** It
+  holds the unit's thread from its `open`, so a reply that the owner sends
+  before its first post reaches it.
+- **The handover between two stages.** In Claude Code the handover
+  replaces the conversation in its process, which is a clear, so every
+  thread of the earlier conversation follows, also one of other work.
+- **A session of Codex in a long turn.** The server runs `codex queue` as
+  soon as a reply is due, so the reply is handed while the turn still
+  runs, and Codex holds it (read). Where the thread passes to another
+  session in that time, the session of Codex still acts on the reply when
+  its turn ends. katai cannot take a text back from Codex.
+- **A reply that was handed to a session that never acted.** It stays
+  handed, and the owner can queue it again for the session that holds the
+  thread.
+
+## Rejected alternatives
+
+- A pushed line that only names a command, with the session reading the
+  reply by that command, which was this record's first form. Rejected by
+  the owner: the reply is pushed. What he gives up: a reply that is handed
+  twice stands in the conversation twice, and a cleared session can get a
+  reply to a message that it does not remember. The first line of each
+  reply names the reply and the message, and `katai message view` prints
+  them.
+- A hook of Claude Code that waits in the background and exits with code 2
+  when a reply comes. It needs no code inside the agent, and it was this
+  record's first pick. Rejected after two runs: it starts a turn, and the
+  model then judges a hook's notice for itself, which a fresh session
+  declined to follow. A cleared session is such a session. A hook that
+  cannot reach the server would also have to stay silent in every session
+  of the user, where an error exit starts a turn.
+- A command that the session starts in the background and whose end wakes
+  it. Rejected: the model would have to start it at every wait, and the
+  owner expects a text that is put into the session.
+- The socket that each Claude Code session listens on. Rejected: its
+  documentation covers how it is found and a part of what it takes, and
+  it depends on the platform and on a switch of the vendor (read).
+- A channel of MCP. Rejected: it works only in a session that was started
+  with a flag for it (read).
+- A command that views a thread counting as the delivery of what it
+  prints, which an earlier form of this record had. Rejected after the
+  third attack: a session that looks up an old decision in the middle of
+  a turn would swallow a new reply without acting on it.
+  It stays for a session that the program cannot push to, where it is the
+  only way.
+- A reply that stays with the session it was queued for when the thread
+  passes to another. Rejected after the same attack: both sessions would
+  act on one approval.
+- A command with which a session takes a thread over, `katai thread
+take`. Rejected by the owner: "an agent can never take over a thread
+  themselves". A session gets a thread by posting into it or by opening a
+  stage of its unit, which he decided afterwards, and by no command that
+  exists only to take one.
+- A thread that only a post moves, so that a session which opens a stage
+  holds the unit's thread from its first post there. This record held it
+  for some hours, with the reason that a session which only opened a
+  stage has said nothing to the owner yet. Rejected by the owner, who
+  found it odd that a session opens a step and does not own the thread:
+  "to me it seems like they should be identical" (owner, 2026-12-08).
+- A step `open` that hands the queued replies to the session that calls
+  and leaves the thread with another session, which this record had
+  beside the rule that a reply goes to the holder and to no other.
+  Rejected after a review of the design: the holder would miss a reply
+  and get the next one, and the session that got the first would get
+  none after it.
+- A thread that every step of a stage moves to the session that calls it.
+  Rejected by the owner with his pick of "Open takes the thread": two
+  sessions that cross on one run would pass the thread back and forth
+  with each step.
+- A fourth state, `confirmed`, for a reply after whose hand the session
+  ran a command, with the button that queues a reply again only where it
+  was missing. Rejected after Codex's attack: in Codex such a command can
+  come from the turn that ran before the model read the reply, so the
+  state would claim what the program does not know, and take the button
+  away where it is needed.
+- An assignment that waits while a reply of the thread is given. Rejected
+  after the same attack: a waiting assignment is a state of its own that
+  has to survive a restart, and a reply that an agent already holds can be
+  called back in neither agent.
+- A hand that happens exactly once. Rejected: the program would need the
+  agent to say whether it holds a text, and neither agent does.
+- A view that marks a reply as handed before it prints it, which this
+  record had. Rejected with the owner's rule of at least once: a command
+  that is killed in between would leave a reply that reads as handed and
+  was never seen.
+- A server that runs only a Codex whose program and home an install
+  recorded, so that no request can name a program. Rejected by the owner,
+  who picked "Leave it and state it": "if someone can access our server,
+  they can already access our coding agents anyway. We'll implement
+  proper auth protection later" (owner, 2026-12-08). It would also keep a
+  runner's copy of Codex unreached after each update of it.
+- A module that asks the server itself, with the address and the routes in
+  its code. A run showed that it works, and it saves a process
+  per request. Rejected: the module would be a second client of the server
+  with a version of its own, and a session that loaded it before an update
+  would ask routes that are gone, in silence. The module runs the command,
+  which is always the installed one.
+- Codex's app server, which can start and steer a turn. Rejected: it needs
+  a connection that the server keeps to each Codex, its command is marked
+  experimental in Codex's own help, and `codex queue` is one command that
+  ends.
+- An id of katai's own per session. Rejected: the session would have to
+  keep it, and the agent's id is already in every command's environment.
+- A claim on disk that lets a reply be delivered once and never again, as
+  the outside tool has it. Rejected: its stuck deliveries need the person.
+- A reply that is handed again and again until a command arrives.
+  Rejected: a session that does not act on it would be woken at the end of
+  every turn.
+- A reply that goes to every session that posted into its thread.
+  Rejected by the owner: a thread is bound to a single session.
+
+## Consequences
+
+- katai holds one file of JavaScript that runs inside Claude Code. It is
+  plain JavaScript without a build, a few dozen lines, and no test of CI
+  runs it ([0013](0013-ci-builds-tests-and-releases-the-binary.md)).
+- The module runs in every session of a Claude Code that loads plugins
+  from the user's skills folder, also in one that never uses katai, and
+  starts one short-lived process every 20 seconds per session while a
+  server holds its request, and every 16 seconds while none runs. A
+  session
+  where the plugin is turned off, where a policy of an organisation keeps
+  it out, or that runs on another machine than the install does not load
+  it (read). That a module can run a command that takes 20 seconds was
+  read in the outside tool's plugin. A run showed a short command.
+- A session has the capability to be woken while the module's last call
+  for it is younger than a minute
+  ([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)). A session
+  that started before katai was installed, or in a Claude Code without
+  modules, gets the step's base text and is not told that the reply
+  arrives by itself.
+- The loop of the module was not run as a whole. One run asked a stand-in
+  server once a second, and another ran a short command once. The issue
+  that builds the adapter runs the loop with a stopped turn, a minute that
+  passes, a clear, a resume and the handover.
+- Whether a module's command finds `katai` on its `PATH` in the desktop
+  application and in the editor extension was not run.
+- A session of Codex gets the frame of its stage with every `open`,
+  because the program does not learn of a compaction there. That costs
+  the frame's length at each reply.
+- The interface of such a module exists from Claude Code 2.1.287. Its
+  documentation is public, and a release of the agent can change it.
+- A reply that arrives while a turn runs waits for the turn's end. That
+  was read and not run, in both agents. In Codex the same holds for a
+  turn that the owner interrupted, and for a thread that is closed and
+  resumed later, and none of these was run.
+- Claude Code names the plugin as the sender of a prompt that the module
+  submits (read). That a session acts on a pushed reply of many kilobytes
+  as it acts on a short prompt was not run with katai's own text. The
+  outside tool pushes whole replies into Claude Code in the same way. The
+  milestone on reaching the agents runs it in both.
+- In Codex a cleared session's reply goes to the thread of Codex that was
+  left. Whether Codex then runs that thread where the owner does not see
+  it was not run. Codex's documentation gives a time of rest after which a
+  thread without a viewer is unloaded, and this record rests on no length
+  of it. The issue that builds the adapter runs it. Hooks for Codex, which
+  would tell the program of the new thread, come with a unit where that
+  cost a reply. They need the user's trust in the agent, again after each
+  change of a hook (read).
+- A reply that was handed to a thread of Codex is stored by Codex, and
+  katai cannot take it back. Where the owner assigns katai's thread to
+  another session and queues the reply again, a later resume of the old
+  thread of Codex brings the reply there too. Its first line names the
+  reply and the message, and the state shows which session holds the
+  thread.
+- A reply that is handed tells the owner that the agent took it, and not
+  that the model acted on it. A turn that fails after the hand leaves the
+  reply handed, and the thread's view shows that no command followed.
+- The server runs Codex as the session's own commands found it. On a
+  machine where Codex is started through a package runner, that is the
+  runner's copy with the runner's interpreter, and both paths are recorded
+  per session. A runner's copy can be gone after an update of Codex, and
+  the reply then stays queued until the session's next command records the
+  new one. `codex queue` was run from a shell, and not from a server that
+  a command of another session started. The milestone on reaching the
+  agents runs it there.
+- The text of a reply to Codex is an argument of a command, so it shows in
+  the machine's list of processes while that command runs, and the
+  operating system bounds its length. The owner accepted both: "for now,
+  this is an acceptable limitation", with the bound on a reply (owner,
+  2026-12-08).
+- Two sessions that call steps of one run can cross, and the thread goes
+  back and forth between them with each post and each `open`. The view of the unit names
+  the session that holds the thread and the session that called the last
+  step.
+- Codex calls a conversation a thread. In this record "the thread of
+  Codex" is that, and "a thread" alone is katai's.
+- Nothing proves an id. Whatever reaches the server can call as any
+  session. It can also name the program that the server then runs as that
+  session's Codex, because the server takes the program, the interpreter
+  and the home folder from the session's commands and checks none of them
+  ([0015](0015-whoever-reaches-the-server-is-trusted.md)).
+- A report of a hand that is lost, and not only one that finds no server,
+  hands the reply a second time. A command of the report that is killed
+  writes no file.
+- A session that opens a stage of a unit takes the unit's thread, also
+  from a session that still works on that unit. The view of the unit
+  names the session that holds the thread and the session that called the
+  last step.
+- The plugin's way is the outside tool's way, and the owner had named it
+  as the way to take before the hook was tried: "we already decided earlier
+  to take [that] approach, which is a claude code mod" (owner, 2026-12-08).

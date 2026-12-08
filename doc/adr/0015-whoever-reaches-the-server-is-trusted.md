@@ -1,0 +1,119 @@
+# 0015. Whoever reaches the server is trusted in this iteration
+
+Date: 2026-12-08
+
+## Context
+
+The server holds the plans and the code of the owner's units, and an answer
+on its pages approves a plan or a pull request
+([0008](0008-a-document-is-markdown-with-marked-parts.md)). Where it
+listens is the user's setting
+([0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
+
+The owner decided: "right now no authentication, trust is assumed if
+someone has access -- proper trust is for later, and I'm thinking of
+jupyter-notebook-style 'enter token'-style trust" (owner, 2026-12-08). The
+first draft of this record put a token on the routes that only the command
+`katai` uses. He rejected it: "i explicitly asked for 'no authentication',
+please follow my directions" (owner, 2026-12-08).
+
+## Decision
+
+This iteration has no authentication (owner, 2026-12-08). Whoever can
+reach the server under a name that it knows reads every thread, can reply
+as the owner, and can call every route, also the ones that the command
+`katai` uses.
+
+- **The server answers only under the names that it is set up with**
+  (owner, 2026-12-08). This record first left out every check, and a
+  review of the design showed what that cost: a page of another site,
+  open in a browser on the server's machine, could post a reply to the
+  loopback address, and a reply becomes the next prompt of a session that
+  runs commands. Asked about it, the owner answered that the server
+  "would expect only from the active hostname", and that "it's not a bad
+  idea to enable configuring the hostname it should listen to, maybe
+  allow multiple". The check needs no secret and no login, and it does
+  not ask who sends a request.
+  - The names are the loopback names (`localhost`, `127.0.0.1` and
+    `[::1]`), the address of the setting `bind`, the host of the setting
+    `public_url`, and each name of the setting `hosts`
+    ([0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
+  - A request whose `Host` names anything else is refused, with one line
+    that names the setting.
+  - A request of a browser that changes something is also refused where
+    its `Origin` names anything else. A command sends no `Origin`.
+  - So a page of another site can post nothing to the server, and a site
+    that points a name of its own at the server's address can read
+    nothing from it.
+- Without settings the server listens on the loopback address, so "whoever
+  can reach it" is then what runs on the user's own machine.
+- A user who binds another address, or puts something in front of the
+  server, decides who reaches it.
+- A result is no proof against a session. A session runs as the user and
+  can run every command of katai. katai keeps a session from approving by
+  mistake, because an approval is a decision that the form of a reply sends.
+  It does not keep a session from doing so on purpose.
+
+What a later token needs from the design, as a notebook server asks for
+one, and no more than this:
+
+- Every page and every request of a page passes one place in the server
+  where a check can stand. The routes of the pages and the routes of the
+  command are two groups from the first version, so that each can get a
+  check of its own.
+- A link that katai prints is built in one place from the settings, so that
+  a token can be added to it.
+- No page puts a secret into an address today, so nothing has to move.
+
+## Rejected alternatives
+
+- A login of katai's own in this iteration. Rejected by the owner.
+- A token on the routes of the command, which a page never needs. Rejected
+  by the owner: it is authentication, and this iteration has none.
+- No check of a request at all, which this record held until a review of
+  the design. Rejected by the owner with his answer above: the setup
+  without settings trusted every page that the owner opened in a browser
+  while the server ran.
+- A check only of whether a browser says that a request comes from
+  another site. It needs no setting. Rejected by the owner, who picked
+  the check of names as well: a site that points a name of its own at the
+  server's address sends requests that the browser counts as the site's
+  own.
+- A check that tells a local request from a remote one by its address or by
+  the headers of a proxy, as the outside tool that katai leaves does.
+  Rejected: a proxy in front of that tool has to forge those headers to
+  pass.
+- A signature on a result, so that a session cannot forge an approval.
+  Rejected: the session runs as the user and could read any key.
+
+## Consequences
+
+- **Whoever reaches the server under a known name can run commands as the
+  user.** That is
+  more than a forged answer. A reply is pushed into a session as a prompt
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), and that
+  session runs shell commands in the user's checkout. The routes of the
+  command also take how a session's Codex is run, and the server runs
+  that program, so a request there can name a program of its own. The
+  owner accepted that: "if someone can access our server, they can
+  already access our coding agents anyway. We'll implement proper auth
+  protection later" (owner, 2026-12-08).
+- A user who binds the server to a network, or puts a proxy without a login
+  in front of it, gives that to everyone on that network. The overview
+  says so.
+- Another user of the same machine can reach a loopback port, and so has
+  it too.
+- A setup that reaches the server under a name that no setting holds gets
+  a refusal that names the setting. The owner adds the name in the file
+  or on the page of the settings
+  ([0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
+- What stands in front of the server can pass the name of a request on or
+  replace it by the loopback one. Both pass the check of `Host`, and the
+  `Origin` of the browser then has to be a known name, which the host of
+  `public_url` is.
+- The check of `Origin` rests on browsers that send it with every request
+  that changes something from another site. That was read and not run.
+  The browser test of CI runs one such request
+  ([0013](0013-ci-builds-tests-and-releases-the-binary.md)).
+- Proper trust is the first thing to design when a second person uses
+  katai.

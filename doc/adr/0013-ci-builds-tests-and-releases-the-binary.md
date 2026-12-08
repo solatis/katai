@@ -1,0 +1,116 @@
+# 0013. CI builds, tests and releases the binary, and a package per operating system brings it to a user
+
+Date: 2026-12-08
+
+## Context
+
+The first katai had no CI and no release. A user cloned the repository and
+ran the installer, and nothing was compiled. Its tests ran by hand, one
+command per folder of scripts.
+
+The owner decided that "new iteration should have CI", and named his
+direction for releases: "i think we'll want to use github releases + proper
+per-OS packages" (owner, 2026-12-08). The program is a compiled binary
+([0002](0002-the-program-is-written-in-rust.md)).
+
+What the research found about releases of a Rust program: one tool writes
+the release workflow for GitHub and builds an archive per platform, a shell
+installer, a Homebrew formula in a tap and checksums. It signs a binary on
+macOS and does not notarize it. Apple cannot attach a notarization to a
+bare binary. Tools of their own build a `.deb` and an `.rpm`.
+
+## Decision
+
+### What CI checks on every pull request
+
+- The format and the lints of the code, with warnings as errors.
+- The tests, on Linux and on macOS. A test is one of four kinds:
+  - **A unit test** of a function, such as the parsing of a document and
+    the placing of a comment.
+  - **A snapshot of a text**: every step of every stage printed in each
+    situation of its table, and every layout drawn for a sample document.
+    A change to a text shows as a change to its snapshot in the pull
+    request.
+  - **A test of the server without a socket**: a request to the router, and
+    the rows of a scratch database after it.
+  - **A test of the binary**: the program run as a user runs it, against a
+    scratch data folder and a scratch home, such as an install and a
+    message from `katai message post` to the reply that
+    `katai session next` prints.
+- One test in a real browser, at the width of a phone and of a desktop.
+  It opens a message, selects words and writes a comment, and on the
+  phone comments on a whole part. It loads the page again and finds its
+  draft, sees a part change when a second message is posted meanwhile
+  while its own form stays, and answers and sends. It is the only test of
+  the pages' scripts, so it has one case per script. It also sends a
+  reply from a page of another name and sees it refused
+  ([0015](0015-whoever-reaches-the-server-is-trusted.md)).
+- The licences and the security advisories of the dependencies.
+
+No test runs a coding agent, because a run of an agent needs an account
+and costs money. What an adapter does with an agent is verified by a run by
+hand, which the record of the adapter names with its date and the agent's
+version ([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)).
+
+The module of the plugin for Claude Code has no test of its own. Claude
+Code has a runner for the tests of a plugin, with stand-ins for a process
+and for a model, and it takes test files in TypeScript (read), which this
+repository does not hold. The module therefore decides nothing: what it
+runs is the four `katai session` commands, and a test of the binary covers
+each of them with every answer that a module can give, among them a report
+that comes late and one that never comes.
+
+### What a release is
+
+A release is a tag `v<version>`. Until the switch
+([0014](0014-the-new-katai-is-built-beside-the-old-one.md)) the tags are
+cut on the branch `next`, as versions below 1.0, so that the new katai can
+be installed and run on real units before it replaces the first one. Before
+the milestone that sets the release up, the binary is built from the
+worktree with `cargo install`. The release workflow builds the
+binary for macOS on arm64 and on x86-64 and for Linux on x86-64 and on
+arm64, and publishes on GitHub Releases:
+
+- an archive per platform, with checksums,
+- a shell installer that fetches the archive of the user's platform,
+- a Homebrew formula in a tap of katai's own, and
+- a `.deb` and an `.rpm` for Linux.
+
+The version is the one of the Cargo workspace, and `katai --version` prints
+it with the commit it was built from.
+
+A user installs the binary by one of these, and then runs `katai install`
+([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)). An
+update is the package's update and `katai install` again.
+
+## Rejected alternatives
+
+- No release, with a build from a clone by each user. Rejected by the
+  owner. A user would need the Rust toolchain. A build from the worktree
+  serves the work on katai itself, and the first milestones.
+- An update command inside katai that replaces its own binary. Rejected: a
+  package manager already does it, and a binary that a package installed
+  must not be replaced behind the package's back.
+- A package for every Linux distribution's own repository. Rejected for
+  now: the release's files serve a user of any of them.
+- Tests that run a coding agent in CI. Rejected for the reason above.
+- Browser tests written in TypeScript. Rejected by the owner's rule for
+  the whole repository. The browser test is driven from a language that the
+  repository's rules allow.
+
+## Consequences
+
+- The repository holds workflows, a lock file and a list of allowed
+  licences, and a change to a dependency is reviewed.
+- A release is a tag, so the version on the released branch is raised by a
+  commit before the tag.
+- The release workflow takes tags below 1.0 on `next` until the switch.
+  The switch changes it to take tags on `main`, and tags the commit that
+  passed the test of the switch.
+- A binary for macOS that is not notarized may be refused when a browser
+  downloaded it. Homebrew and the shell installer fetch it without the mark
+  that makes macOS ask, which was read and not run. Signing and
+  notarization need a developer account of the publisher, and they come
+  with the first user whom macOS stops.
+- The tap is a second repository.
+- Windows gets no binary. It comes with a user who asks for it.

@@ -1,0 +1,47 @@
+# doc/adr/
+
+Decision records of katai: one file per decision, saying what was decided,
+why, what lost and what it costs. A record describes the decision as it
+stands today. When a decision changes, its record is rewritten in place.
+Records are numbered in the order the decisions were first made on this
+branch, and the number is how a text or a comment cites one.
+
+Each record has the same parts: `Date`, then Context, Decision, Rejected
+alternatives and Consequences. A part with nothing recorded says so.
+
+- Context says what was there before and what the owner asked for, in the
+  owner's words where they exist, with their date.
+- Decision says what katai does. A pick that the owner made carries
+  "(owner, <date>)". A pick without that mark was made by the session that
+  wrote the record.
+- Rejected alternatives names each option that lost with its reason, and
+  says who rejected it. Where an alternative was the owner's own direction,
+  the record says what the owner gives up.
+- Consequences says what the decision costs, what it leaves for later with
+  the evidence that brings it back, and what is a question for the owner.
+
+A claim about a coding agent says whether it was run or read
+([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)).
+
+The records of the first katai are on its branch `main`.
+[0016](0016-the-records-of-the-first-katai.md) lists each with what became
+of it.
+
+| Record                                                                     | Decision                                                                                                               |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| [0001](0001-katai-is-one-program-with-a-web-view.md)                       | katai is one program that runs the steps, keeps the state and serves a web view                                        |
+| [0002](0002-the-program-is-written-in-rust.md)                             | The program is written in Rust, on axum, askama and SQLite                                                             |
+| [0003](0003-katai-serves-two-agents-and-adapts-to-each.md)                 | katai serves Claude Code and Codex, and adapts to what each can do                                                     |
+| [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)        | A session talks to the program by the command `katai`, and any session posts a message with general commands           |
+| [0005](0005-the-state-is-one-database-and-the-units-markdown-files.md)     | The state is one database, the documents are Markdown files, and a journal records each change                         |
+| [0006](0006-katai-identifies-each-session-and-reaches-it.md)               | katai identifies each session by its agent's own id and pushes the owner's replies into it                             |
+| [0007](0007-one-server-per-user-is-started-by-the-first-command.md)        | One server per user is started by the first command that needs it, and listens where the settings say                  |
+| [0008](0008-a-document-is-markdown-with-marked-parts.md)                   | A document is Markdown with marked parts, a reply is typed, and a comment keeps its place                              |
+| [0009](0009-pages-are-rendered-on-the-server.md)                           | Pages are rendered on the server, follow the journal by a stream, and a stage picks a layout                           |
+| [0010](0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md) | The steps are a typed table in the program, and the texts are the ported files                                         |
+| [0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)        | The web shows what waits for the owner and where each unit stands, and the trail is the journal first                  |
+| [0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)      | katai installs itself into each agent from its binary                                                                  |
+| [0013](0013-ci-builds-tests-and-releases-the-binary.md)                    | CI builds, tests and releases the binary, and a package per operating system brings it to a user                       |
+| [0014](0014-the-new-katai-is-built-beside-the-old-one.md)                  | The new katai is built beside the old one, and replaces it once it runs a unit from seed to merge                      |
+| [0015](0015-whoever-reaches-the-server-is-trusted.md)                      | Whoever reaches the server is trusted in this iteration                                                                |
+| [0016](0016-the-records-of-the-first-katai.md)                             | The records of the first katai are inspiration, and each subject that still applies gets a record written from scratch |
