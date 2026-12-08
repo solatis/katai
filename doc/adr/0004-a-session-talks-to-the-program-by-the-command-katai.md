@@ -82,11 +82,11 @@ picked the words "Thread, message, reply"):
 ```
 katai message post <file.md> [--thread <thread>] [--revises <number>]
                                                   realtime: post, print the message's number, return
-katai message post <file.md> --stage <stage> (--unit <unit> | --run <number>) [--revises <number>]
+katai message post <file.md> --stage <stage> --unit <unit> [--revises <number>]
                                                   the same inside a stage, as a step prints it
 katai message view <number>                       manual: one message and each reply to it
 katai thread list [--all]                         manual: the threads of this repository, or of all
-katai thread view (<thread> | --unit <unit> | --run <number>)
+katai thread view (<thread> | --unit <unit>)
                                                   manual: a thread's messages and replies, in order
 ```
 
@@ -94,7 +94,9 @@ The owner picked the four commands by their names. The options were added
 after two attacks on the design, because a unit's thread must not be
 reached by a collision of names
 ([0008](0008-a-document-is-markdown-with-marked-parts.md)). A `<thread>` is
-the name or the number of a thread outside a stage. A session holds a
+the slug or the number of a thread outside a stage, and a `<unit>` is the
+slug of a unit, or the number of its thread, which it has before it has a
+slug. A session holds a
 thread from its post into it, and the thread of a unit from its `open` of
 a stage of that unit. No command exists only to take one or to
 hand one on: the owner assigns a thread on the web
@@ -103,9 +105,9 @@ hand one on: the owner assigns a thread on the web
 Steps, which only the stages use:
 
 ```
-katai step <stage> open [--unit <unit> | --run <number>] [--<fact> <value>]...
+katai step <stage> open [--unit <unit>] [--<fact> <value>]...
                                                  start or resume a run, and print the step that it is at
-katai step <stage> <step> (--unit <unit> | --run <number>) [--<fact> <value>]...
+katai step <stage> <step> --unit <unit> [--<fact> <value>]...
                                                  print that step, as the command of an outcome names it
 katai status                                     where each unit of this repository stands
 ```

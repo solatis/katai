@@ -101,8 +101,10 @@ the threads of every repository and posts only into those of its own.
 - The program `katai`, installed by a package.
 - The server, a process that the first command of katai starts and that
   runs until it is stopped.
-- `~/.local/share/katai/`, with one folder per unit, which holds the
-  unit's seed report, its plans, its other documents, the messages, the
+- `~/.local/share/katai/`, with one folder per repository and in it one
+  folder per thread. A unit is a thread. Its folder is called by its
+  number and never moves, and a link beside it carries its name. It holds
+  the unit's seed report, its plans, its other documents, the messages, the
   owner's replies as text, every version of each file, and the log of
   what happened in the unit, one event per line. There is no database:
   everything is a file that a person and a session can read.

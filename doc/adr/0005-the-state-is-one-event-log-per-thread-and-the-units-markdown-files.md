@@ -97,13 +97,13 @@ forgotten at a restart is in the server's memory alone.
   that builds each part makes the list exact. What it holds, by what the
   first form of this record kept in tables:
 
-  | In the log of              | Events                                                                                                                                                                                                                                                                                                          |
-  | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | a thread                   | the thread was made; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and where each earlier comment stands on it; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
-  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear                                                                          |
-  | a thread that is a unit's  | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; the unit got its name; an issue joined the unit, with its name and its item                                        |
-  | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                               |
-  | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended; numbers were reserved                                                                                                  |
+  | In the log of              | Events                                                                                                                                                                                                                                                                                                                                                                          |
+  | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | a thread                   | the thread was made; it got its slug or its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and where each earlier comment stands on it; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
+  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear                                                                                                                                          |
+  | a thread that is a unit's  | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                               |
+  | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                               |
+  | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended; numbers were reserved                                                                                                                                                                  |
 
   The issue that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
@@ -138,7 +138,7 @@ forgotten at a restart is in the server's memory alone.
   handed in one and the step that its session then called in another.
 - **The server reserves numbers before it gives them.** An event of the
   log without a thread names, for the events and for the threads,
-  messages, replies, runs and units, the highest number that the server
+  messages, replies and runs, the highest number that the server
   may give. It reserves some ahead, so that event is rare. After a start
   the server goes on above what was reserved. So no number is given
   twice, whatever became of a thread's log: a line that cannot be read, a
@@ -267,10 +267,28 @@ serialization of a projection".
 - **What a session or a reader writes is a Markdown file.** The seed report,
   the plans, "How it works", the candidates, the record of the postmortem,
   the tasks and answers of the readers and the messages that a session
-  posts for the owner lie in the unit's folder,
-  `<data>/repos/<host>/<owner>/<repo>/units/<number>-<slug>/`, with the
-  readers' files in `checks/`. A unit keeps every file, and no stage deletes
-  one.
+  posts for the owner lie in the unit's folder, with the readers' files
+  in `checks/`. A unit keeps every file, and no stage deletes one.
+- **A thread's folder is its number, for life.** It lies below the folder
+  of its repository, as
+  `<data>/repos/<host>/<owner>/<repo>/threads/<number>/`, and it is made
+  with the thread and never moved or renamed. A unit is a thread, so the
+  folder of a unit is the folder of its thread, and there is no other
+  folder for a unit or for a run. A thread of a folder that is no
+  repository lies in `<data>/threads/<number>/`, and its first event
+  keeps the path of the folder that the command ran in. The owner picked
+  the folders by repository, and for a thread's folder "A, links by
+  name" (owner, 2026-12-09).
+- **The names are links.** A thread has a slug and a title
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)), and both can
+  change. Beside `threads/` the server keeps a folder `by-name/` with one
+  link per thread that has a slug, as
+  `by-name/0041-feed-paging -> ../threads/0041`. It makes the link when
+  the thread gets its slug and replaces it at a rename. The server writes
+  the links and never reads them, as it does the summaries, and makes
+  each again at its start. So a person reads the names with `ls`, a path
+  that katai printed keeps working whatever a thread is called, and a
+  link that is wrong or missing changes nothing that the server does.
 - **Every thread's folder has the same parts**: `events.jsonl`,
   `thread.json`, `messages/` with the documents and the replies, and
   `drafts/`. A unit's folder holds the unit's documents beside them.
@@ -311,32 +329,16 @@ serialization of a projection".
 - **A file that the program writes is written whole or not at all.** It
   writes a file beside its place and renames it, so no reader meets half
   a reply. A log is the one file that it appends to.
-- **A run that has no unit yet has a folder of its own**,
-  `<data>/runs/<number>/`, with its log and its messages, such as the
-  seed's questions. When the unit gets its name, the server appends that
-  event and then renames the folder to the unit's folder. At its start it
-  renames each run's folder whose log names a unit, so a crash between
-  the two loses nothing and leaves no file in two places. It never
-  renames onto a folder that exists, and says so instead. A file that
-  something still writes into the run's old folder after the rename lies
-  in a folder without a log. The server moves such files into the unit's
-  folder at the unit's next step and at its start.
-- **A thread outside a stage lies with its repository**, in
-  `threads/<number>-<name>/` of the repository's folder, and a thread
-  without a name has its number alone. A thread of a folder that is no
-  repository lies in `<data>/threads/<number>-<name>/`, and its first
-  event keeps the path of the folder that the command ran in. The number
-  is the thread's own, so two folders that each name a thread `notes` have
-  two folders on disk.
 - **A repository is known by its main checkout first, and by its remote
   second.** Its event keeps the path of its folder in the data folder,
   which is `repos/<host>/<owner>/<repo>/` from the remote `origin` at the
-  first call, and `repos/local/<name>-<number>/` where it has no remote,
-  with a number that is one more than the highest of the repositories
-  that the events hold, so two checkouts of one name that have no remote
-  have two folders. A
-  remote that is added, renamed or moved later is one more event and
-  leaves the folder where it is, so no unit and no thread loses its files.
+  first call, and `repos/local/<name>/` where it has no remote. A
+  repository whose folder's name another repository already has, as two
+  checkouts of one name without a remote, or a remote name that is used
+  again for another repository, gets its folder with a number behind the
+  name, so two repositories never share one. A remote that is added,
+  renamed or moved later is one more event and leaves the folder where it
+  is, so no thread loses its files.
 - **Every version of a unit's files is kept as files.** Each call of a step
   for a unit, and each post of a message of a stage, first copies each
   document of the unit's folder that changed since its last kept copy
@@ -383,20 +385,23 @@ serialization of a projection".
   with `katai state set`, which is an event too. That command refuses to
   run where its environment names a session of an agent, which keeps a
   session from using it by mistake.
-- **A run is found by its unit and its stage, or by its number.** A run
-  has a number. A call that names a unit reaches the run of that unit's
-  stage. Before a unit has its slug, as in the seed, every command that a
-  step prints names the run, `--run <number>`, so a session that holds two
-  such runs reaches each by its number, and so does a session that follows
-  another after a clear. An `open` that names neither is what the owner
-  types. For the seed it starts a new run. For a later stage it finds the
-  unit that waits for that stage, and where several wait, it prints them
-  with the command of each. Where the checkout has an unfinished seed run
-  without a unit, the first step names it with the command that takes it
-  up, `katai step seed open --run <number>`. That command binds the run's
-  thread to the session that calls and prints the replies that wait in it
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). A run
-  keeps its number for good, also after its unit has a name. A run that
+- **A run is found by its unit and its stage.** A call that names a unit
+  reaches the run of that unit's stage. A unit is named by its slug, or
+  by the number of its thread, which it has from its first command.
+  Before a unit has its slug, as at the start of a seed, every command
+  that a step prints names it by that number, `--unit 41`, so a session
+  that holds two such seeds reaches each, and so does a session that
+  follows another after a clear. An `open` that names no unit is what the
+  owner types. For the seed it makes a new thread and starts its run. For
+  a later stage it finds the unit that waits for that stage, and where
+  several wait, it prints them with the command of each. Where the
+  checkout has an unfinished seed, the first step names it with the
+  command that takes it up, `katai step seed open --unit 41`. That
+  command binds the thread to the session that calls and prints the
+  replies that wait in it
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). A
+  number reaches its unit for good, also after the unit has a slug. A run
+  that
   is finished answers `open` with one line that says so and names the
   stage that the unit is in. A call that names the step that the run is
   already at, with the same facts, prints what the first call printed,
@@ -446,6 +451,21 @@ serialization of a projection".
   summary that a build with a fault wrote would stay wrong until it is
   built again, and the read of every log is fast enough. It comes back
   with a start that he finds slow, and the summaries are there for it.
+- A folder that carries the thread's name and is renamed when the name
+  comes or changes, as `threads/0041-feed-paging/`. An earlier form of
+  this record renamed the folder of a seed's run to the folder of its
+  unit. Rejected by the owner, who picked the links: a name comes in the
+  middle of a seed, when a session and its subagents hold the folder's
+  path. A path that was printed would stop working, a subagent that still
+  writes to it would make a stray folder, and a rename that a crash cut
+  would need a repair.
+- A thread that is named by its first command, so that the folder has its
+  name from the start. Rejected by the owner: "someone could say 'ticket
+  1234' which isn't known to the agent then, and it would have a much
+  better name if it's one or two steps further in the process" (owner,
+  2026-12-09).
+- One folder for all threads of all repositories. Rejected by the owner:
+  "We would organize things per project / repo anyway".
 - One log for everything. Rejected: a unit's history would not lie in the
   unit's folder, and a damaged line would stop every thread.
 - Files alone, with status lines and one JSON file per message, as the first
@@ -541,8 +561,17 @@ serialization of a projection".
   postmortem's record. This record moves the states out of the files and
   renames one of those lines. Asked, he picked the program as the home of
   the state (owner, 2026-12-08).
-- Two seeds in one checkout each have a run of their own, where the first
-  katai's second seed overwrote the first one's run file.
+- The folders of threads are numbers, and the names are links beside
+  them. A tool that does not follow links sees numbers only, and
+  `threads.jsonl` says which is which.
+- The links are links of a filesystem, which macOS and Linux have. katai
+  has no binary for Windows
+  ([0013](0013-ci-builds-tests-and-releases-the-binary.md)). There a link
+  to a folder needs a right that a user does not have by default, so a
+  Windows version would make the names another way, such as a junction.
+  That was not looked up or run, and it comes with that version.
+- Two seeds in one checkout each have a thread and a run of their own,
+  where the first katai's second seed overwrote the first one's run file.
 - A Codex session that was cleared before its unit had a slug has a new id
   that the program cannot tie to the old one. Its `open` starts a new run
   and names the unfinished one, and the session takes that up by the

@@ -163,6 +163,6 @@ change belongs to a record of this design:
 - A capability that the table of an adapter gets wrong prints a part to a
   session that cannot follow it. The part on the handover still tells the
   session to go on in the same session where it finds no such tool.
-- The worktree of a unit is named by the unit's number and slug, as
-  `unit-0007-feed-paging`, so two units in flight with one slug have two
-  worktrees.
+- The worktree of a unit is named by the number of the unit's thread, as
+  `unit-0041`, so it keeps its path when the unit is renamed, and two
+  units in flight with one slug have two worktrees.

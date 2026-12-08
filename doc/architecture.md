@@ -42,18 +42,18 @@ the same command. A session that nothing was pushed to explores with
   threads.jsonl                          every thread in one line, written for a person and an agent
   server.json                            the running server: its process, address and build
   install.json                           what `katai install` wrote, with a hash per file
-  runs/<run>/                            the log and the messages of a run that has no unit yet
   spool/                                 what an adapter told while no server took it
-  threads/0031-scratch/                  a thread of a folder that is no repository
+  threads/0031/                          a thread of a folder that is no repository
+  by-name/0031-scratch -> ../threads/0031
   repos/<host>/<owner>/<repo>/
-    threads/0014-review-server/          a thread outside a stage, by its number and name
+    threads/0044/                        a thread outside a stage: its number, for life
       events.jsonl                       what happened in it, one event per line
       thread.json                        the thread as it stands, written from the events
       messages/m0041-notes.md            a message as the owner saw it
       messages/r0052-to-m0041.md         a reply to it, as text
       messages/r0057.md                  the owner's own words in the thread
       drafts/                            the owner's replies that he has not sent
-    units/0007-feed-paging/
+    threads/0041/                        a unit, which is a thread
       events.jsonl                       what happened in the unit, one event per line
       thread.json                        the unit as it stands, written from the events
       seed.md, <issue>-plan.md, ...      what the stages wrote
@@ -63,7 +63,10 @@ the same command. A session that nothing was pushed to explores with
       messages/m0012-figure-1.png        a figure of it, as it was posted
       messages/r0031-to-m0012.md         each reply to it, as text
       versions/0012-plan-check/          every earlier version of each file
-    worktrees/unit-0007-feed-paging/     where the build works
+    by-name/                             the names, as links that the server keeps
+      0041-feed-paging -> ../threads/0041
+      0044-review-server -> ../threads/0044
+    worktrees/unit-0041/                 where the build works
 ~/.config/katai/config.yaml              the address, the public address and the names
 ```
 
@@ -115,21 +118,21 @@ the same command. A session that nothing was pushed to explores with
 Every command names a thing first and what is done to it second (owner,
 2026-12-08, "Thing first").
 
-| Command                                                                                            | Who runs it                    | What it does                                                                                       |
-| -------------------------------------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `katai message post <file> [--thread <thread>] [--revises <number>]`                               | any session                    | Checks the document, reads its embeds from git, posts it into a thread, prints its number, returns |
-| `katai message post <file> --stage <stage> (--unit <unit> \| --run <number>) [--revises <number>]` | a session in a stage           | The same, into the thread of the unit, for the run of that stage. A step prints this command       |
-| `katai message view <number>`                                                                      | any session                    | Prints one message and each reply to it                                                            |
-| `katai thread list [--all]`                                                                        | any session                    | Prints the threads of this repository, or of all, with what is open in each                        |
-| `katai thread view (<thread> \| --unit <unit> \| --run <number>)`                                  | any session                    | Prints a thread's messages and replies in order                                                    |
-| `katai step <stage> open [--unit <unit> \| --run <number>] [--<fact> <value>]...`                  | a session in a stage           | Reads the repository, starts or resumes the run, prints the first step that applies                |
-| `katai step <stage> <step> (--unit <unit> \| --run <number>) [--<fact> <value>]...`                | a session in a stage           | Records how the last step ended and what the session reported, prints the step                     |
-| `katai status`                                                                                     | anyone                         | Prints where each unit of the repository stands                                                    |
-| `katai models set <agent> <role>=<model>`                                                          | a session                      | Records the model of a subagent's role, which the seed asks for once                               |
-| `katai session next`, `handed`, `refused`, `changed`                                               | an adapter                     | Asks for what is due for a session, and tells the server what became of it and of the session      |
-| `katai state set ...`                                                                              | the owner                      | Sets the state of a unit or an issue that is wrong, in a terminal                                  |
-| `katai install <agent>...`, `katai uninstall <agent>...`                                           | the user                       | Writes or removes what katai needs in an agent                                                     |
-| `katai serve`, `katai server stop`                                                                 | the first command, or the user | Runs the server, and stops it                                                                      |
+| Command                                                                        | Who runs it                    | What it does                                                                                       |
+| ------------------------------------------------------------------------------ | ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `katai message post <file> [--thread <thread>] [--revises <number>]`           | any session                    | Checks the document, reads its embeds from git, posts it into a thread, prints its number, returns |
+| `katai message post <file> --stage <stage> --unit <unit> [--revises <number>]` | a session in a stage           | The same, into the thread of the unit, for the run of that stage. A step prints this command       |
+| `katai message view <number>`                                                  | any session                    | Prints one message and each reply to it                                                            |
+| `katai thread list [--all]`                                                    | any session                    | Prints the threads of this repository, or of all, with what is open in each                        |
+| `katai thread view (<thread> \| --unit <unit>)`                                | any session                    | Prints a thread's messages and replies in order                                                    |
+| `katai step <stage> open [--unit <unit>] [--<fact> <value>]...`                | a session in a stage           | Reads the repository, starts or resumes the run, prints the first step that applies                |
+| `katai step <stage> <step> --unit <unit> [--<fact> <value>]...`                | a session in a stage           | Records how the last step ended and what the session reported, prints the step                     |
+| `katai status`                                                                 | anyone                         | Prints where each unit of the repository stands                                                    |
+| `katai models set <agent> <role>=<model>`                                      | a session                      | Records the model of a subagent's role, which the seed asks for once                               |
+| `katai session next`, `handed`, `refused`, `changed`                           | an adapter                     | Asks for what is due for a session, and tells the server what became of it and of the session      |
+| `katai state set ...`                                                          | the owner                      | Sets the state of a unit or an issue that is wrong, in a terminal                                  |
+| `katai install <agent>...`, `katai uninstall <agent>...`                       | the user                       | Writes or removes what katai needs in an agent                                                     |
+| `katai serve`, `katai server stop`                                             | the first command, or the user | Runs the server, and stops it                                                                      |
 
 The commands of messages and threads are general purpose. Any session runs
 them, inside a stage or outside one, in any repository or folder, and a
@@ -145,10 +148,12 @@ They work in two ways, as the owner described them:
   old work, and a session that katai cannot reach, for which a view is
   also how a reply arrives.
 
-A `<thread>` is the name or the number of a thread outside a stage. The
-thread of a unit is named only by `--unit <unit>`, or by `--run <number>`
-before the unit exists, and a name or a number that would reach it is a
-fault. A post is inside a stage exactly where its command names a stage.
+A thread has a number for life, a slug that a command names and a title
+for the owner. The session gives the slug and the title when it knows
+enough, and the owner can change both on the web. A `<thread>` is the
+slug or the number of a thread outside a stage. The thread of a unit is
+named only by `--unit <unit>`, with the unit's slug or the number of its
+thread, and a `<thread>` that would reach it is a fault. A post is inside a stage exactly where its command names a stage.
 `--revises` names the message that a post revises, and a step prints it
 where its run posted that review before.
 
@@ -162,10 +167,11 @@ types a skill: `katai-start` and `katai-start-next` for the seed, and
 `katai-plan`, `katai-build`, `katai-postmortem` and `katai-merge`. Each
 skill holds one command, such as `katai step seed open`.
 
-A run is found by its unit and its stage, or by its number. Before a unit
-has its slug, as in the seed, each command that a step prints names the
-run, `--run <number>`. An `open` that names neither is what the owner
-types: the seed's starts a new run, and a later stage's finds the unit
+A run is found by its unit and its stage. Before a unit has its slug, as
+at the start of a seed, each command that a step prints names the unit by
+the number of its thread, `--unit 41`. An `open` that names no unit is
+what the owner types: the seed's makes a new thread and starts its run,
+and a later stage's finds the unit
 that waits for it
 ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 
