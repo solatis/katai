@@ -78,15 +78,15 @@ forgotten at a restart is in the server's memory alone.
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)), so the log of
   a unit lies in the unit's folder, beside its plans. One line is one
   event, as one object of JSON that ends with a line feed. Every event of
-  every log has the same frame: its number, its time, its kind, the
-  session that caused it where one did, and what it carries. The order of
-  the events of one log is the order of its lines. The time is what a
-  clock said, and it orders nothing.
+  every log has the same frame: its number, its time, its kind with the
+  version of that kind, the session that caused it where one did, and
+  what it carries. The order of the events of one log is the order of its
+  lines. The time is what a clock said, and it orders nothing.
 
   ```
-  {"seq":4811,"at":"2026-12-08T10:41:07Z","kind":"message_posted","session":["claude-code","9b9e..."],"run":41,"message":12,"name":"plan-review","title":"The cursor of the feed","file":"messages/m0012-plan-review.md"}
-  {"seq":4812,"at":"2026-12-08T10:53:20Z","kind":"reply_sent","reply":31,"message":12,"decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}],"file":"messages/r0031-to-m0012.md"}
-  {"seq":4815,"at":"2026-12-08T10:53:21Z","kind":"reply_handed","reply":31,"session":["claude-code","9b9e..."]}
+  {"seq":4811,"at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"session":["claude-code","9b9e..."],"run":41,"message":12,"name":"plan-review","title":"The cursor of the feed","file":"messages/m0012-plan-review.md"}
+  {"seq":4812,"at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"reply":31,"message":12,"decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}],"file":"messages/r0031-to-m0012.md"}
+  {"seq":4815,"at":"2026-12-08T10:53:21Z","kind":"reply_handed","v":1,"reply":31,"session":["claude-code","9b9e..."]}
   ```
 
 - **One more log holds what belongs to no thread**, `<data>/events.jsonl`:
@@ -97,13 +97,13 @@ forgotten at a restart is in the server's memory alone.
   that builds each part makes the list exact. What it holds, by what the
   first form of this record kept in tables:
 
-  | In the log of              | Events                                                                                                                                                                                                                                                                   |
-  | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | a thread                   | the thread was made; a message was posted, with each thing that it asks, what it showed, which message it replaces and where each earlier comment stands on it; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
-  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear                                   |
-  | a thread that is a unit's  | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; the unit got its name; an issue joined the unit, with its name and its item |
-  | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                        |
-  | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended; numbers were reserved                                                           |
+  | In the log of              | Events                                                                                                                                                                                                                                                                                                          |
+  | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | a thread                   | the thread was made; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and where each earlier comment stands on it; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
+  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear                                                                          |
+  | a thread that is a unit's  | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; the unit got its name; an issue joined the unit, with its name and its item                                        |
+  | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                               |
+  | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended; numbers were reserved                                                                                                  |
 
   The issue that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
@@ -199,17 +199,30 @@ forgotten at a restart is in the server's memory alone.
   views, and the save of a draft write no line. Where the print of a
   command hands a reply, the hand is an event, as every hand is, and the
   view is none.
-- **A release that changes the form of an event rewrites the logs once.**
-  Each log names the number of its form in its first line. A server that
-  starts with a newer form writes each log again beside its place and
-  renames it, before it reads any. The program holds the rewrite of each
-  earlier form into the next one and runs them one after another, so a
-  user who skips a release loses nothing. The function that applies an
-  event knows the events of the newest form only, and none that was
-  retired. A server that finds a form newer than its own does not start,
-  and says so. A step back to an older katai needs the backup of the data
-  folder from before the update. A release that renames or removes a step
-  rewrites every event that names it, also in the runs that are finished.
+- **A log is never written again.** An event stays as it was written,
+  with the version of its kind. The first form of this rule had each
+  release write the logs again in the newest form. The owner picked
+  "Never rewritten": "We'll need to add proper versioning, and old events
+  are 'upgraded' to new events by some kind of versioning adapter. Ie all
+  projections etc assume the latest version, and in the data layer, where
+  events are read, old version events are transparently reinterpreted to
+  new version events" (owner, 2026-12-09).
+  - **Where the server reads an event, an adapter turns an older version
+    into the newest one.** It has one step per version of a kind, and
+    runs them one after another, so an event that is three versions old
+    is read as well. Everything above that reads only the newest
+    version: the function that applies an event, the state and the
+    pages.
+  - The adapter runs at every start, because the server reads every log.
+    So the code for an old version is run for as long as a log holds such
+    an event, and a test holds a log of each version.
+  - A release that renames a step leaves the old name in the logs. The
+    trail of a run of last year shows the step as it was called then,
+    and the adapter gives a run that still stands at that step the step
+    that follows it now.
+  - A server that reads a version newer than it knows does not start, and
+    names the file and the line. A step back to an older katai works for
+    as long as the logs hold no event that the older one does not know.
 
 ### The summaries
 
@@ -445,11 +458,14 @@ serialization of a projection".
   asks the server for its changed part again.
 - A read as an event, as the earlier program had it. Rejected: it is what
   made every page a case of the fold there.
-- A function that applies events which still knows the events of an
-  earlier form. Rejected: in the earlier program such cases stayed and
-  nothing ran them. A release rewrites the logs. What stays in the program
-  is the rewrite of each form into the next, which a test runs against a
-  log of that form.
+- A release that writes every log again in the newest form, which this
+  record held. Rejected by the owner after Codex's attack: a renamed step
+  would change what the logs of finished runs say happened, and a step
+  back to the older katai would lose every reply since.
+- A function that applies events which itself knows the events of an
+  earlier version. Rejected: in the earlier program such cases stayed in
+  the fold and nothing ran them. The adapter stands below the fold and
+  runs at every start.
 - A clear of a session as one event, with the threads that follow it
   worked out from the order of the numbers, which this record held for an
   hour. Rejected after an attack: the log and the summary of a unit would
@@ -511,8 +527,13 @@ serialization of a projection".
   by a second machine, as on some shared filesystems, and a rename that
   is no single step are not supported, and the server does not fall back
   to a copy.
-- The rewrites of the earlier forms stay in the program for as long as a
-  user may come from such a form.
+- The adapter's step for each old version of an event stays in the
+  program for as long as a log may hold such an event, which is for
+  good.
+- A thread that the owner archived keeps its log, its documents and what
+  is on its way to a session
+  ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
+  Nothing removes a thread's folder.
 - The record of the first katai on status lines ends, and so does the sentence
   of each frame that tells a session to edit a status. The owner decided
   status lines one day before this record, against reading the stage from

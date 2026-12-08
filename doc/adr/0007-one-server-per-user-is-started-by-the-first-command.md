@@ -128,7 +128,7 @@ One server per user serves every repository, unit and session of that user
   the server answers again. An update that puts the new binary where the
   old one lay, as each package of a release does
   ([0013](0013-ci-builds-tests-and-releases-the-binary.md)), is found
-  this way. The new server rewrites the logs where the form of an event changed. A message
+  this way. The new server reads the events of older versions as the newest and writes no log again. A message
   that waited before the update waits after it.
   - The server's record keeps the highest version that it replaced itself
     for, so it does that once per version.

@@ -50,6 +50,15 @@ The web has these in its first version:
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). Below them
   the list names each reply that no agent took yet, as not delivered. Apart from what waits it names the messages that ask
   for nothing, which are reports. Below those stand the units in flight.
+- **A thread that the owner gave up is archived.** The view of a thread
+  has a button that archives it and one that takes it back, each as one
+  event (owner, 2026-12-09: "Yes, archive and restore"). An archived
+  thread leaves the list of what waits and the units in flight, and
+  stands in a list of its own. It keeps everything: its messages stay
+  open as they were, and a reply of it that is on its way to a session is
+  still delivered. A session that posts into an archived thread, or opens
+  a stage of its unit, takes it back, because there is something new for
+  the owner. Nothing deletes a thread.
 
   ```
   What waits for you
