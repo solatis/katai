@@ -104,7 +104,7 @@ forgotten at a restart is in the server's memory alone.
   | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear                                                                |
   | a thread that is a unit's  | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                  |
   | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                  |
-  | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended; numbers were reserved                                                                                                                                                     |
+  | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                            |
 
   The issue that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
@@ -137,14 +137,23 @@ forgotten at a restart is in the server's memory alone.
   event the next number, `seq`, whichever log it goes into. It says which
   of two events in two threads came first, such as a reply that was
   handed in one and the step that its session then called in another.
-- **The server reserves numbers before it gives them.** An event of the
-  log without a thread names, for the events and for the threads,
-  messages, replies and runs, the highest number that the server
-  may give. It reserves some ahead, so that event is rare. After a start
-  the server goes on above what was reserved. So no number is given
-  twice, whatever became of a thread's log: a line that cannot be read, a
-  folder that was moved away, a log from an older copy. What it costs:
-  numbers have gaps.
+- **A number comes from what is on the disk.** The server is the only
+  writer of a data folder, so it gives the next number from what it
+  finds there at its start, and counts on in memory:
+  - A thread's number is the next free folder below `threads/`, and
+    making that folder gives the number. Making a folder that exists
+    fails, so no two threads share one.
+  - A message's and a reply's number is one more than the highest in the
+    names of the files `m<number>-...md` and `r<number>...md` of every
+    thread. Such a file is written before its event, so the name is
+    there also where a line of a log cannot be read.
+  - `seq` is one more than the highest in any log. A run is named by the
+    `seq` of the event that opened it.
+
+  The owner proposed it, in place of numbers that an event reserved in
+  blocks: "you can just create a directory and derive the next number
+  from that" (owner, 2026-12-09). What it costs: a number can be given
+  again after the folder that held the highest one was deleted by hand.
 
 ### The server
 
@@ -466,7 +475,7 @@ serialization of a projection".
 - A file per name that points to the folder. Rejected: it repeats a line
   of `threads.jsonl`.
 - A random short id for a thread, as `7c3f9a`. It is found by a search
-  and needs no number to be reserved. Rejected by the owner, who picked
+  and needs no counting. Rejected by the owner, who picked
   the number: the folders then sort by age.
 - A thread that is named by its first command, so that the folder has its
   name from the start. Rejected by the owner: "someone could say 'ticket
@@ -503,11 +512,13 @@ serialization of a projection".
   worked out from the order of the numbers, which this record held for an
   hour. Rejected after an attack: the log and the summary of a unit would
   not say who held its thread after a clear.
-- A number that is one more than the highest that the logs hold, which
-  this record held, at last with the count of the lines that could not be
-  read added. Rejected after Codex's attack: a thread whose folder was
-  moved away, or two lines that went bad one after the other, still gave
-  a number twice. The server reserves numbers by an event.
+- Numbers that an event of the log without a thread reserves ahead, in
+  blocks, so that none is ever given twice, which this record held after
+  Codex's attack on a number that was one more than the highest in the
+  logs: a line that cannot be read hid the numbers behind it. Rejected by
+  the owner for the folders and the file names, which stay readable
+  where a log is damaged (2026-12-09). What reserved blocks closed and
+  this does not: a number that comes back after a folder was moved away.
 - The versions of a unit's files inside the events. Rejected: a reader is
   a subagent that opens files by their paths.
 
@@ -542,11 +553,15 @@ serialization of a projection".
   A second server on the same folder would give numbers twice.
 - A command that views is no event, so the logs do not say that a session
   only looked.
-- A thread's log that is put back from an older copy lowers no number,
-  because the numbers are reserved in the log without a thread. A whole
-  data folder that is put back gives numbers again that were printed
-  since the copy, and a number alone then no longer says which thing is
-  meant.
+- A thread's folder that is put back from an older copy lowers no
+  number, because the highest one is taken over every thread. A thread's
+  folder that is deleted, and a whole data folder that is put back, can
+  give numbers again that were printed before, and a number alone then
+  no longer says which thing is meant.
+- A `seq` in the part of a damaged log that cannot be read can be given
+  again. The thread of that log is not served until it is repaired
+  (above), and the order of its events against others is then open for
+  those lines.
 - **A copy of the data folder is right only where nothing wrote while it
   was made**: the server stopped and no session at work, or a snapshot of
   the filesystem. A copy of a running folder can hold an event without
