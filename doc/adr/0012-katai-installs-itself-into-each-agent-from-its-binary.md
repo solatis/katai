@@ -90,6 +90,9 @@ decided it:
   uninstall whatever the answer.
 - `--home <folder>` installs below a scratch folder and touches no real
   configuration.
+- On Windows `~` is the user's profile folder, and the installer writes
+  below it where each agent keeps its files there. Where that is for each
+  agent was not run, and the milestone on the installer runs it.
 
 ## Rejected alternatives
 

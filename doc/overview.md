@@ -109,15 +109,17 @@ the threads of every repository and posts only into those of its own.
   owner's replies as text, every version of each file, and the log of
   what happened in the unit, one event per line. There is no database:
   everything is a file that a person and a session can read.
-- `~/.config/katai/config.yaml`, the settings.
+- `~/.config/katai/config.yaml`, the settings. On Windows the two lie in
+  `%LOCALAPPDATA%\katai` and in `%APPDATA%\katai`.
 - In each coding agent: the skills that the owner types, a skill that says
   how a message is written, katai's subagents, and for Claude Code a small
   plugin through which a reply starts a session's next turn.
 
 ## Installing it
 
-1. Install the binary: by Homebrew, by the shell installer, or by the
-   package for Linux of a release.
+1. Install the binary: by Homebrew, by the shell installer, by the
+   package for Linux of a release, or on Windows by the installer for
+   PowerShell.
 2. Run `katai install claude-code codex`, with the agents in use. It lists
    the settings that each agent still needs and asks once.
 3. Type `katai-start` with a piece of work in a session. The first command

@@ -136,7 +136,11 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit 4
   2026-12-08). The server counts when the owner sends and refuses a longer
   reply with the count, and his draft stays. The bound is counted on the
   pushed text and in bytes, because Linux bounds one argument of a command
-  at 131,072 bytes, and Codex takes the text as one argument.
+  at 131,072 bytes, and Codex takes the text as one argument. On Windows a
+  whole command line holds 32,767 characters, which is below this bound,
+  so a longer reply cannot be given to Codex there as an argument. What
+  katai does with such a reply is settled by the runs on Windows of the
+  milestone on the agents (read, not run).
 - **A reply goes to the session that holds its thread**, and to no other
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The session
   that posted into a thread last holds it: "When any coding agent posts in
@@ -357,8 +361,9 @@ replies in full, each with the path of its file.
   the middle of a turn therefore swallows no new reply.
 - For a session that the program cannot push to, and that holds the
   thread, they are how a reply arrives: each reply that is queued is
-  printed as new, and that print hands it to the session. The first
-  milestone works this way, before the push is built. The command prints
+  printed as new, and that print hands it to the session. Every
+  milestone before the one on the agents works this way, because the
+  push is not built yet. The command prints
   first and tells the server after the print that the replies are handed.
   A command that is killed in between leaves the reply queued, and the
   next view prints it again.

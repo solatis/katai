@@ -65,6 +65,8 @@ One server per user serves every repository, unit and session of that user
       - katai.lan
   ```
 
+  On Windows the file is `%APPDATA%\katai\config.yaml`.
+
   The file is YAML, which the owner picked over the TOML of this
   record's first form: "I'm generally more familiar with YAML and all my
   applications use that" (owner, 2026-12-08).
@@ -146,6 +148,13 @@ One server per user serves every repository, unit and session of that user
     both have the same number of the interface, and else exits 2 and names
     both versions. So an old command cannot end a server whose logs it
     could not read.
+  - On Windows a process cannot put another program in its own place.
+    There the server starts the new program as a process of its own and
+    ends, and the new one takes the lock and the port. The server does
+    this itself, so it still needs nothing of the command, which waits
+    until a server answers again. The new server no longer runs in the
+    terminal, or under the program, that the user started the old one
+    with (owner's pick of Windows, 2026-12-09).
 - **Work on katai itself.** A build from a clone uses a data folder, a
   settings file and an address of its own, through one option that names
   a folder for all three, or its environment variable. So it never meets
@@ -210,7 +219,9 @@ One server per user serves every repository, unit and session of that user
   removed that path, the server goes on as it is, and the commands follow
   the rule of the interface's number until the user starts `katai serve`
   again. That a server replaces its program in its own process under each
-  way of starting it was not run.
+  way of starting it was not run. Nor was the way of Windows: that a server
+  starts its successor and ends, and what a command meets in the moment
+  between the two. The milestone on the server runs both.
 - A command reaches a server that is bound to another address than the
   loopback one at that address. The one run in Codex's sandbox reached the
   loopback address, and no other was run

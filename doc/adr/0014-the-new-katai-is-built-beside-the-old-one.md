@@ -30,10 +30,25 @@ towards our goal", proposed in a file first and created after his yes
   branch off that commit, so that they can be reviewed as one change
   before any code exists.
 - **The work proceeds by milestones and issues in GitHub** (owner,
-  2026-12-08). A milestone names what works when it is reached and how that
-  is shown. The first milestone is a round of the seed's questions on the
-  web, from the session's call to the owner's reply in the session. The
-  last one is the switch.
+  2026-12-08). A milestone is one part of the program, and the milestones
+  stand in the order in which one part rests on another: the workspace
+  and the settings, the data layer, the server, the document model,
+  threads and messages, the web view, the sessions of the two agents, the
+  step engine, the installer, the stages, the release, and the switch.
+  The owner asked for this cut: "I typically build things more from the
+  bottom-up", as "a bit of a hybrid bottom-up and top-down" (owner,
+  2026-12-09).
+  - A part is built whole and once, and it builds what the records name
+    for it.
+  - A milestone says what goes into it, what does not, and when it is
+    reached. Each part is shown working at its own edge, by tests and by
+    a command or a request made by hand.
+  - Three walks by the owner stand where parts first meet: a message
+    answered on a phone, a reply that starts a session's next turn, and
+    a unit from its seed to its merge.
+  - What only one stage needs is built with that stage.
+  - The first step of a stage that works is the seed's step of
+    questions, as the first user of the step engine.
 - **Both katais are installed on one machine until the switch**, and
   neither reads the other's state:
 
@@ -100,6 +115,12 @@ towards our goal", proposed in a file first and created after his yes
 - Milestones and issues created by the design session. Rejected by the
   owner: an issue in GitHub is public, and he cuts and reorders the plan
   first.
+- A milestone per thing that the owner can do, such as a round of the
+  seed's questions on the web as the first one, each of which builds a
+  slice of every part. It was the plan's first cut. Rejected by the
+  owner: "they seem to be very much focused on the 'high level
+  features'" (owner, 2026-12-09). Its gain was a page to try after few
+  issues, and the walks keep a part of that.
 
 ## Consequences
 

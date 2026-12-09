@@ -11,11 +11,14 @@ command per folder of scripts.
 The owner decided that "new iteration should have CI", and named his
 direction for releases: "i think we'll want to use github releases + proper
 per-OS packages" (owner, 2026-12-08). The program is a compiled binary
-([0002](0002-the-program-is-written-in-rust.md)).
+([0002](0002-the-program-is-written-in-rust.md)). Asked whether CI also
+tests on Windows, he picked "Windows fully, with a release" over tests
+alone and over no Windows (owner, 2026-12-09).
 
 What the research found about releases of a Rust program: one tool writes
 the release workflow for GitHub and builds an archive per platform, a shell
-installer, a Homebrew formula in a tap and checksums. It signs a binary on
+installer, an installer for PowerShell (read), a Homebrew formula in a tap
+and checksums. It signs a binary on
 macOS and does not notarize it. Apple cannot attach a notarization to a
 bare binary. Tools of their own build a `.deb` and an `.rpm`.
 
@@ -24,7 +27,8 @@ bare binary. Tools of their own build a `.deb` and an `.rpm`.
 ### What CI checks on every pull request
 
 - The format and the lints of the code, with warnings as errors.
-- The tests, on Linux and on macOS. A test is one of four kinds:
+- The tests, on Linux, on macOS and on Windows. A test is one of four
+  kinds:
   - **A unit test** of a function, such as the parsing of a document and
     the placing of a comment.
   - **A snapshot of a text**: every step of every stage printed in each
@@ -69,11 +73,12 @@ cut on the branch `next`, as versions below 1.0, so that the new katai can
 be installed and run on real units before it replaces the first one. Before
 the milestone that sets the release up, the binary is built from the
 worktree with `cargo install`. The release workflow builds the
-binary for macOS on arm64 and on x86-64 and for Linux on x86-64 and on
-arm64, and publishes on GitHub Releases:
+binary for macOS on arm64 and on x86-64, for Linux on x86-64 and on
+arm64 and for Windows on x86-64, and publishes on GitHub Releases:
 
 - an archive per platform, with checksums,
 - a shell installer that fetches the archive of the user's platform,
+- an installer for PowerShell that does the same on Windows,
 - a Homebrew formula in a tap of katai's own, and
 - a `.deb` and an `.rpm` for Linux.
 
@@ -114,4 +119,17 @@ update is the package's update and `katai install` again.
   notarization need a developer account of the publisher, and they come
   with the first user whom macOS stops.
 - The tap is a second repository.
-- Windows gets no binary. It comes with a user who asks for it.
+- Every pull request has to pass on three systems, so a test of the data
+  folder meets what differs between them at once: how a file is renamed
+  and locked, and where a user's folders lie
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md),
+  [0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
+- Nothing of katai was run on Windows by the design, and no coding agent
+  was run there. Each milestone that builds a part which differs on
+  Windows runs it there by hand: the server that hands over to a new
+  process, each agent with its adapter, the installer, and an install
+  from a release.
+- A binary for Windows is not signed, and Windows may warn before it runs
+  one that a browser downloaded (read, not run). A package of a package
+  manager of Windows, and a binary for Windows on arm64, come with a user
+  who asks.

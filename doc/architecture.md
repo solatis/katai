@@ -66,6 +66,9 @@ the same command. A session that nothing was pushed to explores with
 ~/.config/katai/config.yaml              the address, the public address and the names
 ```
 
+On Windows the data folder is `%LOCALAPPDATA%\katai` and the settings file
+is `%APPDATA%\katai\config.yaml`. Everything below them is the same.
+
 ## The parts
 
 ```
@@ -340,6 +343,7 @@ for a session that has it:
 ## How it is built and released
 
 The repository is a Cargo workspace with the document model as a crate of
-its own. CI checks every pull request, and a tag builds a release for macOS
-and Linux ([0013](adr/0013-ci-builds-tests-and-releases-the-binary.md)).
+its own. CI checks every pull request on Linux, macOS and Windows, and a
+tag builds a release for the three
+([0013](adr/0013-ci-builds-tests-and-releases-the-binary.md)).
 The root `AGENTS.md` holds the layout of the repository.
