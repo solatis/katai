@@ -178,7 +178,9 @@ Then run: katai step plan open --unit 41
 - **A reply on its way belongs to its thread, and names no session until
   it is handed.** It has one of four states:
   - `queued`: no agent has it. It goes to whichever session holds the
-    thread when an adapter asks. A reply is queued by the event that sent
+    thread when an adapter asks, and it waits where no session holds the
+    thread, because its session took another one
+    ([0008](0008-a-document-is-markdown-with-marked-parts.md)). A reply is queued by the event that sent
     it.
   - `given`: the server gave it to one request of an adapter, which has
     not said yet what became of it. This state is in the server's memory
@@ -349,12 +351,14 @@ start and before it answers any request of an adapter.
 - A change is a fact: the id before, the id after and its time. It is
   one event of the log without a thread
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
-  Applying it writes one event into the log of each thread that the
+  Applying it writes one event into the log of the thread that the
   earlier id held at that time and still holds, which binds the thread to
-  the session that the change names. Where that session was itself left
-  later, the thread goes on by the next change of that session, and so
-  on. Where the server ends before every such event is written, it writes
-  the missing ones at its next start.
+  the session that the change names. A session holds one thread at a
+  time ([0008](0008-a-document-is-markdown-with-marked-parts.md)), so
+  that is one thread or none. Where that session was itself left later,
+  the thread goes on by the next change of that session, and so on.
+  Where the server ends before that event is written, it writes it at
+  its next start.
 - One session can be left more than once: a conversation that was cleared
   can be loaded again and cleared again. The sessions that follow one
   another are therefore a tree, and the rule names no end of a chain. It
@@ -438,7 +442,7 @@ replies in full, each with the path of its file.
 ### A session that was cleared, closed or replaced
 
 - **Cleared.** In Claude Code the module tells the program that the new id
-  follows the old one, and the threads of the old one go to the new one. A
+  follows the old one, and the thread of the old one goes to the new one. A
   reply that is given at that moment is submitted by the same module to
   the conversation that it has then, and its report names that one. In
   Codex the program does not learn of the clear (read). A reply is handed

@@ -85,7 +85,8 @@ The web has these in its first version:
   earlier comments
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The thread names
   the session that holds it, which is the one that posted into it or
-  opened a stage of its unit last, with a
+  opened a stage of its unit last, or says that no session holds it,
+  where its session took another thread, with a
   control by which the owner assigns it to another session of the
   thread's repository (owner, 2026-12-08)
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The

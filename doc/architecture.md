@@ -269,6 +269,9 @@ nothing and holds no state.
 A thread is bound to one session at a time, and the owner's replies in it
 go to that session. The session that posted into a thread last holds it, and
 a session that opens a stage of a unit takes the unit's thread.
+A session holds one thread at a time: it lets go of the one that it held
+when it takes another, and a thread without a holder keeps its replies
+until a session takes it.
 The owner can assign it to another session of its repository on the web,
 no session touches a thread of another repository, and the binding
 follows a session over a clear. No command that views and no other step

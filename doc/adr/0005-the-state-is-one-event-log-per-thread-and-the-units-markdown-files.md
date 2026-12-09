@@ -101,7 +101,7 @@ forgotten at a restart is in the server's memory alone.
   | In the log of              | Events                                                                                                                                                                                                                                                                                                                                                             |
   | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
   | a thread                   | the thread was made; it got its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
-  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear                                                                |
+  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear, or let go by its session for another thread                   |
   | a thread that is a unit's  | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                  |
   | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                  |
   | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                            |
@@ -126,13 +126,22 @@ forgotten at a restart is in the server's memory alone.
     command that is killed between the two leaves the reply as it was.
 - **The state of a thread follows from its own log.** What happens to a
   thread is an event of that thread, also where another thing caused it.
-  A session that is cleared is one event of the log without a thread, and
-  then one event in the log of each thread that the session held, which
-  binds that thread to the session that follows. Where the server ends in
-  between, it writes at its next start the events that are missing: for
-  each thread that the earlier session held at the time of the clear and
-  still holds. So the folder of a unit says who held its thread at every
-  moment.
+  A session holds one thread at a time
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
+  - Where a session takes another thread, the thread that it held gets
+    the event that it was let go, and after that the other thread gets
+    the event that binds it. Where the server ends between the two, the
+    session holds no thread, and the command, which got no answer, is
+    run again.
+  - A session that is cleared is one event of the log without a thread,
+    and then one event in the log of the thread that it held, which
+    binds that thread to the session that follows. Where the server ends
+    in between, it writes that event at its next start, where the
+    earlier session held the thread at the time of the clear and still
+    holds it.
+
+  So the folder of a unit says who held its thread at every moment.
+
 - **A number orders the events across all logs.** The server gives each
   event the next number, `seq`, whichever log it goes into. It says which
   of two events in two threads came first, such as a reply that was

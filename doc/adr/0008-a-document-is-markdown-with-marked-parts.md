@@ -207,6 +207,19 @@ is.
   from one session to another, also of the other agent: "a thread can be
   handed over from one agent to another, but it is 'bound' to a single
   agent (i.e. responses only go to a single agent)" (owner, 2026-12-08).
+- **A session holds one thread at a time.** "each thread can be assigned
+  to only a single agent, and a single agent can hold only a single
+  thread" (owner, 2026-12-09, who picked it as the "Simplest design"). A
+  session that takes a thread, by a post, by the open of a stage or by
+  the owner's assignment, lets go of the thread that it held.
+  - A thread that was let go has no holder. Its replies wait, nothing is
+    pushed, and the web says that no session holds it, until a session
+    posts into it or opens its unit, or the owner assigns it.
+  - So a session that goes on to other work no longer gets the replies
+    of the work that it left.
+  - A session that asks a side question in a second thread holds that
+    one. It gets a reply in the first again after the `open` of its unit,
+    which the last line of each pushed text of a unit asks for.
 - **The session that posted into a thread last holds it.** "When any
   coding agent posts in a thread / replies to a message / whatever, it
   assumes ownership of that thread and be the next target for a response"
@@ -246,7 +259,8 @@ is.
 - A reply on its way belongs to the thread and goes to whichever session
   holds the thread when it is handed. The thread's view names each
   session that held it, with when and by what: a post, the open of a
-  stage, the owner's assignment or a clear.
+  stage, the owner's assignment or a clear, and when a session let go of
+  it for another thread.
 
 ### The message
 
