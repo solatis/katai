@@ -93,12 +93,12 @@ one, and no more than this:
   more than a forged answer. A reply starts a turn of a session and is read
   there
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), and that
-  session runs shell commands in the user's checkout. The routes of the
-  command also take how a session's Codex is run, and the server runs
-  that program, so a request there can name a program of its own. The
+  session runs shell commands in the user's checkout. The
   owner accepted that: "if someone can access our server, they can
   already access our coding agents anyway. We'll implement proper auth
-  protection later" (owner, 2026-12-08).
+  protection later" (owner, 2026-12-08). No request names a program that
+  the server runs: the server runs the `codex` of its own `PATH`
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - A user who binds the server to a network, or puts a proxy without a login
   in front of it, gives that to everyone on that network. The overview
   says so.

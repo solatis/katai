@@ -375,11 +375,14 @@ no reply is pushed in that case until the restart.
 with the pushed text as the message. Codex stores it and starts a turn when the
 session is idle. The server ends a `codex queue` that has not ended after
 a minute, and the reply is then queued again like any that was given
-without word. The adapter records, from the environment of the
-session's commands, how that session's Codex is run: its program, the
-interpreter where a package runner starts it, and Codex's home folder. The
-server runs the same one with the same home. katai installs nothing into
-Codex for this in its first version.
+without word. The server runs the `codex` that it finds on its own `PATH`, which is the
+one of the terminal that the user started `katai serve` in, with the home
+folder of Codex that this environment gives: "Just require codex to be in
+the path for now. If not, katai doesn't work (for now)" (owner,
+2026-12-09). Where no `codex` is on the `PATH`, the server says so when it
+starts and on each reply to a session of Codex, which is then not pushed
+and is read by hand. No request tells the server which program to run.
+katai installs nothing into Codex for this in its first version.
 
 `codex queue` reaches a session that a terminal on this machine holds open
 or resumes later. A session that is connected to a Codex server elsewhere,
@@ -559,12 +562,17 @@ take`. Rejected by the owner: "an agent can never take over a thread
   record had. Rejected with the owner's rule of at least once: a command
   that is killed in between would leave a reply that reads as handed and
   was never seen.
-- A server that runs only a Codex whose program and home an install
-  recorded, so that no request can name a program. Rejected by the owner,
-  who picked "Leave it and state it": "if someone can access our server,
-  they can already access our coding agents anyway. We'll implement
-  proper auth protection later" (owner, 2026-12-08). It would also keep a
-  runner's copy of Codex unreached after each update of it.
+- A server that runs the Codex which each session's command names: its
+  program, the interpreter where a package runner started it, and its
+  home folder. This record held it, and the owner had accepted that a
+  request thereby names a program that the server runs: "Leave it and
+  state it" (owner, 2026-12-08). An audit of the design then showed that
+  such a path goes stale with every update of a runner's cache, and he
+  picked the `PATH` (2026-12-09). What he gives up: a Codex that is
+  started through a package runner and is not on the `PATH` is not
+  reached, and neither is a session of a second home of Codex.
+- A key of the settings file that names the command of Codex where it is
+  not on the `PATH`. Left out by the owner for now.
 - A module that asks the server itself, with the address and the routes in
   its code. A run showed that it works, and it saves a process
   per request. Rejected: the module would be a second client of the server
@@ -649,14 +657,13 @@ take`. Rejected by the owner: "an agent can never take over a thread
 - A reply that is handed tells the owner that the agent took it, and not
   that the model acted on it. A turn that fails after the hand leaves the
   reply handed, and the thread's view shows that no step and no post followed.
-- The server runs Codex as the session's own commands found it. On a
-  machine where Codex is started through a package runner, that is the
-  runner's copy with the runner's interpreter, and both paths are recorded
-  per session. A runner's copy can be gone after an update of Codex, and
-  the reply then stays queued until the session's next command records the
-  new one. `codex queue` was run from a shell, and not from a server that
-  a command of another session started. The milestone on reaching the
-  agents runs it there.
+- The `codex` on the server's `PATH` can be another version than the one
+  that started a session, and another copy. Whether its `codex queue`
+  reaches that session was not run. `codex queue` was run from a shell
+  with the same Codex that held the session. The probe before the data
+  layer runs it with another one.
+- A user whose Codex is not on the `PATH`, as where a package runner
+  starts it, gets no reply pushed into Codex until it is.
 - The text of a reply to Codex is an argument of a command, so it shows in
   the machine's list of processes while that command runs, and the
   operating system bounds its length. The owner accepted both: "for now,
