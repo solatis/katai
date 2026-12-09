@@ -75,8 +75,8 @@ One server per user serves every repository, unit and session of that user
 
   On Windows the file is `%APPDATA%\katai\config.yaml`.
 
-  The file is YAML, which the owner picked over the TOML of this
-  record's first form: "I'm generally more familiar with YAML and all my
+  The file is YAML, which the owner picked over TOML: "I'm generally
+  more familiar with YAML and all my
   applications use that" (owner, 2026-12-08).
 
   The server answers only under the names that it is set up with: the
@@ -166,6 +166,8 @@ One server per user serves every repository, unit and session of that user
   needed commands that stop and restart the server, and an installer that
   restarts it.
 
+- A settings file in TOML, which this record held first. Rejected by the
+  owner, who uses YAML in all his applications.
 - A service of the operating system that `katai install` writes, which was
   this record's first draft. Rejected by the owner for now: it is more to
   install and is there when nobody uses katai. It comes back as an option

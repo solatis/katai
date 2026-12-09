@@ -95,8 +95,7 @@ forgotten at a restart is in the server's memory alone.
   first saw, that was cleared into another one, or that ended.
   `<data>` is `~/.local/share/katai`.
 - **An event has a kind from a closed list and a type in Rust.** The issue
-  that builds each part makes the list exact. What it holds, by what the
-  first form of this record kept in tables:
+  that builds each part makes the list exact. What it holds:
 
   | In the log of              | Events                                                                                                                                                                                                                                                                                                                                                             |
   | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -159,10 +158,10 @@ forgotten at a restart is in the server's memory alone.
   - `seq` is one more than the highest in any log. A run is named by the
     `seq` of the event that opened it.
 
-  The owner proposed it, in place of numbers that an event reserved in
-  blocks: "you can just create a directory and derive the next number
-  from that" (owner, 2026-12-09). What it costs: a number can be given
-  again after the folder that held the highest one was deleted by hand.
+  The owner proposed it: "you can just create a directory and derive the
+  next number from that" (owner, 2026-12-09). What it costs: a number
+  can be given again after the folder that held the highest one was
+  deleted by hand.
 
 ### The server
 
@@ -219,9 +218,7 @@ forgotten at a restart is in the server's memory alone.
   command hands a reply, the hand is an event, as every hand is, and the
   view is none.
 - **A log is never written again.** An event stays as it was written,
-  with the version of its kind. The first form of this rule had each
-  release write the logs again in the newest form. The owner picked
-  "Never rewritten": "We'll need to add proper versioning, and old events
+  with the version of its kind. The owner picked "Never rewritten": "We'll need to add proper versioning, and old events
   are 'upgraded' to new events by some kind of versioning adapter. Ie all
   projections etc assume the latest version, and in the data layer, where
   events are read, old version events are transparently reinterpreted to

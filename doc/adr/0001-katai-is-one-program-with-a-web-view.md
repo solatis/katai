@@ -49,7 +49,7 @@ server).
   device, while several sessions work side by side (owner, 2026-12-08: "we
   must be able to have multiple sessions live next to each other").
 - katai owns how it asks and how it shows a review. No stage text sends a
-  question or a review to an outside tool, and the frames no longer speak of
+  question or a review to an outside tool, and the frames do not speak of
   "the owner's review channel".
 - A stage is free in how it presents a review. The fixed forms of the
   outside tool are what katai leaves behind

@@ -106,11 +106,10 @@ thread does that
 
 The program pushes a short text, which tells the session that a reply is
 there and names the command that prints it. The session reads the reply
-with that command. The owner picked this over the reply's own text, which
-this record held first: "Only the command `katai message view`, in both
-agents", which "also avoids issues with permission directories and should
-provide another event to track in the thread that the reply was actually
-read" (owner, 2026-12-09). What is pushed follows from an event of the
+with that command. The owner picked it: "Only the command
+`katai message view`, in both agents", which "also avoids issues with
+permission directories and should provide another event to track in the
+thread that the reply was actually read" (owner, 2026-12-09). What is pushed follows from an event of the
 thread's log
 ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
 and is due from the moment that event is written: a reply to a message,
@@ -148,10 +147,9 @@ Then run: katai step plan open --unit 41
   it. The owner set the bound: "we can cap responses at, say, 128kb
   (let's be strict until we have a reason not to)" (owner, 2026-12-08).
   The server counts when the owner sends and refuses a longer reply with
-  the count, and his draft stays. The bound first followed what one
-  argument of a command holds, because Codex took the reply's text as
-  one argument. The pushed text is three lines now, so no command line
-  of any system holds the bound, and it stays until the owner lifts it.
+  the count, and his draft stays. The pushed text is three lines, so no
+  command line of any system holds the bound. It is the owner's own, and
+  it stays until he lifts it.
 - **A reply goes to the session that holds its thread**, and to no other
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The session
   that posted into a thread last holds it: "When any coding agent posts in
@@ -412,14 +410,11 @@ replies in full, each with the path of its file.
   and the server writes the event of the read, which names the session.
   A command that is killed in between leaves the reply as it was, and
   the next view prints it as new again.
-- **This is one rule for every session, with a push or without one.**
-  This record first kept a view from changing anything for a session
-  that the program can push to, so that a look at an old decision in the
-  middle of a turn swallowed no new reply. With a push that carries no
-  text, a view is where every reply is read, and a reply that waits is
-  printed under a line that says it is new, so the session sees that it
-  has not acted on it. A reply that is read before its text was pushed
-  is pushed no more.
+- **This is one rule for every session, with a push or without one.** A
+  push carries no text, so a view is where every reply is read. A reply
+  that waits is printed under a line that says it is new, so the session
+  sees that it has not acted on it. A reply that is read before its text
+  was pushed is not pushed.
 - A view by a session that does not hold the thread changes the state of
   no reply.
 - Every milestone before the one on the agents works by views alone,
@@ -484,6 +479,12 @@ replies in full, each with the path of its file.
 
 ## Rejected alternatives
 
+- A view that changes the state of no reply for a session that the
+  program can push to, so that a look at an old decision in the middle of
+  a turn swallows no new reply. This record held it while the reply's
+  own text was pushed. Rejected with the push that names a command: a
+  view is then where every reply is read, and a second rule for sessions
+  that can be pushed to would leave a reply printed and not read.
 - The reply's own text as the pushed prompt, so that the session runs no
   command to read it. The owner picked it first (2026-12-08), over a
   line that names a command, and this record held it for a day. He gave

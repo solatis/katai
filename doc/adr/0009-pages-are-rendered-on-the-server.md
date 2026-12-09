@@ -76,9 +76,7 @@ page.
   - The text of a message is no region either, because it never changes,
     so a long review is sent once.
   - It is how other tools that render on the server follow a state, such
-    as Turbo Streams. This record first sent a notice with a count, after
-    which the page fetched each part and dropped a late one by its
-    count. An audit of the design replaced that (owner, 2026-12-09).
+    as Turbo Streams (owner, 2026-12-09).
 - **The stream is kept alive and given up on purpose.** The server sends a
   comment line every 15 seconds. A page closes its stream when it goes to
   the background and opens it again when it comes back, which also keeps
@@ -115,6 +113,13 @@ page.
 
 - A page that is an application in the browser, fed by an API. Rejected by
   the owner.
+- A stream that sends only a notice with a count, after which the page
+  fetches the HTML of each part that the notice is about, and drops a
+  part that arrives with a lower count than the one that stands. This
+  record held it until an audit of the design. Rejected by the owner
+  (2026-12-09): the counts, a route per part and the rule for a late
+  part exist only to put in order what the page itself asked for, and a
+  stream is in order by itself.
 - Rust compiled to WebAssembly for the page. Rejected by the owner.
 - A projection whose differences the server sends to the browser. Rejected:
   the browser would hold the state and its types a second time, which is

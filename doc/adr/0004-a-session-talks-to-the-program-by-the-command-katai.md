@@ -118,9 +118,8 @@ katai status                                     where each unit of this reposit
   at once with the message's number. When the owner replies, the program
   pushes a short text into the session, which names the reply and the
   command that prints it, `katai message view` with that number
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The
-  owner first had the reply itself pushed, and picked the command when
-  Windows came in (owner, 2026-12-09).
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), as
+  the owner picked it (2026-12-09).
 - **Manual.** The other commands let a session explore what is there: the
   threads, the messages of a thread, and one message with its replies. A
   session uses them where nothing was pushed to it: a new session that
@@ -153,8 +152,8 @@ katai status                                     where each unit of this reposit
   thread with `--thread`, or the message starts one
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
 - A step ends with the command of each way it can end, as in the first
-  katai. The command is now `katai step plan answer --unit <unit>` where it
-  was `python3 "<path>/step.py" answer --unit <unit>`. The word `step`
+  katai. The command is `katai step plan answer --unit <unit>`, where the
+  first katai has `python3 "<path>/step.py" answer --unit <unit>`. The word `step`
   stands in front, because `katai plan answer` read as a command that
   answers something, where it prints the plan stage's step named `answer`.
 - A call that the program refuses exits 2 with one line `katai: <reason>`

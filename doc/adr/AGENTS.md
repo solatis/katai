@@ -2,7 +2,12 @@
 
 Decision records of katai: one file per decision, saying what was decided,
 why, what lost and what it costs. A record describes the decision as it
-stands today. When a decision changes, its record is rewritten in place.
+stands today. When a decision changes, its record is rewritten in place,
+as if the new decision had always been the one (owner, 2026-12-09). The
+part Decision then says only what holds now, and tells nothing of an
+earlier form of the record. An earlier form stands once, under Rejected
+alternatives, with who rejected it and why. How a record changed over
+time is in the commits.
 Records are numbered in the order the decisions were first made on this
 branch, and the number is how a text or a comment cites one.
 
@@ -11,7 +16,9 @@ alternatives and Consequences. A part with nothing recorded says so.
 
 - Context says what was there before and what the owner asked for, in the
   owner's words where they exist, with their date.
-- Decision says what katai does. A pick that the owner made carries
+- Decision says what katai does, in the present. A sentence such as
+  "this record first held" does not belong there. A pick that the owner
+  made carries
   "(owner, <date>)". A pick without that mark was made by the session that
   wrote the record.
 - Rejected alternatives names each option that lost with its reason, and

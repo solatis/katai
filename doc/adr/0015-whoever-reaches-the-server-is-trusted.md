@@ -25,9 +25,8 @@ as the owner, and can call every route, also the ones that the command
 `katai` uses.
 
 - **The server answers only under the names that it is set up with**
-  (owner, 2026-12-08). This record first left out every check, and a
-  review of the design showed what that cost: a page of another site,
-  open in a browser on the server's machine, could post a reply to the
+  (owner, 2026-12-08). Without that check a page of another site, open
+  in a browser on the server's machine, could post a reply to the
   loopback address, and a reply becomes the next prompt of a session that
   runs commands. Asked about it, the owner answered that the server
   "would expect only from the active hostname", and that "it's not a bad
@@ -67,6 +66,9 @@ one, and no more than this:
 
 ## Rejected alternatives
 
+- No check of the name of a request at all, which this record held
+  until a review of the design. Rejected by the owner, for the reason in
+  the decision.
 - A login of katai's own in this iteration. Rejected by the owner.
 - A token on the routes of the command, which a page never needs. Rejected
   by the owner: it is authentication, and this iteration has none.

@@ -215,8 +215,8 @@ is.
   - A thread that was let go has no holder. Its replies wait, nothing is
     pushed, and the web says that no session holds it, until a session
     posts into it or opens its unit, or the owner assigns it.
-  - So a session that goes on to other work no longer gets the replies
-    of the work that it left.
+  - So a session that goes on to other work does not get the replies of
+    the work that it left.
   - A session that asks a side question in a second thread holds that
     one. It gets a reply in the first again after the `open` of its unit,
     which the last line of each pushed text of a unit asks for.
@@ -307,10 +307,8 @@ the commit or the checkout is gone
   request that already holds a message revises that message. The step
   that follows the approval checks the latest message of its request. So
   no session picks by mistake which message counts, and no file's name
-  decides it. A session may post any other message beside it, and such a
-  message approves nothing. This record first found the message by the
-  name of its file, which an audit of the design replaced (owner,
-  2026-12-09).
+  decides it (owner, 2026-12-09). A session may post any other message
+  beside it, and such a message approves nothing.
 - **A message of a stage keeps what the owner saw.** Its event names the
   commits of its embeds, and the kept version of the unit's files at the
   moment of the post
@@ -472,18 +470,24 @@ comments, with the words that it was made on and a link to the passage
 in the message that he read. No anchor is drawn on words that differ
 from the ones it quotes.
 
-This record first placed every anchor again on every revision, as exact,
-moved, outdated or unplaced, and kept each place for good. An audit of
-the design replaced that, and the owner picked "A comment stays on the
-revision that you read" (2026-12-09). What he gives up: an edit elsewhere
-in a part moves a comment on that part out of the margin into the list.
-A place that follows the words comes back with a review where that
-hurts.
+The owner picked it: "A comment stays on the revision that you read"
+(2026-12-09).
 
 ## Rejected alternatives
 
 - A JSON document of typed blocks. Rejected by the owner: the session would
   write prose inside JSON strings.
+- Every anchor placed again on every revision, as exact, moved, outdated
+  or unplaced, with each place kept for good in the event of the post.
+  This record held it until an audit of the design. Rejected by the
+  owner (2026-12-09). What he gives up: an edit elsewhere in a part moves
+  a comment on that part out of the margin into the list. It comes back
+  with a review where that hurts.
+- A message of a stage that is found by the name of its file, as
+  `<issue>-review.md`, among the posts of the unit's run. This record
+  held it until the same audit. Rejected by the owner (2026-12-09): the
+  step already knows which review it asks for, and a number says it
+  without a naming rule.
 - A kind per document, `questions` or `review`, named in its head, with
   what each kind may hold. Rejected by the owner, who asked for one general
   thing that holds any mix of content.
