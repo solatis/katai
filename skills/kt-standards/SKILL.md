@@ -103,7 +103,7 @@ Where the repository has no "Documentation strategy":
 | `prose.md`                | before you write a sentence of a comment or a document                                          |
 | `narrative.md`            | before you write or change code, or the sketches of a plan                                      |
 | `narrative-languages.md`  | before you write or change code: the examples of `narrative.md` in languages                    |
-| `placement.md`            | before you write or move a document, or a comment that holds knowledge                          |
+| `placement.md`            | before you write, change or move a document, or a comment that holds knowledge                  |
 | `names.md`                | before you name a type, an interface, a function, a field, a module or a file                   |
 | `code.md`                 | before you sketch or write a function, a type or a module                                       |
 | `tests.md`                | before you sketch or write a test                                                               |
