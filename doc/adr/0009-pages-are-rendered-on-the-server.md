@@ -54,32 +54,35 @@ page.
   and what the owner picked. Each message names the agent and the session that posted it. Below the last one the owner can write into the
   thread unasked
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
-- **Every page follows the state.** A part that shows state names the
-  address of its own HTML. The server counts the changes of its state in
-  memory: each event of a log
+- **Every page follows the state, and the server sends the HTML.** A part
+  that shows state is a region of the page with an id: a list, a state,
+  a notice. The page opens one stream of server-sent events for what it
+  shows, such as one thread or the list of what waits. When the stream
+  opens, the server sends the HTML of each region as it stands. After
+  each change that a region is about, it sends that region's HTML again,
+  on the same stream, and the page puts it in place by its id. A change
+  is an event of a log
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
-  and each change of what is in memory alone, such as a session that
-  stops waiting and a reply that was given to an adapter. That count
-  starts anew with each start of the server and is no number of an
-  event. The page opens one stream of server-sent events, on which the
-  server sends the count of each change with what it is about, a unit, a
-  thread or a message. For a change that a part is about, the page
-  fetches that part's HTML again and puts it in place. A page and each
-  part carry the count that they were drawn at, with a mark of the
-  server's start. The page opens its stream from its own count, so a
-  change between the drawing and the stream is not missed, and it drops a
-  part that arrives with a lower count than the part that stands. After a
-  reconnect, and where the mark of the start is another one, it fetches
-  every part again, so a first load, a dropped stream and a restart of
-  the server take one path. The form of a
-  reply is no such part: nothing that arrives on the stream replaces a
-  field that the owner types in. A message that was answered or replaced
-  elsewhere shows that as a notice above the form.
+  or a change of what is in memory alone, such as a session that stops
+  waiting and a reply that was given to an adapter.
+  - A stream is in order, so a newer HTML never arrives before an older
+    one, and nothing has to be compared.
+  - A first load, a dropped stream and a restart of the server take one
+    path: the page opens its stream and gets every region anew.
+  - The form of a reply is no region: nothing that arrives on the stream
+    replaces a field that the owner types in. A new message arrives as a
+    region of its own, with its form. A message that was answered or
+    replaced elsewhere shows that as a notice above the form.
+  - The text of a message is no region either, because it never changes,
+    so a long review is sent once.
+  - It is how other tools that render on the server follow a state, such
+    as Turbo Streams. This record first sent a notice with a count, after
+    which the page fetched each part and dropped a late one by its
+    count. An audit of the design replaced that (owner, 2026-12-09).
 - **The stream is kept alive and given up on purpose.** The server sends a
   comment line every 15 seconds. A page closes its stream when it goes to
-  the background and opens it again, with a fetch of its parts, when it
-  comes back, which also keeps the count of streams under a browser's
-  limit.
+  the background and opens it again when it comes back, which also keeps
+  the number of streams under a browser's limit.
 - **Three small scripts, plain JavaScript, with no build step.** The first
   follows the stream as above. The second saves the draft of a reply a
   second after each change, and offers to load a newer draft where the
@@ -121,8 +124,8 @@ page.
   can send finished HTML for each new event
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
 - A library that swaps parts of a page by attributes, such as htmx.
-  Rejected for now: the pages need one behaviour of it, a fetch of a part
-  on an event, which is a few dozen lines, and its two current major
+  Rejected for now: the pages need one behaviour of it, a region put
+  in place when its HTML arrives, which is a few dozen lines, and its two current major
   versions differ. It comes back when the pages need more of it, such as
   forms that send a part of themselves.
 - A layout as a script that a stage ships for the browser, as the first

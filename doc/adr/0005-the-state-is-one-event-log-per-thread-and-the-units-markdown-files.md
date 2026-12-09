@@ -84,7 +84,7 @@ forgotten at a restart is in the server's memory alone.
   lines. The time is what a clock said, and it orders nothing.
 
   ```
-  {"seq":4811,"at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"session":["claude-code","9b9e..."],"run":41,"message":12,"name":"plan-review","title":"The cursor of the feed","file":"messages/m0012-plan-review.md"}
+  {"seq":4811,"at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"session":["claude-code","9b9e..."],"run":41,"message":12,"review":4809,"title":"The cursor of the feed","file":"messages/m0012-plan-review.md"}
   {"seq":4812,"at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"reply":31,"message":12,"decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}],"file":"messages/r0031-to-m0012.md"}
   {"seq":4815,"at":"2026-12-08T10:53:21Z","kind":"reply_handed","v":1,"reply":31,"session":["claude-code","9b9e..."]}
   {"seq":4816,"at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"reply":31,"session":["claude-code","9b9e..."]}
@@ -98,13 +98,13 @@ forgotten at a restart is in the server's memory alone.
   that builds each part makes the list exact. What it holds, by what the
   first form of this record kept in tables:
 
-  | In the log of              | Events                                                                                                                                                                                                                                                                                                                                                              |
-  | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | a thread                   | the thread was made; it got its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and where each earlier comment stands on it; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
-  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear                                                                 |
-  | a thread that is a unit's  | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                   |
-  | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                   |
-  | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended; numbers were reserved                                                                                                                                                      |
+  | In the log of              | Events                                                                                                                                                                                                                                                                                                                                                             |
+  | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | a thread                   | the thread was made; it got its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
+  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear                                                                |
+  | a thread that is a unit's  | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                  |
+  | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                  |
+  | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended; numbers were reserved                                                                                                                                                     |
 
   The issue that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
@@ -367,7 +367,7 @@ serialization of a projection".
   reads it again first, so a run that ended after the merge and before its
   next call goes on from a pull request that reads as merged.
 - **What a user sets is a key of the settings file**
-  ([0007](0007-one-server-per-user-is-started-by-the-first-command.md)),
+  ([0007](0007-one-server-per-user-is-started-by-the-user.md)),
   also what a stage asks for, such as the model of each subagent's role,
   which the seed asks for once. The server writes the file, so a command
   in a sandbox can set a key.
@@ -379,8 +379,8 @@ serialization of a projection".
   `planned`, and a postmortem `waiting` or `recorded`, at the same moments
   as before. The program writes the event when the step that earns the
   state is called, and it writes `approved` and `reviewed` only where, for
-  the unit's run of that stage, the latest message of the name that the
-  step rests on holds the owner's approval
+  the unit's run of that stage, the latest message of the review that the
+  step asked for holds the owner's approval
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). No session
   edits a state. Where a state is wrong, the owner sets it in a terminal
   with `katai state set`, which is an event too. That command refuses to
@@ -538,7 +538,7 @@ serialization of a projection".
   the text of every answer stay in the folder. A backup of `<data>` holds
   everything.
 - One server at a time may write a data folder, which its lock keeps
-  ([0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
+  ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
   A second server on the same folder would give numbers twice.
 - A command that views is no event, so the logs do not say that a session
   only looked.

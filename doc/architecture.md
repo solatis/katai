@@ -93,10 +93,10 @@ is `%APPDATA%\katai\config.yaml`. Everything below them is the same.
   request and prints the answer
   ([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 - **The server** is the same binary run as `katai serve`, one per user. The
-  first command that finds none starts it, and it listens where the
+  user starts it, a command that finds none says so, and it listens where the
   settings say, which is a port of the loopback address where they say
   nothing
-  ([0007](adr/0007-one-server-per-user-is-started-by-the-first-command.md)).
+  ([0007](adr/0007-one-server-per-user-is-started-by-the-user.md)).
   It alone writes the logs.
 - **The state** is in the server's memory. It is built from the logs of
   events, one per thread, which lie in the folders of the threads and the
@@ -119,21 +119,22 @@ is `%APPDATA%\katai\config.yaml`. Everything below them is the same.
 Every command names a thing first and what is done to it second (owner,
 2026-12-08, "Thing first").
 
-| Command                                                                        | Who runs it                    | What it does                                                                                       |
-| ------------------------------------------------------------------------------ | ------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `katai message post <file> [--thread <thread>] [--revises <number>]`           | any session                    | Checks the document, reads its embeds from git, posts it into a thread, prints its number, returns |
-| `katai message post <file> --stage <stage> --unit <unit> [--revises <number>]` | a session in a stage           | The same, into the thread of the unit, for the run of that stage. A step prints this command       |
-| `katai message view <number>`                                                  | any session                    | Prints one message and each reply to it                                                            |
-| `katai thread list [--all]`                                                    | any session                    | Prints the threads of this repository, or of all, with what is open in each                        |
-| `katai thread view (<thread> \| --unit <unit>)`                                | any session                    | Prints a thread's messages and replies in order                                                    |
-| `katai step <stage> open [--unit <unit>] [--<fact> <value>]...`                | a session in a stage           | Reads the repository, starts or resumes the run, prints the first step that applies                |
-| `katai step <stage> <step> --unit <unit> [--<fact> <value>]...`                | a session in a stage           | Records how the last step ended and what the session reported, prints the step                     |
-| `katai status`                                                                 | anyone                         | Prints where each unit of the repository stands                                                    |
-| `katai models set <agent> <role>=<model>`                                      | a session                      | Records the model of a subagent's role, which the seed asks for once                               |
-| `katai session next`, `handed`, `refused`, `changed`                           | an adapter                     | Asks for what is due for a session, and tells the server what became of it and of the session      |
-| `katai state set ...`                                                          | the owner                      | Sets the state of a unit or an issue that is wrong, in a terminal                                  |
-| `katai install <agent>...`, `katai uninstall <agent>...`                       | the user                       | Writes or removes what katai needs in an agent                                                     |
-| `katai serve`, `katai server stop`, `katai server restart`                     | the first command, or the user | Runs the server, stops it, and restarts it after an update                                         |
+| Command                                                              | Who runs it          | What it does                                                                                       |
+| -------------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------- |
+| `katai message post <file> [--thread <thread>] [--revises <number>]` | any session          | Checks the document, reads its embeds from git, posts it into a thread, prints its number, returns |
+| `katai message post <file> --stage <stage> --unit <unit>`            | a session in a stage | The same, into the thread of the unit, for the run of that stage. A step prints this command       |
+| `katai message post <file> --for-review <number>`                    | a session in a stage | The same, for a review that a step asked for, which the approval is then read from                 |
+| `katai message view <number>`                                        | any session          | Prints one message and each reply to it                                                            |
+| `katai thread list [--all]`                                          | any session          | Prints the threads of this repository, or of all, with what is open in each                        |
+| `katai thread view (<thread> \| --unit <unit>)`                      | any session          | Prints a thread's messages and replies in order                                                    |
+| `katai step <stage> open [--unit <unit>] [--<fact> <value>]...`      | a session in a stage | Reads the repository, starts or resumes the run, prints the first step that applies                |
+| `katai step <stage> <step> --unit <unit> [--<fact> <value>]...`      | a session in a stage | Records how the last step ended and what the session reported, prints the step                     |
+| `katai status`                                                       | anyone               | Prints where each unit of the repository stands                                                    |
+| `katai models set <agent> <role>=<model>`                            | a session            | Records the model of a subagent's role, which the seed asks for once                               |
+| `katai session next`, `handed`, `refused`, `changed`                 | an adapter           | Asks for what is due for a session, and tells the server what became of it and of the session      |
+| `katai state set ...`                                                | the owner            | Sets the state of a unit or an issue that is wrong, in a terminal                                  |
+| `katai install <agent>...`, `katai uninstall <agent>...`             | the user             | Writes or removes what katai needs in an agent                                                     |
+| `katai serve`                                                        | the user             | Runs the server in the foreground, until the user stops it                                         |
 
 The commands of messages and threads are general purpose. Any session runs
 them, inside a stage or outside one, in any repository or folder, and a
@@ -155,9 +156,11 @@ the owner. The session gives the title when it knows enough, and the
 owner can change it on the web. A `<thread>` is the number of a thread
 outside a stage. The thread of a unit is named only by `--unit <unit>`,
 with the number of its thread, and a `<thread>` that would reach it is a
-fault. A post is inside a stage exactly where its command names a stage.
-`--revises` names the message that a post revises, and a step prints it
-where its run posted that review before.
+fault. A post is inside a stage exactly where its command names a stage or the
+request of a review. `--revises` names the message that a post outside a
+stage revises. A review that a step asks for is posted with
+`--for-review <number>`, the number of that request, and a second post
+for the same request revises the first.
 
 A command that a session or a person runs and that cannot do its work exits
 2 with one line `katai: <reason>` on standard error. What an adapter runs
@@ -214,8 +217,8 @@ that waits for it
    one revises as replaced. The
    command prints the message's number and address. A session in a stage
    ends its turn.
-4. Everything open in a browser hears of the event on its stream and
-   fetches its changed part. A message that asks something stands in the
+4. Every page that is open in a browser gets the HTML of its changed
+   region on its stream. A message that asks something stands in the
    list of what waits, and a report apart from it.
 5. The owner opens the thread. Each change of his reply is saved as a
    draft, which is a file and no event. He sends.
@@ -302,8 +305,7 @@ something and comes from a page of another name
 | `POST /threads/<id>/archive`, `/restore`                                                                                                   | The owner's archiving of a thread that he gave up, and taking it back                     |
 | `POST /threads/<id>/assign`, `POST /replies/<number>/queue`                                                                                | The owner's assignment of a thread to another session, and his queueing of a reply again  |
 | `/settings`, `POST /settings`                                                                                                              | The settings of the server, and a change of them                                          |
-| `/parts/...`                                                                                                                               | The HTML of one part, which the browser fetches again                                     |
-| `/events`                                                                                                                                  | The stream of new events                                                                  |
+| `/events`                                                                                                                                  | The stream of a page, on which the server sends the HTML of each region that changed      |
 | `/agent/hello`, `/agent/step`, `/agent/messages`, `/agent/threads`, `/agent/sessions/<agent>/<id>/next`, `/handed`, `/refused`, `/changed` | The command, for a session and for an adapter                                             |
 
 Everything on the web is HTML from a template. A part that shows state

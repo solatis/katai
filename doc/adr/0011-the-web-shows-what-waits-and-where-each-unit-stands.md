@@ -76,7 +76,14 @@ The web has these in its first version:
   posted it, and each reply shows whether it is queued, given, handed or
   read, by which session, and when that session next called a step or
   posted. Every reply that was handed or read has a button that queues
-  it again. The thread names
+  it again. A reply that waits until its session's work is done says
+  so, and has a button "Send now" where the session's agent can take a
+  text into a turn that runs
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). A
+  revision of a message shows the comments of the message before it in
+  the margin where their part is unchanged, and the others in a list of
+  earlier comments
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The thread names
   the session that holds it, which is the one that posted into it or
   opened a stage of its unit last, with a
   control by which the owner assigns it to another session of the
@@ -95,7 +102,7 @@ The web has these in its first version:
 - **The settings.** The address that the server binds, the address that
   links are printed with, and the names that the server answers under,
   each with a control that changes it
-  ([0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
+  ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
 - **A message alone.** The document that a session posted, with the form
   of its reply ([0008](0008-a-document-is-markdown-with-marked-parts.md)),
   for a review that is long.

@@ -1,4 +1,4 @@
-# 0007. One server per user is started by the first command that needs it, and listens where the settings say
+# 0007. One server per user is started by the user, and listens where the settings say
 
 Date: 2026-12-08
 
@@ -18,6 +18,11 @@ flexible setups? [...] what we should do is idiomatic system integration.
 the loopback port could work, but we really shouldn't force the user into
 that direction. simple things should be simple, complex things should be
 possible" (owner, 2026-12-08).
+
+An audit of the whole design then counted what a server costs that a
+command starts, and the owner picked "The user starts it, with
+`katai serve`" over the first command (owner, 2026-12-09). The same day he
+had picked a restart by hand over a server that updates itself.
 
 What the research found, and what this record has to live with:
 
@@ -39,18 +44,21 @@ What the research found, and what this record has to live with:
 One server per user serves every repository, unit and session of that user
 (owner, 2026-12-08). It is the command `katai serve`.
 
-- **The first command starts it** (owner, 2026-12-08). A command that a
-  session or a person runs and that finds no server starts one as a process
-  of its own, which outlives the command, waits until it answers, and goes
-  on. A lock in the data folder lets two commands at once start one server,
-  and keeps a second server from the folder. The lock is one file that is
-  never replaced or removed. The record of the server is a hint that a
-  command checks by asking the server, and no lock.
-  The server writes a record of itself into the data folder: its process,
-  its address, its build and the path that it was started by.
-- **`katai serve` also runs by hand**, in a terminal or under whatever the
-  user runs their programs with. A command then finds that server and
-  starts none.
+- **The user starts it** (owner, 2026-12-09). `katai serve` runs in the
+  foreground, in a terminal or under whatever the user runs their programs
+  with. Whoever started it stops it and starts it again, as with any
+  program. No command of katai starts, stops or restarts a server.
+- **A command that finds no server says so.** It prints one line that
+  names the address that it asked and the command `katai serve`, and
+  exits 2. It is the same for every session, in a sandbox or outside one.
+  What an adapter runs stays silent
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+- **One server per data folder.** A lock in the data folder keeps a second
+  `katai serve` from the folder: it says that a server runs there, and
+  exits. The lock is one file that is never replaced or removed. The
+  server writes a record of itself into the data folder: its process, its
+  address and its build. The record is a hint that a command checks by
+  asking the server, and no lock.
 - **Where it listens is a setting.** Without settings the server listens on
   the loopback address, on port 5282, which is the simple case: the pages
   open on the same machine. A user who wants more names the address to
@@ -110,12 +118,11 @@ One server per user serves every repository, unit and session of that user
   file of the data folder: an event in a log, or one of the files that
   the record of the state names
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
-- **It runs until it is stopped.** `katai server stop` stops it. It does
-  not end by itself while nothing is open, because the page that shows
-  where each unit stands has to answer, and the next command would only
-  start it again.
+- **It runs until the user stops it.** It does not end by itself while
+  nothing is open, because the page that shows where each unit stands has
+  to answer.
 - **A crash, or a restart of the machine.** Nothing starts the server until
-  the next command of a session or a person. An open page shows that it
+  the user does. An open page shows that it
   lost the server, and connects again when one is there. The owner loses
   what he typed since the last save of his draft, which happens a second
   after each change. A session that waits for a reply keeps waiting,
@@ -125,24 +132,16 @@ One server per user serves every repository, unit and session of that user
   don't support self-updates (as of now). This may change in the future,
   but not a feature of the first version" (owner, 2026-12-09). It is the
   same on every system.
-  - `katai server restart` stops the running server and starts the one of
-    the binary that was called, as the first command starts one. A user
-    who runs `katai serve` in a terminal, or under a program of their
-    own, restarts it there.
-  - After an update of the package the user runs `katai install` again
-    ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)),
-    and `katai install` restarts a running server of a lower version at
-    its end.
+  - After an update of the package the user stops `katai serve` and
+    starts it again, where they run it, and runs `katai install` again
+    ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
   - Until the restart the old server runs. Every command sends its
     version with its first request. A command talks to the server where
     both have the same number of the interface, whichever of the two is
     newer. Where the numbers differ, it exits 2 with one line that names
-    both versions and `katai server restart`. So an old binary that
-    still lies on a `PATH` cannot end a server whose logs it could not
-    read.
-  - Inside a sandbox `katai server restart` restarts nothing, because a
-    command there can end a server and cannot start one. It says in one
-    line that it is run in a terminal, and exits 2.
+    both versions and says that `katai serve` has to be started again.
+    No command ends a server, so an old binary that still lies on a
+    `PATH` cannot end one whose logs it could not read.
   - The new server reads the events of older versions as the newest and
     writes no log again
     ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
@@ -152,16 +151,20 @@ One server per user serves every repository, unit and session of that user
   a folder for all three, or its environment variable. So it never meets
   the installed server, and its page of settings never writes the user's
   file.
-- **What an adapter runs never starts a server.** The command that the
-  plugin's module runs for what is due for a session
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)) stays
-  silent where no server answers, so a session that never used katai
-  starts nothing.
-- **Inside a sandbox a command starts no server.** Where a command runs in
-  an agent's sandbox, it says in one line that no server answers and that
-  `katai serve` starts one, and exits 2.
 
 ## Rejected alternatives
+
+- A server that the first command starts in the background, which the
+  owner pictured first and this record held until the audit: "For now,
+  just the first command" (owner, 2026-12-08). He gave it up
+  (2026-12-09). A server that a command starts has to outlive that
+  command on three systems, two commands can start one at the same
+  moment, and a command has to wait until the server answers. A user of
+  Codex had to start the server by hand all the same, because a command
+  in Codex's sandbox can start none, and whether a server that a command
+  of Claude Code started outlives that Claude Code was never run. It also
+  needed commands that stop and restart the server, and an installer that
+  restarts it.
 
 - A service of the operating system that `katai install` writes, which was
   this record's first draft. Rejected by the owner for now: it is more to
@@ -197,28 +200,20 @@ One server per user serves every repository, unit and session of that user
 
 ## Consequences
 
-- After a restart of the machine no page answers until a session or the
-  owner runs a command of katai. A user who reads from a phone first has to
-  start `katai serve` some way of their own. The service that the owner
-  left for later closes this.
-- A user of Codex alone has to start `katai serve` in a terminal once per
-  login, because a command in Codex's sandbox starts none. The overview
-  and the README say so where they say how katai is installed. Whether a
-  rule of Codex lets katai's command run outside the sandbox, so that it
-  can start the server there, was read in Codex's documentation and not
-  run. The milestone on reaching the agents runs it.
-- While the server is down, nothing that waits starts it: an open page
-  waits for it, and so does the module of each session. A session that
-  waits for a reply goes on only after a session or a person ran a command
-  and the owner sent his reply.
-- Whether a server that a command of Claude Code started outlives that
-  Claude Code was not run. Where it does not, the next command starts it
-  again, and the pages are gone in between.
-- After an update the old server runs until something restarts it. The
+- The user starts `katai serve` once per login, in a terminal or under a
+  program of their own, before the first command of a session. The
+  overview and the README say so where they say how katai is installed.
+  Until then every command of a session stops with its one line, and no
+  page answers. The service that the owner left for later closes this.
+- While the server is down, nothing starts it: an open page waits for
+  it, and so does the module of each session. A session that waits for a
+  reply goes on only after the user started the server and the owner sent
+  his reply.
+- After an update the old server runs until the user restarts it. The
   commands work with it where the number of the interface is the same, so
   what is new in the server, such as a page, is not there until the
-  restart, and only `katai install` and the line of a refused command
-  tell the user. Where the numbers differ, every command of a session
+  restart, and only the line of a refused command tells the user. Where
+  the numbers differ, every command of a session
   stops with that line, and the commands of an adapter stay silent, so
   no reply is pushed until the restart.
 - A restart drops the streams of the open pages and the waiting requests

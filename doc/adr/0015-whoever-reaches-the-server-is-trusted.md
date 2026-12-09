@@ -8,7 +8,7 @@ The server holds the plans and the code of the owner's units, and an answer
 on its pages approves a plan or a pull request
 ([0008](0008-a-document-is-markdown-with-marked-parts.md)). Where it
 listens is the user's setting
-([0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
+([0007](0007-one-server-per-user-is-started-by-the-user.md)).
 
 The owner decided: "right now no authentication, trust is assumed if
 someone has access -- proper trust is for later, and I'm thinking of
@@ -37,7 +37,7 @@ as the owner, and can call every route, also the ones that the command
   - The names are the loopback names (`localhost`, `127.0.0.1` and
     `[::1]`), the address of the setting `bind`, the host of the setting
     `public_url`, and each name of the setting `hosts`
-    ([0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
+    ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
   - A request whose `Host` names anything else is refused, with one line
     that names the setting.
   - A request of a browser that changes something is also refused where
@@ -107,7 +107,7 @@ one, and no more than this:
 - A setup that reaches the server under a name that no setting holds gets
   a refusal that names the setting. The owner adds the name in the file
   or on the page of the settings
-  ([0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
+  ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
 - What stands in front of the server can pass the name of a request on or
   replace it by the loopback one. Both pass the check of `Host`, and the
   `Origin` of the browser then has to be a known name, which the host of

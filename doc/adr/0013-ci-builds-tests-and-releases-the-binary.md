@@ -123,7 +123,7 @@ update is the package's update and `katai install` again.
   folder meets what differs between them at once: how a file is renamed
   and locked, and where a user's folders lie
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md),
-  [0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
+  [0007](0007-one-server-per-user-is-started-by-the-user.md)).
 - **Windows is tested by CI alone**: "the only way we can/will run
   windows is through CI. Linux we could theoretically test through local
   docker, but probably also mostly through CI" (owner, 2026-12-09). CI

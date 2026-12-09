@@ -16,9 +16,9 @@ to 2026-12-05), and they hold.
 What changes is what is installed. The steps are in a binary
 ([0010](0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md)),
 a session reaches it by one command
-([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)), a
-server is started by the first command
-([0007](0007-one-server-per-user-is-started-by-the-first-command.md)), and each agent
+([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)), the
+user starts a server
+([0007](0007-one-server-per-user-is-started-by-the-user.md)), and each agent
 needs what lets katai know and reach its sessions
 ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 
@@ -49,9 +49,10 @@ What an install writes:
 | The settings katai needs         | the data folder as an additional directory                                                                                             | the sandbox's network access, the data folder as a writable root, and the feature for a subagent's model            |
 | The handover                     | the check of the handover plugin, and the offer to install it                                                                          | none                                                                                                                |
 
-An install writes no service of the operating system. The first command
-starts the server, and a service is left for later as a choice of the user
-(owner, 2026-12-08).
+An install writes no service of the operating system and starts no
+server. The user starts `katai serve`, and a service is left for later as
+a choice of the user (owner, 2026-12-08 and 2026-12-09). At its end the
+install prints that command.
 
 For Claude Code the install writes one plugin and checks another. katai's
 own plugin, the folder `~/.claude/skills/katai/`, is a file that the
@@ -95,10 +96,10 @@ decided it:
   agent was read and not run. CI tests the installer on Windows against a
   scratch home, and no agent is run there
   ([0013](0013-ci-builds-tests-and-releases-the-binary.md)).
-- At its end `katai install` restarts a running server of a lower
-  version than its own, because an update is a restart by hand and the
-  user runs `katai install` after each update
-  ([0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
+- `katai install` restarts no server. Where a server of a lower version
+  than its own runs, it says at its end that `katai serve` has to be
+  started again
+  ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
 
 ## Rejected alternatives
 
@@ -125,9 +126,9 @@ decided it:
 ## Consequences
 
 - A user installs twice: the binary by a package, and katai into each
-  agent by `katai install`. After an update of the binary the user runs
-  `katai install` again, which also restarts the server, and a command
-  that finds older files in its agent says so.
+  agent by `katai install`. After an update of the binary the user starts
+  `katai serve` again and runs `katai install` again, and a command that
+  finds older files in its agent says so.
 - The rule `Bash(katai:*)` approves every command of katai in every
   session of Claude Code, also where no stage is open.
 - The plugin's module runs in every session of a Claude Code that loads

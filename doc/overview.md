@@ -35,8 +35,8 @@ its merge. `architecture.md` says how the program does it, and
 
 katai is one program, `katai`.
 
-- Its **server** runs on the owner's machine from the first command of
-  katai on. It keeps where every unit stands, and it serves the web view.
+- Its **server** runs on the owner's machine. The owner starts it with
+  `katai serve`. It keeps where every unit stands, and it serves the web view.
 - Its **commands** run in a session. A session runs `katai` to get its next
   step and to post a message for the owner.
 - Its **web view** is where the owner reads and replies. It works on a
@@ -101,8 +101,8 @@ the threads of every repository and posts only into those of its own.
 ## What lies on the owner's machine
 
 - The program `katai`, installed by a package.
-- The server, a process that the first command of katai starts and that
-  runs until it is stopped.
+- The server, a process that the user starts with `katai serve` and that
+  runs until the user stops it.
 - `~/.local/share/katai/`, with one folder per repository and in it one
   folder per thread. A unit is a thread. Its folder is called by its
   number and never moves, and a file beside the folders says what each
@@ -124,10 +124,10 @@ the threads of every repository and posts only into those of its own.
    PowerShell.
 2. Run `katai install claude-code codex`, with the agents in use. It lists
    the settings that each agent still needs and asks once.
-3. Type `katai-start` with a piece of work in a session. The first command
-   of katai starts the server and prints the address of its web view. In
-   Codex a command runs in a sandbox and starts no server, so a user of
-   Codex runs `katai serve` in a terminal first, once per login.
+3. Run `katai serve` in a terminal, or under whatever runs your programs,
+   once per login. It prints the address of its web view. No command
+   starts the server, and one that finds none says so.
+4. Type `katai-start` with a piece of work in a session.
 
 ## Reading from another device
 

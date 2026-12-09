@@ -35,7 +35,7 @@ of it.
 | [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)                | A session talks to the program by the command `katai`, and any session posts a message with general commands           |
 | [0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md) | The state is one log of events per thread, the documents are Markdown files, and there is no database                  |     |
 | [0006](0006-katai-identifies-each-session-and-reaches-it.md)                       | katai identifies each session by its agent's own id and pushes the owner's replies into it                             |
-| [0007](0007-one-server-per-user-is-started-by-the-first-command.md)                | One server per user is started by the first command that needs it, and listens where the settings say                  |
+| [0007](0007-one-server-per-user-is-started-by-the-user.md)                         | One server per user is started by the user, and listens where the settings say                                         |
 | [0008](0008-a-document-is-markdown-with-marked-parts.md)                           | A document is Markdown with marked parts, a reply is typed, and a comment keeps its place                              |
 | [0009](0009-pages-are-rendered-on-the-server.md)                                   | Pages are rendered on the server, follow the events by a stream, and a stage picks a layout                            |
 | [0010](0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md)         | The steps are a typed table in the program, and the texts are the ported files                                         |

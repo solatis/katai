@@ -81,7 +81,7 @@ server.
   documentation and not run. The first issue that parses a document tests
   both.
 - katai's own settings are a YAML file, which the owner picked
-  ([0007](0007-one-server-per-user-is-started-by-the-first-command.md)),
+  ([0007](0007-one-server-per-user-is-started-by-the-user.md)),
   and the server changes it and keeps its comments. A crate for that,
   yaml-edit, was read in its documentation and not run, and it is young.
   The issue that builds the page of the settings runs it, and where it

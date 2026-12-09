@@ -265,29 +265,38 @@ the commit or the checkout is gone
 - **A message can be revised.** A revision is a new message that names
   the one it revises, with `--revises <number>`. Two files of one name in
   one thread are two messages unless the second says so. Inside a stage
-  the step prints that option, where the run already posted the review
-  that the step posts again, so a session adds it nowhere by itself. The
-  message that it names has to be in the same thread and not replaced
+  no session adds that option: a post for a review's request that
+  already holds a message revises that message (below). The
+  message that is revised has to be in the same thread and not replaced
   already, or the post is a fault. So a message has one revision at most,
   and the revisions of a review are one chain. A message that is revised
   is `replaced`, whether it was still open or the owner had answered all
   of it. The form of the new message shows the draft of the replaced one, which
   is not moved
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
-  with each comment placed again and each pick kept where the new message offers a choice
-  whose whole line is the same. A choice that kept its label and changed
+  with each pick kept where the new message offers a choice whose whole
+  line is the same, and each comment of the draft offered beside the
+  form, on the words that it was made on. A choice that kept its label and changed
   its words is no longer picked, and the form says that it changed. The
   replaced message says that a revision waits, takes no reply and refuses
   a further save of its draft.
-- **A step names the message that it rests on.** The step of a stage that
-  posts a message for an approval prints the path that the session writes
-  and the command that posts it. The stage's table gives that path, and
-  where a step runs once per issue the file's name carries the issue, as
-  `<issue>-review.md`. The step that follows the approval checks the
-  latest message of that name that was posted for the unit's run of that
-  stage. So no session picks by mistake which message counts. A session
-  may post any other message beside it, and such a message approves
-  nothing.
+- **A step asks for a review, and that request has a number.** The step
+  of a stage that posts a message for an approval prints the path that
+  the session writes and the command that posts it, which carries the
+  number of the request:
+  `katai message post <file> --for-review <number>`. The number is the
+  one of the step's own event
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  From it the server knows the unit, the run, the issue and the review
+  that the post serves, so the command names no stage and no unit. The
+  server keeps the posted message under its request, and a post for a
+  request that already holds a message revises that message. The step
+  that follows the approval checks the latest message of its request. So
+  no session picks by mistake which message counts, and no file's name
+  decides it. A session may post any other message beside it, and such a
+  message approves nothing. This record first found the message by the
+  name of its file, which an audit of the design replaced (owner,
+  2026-12-09).
 - **A message of a stage keeps what the owner saw.** Its event names the
   commits of its embeds, and the kept version of the unit's files at the
   moment of the post
@@ -372,8 +381,8 @@ the commit or the checkout is gone
   whole part.
 
 - The program acts on the typed reply. A step that follows an approval is
-  refused unless a reply to the latest message of the name that it rests
-  on, posted for the unit's run of that stage, gave the decision `approve`
+  refused unless a reply to the latest message of the review that it
+  asked for gave the decision `approve`
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
   so no session judges from words whether a reply approves, and a reply to
   a message that was revised since approves nothing. The session still
@@ -438,18 +447,24 @@ selection that runs over several parts becomes one anchor per part.
 
 The server places an anchor, because it drew the text that the owner
 selected. An anchor keeps what the owner selected, as he selected it, for
-good. When a message revises an earlier one, each anchor of each comment
-on that one and on every message of its chain is placed again in the part
-of the same id, and the place is kept per anchor and per message, in the
-event of the post that placed it, so a later fix of the placing changes
-no place that the owner saw: `exact`
-where the words stand where they stood, `moved` where they stand elsewhere
-in the part, `outdated` where the part is there and the words are gone or
-cannot be told from others, and `unplaced` where the part is gone. An
-anchor on a whole part is `exact` while the part is there. No anchor is
-drawn on words that differ from the ones it quotes, each carried comment
-shows the words it was made on, and the message lists every comment
-without a place with its words.
+good, and it belongs to the message that he read.
+
+**A comment stays on the revision that the owner read.** A revision of a
+message places nothing again and keeps no place of its own. It shows a
+comment of an earlier message of its chain in the margin where the part
+of the same id is unchanged since the message that he read. Where the
+part changed or is gone, the comment stands in a list of earlier
+comments, with the words that it was made on and a link to the passage
+in the message that he read. No anchor is drawn on words that differ
+from the ones it quotes.
+
+This record first placed every anchor again on every revision, as exact,
+moved, outdated or unplaced, and kept each place for good. An audit of
+the design replaced that, and the owner picked "A comment stays on the
+revision that you read" (2026-12-09). What he gives up: an edit elsewhere
+in a part moves a comment on that part out of the margin into the list.
+A place that follows the words comes back with a review where that
+hurts.
 
 ## Rejected alternatives
 
@@ -537,11 +552,10 @@ without a place with its words.
   frame on asking is rewritten for it when the stage is ported.
 - The form of a section's braces is one that not every viewer of Markdown
   draws. Such a viewer shows the braces as text at the end of the heading.
-- A plain paragraph has no id. A comment on it is `outdated` once its words
-  are rewritten.
-- The anchors of a revised message rest on the session keeping its ids. A
-  section that gets a new id leaves its earlier comments unplaced, and the
-  owner reads them in a list.
+- A comment shows in the margin of a revision only while its part is
+  unchanged, and that rests on the session keeping its ids. A section
+  that gets a new id, or any edit in the part, moves its earlier comments
+  into the list.
 - An anchor is found by its words. Where a revision takes the quoted
   words away and a later one writes the same words with the same
   neighbours into the same part about another thing, the comment is drawn
@@ -586,9 +600,8 @@ without a place with its words.
 - A session that passes `--stage` and `--unit` by its own choice posts
   into that unit's thread, and holds it from then on.
 - A post of a stage that is run again, because its answer was lost, is
-  one message: where the latest message of that name in the unit's run
-  holds the same bytes, also as the revision that the command asks for,
-  the command gets the number of that message again.
+  one message: where the latest message of the same request holds the
+  same bytes, the command gets the number of that message again.
 - The same file posted twice outside a stage without `--revises` leaves
   two open messages. The first stays open until the owner answers or
   skips what it asks.

@@ -11,7 +11,7 @@ long path, and the installer wrote one permission rule per path.
 
 The program is now one binary with a long-lived server
 ([0001](0001-katai-is-one-program-with-a-web-view.md),
-[0007](0007-one-server-per-user-is-started-by-the-first-command.md)). A session has to
+[0007](0007-one-server-per-user-is-started-by-the-user.md)). A session has to
 reach it, and the program has to know which session calls, so that an answer
 finds that session
 ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
@@ -64,7 +64,7 @@ reads which session calls from the environment that the agent gives it,
 does the reads of git and GitHub in the session's checkout, sends its
 request to the server at the address that the settings name, which is the
 loopback address where they name none
-([0007](0007-one-server-per-user-is-started-by-the-first-command.md)),
+([0007](0007-one-server-per-user-is-started-by-the-user.md)),
 prints the answer and ends.
 Every command that a session runs returns at once. Nothing waits in a call
 for the owner (owner, 2026-12-08). The one request that waits is the
@@ -82,8 +82,10 @@ picked the words "Thread, message, reply"):
 ```
 katai message post <file.md> [--thread <thread>] [--revises <number>]
                                                   realtime: post, print the message's number, return
-katai message post <file.md> --stage <stage> --unit <unit> [--revises <number>]
+katai message post <file.md> --stage <stage> --unit <unit>
                                                   the same inside a stage, as a step prints it
+katai message post <file.md> --for-review <number>
+                                                  a review that a step asked for, as the step prints it
 katai message view <number>                       manual: one message and each reply to it
 katai thread list [--all]                         manual: the threads of this repository, or of all
 katai thread view (<thread> | --unit <unit>)
@@ -143,8 +145,11 @@ katai status                                     where each unit of this reposit
 - A message goes into a thread. A step of a stage prints the command that
   posts, with the stage and the unit, as
   `katai message post <file> --stage plan --unit 41`, and the
-  message goes into the unit's thread. A post is inside a stage exactly
-  where its command names one. Outside a stage the session names the
+  message goes into the unit's thread. A review that a step asks for is
+  posted with the number of that request,
+  `katai message post <file> --for-review 4809`, from which the server
+  knows the stage and the unit. A post is inside a stage exactly where
+  its command names a stage or such a request. Outside a stage the session names the
   thread with `--thread`, or the message starts one
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
 - A step ends with the command of each way it can end, as in the first
@@ -229,7 +234,7 @@ katai status                                     where each unit of this reposit
   Whether a session outside a stage asks the owner through katai at all is
   the user's own instruction to the agent.
 - The commands of the adapter and of the owner follow the same pattern:
-  `katai session next`, `katai server stop`, `katai models set`,
+  `katai session next`, `katai models set`,
   `katai state set`.
 - The command has two halves. The half that runs in the session reads the
   checkout with the user's credentials, and the server keeps the state. The

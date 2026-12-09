@@ -204,6 +204,27 @@ Then run: katai step plan open --unit 41
     more, also where it was never handed. A reply that was handed and
     not read still waits: where the thread moves, a view of the session
     that holds it then prints it as new.
+- **A reply waits until the session's work is done, unless the owner
+  sends it now.** "by default, sending a message should wait until the
+  session's work is done. Very often it sends a message, but continues
+  doing other work, and we wouldn't want to disrupt that process (too
+  much). The user has an additional button to override, 'send now',
+  after it has submitted its reply" (owner, 2026-12-09).
+  - The server gives a pushed text to an adapter only for a session that
+    is idle, and the web says that the reply waits for the session's
+    work.
+  - A reply that waits this way has a button "Send now", where the
+    session's adapter can put a text into a turn that runs. The server
+    then gives the text at once, marked as sent now, and the adapter
+    submits it into the running turn.
+  - Claude Code's module tells the server whether a turn runs, and
+    submits at any time. That a prompt which a plugin submits into a
+    running turn reaches that turn was not run, and the probe before the
+    data layer runs it.
+  - Codex takes a text only for after its turn: `codex queue` stores it,
+    and Codex starts it when the turn has ended. So a session of Codex
+    shows no such button. The server does not know whether a turn runs
+    there, and a reply reads as handed from the moment it is stored.
 - **The replies of one thread are handed in the order in which the owner
   sent them.** The server gives the next one only when the one before it
   is handed.
@@ -280,7 +301,8 @@ because a process that a module starts does not have it in its environment
    the owner stopped the session until he types again, it runs
    `katai session refused`. Where the session is no longer idle when the
    text comes, it submits nothing and reports nothing, and the reply is
-   queued again after its minute.
+   queued again after its minute. A text that the server marked as sent
+   now is the exception: the module submits it into the turn that runs.
 3. It runs `katai session changed` at a clear, with the id before and
    after, at a compaction and at the session's end. A clear is a
    conversation that a new and empty one replaces in the same process,
@@ -298,7 +320,7 @@ Where the command fails, or no server takes its request, the command
 prints nothing and the module asks again later. No server takes a request
 where none answers in time, and where the one that answers speaks another
 number of the interface
-([0007](0007-one-server-per-user-is-started-by-the-first-command.md)). No
+([0007](0007-one-server-per-user-is-started-by-the-user.md)). No
 error of katai becomes a prompt.
 
 Two things that the module tells must not be lost, because it tells each
@@ -341,10 +363,10 @@ start and before it answers any request of an adapter.
   changes nothing the second time.
 
 The four commands keep their form over the versions of katai, so a module
-that a session loaded before an update works with the command after it. A
-command of the adapter never starts a server and never restarts one.
-After an update the server is restarted by hand
-([0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
+that a session loaded before an update works with the command after it. No
+command starts a server, and one of the adapter stays silent where none
+answers. After an update the user restarts the server
+([0007](0007-one-server-per-user-is-started-by-the-user.md)).
 Until then the adapter's commands talk to the old server where both have
 the same number of the interface, and stay silent where they do not, so
 no reply is pushed in that case until the restart.
