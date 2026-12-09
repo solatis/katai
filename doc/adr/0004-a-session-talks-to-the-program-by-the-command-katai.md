@@ -92,11 +92,11 @@ katai thread view (<thread> | --unit <unit>)
 
 The owner picked the four commands by their names. The options were added
 after two attacks on the design, because a unit's thread must not be
-reached by a collision of names
+reached by mistake
 ([0008](0008-a-document-is-markdown-with-marked-parts.md)). A `<thread>` is
-the slug or the number of a thread outside a stage, and a `<unit>` is the
-slug of a unit, or the number of its thread, which it has before it has a
-slug. A session holds a
+the number of a thread outside a stage, and a `<unit>` is the number of a
+unit's thread. Nothing else names a thread: it has a title for the owner,
+which no command takes. A session holds a
 thread from its post into it, and the thread of a unit from its `open` of
 a stage of that unit. No command exists only to take one or to
 hand one on: the owner assigns a thread on the web
@@ -139,7 +139,7 @@ katai status                                     where each unit of this reposit
   or create friction" (owner, 2026-12-08).
 - A message goes into a thread. A step of a stage prints the command that
   posts, with the stage and the unit, as
-  `katai message post <file> --stage plan --unit feed-paging`, and the
+  `katai message post <file> --stage plan --unit 41`, and the
   message goes into the unit's thread. A post is inside a stage exactly
   where its command names one. Outside a stage the session names the
   thread with `--thread`, or the message starts one

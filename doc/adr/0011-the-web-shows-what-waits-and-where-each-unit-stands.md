@@ -44,9 +44,8 @@ The web has these in its first version:
 
 - **What waits for you.** One list names every open message, by
   repository and then by thread, the oldest first, each with its title and
-  how long it waits. A thread of a unit names the unit and its stage. A
-  thread outside a stage has the name that its session gave it, or its
-  title and its number
+  how long it waits. A thread stands with its number and its title, and the
+  thread of a unit with its stage as well
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). Below them
   the list names each reply that no agent took yet, as not delivered. Apart from what waits it names the messages that ask
   for nothing, which are reports. Below those stand the units in flight.
@@ -64,8 +63,8 @@ The web has these in its first version:
   What waits for you
 
   katai
-    feed-paging (unit, plan stage)       Review of the plans          12 min
-    review-server                        Two questions on commands     3 min
+    41 Paging for the feed (unit, plan)  Review of the plans          12 min
+    44 Review server                     Two questions on commands     3 min
   dotfiles
     Tidy the shell profile               One question                  1 h
   ```

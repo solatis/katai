@@ -103,7 +103,8 @@ the threads of every repository and posts only into those of its own.
   runs until it is stopped.
 - `~/.local/share/katai/`, with one folder per repository and in it one
   folder per thread. A unit is a thread. Its folder is called by its
-  number and never moves, and a link beside it carries its name. It holds
+  number and never moves, and a file beside the folders says what each
+  thread is called. It holds
   the unit's seed report, its plans, its other documents, the messages, the
   owner's replies as text, every version of each file, and the log of
   what happened in the unit, one event per line. There is no database:

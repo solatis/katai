@@ -114,14 +114,13 @@ message that it answers and the thread
 ([0008](0008-a-document-is-markdown-with-marked-parts.md)):
 
 ```
-katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit feed-paging
+katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit 41, "Paging for the feed"
 ```
 
 - The text is put together when the reply is given to an adapter, and not
   when it is queued, so its last line fits where the unit stands then.
 - **In the thread of a unit the text ends with one line, the command that
-  resumes the unit**: `katai step <stage> open --unit <unit>`, with the
-  unit's number where it has no slug yet. The stage is the one that the
+  resumes the unit**: `katai step <stage> open --unit <number>`. The stage is the one that the
   unit is in when the text is given, also where the reply answers a
   message of an earlier stage or is the owner's own words. A unit with no
   run in flight gets no such line. The command prints the step that the

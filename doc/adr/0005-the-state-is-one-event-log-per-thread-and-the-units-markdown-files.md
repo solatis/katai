@@ -97,13 +97,13 @@ forgotten at a restart is in the server's memory alone.
   that builds each part makes the list exact. What it holds, by what the
   first form of this record kept in tables:
 
-  | In the log of              | Events                                                                                                                                                                                                                                                                                                                                                                          |
-  | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | a thread                   | the thread was made; it got its slug or its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and where each earlier comment stands on it; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
-  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear                                                                                                                                          |
-  | a thread that is a unit's  | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                               |
-  | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                               |
-  | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended; numbers were reserved                                                                                                                                                                  |
+  | In the log of              | Events                                                                                                                                                                                                                                                                                                                                                              |
+  | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | a thread                   | the thread was made; it got its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and where each earlier comment stands on it; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
+  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear                                                                                                                              |
+  | a thread that is a unit's  | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                   |
+  | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                   |
+  | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended; numbers were reserved                                                                                                                                                      |
 
   The issue that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
@@ -237,11 +237,14 @@ serialization of a projection".
   its state, the session that holds it, each message with what it asks
   and whether it is open, each reply with its decision and where it is on
   its way, and the number of the last event that it includes.
-- **`<data>/threads.jsonl` lists every thread**, one line each, also the
-  ones that are long finished: its number, its folder, its repository and
-  unit, its title, when it started, the number and the time of its last
-  event, and whether something in it waits for the owner. It is one file
-  that a person or an agent searches to find a thread of last month.
+- **`threads.jsonl` lies beside each folder `threads/`** and lists every
+  thread of that repository, one line each, also the ones that are long
+  finished: its number, its title, whether it is a unit and in which
+  stage, when it started, the number and the time of its last event, and
+  whether something in it waits for the owner. A thread's folder is its
+  number, so this file is where a person or an agent who lists the
+  repository's folder reads which thread is which, and finds a thread of
+  last month.
 - **The server writes them and never reads them.** The owner picked "Only
   written". After an event of a thread the server writes that thread's
   `thread.json` whole, and `threads.jsonl` whole where a line changed.
@@ -270,25 +273,19 @@ serialization of a projection".
   posts for the owner lie in the unit's folder, with the readers' files
   in `checks/`. A unit keeps every file, and no stage deletes one.
 - **A thread's folder is its number, for life.** It lies below the folder
-  of its repository, as
-  `<data>/repos/<host>/<owner>/<repo>/threads/<number>/`, and it is made
-  with the thread and never moved or renamed. A unit is a thread, so the
-  folder of a unit is the folder of its thread, and there is no other
-  folder for a unit or for a run. A thread of a folder that is no
-  repository lies in `<data>/threads/<number>/`, and its first event
-  keeps the path of the folder that the command ran in. The owner picked
-  the folders by repository, and for a thread's folder "A, links by
-  name" (owner, 2026-12-09).
-- **The names are links.** A thread has a slug and a title
-  ([0008](0008-a-document-is-markdown-with-marked-parts.md)), and both can
-  change. Beside `threads/` the server keeps a folder `by-name/` with one
-  link per thread that has a slug, as
-  `by-name/0041-feed-paging -> ../threads/0041`. It makes the link when
-  the thread gets its slug and replaces it at a rename. The server writes
-  the links and never reads them, as it does the summaries, and makes
-  each again at its start. So a person reads the names with `ls`, a path
-  that katai printed keeps working whatever a thread is called, and a
-  link that is wrong or missing changes nothing that the server does.
+  of its repository, as `<data>/repos/feed-518cce/threads/0041/`, and it
+  is made with the thread and never moved or renamed. A unit is a thread,
+  so the folder of a unit is the folder of its thread, and there is no
+  other folder for a unit or for a run. The owner picked the folders by
+  repository and the number: "let's go for the number" (owner,
+  2026-12-09).
+- **No path holds a name.** A thread has a title
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)), which the
+  owner can change, and the title stands in `thread.json` and in
+  `threads.jsonl` and in no folder's name. So a rename moves nothing, and
+  a path that katai printed works for good. The tools that the owner
+  compared keep it the same way: each names what it stores by an id, and
+  keeps the name as data inside.
 - **Every thread's folder has the same parts**: `events.jsonl`,
   `thread.json`, `messages/` with the documents and the replies, and
   `drafts/`. A unit's folder holds the unit's documents beside them.
@@ -330,15 +327,18 @@ serialization of a projection".
   writes a file beside its place and renames it, so no reader meets half
   a reply. A log is the one file that it appends to.
 - **A repository is known by its main checkout first, and by its remote
-  second.** Its event keeps the path of its folder in the data folder,
-  which is `repos/<host>/<owner>/<repo>/` from the remote `origin` at the
-  first call, and `repos/local/<name>/` where it has no remote. A
-  repository whose folder's name another repository already has, as two
-  checkouts of one name without a remote, or a remote name that is used
-  again for another repository, gets its folder with a number behind the
-  name, so two repositories never share one. A remote that is added,
-  renamed or moved later is one more event and leaves the folder where it
-  is, so no thread loses its files.
+  second.** Its folder in the data folder is named once, at the first
+  call, by the name of the main checkout's folder and the first six
+  characters of the SHA-256 of that checkout's path, as
+  `repos/feed-518cce/`. The owner picked that form from another tool that
+  he uses (owner, 2026-12-09). So the name is readable, two repositories
+  never share a folder, also where one takes a remote name that another
+  had, and a search for `518cce` finds one repository. The event of the
+  repository keeps the folder's name. A checkout that is moved, and a
+  remote that is added, renamed or moved later, is one more event and
+  leaves the folder where it is, so no thread loses its files, and the
+  characters then no longer follow from the path. A folder that is no
+  repository is kept in the same way, by its own path.
 - **Every version of a unit's files is kept as files.** Each call of a step
   for a unit, and each post of a message of a stage, first copies each
   document of the unit's folder that changed since its last kept copy
@@ -386,12 +386,11 @@ serialization of a projection".
   run where its environment names a session of an agent, which keeps a
   session from using it by mistake.
 - **A run is found by its unit and its stage.** A call that names a unit
-  reaches the run of that unit's stage. A unit is named by its slug, or
-  by the number of its thread, which it has from its first command.
-  Before a unit has its slug, as at the start of a seed, every command
-  that a step prints names it by that number, `--unit 41`, so a session
-  that holds two such seeds reaches each, and so does a session that
-  follows another after a clear. An `open` that names no unit is what the
+  reaches the run of that unit's stage. A unit is named by the number of
+  its thread, which it has from its first command. Every command that a
+  step prints names it by that number, `--unit 41`, so a session that
+  holds two seeds reaches each, and so does a session that follows
+  another after a clear. An `open` that names no unit is what the
   owner types. For the seed it makes a new thread and starts its run. For
   a later stage it finds the unit that waits for that stage, and where
   several wait, it prints them with the command of each. Where the
@@ -400,7 +399,7 @@ serialization of a projection".
   command binds the thread to the session that calls and prints the
   replies that wait in it
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). A
-  number reaches its unit for good, also after the unit has a slug. A run
+  number reaches its unit for good. A run
   that
   is finished answers `open` with one line that says so and names the
   stage that the unit is in. A call that names the step that the run is
@@ -454,16 +453,29 @@ serialization of a projection".
 - A folder that carries the thread's name and is renamed when the name
   comes or changes, as `threads/0041-feed-paging/`. An earlier form of
   this record renamed the folder of a seed's run to the folder of its
-  unit. Rejected by the owner, who picked the links: a name comes in the
+  unit. Rejected by the owner after he weighed it: a name comes in the
   middle of a seed, when a session and its subagents hold the folder's
-  path. A path that was printed would stop working, a subagent that still
-  writes to it would make a stray folder, and a rename that a crash cut
-  would need a repair.
+  path, and a rename by the owner can meet a session at work. The server
+  knows that a session works only in Claude Code, so it could not refuse
+  such a rename for both agents.
+- Links by name beside the folders, as `by-name/0041-feed-paging`, which
+  the owner picked first and this record held for some hours. Rejected by
+  him: they rest on what a filesystem offers, which differs on Windows,
+  and a file already says the same.
+- A file per name that points to the folder. Rejected: it repeats a line
+  of `threads.jsonl`.
+- A random short id for a thread, as `7c3f9a`. It is found by a search
+  and needs no number to be reserved. Rejected by the owner, who picked
+  the number: the folders then sort by age.
 - A thread that is named by its first command, so that the folder has its
   name from the start. Rejected by the owner: "someone could say 'ticket
   1234' which isn't known to the agent then, and it would have a much
   better name if it's one or two steps further in the process" (owner,
   2026-12-09).
+- A repository's folder by its host, owner and name, as
+  `repos/github.com/acme/feed/`, which this record held. Rejected by the
+  owner for the form above. A remote name that is used again would have
+  put two repositories into one folder.
 - One folder for all threads of all repositories. Rejected by the owner:
   "We would organize things per project / repo anyway".
 - One log for everything. Rejected: a unit's history would not lie in the
@@ -561,18 +573,13 @@ serialization of a projection".
   postmortem's record. This record moves the states out of the files and
   renames one of those lines. Asked, he picked the program as the home of
   the state (owner, 2026-12-08).
-- The folders of threads are numbers, and the names are links beside
-  them. A tool that does not follow links sees numbers only, and
-  `threads.jsonl` says which is which.
-- The links are links of a filesystem, which macOS and Linux have. katai
-  has no binary for Windows
-  ([0013](0013-ci-builds-tests-and-releases-the-binary.md)). There a link
-  to a folder needs a right that a user does not have by default, so a
-  Windows version would make the names another way, such as a junction.
-  That was not looked up or run, and it comes with that version.
+- The folders of threads are numbers. Someone who lists a repository's
+  folder sees `threads/` and `threads.jsonl` side by side, and the file
+  says which number is which thread. Nothing in the storage rests on a
+  link or on another feature of one filesystem.
 - Two seeds in one checkout each have a thread and a run of their own,
   where the first katai's second seed overwrote the first one's run file.
-- A Codex session that was cleared before its unit had a slug has a new id
+- A Codex session that was cleared in the middle of a seed has a new id
   that the program cannot tie to the old one. Its `open` starts a new run
   and names the unfinished one, and the session takes that up by the
   command that the step prints. Any session of that checkout gets the same

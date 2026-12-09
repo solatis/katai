@@ -53,9 +53,9 @@ towards our goal", proposed in a file first and created after his yes
   the network access of Codex's sandbox, which the first katai's installer
   wrote and recorded as its own.
 
-- **The owner keeps the slugs of the two apart.** Two units in flight in
-  one repository must not have one slug across both katais, and nothing
-  checks it, because neither reads the other's state.
+- **The owner keeps the branches of the two apart.** Two units in flight
+  in one repository, one in each katai, must not use one branch name, and
+  nothing checks it, because neither reads the other's state.
 - **The names of the new katai stay after the switch.** The owner types
   `katai-start`, `katai-start-next`, `katai-plan`, `katai-build`,
   `katai-postmortem` and `katai-merge`, so that the switch renames nothing
@@ -107,9 +107,9 @@ towards our goal", proposed in a file first and created after his yes
   text on `main` has to reach the port of that text.
 - The owner types longer names, which he accepted: "katai-start for good"
   (owner, 2026-12-08).
-- Two units of one slug, one in each katai, would meet in one worktree,
-  because the build of either takes a checkout that already holds a branch
-  of the unit's name.
+- Two units with one branch name, one in each katai, would meet in one
+  worktree, because the build of either takes a checkout that already
+  holds that branch.
 - Between the uninstall of the first katai and the second `katai install`,
   katai does not work in Codex where the owner let the uninstall take its
   settings back.

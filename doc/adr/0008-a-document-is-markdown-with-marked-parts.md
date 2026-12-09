@@ -163,58 +163,45 @@ is.
 
 ### The thread
 
-- **A thread has a number, a slug and a title.** The number is its own
-  for life, and it is what its folder is called
+- **A thread has a number and a title, and nothing else names it.** The
+  number is its own for life. It is what a command names and what the
+  thread's folder is called
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
-  The slug, as `feed-paging`, is what a command names. The title, as
-  "Paging for the feed", is for the owner on the web. The owner asked for
-  both: "do we have both a slug version and 'human' version?" (owner,
-  2026-12-09).
-- **A thread starts with its number alone, and the session names it when
-  it knows enough.** A seed names its unit at the step where the work is
-  understood, with the slug and the title as facts of that step, and not
-  at its first command: "someone could say 'ticket 1234' which isn't
-  known to the agent then, and it would have a much better name if it's
-  one or two steps further in the process" (owner, 2026-12-09). A thread
-  outside a stage gets its slug from the post that makes it, where the
-  session gives one, and its title from that message's title.
-- **The owner can rename both, on the web**, at any time: "users should
-  be able to rename it" (owner, 2026-12-09). Each naming is an event, so
-  the log says what a thread was called when. A slug that a thread had
-  before still reaches it, until another thread of the repository takes
-  that slug, so a command that a step printed before a rename still
-  works.
+  The title, as "Paging for the feed", is for the owner on the web and
+  for whoever reads a list of threads. A unit is a thread, and its number
+  is the number of its thread.
+- **A thread starts with its number alone, and the session gives it a
+  title when it knows enough.** A seed titles its unit at the step where
+  the work is understood, as a fact of that step, and not at its first
+  command: "someone could say 'ticket 1234' which isn't known to the
+  agent then, and it would have a much better name if it's one or two
+  steps further in the process" (owner, 2026-12-09). A thread outside a
+  stage takes the title of the message that makes it.
+- **The owner can change a title, on the web**, at any time: "users
+  should be able to rename it" (owner, 2026-12-09). It is an event, so
+  the log says what a thread was called when. No command and no path
+  holds a title, so a rename breaks nothing.
 - **A unit's thread is reached through the unit.** A step of a stage
   prints the command that posts, and that command names the stage and the
-  unit: `katai message post <file> --stage plan --unit feed-paging`. The
-  message goes into the thread of that unit and belongs to the run of
-  that stage. Before the unit has its slug, as at the start of a seed,
-  the command names it by its number, `--stage seed --unit 41`. So a post
-  is inside a stage exactly where its command names one, and the program
-  guesses nothing from what else the session has open.
-- **A thread outside a stage is reached by its slug or its number.**
-  `katai message post notes.md --thread review-server` posts into the
-  thread of that slug in the session's repository, and makes it where
-  there is none. The same slug in the same repository is the same thread,
-  also from another session, after a clear, and from the other agent. A
-  message without `--thread` starts a thread of its own, without a slug
-  and titled by the message's title, and later messages of that session
-  without `--thread` join it. Where a command takes a `<thread>`, that is
-  the slug or the number of a thread outside a stage.
-- **The two kinds are addressed apart.** `--unit <unit>` stands in a
+  unit: `katai message post <file> --stage plan --unit 41`. The message
+  goes into the thread of that unit and belongs to the run of that stage.
+  So a post is inside a stage exactly where its command names one, and
+  the program guesses nothing from what else the session has open.
+- **A thread outside a stage is reached by its number.**
+  `katai message post notes.md` starts a thread, titled by the message's
+  title, and prints its number. Later messages of that session without
+  `--thread` join it, and `--thread 44` posts into it from another
+  session, after a clear, and from the other agent. A session that does
+  not know the number finds the thread by its title in
+  `katai thread list`.
+- **The two kinds are addressed apart.** `--unit <number>` stands in a
   `<thread>`'s place for the thread of a unit, in `katai thread view`. A
-  slug or a number that would reach a unit's thread is a fault where a
-  command takes a `<thread>`, and so is one that reaches a thread outside
-  a stage where a command takes a unit. So a session reaches a unit's
-  thread only by naming the unit, and none reaches it by a collision.
-- These are faults: a slug that is not lower-case letters, digits and
-  hyphens, longer than 64 of them or digits alone; `--thread` together
-  with `--stage` or `--unit`; and, for a post, `--unit` without
-  `--stage`.
-- A unit is named by its slug where one unit of the repository in flight
-  has that slug, and else by its number, or by both as
-  `0019-feed-paging`. A slug that fits two units is a fault that names
-  both.
+  number of a unit's thread is a fault where a command takes a
+  `<thread>`, and so is the number of a thread outside a stage where a
+  command takes a unit. So a session reaches a unit's thread only by
+  naming the unit.
+- These are faults: `--thread` together with `--stage` or `--unit`; and,
+  for a post, `--unit` without `--stage`.
 - **A thread is bound to one session at a time.** The owner's replies in
   the thread go to that session and to no other. A thread can be handed
   from one session to another, also of the other agent: "a thread can be
@@ -369,7 +356,7 @@ the commit or the checkout is gone
   checks it against the document:
 
   ```
-  reply      31, to message 12 in the thread of unit feed-paging, sent at 2026-12-08T14:31Z
+  reply      31, to message 12 in the thread of unit 41, sent at 2026-12-08T14:31Z
   decision   approve | changes        (where the document names decisions)
   answers    cursor-form: picked ["The last item's id"], note "..."
              another-item: skipped       (an item that the reply does not name stays as it was)
@@ -397,7 +384,7 @@ the commit or the checkout is gone
   session runs no command to read it:
 
   ```markdown
-  katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit feed-paging
+  katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit 41, "Paging for the feed"
 
   ## The form of the cursor (cursor-form)
 
@@ -419,15 +406,14 @@ the commit or the checkout is gone
   ```
 
   An item that the owner skipped reads "Skipped." The first line names a
-  thread outside a stage as `in thread review-server`, or by its number,
-  and the thread of a unit that has no slug yet as
-  `in the thread of unit 41`. The
+  thread by its number and its title, as
+  `in thread 44, "Review server"`, and with the number alone where the
+  thread has no title yet. The
   owner's own words have a first line of their own,
-  `katai: reply 57, the owner's own words in thread review-server`. In
+  `katai: reply 57, the owner's own words in thread 44, "Review server"`. In
   the thread of a unit the pushed text ends with one more line, the
   command that resumes the unit where it stands then:
-  `katai step <stage> open --unit <unit>`, with the unit's number where
-  it has no slug yet
+  `katai step <stage> open --unit <number>`
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). It
   prints the step that the run is at, so that a session that was compacted
   or cleared can go on. `katai message view <number>` prints the same text
@@ -472,6 +458,17 @@ without a place with its words.
 - An item that is answered once and then closed, with a later reply that
   offers only what is open. Rejected by the owner: the program is not to
   judge whether a reply changes an earlier one.
+- A slug beside the number, as `feed-paging`, that a command names and
+  that a post can find or make a thread by, which this record held.
+  Rejected by the owner once the folder no longer carried it: "is there
+  still a reason to have the slug, if the title can be changed and it's
+  not in the directory? why not let it refer to the id instead?" (owner,
+  2026-12-09). With it went its format and its faults, the rule that an
+  earlier slug still reaches its thread, and the faults for a slug that
+  fits two units or equals a unit's. What it gave up: a post can no
+  longer join a thread by a name that the session picked. "It will be
+  mainly LLMs invoking these commands anyway", and a search across
+  threads can come with a need for it.
 - A command with which a session takes a thread over. Rejected by the
   owner: "an agent can never take over a thread themselves". A post is
   what moves a thread to its poster, and the open of a stage moves the

@@ -164,5 +164,5 @@ change belongs to a record of this design:
   session that cannot follow it. The part on the handover still tells the
   session to go on in the same session where it finds no such tool.
 - The worktree of a unit is named by the number of the unit's thread, as
-  `unit-0041`, so it keeps its path when the unit is renamed, and two
-  units in flight with one slug have two worktrees.
+  `unit-0041`, so two units never share a worktree, whatever they are
+  called.

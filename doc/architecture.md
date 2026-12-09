@@ -39,13 +39,11 @@ the same command. A session that nothing was pushed to explores with
 ```
 ~/.local/share/katai/
   events.jsonl                           what belongs to no thread: repositories and sessions
-  threads.jsonl                          every thread in one line, written for a person and an agent
   server.json                            the running server: its process, address and build
   install.json                           what `katai install` wrote, with a hash per file
   spool/                                 what an adapter told while no server took it
-  threads/0031/                          a thread of a folder that is no repository
-  by-name/0031-scratch -> ../threads/0031
-  repos/<host>/<owner>/<repo>/
+  repos/feed-518cce/                     a repository: its folder's name and six characters of its path's hash
+    threads.jsonl                        every thread of it in one line: number, title, state
     threads/0044/                        a thread outside a stage: its number, for life
       events.jsonl                       what happened in it, one event per line
       thread.json                        the thread as it stands, written from the events
@@ -63,10 +61,8 @@ the same command. A session that nothing was pushed to explores with
       messages/m0012-figure-1.png        a figure of it, as it was posted
       messages/r0031-to-m0012.md         each reply to it, as text
       versions/0012-plan-check/          every earlier version of each file
-    by-name/                             the names, as links that the server keeps
-      0041-feed-paging -> ../threads/0041
-      0044-review-server -> ../threads/0044
     worktrees/unit-0041/                 where the build works
+  repos/scratch-9a41d2/                  a folder that is no repository, kept in the same way
 ~/.config/katai/config.yaml              the address, the public address and the names
 ```
 
@@ -148,12 +144,12 @@ They work in two ways, as the owner described them:
   old work, and a session that katai cannot reach, for which a view is
   also how a reply arrives.
 
-A thread has a number for life, a slug that a command names and a title
-for the owner. The session gives the slug and the title when it knows
-enough, and the owner can change both on the web. A `<thread>` is the
-slug or the number of a thread outside a stage. The thread of a unit is
-named only by `--unit <unit>`, with the unit's slug or the number of its
-thread, and a `<thread>` that would reach it is a fault. A post is inside a stage exactly where its command names a stage.
+A thread has a number for life, which a command names, and a title for
+the owner. The session gives the title when it knows enough, and the
+owner can change it on the web. A `<thread>` is the number of a thread
+outside a stage. The thread of a unit is named only by `--unit <unit>`,
+with the number of its thread, and a `<thread>` that would reach it is a
+fault. A post is inside a stage exactly where its command names a stage.
 `--revises` names the message that a post revises, and a step prints it
 where its run posted that review before.
 
@@ -167,9 +163,8 @@ types a skill: `katai-start` and `katai-start-next` for the seed, and
 `katai-plan`, `katai-build`, `katai-postmortem` and `katai-merge`. Each
 skill holds one command, such as `katai step seed open`.
 
-A run is found by its unit and its stage. Before a unit has its slug, as
-at the start of a seed, each command that a step prints names the unit by
-the number of its thread, `--unit 41`. An `open` that names no unit is
+A run is found by its unit and its stage. Each command that a step prints
+names the unit by the number of its thread, `--unit 41`. An `open` that names no unit is
 what the owner types: the seed's makes a new thread and starts its run,
 and a later stage's finds the unit
 that waits for it
