@@ -350,7 +350,8 @@ the commit or the checkout is gone
   thread.
 - **A reply is at most 128 kilobytes**, and the web refuses to send a
   longer one: "let's be strict until we have a reason not to" (owner,
-  2026-12-08). The bound is 128,000 bytes of the text that is pushed
+  2026-12-08). The bound is 128,000 bytes of the reply as a command
+  prints it
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - The reply is typed. The server builds it from the fields of the form and
   checks it against the document:
@@ -378,10 +379,11 @@ the commit or the checkout is gone
   a message that was revised since approves nothing. The session still
   reads the comments to choose among the outcomes that the decision
   leaves, because a remark beside an approval can reopen a plan.
-- **The reply itself is pushed into the session**, as Markdown, with the
-  number of the message that it answers
+- **A session reads a reply as Markdown, by a command.** What is pushed
+  into the session is a short text that names the reply and that
+  command, `katai message view` with the number of the message
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The
-  session runs no command to read it:
+  command prints the reply under its first line:
 
   ```markdown
   katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit 41, "Paging for the feed"
@@ -410,14 +412,15 @@ the commit or the checkout is gone
   `in thread 44, "Review server"`, and with the number alone where the
   thread has no title yet. The
   owner's own words have a first line of their own,
-  `katai: reply 57, the owner's own words in thread 44, "Review server"`. In
-  the thread of a unit the pushed text ends with one more line, the
-  command that resumes the unit where it stands then:
-  `katai step <stage> open --unit <number>`
+  `katai: reply 57, the owner's own words in thread 44, "Review server"`,
+  and `katai thread view` prints them. The pushed text holds that first
+  line and the command that prints the reply. In the thread of a unit it
+  ends with one more line, the command that resumes the unit where it
+  stands then: `katai step <stage> open --unit <number>`
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). It
   prints the step that the run is at, so that a session that was compacted
-  or cleared can go on. `katai message view <number>` prints the same text
-  for a session that nothing was pushed to.
+  or cleared can go on. A session that nothing was pushed to reads a
+  reply by the same commands.
 
 - **Each reply is a file of its own**, beside the message
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
@@ -522,9 +525,11 @@ without a place with its words.
 - Files that the owner attaches to a reply, and a mark for what is new in
   a thread since he last looked. The owner left both out of the first
   version (2026-12-08). Each comes back with a reply where he misses it.
-- A longer reply handed to the session as a line that names
-  `katai message view`. Left for later by the owner, who named it as the
-  way out if the bound of 128 kilobytes ever hurts.
+- A reply above 128 kilobytes. Every reply is now read by a command, so
+  no command line holds the bound any more
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). It
+  stays as the owner set it, and he lifts it with the first reply that
+  it refuses.
 
 ## Consequences
 

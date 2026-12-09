@@ -104,21 +104,35 @@ thread does that
 
 ### What the program pushes
 
-The program pushes the owner's reply itself, and the session runs no
-command to read it (owner, 2026-12-08). What is pushed follows from an event of the thread's log
+The program pushes a short text, which tells the session that a reply is
+there and names the command that prints it. The session reads the reply
+with that command. The owner picked this over the reply's own text, which
+this record held first: "Only the command `katai message view`, in both
+agents", which "also avoids issues with permission directories and should
+provide another event to track in the thread that the reply was actually
+read" (owner, 2026-12-09). What is pushed follows from an event of the
+thread's log
 ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
 and is due from the moment that event is written: a reply to a message,
-the owner's own words in a thread, or the notice of an assignment. The text of
-a reply is the reply as Markdown, and its first line names the reply, the
-message that it answers and the thread
+the owner's own words in a thread, or the notice of an assignment. Its
+first line names the reply, the message that it answers and the thread
 ([0008](0008-a-document-is-markdown-with-marked-parts.md)):
 
 ```
 katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit 41, "Paging for the feed"
+Read it: katai message view 12
+Then run: katai step plan open --unit 41
 ```
 
-- The text is put together when the reply is given to an adapter, and not
-  when it is queued, so its last line fits where the unit stands then.
+- **The second line is the command that prints the reply.** For a reply to
+  a message it is `katai message view` with the message's number. For the
+  owner's own words in a thread, which answer no message, it is
+  `katai thread view` with the thread. The rule that approves katai's
+  commands covers both
+  ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)),
+  and the session reads no file outside its own folders.
+- The text is put together when it is given to an adapter, and not when
+  the reply is queued, so its last line fits where the unit stands then.
 - **In the thread of a unit the text ends with one line, the command that
   resumes the unit**: `katai step <stage> open --unit <number>`. The stage is the one that the
   unit is in when the text is given, also where the reply answers a
@@ -129,18 +143,15 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit 4
   new to the run, after a compaction that the adapter reported, and each
   time for a session of an agent whose adapter reports no compaction,
   which is Codex in this version. So a session that remembers nothing can
-  go on from a pushed reply.
-- **The pushed text of a reply is at most 128,000 bytes** in UTF-8, without
-  its last line. The owner set the bound: "we can cap responses at, say,
-  128kb (let's be strict until we have a reason not to)" (owner,
-  2026-12-08). The server counts when the owner sends and refuses a longer
-  reply with the count, and his draft stays. The bound is counted on the
-  pushed text and in bytes, because Linux bounds one argument of a command
-  at 131,072 bytes, and Codex takes the text as one argument. On Windows a
-  whole command line holds 32,767 characters, which is below this bound,
-  so a longer reply cannot be given to Codex there as an argument. What
-  katai does with such a reply is settled by the runs on Windows of the
-  milestone on the agents (read, not run).
+  go on from a pushed text.
+- **A reply is at most 128,000 bytes** in UTF-8, as the command prints
+  it. The owner set the bound: "we can cap responses at, say, 128kb
+  (let's be strict until we have a reason not to)" (owner, 2026-12-08).
+  The server counts when the owner sends and refuses a longer reply with
+  the count, and his draft stays. The bound first followed what one
+  argument of a command holds, because Codex took the reply's text as
+  one argument. The pushed text is three lines now, so no command line
+  of any system holds the bound, and it stays until the owner lifts it.
 - **A reply goes to the session that holds its thread**, and to no other
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The session
   that posted into a thread last holds it: "When any coding agent posts in
@@ -165,7 +176,7 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit 4
   the number of that event, and its hand is an event. A post that moves a
   thread needs no such line.
 - **A reply on its way belongs to its thread, and names no session until
-  it is handed.** It has one of three states:
+  it is handed.** It has one of four states:
   - `queued`: no agent has it. It goes to whichever session holds the
     thread when an adapter asks. A reply is queued by the event that sent
     it.
@@ -183,10 +194,16 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit 4
     request that it belongs to and no other, so a late report of an old
     hand does not swallow a reply that the owner has queued again since.
     A refusal of an earlier attempt changes nothing.
-  - `handed`: the agent took it, and the event names the session that
-    took it, which the adapter's report names. In Claude Code the prompt
-    was submitted, and in Codex `codex queue` stored it. A reply that was
-    handed is not handed again by itself.
+  - `handed`: the agent took the pushed text, and the event names the
+    session that took it, which the adapter's report names. In Claude
+    Code the prompt was submitted, and in Codex `codex queue` stored it.
+    A reply that was handed is not handed again by itself.
+  - `read`: a command of the session that holds the thread printed the
+    reply, and the event names that session (below). It completes the
+    request to deliver. A reply that was read is given to no adapter any
+    more, also where it was never handed. A reply that was handed and
+    not read still waits: where the thread moves, a view of the session
+    that holds it then prints it as new.
 - **The replies of one thread are handed in the order in which the owner
   sent them.** The server gives the next one only when the one before it
   is handed.
@@ -207,15 +224,14 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit 4
   from a new text. A report that finds no server is kept in a file and
   applied when a server runs again (below), so a server that ends and
   starts by itself hands nothing twice. The first line names the reply's
-  number, so the session sees that it is the same reply.
-- **The web shows the time of the first thing that the session itself
-  did after the hand**: a step or a post, which are events. A command
-  that views is no event and does not count, and neither does a command
-  of the adapter. In Claude Code that command comes from a turn
-  after the prompt, because the module submits only to an idle session. In
-  Codex it can come from a turn that ran when the reply was stored, before
-  the model read it. So the time tells the owner that the session lived
-  after the hand, and not that the model read the reply.
+  number, so the session sees that it is the same reply, and the command
+  that the text names prints nothing as new the second time.
+- **The web shows when a reply was handed and when it was read**, and the
+  time of the first step or post of that session after the read. Each is
+  an event. A read says that the session ran the command which printed
+  the reply, so the reply's text was in a turn of the model. It does not
+  say that the model acted on it, which the step or the post after it
+  shows.
 - **A reply that the agent refused** is queued, and an event keeps the time
   of the refusal and the session. It is not given to that session again by
   itself until a command that the session itself ran arrives, which shows
@@ -224,10 +240,11 @@ katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit 4
   memory alone. After a restart the reply waits for the next such command
   once more, and it is not lost.
 - The list of what waits names a reply as not delivered while it is
-  queued or given, and a refused one as refused. The thread's view shows
-  the state of each reply with its times. Every reply that was handed has
-  a button that queues it again, for the session that holds the thread
-  then, whatever the session did since.
+  queued or given, as not read while it is handed, and a refused one as
+  refused. The thread's view shows the state of each reply with its
+  times. Every reply that was handed or read has a button that queues it
+  again, for the session that holds the thread then, whatever the session
+  did since.
 
 ### How a reply reaches a session
 
@@ -333,7 +350,7 @@ the same number of the interface, and stay silent where they do not, so
 no reply is pushed in that case until the restart.
 
 **Codex.** The server runs `codex queue --thread=<id> --message=<text>`,
-with the reply as the text. Codex stores it and starts a turn when the
+with the pushed text as the message. Codex stores it and starts a turn when the
 session is idle. The server ends a `codex queue` that has not ended after
 a minute, and the reply is then queued again like any that was given
 without word. The adapter records, from the environment of the
@@ -348,38 +365,48 @@ and one that was started without a terminal that waits, as `codex exec`
 does, are not woken: the text is stored and waits for a resume of that
 thread (read).
 
-### Where nothing is pushed
+### The commands that print a reply
 
-The manual commands serve a session that no reply was pushed to
+The text of a reply reaches a session by a command that the session runs:
+the one that a pushed text names, or one that the session runs by itself
+where nothing was pushed
 ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 `katai thread list` names the threads with what is open in each and with
-the count of replies that are not delivered, and it prints no reply.
+the count of replies that are not read, and it prints no reply.
 `katai thread view` and `katai message view` print the messages and the
 replies in full, each with the path of its file.
 
-- For a session that the program can push to, the commands that view
-  change the state of no reply. A session that looks up an old decision in
-  the middle of a turn therefore swallows no new reply.
-- For a session that the program cannot push to, and that holds the
-  thread, they are how a reply arrives: each reply that is queued is
-  printed as new, and that print hands it to the session. Every
-  milestone before the one on the agents works this way, because the
-  push is not built yet. The command prints
-  first and tells the server after the print that the replies are handed.
-  A command that is killed in between leaves the reply queued, and the
-  next view prints it again.
+- **For the session that holds the thread, a view prints each reply that
+  waits as new, and that print is the read.** A reply waits while its
+  request to deliver is open: it was sent, or queued again, and not read
+  since. The command prints first and tells the server after the print,
+  and the server writes the event of the read, which names the session.
+  A command that is killed in between leaves the reply as it was, and
+  the next view prints it as new again.
+- **This is one rule for every session, with a push or without one.**
+  This record first kept a view from changing anything for a session
+  that the program can push to, so that a look at an old decision in the
+  middle of a turn swallowed no new reply. With a push that carries no
+  text, a view is where every reply is read, and a reply that waits is
+  printed under a line that says it is new, so the session sees that it
+  has not acted on it. A reply that is read before its text was pushed
+  is pushed no more.
+- A view by a session that does not hold the thread changes the state of
+  no reply.
+- Every milestone before the one on the agents works by views alone,
+  because the push is not built yet.
 - `katai step <stage> open` is how a session takes up a run, so it binds
   the thread of the unit, or of the run before a unit exists, to the
-  session that calls. The queued replies come along with the thread, and
-  the command prints each as new, which hands it to that session. As
-  with a view, the command tells the server after the print, and that
-  hand is an event of its own. A command that is killed in between
-  leaves the replies queued for the session that now holds the thread. It also
-  prints each reply that was handed to another session which called no
-  step and posted nothing since, under a line that says so and names that session,
-  because that session may still act on it. An `open` by the session that
-  already holds the thread, as the last line of a pushed reply asks for,
-  moves nothing.
+  session that calls. The replies that wait come along with the thread,
+  and the command prints each as new, which is the read by that session.
+  As with a view, the command tells the server after the print. A
+  command that is killed in between leaves the replies waiting for the
+  session that now holds the thread. It also prints each reply that
+  another session read, where that session called no step and posted
+  nothing since, under a line that says so and names that session,
+  because that session may still act on it. An `open` by the session
+  that already holds the thread, as the last line of a pushed text asks
+  for, moves nothing.
 - No command that views moves a binding, and no step of a stage other
   than `open`.
 
@@ -428,13 +455,27 @@ replies in full, each with the path of its file.
 
 ## Rejected alternatives
 
-- A pushed line that only names a command, with the session reading the
-  reply by that command, which was this record's first form. Rejected by
-  the owner: the reply is pushed. What he gives up: a reply that is handed
-  twice stands in the conversation twice, and a cleared session can get a
-  reply to a message that it does not remember. The first line of each
-  reply names the reply and the message, and `katai message view` prints
-  them.
+- The reply's own text as the pushed prompt, so that the session runs no
+  command to read it. The owner picked it first (2026-12-08), over a
+  line that names a command, and this record held it for a day. He gave
+  it up when Windows came in (2026-12-09): a command line of Windows
+  holds 32,767 characters, which is below the bound of a reply, and
+  Codex takes the pushed text as one argument. It also gave no event
+  that says a reply was read.
+- A pushed line that names the reply's file, which the session reads, as
+  the owner proposed first: "maybe we should just communicate by files
+  [...] and call it a day", with `@<file>` so that the agent puts the
+  file's text into the prompt by itself. Rejected by him after a run
+  (2026-12-09, Claude Code 2.1.334 and Codex 0.174.0):
+  - `@<file>` is put into the prompt only where a person types it into
+    Claude Code or passes it to `claude -p`. In a prompt that a plugin
+    submits, and in every prompt of Codex, also one of `codex queue`, it
+    stays plain text.
+  - Told to read the file, Codex read it without a question. Claude Code
+    called its read tool and then asked the user, because the user's
+    setting kept reads outside the working folders for a question, and
+    katai's data folder lies outside every project. A session that
+    nobody watches would wait there.
 - A hook of Claude Code that waits in the background and exits with code 2
   when a reply comes. It needs no code inside the agent, and it was this
   record's first pick. Rejected after two runs: it starts a turn, and the
@@ -558,10 +599,17 @@ take`. Rejected by the owner: "an agent can never take over a thread
   turn that the owner interrupted, and for a thread that is closed and
   resumed later, and none of these was run.
 - Claude Code names the plugin as the sender of a prompt that the module
-  submits (read). That a session acts on a pushed reply of many kilobytes
-  as it acts on a short prompt was not run with katai's own text. The
-  outside tool pushes whole replies into Claude Code in the same way. The
-  milestone on reaching the agents runs it in both.
+  submits (read). That a session runs the command which a pushed text
+  names, and then the one that resumes the unit, was not run with
+  katai's own text. The milestone on reaching the agents runs it in
+  both.
+- A reply costs the session one command more than a pushed text would,
+  and a reply that was handed is not yet in the model's turn. The web
+  shows that as handed and not read.
+- For the owner's own words in a thread the pushed text names
+  `katai thread view`, which prints the whole thread with the new reply
+  marked. A view that prints only what is new comes with a thread whose
+  length makes that hurt.
 - In Codex a cleared session's reply goes to the thread of Codex that was
   left. Whether Codex then runs that thread where the owner does not see
   it was not run. Codex's documentation gives a time of rest after which a

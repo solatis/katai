@@ -73,9 +73,10 @@ The web has these in its first version:
   conversation: each message that still asks something in full with the
   form of its reply, and the others as one line each, with each question
   and what he picked. Each message names the agent and the session that
-  posted it, and each reply shows whether it is queued, given or handed,
-  to which session, and when that session next called a step or posted. Every reply
-  that was handed has a button that queues it again. The thread names
+  posted it, and each reply shows whether it is queued, given, handed or
+  read, by which session, and when that session next called a step or
+  posted. Every reply that was handed or read has a button that queues
+  it again. The thread names
   the session that holds it, which is the one that posted into it or
   opened a stage of its unit last, with a
   control by which the owner assigns it to another session of the

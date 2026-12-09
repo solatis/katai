@@ -114,16 +114,19 @@ katai status                                     where each unit of this reposit
 
 - **Realtime.** `katai message post` puts a message on the web and returns
   at once with the message's number. When the owner replies, the program
-  pushes the reply itself into the session, with that number
+  pushes a short text into the session, which names the reply and the
+  command that prints it, `katai message view` with that number
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The
-  session runs no second command.
+  owner first had the reply itself pushed, and picked the command when
+  Windows came in (owner, 2026-12-09).
 - **Manual.** The other commands let a session explore what is there: the
   threads, the messages of a thread, and one message with its replies. A
   session uses them where nothing was pushed to it: a new session that
   picks up old work, and a session that the program cannot reach. The
-  commands that view change no thread and no message. For a session that
-  the program cannot push to, a view is also how a reply arrives, and
-  after the print it tells the server that those replies are handed
+  commands that view change no thread and no message. A view is how the
+  text of a reply reaches a session, pushed to or not: for the session
+  that holds the thread it prints each reply that waits as new, and
+  after the print it tells the server that those replies are read
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - A message is one Markdown file. What it holds decides what the owner can
   do on it: read, answer a question, accept or overrule a proposal,

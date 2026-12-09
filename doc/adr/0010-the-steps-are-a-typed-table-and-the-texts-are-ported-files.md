@@ -77,7 +77,8 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   for a session that has the handover tool. The step that posts a message
   says to every session that it ends its turn and that the stage resumes
   from the owner's reply, and the part for a session that can be woken
-  adds that the reply arrives as its next prompt. No text names an agent, and no text
+  adds that its next prompt names the reply and the command that prints
+  it. No text names an agent, and no text
   exists per agent.
 - **The stages keep the names that the owner types.** The stages are
   `seed`, `plan`, `build`, `postmortem` and `merge`. The owner's commands

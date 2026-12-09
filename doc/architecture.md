@@ -29,10 +29,12 @@ receives the text of one step, which ends with the command of each way the
 step can end. To ask or to show something, it writes a Markdown document
 and runs `katai message post <file>`, which prints the message's number and
 returns at once, and ends its turn. When the owner replied, the session
-receives the reply itself as its next prompt, with the number of the
-message that it answers, and goes on. A session outside a stage posts with
-the same command. A session that nothing was pushed to explores with
-`katai thread list`, `katai thread view` and `katai message view`.
+receives a short text as its next prompt, which names the reply and the
+command that prints it, `katai message view` with the number of the
+message. It runs that command and goes on. A session outside a stage posts
+with the same command. A session that nothing was pushed to reads with the
+same commands, and explores with `katai thread list` and
+`katai thread view`.
 
 **What lies on disk.**
 
@@ -139,13 +141,14 @@ stage has no other command for a question or a review (owner, 2026-12-08).
 They work in two ways, as the owner described them:
 
 - **Realtime.** `katai message post` puts the message on the web and
-  returns at once with its number. When the owner replies, the reply is
-  pushed into the session.
+  returns at once with its number. When the owner replies, a short text
+  is pushed into the session, which names the reply and the command that
+  prints it.
 - **Manual.** `katai thread list`, `katai thread view` and
   `katai message view` let a session explore what is there. A session
-  uses them where nothing was pushed to it: a new session that picks up
-  old work, and a session that katai cannot reach, for which a view is
-  also how a reply arrives.
+  uses them also where nothing was pushed to it: a new session that
+  picks up old work, and a session that katai cannot reach. A view is
+  how the text of a reply reaches every session.
 
 A thread has a number for life, which a command names, and a title for
 the owner. The session gives the title when it knows enough, and the
@@ -222,14 +225,16 @@ that waits for it
    writes the reply's text as a file of its own into the folder of the
    thread, and at its start it writes the file of each reply that has
    none.
-7. The adapter hands the reply to the session that holds the thread, as
-   a prompt, which starts a turn. The prompt is the reply as Markdown,
-   with its number and the number of the message that it answers, and in
-   the thread of a unit the command that resumes the unit where it stands
-   then, `katai step <stage> open --unit <unit>`.
-8. The session goes on from the reply. The server keeps the time of the
-   next command that the session runs itself, which shows that the
-   session lived after the hand.
+7. The adapter hands a short text to the session that holds the thread,
+   as a prompt, which starts a turn. The text names the reply with its
+   number and the number of the message that it answers, then the command
+   that prints it, `katai message view <number>`, and in the thread of a
+   unit the command that resumes the unit where it stands then,
+   `katai step <stage> open --unit <unit>`. The hand is an event.
+8. The session runs the command, which prints the reply as Markdown and
+   then tells the server, and the server writes the event that the reply
+   was read. The session goes on from the reply, and its next step or
+   post shows that it acted.
 
 The owner's own words in a thread, which answer no message, take steps 5 to
 8 in the same way.
@@ -265,15 +270,19 @@ The owner can assign it to another session of its repository on the web,
 no session touches a thread of another repository, and the binding
 follows a session over a clear. No command that views and no other step
 of a stage moves it. A reply on its way belongs to the thread and goes to the
-session that holds the thread when it is handed. What is pushed is the
-reply itself, at most 128,000 bytes. It is queued, then given to one
-request of the adapter, then handed, and the replies of one thread are
-handed in the order in which they were sent. The server gives a
+session that holds the thread when it is handed. What is pushed is a
+short text that names the reply and the command that prints it, and the
+reply itself is at most 128,000 bytes. A reply is queued, then given to
+one request of the adapter, then handed, and then read when a command of
+the session that holds the thread printed it. The replies of one thread
+are handed in the order in which they were sent. The server gives a
 reply again where no report of its hand reached it within a minute, so a
-reply can arrive twice and names its number in its first line. A step
-`open` binds the unit's thread to the session that calls and hands it the
-queued replies. The list of what waits names a reply as not delivered until it is
-handed, and every handed reply can be queued again by the owner.
+pushed text can arrive twice and names the reply's number in its first
+line. A step `open` binds the unit's thread to the session that calls and
+prints the replies that wait, which is their read. The list of what waits
+names a reply as not delivered until it is handed and as not read until
+it is read, and every reply that was handed or read can be queued again
+by the owner.
 
 ## The server and the web view
 

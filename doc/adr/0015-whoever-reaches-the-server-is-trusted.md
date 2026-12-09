@@ -90,7 +90,8 @@ one, and no more than this:
 
 - **Whoever reaches the server under a known name can run commands as the
   user.** That is
-  more than a forged answer. A reply is pushed into a session as a prompt
+  more than a forged answer. A reply starts a turn of a session and is read
+  there
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), and that
   session runs shell commands in the user's checkout. The routes of the
   command also take how a session's Codex is run, and the server runs

@@ -62,7 +62,7 @@ Markdown file. There is no database.
 | What                                                                                                                         | Who reads it                             | Home                                                                           |
 | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
 | A text that a session or a reader wrote: the seed report, a plan, "How it works", a message for the owner, a reader's answer | a model or a person, as text             | a Markdown file in the folder of the unit or of the thread                     |
-| What happened: a step, a post, a reply with what the owner picked, a reply that was handed, a state that was reached         | the program, and a model or a person too | one line of the log of its thread, `events.jsonl` in the folder of that thread |
+| What happened: a step, a post, a reply with what the owner picked, a reply that was handed or read, a state that was reached | the program, and a model or a person too | one line of the log of its thread, `events.jsonl` in the folder of that thread |
 | What the owner replied and remarked, as he would read it back                                                                | a model or a person, as text             | a Markdown file beside the message, which the program writes from the event    |
 | Where everything stands now                                                                                                  | the program alone                        | the server's memory, which is built from the logs                              |
 
@@ -87,6 +87,7 @@ forgotten at a restart is in the server's memory alone.
   {"seq":4811,"at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"session":["claude-code","9b9e..."],"run":41,"message":12,"name":"plan-review","title":"The cursor of the feed","file":"messages/m0012-plan-review.md"}
   {"seq":4812,"at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"reply":31,"message":12,"decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}],"file":"messages/r0031-to-m0012.md"}
   {"seq":4815,"at":"2026-12-08T10:53:21Z","kind":"reply_handed","v":1,"reply":31,"session":["claude-code","9b9e..."]}
+  {"seq":4816,"at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"reply":31,"session":["claude-code","9b9e..."]}
   ```
 
 - **One more log holds what belongs to no thread**, `<data>/events.jsonl`:
@@ -100,7 +101,7 @@ forgotten at a restart is in the server's memory alone.
   | In the log of              | Events                                                                                                                                                                                                                                                                                                                                                              |
   | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | a thread                   | the thread was made; it got its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and where each earlier comment stands on it; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
-  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear                                                                                                                              |
+  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear                                                                 |
   | a thread that is a unit's  | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                   |
   | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                   |
   | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended; numbers were reserved                                                                                                                                                      |
@@ -119,10 +120,10 @@ forgotten at a restart is in the server's memory alone.
     change of how a session is reached, is an event of the log without a
     thread, written before the event of the thread. A crash between the
     two leaves a session that is known and has done nothing.
-  - A reply that a command hands by printing it is handed by an event
-    after the print
+  - A reply that a command prints for the session that holds the thread
+    is read by an event after the print
     ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). A
-    command that is killed between the two leaves the reply queued.
+    command that is killed between the two leaves the reply as it was.
 - **The state of a thread follows from its own log.** What happens to a
   thread is an event of that thread, also where another thing caused it.
   A session that is cleared is one event of the log without a thread, and
@@ -254,7 +255,7 @@ serialization of a projection".
   its first line the number of the last event of all, so a reader who
   compares it with a log sees how fresh it is.
 - **A summary holds what the events say, and nothing that is in memory
-  alone.** A reply is queued, handed or refused there, and never given.
+  alone.** A reply is queued, handed, read or refused there, and never given.
 - **How far a summary can be behind.** By the events that the server has
   not written out yet, which is one event on a quiet machine and more on
   a slow disk. A reply that is on the disk is in its log whatever the

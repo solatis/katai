@@ -56,9 +56,10 @@ katai is one program, `katai`.
    the message under its thread. The owner opens it, on any device, reads
    each question with its context, picks a choice or writes words of their
    own, and sends the reply.
-4. **The session goes on by itself.** The reply arrives in the session as
-   its next prompt and starts its next turn. The seed writes its report and
-   opens the plan stage.
+4. **The session goes on by itself.** A short text arrives in the session
+   as its next prompt and starts its next turn. It names the reply and
+   the command that prints it, and the session reads the reply with that
+   command. The seed writes its report and opens the plan stage.
 5. **The plan stage writes a plan per issue**, has each plan attacked and
    audited, and posts the plans for review. The owner approves on the web,
    or remarks on single passages and proposals and asks for changes.
@@ -83,8 +84,9 @@ waits for its own replies, and the list of what waits names all of them.
 
 A session that runs no stage can post a message as well: a report, a
 question, a proposal to accept. It writes a Markdown document and runs
-`katai message post <file>`, with the name of a thread where the work has
-one. The owner's reply arrives in that session by itself. A session that
+`katai message post <file>`, with the number of a thread where the work
+has one. Word of the owner's reply arrives in that session by itself, with
+the command that prints it. A session that
 picks up old work looks around with `katai thread list`,
 `katai thread view` and `katai message view`. Nothing restricts where a
 session does this.
