@@ -82,5 +82,12 @@ that repository's instruction file.
   subjects that still applies.
 - Commit messages are one line: `type(scope): subject`, imperative and
   lowercase, with no body.
-- A change reaches the branch through a pull request, which is
-  squash-merged with the subject `<PR title> (#<n>)`.
+- A change reaches the branch through a pull request, which lands by a
+  fast-forward: the branch takes each commit of the pull request as it is,
+  with no squash and no merge commit. Where the branch moved since the
+  pull request was cut, the pull request is put on top of it first. GitHub
+  has no button that does this, so the pull request lands by a push of its
+  last commit, and GitHub then shows it as merged. The repository's rules
+  refuse a history that is not linear, a forced push and a commit without
+  a signature. Each commit lands as it was written, so each one has the
+  one-line form above.
