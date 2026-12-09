@@ -30,6 +30,34 @@ saying why.
 Where the stage printed `owner: shared`, a change writes only to some of these
 rungs. "Where a reason lands" in `SKILL.md` says which.
 
+## A document that changes
+
+A document says what holds today. When what it describes changes, rewrite
+each passage that the change touches from the new state, as if it had always
+been so. Rule 13 of `comments.md` asks the same of a comment. A passage that
+tells what was there before, with words such as "previously", "no longer",
+"used to" or "was changed to", is history, and the ladder gives history no
+rung.
+
+This holds for every document that a repository keeps: an instruction file
+such as `AGENTS.md`, a README, a guideline or a rule file, an architecture
+text and a decision record.
+
+- A decision record has two places for what was there before. Its context
+  says what the decision came from. Its rejected alternatives name an
+  earlier form of the decision once, with who rejected it and why. The part
+  that states the decision says only what holds.
+- A file that a repository keeps for its history, such as a changelog, is
+  what the repository says it is.
+
+Correct: a record's decision says "The server sends the page over the
+stream", and its rejected alternatives say "A page that asks again every
+second. Rejected by the owner: it loads a server that nothing changed on."
+
+Incorrect: the decision says "The server now sends the page over the stream.
+This record first had the page ask again every second, which a review
+replaced."
+
 ## Finding misplaced knowledge
 
 Walk the documentation top-down and ask of every paragraph, table row and
@@ -43,6 +71,8 @@ bullet: "what is the smallest piece of code this is about?"
   descriptions, field-by-field explanations, "function X does Y because Z",
   edge-case lists). Map rows are fine; essays about a row's subject are not.
 - README-style files, commit-message-like notes, leftover plan or TODO files.
+- Any document: a passage that tells what the code, a rule or a decision was
+  before, as "A document that changes" says.
 - File header comments that explain one function in that file.
 - Doc comments above a function that explain implementation a caller does
   not need. Implementation notes move inside the body.

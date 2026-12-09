@@ -2,9 +2,13 @@
 
 Decision records of katai: one file per decision, saying what was decided,
 why, what lost and what it costs. A record describes the decision as it stands
-today. When a decision changes, its record is rewritten in place. Records are
-numbered in the order the decisions were first made, and the number is how a
-skill or a comment cites one.
+today. When a decision changes, its record is rewritten in place, as if the
+new decision had always been the one
+([0031](0031-a-document-says-what-holds-today.md)). Its Decision then says only
+what holds, and an earlier form of the decision stands once, under Rejected
+alternatives, with who rejected it and why. Records are numbered in the order
+the decisions were first made, and the number is how a skill or a comment
+cites one.
 
 Each record has the same parts: `Date`, then Context, Decision, Rejected
 alternatives and Consequences. A part with nothing recorded says so.
@@ -44,3 +48,4 @@ same commit, as "Changing a rule" in `skills/kt-standards/rule-changes.md` asks.
 | [0028](0028-each-unit-has-a-folder-of-its-own.md)                            | Each unit has a numbered folder of its own, with its stage files at the top and the readers' files in `checks/`                  |
 | [0029](0029-a-unit-keeps-its-files-and-reads-its-stage-from-status-lines.md) | A unit keeps every file, and its stage is read from the status lines of its plans, seed report and record                        |
 | [0030](0030-a-unit-keeps-every-version-of-its-files.md)                      | The step scripts keep every version of a unit's files, and a task script keeps the input its reader reads                        |
+| [0031](0031-a-document-says-what-holds-today.md)                             | A document says what holds today, and a change rewrites it as if it had always been so                                           |
