@@ -124,11 +124,16 @@ update is the package's update and `katai install` again.
   and locked, and where a user's folders lie
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md),
   [0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
-- Nothing of katai was run on Windows by the design, and no coding agent
-  was run there. Each milestone that builds a part which differs on
-  Windows runs it there by hand: the server that hands over to a new
-  process, each agent with its adapter, the installer, and an install
-  from a release.
+- **Windows is tested by CI alone**: "the only way we can/will run
+  windows is through CI. Linux we could theoretically test through local
+  docker, but probably also mostly through CI" (owner, 2026-12-09). CI
+  tests katai's own parts on Windows: the data folder, the server, the
+  commands, the installer against a scratch home, and an install from a
+  release. The runs by hand of the agents are made on macOS.
+- No coding agent is run on Windows, because CI runs none. How each
+  agent behaves there, such as where it names its session, how a reply
+  reaches it and where it keeps its files, stays read and not run until
+  a user on Windows reports it.
 - A binary for Windows is not signed, and Windows may warn before it runs
   one that a browser downloaded (read, not run). A package of a package
   manager of Windows, and a binary for Windows on arm64, come with a user

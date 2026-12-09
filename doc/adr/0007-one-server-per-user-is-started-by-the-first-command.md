@@ -120,41 +120,33 @@ One server per user serves every repository, unit and session of that user
   what he typed since the last save of his draft, which happens a second
   after each change. A session that waits for a reply keeps waiting,
   because its message and what is queued for it are in the data folder.
-- **An update.** The server replaces itself, and no command ends it. Every
-  command sends its version with its first request, also a command of an
-  adapter and a command inside a sandbox. Where that version is higher
-  than the server's, the server finishes the requests that it holds and
-  replaces its own program, in its own process, by the one at the path
-  that it was started by. So it keeps its terminal, or whatever the user
-  runs it under, and it needs nothing of the command, which waits until
-  the server answers again. An update that puts the new binary where the
-  old one lay, as each package of a release does
-  ([0013](0013-ci-builds-tests-and-releases-the-binary.md)), is found
-  this way. The new server reads the events of older versions as the newest and writes no log again. A message
-  that waited before the update waits after it.
-  - The server's record keeps the highest version that it replaced itself
-    for, so it does that once per version.
-  - The server keeps its lock and its listening port over the
-    replacement, and hands both to the program that takes its place. So
-    a command that arrives while the new program rewrites and reads the
-    logs waits for its answer, finds no free lock and starts no second
-    server.
-  - Where the server still has the lower version after that, the command's
-    binary lies at another path than the server's. The command then talks
-    to the server where both have the same number of the interface, and
-    else exits 2 and names both versions and both paths.
-  - A command with a lower version, such as an old binary that still lies
-    on a `PATH`, asks for nothing: it talks to the server that runs where
-    both have the same number of the interface, and else exits 2 and names
-    both versions. So an old command cannot end a server whose logs it
-    could not read.
-  - On Windows a process cannot put another program in its own place.
-    There the server starts the new program as a process of its own and
-    ends, and the new one takes the lock and the port. The server does
-    this itself, so it still needs nothing of the command, which waits
-    until a server answers again. The new server no longer runs in the
-    terminal, or under the program, that the user started the old one
-    with (owner's pick of Windows, 2026-12-09).
+- **An update is a restart by hand.** The server never replaces itself,
+  and no command of a session ends it: "It's always a manual command, we
+  don't support self-updates (as of now). This may change in the future,
+  but not a feature of the first version" (owner, 2026-12-09). It is the
+  same on every system.
+  - `katai server restart` stops the running server and starts the one of
+    the binary that was called, as the first command starts one. A user
+    who runs `katai serve` in a terminal, or under a program of their
+    own, restarts it there.
+  - After an update of the package the user runs `katai install` again
+    ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)),
+    and `katai install` restarts a running server of a lower version at
+    its end.
+  - Until the restart the old server runs. Every command sends its
+    version with its first request. A command talks to the server where
+    both have the same number of the interface, whichever of the two is
+    newer. Where the numbers differ, it exits 2 with one line that names
+    both versions and `katai server restart`. So an old binary that
+    still lies on a `PATH` cannot end a server whose logs it could not
+    read.
+  - Inside a sandbox `katai server restart` restarts nothing, because a
+    command there can end a server and cannot start one. It says in one
+    line that it is run in a terminal, and exits 2.
+  - The new server reads the events of older versions as the newest and
+    writes no log again
+    ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+    A message that waited before the restart waits after it.
 - **Work on katai itself.** A build from a clone uses a data folder, a
   settings file and an address of its own, through one option that names
   a folder for all three, or its environment variable. So it never meets
@@ -189,6 +181,15 @@ One server per user serves every repository, unit and session of that user
   cannot start one, so the first command after an update would leave no
   server, and a server that the user runs under a program of their own
   would be replaced by one that this program does not hold.
+- A server that replaces itself when a command of a higher version
+  calls: it puts the new program in its own process and keeps its lock
+  and its port. This record held it after a review of the design, with a
+  second way for Windows, where a process cannot put another program in
+  its own place. Rejected by the owner: "I would be fine with making the
+  update process more manual and less automatic, ie more traditional:
+  shutdown old server, start new server" (owner, 2026-12-09). It was
+  the part of this record that no run had shown, and it needed a way per
+  system. It may come back after the first version.
 - A socket file in place of a port for the commands. Rejected: Codex's
   sandbox allows a socket file only by a setting per path (read), and it allows
   the loopback address with the network access that katai already asks
@@ -213,15 +214,15 @@ One server per user serves every repository, unit and session of that user
 - Whether a server that a command of Claude Code started outlives that
   Claude Code was not run. Where it does not, the next command starts it
   again, and the pages are gone in between.
-- A server that replaces itself drops the streams of the open pages and
-  the waiting requests of the adapters, and each connects again. It finds
-  the new binary only at the path that it was started by. Where an update
-  removed that path, the server goes on as it is, and the commands follow
-  the rule of the interface's number until the user starts `katai serve`
-  again. That a server replaces its program in its own process under each
-  way of starting it was not run. Nor was the way of Windows: that a server
-  starts its successor and ends, and what a command meets in the moment
-  between the two. The milestone on the server runs both.
+- After an update the old server runs until something restarts it. The
+  commands work with it where the number of the interface is the same, so
+  what is new in the server, such as a page, is not there until the
+  restart, and only `katai install` and the line of a refused command
+  tell the user. Where the numbers differ, every command of a session
+  stops with that line, and the commands of an adapter stay silent, so
+  no reply is pushed until the restart.
+- A restart drops the streams of the open pages and the waiting requests
+  of the adapters, and each connects again.
 - A command reaches a server that is bound to another address than the
   loopback one at that address. The one run in Codex's sandbox reached the
   loopback address, and no other was run

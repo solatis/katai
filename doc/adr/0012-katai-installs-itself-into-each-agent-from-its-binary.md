@@ -92,7 +92,13 @@ decided it:
   configuration.
 - On Windows `~` is the user's profile folder, and the installer writes
   below it where each agent keeps its files there. Where that is for each
-  agent was not run, and the milestone on the installer runs it.
+  agent was read and not run. CI tests the installer on Windows against a
+  scratch home, and no agent is run there
+  ([0013](0013-ci-builds-tests-and-releases-the-binary.md)).
+- At its end `katai install` restarts a running server of a lower
+  version than its own, because an update is a restart by hand and the
+  user runs `katai install` after each update
+  ([0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
 
 ## Rejected alternatives
 
@@ -120,8 +126,8 @@ decided it:
 
 - A user installs twice: the binary by a package, and katai into each
   agent by `katai install`. After an update of the binary the user runs
-  `katai install` again, and a command that finds older files in its agent
-  says so.
+  `katai install` again, which also restarts the server, and a command
+  that finds older files in its agent says so.
 - The rule `Bash(katai:*)` approves every command of katai in every
   session of Claude Code, also where no stage is open.
 - The plugin's module runs in every session of a Claude Code that loads

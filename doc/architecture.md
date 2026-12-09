@@ -131,7 +131,7 @@ Every command names a thing first and what is done to it second (owner,
 | `katai session next`, `handed`, `refused`, `changed`                           | an adapter                     | Asks for what is due for a session, and tells the server what became of it and of the session      |
 | `katai state set ...`                                                          | the owner                      | Sets the state of a unit or an issue that is wrong, in a terminal                                  |
 | `katai install <agent>...`, `katai uninstall <agent>...`                       | the user                       | Writes or removes what katai needs in an agent                                                     |
-| `katai serve`, `katai server stop`                                             | the first command, or the user | Runs the server, and stops it                                                                      |
+| `katai serve`, `katai server stop`, `katai server restart`                     | the first command, or the user | Runs the server, stops it, and restarts it after an update                                         |
 
 The commands of messages and threads are general purpose. Any session runs
 them, inside a stage or outside one, in any repository or folder, and a

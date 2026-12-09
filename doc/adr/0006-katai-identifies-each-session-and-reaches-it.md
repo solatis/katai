@@ -325,11 +325,12 @@ start and before it answers any request of an adapter.
 
 The four commands keep their form over the versions of katai, so a module
 that a session loaded before an update works with the command after it. A
-command of the adapter never starts a server. After an update its version
-is higher than the server's, and the server then replaces itself as for
-any other command
-([0007](0007-one-server-per-user-is-started-by-the-first-command.md)), so
-the push does not wait for a command that a session or a person runs.
+command of the adapter never starts a server and never restarts one.
+After an update the server is restarted by hand
+([0007](0007-one-server-per-user-is-started-by-the-first-command.md)).
+Until then the adapter's commands talk to the old server where both have
+the same number of the interface, and stay silent where they do not, so
+no reply is pushed in that case until the restart.
 
 **Codex.** The server runs `codex queue --thread=<id> --message=<text>`,
 with the reply as the text. Codex stores it and starts a turn when the
