@@ -6,9 +6,10 @@ use std::env;
 use std::error::Error;
 use std::fmt;
 use std::io;
-use std::path::{self, PathBuf};
+use std::path::{self, Path, PathBuf};
 
 use directories::BaseDirs;
+use sha2::{Digest, Sha256};
 
 /// The name of katai's folder inside each system folder, which is the
 /// program's name.
@@ -19,6 +20,9 @@ const SETTINGS_FILE: &str = "config.yaml";
 /// The data's own folder below a home, so that the settings file beside it
 /// lies outside the folder that sessions may write.
 const DATA_FOLDER: &str = "data";
+/// The name of a repository's folder whose resolved path has no last
+/// component, as `/` or `C:\`, where a session can run too.
+const ROOT_NAME: &str = "root";
 
 /// What failed while katai found or wrote one of its places.
 #[derive(Debug)]
@@ -33,6 +37,13 @@ pub enum FoldersError {
     CurrentFolderUnreadable {
         given: PathBuf,
         source: io::Error,
+    },
+    CheckoutUnreadable {
+        path: PathBuf,
+        source: io::Error,
+    },
+    PathNotUtf8 {
+        path: PathBuf,
     },
 }
 
@@ -57,6 +68,16 @@ impl fmt::Display for FoldersError {
                 "cannot make {} absolute, because the current folder cannot be read: {source}",
                 given.display()
             ),
+            Self::CheckoutUnreadable { path, source } => {
+                write!(
+                    f,
+                    "cannot resolve the checkout {}: {source}",
+                    path.display()
+                )
+            }
+            Self::PathNotUtf8 { path } => {
+                write!(f, "the path {} is not UTF-8", path.display())
+            }
         }
     }
 }
@@ -64,8 +85,9 @@ impl fmt::Display for FoldersError {
 impl Error for FoldersError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::CurrentFolderUnreadable { source, .. } => Some(source),
-            Self::NoHomeFolder | Self::SettingsInsideData { .. } => None,
+            Self::CurrentFolderUnreadable { source, .. }
+            | Self::CheckoutUnreadable { source, .. } => Some(source),
+            Self::NoHomeFolder | Self::SettingsInsideData { .. } | Self::PathNotUtf8 { .. } => None,
         }
     }
 }
@@ -217,9 +239,64 @@ pub fn katai_folders(
     })
 }
 
+/// A main checkout's path, resolved, as UTF-8 with forward slashes.
+#[derive(Debug, PartialEq)]
+pub struct CheckoutPath(String);
+
+/// Spells a resolved path as a `CheckoutPath`: UTF-8, with forward slashes.
+/// Fails with `PathNotUtf8` where the path is not UTF-8.
+fn checkout_path_from(resolved: &Path) -> Result<CheckoutPath, FoldersError> {
+    let s = resolved.to_str().ok_or_else(|| FoldersError::PathNotUtf8 {
+        path: resolved.to_path_buf(),
+    })?;
+    // An event names a path with forward slashes (ADR-5), so the hash and
+    // the events spell a path alike: `C:\work\feed` becomes `C:/work/feed`.
+    // On Linux and macOS `\` is a character of a name and stays.
+    let s = if cfg!(windows) {
+        s.replace('\\', "/")
+    } else {
+        s.to_owned()
+    };
+    Ok(CheckoutPath(s))
+}
+
+/// Resolves a main checkout's path, through each link and to its full form,
+/// and spells it as `checkout_path_from` does. Fails with
+/// `CheckoutUnreadable` where the folder cannot be read, and with
+/// `PathNotUtf8` where its resolved path is not UTF-8.
+pub fn resolve_checkout(p: &Path) -> Result<CheckoutPath, FoldersError> {
+    // dunce strips Windows' `\\?\` prefix from a local path shorter than 260
+    // characters. A path that keeps it, as on a network share, still gives
+    // the same text at every call.
+    let resolved = dunce::canonicalize(p).map_err(|source| FoldersError::CheckoutUnreadable {
+        path: p.to_path_buf(),
+        source,
+    })?;
+    checkout_path_from(&resolved)
+}
+
+/// Names a repository's folder by the checkout's folder name and the first
+/// six hex characters of the SHA-256 of its resolved path, as `feed-887c83`
+/// for `/Users/a/feed`.
+pub fn repository_folder_name(c: &CheckoutPath) -> String {
+    // `/` and `C:/` have no last component.
+    let name =
+        c.0.rsplit('/')
+            .next()
+            .filter(|n| !n.is_empty())
+            .unwrap_or(ROOT_NAME);
+    let d = Sha256::digest(c.0.as_bytes());
+    // The first three bytes give six hex characters, which a search finds
+    // and which two repositories of one user share with a chance of one in
+    // sixteen million (ADR-5).
+    format!("{name}-{:02x}{:02x}{:02x}", d[0], d[1], d[2])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::strategy::Strategy;
+    use std::fs;
 
     /// What a row of a table expects of `katai_folders`.
     enum Expected {
@@ -388,5 +465,90 @@ mod tests {
         for (name, options, variables, expected) in rows {
             assert_eq!(combine(options, variables), expected, "{name}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn checkout_path_from_refuses_a_path_not_utf8() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+        let p = Path::new(OsStr::from_bytes(b"/a/\xff"));
+        assert!(matches!(
+            checkout_path_from(p),
+            Err(FoldersError::PathNotUtf8 { .. })
+        ));
+    }
+
+    #[test]
+    fn repository_folder_name_of_known_paths() {
+        // Each hash is the start of `printf '<path>' | shasum -a 256`.
+        let mut rows = vec![
+            ("a checkout", "/Users/a/feed", "feed-887c83"),
+            ("the root", "/", "root-8a5eda"),
+        ];
+        // On Linux and macOS `\` belongs to the name `a\b`, so the path is
+        // not the same as `/srv/a/b/feed`, whose hash is 8eb240.
+        if cfg!(unix) {
+            rows.push(("a backslash in a name", r"/srv/a\b/feed", "feed-618f15"));
+        }
+        for (name, path, expected) in rows {
+            let c = checkout_path_from(Path::new(path)).unwrap();
+            assert_eq!(repository_folder_name(&c), expected, "{name}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn checkout_path_from_spells_a_windows_path_with_forward_slashes() {
+        let c = checkout_path_from(Path::new(r"C:\work\feed")).unwrap();
+        assert_eq!(c, CheckoutPath("C:/work/feed".to_owned()));
+        // The start of `printf 'C:/work/feed' | shasum -a 256`.
+        assert_eq!(repository_folder_name(&c), "feed-15f489");
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn repository_folder_name_has_its_form(
+            // A resolved path holds no `.` and no `..`.
+            components in proptest::collection::vec(
+                "[A-Za-z0-9._-]{1,8}".prop_filter("not . or ..", |c| c != "." && c != ".."),
+                1..=5,
+            )
+        ) {
+            let path = format!("/{}", components.join("/"));
+            let c = checkout_path_from(Path::new(&path)).unwrap();
+            let folder = repository_folder_name(&c);
+            let (name, hash) = folder.rsplit_once('-').unwrap();
+            proptest::prop_assert_eq!(name, components.last().unwrap().as_str());
+            proptest::prop_assert!(
+                hash.len() == 6 && hash.chars().all(|ch| ch.is_ascii_digit() || ('a'..='f').contains(&ch))
+            );
+        }
+    }
+
+    #[test]
+    fn resolve_checkout_gives_one_path_for_two_spellings_on_disk() {
+        let tmp = tempfile::tempdir().unwrap();
+        let feed = tmp.path().join("feed");
+        fs::create_dir(&feed).unwrap();
+        let other = tmp.path().join("feed").join("..").join("feed");
+        assert_eq!(
+            resolve_checkout(&other).unwrap(),
+            resolve_checkout(&feed).unwrap()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolve_checkout_follows_a_link_on_disk() {
+        let tmp = tempfile::tempdir().unwrap();
+        let feed = tmp.path().join("feed");
+        fs::create_dir(&feed).unwrap();
+        let alias = tmp.path().join("alias");
+        std::os::unix::fs::symlink(&feed, &alias).unwrap();
+        assert_eq!(
+            resolve_checkout(&alias).unwrap(),
+            resolve_checkout(&feed).unwrap()
+        );
     }
 }
