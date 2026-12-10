@@ -16,13 +16,13 @@ documents. Each other folder below arrives with the issue that builds it.
 | Path                 | What it holds                                                                                                                                                                                              | State   |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | `doc/`               | The overview, the architecture, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                            | here    |
-| `Cargo.toml`         | The Cargo workspace                                                                                                                                                                                        | planned |
-| `crates/katai-doc/`  | The document model: the parsing of a document, the placing of a comment, the typed reply. It knows no server                                                                                               | planned |
-| `crates/katai/`      | The binary: the commands, the server and its pages, the state, the table of steps of each stage, the adapter of each agent                                                                                 | planned |
+| `Cargo.toml`         | The Cargo workspace                                                                                                                                                                                        | here    |
+| `crates/katai-doc/`  | The document model: the parsing of a document, the placing of a comment, the typed reply. It knows no server                                                                                               | here    |
+| `crates/katai/`      | The binary: the commands, the server and its pages, the state, the table of steps of each stage, the adapter of each agent                                                                                 | here    |
 | `stages/<stage>/`    | The texts of one stage: `frame.md`, `steps/<part>.md`, `tasks/<task>.md`. Each is a template that the build puts into the binary, with values and loops and no condition                                   | planned |
 | `skills/`            | What `katai install` writes into an agent: the skills that the owner types, the skill on posting a message, the standards, the github skill, the subagents, and the plugin that hands a reply to a session | planned |
 | `web/`               | The templates, the styles and the scripts of the pages                                                                                                                                                     | planned |
-| `.github/workflows/` | CI and the release                                                                                                                                                                                         | planned |
+| `.github/workflows/` | CI and the release                                                                                                                                                                                         | here    |
 
 ## Where each kind of knowledge lives
 
