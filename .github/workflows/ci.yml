@@ -16,6 +16,8 @@ permissions:
 jobs:
   lint-and-test:
     strategy:
+      # A failure on one system cancels the runs on no other, so each run
+      # shows the result of every system.
       fail-fast: false
       matrix:
         # GitHub names each matrix job by its runner, such as
