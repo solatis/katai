@@ -15,8 +15,11 @@ permissions:
 
 jobs:
   lint-and-test:
-    # Each runner is also a required check of the ruleset `default`, so a
-    # change to this list changes the ruleset too.
+    # Each runner is also a required check of the ruleset `default`, and the
+    # Linux label is also the runner of the job `deny`, so a change to this
+    # list changes both.
+    # The job `deny` writes the checkout step out again, with the same pin, so
+    # a raise of the action edits both copies.
     # The runners are named by operating-system version, because a `-latest`
     # label moves to a new system by itself.
     # Clippy runs on all three systems, because it lints code that only
@@ -36,3 +39,23 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+
+  deny:
+    # One system suffices, because the licences and advisories of the
+    # dependencies do not depend on it.
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The tool is pinned by version, and the action checks its archive
+      # against the hash in the action's manifest.
+      # With `fallback: none`, a version without a hash in that manifest fails
+      # the job, where the default fallback would install it unchecked.
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-deny@0.22.3
+          fallback: none
+      # cargo-deny reads the newest advisory database on every run, so a new
+      # advisory turns the job red without a commit.
+      - run: cargo deny --locked check
