@@ -216,8 +216,9 @@ Then run: katai step plan open --unit 41
     work.
   - A reply that waits this way has a button "Send now", where the
     session's adapter can put a text into a turn that runs. The server
-    then gives the text at once, marked as sent now, and the adapter
-    puts it into the running turn.
+    then gives the text at the adapter's next request, marked as sent
+    now, without waiting for the turn's end, and the adapter puts it into
+    the running turn.
   - Claude Code's module tells the server whether a turn runs, and the
     plugin's hook puts a text that was sent now into the running turn
     (below). A prompt that the plugin submitted while a turn waited on a
@@ -329,17 +330,19 @@ the event that Claude Code passes on its input (run), and asks the server
 for a text that the owner sent now to that session. The server answers at
 once and holds no such request. Where a text comes, the command prints it
 as the hook's added context, which the model reads in the running turn. It
-then reports the hand the way `katai session handed` does, and writes the
-report into a file where no server takes it. Where no text comes, or no
+then reports the hand the way `katai session handed` does, with an id that
+the command gives the report, and writes the report into a file where no
+server takes it, as for the module's reports (below). Where no text comes, or no
 server answers, it prints nothing and ends with success. A hook in a
 settings file was run (Claude Code 2.1.334, 2026-12-10). That the plugin's
 own hooks file carries the hook was read.
 
 The server keeps what the plugin does not. It gives one reply to one
 request: a second process on the same session gets nothing while the reply
-is `given`. It gives a text that the owner sent now to the hook's request
-while a turn runs in the session, and to the module's request once the
-session is idle.
+is `given`. A request of the hook shows the server that a turn runs,
+because Claude Code runs the hook only after a tool call of a turn. The
+server gives a text that the owner sent now to that request, and to the
+module's request once the module reports the session idle.
 
 Where the command fails, or no server takes its request, the command
 prints nothing and the module asks again later. No server takes a request
@@ -659,7 +662,8 @@ take`. Rejected by the owner: "an agent can never take over a thread
   now, waits for the turn's end. In
   Claude Code a prompt that the plugin submitted while a turn waited on a
   shell command started a turn of its own after that turn ended (run,
-  Claude Code 2.1.334, 2026-12-10). In Codex that was read and not run,
+  Claude Code 2.1.334, 2026-12-10), so a reply that the owner sends now
+  goes through the hook. In Codex that was read and not run,
   and the same holds for a turn that the owner interrupted, and for a
   thread that is closed and resumed later.
 - Claude Code names the plugin as the sender of a prompt that the module
