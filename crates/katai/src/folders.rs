@@ -6,11 +6,12 @@ use std::env;
 use std::error::Error;
 use std::fmt;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{self, Path, PathBuf};
 
 use directories::BaseDirs;
 use sha2::{Digest, Sha256};
+use tempfile::NamedTempFile;
 
 /// The name of katai's folder inside each system folder, which is the
 /// program's name.
@@ -48,6 +49,10 @@ pub enum FoldersError {
     },
     ThreadFolderNotMade {
         path: PathBuf,
+        source: io::Error,
+    },
+    Write {
+        place: PathBuf,
         source: io::Error,
     },
 }
@@ -88,6 +93,9 @@ impl fmt::Display for FoldersError {
                 "cannot make the thread's folder {}: {source}",
                 path.display()
             ),
+            Self::Write { place, source } => {
+                write!(f, "cannot write {}: {source}", place.display())
+            }
         }
     }
 }
@@ -97,7 +105,8 @@ impl Error for FoldersError {
         match self {
             Self::CurrentFolderUnreadable { source, .. }
             | Self::CheckoutUnreadable { source, .. }
-            | Self::ThreadFolderNotMade { source, .. } => Some(source),
+            | Self::ThreadFolderNotMade { source, .. }
+            | Self::Write { source, .. } => Some(source),
             Self::NoHomeFolder | Self::SettingsInsideData { .. } | Self::PathNotUtf8 { .. } => None,
         }
     }
@@ -349,6 +358,63 @@ pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), 
             Err(source) => return Err(not_made(&folder)(source)),
         }
     }
+}
+
+/// Returns the folder that holds `place`, or the current folder `.` where
+/// `place` names no folder, as for a bare file name.
+fn folder_of(place: &Path) -> &Path {
+    // `Path::parent` gives an empty path for a bare file name, and
+    // `NamedTempFile::new_in` needs a folder.
+    match place.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    }
+}
+
+/// Wraps a system error of a write of `place` as `FoldersError::Write`.
+fn write_error(place: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
+    move |source| FoldersError::Write {
+        place: place.to_path_buf(),
+        source,
+    }
+}
+
+/// Replaces the file at `place` with `bytes`, so that a reader sees the old
+/// file or the new one and never a part, also after a crash once it
+/// returns. A link at `place` is replaced by a file. Fails with `Write`, and
+/// leaves no temporary file, where the temporary file cannot be written or
+/// the rename fails, as on Windows when another program holds the file
+/// open. The caller then writes the file again with its next change.
+pub fn write_whole(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
+    // We write the bytes into a temporary file beside the place and rename
+    // it onto the place (ADR-5).
+    //
+    // 1. We create the temporary file in the place's own folder, because a
+    //    rename moves a file only within one filesystem.
+    // 2. We write the bytes and flush them to the disk before the rename, so
+    //    that a crash after the rename cannot leave the file empty on a
+    //    filesystem that delays writes, such as ext4.
+    // 3. We rename the temporary file onto the place. Where that fails,
+    //    dropping the temporary file removes it.
+    // 4. On Linux and macOS we flush the folder, so that the rename itself
+    //    survives a crash before an event names the file.
+
+    // 1. create beside the place
+    let mut t = NamedTempFile::new_in(folder_of(place)).map_err(write_error(place))?;
+
+    // 2. write and flush
+    t.write_all(bytes).map_err(write_error(place))?;
+    t.as_file().sync_all().map_err(write_error(place))?;
+
+    // 3. rename onto the place
+    // The error holds the temporary file, which is dropped here and so
+    // removed.
+    t.persist(place).map_err(|e| write_error(place)(e.error))?;
+
+    // 4. flush the folder
+    #[cfg(unix)]
+    flush_folder(folder_of(place)).map_err(write_error(place))?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -634,5 +700,39 @@ mod tests {
         // Thread 1 is taken now, so a claim from 1 takes 2.
         let (n, folder) = claim_thread_folder(&threads, 1).unwrap();
         assert_eq!((n, folder), (2, threads.join("0002")));
+    }
+
+    #[test]
+    fn write_whole_replaces_the_file_on_disk() {
+        let tmp = tempfile::tempdir().unwrap();
+        let place = tmp.path().join("summary.json");
+        fs::write(&place, b"old").unwrap();
+        write_whole(&place, b"new").unwrap();
+        assert_eq!(fs::read(&place).unwrap(), b"new");
+        // No temporary file stays beside the place.
+        assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn write_whole_fails_cleanly_when_the_place_is_held_on_disk() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let place = tmp.path().join("summary.json");
+        fs::write(&place, b"old").unwrap();
+        // A share mode of 0 lets no one else delete or replace the file
+        // while this handle is open, as another program can do.
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&place)
+            .unwrap();
+        assert!(matches!(
+            write_whole(&place, b"new"),
+            Err(FoldersError::Write { .. })
+        ));
+        drop(held);
+        assert_eq!(fs::read(&place).unwrap(), b"old");
+        assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
     }
 }
