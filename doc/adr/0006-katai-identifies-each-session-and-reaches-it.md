@@ -634,10 +634,14 @@ take`. Rejected by the owner: "an agent can never take over a thread
   turn that the owner interrupted, and for a thread that is closed and
   resumed later, and none of these was run.
 - Claude Code names the plugin as the sender of a prompt that the module
-  submits (read). That a session runs the command which a pushed text
-  names, and then the one that resumes the unit, was not run with
-  katai's own text. The milestone on reaching the agents runs it in
-  both.
+  submits (read). A fresh session that got katai's pushed text ran the
+  command that prints the reply and then the one that resumes the unit,
+  where a stand-in named `katai` printed the reply and the step (run,
+  Claude Code 2.1.334, 2026-12-10; run, Codex 0.173.0 with
+  `--sandbox workspace-write`, 2026-12-10). Codex's shell takes its
+  `PATH` from the user's shell profile, and not from the process that
+  started Codex, so its session found the stand-in only in a folder on
+  the profile's `PATH` (run, Codex 0.173.0, 2026-12-10).
 - A reply costs the session one command more than a pushed text would,
   and a reply that was handed is not yet in the model's turn. The web
   shows that as handed and not read.
