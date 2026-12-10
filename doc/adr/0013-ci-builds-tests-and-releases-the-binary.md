@@ -80,7 +80,7 @@ toolchain security vulnerabilities" (owner, 2026-12-10). Two inputs move
 without a commit. GitHub replaces the image build behind a runner label on
 its own schedule, and a hosted runner cannot be pinned to one build. The
 advisory database is read at its newest state on every run, so that a new
-advisory stops a merge.
+advisory stops a merge (owner, 2026-12-10).
 
 The checks are required checks of the GitHub ruleset of `next`, so a push
 lands on `next` only when the checks of its last commit pass (owner,
@@ -136,6 +136,13 @@ update is the package's update and `katai install` again.
 - Exact versions in each `Cargo.toml`. Rejected by the owner: the lock file
   already fixes every build, and exact ranges make two crates that need
   different patch versions of one dependency fail to resolve.
+- A pinned copy of the advisory database. Rejected: a new advisory would
+  reach katai only by a commit, after the merge that it should have
+  stopped.
+- A new ruleset for `next` beside `default`, and a ruleset of its own for
+  `main` with the same five rules. Rejected by the owner, who asked to
+  "Remove main from the existing ruleset and integrate the checks into the
+  existing one" (owner, 2026-12-10).
 
 ## Consequences
 
@@ -147,6 +154,9 @@ update is the package's update and `katai install` again.
   red on every open pull request, also one that changes only a document,
   until a commit raises the crate or ignores the advisory in `deny.toml`
   with its reason.
+- Until the switch, no rule on GitHub stops a deletion of `main`, a forced
+  push, a merge commit, an unsigned commit or a push without a pull request
+  there.
 - CI runs for `next` until the switch. The switch moves the workflow's
   triggers and the required checks to `main` (owner, 2026-12-10).
 - A release is a tag, so the version on the released branch is raised by a
