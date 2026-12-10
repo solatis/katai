@@ -62,8 +62,8 @@ and a subagent by its name with a fresh context.
 A claim about an agent that the design rests on is verified by a run with
 the installed version (owner, 2026-12-08). A claim that was only read
 carries the word "read" where a record states it. These were run on
-2026-12-08, with Claude Code 2.1.334 and Codex 0.174.0, which ran through
-`npx`:
+2026-12-08, with Claude Code 2.1.334 and Codex 0.174.0, which `npx`
+started:
 
 - In Claude Code a shell command, a hook and a plugin's code see the same
   session id. After `/clear` all three see a new id, in the same process.
