@@ -36,8 +36,8 @@ with the same command. A session that nothing was pushed to reads with the
 same commands, and explores with `katai thread list` and
 `katai thread view`.
 
-**What lies on disk.** `<data>` is katai's data folder and
-`<settings file>` its settings file, which the table after the tree lists
+**What lies on disk.** `<data>` is katai's data folder, and
+`<settings file>` is its settings file. The table after the tree lists both
 for each system.
 
 ```
@@ -46,7 +46,7 @@ for each system.
   server.json                            the running server: its process, address and build
   install.json                           what `katai install` wrote, with a hash per file
   spool/                                 what an adapter told while no server took it
-  repos/feed-518cce/                     a repository: its folder's name and six hex characters of the SHA-256 of its main checkout's resolved path
+  repos/feed-518cce/                     a repository: the name of its main checkout's folder and six hex characters of the SHA-256 of that checkout's resolved path
     note.md                              the local note of the repository: the facts of its workflow, which the agent edits freely
     threads.jsonl                        every thread of it in one line: number, title, state
     threads/0044/                        a thread outside a stage: its number, for life
@@ -82,9 +82,8 @@ for each system.
 data lies, also where a home is given. An option beats its own variable,
 and `--home` also beats `KATAI_CONFIG`. When a command finds its folders,
 katai refuses a settings file whose path, as given, lies inside `<data>`,
-which sessions may write. The check follows no link, and on Linux and
-macOS it resolves no `..`, which Windows resolves when the path is made
-absolute.
+which sessions may write
+([0012](adr/0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
 The files below `<data>` are laid out the same on each system.
 
 ## The parts
