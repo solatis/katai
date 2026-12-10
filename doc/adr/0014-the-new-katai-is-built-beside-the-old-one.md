@@ -66,8 +66,9 @@ towards our goal", proposed in a file first and created after his yes
   that both need, such as the network access of Codex's sandbox, which the
   first katai's installer wrote and recorded as its own. Each keeps its
   own local note of a repository, the facts of the repository's workflow
-  that the seed writes: the first katai in `.katai/AGENTS.md` of
-  the main checkout, the new one in its data folder. The new katai starts
+  that the seed writes. The first katai keeps it in `.katai/AGENTS.md` of
+  the main checkout, and the new one keeps it in its data folder. The new
+  katai starts
   with no note and never reads the first one's: "no (forced) backwards
   compatibility" (owner, 2026-12-10).
 
@@ -112,6 +113,9 @@ towards our goal", proposed in a file first and created after his yes
 - A prefix that an option of the installer sets, such as `kt` after the
   switch and another before it. Rejected: the texts name the subagents,
   and a name that an option changes would be a placeholder in every text.
+- Copying the first katai's local note at the new katai's first seed in a
+  repository, or sharing one note until the switch. Rejected by the
+  owner, who picked separate notes from the start.
 - Reading the first katai's units into the new state. Rejected: the first
   katai moved its own files once by hand for the same reason, that only its
   author used it then.
@@ -137,6 +141,8 @@ towards our goal", proposed in a file first and created after his yes
 - Between the uninstall of the first katai and the second `katai install`,
   katai does not work in Codex where the owner let the uninstall take its
   settings back.
+- The project seed of the new katai runs once more in each repository,
+  because the new katai finds no note there.
 - The history of `main` ends at the switch as the history of the first
   katai, and stays in the repository.
 - The records of the first katai are not on the new branch. One record of
