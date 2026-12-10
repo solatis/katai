@@ -38,16 +38,16 @@ the binary that wrote them.
 
 What an install writes:
 
-| What                             | Claude Code                                                                                                                            | Codex                                                                                                               |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| A skill per command of the owner | `~/.claude/skills/katai-start/SKILL.md` and the five others, each with the gate and one command, such as `katai step seed open`        | `~/.agents/skills/katai-start/` and the five others, with the file that keeps the model from opening one on its own |
-| The skill on posting a message   | `~/.claude/skills/katai-message/SKILL.md`: the form of a document and the commands of messages and threads, which a model may load     | `~/.agents/skills/katai-message/`, which a model may load                                                           |
-| The standards as a skill         | the rule files, which a step names by their paths                                                                                      | the same                                                                                                            |
-| The subagents                    | `~/.claude/agents/katai-<name>.md`                                                                                                     | `~/.codex/agents/katai-<name>.toml`                                                                                 |
-| What reaches a session           | `~/.claude/skills/katai/`, a plugin with one module of plain JavaScript ([0006](0006-katai-identifies-each-session-and-reaches-it.md)) | nothing in the first version: the command reads the session from its environment, and the server runs `codex queue` |
-| The approval of `katai`          | one rule, `Bash(katai:*)`, in `permissions.allow`                                                                                      | none: a command in the sandbox needs no approval (read)                                                             |
-| The settings katai needs         | the data folder as an additional directory                                                                                             | the sandbox's network access, the data folder as a writable root, and the feature for a subagent's model            |
-| The handover                     | the check of the handover plugin, and the offer to install it                                                                          | none                                                                                                                |
+| What                             | Claude Code                                                                                                                                         | Codex                                                                                                               |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| A skill per command of the owner | `~/.claude/skills/katai-start/SKILL.md` and the five others, each with the gate and one command, such as `katai step seed open`                     | `~/.agents/skills/katai-start/` and the five others, with the file that keeps the model from opening one on its own |
+| The skill on posting a message   | `~/.claude/skills/katai-message/SKILL.md`: the form of a document and the commands of messages and threads, which a model may load                  | `~/.agents/skills/katai-message/`, which a model may load                                                           |
+| The standards as a skill         | the rule files, which a step names by their paths                                                                                                   | the same                                                                                                            |
+| The subagents                    | `~/.claude/agents/katai-<name>.md`                                                                                                                  | `~/.codex/agents/katai-<name>.toml`                                                                                 |
+| What reaches a session           | `~/.claude/skills/katai/`, a plugin with one module of plain JavaScript and one hook ([0006](0006-katai-identifies-each-session-and-reaches-it.md)) | nothing in the first version: the command reads the session from its environment, and the server runs `codex queue` |
+| The approval of `katai`          | one rule, `Bash(katai:*)`, in `permissions.allow`                                                                                                   | none: a command in the sandbox needs no approval (read)                                                             |
+| The settings katai needs         | the data folder as an additional directory                                                                                                          | the sandbox's network access, the data folder as a writable root, and the feature for a subagent's model            |
+| The handover                     | the check of the handover plugin, and the offer to install it                                                                                       | none                                                                                                                |
 
 An install writes no service of the operating system and starts no
 server. The user starts `katai serve`, and a service is left for later as
@@ -131,7 +131,7 @@ decided it:
   finds older files in its agent says so.
 - The rule `Bash(katai:*)` approves every command of katai in every
   session of Claude Code, also where no stage is open.
-- The plugin's module runs in every session of a Claude Code that loads
+- The plugin's module and hook run in every session of a Claude Code that loads
   plugins from the user's skills folder, also in one that never uses
   katai. That a plugin's folder in the user's skills folder is loaded with
   its code was run on 2026-12-08 with Claude Code 2.1.334, in a session
