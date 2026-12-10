@@ -254,10 +254,13 @@ impl KataiFolders {
 /// system's folders. Fails with `NoUserHomeFolder` where a path needs the
 /// system's folders and the system named none, and with
 /// `SettingsInsideData` where the settings file's path, as given, lies
-/// inside the data folder. The check reads no disk, so a `..` or a link
-/// that leads into the data folder passes it. Only whoever names the path,
-/// by an option or a variable, can cause that, and a session that writes
-/// the data folder names neither.
+/// inside the data folder. The check reads no disk, so a link that leads
+/// into the data folder passes it, and on Linux and macOS so does a `..`,
+/// which `read_overrides` keeps there and resolves on Windows. Only
+/// whoever names the path, by an option or a variable, can cause that. The
+/// server, which binds the address and trusts the names of the settings
+/// file, is started by the user (ADR-7), so a path that a session's own
+/// command names does not reach it.
 pub fn katai_folders(
     o: &Overrides,
     system: Option<&SystemFolders>,
@@ -307,10 +310,10 @@ fn checkout_path_from(resolved: &Path) -> Result<CheckoutPath, FoldersError> {
     let s = resolved.to_str().ok_or_else(|| FoldersError::PathNotUtf8 {
         path: resolved.to_path_buf(),
     })?;
-    // An event in katai's logs names a path with forward slashes (ADR-5), so
-    // the hash of `repository_folder_name` and the events spell a path
-    // alike: `C:\work\feed` becomes `C:/work/feed`. On Linux and macOS `\`
-    // is a character of a name and stays.
+    // An event in katai's logs names a path with forward slashes (ADR-5).
+    // The text that `repository_folder_name` hashes is spelled the same way,
+    // so `C:\work\feed` becomes `C:/work/feed`. On Linux and macOS `\` is a
+    // character of a name and stays.
     let s = if cfg!(windows) {
         s.replace('\\', "/")
     } else {
@@ -320,7 +323,9 @@ fn checkout_path_from(resolved: &Path) -> Result<CheckoutPath, FoldersError> {
 }
 
 /// Resolves a main checkout's path, through each link and to its full form,
-/// and spells it as `checkout_path_from` does. Fails with
+/// and spells it as `checkout_path_from` does. The caller finds the main
+/// checkout first, because a linked worktree's path would give another
+/// folder name. Fails with
 /// `CheckoutUnreadable` where the folder cannot be read, and with
 /// `PathNotUtf8` where its resolved path is not UTF-8.
 pub fn resolve_checkout(p: &Path) -> Result<CheckoutPath, FoldersError> {
@@ -394,8 +399,8 @@ fn not_flushed(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 /// after the highest it knows (ADR-5). A folder can still exist from that
 /// number on, where an earlier claim made it and the server did not learn of
 /// it, as after a crash, so the claim steps past each folder that exists.
-/// Fails with `ThreadFolderNotMade`, naming `threads` or the thread's
-/// folder, whichever could not be made for another reason, with
+/// Fails with `ThreadFolderNotMade`, which names the folder that could not
+/// be made for another reason, `threads` itself or the thread's folder, with
 /// `NoThreadNumberLeft` where every number from `from` on is taken, and with
 /// `ThreadFolderNotFlushed` where `threads/` cannot be flushed after the new
 /// folder.
@@ -833,7 +838,7 @@ mod tests {
         fs::write(&place, b"old").unwrap();
         // Opening the file with a share mode of 0 keeps every other handle
         // from deleting or replacing it while this one is open, as another
-        // program on Windows can do.
+        // program on Windows can hold a file.
         let held = fs::OpenOptions::new()
             .read(true)
             .share_mode(0)
