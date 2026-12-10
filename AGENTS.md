@@ -115,8 +115,8 @@ that repository's instruction file.
   file. These copies depart from rule 9 of `code.md` of the standards, one
   home per value, because a reader should not have to parse a workflow to
   learn them. A change of a command or of the version edits both files
-  (owner, 2026-12-10). CI runs clippy on Linux, macOS and Windows, so code that
-  only another system compiles is linted only in CI.
+  (owner, 2026-12-10). CI runs clippy on Linux, macOS and Windows, so code
+  that only another system compiles is linted only in CI.
 
 - `cargo build --workspace --locked` builds every crate, and
   `cargo install --path crates/katai --locked` installs the binary from the

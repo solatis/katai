@@ -1,9 +1,9 @@
 # crates/katai/
 
-This crate builds the binary `katai`. Its entry point does nothing yet. The commands that a
-session and the owner run, the server and its pages, the state, the table
-of steps of each stage and the adapter of each agent come here with the
-issues that build them.
+This crate builds the binary `katai`. Its entry point does nothing yet. The
+commands that a session and the owner run, the server and its pages, the
+state, the table of steps of each stage and the adapter of each agent come
+here with the issues that build them.
 
 | File          | What it holds                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------------------------------- |
