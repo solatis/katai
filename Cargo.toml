@@ -9,8 +9,9 @@ license = "MIT"
 publish = false
 
 [workspace.lints.clippy]
-# Clippy's default set is on without a line, and this adds the stricter
-# pedantic set. CI turns each `warn` into an error with `-D warnings`.
+# Clippy's default set is on without a line, and the line below adds the
+# stricter pedantic set. CI turns each `warn` into an error with
+# `-D warnings`.
 # The group's priority of -1 ranks it below a single lint that a later line
 # names, so that such a line can allow or deny one lint of the group.
 pedantic = { level = "warn", priority = -1 }
