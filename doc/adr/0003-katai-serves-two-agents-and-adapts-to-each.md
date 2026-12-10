@@ -79,7 +79,7 @@ carries the word "read" where a record states it. These were run on
   outside, starts a turn in an idle interactive session within 30 seconds.
 
 Each run is one case. What was not run is named where a record rests on
-it: a reply that arrives while a turn runs, a session that was
+it: a reply that arrives while a turn runs in Codex, a session that was
 interrupted, closed or resumed, a session that `codex exec` started, the
 whole loop of the plugin's module, a reply of many kilobytes, and a
 handover ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).

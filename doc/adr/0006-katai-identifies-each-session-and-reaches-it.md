@@ -216,11 +216,18 @@ Then run: katai step plan open --unit 41
   - A reply that waits this way has a button "Send now", where the
     session's adapter can put a text into a turn that runs. The server
     then gives the text at once, marked as sent now, and the adapter
-    submits it into the running turn.
-  - Claude Code's module tells the server whether a turn runs, and
-    submits at any time. That a prompt which a plugin submits into a
-    running turn reaches that turn was not run, and the probe before the
-    data layer runs it.
+    puts it into the running turn.
+  - Claude Code's module tells the server whether a turn runs. A prompt
+    that the plugin submitted while a turn waited on a shell command did
+    not reach that turn. Claude Code queued it and started it as a turn of
+    its own after that turn ended (run, Claude Code 2.1.334, 2026-12-10).
+    A hook that runs after each tool call and asked the server for the
+    text reached the running turn when the shell command ended, and the
+    model acted on the text before the turn ended (run, Claude Code
+    2.1.334, 2026-12-10). So in Claude Code "Send now" hands the text
+    through that hook, at the end of the running turn's next tool call. A
+    turn that writes its answer and calls no tool gets the text only as a
+    prompt of its own after it ends.
   - Codex takes a text only for after its turn: `codex queue` stores it,
     and Codex starts it when the turn has ended. So a session of Codex
     shows no such button. The server does not know whether a turn runs
@@ -302,7 +309,9 @@ because a process that a module starts does not have it in its environment
    `katai session refused`. Where the session is no longer idle when the
    text comes, it submits nothing and reports nothing, and the reply is
    queued again after its minute. A text that the server marked as sent
-   now is the exception: the module submits it into the turn that runs.
+   now goes another way. A hook of the plugin, which runs after each tool
+   call, asks the server for it and hands it to the running turn as added
+   context.
 3. It runs `katai session changed` at a clear, with the id before and
    after, at a compaction and at the session's end. A clear is a
    conversation that a new and empty one replaces in the same process,
@@ -629,10 +638,12 @@ take`. Rejected by the owner: "an agent can never take over a thread
   the frame's length at each reply.
 - The interface of such a module exists from Claude Code 2.1.287. Its
   documentation is public, and a release of the agent can change it.
-- A reply that arrives while a turn runs waits for the turn's end. That
-  was read and not run, in both agents. In Codex the same holds for a
-  turn that the owner interrupted, and for a thread that is closed and
-  resumed later, and none of these was run.
+- A reply that arrives while a turn runs waits for the turn's end. In
+  Claude Code a prompt that the plugin submitted while a turn waited on a
+  shell command started a turn of its own after that turn ended (run,
+  Claude Code 2.1.334, 2026-12-10). In Codex that was read and not run,
+  and the same holds for a turn that the owner interrupted, and for a
+  thread that is closed and resumed later.
 - Claude Code names the plugin as the sender of a prompt that the module
   submits (read). A fresh session that got katai's pushed text ran the
   command that prints the reply and then the one that resumes the unit,
