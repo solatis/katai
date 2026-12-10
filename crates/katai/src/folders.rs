@@ -23,7 +23,7 @@ const SETTINGS_FILE: &str = "config.yaml";
 /// lies outside the folder that the coding agents' sessions may write
 /// (ADR-12).
 const DATA_FOLDER: &str = "data";
-/// The name of a repository's folder whose resolved path has no last
+/// The name of the folder of a checkout whose resolved path has no last
 /// component, as `/` or `C:\`, where a session can run too.
 const ROOT_NAME: &str = "root";
 
@@ -189,7 +189,8 @@ fn combine(options: GivenPaths, variables: GivenPaths) -> GivenPaths {
 
 /// Makes a given path absolute against the current folder, without touching
 /// the disk, because the folder may not exist yet. Fixing it once lets the
-/// process find the same files after it changes its folder.
+/// process find the same files after it changes its folder. Fails with
+/// `CurrentFolderUnreadable` where the current folder cannot be read.
 fn make_absolute(p: PathBuf) -> Result<PathBuf, FoldersError> {
     path::absolute(&p).map_err(|source| FoldersError::CurrentFolderUnreadable { given: p, source })
 }
@@ -204,6 +205,8 @@ pub fn read_overrides(options: GivenPaths) -> Result<Overrides, FoldersError> {
         settings_file: env::var_os("KATAI_CONFIG").map(PathBuf::from),
     };
     let g = combine(options, variables);
+    // A path that was not given stays unset, and a given one fails the call
+    // where it cannot be made absolute.
     Ok(Overrides {
         home: g.home.map(make_absolute).transpose()?,
         settings_file: g.settings_file.map(make_absolute).transpose()?,
@@ -225,13 +228,16 @@ pub struct SystemFolders {
 /// Asks the system for its data and settings folders, or `None` where it
 /// names no home folder.
 pub fn find_system_folders() -> Option<SystemFolders> {
+    // `ProjectDirs` would add a `data` and a `config` level below `katai` on
+    // Windows, so katai joins its own folder to the folders of `BaseDirs`.
     BaseDirs::new().map(|b| SystemFolders {
         data_folder: b.data_local_dir().to_path_buf(),
         settings_folder: b.preference_dir().to_path_buf(),
     })
 }
 
-/// katai's data folder and its settings file, the file outside the folder.
+/// katai's data folder and its settings file, which lies outside the data
+/// folder.
 /// Only `katai_folders` builds one, and `data_folder()` and
 /// `settings_file()` read it.
 #[derive(Debug)]
@@ -254,13 +260,7 @@ impl KataiFolders {
 /// system's folders. Fails with `NoUserHomeFolder` where a path needs the
 /// system's folders and the system named none, and with
 /// `SettingsInsideData` where the settings file's path, as given, lies
-/// inside the data folder. The check reads no disk, so a link that leads
-/// into the data folder passes it, and on Linux and macOS so does a `..`,
-/// which `read_overrides` keeps there and resolves on Windows. Only
-/// whoever names the path, by an option or a variable, can cause that. The
-/// server, which binds the address and trusts the names of the settings
-/// file, is started by the user (ADR-7), so a path that a session's own
-/// command names does not reach it.
+/// inside the data folder.
 pub fn katai_folders(
     o: &Overrides,
     system: Option<&SystemFolders>,
@@ -285,7 +285,11 @@ pub fn katai_folders(
     };
     // Sessions may write the data folder. On Linux the two XDG folders can
     // be one, as `~/.x/katai/config.yaml` inside `~/.x/katai`, and
-    // `--config` can name a file inside it.
+    // `--config` can name a file inside it. The check reads no disk, so a
+    // link into the data folder passes it, as does a `..` on Linux and
+    // macOS, where `read_overrides` keeps it. Only whoever names the path
+    // can cause that, and the user starts the server that reads the
+    // settings (ADR-7).
     if settings_file.starts_with(&data_folder) {
         return Err(FoldersError::SettingsInsideData {
             settings_file,
@@ -395,15 +399,16 @@ fn not_flushed(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 
 /// Takes the first free thread number from `from` on, by making its folder
 /// below `threads`, which it makes first where it is missing, and returns
-/// the number and the folder. katai's server (ADR-7) passes the number
-/// after the highest it knows (ADR-5). A folder can still exist from that
-/// number on, where an earlier claim made it and the server did not learn of
-/// it, as after a crash, so the claim steps past each folder that exists.
-/// Fails with `ThreadFolderNotMade`, which names the folder that could not
-/// be made for another reason, `threads` itself or the thread's folder, with
-/// `NoThreadNumberLeft` where every number from `from` on is taken, and with
-/// `ThreadFolderNotFlushed` where `threads/` cannot be flushed after the new
-/// folder.
+/// the number and the folder. A caller passes the number after the highest
+/// it knows (ADR-5). A folder can still exist from that number on, where an
+/// earlier claim made it and the caller did not learn of it, as after a
+/// crash, so the claim steps past each folder that exists.
+///
+/// Fails with `ThreadFolderNotMade` where `threads` or the thread's folder
+/// cannot be made, other than because the folder exists. Fails with
+/// `NoThreadNumberLeft` where every number from `from` on is taken. Fails
+/// with `ThreadFolderNotFlushed` where `threads/` cannot be flushed after
+/// the new folder.
 pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), FoldersError> {
     // The first thread of a repository finds no `threads/`.
     fs::create_dir_all(threads).map_err(not_made(threads))?;
@@ -418,8 +423,9 @@ pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), 
                 flush_folder(threads).map_err(not_flushed(&folder))?;
                 return Ok((n, folder));
             }
-            // A folder that exists means its number is taken. Making a
-            // folder is the one step that two writers cannot both win.
+            // A folder that exists means its number is taken. `create_dir`
+            // fails for the second of two writers that make the same folder,
+            // so only one of them takes the number.
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 n = n
                     .checked_add(1)
@@ -453,7 +459,9 @@ fn write_error(place: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 
 /// Replaces the file at `place` with `bytes`, so that a reader sees the old
 /// file or the new one and never a part, also after a crash once it
-/// returns. A link at `place` is replaced by a file. Fails with `Write`, and
+/// returns. A link at `place` is replaced by a file, and on Linux and macOS
+/// the new file can be read only by its owner, as the temporary file was.
+/// Fails with `Write`, and
 /// leaves no temporary file, where the temporary file cannot be written or
 /// the rename fails, as on Windows when another program holds the file
 /// open. The caller then writes the file again with its next change. Also
@@ -468,8 +476,7 @@ pub fn write_whole(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
     // 2. We write the bytes and flush them to the disk before the rename, so
     //    that a crash after the rename cannot leave the file empty on a
     //    filesystem that delays writes, such as ext4.
-    // 3. We rename the temporary file onto the place. Where that fails,
-    //    dropping the temporary file removes it.
+    // 3. We rename the temporary file onto the place.
     // 4. On Linux and macOS we flush the folder, so that the rename itself
     //    survives a crash before an event names the file.
 
