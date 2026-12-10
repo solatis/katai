@@ -73,8 +73,8 @@ One server per user serves every repository, unit and session of that user
       - katai.lan
   ```
 
-  On macOS the file is `~/Library/Preferences/katai/config.yaml`, and on
-  Windows `%APPDATA%\katai\config.yaml`.
+  On macOS the file is `~/Library/Preferences/katai/config.yaml` (owner,
+  2026-12-10), and on Windows `%APPDATA%\katai\config.yaml`.
 
   The file is YAML, which the owner picked over TOML: "I'm generally
   more familiar with YAML and all my
@@ -149,12 +149,12 @@ One server per user serves every repository, unit and session of that user
     A message that waited before the restart waits after it.
 - **Work on katai itself.** A build from a clone uses a data folder, a
   settings file and an address of its own, through `--home <folder>` or
-  its variable `KATAI_HOME`. The data then lies in `<folder>/data/` and
-  the settings in `<folder>/config.yaml`. Where that file names an
-  address other than the installed server's, the build never reaches that
-  server, and its page of settings never writes the user's file. Without that
-  file the build takes the default port 5282, as the installed server
-  does. `--config <file>` or `KATAI_CONFIG` names the settings
+  its variable `KATAI_HOME` (owner, 2026-12-10). The data then lies in
+  `<folder>/data/` and the settings in `<folder>/config.yaml`, so the
+  build's page of settings never writes the user's file. Where that file
+  names an address other than the installed server's, the build never
+  reaches that server. Without that file the build takes the default port
+  5282, as the installed server does. `--config <file>` or `KATAI_CONFIG` names the settings
   file alone. An option beats its own variable, and `--home` also beats a
   `KATAI_CONFIG` that the user's shell exports.
 
@@ -174,6 +174,17 @@ One server per user serves every repository, unit and session of that user
 
 - A settings file in TOML, which this record held first. Rejected by the
   owner, who uses YAML in all his applications.
+- On macOS, the settings file in `~/Library/Application Support/katai`
+  with the data in a subfolder `data/` of it, or in `~/.config/katai`.
+  Rejected by the owner, who picked `~/Library/Preferences`, the folder
+  that macOS keeps for settings, apart from the data that sessions may
+  write.
+- `--root` for the folder that a build from a clone moves everything
+  below. Rejected by the owner: the installer already calls that folder
+  `--home`, and a second word would name one idea twice.
+- An option that beats only its own variable. Rejected: `--home` with a
+  `KATAI_CONFIG` that the user's shell exports would read the user's
+  settings file and bind the installed server's address.
 - A service of the operating system that `katai install` writes, which was
   this record's first draft. Rejected by the owner for now: it is more to
   install and is there when nobody uses katai. It comes back as an option
@@ -208,6 +219,8 @@ One server per user serves every repository, unit and session of that user
 
 ## Consequences
 
+- On macOS katai keeps a YAML file in `~/Library/Preferences`, where Apple
+  keeps the property lists of its own settings system.
 - The user starts `katai serve` once per login, in a terminal or under a
   program of their own, before the first command of a session. The
   overview and the README say so where they say how katai is installed.
