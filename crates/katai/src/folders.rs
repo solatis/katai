@@ -31,7 +31,7 @@ const ROOT_NAME: &str = "root";
 pub enum FoldersError {
     /// The system named no home folder and no home was given, so no system
     /// folder can be found.
-    NoHomeFolder,
+    NoUserHomeFolder,
     SettingsInsideData {
         settings_file: PathBuf,
         data_folder: PathBuf,
@@ -69,7 +69,7 @@ pub enum FoldersError {
 impl fmt::Display for FoldersError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoHomeFolder => write!(
+            Self::NoUserHomeFolder => write!(
                 f,
                 "the system names no home folder, so katai cannot find its folders; give --home or KATAI_HOME"
             ),
@@ -125,7 +125,7 @@ impl Error for FoldersError {
             | Self::ThreadFolderNotMade { source, .. }
             | Self::ThreadFolderNotFlushed { source, .. }
             | Self::Write { source, .. } => Some(source),
-            Self::NoHomeFolder
+            Self::NoUserHomeFolder
             | Self::SettingsInsideData { .. }
             | Self::PathNotUtf8 { .. }
             | Self::NoThreadNumberLeft { .. } => None,
@@ -135,15 +135,15 @@ impl Error for FoldersError {
 
 /// The values of `--home` and `--config`, or of `KATAI_HOME` and
 /// `KATAI_CONFIG`, as they were given.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug)]
 pub struct GivenPaths {
     pub home: Option<PathBuf>,
-    pub config: Option<PathBuf>,
+    pub settings_file: Option<PathBuf>,
 }
 
 /// The folders that a user or a build moved katai to, each path non-empty
 /// and absolute. Only this module builds one, from `GivenPaths`.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct Overrides {
     /// Everything moves below this folder: the data into `data/` and the
     /// settings file to `config.yaml`.
@@ -158,7 +158,7 @@ fn without_empty(g: GivenPaths) -> GivenPaths {
     let set = |p: Option<PathBuf>| p.filter(|p| !p.as_os_str().is_empty());
     GivenPaths {
         home: set(g.home),
-        config: set(g.config),
+        settings_file: set(g.settings_file),
     }
 }
 
@@ -170,10 +170,14 @@ fn combine(options: GivenPaths, variables: GivenPaths) -> GivenPaths {
     let v = without_empty(variables);
     // A build started with `--home` must not read the settings file that the
     // user's shell exports, so `KATAI_CONFIG` counts only without `--home`.
-    let config_variable = if o.home.is_some() { None } else { v.config };
+    let settings_variable = if o.home.is_some() {
+        None
+    } else {
+        v.settings_file
+    };
     GivenPaths {
         home: o.home.or(v.home),
-        config: o.config.or(config_variable),
+        settings_file: o.settings_file.or(settings_variable),
     }
 }
 
@@ -191,12 +195,12 @@ fn make_absolute(p: PathBuf) -> Result<PathBuf, FoldersError> {
 pub fn read_overrides(options: GivenPaths) -> Result<Overrides, FoldersError> {
     let variables = GivenPaths {
         home: env::var_os("KATAI_HOME").map(PathBuf::from),
-        config: env::var_os("KATAI_CONFIG").map(PathBuf::from),
+        settings_file: env::var_os("KATAI_CONFIG").map(PathBuf::from),
     };
     let g = combine(options, variables);
     Ok(Overrides {
         home: g.home.map(make_absolute).transpose()?,
-        settings_file: g.config.map(make_absolute).transpose()?,
+        settings_file: g.settings_file.map(make_absolute).transpose()?,
     })
 }
 
@@ -224,7 +228,7 @@ pub fn find_system_folders() -> Option<SystemFolders> {
 /// katai's data folder and its settings file, the file outside the folder.
 /// Only `katai_folders` builds one, and `data_folder()` and
 /// `settings_file()` read it.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct KataiFolders {
     data_folder: PathBuf,
     settings_file: PathBuf,
@@ -241,7 +245,7 @@ impl KataiFolders {
 }
 
 /// Finds katai's data folder and settings file from the overrides and the
-/// system's folders. Fails with `NoHomeFolder` where a path needs the
+/// system's folders. Fails with `NoUserHomeFolder` where a path needs the
 /// system's folders and the system named none, and with
 /// `SettingsInsideData` where the settings file's path, as given, lies
 /// inside the data folder. The check reads no disk, so a `..` or a link
@@ -253,7 +257,7 @@ pub fn katai_folders(
 ) -> Result<KataiFolders, FoldersError> {
     // Only a path that needs the system's folders fails where the system
     // named none, so a home alone works without them.
-    let system = || system.ok_or(FoldersError::NoHomeFolder);
+    let system = || system.ok_or(FoldersError::NoUserHomeFolder);
     // A home folder moves the data below it, and the system is not asked.
     let data_folder = match &o.home {
         Some(h) => h.join(DATA_FOLDER),
@@ -475,7 +479,7 @@ mod tests {
     /// What a row of a table expects of `katai_folders`.
     enum Expected {
         Folders(&'static str, &'static str),
-        NoHomeFolder,
+        NoUserHomeFolder,
         SettingsInsideData,
     }
 
@@ -486,13 +490,17 @@ mod tests {
         }
     }
 
-    fn check(name: &str, got: Result<KataiFolders, FoldersError>, expected: &Expected) {
+    fn assert_katai_folders(
+        name: &str,
+        got: Result<KataiFolders, FoldersError>,
+        expected: &Expected,
+    ) {
         match (got, expected) {
             (Ok(f), Expected::Folders(data, settings)) => {
                 assert_eq!(f.data_folder(), &PathBuf::from(data), "{name}");
                 assert_eq!(f.settings_file(), &PathBuf::from(settings), "{name}");
             }
-            (Err(FoldersError::NoHomeFolder), Expected::NoHomeFolder)
+            (Err(FoldersError::NoUserHomeFolder), Expected::NoUserHomeFolder)
             | (Err(FoldersError::SettingsInsideData { .. }), Expected::SettingsInsideData) => {}
             (got, _) => panic!("{name}: got {got:?}"),
         }
@@ -505,10 +513,10 @@ mod tests {
         }
     }
 
-    fn given(home: Option<&str>, config: Option<&str>) -> GivenPaths {
+    fn given(home: Option<&str>, settings_file: Option<&str>) -> GivenPaths {
         GivenPaths {
             home: home.map(PathBuf::from),
-            config: config.map(PathBuf::from),
+            settings_file: settings_file.map(PathBuf::from),
         }
     }
 
@@ -556,13 +564,13 @@ mod tests {
                 "config only without system folders",
                 overrides(None, Some("/c/k.yaml")),
                 None,
-                Expected::NoHomeFolder,
+                Expected::NoUserHomeFolder,
             ),
             (
                 "neither without system folders",
                 overrides(None, None),
                 None,
-                Expected::NoHomeFolder,
+                Expected::NoUserHomeFolder,
             ),
             (
                 "the system's two folders one",
@@ -578,7 +586,7 @@ mod tests {
             ),
         ];
         for (name, o, s, expected) in rows {
-            check(name, katai_folders(&o, s.as_ref()), &expected);
+            assert_katai_folders(name, katai_folders(&o, s.as_ref()), &expected);
         }
     }
 
@@ -644,7 +652,12 @@ mod tests {
             ),
         ];
         for (name, options, variables, expected) in rows {
-            assert_eq!(combine(options, variables), expected, "{name}");
+            let got = combine(options, variables);
+            assert_eq!(
+                (got.home, got.settings_file),
+                (expected.home, expected.settings_file),
+                "{name}"
+            );
         }
     }
 
