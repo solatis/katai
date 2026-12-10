@@ -7,3 +7,12 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+directories = "6"
+dunce = "1"
+sha2 = "0.11"
+tempfile = "3"
+
+[dev-dependencies]
+proptest = "1"
