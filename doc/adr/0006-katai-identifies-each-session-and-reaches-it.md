@@ -196,8 +196,8 @@ Then run: katai step plan open --unit 41
     A refusal of an earlier attempt changes nothing.
   - `handed`: the agent took the pushed text, and the event names the
     session that took it, which the adapter's report names. In Claude
-    Code the prompt was submitted, or the plugin's hook gave the text to a
-    running turn, and in Codex `codex queue` stored it.
+    Code the module submitted the prompt, or the plugin's hook gave the
+    text to a running turn, and in Codex `codex queue` stored it.
     A reply that was handed is not handed again by itself.
   - `read`: a command of the session that holds the thread printed the
     reply, and the event names that session (below). It completes the
@@ -221,12 +221,14 @@ Then run: katai step plan open --unit 41
     the running turn.
   - Claude Code's module tells the server whether a turn runs, and the
     plugin's hook puts a text that was sent now into the running turn
-    (below). A prompt that the plugin submitted while a turn waited on a
-    shell command did not reach that turn. Claude Code queued it and
+    (below). The owner picked a run of such a hook, on which the button
+    in Claude Code rested, and settled its form in this record (owner,
+    2026-12-10). A prompt that the plugin submitted while a turn waited on
+    a shell command did not reach that turn. Claude Code queued it and
     started it as a turn of its own after that turn ended (run, Claude
-    Code 2.1.334, 2026-12-10). A hook that runs after each tool call and
-    asked the server for the text reached the running turn when the shell
-    command ended, and the model acted on the text before the turn ended
+    Code 2.1.334, 2026-12-10). A hook that ran after each tool call asked
+    the server for the text, and the text reached the running turn when
+    the shell command ended. The model acted on it before the turn ended
     (run, Claude Code 2.1.334, 2026-12-10). So the text reaches the turn
     at the end of the turn's next tool call. Where the turn ends without
     another tool call, the session is idle, and the module submits the
@@ -326,21 +328,24 @@ environment (run). The module does three things:
 
 The plugin's hook runs after each tool call, in every session that loads
 the plugin. It runs `katai session now`, which reads the session's id from
-the event that Claude Code passes on its input (run), and asks the server
-for a text that the owner sent now to that session. The server answers at
-once and holds no such request. Where a text comes, the command prints it
-as the hook's added context, which the model reads in the running turn. It
-then reports the hand the way `katai session handed` does, with an id that
-the command gives the report, and writes the report into a file where no
-server takes it, as for the module's reports (below). Where no text comes, or no
-server answers, it prints nothing and ends with success. A hook in a
-settings file was run (Claude Code 2.1.334, 2026-12-10). That the plugin's
-own hooks file carries the hook was read.
+the event that Claude Code passes on the command's standard input (run),
+and asks the server for a text that the owner sent now to that session.
+The server answers at once and holds no such request. Where a text comes,
+the command prints it as the hook's added context, which the model reads
+in the running turn. It then reports the hand as `katai session handed`
+does, with an id that it gives the report. Where no server takes the
+report, it writes it into a file, as the module's commands do (below).
+Where no text comes, or no server answers, it prints nothing and ends with
+success. A hook declared in a settings file asked a stand-in server after
+a tool call, and its text reached the running turn (run, Claude Code
+2.1.334, 2026-12-10). That the plugin's own hooks file declares the hook
+was read.
 
 The server keeps what the plugin does not. It gives one reply to one
 request: a second process on the same session gets nothing while the reply
 is `given`. A request of the hook shows the server that a turn runs,
-because Claude Code runs the hook only after a tool call of a turn. The
+because Claude Code runs the hook only after a tool call, and a tool
+call runs only in a turn (run, Claude Code 2.1.334, 2026-12-10). The
 server gives a text that the owner sent now to that request, and to the
 module's request once the module reports the session idle.
 
@@ -351,14 +356,15 @@ number of the interface
 ([0007](0007-one-server-per-user-is-started-by-the-user.md)). No
 error of katai becomes a prompt.
 
-Two things that the module tells must not be lost, because it tells each
+Two things that the plugin tells must not be lost, because it tells each
 once and keeps no state of katai: that a reply was handed, and that the
-session changed. Where no server takes `katai session handed` or
-`katai session changed`, the command writes what it tells into a file of
-the data folder. The server applies those files and removes each, at its
+session changed. Where no server takes `katai session handed`,
+`katai session changed` or the report of `katai session now`, the command
+writes what it tells into a file of the data folder. The server applies those files and removes each, at its
 start and before it answers any request of an adapter.
 
-- **A report has an id of its own, which the module gives it**, and the
+- **A report has an id of its own, which the module or the hook's command
+  gives it**, and the
   command sends the same id to a server and writes it into the file. The
   event that a report becomes keeps the id. So a report that reached the
   server and whose answer was lost, and that was then written into a file
@@ -507,6 +513,12 @@ replies in full, each with the path of its file.
 
 ## Rejected alternatives
 
+- A reply sent now that the module submits as a prompt into the running
+  turn of Claude Code. The record held it until a run showed that Claude
+  Code queues such a prompt and starts it as a turn of its own after the
+  running turn ends (run, Claude Code 2.1.334, 2026-12-10). The owner then
+  picked a run of a hook after each tool call, and the hook took its place
+  when that run passed (owner, 2026-12-10).
 - A view that changes the state of no reply for a session that the
   program can push to, so that a look at an old decision in the middle of
   a turn swallows no new reply. This record held it while the reply's
@@ -659,13 +671,10 @@ take`. Rejected by the owner: "an agent can never take over a thread
 - The interface of such a module exists from Claude Code 2.1.287. Its
   documentation is public, and a release of the agent can change it.
 - A reply that arrives while a turn runs, and that the owner did not send
-  now, waits for the turn's end. In
-  Claude Code a prompt that the plugin submitted while a turn waited on a
-  shell command started a turn of its own after that turn ended (run,
-  Claude Code 2.1.334, 2026-12-10), so a reply that the owner sends now
-  goes through the hook. In Codex that was read and not run,
-  and the same holds for a turn that the owner interrupted, and for a
-  thread that is closed and resumed later.
+  now, waits for the turn's end. In Claude Code a reply that the owner
+  sends now goes through the hook. In Codex the wait for the turn's end
+  was read and not run, and the same holds for a turn that the owner
+  interrupted, and for a thread that is closed and resumed later.
 - Claude Code names the plugin as the sender of a prompt that the module
   submits (read). A fresh session that got katai's pushed text ran the
   command that prints the reply and then the one that resumes the unit,
