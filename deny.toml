@@ -1,0 +1,6 @@
+[licenses]
+# Only permissive licences are allowed, and a crate under any other licence
+# fails CI until a commit adds its licence here.
+# cargo-deny warns about each listed licence that no crate carries yet, and
+# that warning does not fail the check.
+allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0"]
