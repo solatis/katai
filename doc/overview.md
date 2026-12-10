@@ -113,12 +113,8 @@ the threads of every repository and posts only into those of its own.
   owner's replies as text, every version of each file, and the log of
   what happened in the unit, one event per line. There is no database:
   everything is a file that a person and a session can read.
-- A settings file, `config.yaml`. By default the data lies on Linux in
-  `~/.local/share/katai` and the settings in `~/.config/katai`, on macOS in
-  `~/Library/Application Support/katai` and `~/Library/Preferences/katai`,
-  and on Windows in `%LOCALAPPDATA%\katai` and `%APPDATA%\katai`.
-  `architecture.md` says how the XDG variables, `--home` and `--config`
-  move them.
+- A settings file, `config.yaml`. `architecture.md` lists where the data
+  folder and the settings file lie on each system.
 - In each coding agent: the skills that the owner types, a skill that says
   how a message is written, katai's subagents, and for Claude Code a small
   plugin through which a reply starts a session's next turn.
