@@ -185,8 +185,9 @@ pub struct SystemFolders {
     /// and `%LOCALAPPDATA%` on Windows.
     pub data_folder: PathBuf,
     /// `$XDG_CONFIG_HOME` on Linux, `~/Library/Preferences` on macOS and
-    /// `%APPDATA%` on Windows. On each system it lies outside the data
-    /// folder, which sessions may write (ADR-12).
+    /// `%APPDATA%` on Windows. It lies outside the data folder, which
+    /// sessions may write (ADR-12), unless the two XDG folders of Linux are
+    /// one, which `katai_folders` refuses.
     pub settings_folder: PathBuf,
 }
 
@@ -221,7 +222,10 @@ impl KataiFolders {
 /// Finds katai's data folder and settings file from the overrides and the
 /// system's folders. Fails with `NoHomeFolder` where a path needs the
 /// system's folders and the system named none, and with
-/// `SettingsInsideData` where the settings file lies inside the data folder.
+/// `SettingsInsideData` where the settings file's path, as given, lies
+/// inside the data folder. The check reads no disk, so a `..` or a link
+/// that leads into the data folder passes it. Only the user who names the
+/// path can cause that.
 pub fn katai_folders(
     o: &Overrides,
     system: Option<&SystemFolders>,
@@ -333,7 +337,10 @@ fn flush_folder(f: &Path) -> io::Result<()> {
 /// below `threads`, which it makes first where it is missing, and returns
 /// the number and the folder. The server passes the number after the
 /// highest it knows (ADR-5). Fails with `ThreadFolderNotMade`, naming the
-/// folder, where a folder cannot be made for another reason.
+/// folder, where a folder cannot be made for another reason, where no
+/// number above `from` is left, or where `threads/` cannot be flushed after
+/// the new folder. In the last case the new folder stays, and a later claim
+/// skips its number.
 pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), FoldersError> {
     let not_made = |path: &Path| {
         let path = path.to_path_buf();
@@ -349,12 +356,16 @@ pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), 
                 // An event that names the thread is written after this, and
                 // the folder must survive a crash with it.
                 #[cfg(unix)]
-                flush_folder(threads).map_err(not_made(threads))?;
+                flush_folder(threads).map_err(not_made(&folder))?;
                 return Ok((n, folder));
             }
             // A folder that exists means its number is taken. Making a
             // folder is the one step that two writers cannot both win.
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                n = n.checked_add(1).ok_or_else(|| {
+                    not_made(&folder)(io::Error::other("no thread number is left"))
+                })?;
+            }
             Err(source) => return Err(not_made(&folder)(source)),
         }
     }
@@ -384,7 +395,9 @@ fn write_error(place: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 /// returns. A link at `place` is replaced by a file. Fails with `Write`, and
 /// leaves no temporary file, where the temporary file cannot be written or
 /// the rename fails, as on Windows when another program holds the file
-/// open. The caller then writes the file again with its next change.
+/// open. The caller then writes the file again with its next change. Also
+/// fails with `Write` where the folder cannot be flushed after the rename,
+/// and then the new bytes lie at `place` but may not survive a crash.
 pub fn write_whole(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
     // We write the bytes into a temporary file beside the place and rename
     // it onto the place (ADR-5).
@@ -585,6 +598,13 @@ mod tests {
                 given(Some(""), Some("")),
                 given(None, None),
             ),
+            // An empty `--home` is unset, so it lets `KATAI_CONFIG` count.
+            (
+                "an empty option",
+                given(Some(""), Some("")),
+                given(Some("/vh"), Some("/vc")),
+                given(Some("/vh"), Some("/vc")),
+            ),
         ];
         for (name, options, variables, expected) in rows {
             assert_eq!(combine(options, variables), expected, "{name}");
@@ -700,6 +720,32 @@ mod tests {
         // Thread 1 is taken now, so a claim from 1 takes 2.
         let (n, folder) = claim_thread_folder(&threads, 1).unwrap();
         assert_eq!((n, folder), (2, threads.join("0002")));
+    }
+
+    #[test]
+    fn claim_thread_folder_fails_when_no_number_is_left_on_disk() {
+        let tmp = tempfile::tempdir().unwrap();
+        let threads = tmp.path().join("threads");
+        fs::create_dir_all(threads.join(thread_folder_name(u32::MAX))).unwrap();
+        assert!(matches!(
+            claim_thread_folder(&threads, u32::MAX),
+            Err(FoldersError::ThreadFolderNotMade { .. })
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_whole_replaces_a_link_by_a_file_on_disk() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = tmp.path().join("target.json");
+        fs::write(&target, b"old").unwrap();
+        let place = tmp.path().join("summary.json");
+        std::os::unix::fs::symlink(&target, &place).unwrap();
+        write_whole(&place, b"new").unwrap();
+        assert!(!fs::symlink_metadata(&place).unwrap().is_symlink());
+        assert_eq!(fs::read(&place).unwrap(), b"new");
+        // The file that the link named keeps its bytes.
+        assert_eq!(fs::read(&target).unwrap(), b"old");
     }
 
     #[test]
