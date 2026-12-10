@@ -52,21 +52,23 @@ towards our goal", proposed in a file first and created after his yes
 - **Both katais are installed on one machine until the switch**, and
   neither reads the other's state:
 
-  | What                 | The first katai                            | The new katai                                    |
-  | -------------------- | ------------------------------------------ | ------------------------------------------------ |
-  | What the owner types | `kt-start`, `kt-plan` and the other stages | `katai-start`, `katai-plan` and the other stages |
-  | Skills and subagents | `kt-<name>`                                | `katai-<name>`                                   |
-  | State                | `~/.local/state/katai/`                    | `~/.local/share/katai/` and `~/.config/katai/`   |
-  | What a session runs  | `python3 "<path>/step.py" ...`             | `katai ...`                                      |
-  | Installed by         | `install.py` of a clone of `main`          | `katai install` of a binary of `next`            |
+  | What                 | The first katai                            | The new katai                                       |
+  | -------------------- | ------------------------------------------ | --------------------------------------------------- |
+  | What the owner types | `kt-start`, `kt-plan` and the other stages | `katai-start`, `katai-plan` and the other stages    |
+  | Skills and subagents | `kt-<name>`                                | `katai-<name>`                                      |
+  | State                | `~/.local/state/katai/`                    | the system's data folder and settings file of katai |
+  | What a session runs  | `python3 "<path>/step.py" ...`             | `katai ...`                                         |
+  | Installed by         | `install.py` of a clone of `main`          | `katai install` of a binary of `next`               |
 
-  A unit lives in one katai from its seed to its merge. The two share
-  three things. The first is the repository that a unit works in, with its
-  branches and pull requests. The second is that repository's local note,
-  `.katai/AGENTS.md`, which the seed of either reads and writes in the same
-  form. The third is the settings of each agent that both need, such as
-  the network access of Codex's sandbox, which the first katai's installer
-  wrote and recorded as its own.
+  A unit lives in one katai from its seed to its merge. The two share two
+  things. The first is the repository that a unit works in, with its
+  branches and pull requests. The second is the settings of each agent
+  that both need, such as the network access of Codex's sandbox, which the
+  first katai's installer wrote and recorded as its own. Each keeps its
+  own local note of a repository: the first katai in `.katai/AGENTS.md` of
+  the main checkout, the new one in its data folder. The new katai starts
+  with no note and never reads the first one's: "no (forced) backwards
+  compatibility" (owner, 2026-12-10).
 
 - **The owner keeps the branches of the two apart.** Two units in flight
   in one repository, one in each katai, must not use one branch name, and
