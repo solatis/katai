@@ -43,8 +43,11 @@ jobs:
   deny:
     # One system suffices, because the licences and advisories of the
     # dependencies do not depend on it.
+    # This label is a copy of the Linux runner of `lint-and-test`, and this
+    # job's name is a required check of the ruleset `default`.
     runs-on: ubuntu-26.04
     steps:
+      # A copy of the checkout step of `lint-and-test`, with the same pin.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -57,5 +60,6 @@ jobs:
           tool: cargo-deny@0.22.3
           fallback: none
       # cargo-deny reads the newest advisory database on every run, so a new
-      # advisory turns the job red without a commit.
+      # advisory against a locked crate turns the next run red, also the run
+      # of a commit that changes no dependency.
       - run: cargo deny --locked check
