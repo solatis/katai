@@ -12,8 +12,8 @@ which lives on `main` until the switch
 
 ## Layout
 
-A path marked here exists on this branch, and one marked planned waits for
-the issue that builds it.
+A path marked here exists on this branch, and a path marked planned does
+not exist yet.
 
 | Path                  | What it holds                                                                                                                                                                                                                                                                              | State   |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
@@ -27,7 +27,7 @@ the issue that builds it.
 | `stages/<stage>/`     | The texts of one stage: `frame.md`, `steps/<part>.md`, `tasks/<task>.md`. Each is a template that cargo compiles into the binary, with values and loops and no `if`, so a case gets a file of its own ([0010](doc/adr/0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md)) | planned |
 | `skills/`             | What `katai install` writes into an agent: the skills that the owner types, the skill on posting a message, the standards, the github skill, the subagents, and the plugin that hands a reply to a session                                                                                 | planned |
 | `web/`                | The templates, the styles and the scripts of the pages                                                                                                                                                                                                                                     | planned |
-| `.github/workflows/`  | CI, and the release workflow, which is planned. `.github/workflows/AGENTS.md` says why a workflow copies a pin or a runner's label                                                                                                                                                         | here    |
+| `.github/workflows/`  | CI, and the release workflow, which is planned. `.github/workflows/AGENTS.md` says what each workflow checks and why a workflow copies a pin or a runner's label                                                                                                                           | here    |
 | `.gitignore`          | `/target`, where cargo builds                                                                                                                                                                                                                                                              | here    |
 | `LICENSE`             | The MIT licence                                                                                                                                                                                                                                                                            | here    |
 
@@ -46,7 +46,8 @@ the issue that builds it.
   of that folder. The issue that makes a part's folder writes its `AGENTS.md`,
   and turns the folder's row in the layout from planned to here, or adds
   the row where the layout has none. An issue that adds a file adds the
-  file's row to the `AGENTS.md` of its part.
+  file's row to the `AGENTS.md` of its part, or to the layout above where
+  the file lies at the root.
 - What a part of the program is and how it talks to the others is in
   `doc/architecture.md`.
 - What the owner requires is a line of `doc/requirements.md`.
@@ -107,14 +108,14 @@ that repository's instruction file.
   cargo deny --locked check
   ```
 
-  On a local machine `cargo install cargo-deny@0.22.3 --locked` installs
-  the version of `cargo deny` that CI installs through an action, which
-  checks the binary's hash. `.github/workflows/ci.yml`
-  runs the same commands with the same version, and the notes there name
-  this file. These copies depart from rule 9 of `code.md` of the
-  standards, one home per value, because a reader should not have to parse
-  a workflow to learn them, and a change of one edits both files (owner,
-  2026-12-10). CI runs clippy on Linux, macOS and Windows, so code that
+  On a local machine, `cargo install cargo-deny@0.22.3 --locked` installs
+  the version of `cargo deny` that CI uses. CI installs it through an
+  action that checks the binary's hash. `.github/workflows/ci.yml` runs
+  the same commands with the same version, and the notes there name this
+  file. These copies depart from rule 9 of `code.md` of the standards, one
+  home per value, because a reader should not have to parse a workflow to
+  learn them. A change of a command or of the version edits both files
+  (owner, 2026-12-10). CI runs clippy on Linux, macOS and Windows, so code that
   only another system compiles is linted only in CI.
 
 - `cargo build --workspace --locked` builds every crate, and
