@@ -131,7 +131,7 @@ Every command names a thing first and what is done to it second (owner,
 | `katai step <stage> <step> --unit <unit> [--<fact> <value>]...`      | a session in a stage | Records how the last step ended and what the session reported, prints the step                     |
 | `katai status`                                                       | anyone               | Prints where each unit of the repository stands                                                    |
 | `katai models set <agent> <role>=<model>`                            | a session            | Records the model of a subagent's role, which the seed asks for once                               |
-| `katai session next`, `handed`, `refused`, `changed`                 | an adapter           | Asks for what is due for a session, and tells the server what became of it and of the session      |
+| `katai session next`, `now`, `handed`, `refused`, `changed`          | an adapter           | Asks for what is due for a session, and tells the server what became of it and of the session      |
 | `katai state set ...`                                                | the owner            | Sets the state of a unit or an issue that is wrong, in a terminal                                  |
 | `katai install <agent>...`, `katai uninstall <agent>...`             | the user             | Writes or removes what katai needs in an agent                                                     |
 | `katai serve`                                                        | the user             | Runs the server in the foreground, until the user stops it                                         |
@@ -247,24 +247,25 @@ The owner's own words in a thread, which answer no message, take steps 5 to
 A session is the pair of an agent and the agent's own id of the
 conversation. The table says where each fact comes from.
 
-| Fact                                | Claude Code                                                 | Codex                                                 |
-| ----------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------- |
-| The id, at a command                | `CLAUDE_CODE_SESSION_ID`                                    | `CODEX_THREAD_ID`                                     |
-| Where a command has both ids        | the agent whose process is the nearer parent of the command | the same                                              |
-| The start and the end               | the plugin's module tells the server                        | the first command; the end is not known               |
-| The successor after a clear         | the module names the id before and after                    | not known                                             |
-| Idle and reachable                  | the module asks for what is due                             | assumed while the thread exists                       |
-| A reply into the session            | the module submits it as a prompt                           | the server runs `codex queue`                         |
-| The session file, for a later trail | its name is the session's id (read)                         | found by the thread's id where Codex keeps one (read) |
-| Handover                            | where the handover plugin is installed                      | none                                                  |
+| Fact                                | Claude Code                                                                                | Codex                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| The id, at a command                | `CLAUDE_CODE_SESSION_ID`                                                                   | `CODEX_THREAD_ID`                                     |
+| Where a command has both ids        | the agent whose process is the nearer parent of the command                                | the same                                              |
+| The start and the end               | the plugin's module tells the server                                                       | the first command; the end is not known               |
+| The successor after a clear         | the module names the id before and after                                                   | not known                                             |
+| Idle and reachable                  | the module asks for what is due                                                            | assumed while the thread exists                       |
+| A reply into the session            | the module submits it as a prompt, and the hook gives a reply sent now to the running turn | the server runs `codex queue`                         |
+| The session file, for a later trail | its name is the session's id (read)                                                        | found by the thread's id where Codex keeps one (read) |
+| Handover                            | where the handover plugin is installed                                                     | none                                                  |
 
-In Claude Code katai installs a plugin with one module of plain JavaScript.
-The module runs `katai session next` in a loop, with a pause that grows
-from 1 to 16 seconds while the command prints nothing, submits what it
-prints as a
-prompt when the session is idle, and tells the command what became of it.
-It knows the names of four commands and nothing of the server, decides
-nothing and holds no state.
+In Claude Code katai installs a plugin with one module of plain JavaScript
+and one hook. The module runs `katai session next` in a loop, with a pause
+that grows from 1 to 16 seconds while the command prints nothing, submits
+what it prints as a prompt when the session is idle, and tells the command
+what became of it. The hook runs `katai session now` after each tool call,
+which gives the running turn a reply that the owner sent now. The plugin
+knows the names of five commands and nothing of the server, decides nothing
+and holds no state.
 
 A thread is bound to one session at a time, and the owner's replies in it
 go to that session. The session that posted into a thread last holds it, and
