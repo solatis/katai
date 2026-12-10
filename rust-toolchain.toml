@@ -1,0 +1,6 @@
+[toolchain]
+# A commit raises this version, so that a new Rust release cannot turn CI red
+# by itself, and a fix of the toolchain arrives in a reviewed commit.
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
