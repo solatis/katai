@@ -35,7 +35,8 @@ which lives on `main` until the switch
   a decision changes, its record is rewritten in place.
 - What a part's folder holds, what each of its files does and how its
   tests run is in that folder's `AGENTS.md`. A part's folder is one that
-  the layout above lists, and a folder inside it is a row of its
+  the layout above lists. A folder inside it, such as `src/`, needs no
+  `AGENTS.md` of its own, and its files are rows of the part's
   `AGENTS.md`. The issue that makes a part's folder writes its `AGENTS.md`,
   and turns the folder's row in the layout from planned to here, or adds
   the row where the layout has none. An issue that adds a file adds the
@@ -93,6 +94,7 @@ that repository's instruction file.
   ([0013](doc/adr/0013-ci-builds-tests-and-releases-the-binary.md)):
 
   ```
+  rustup toolchain install
   cargo fmt --all --check
   cargo clippy --workspace --all-targets --locked -- -D warnings
   cargo test --workspace --locked
@@ -105,7 +107,8 @@ that repository's instruction file.
   this file. These copies depart from rule 9 of `code.md` of the
   standards, one home per value, because a reader should not have to parse
   a workflow to learn them, and a change of one edits both files (owner,
-  2026-12-10).
+  2026-12-10). CI runs clippy on Linux, macOS and Windows, so code that
+  only another system compiles is linted only in CI.
 
 - `cargo build --workspace --locked` builds every crate, and
   `cargo install --path crates/katai --locked` installs the binary from the
