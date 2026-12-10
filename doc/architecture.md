@@ -68,7 +68,7 @@ for each system.
       versions/0012-plan-check/          every earlier version of each file
     worktrees/unit-0041/                 where the build works
   repos/scratch-9a41d2/                  a folder that is no repository, kept in the same way
-<settings file>                          the address, the public address and the host names that the server accepts
+<settings file>                          the address the server binds, the public address that links are printed with, and the host names that the server accepts
 ```
 
 | Where                             | `<data>`                                                  | `<settings file>`                                                              |
@@ -82,7 +82,9 @@ for each system.
 data lies, also where a home is given. An option beats its own variable,
 and `--home` also beats `KATAI_CONFIG`. When a command finds its folders,
 katai refuses a settings file whose path, as given, lies inside `<data>`,
-which sessions may write. The check follows no link and resolves no `..`.
+which sessions may write. The check follows no link, and on Linux and
+macOS it resolves no `..`, which Windows resolves when the path is made
+absolute.
 The files below `<data>` are laid out the same on each system.
 
 ## The parts
