@@ -5,6 +5,7 @@
 use std::env;
 use std::error::Error;
 use std::fmt;
+use std::fs;
 use std::io;
 use std::path::{self, Path, PathBuf};
 
@@ -45,6 +46,10 @@ pub enum FoldersError {
     PathNotUtf8 {
         path: PathBuf,
     },
+    ThreadFolderNotMade {
+        path: PathBuf,
+        source: io::Error,
+    },
 }
 
 impl fmt::Display for FoldersError {
@@ -78,6 +83,11 @@ impl fmt::Display for FoldersError {
             Self::PathNotUtf8 { path } => {
                 write!(f, "the path {} is not UTF-8", path.display())
             }
+            Self::ThreadFolderNotMade { path, source } => write!(
+                f,
+                "cannot make the thread's folder {}: {source}",
+                path.display()
+            ),
         }
     }
 }
@@ -86,7 +96,8 @@ impl Error for FoldersError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::CurrentFolderUnreadable { source, .. }
-            | Self::CheckoutUnreadable { source, .. } => Some(source),
+            | Self::CheckoutUnreadable { source, .. }
+            | Self::ThreadFolderNotMade { source, .. } => Some(source),
             Self::NoHomeFolder | Self::SettingsInsideData { .. } | Self::PathNotUtf8 { .. } => None,
         }
     }
@@ -292,11 +303,58 @@ pub fn repository_folder_name(c: &CheckoutPath) -> String {
     format!("{name}-{:02x}{:02x}{:02x}", d[0], d[1], d[2])
 }
 
+/// Names a thread's folder by its number in at least four digits, as `0041`.
+pub fn thread_folder_name(n: u32) -> String {
+    // Four digits make the names sort as their numbers below 10000. From
+    // thread 10000 on a name has five digits and sorts apart in a plain
+    // listing.
+    format!("{n:04}")
+}
+
+/// Flushes a folder's entries to the disk, so that a file renamed into it,
+/// or a folder made in it, survives a crash. Windows has no such flush in
+/// the standard library, and NTFS logs a rename and a new folder by itself,
+/// so only Linux and macOS call it.
+#[cfg(unix)]
+fn flush_folder(f: &Path) -> io::Result<()> {
+    fs::File::open(f)?.sync_all()
+}
+
+/// Takes the first free thread number from `from` on, by making its folder
+/// below `threads`, which it makes first where it is missing, and returns
+/// the number and the folder. The server passes the number after the
+/// highest it knows (ADR-5). Fails with `ThreadFolderNotMade`, naming the
+/// folder, where a folder cannot be made for another reason.
+pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), FoldersError> {
+    let not_made = |path: &Path| {
+        let path = path.to_path_buf();
+        move |source| FoldersError::ThreadFolderNotMade { path, source }
+    };
+    // The first thread of a repository finds no `threads/`.
+    fs::create_dir_all(threads).map_err(not_made(threads))?;
+    let mut n = from;
+    loop {
+        let folder = threads.join(thread_folder_name(n));
+        match fs::create_dir(&folder) {
+            Ok(()) => {
+                // An event that names the thread is written after this, and
+                // the folder must survive a crash with it.
+                #[cfg(unix)]
+                flush_folder(threads).map_err(not_made(threads))?;
+                return Ok((n, folder));
+            }
+            // A folder that exists means its number is taken. Making a
+            // folder is the one step that two writers cannot both win.
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
+            Err(source) => return Err(not_made(&folder)(source)),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::strategy::Strategy;
-    use std::fs;
 
     /// What a row of a table expects of `katai_folders`.
     enum Expected {
@@ -550,5 +608,31 @@ mod tests {
             resolve_checkout(&alias).unwrap(),
             resolve_checkout(&feed).unwrap()
         );
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn thread_folder_names_below_10000_sort_as_their_numbers(a in 0u32..10000, b in 0u32..10000) {
+            let (na, nb) = (thread_folder_name(a), thread_folder_name(b));
+            proptest::prop_assert_eq!(na.cmp(&nb), a.cmp(&b));
+            proptest::prop_assert_eq!(na.parse::<u32>().unwrap(), a);
+        }
+    }
+
+    #[test]
+    fn thread_folder_name_of_10000_has_five_digits() {
+        assert_eq!(thread_folder_name(10000), "10000");
+    }
+
+    #[test]
+    fn claim_thread_folder_makes_threads_and_skips_a_taken_number_on_disk() {
+        let tmp = tempfile::tempdir().unwrap();
+        let threads = tmp.path().join("threads");
+        let (n, folder) = claim_thread_folder(&threads, 1).unwrap();
+        assert_eq!((n, folder.clone()), (1, threads.join("0001")));
+        assert!(folder.is_dir());
+        // Thread 1 is taken now, so a claim from 1 takes 2.
+        let (n, folder) = claim_thread_folder(&threads, 1).unwrap();
+        assert_eq!((n, folder), (2, threads.join("0002")));
     }
 }
