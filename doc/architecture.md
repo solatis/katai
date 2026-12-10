@@ -78,8 +78,8 @@ same commands, and explores with `katai thread list` and
 
 `--config <file>` or `KATAI_CONFIG` names the settings file wherever the
 data lies. An option beats its own variable, and `--home` also beats
-`KATAI_CONFIG`. katai refuses a settings file inside `<data>`, which
-sessions may write. Everything below `<data>` is the same on each system.
+`KATAI_CONFIG`. katai refuses a settings file whose path lies inside
+`<data>`, which sessions may write. Everything below `<data>` is the same on each system.
 
 ## The parts
 
