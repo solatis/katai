@@ -20,15 +20,10 @@ jobs:
       # shows the result of every system.
       fail-fast: false
       matrix:
-        # GitHub names each matrix job by its runner, such as
-        # `lint-and-test (macos-26)`, and the ruleset `default` lists each such
-        # name as a required check.
-        # The Linux label is also the runner of the job `deny`, so a change to
-        # this list changes both.
-        # The runners are named by operating-system version, because a
-        # `-latest` label moves to a new system by itself.
-        # Clippy runs on all three systems, because code that only one system
-        # compiles, such as code for Windows alone, is linted only on it.
+        # Clippy runs on all three systems to lint code that only one of them
+        # compiles. Each label pins an OS version, and the ruleset `default`
+        # requires each run as `lint-and-test (<label>)`, so a change here also
+        # changes the ruleset, and for the Linux label the job `deny`.
         os: [ubuntu-26.04, macos-26, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
@@ -44,10 +39,9 @@ jobs:
       - run: cargo test --workspace --locked
 
   deny:
-    # One system suffices, because the licences and advisories of the
-    # dependencies do not depend on it.
-    # This label copies the Linux runner of `lint-and-test`.
-    # The ruleset `default` lists this job's name as a required check.
+    # Licences and advisories do not differ by system, so this job runs once,
+    # on a copy of the Linux label of `lint-and-test`, and the ruleset
+    # `default` requires it by its name.
     runs-on: ubuntu-26.04
     steps:
       # This step copies the checkout step of `lint-and-test`, with the same
@@ -55,8 +49,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The tool is pinned by version, and the action checks its archive
-      # against the hash in the action's manifest.
       # With `fallback: none`, a version without a hash in that manifest fails
       # the job, where the default fallback would install it unchecked.
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
