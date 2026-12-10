@@ -39,12 +39,13 @@ same commands, and explores with `katai thread list` and
 **What lies on disk.**
 
 ```
-~/.local/share/katai/
+<data>/
   events.jsonl                           what belongs to no thread: repositories and sessions
   server.json                            the running server: its process, address and build
   install.json                           what `katai install` wrote, with a hash per file
   spool/                                 what an adapter told while no server took it
   repos/feed-518cce/                     a repository: its folder's name and six characters of its path's hash
+    note.md                              the local note of the repository: the facts of its workflow, which the agent edits freely
     threads.jsonl                        every thread of it in one line: number, title, state
     threads/0044/                        a thread outside a stage: its number, for life
       events.jsonl                       what happened in it, one event per line
@@ -65,11 +66,20 @@ same commands, and explores with `katai thread list` and
       versions/0012-plan-check/          every earlier version of each file
     worktrees/unit-0041/                 where the build works
   repos/scratch-9a41d2/                  a folder that is no repository, kept in the same way
-~/.config/katai/config.yaml              the address, the public address and the names
+<settings file>                          the address, the public address and the names
 ```
 
-On Windows the data folder is `%LOCALAPPDATA%\katai` and the settings file
-is `%APPDATA%\katai\config.yaml`. Everything below them is the same.
+| Where                             | `<data>`                                                  | `<settings file>`                                                              |
+| --------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Linux                             | `$XDG_DATA_HOME/katai`, by default `~/.local/share/katai` | `$XDG_CONFIG_HOME/katai/config.yaml`, by default `~/.config/katai/config.yaml` |
+| macOS                             | `~/Library/Application Support/katai`                     | `~/Library/Preferences/katai/config.yaml`                                      |
+| Windows                           | `%LOCALAPPDATA%\katai`                                    | `%APPDATA%\katai\config.yaml`                                                  |
+| `--home <folder>` or `KATAI_HOME` | `<folder>/data`                                           | `<folder>/config.yaml`                                                         |
+
+`--config <file>` or `KATAI_CONFIG` names the settings file wherever the
+data lies. An option beats its own variable, and `--home` also beats
+`KATAI_CONFIG`. katai refuses a settings file inside `<data>`, which
+sessions may write. Everything below `<data>` is the same on each system.
 
 ## The parts
 

@@ -93,7 +93,8 @@ forgotten at a restart is in the server's memory alone.
 - **One more log holds what belongs to no thread**, `<data>/events.jsonl`:
   a repository that a command first ran in, and a session that the program
   first saw, that was cleared into another one, or that ended.
-  `<data>` is `~/.local/share/katai`.
+  `<data>` is the data folder of the system, which `architecture.md` lists
+  for each system.
 - **An event has a kind from a closed list and a type in Rust.** The issue
   that builds each part makes the list exact. What it holds:
 
@@ -581,14 +582,13 @@ serialization of a projection".
   by a second machine, as on some shared filesystems, and a rename that
   is no single step are not supported, and the server does not fall back
   to a copy.
-- **On Windows** the data folder is `%LOCALAPPDATA%\katai`. A log is the
-  same file on every system: a line ends with a line feed alone, and a
-  path that an event names has forward slashes. A rename onto a file that
-  another program holds open fails on Windows. A file that is written
-  beside its place and renamed, such as a summary, is therefore written
-  again with its next change where the rename failed, and a log is never
-  renamed. This was read and not run (owner's pick of Windows,
-  2026-12-09).
+- **On Windows** a log is the same file as on every other system: a line
+  ends with a line feed alone, and a path that an event names has forward
+  slashes. A rename onto a file that another program holds open fails on
+  Windows. A file that is written beside its place and renamed, such as a
+  summary, is therefore written again with its next change where the
+  rename failed, and a log is never renamed. A test that holds a file open
+  and renames onto it runs on Windows in CI.
 - The adapter's step for each old version of an event stays in the
   program for as long as a log may hold such an event, which is for
   good.
