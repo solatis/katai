@@ -71,6 +71,12 @@ that repository's instruction file.
 - No TypeScript anywhere in the repository. The pages' scripts, and the one
   module of the plugin for a coding agent, are plain JavaScript with no
   build step.
+- Every version is pinned: the Rust toolchain in `rust-toolchain.toml`,
+  each dependency through the tracked `Cargo.lock` and `--locked`, each
+  action of a workflow by its commit hash, each tool that CI installs by its
+  exact version, and each runner by its operating-system version. A
+  `Cargo.toml` names its dependencies with ordinary ranges
+  ([0013](doc/adr/0013-ci-builds-tests-and-releases-the-binary.md)).
 - A claim about a coding agent that a change rests on is verified by a run
   with the installed version, and the record names the run with its date
   and the agent's version.
