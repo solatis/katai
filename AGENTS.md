@@ -13,16 +13,21 @@ marked planned below arrives with the issue that builds it.
 
 ## Layout
 
-| Path                 | What it holds                                                                                                                                                                                              | State   |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `doc/`               | The overview, the architecture, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                            | here    |
-| `Cargo.toml`         | The Cargo workspace                                                                                                                                                                                        | here    |
-| `crates/katai-doc/`  | The document model: the parsing of a document, the placing of a comment, the typed reply. It knows no server                                                                                               | here    |
-| `crates/katai/`      | The binary: the commands, the server and its pages, the state, the table of steps of each stage, the adapter of each agent                                                                                 | here    |
-| `stages/<stage>/`    | The texts of one stage: `frame.md`, `steps/<part>.md`, `tasks/<task>.md`. Each is a template that the build puts into the binary, with values and loops and no condition                                   | planned |
-| `skills/`            | What `katai install` writes into an agent: the skills that the owner types, the skill on posting a message, the standards, the github skill, the subagents, and the plugin that hands a reply to a session | planned |
-| `web/`               | The templates, the styles and the scripts of the pages                                                                                                                                                     | planned |
-| `.github/workflows/` | CI, and the release workflow, which is planned. `.github/workflows/AGENTS.md` says why a workflow copies a pin or a runner's label                                                                         | here    |
+| Path                  | What it holds                                                                                                                                                                                              | State   |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `doc/`                | The overview, the architecture, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                            | here    |
+| `Cargo.toml`          | The Cargo workspace: its members, the fields that every crate shares, and the lints                                                                                                                        | here    |
+| `Cargo.lock`          | The exact version of every dependency, which each command that builds reads with `--locked`                                                                                                                | here    |
+| `rust-toolchain.toml` | The Rust version, which rustup installs for every command in the workspace                                                                                                                                 | here    |
+| `deny.toml`           | The licences that `cargo deny` allows                                                                                                                                                                      | here    |
+| `crates/katai-doc/`   | The document model. `crates/katai-doc/AGENTS.md` says what it holds                                                                                                                                        | here    |
+| `crates/katai/`       | The binary. `crates/katai/AGENTS.md` says what it holds                                                                                                                                                    | here    |
+| `stages/<stage>/`     | The texts of one stage: `frame.md`, `steps/<part>.md`, `tasks/<task>.md`. Each is a template that the build puts into the binary, with values and loops and no condition                                   | planned |
+| `skills/`             | What `katai install` writes into an agent: the skills that the owner types, the skill on posting a message, the standards, the github skill, the subagents, and the plugin that hands a reply to a session | planned |
+| `web/`                | The templates, the styles and the scripts of the pages                                                                                                                                                     | planned |
+| `.github/workflows/`  | CI, and the release workflow, which is planned. `.github/workflows/AGENTS.md` says why a workflow copies a pin or a runner's label                                                                         | here    |
+| `.gitignore`          | `/target`, where cargo builds                                                                                                                                                                              | here    |
+| `LICENSE`             | The MIT licence                                                                                                                                                                                            | here    |
 
 ## Where each kind of knowledge lives
 
