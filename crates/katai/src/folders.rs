@@ -51,6 +51,15 @@ pub enum FoldersError {
         path: PathBuf,
         source: io::Error,
     },
+    /// The thread's folder was made, and `threads/` could not be flushed
+    /// after it, so the folder stays and a later claim skips its number.
+    ThreadFolderNotFlushed {
+        path: PathBuf,
+        source: io::Error,
+    },
+    NoThreadNumberLeft {
+        threads: PathBuf,
+    },
     Write {
         place: PathBuf,
         source: io::Error,
@@ -93,6 +102,14 @@ impl fmt::Display for FoldersError {
                 "cannot make the thread's folder {}: {source}",
                 path.display()
             ),
+            Self::ThreadFolderNotFlushed { path, source } => write!(
+                f,
+                "made the thread's folder {} and cannot flush its parent folder: {source}",
+                path.display()
+            ),
+            Self::NoThreadNumberLeft { threads } => {
+                write!(f, "no thread number is left in {}", threads.display())
+            }
             Self::Write { place, source } => {
                 write!(f, "cannot write {}: {source}", place.display())
             }
@@ -106,8 +123,12 @@ impl Error for FoldersError {
             Self::CurrentFolderUnreadable { source, .. }
             | Self::CheckoutUnreadable { source, .. }
             | Self::ThreadFolderNotMade { source, .. }
+            | Self::ThreadFolderNotFlushed { source, .. }
             | Self::Write { source, .. } => Some(source),
-            Self::NoHomeFolder | Self::SettingsInsideData { .. } | Self::PathNotUtf8 { .. } => None,
+            Self::NoHomeFolder
+            | Self::SettingsInsideData { .. }
+            | Self::PathNotUtf8 { .. }
+            | Self::NoThreadNumberLeft { .. } => None,
         }
     }
 }
@@ -333,19 +354,33 @@ fn flush_folder(f: &Path) -> io::Result<()> {
     fs::File::open(f)?.sync_all()
 }
 
+/// Wraps a system error of making `path` as `FoldersError::ThreadFolderNotMade`.
+fn not_made(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
+    move |source| FoldersError::ThreadFolderNotMade {
+        path: path.to_path_buf(),
+        source,
+    }
+}
+
+/// Wraps a system error of the flush after `path` was made as
+/// `FoldersError::ThreadFolderNotFlushed`.
+#[cfg(unix)]
+fn not_flushed(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
+    move |source| FoldersError::ThreadFolderNotFlushed {
+        path: path.to_path_buf(),
+        source,
+    }
+}
+
 /// Takes the first free thread number from `from` on, by making its folder
 /// below `threads`, which it makes first where it is missing, and returns
 /// the number and the folder. The server passes the number after the
 /// highest it knows (ADR-5). Fails with `ThreadFolderNotMade`, naming the
-/// folder, where a folder cannot be made for another reason, where no
-/// number above `from` is left, or where `threads/` cannot be flushed after
-/// the new folder. In the last case the new folder stays, and a later claim
-/// skips its number.
+/// folder, where a folder cannot be made for another reason, with
+/// `NoThreadNumberLeft` where every number from `from` on is taken, and with
+/// `ThreadFolderNotFlushed` where `threads/` cannot be flushed after the new
+/// folder.
 pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), FoldersError> {
-    let not_made = |path: &Path| {
-        let path = path.to_path_buf();
-        move |source| FoldersError::ThreadFolderNotMade { path, source }
-    };
     // The first thread of a repository finds no `threads/`.
     fs::create_dir_all(threads).map_err(not_made(threads))?;
     let mut n = from;
@@ -356,15 +391,17 @@ pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), 
                 // An event that names the thread is written after this, and
                 // the folder must survive a crash with it.
                 #[cfg(unix)]
-                flush_folder(threads).map_err(not_made(&folder))?;
+                flush_folder(threads).map_err(not_flushed(&folder))?;
                 return Ok((n, folder));
             }
             // A folder that exists means its number is taken. Making a
             // folder is the one step that two writers cannot both win.
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-                n = n.checked_add(1).ok_or_else(|| {
-                    not_made(&folder)(io::Error::other("no thread number is left"))
-                })?;
+                n = n
+                    .checked_add(1)
+                    .ok_or_else(|| FoldersError::NoThreadNumberLeft {
+                        threads: threads.to_path_buf(),
+                    })?;
             }
             Err(source) => return Err(not_made(&folder)(source)),
         }
@@ -729,7 +766,7 @@ mod tests {
         fs::create_dir_all(threads.join(thread_folder_name(u32::MAX))).unwrap();
         assert!(matches!(
             claim_thread_folder(&threads, u32::MAX),
-            Err(FoldersError::ThreadFolderNotMade { .. })
+            Err(FoldersError::NoThreadNumberLeft { .. })
         ));
     }
 
