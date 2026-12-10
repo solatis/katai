@@ -85,8 +85,9 @@ advisory stops a merge.
 The checks are required checks of the GitHub ruleset of `next`, so a push
 lands on `next` only when the checks of its last commit pass (owner,
 2026-12-10). The ruleset covers `next` alone, and no ruleset guards `main`
-until the switch (owner, 2026-12-10). The commits before the last one of a
-pull request are checked by the same commands before each commit.
+until the switch (owner, 2026-12-10). A required check reads only the
+last commit of a push, so whoever makes a commit runs the same commands
+before it.
 
 ### What a release is
 
