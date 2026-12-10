@@ -1,8 +1,8 @@
 name: ci
 
-# Temporary: the workflow runs for `next`. The switch of ADR-14, which makes
-# the new katai the one on `main`, moves both triggers, the branch of the
-# ruleset `default` and its required checks to `main`.
+# Temporary: the workflow runs for `next`. When the new katai replaces the
+# first one on `main`, the switch of ADR-14, both triggers, the branch of the
+# ruleset `default` and its required checks move to `main`.
 on:
   pull_request:
     branches: [next]
@@ -15,15 +15,16 @@ permissions:
 
 jobs:
   lint-and-test:
-    # Each runner is also a required check of the ruleset `default`, and the
-    # Linux label is also the runner of the job `deny`, so a change to this
-    # list changes both.
+    # Each runner is also a required check of the ruleset `default`, by the
+    # name GitHub gives the matrix job, such as `lint-and-test (macos-26)`.
+    # The Linux label is also the runner of the job `deny`, so a change to
+    # this list changes both.
     # The job `deny` writes the checkout step out again, with the same pin, so
     # a raise of the action edits both copies.
     # The runners are named by operating-system version, because a `-latest`
     # label moves to a new system by itself.
-    # Clippy runs on all three systems, because it lints code that only
-    # Windows compiles only on Windows.
+    # Clippy runs on all three systems, because code that only one system
+    # compiles, such as code for Windows alone, is linted only on it.
     strategy:
       fail-fast: false
       matrix:
