@@ -1,8 +1,8 @@
 [licenses]
-# Only permissive licences are allowed, and MPL-2.0, which binds only changes
-# to a crate's own files, so a crate under it that katai uses unchanged costs
-# katai nothing. A crate under any other licence fails CI until a commit adds
-# its licence here.
+# Only permissive licences and MPL-2.0 are allowed. MPL-2.0 binds changes to
+# a crate's own files, and a release of the binary says where the source of
+# each MPL-2.0 crate can be found (ADR-13). A crate under any other licence
+# fails CI until a commit adds its licence here.
 # cargo-deny warns about each listed licence that no crate carries yet, and
 # that warning does not fail the check.
 allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "Unicode-3.0", "MPL-2.0"]
