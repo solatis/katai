@@ -12,21 +12,24 @@ which lives on `main` until the switch
 
 ## Layout
 
-| Path                  | What it holds                                                                                                                                                                                              | State   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `doc/`                | The overview, the architecture, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                            | here    |
-| `Cargo.toml`          | The Cargo workspace: its members, the fields that every crate shares, and the lints                                                                                                                        | here    |
-| `Cargo.lock`          | The exact version of every dependency, which each command that builds reads with `--locked`                                                                                                                | here    |
-| `rust-toolchain.toml` | The Rust version, which rustup installs for every command in the workspace                                                                                                                                 | here    |
-| `deny.toml`           | The licences that `cargo deny` allows                                                                                                                                                                      | here    |
-| `crates/katai-doc/`   | The document model. `crates/katai-doc/AGENTS.md` says what it holds                                                                                                                                        | here    |
-| `crates/katai/`       | The binary. `crates/katai/AGENTS.md` says what it holds                                                                                                                                                    | here    |
-| `stages/<stage>/`     | The texts of one stage: `frame.md`, `steps/<part>.md`, `tasks/<task>.md`. Each is a template that the build puts into the binary, with values and loops and no condition                                   | planned |
-| `skills/`             | What `katai install` writes into an agent: the skills that the owner types, the skill on posting a message, the standards, the github skill, the subagents, and the plugin that hands a reply to a session | planned |
-| `web/`                | The templates, the styles and the scripts of the pages                                                                                                                                                     | planned |
-| `.github/workflows/`  | CI, and the release workflow, which is planned. `.github/workflows/AGENTS.md` says why a workflow copies a pin or a runner's label                                                                         | here    |
-| `.gitignore`          | `/target`, where cargo builds                                                                                                                                                                              | here    |
-| `LICENSE`             | The MIT licence                                                                                                                                                                                            | here    |
+A path marked here exists on this branch, and one marked planned waits for
+the issue that builds it.
+
+| Path                  | What it holds                                                                                                                                                                                                                                                                              | State   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| `doc/`                | The overview, the architecture, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                                                                                                            | here    |
+| `Cargo.toml`          | The Cargo workspace: its members, the fields that every crate shares, and the lints                                                                                                                                                                                                        | here    |
+| `Cargo.lock`          | The exact version of every dependency, which each command that builds reads with `--locked`                                                                                                                                                                                                | here    |
+| `rust-toolchain.toml` | The Rust version, which rustup installs for every command in the workspace                                                                                                                                                                                                                 | here    |
+| `deny.toml`           | The licences that `cargo deny` allows                                                                                                                                                                                                                                                      | here    |
+| `crates/katai-doc/`   | The document model. `crates/katai-doc/AGENTS.md` says what it holds                                                                                                                                                                                                                        | here    |
+| `crates/katai/`       | The binary. `crates/katai/AGENTS.md` says what it holds                                                                                                                                                                                                                                    | here    |
+| `stages/<stage>/`     | The texts of one stage: `frame.md`, `steps/<part>.md`, `tasks/<task>.md`. Each is a template that cargo compiles into the binary, with values and loops and no `if`, so a case gets a file of its own ([0010](doc/adr/0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md)) | planned |
+| `skills/`             | What `katai install` writes into an agent: the skills that the owner types, the skill on posting a message, the standards, the github skill, the subagents, and the plugin that hands a reply to a session                                                                                 | planned |
+| `web/`                | The templates, the styles and the scripts of the pages                                                                                                                                                                                                                                     | planned |
+| `.github/workflows/`  | CI, and the release workflow, which is planned. `.github/workflows/AGENTS.md` says why a workflow copies a pin or a runner's label                                                                                                                                                         | here    |
+| `.gitignore`          | `/target`, where cargo builds                                                                                                                                                                                                                                                              | here    |
+| `LICENSE`             | The MIT licence                                                                                                                                                                                                                                                                            | here    |
 
 ## Where each kind of knowledge lives
 
@@ -35,9 +38,12 @@ which lives on `main` until the switch
   a decision changes, its record is rewritten in place.
 - What a part's folder holds, what each of its files does and how its
   tests run is in that folder's `AGENTS.md`. A part's folder is one that
-  the layout above lists. A folder inside it, such as `src/`, needs no
+  the layout above lists, and a row such as `stages/<stage>/` lists each
+  folder that it matches. A folder inside a part, such as `src/`, needs no
   `AGENTS.md` of its own, and its files are rows of the part's
-  `AGENTS.md`. The issue that makes a part's folder writes its `AGENTS.md`,
+  `AGENTS.md`. Where such a folder holds a kind of document with rules of
+  its own, as `doc/adr/` does, the part's `AGENTS.md` links an `AGENTS.md`
+  of that folder. The issue that makes a part's folder writes its `AGENTS.md`,
   and turns the folder's row in the layout from planned to here, or adds
   the row where the layout has none. An issue that adds a file adds the
   file's row to the `AGENTS.md` of its part.
@@ -101,8 +107,9 @@ that repository's instruction file.
   cargo deny --locked check
   ```
 
-  `cargo deny` is the version that CI installs:
-  `cargo install cargo-deny@0.22.3 --locked`. `.github/workflows/ci.yml`
+  On a local machine `cargo install cargo-deny@0.22.3 --locked` installs
+  the version of `cargo deny` that CI installs through an action, which
+  checks the binary's hash. `.github/workflows/ci.yml`
   runs the same commands with the same version, and the notes there name
   this file. These copies depart from rule 9 of `code.md` of the
   standards, one home per value, because a reader should not have to parse
