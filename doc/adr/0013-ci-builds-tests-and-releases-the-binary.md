@@ -54,8 +54,10 @@ bare binary. Tools of their own build a `.deb` and an `.rpm`.
   reply from a page of another name and sees it refused
   ([0015](0015-whoever-reaches-the-server-is-trusted.md)).
 - The licences and the security advisories of the dependencies, by
-  cargo-deny. A dependency carries only a permissive licence, from the
-  list in `deny.toml`. A new licence is a reviewed commit to the list
+  cargo-deny. A dependency carries a permissive licence or MPL-2.0, from
+  the list in `deny.toml`. The owner picked "Allow MPL-2.0 for every
+  crate" when `directories` brought `option-ext`, which is MPL-2.0 alone
+  (owner, 2026-12-10). A new licence is a reviewed commit to the list
   (owner, 2026-12-10).
 
 No test runs a coding agent, because a run of an agent needs an account
@@ -131,8 +133,12 @@ update is the package's update and `katai install` again.
   could turn CI red with no change of katai.
 - Only clippy's default lints. Rejected by the owner: the stricter set is
   cheap to turn on in an empty workspace and costly later.
-- Allowing MPL-2.0, or any OSI licence but the GPL family. Rejected by the
-  owner: a licence would enter without anyone deciding it.
+- Any OSI licence but the GPL family. Rejected by the owner: a licence
+  would enter without anyone deciding it.
+- An exception for `option-ext` alone, with MPL-2.0 kept off the list for
+  every other crate. Rejected by the owner, who allowed MPL-2.0 for every
+  crate. The cost is that a crate under MPL-2.0 can now enter without a
+  change to `deny.toml`.
 - Exact versions in each `Cargo.toml`. Rejected by the owner: the lock file
   already fixes every build, and exact ranges make two crates that need
   different patch versions of one dependency fail to resolve.
@@ -148,6 +154,9 @@ update is the package's update and `katai install` again.
 
 - The repository holds workflows, a lock file and a list of allowed
   licences, and a change to a dependency is reviewed.
+- A release of the binary says where the source of each MPL-2.0 crate in it
+  can be found, as section 3.2 of that licence asks of whoever distributes
+  an executable.
 - The Rust version, the actions, cargo-deny and the runners' operating
   systems are raised by hand, each by a commit.
 - A new advisory or unmaintained notice against a locked crate turns CI
