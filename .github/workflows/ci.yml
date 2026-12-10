@@ -32,10 +32,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # rustup installs the version that `rust-toolchain.toml` names.
+      # rustup installs the version that `rust-toolchain.toml` names. The root
+      # AGENTS.md names this command and the three below for a commit made by
+      # hand, so a change here edits it too.
       - run: rustup toolchain install
-      # The root AGENTS.md names these commands and the one of the job
-      # `deny` for a commit made by hand, so a change here edits it too.
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
