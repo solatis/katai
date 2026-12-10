@@ -20,7 +20,8 @@ const KATAI_FOLDER: &str = "katai";
 /// below a home.
 const SETTINGS_FILE: &str = "config.yaml";
 /// The data's own folder below a home, so that the settings file beside it
-/// lies outside the folder that sessions may write.
+/// lies outside the folder that the coding agents' sessions may write
+/// (ADR-12).
 const DATA_FOLDER: &str = "data";
 /// The name of a repository's folder whose resolved path has no last
 /// component, as `/` or `C:\`, where a session can run too.
@@ -52,11 +53,13 @@ pub enum FoldersError {
         source: io::Error,
     },
     /// The thread's folder was made, and `threads/` could not be flushed
-    /// after it, so the folder stays and a later claim skips its number.
+    /// after it, so the folder stays and a later call of
+    /// `claim_thread_folder` skips its number.
     ThreadFolderNotFlushed {
         path: PathBuf,
         source: io::Error,
     },
+    /// Every number from the one asked for up to `u32::MAX` has a folder.
     NoThreadNumberLeft {
         threads: PathBuf,
     },
@@ -141,12 +144,13 @@ pub struct GivenPaths {
     pub settings_file: Option<PathBuf>,
 }
 
-/// The folders that a user or a build moved katai to, each path non-empty
-/// and absolute. Only this module builds one, from `GivenPaths`.
+/// The folders that a user, or a build from a clone, moved katai to, each
+/// path non-empty and absolute. Only this module builds one, from
+/// `GivenPaths`.
 #[derive(Debug)]
 pub struct Overrides {
-    /// Everything moves below this folder: the data into `data/` and the
-    /// settings file to `config.yaml`.
+    /// The data moves below this folder into `data/`, and the settings file
+    /// to `config.yaml` beside it unless `settings_file` names one.
     home: Option<PathBuf>,
     /// The settings file, wherever the data lies.
     settings_file: Option<PathBuf>,
@@ -164,7 +168,9 @@ fn without_empty(g: GivenPaths) -> GivenPaths {
 
 /// Combines the values of `--home` and `--config` with those of `KATAI_HOME`
 /// and `KATAI_CONFIG`. An option beats its own variable, `--home` also beats
-/// `KATAI_CONFIG`, and an empty value counts as unset.
+/// `KATAI_CONFIG`, and an empty value counts as unset. `--config` with
+/// `KATAI_HOME` keeps both, so the data lies below the home and the
+/// settings file is the one that `--config` names.
 fn combine(options: GivenPaths, variables: GivenPaths) -> GivenPaths {
     let o = without_empty(options);
     let v = without_empty(variables);
@@ -249,8 +255,9 @@ impl KataiFolders {
 /// system's folders and the system named none, and with
 /// `SettingsInsideData` where the settings file's path, as given, lies
 /// inside the data folder. The check reads no disk, so a `..` or a link
-/// that leads into the data folder passes it. Only the user who names the
-/// path can cause that.
+/// that leads into the data folder passes it. Only whoever names the path,
+/// by an option or a variable, can cause that, and a session that writes
+/// the data folder names neither.
 pub fn katai_folders(
     o: &Overrides,
     system: Option<&SystemFolders>,
@@ -288,7 +295,9 @@ pub fn katai_folders(
     })
 }
 
-/// A main checkout's path, resolved, as UTF-8 with forward slashes.
+/// The path of a repository's main checkout, the folder that `git clone`
+/// made and not a linked worktree, resolved through every link to its full
+/// form, as UTF-8 with forward slashes.
 #[derive(Debug, PartialEq)]
 pub struct CheckoutPath(String);
 
@@ -298,9 +307,10 @@ fn checkout_path_from(resolved: &Path) -> Result<CheckoutPath, FoldersError> {
     let s = resolved.to_str().ok_or_else(|| FoldersError::PathNotUtf8 {
         path: resolved.to_path_buf(),
     })?;
-    // An event names a path with forward slashes (ADR-5), so the hash and
-    // the events spell a path alike: `C:\work\feed` becomes `C:/work/feed`.
-    // On Linux and macOS `\` is a character of a name and stays.
+    // An event in katai's logs names a path with forward slashes (ADR-5), so
+    // the hash of `repository_folder_name` and the events spell a path
+    // alike: `C:\work\feed` becomes `C:/work/feed`. On Linux and macOS `\`
+    // is a character of a name and stays.
     let s = if cfg!(windows) {
         s.replace('\\', "/")
     } else {
@@ -316,7 +326,8 @@ fn checkout_path_from(resolved: &Path) -> Result<CheckoutPath, FoldersError> {
 pub fn resolve_checkout(p: &Path) -> Result<CheckoutPath, FoldersError> {
     // dunce strips Windows' `\\?\` prefix from a local path shorter than 260
     // characters. A path that keeps it, as on a network share, still gives
-    // the same text at every call.
+    // the same text at every call, and the repository's folder name comes
+    // from that text.
     let resolved = dunce::canonicalize(p).map_err(|source| FoldersError::CheckoutUnreadable {
         path: p.to_path_buf(),
         source,
@@ -335,17 +346,18 @@ pub fn repository_folder_name(c: &CheckoutPath) -> String {
             .filter(|n| !n.is_empty())
             .unwrap_or(ROOT_NAME);
     let d = Sha256::digest(c.0.as_bytes());
-    // The first three bytes give six hex characters, which a search finds
-    // and which two repositories of one user share with a chance of one in
-    // sixteen million (ADR-5).
+    // The first three bytes give six hex characters, short enough to type
+    // into a search, which two repositories of one user share with a chance
+    // of one in sixteen million (ADR-5).
     format!("{name}-{:02x}{:02x}{:02x}", d[0], d[1], d[2])
 }
 
 /// Names a thread's folder by its number in at least four digits, as `0041`.
 pub fn thread_folder_name(n: u32) -> String {
-    // Four digits make the names sort as their numbers below 10000. From
-    // thread 10000 on a name has five digits and sorts apart in a plain
-    // listing.
+    // Four digits make the names sort as their numbers below 10000, so a
+    // person who lists `threads/` sees the threads in order. No code reads
+    // that order, and from thread 10000 on a name has five digits and sorts
+    // apart in a plain listing.
     format!("{n:04}")
 }
 
@@ -378,9 +390,12 @@ fn not_flushed(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 
 /// Takes the first free thread number from `from` on, by making its folder
 /// below `threads`, which it makes first where it is missing, and returns
-/// the number and the folder. The server passes the number after the
-/// highest it knows (ADR-5). Fails with `ThreadFolderNotMade`, naming the
-/// folder, where a folder cannot be made for another reason, with
+/// the number and the folder. katai's server (ADR-7) passes the number
+/// after the highest it knows (ADR-5). A folder can still exist from that
+/// number on, where an earlier claim made it and the server did not learn of
+/// it, as after a crash, so the claim steps past each folder that exists.
+/// Fails with `ThreadFolderNotMade`, naming `threads` or the thread's
+/// folder, whichever could not be made for another reason, with
 /// `NoThreadNumberLeft` where every number from `from` on is taken, and with
 /// `ThreadFolderNotFlushed` where `threads/` cannot be flushed after the new
 /// folder.
@@ -680,8 +695,8 @@ mod tests {
             ("a checkout", "/Users/a/feed", "feed-887c83"),
             ("the root", "/", "root-8a5eda"),
         ];
-        // On Linux and macOS `\` belongs to the name `a\b`, so the path is
-        // not the same as `/srv/a/b/feed`, whose hash is 8eb240.
+        // On Linux and macOS `\` belongs to the name `a\b`, so the hash is
+        // that of `/srv/a\b/feed` as written, and no `\` turns into `/`.
         if cfg!(unix) {
             rows.push(("a backslash in a name", r"/srv/a\b/feed", "feed-618f15"));
         }
@@ -816,8 +831,9 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let place = tmp.path().join("summary.json");
         fs::write(&place, b"old").unwrap();
-        // A share mode of 0 lets no one else delete or replace the file
-        // while this handle is open, as another program can do.
+        // Opening the file with a share mode of 0 keeps every other handle
+        // from deleting or replacing it while this one is open, as another
+        // program on Windows can do.
         let held = fs::OpenOptions::new()
             .read(true)
             .share_mode(0)
