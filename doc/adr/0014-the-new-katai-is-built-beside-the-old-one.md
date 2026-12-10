@@ -65,7 +65,8 @@ towards our goal", proposed in a file first and created after his yes
   branches and pull requests. The second is the settings of each agent
   that both need, such as the network access of Codex's sandbox, which the
   first katai's installer wrote and recorded as its own. Each keeps its
-  own local note of a repository: the first katai in `.katai/AGENTS.md` of
+  own local note of a repository, the facts of the repository's workflow
+  that the seed writes: the first katai in `.katai/AGENTS.md` of
   the main checkout, the new one in its data folder. The new katai starts
   with no note and never reads the first one's: "no (forced) backwards
   compatibility" (owner, 2026-12-10).
