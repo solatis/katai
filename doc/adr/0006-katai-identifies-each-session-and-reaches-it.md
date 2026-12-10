@@ -678,10 +678,10 @@ take`. Rejected by the owner: "an agent can never take over a thread
   that the model acted on it. A turn that fails after the hand leaves the
   reply handed, and the thread's view shows that no step and no post followed.
 - The `codex` on the server's `PATH` can be another version than the one
-  that started a session, and another copy. Whether its `codex queue`
-  reaches that session was not run. `codex queue` was run from a shell
-  with the same Codex that held the session. The probe before the data
-  layer runs it with another one.
+  that started a session, and another copy. `codex queue` of a copy of
+  Codex 0.174.0 reached an idle session that the installed Codex 0.173.0
+  had started, with the same home folder of Codex (run, Codex 0.173.0 and
+  0.174.0, 2026-12-10). A copy with another home folder was not run.
 - A user whose Codex is not on the `PATH`, as where a package runner
   starts it, gets no reply pushed into Codex until it is.
 - The text of a reply to Codex is an argument of a command, so it shows in
