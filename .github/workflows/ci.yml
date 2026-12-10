@@ -15,23 +15,23 @@ permissions:
 
 jobs:
   lint-and-test:
-    # Each runner is also a required check of the ruleset `default`, by the
-    # name GitHub gives the matrix job, such as `lint-and-test (macos-26)`.
-    # The Linux label is also the runner of the job `deny`, so a change to
-    # this list changes both.
-    # The job `deny` writes the checkout step out again, with the same pin, so
-    # a raise of the action edits both copies.
-    # The runners are named by operating-system version, because a `-latest`
-    # label moves to a new system by itself.
-    # Clippy runs on all three systems, because code that only one system
-    # compiles, such as code for Windows alone, is linted only on it.
     strategy:
       fail-fast: false
       matrix:
+        # GitHub names each matrix job by its runner, such as
+        # `lint-and-test (macos-26)`, and the ruleset `default` lists each such
+        # name as a required check.
+        # The Linux label is also the runner of the job `deny`, so a change to
+        # this list changes both.
+        # The runners are named by operating-system version, because a
+        # `-latest` label moves to a new system by itself.
+        # Clippy runs on all three systems, because code that only one system
+        # compiles, such as code for Windows alone, is linted only on it.
         os: [ubuntu-26.04, macos-26, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
-      # The action is pinned by its commit hash, with its tag in the comment.
+      # The job `deny` writes this step out again, with the same pin, so a
+      # raise of the action edits both copies.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -44,11 +44,12 @@ jobs:
   deny:
     # One system suffices, because the licences and advisories of the
     # dependencies do not depend on it.
-    # This label is a copy of the Linux runner of `lint-and-test`, and this
-    # job's name is a required check of the ruleset `default`.
+    # This label copies the Linux runner of `lint-and-test`.
+    # The ruleset `default` lists this job's name as a required check.
     runs-on: ubuntu-26.04
     steps:
-      # A copy of the checkout step of `lint-and-test`, with the same pin.
+      # This step copies the checkout step of `lint-and-test`, with the same
+      # pin.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
