@@ -150,9 +150,11 @@ One server per user serves every repository, unit and session of that user
 - **Work on katai itself.** A build from a clone uses a data folder, a
   settings file and an address of its own, through `--home <folder>` or
   its variable `KATAI_HOME`. The data then lies in `<folder>/data/` and
-  the settings in `<folder>/config.yaml`, which names the address. So it
-  never meets the installed server, and its page of settings never writes
-  the user's file. `--config <file>` or `KATAI_CONFIG` names the settings
+  the settings in `<folder>/config.yaml`. Where that file names another
+  address than the installed server's, the build never meets that server,
+  and its page of settings never writes the user's file. Without that
+  file the build takes the default port 5282, as the installed server
+  does. `--config <file>` or `KATAI_CONFIG` names the settings
   file alone. An option beats its own variable, and `--home` also beats a
   `KATAI_CONFIG` that the user's shell exports.
 
