@@ -93,8 +93,8 @@ forgotten at a restart is in the server's memory alone.
 - **One more log holds what belongs to no thread**, `<data>/events.jsonl`:
   a repository that a command first ran in, and a session that the program
   first saw, that was cleared into another one, or that ended.
-  `<data>` is the data folder of the system, which `architecture.md` lists
-  for each system.
+  `<data>` is katai's own data folder, which `architecture.md` lists for
+  each system and below `--home`.
 - **An event has a kind from a closed list and a type in Rust.** The issue
   that builds each part makes the list exact. What it holds:
 
