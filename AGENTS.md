@@ -77,6 +77,28 @@ that repository's instruction file.
   exact version and hash, and each runner by its operating-system version. A
   `Cargo.toml` names its dependencies with ordinary ranges
   ([0013](doc/adr/0013-ci-builds-tests-and-releases-the-binary.md)).
+- Each commit passes what CI runs, from the root of the workspace, because
+  a required check reads only the last commit of a push
+  ([0013](doc/adr/0013-ci-builds-tests-and-releases-the-binary.md)):
+
+  ```
+  cargo fmt --all --check
+  cargo clippy --workspace --all-targets --locked -- -D warnings
+  cargo test --workspace --locked
+  cargo deny --locked check
+  ```
+
+  `cargo deny` is the version that CI installs:
+  `cargo install cargo-deny@0.22.3 --locked`. `.github/workflows/ci.yml`
+  runs the same commands with the same version, and the notes there name
+  this file. These copies depart from rule 9 of `code.md` of the
+  standards, one home per value, because a reader should not have to parse
+  a workflow to learn them, and a change of one edits both files (owner,
+  2026-12-10).
+
+- `cargo build --workspace --locked` builds every crate, and
+  `cargo install --path crates/katai --locked` installs the binary from the
+  worktree until a release brings it.
 - A claim about a coding agent that a change rests on is verified by a run
   with the installed version, and the record names the run with its date
   and the agent's version.

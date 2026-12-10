@@ -34,6 +34,8 @@ jobs:
           persist-credentials: false
       # rustup installs the version that `rust-toolchain.toml` names.
       - run: rustup toolchain install
+      # The root AGENTS.md names these commands and the one of the job
+      # `deny` for a commit made by hand, so a change here edits it too.
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
@@ -51,11 +53,13 @@ jobs:
           persist-credentials: false
       # With `fallback: none`, a version without a hash in the action's
       # manifest fails the job, where the default would install it unchecked.
+      # The root AGENTS.md names this version of cargo-deny too.
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-deny@0.22.3
           fallback: none
       # cargo-deny reads the newest advisory database on every run, so a new
       # advisory against a locked crate turns the next run red, also the run
-      # of a commit that changes no dependency.
+      # of a commit that changes no dependency. The root AGENTS.md names this
+      # command too.
       - run: cargo deny --locked check
