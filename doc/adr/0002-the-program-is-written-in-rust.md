@@ -74,8 +74,9 @@ server.
 - A change to a stage text reaches a user with a new binary.
 - A clean build on a CI runner takes several times the 34 seconds, because
   a runner has 3 or 4 cores.
-- The versions of the crates are pinned by the lock file, and the review of
-  licences and advisories is a step of CI.
+- The versions of the crates are pinned and their licences and advisories
+  are checked in CI, as
+  [0013](0013-ci-builds-tests-and-releases-the-binary.md) says.
 - That pulldown-cmark gives the whole first line of a fence, and byte
   ranges for text of more than one byte per character, is read in its
   documentation and not run. The first issue that parses a document tests

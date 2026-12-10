@@ -26,7 +26,10 @@ bare binary. Tools of their own build a `.deb` and an `.rpm`.
 
 ### What CI checks on every pull request
 
-- The format and the lints of the code, with warnings as errors.
+- The format and the lints of the code, with warnings as errors. The lints
+  are clippy's default set and its pedantic set, set once for the
+  workspace, and a lint that proves noisy is allowed by a line with its
+  reason (owner, 2026-12-10).
 - The tests, on Linux, on macOS and on Windows. A test is one of four
   kinds:
   - **A unit test** of a function, such as the parsing of a document and
@@ -50,7 +53,10 @@ bare binary. Tools of their own build a `.deb` and an `.rpm`.
   the pages' scripts, so it has one case per script. It also sends a
   reply from a page of another name and sees it refused
   ([0015](0015-whoever-reaches-the-server-is-trusted.md)).
-- The licences and the security advisories of the dependencies.
+- The licences and the security advisories of the dependencies, by
+  cargo-deny. A dependency carries only a permissive licence, from the
+  list in `deny.toml`. A new licence is a reviewed commit to the list
+  (owner, 2026-12-10).
 
 No test runs a coding agent, because a run of an agent needs an account
 and costs money. What an adapter does with an agent is verified by a run by
@@ -64,6 +70,23 @@ repository does not hold. The module therefore decides nothing: what it
 runs is the four `katai session` commands, and a test of the binary covers
 each of them with every answer that a module can give, among them a report
 that comes late and one that never comes.
+
+Every version that katai chooses is pinned and moves only by a commit: the
+Rust version in `rust-toolchain.toml`, each dependency in `Cargo.lock`,
+each action by its commit hash, each tool that CI installs by its version
+and hash, and each runner by its operating-system version. "Always pin
+versions everywhere, if not for stability also to protect against
+toolchain security vulnerabilities" (owner, 2026-12-10). Two inputs move
+without a commit. GitHub replaces the image build behind a runner label on
+its own schedule, and a hosted runner cannot be pinned to one build. The
+advisory database is read at its newest state on every run, so that a new
+advisory stops a merge.
+
+The checks are required checks of the GitHub ruleset of `next`, so a push
+lands on `next` only when the checks of its last commit pass (owner,
+2026-12-10). The ruleset covers `next` alone, and no ruleset guards `main`
+until the switch (owner, 2026-12-10). The commits before the last one of a
+pull request are checked by the same commands before each commit.
 
 ### What a release is
 
@@ -103,11 +126,28 @@ update is the package's update and `katai install` again.
 - Browser tests written in TypeScript. Rejected by the owner's rule for
   the whole repository. The browser test is driven from a language that the
   repository's rules allow.
+- Following the newest stable Rust. Rejected by the owner: a Rust release
+  could turn CI red with no change of katai.
+- Only clippy's default lints. Rejected by the owner: the stricter set is
+  cheap to turn on in an empty workspace and costly later.
+- Allowing MPL-2.0, or any OSI licence but the GPL family. Rejected by the
+  owner: a licence would enter without anyone deciding it.
+- Exact versions in each `Cargo.toml`. Rejected by the owner: the lock file
+  already fixes every build, and exact ranges make two crates that need
+  different patch versions of one dependency fail to resolve.
 
 ## Consequences
 
 - The repository holds workflows, a lock file and a list of allowed
   licences, and a change to a dependency is reviewed.
+- The Rust version, the actions, cargo-deny and the runners' operating
+  systems are raised by hand, each by a commit.
+- A new advisory or unmaintained notice against a locked crate turns CI
+  red on every open pull request, also one that changes only a document,
+  until a commit raises the crate or ignores the advisory in `deny.toml`
+  with its reason.
+- CI runs for `next` until the switch. The switch moves the workflow's
+  triggers and the required checks to `main` (owner, 2026-12-10).
 - A release is a tag, so the version on the released branch is raised by a
   commit before the tag.
 - The release workflow takes tags below 1.0 on `next` until the switch.
