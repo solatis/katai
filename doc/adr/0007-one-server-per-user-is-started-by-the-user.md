@@ -65,7 +65,7 @@ One server per user serves every repository, unit and session of that user
   bind, and the address that links are printed with:
 
   ```yaml
-  # ~/.config/katai/config.yaml
+  # ~/.config/katai/config.yaml on Linux
   server:
     bind: "127.0.0.1:5282"
     public_url: "https://katai.example.net"
@@ -73,7 +73,8 @@ One server per user serves every repository, unit and session of that user
       - katai.lan
   ```
 
-  On Windows the file is `%APPDATA%\katai\config.yaml`.
+  On macOS the file is `~/Library/Preferences/katai/config.yaml`, and on
+  Windows `%APPDATA%\katai\config.yaml`.
 
   The file is YAML, which the owner picked over TOML: "I'm generally
   more familiar with YAML and all my
@@ -147,10 +148,13 @@ One server per user serves every repository, unit and session of that user
     ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
     A message that waited before the restart waits after it.
 - **Work on katai itself.** A build from a clone uses a data folder, a
-  settings file and an address of its own, through one option that names
-  a folder for all three, or its environment variable. So it never meets
-  the installed server, and its page of settings never writes the user's
-  file.
+  settings file and an address of its own, through `--home <folder>` or
+  its variable `KATAI_HOME`. The data then lies in `<folder>/data/` and
+  the settings in `<folder>/config.yaml`, which names the address. So it
+  never meets the installed server, and its page of settings never writes
+  the user's file. `--config <file>` or `KATAI_CONFIG` names the settings
+  file alone. An option beats its own variable, and `--home` also beats a
+  `KATAI_CONFIG` that the user's shell exports.
 
 ## Rejected alternatives
 
