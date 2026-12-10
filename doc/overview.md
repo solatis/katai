@@ -106,17 +106,19 @@ the threads of every repository and posts only into those of its own.
 - The server, a process that the user starts with `katai serve` and that
   runs until the user stops it.
 - A data folder, with one folder per repository and in it one folder per
-  thread. A unit is a thread. Its folder is called by its
-  number and never moves, and a file beside the folders says what each
+  thread. A unit is a thread. Its folder is named after its number and
+  never moves, and a file beside the folders says what each
   thread is called. It holds
   the unit's seed report, its plans, its other documents, the messages, the
   owner's replies as text, every version of each file, and the log of
   what happened in the unit, one event per line. There is no database:
   everything is a file that a person and a session can read.
-- A settings file, `config.yaml`. On Linux the data lies in
+- A settings file, `config.yaml`. By default the data lies on Linux in
   `~/.local/share/katai` and the settings in `~/.config/katai`, on macOS in
   `~/Library/Application Support/katai` and `~/Library/Preferences/katai`,
   and on Windows in `%LOCALAPPDATA%\katai` and `%APPDATA%\katai`.
+  `architecture.md` says how the XDG variables, `--home` and `--config`
+  move them.
 - In each coding agent: the skills that the owner types, a skill that says
   how a message is written, katai's subagents, and for Claude Code a small
   plugin through which a reply starts a session's next turn.
