@@ -14,6 +14,6 @@ A fact has one home among them. The overview and the architecture say how
 katai is. A record says why, and what was rejected. Where the architecture
 needs a reason, it links the record and does not repeat it.
 
-`architecture.md` describes the program as this branch intends it. A part
-that no issue has built yet is marked "planned" in the layout of the root
-`AGENTS.md`, and the mark goes when the part lands.
+`architecture.md` describes the program as this branch intends it. The root
+`AGENTS.md` says when a part's row in its layout turns from planned to
+here.

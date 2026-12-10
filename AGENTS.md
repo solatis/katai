@@ -8,8 +8,7 @@ it does for a user. This file is for agents that change katai itself.
 
 This branch is the second katai, built from scratch beside the first one,
 which lives on `main` until the switch
-(`doc/adr/0014-the-new-katai-is-built-beside-the-old-one.md`). Each folder
-marked planned below arrives with the issue that builds it.
+(`doc/adr/0014-the-new-katai-is-built-beside-the-old-one.md`).
 
 ## Layout
 
@@ -34,6 +33,13 @@ marked planned below arrives with the issue that builds it.
 - A decision that a later change could undo without knowing why is a
   record in `doc/adr/`. `doc/adr/AGENTS.md` says the form of a record. When
   a decision changes, its record is rewritten in place.
+- What a part's folder holds, what each of its files does and how its
+  tests run is in that folder's `AGENTS.md`. A part's folder is one that
+  the layout above lists, and a folder inside it is a row of its
+  `AGENTS.md`. The issue that makes a part's folder writes its `AGENTS.md`,
+  and turns the folder's row in the layout from planned to here, or adds
+  the row where the layout has none. An issue that adds a file adds the
+  file's row to the `AGENTS.md` of its part.
 - What a part of the program is and how it talks to the others is in
   `doc/architecture.md`.
 - What the owner requires is a line of `doc/requirements.md`.
