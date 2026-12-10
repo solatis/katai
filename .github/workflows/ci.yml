@@ -49,8 +49,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # With `fallback: none`, a version without a hash in that manifest fails
-      # the job, where the default fallback would install it unchecked.
+      # With `fallback: none`, a version without a hash in the action's
+      # manifest fails the job, where the default would install it unchecked.
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-deny@0.22.3
