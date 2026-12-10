@@ -8,8 +8,8 @@ it does for a user. This file is for agents that change katai itself.
 
 This branch is the second katai, built from scratch beside the first one,
 which lives on `main` until the switch
-(`doc/adr/0014-the-new-katai-is-built-beside-the-old-one.md`). It starts as
-documents. Each other folder below arrives with the issue that builds it.
+(`doc/adr/0014-the-new-katai-is-built-beside-the-old-one.md`). Each folder
+marked planned below arrives with the issue that builds it.
 
 ## Layout
 
@@ -22,7 +22,7 @@ documents. Each other folder below arrives with the issue that builds it.
 | `stages/<stage>/`    | The texts of one stage: `frame.md`, `steps/<part>.md`, `tasks/<task>.md`. Each is a template that the build puts into the binary, with values and loops and no condition                                   | planned |
 | `skills/`            | What `katai install` writes into an agent: the skills that the owner types, the skill on posting a message, the standards, the github skill, the subagents, and the plugin that hands a reply to a session | planned |
 | `web/`               | The templates, the styles and the scripts of the pages                                                                                                                                                     | planned |
-| `.github/workflows/` | CI and the release                                                                                                                                                                                         | here    |
+| `.github/workflows/` | CI, and the release workflow, which is planned. `.github/workflows/AGENTS.md` says why a workflow copies a pin or a runner's label                                                                         | here    |
 
 ## Where each kind of knowledge lives
 
