@@ -92,18 +92,46 @@ One server per user serves every repository, unit and session of that user
   things should be configurable through UI as well" (owner, 2026-12-08).
   A page of the web shows `bind`, `public_url` and `hosts` and changes
   them. The page sends the keys that the owner changed and the state of
-  the file that it showed. The server reads the file again, changes those
-  keys and keeps the rest with its comments, and writes the file whole.
+  the file that it showed. The server reads the file again under the
+  file's lock
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+  changes those keys and keeps the rest with its comments, and writes the
+  file whole. A test pins that the comments stay
+  ([0002](0002-the-program-is-written-in-rust.md)).
   Where a key that the page changes was changed in the file meanwhile,
   as by the owner in a terminal, it writes nothing and shows both values.
-  That the comments are kept rests on a crate that was not run
-  ([0002](0002-the-program-is-written-in-rust.md)).
   - A change of `public_url` or of `hosts` holds at once.
   - A change of `bind` holds from the next start of the server, and the
     page says so, because a new address can cut off the device that
     changed it.
   - The page refuses a change that takes away the name under which its
     own request came.
+  - A file that is no YAML, or that holds a known key with a value of the
+    wrong kind, is refused whole: the read fails with one line that names
+    the file, the key and what was expected, and whoever asked does not
+    start (owner, 2026-12-11).
+  - A key that the program does not know is a mistake too, at the top of
+    the file and inside `server`, so that a misspelled key does not pass
+    without effect (owner, 2026-12-11).
+  - The file holds only the keys that the user set. A default is never
+    written, so that a later default reaches every user who did not set
+    the key, and a change can take a key out again (owner, 2026-12-11).
+  - A list in the settings holds each entry once, and a name twice in
+    `hosts` is a mistake. This is revisited when a list needs an entry
+    twice (owner, 2026-12-11).
+  - The host of `public_url` counts as a name by itself, and listing it
+    in `hosts` as well is no mistake (owner, 2026-12-11).
+  - Where the settings file is a symbolic link, as into a folder of
+    dotfiles, the read and the write use the file that the link points
+    to, and the link stays (owner, 2026-12-11).
+  - The page changes `hosts` by single edits that name the host: add a
+    name, take a name out, change a name into another. The write edits
+    the list of the file entry by entry and never puts a new list in its
+    place, so a comment beside a name that stays or is changed is kept
+    (owner, 2026-12-11).
+  - Only its owner can read and write the settings file after katai
+    wrote it, where the system has a usual way for that (owner,
+    2026-12-11).
 - **How a command finds the server.** It reads the address from the
   settings and asks `/agent/hello`. Where the setting binds every address
   of the machine, the command asks the loopback one. Where no server
@@ -174,6 +202,25 @@ One server per user serves every repository, unit and session of that user
 
 - A settings file in TOML, which this record held first. Rejected by the
   owner, who uses YAML in all his applications.
+- The default for a key with a bad value, with a warning. Rejected by the
+  owner (2026-12-11): a server that binds another address than the file
+  says is harder to notice than one that does not start.
+- An unknown key that is kept, which the owner first picked and then took
+  back (2026-12-11): a misspelled `bnid` would be kept and have no
+  effect.
+- A link that the write replaces by a plain file. Rejected by the owner
+  (2026-12-11): the user's dotfiles would stop following the settings.
+- A write into the settings file itself. Rejected by the owner
+  (2026-12-11): a crash or a full disk in the middle can leave half a
+  file.
+- The whole list of host names sent by the page. Rejected by the owner
+  (2026-12-11): a changed name would land at the end without its comment.
+- Edits of the list of host names by offset. Rejected by the owner
+  (2026-12-11): an offset says which name is meant only against the list
+  that the page read.
+- A `public_url` whose host must be listed in `hosts`. Rejected by the
+  owner (2026-12-11): the user would write the name twice, and the example
+  above would be refused.
 - On macOS, the settings file in `~/Library/Application Support/katai`
   with the data in a subfolder `data/` of it, or in `~/.config/katai`.
   Rejected by the owner, who picked `~/Library/Preferences`, the folder
@@ -221,6 +268,19 @@ One server per user serves every repository, unit and session of that user
 
 - On macOS katai keeps a YAML file in `~/Library/Preferences`, where Apple
   keeps the property lists of its own settings system.
+- An older katai refuses a settings file into which a newer one wrote a
+  key that the older one does not know.
+- A known key with no value, such as `bind:` with nothing after it, reads
+  as if the key were absent, and a file with several YAML documents is
+  refused.
+- `bind` takes an address and no name such as `localhost`, because a name
+  can resolve to several addresses.
+- A link that points at nothing is refused by the read and by the write,
+  so a user whose dotfiles are not checked out yet cannot start the
+  server. A hard link is not followed, because the write replaces a file
+  by a rename, and the other name of a hard link then keeps the old file.
+- An editor that saves during a change takes no lock and can lose its
+  edit.
 - The user starts `katai serve` once per login, in a terminal or under a
   program of their own, before the first command of a session. The
   overview and the README say so where they say how katai is installed.

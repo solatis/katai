@@ -342,7 +342,15 @@ serialization of a projection".
   keeps the mark of that draft, so the send removes both.
 - **A file that the program writes is written whole or not at all.** It
   writes a file beside its place and renames it, so no reader meets half
-  a reply. A log is the one file that it appends to.
+  a reply. A log is the one file that it appends to. A file that is read,
+  changed and written back is changed under a lock: a lock file beside it,
+  named after it with `.lock` added and never removed, which the change
+  holds from before its read until after its rename. So two processes
+  that change one file do not lose each other's change. One utility of
+  the folders code does this, and it is the way to change such a file
+  (owner, 2026-12-11). A read that no write follows takes no lock and
+  looks at none, because the file is replaced by a rename and is never
+  half written (owner, 2026-12-11).
 - **A repository is known by its main checkout first, and by its remote
   second.** Its folder in the data folder is named once, at the first
   call, by the name of the main checkout's folder and the first six
@@ -528,6 +536,11 @@ serialization of a projection".
   this does not: a number that comes back after a folder was moved away.
 - The versions of a unit's files inside the events. Rejected: a reader is
   a subagent that opens files by their paths.
+- A file that is read, changed and written back without a lock. Rejected
+  by the owner (2026-12-11): two processes that both read and then both
+  rename lose one change.
+- A lock that is the existence of a file. Rejected: a crash leaves the
+  file, and the next change waits for ever.
 
 ## Consequences
 
@@ -558,6 +571,9 @@ serialization of a projection".
 - One server at a time may write a data folder, which its lock keeps
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
   A second server on the same folder would give numbers twice.
+- A lock file stays beside each file that is changed under a lock, as
+  `config.yaml.lock` beside the settings file. A program that is not
+  katai, such as an editor, takes no lock.
 - A command that views is no event, so the logs do not say that a session
   only looked.
 - A thread's folder that is put back from an older copy lowers no
