@@ -54,6 +54,16 @@ transparent and SQLite doesn't necessarily solve any real problems for us"
 (owner, 2026-12-08). He likes lines of JSON "because of their simplicity
 and agents can analyze them easily for e.g. postmortems".
 
+With the settings file, the program got its first file that it reads,
+changes and writes back while another process may do the same. The owner
+asked for a lock around such a change and for none around a read: "pure
+reads (e.g. startup config read or whatever) do not acquire locks, nor
+check for locks. Only "read before write" acquire locks, before the read"
+(owner, 2026-12-11). He asked for one place that does it: "This logic for
+managing writes to files should be written as a general-purpose utility: I
+can imagine this to be come our standard way to apply edits to files"
+(owner, 2026-12-11).
+
 ## Decision
 
 What happened is an event, and the events are the truth. A text is a
@@ -343,11 +353,11 @@ serialization of a projection".
 - **A file that the program writes is written whole or not at all.** It
   writes a file beside its place and renames it, so no reader meets half
   a reply. A log is the one file that it appends to. A file that is read,
-  changed and written back is changed under a lock. The lock is a lock of
-  the operating system on a lock file beside the file, named after it with
-  `.lock` added and never removed. The change holds it from before its
-  read until after its rename, and the system gives it back when the
-  process ends. So two processes
+  changed and written back is changed under a lock. The change takes
+  the operating system's lock on a lock file beside the file, which is
+  named after the file with `.lock` added and is never removed. The change
+  holds the lock from before its read until after its rename, and the
+  system gives it back when the process ends. So two processes
   that change one file do not lose each other's change. One utility of
   the folders code does this, and it is the way to change such a file
   (owner, 2026-12-11). A read that no write follows takes no lock and
@@ -541,8 +551,16 @@ serialization of a projection".
 - A file that is read, changed and written back without a lock. Rejected
   by the owner (2026-12-11): two processes that both read and then both
   rename lose one change.
-- A lock that is the existence of a file. Rejected: a crash leaves the
-  file, and the next change waits for ever.
+- A lock that is the existence of a file. Rejected by the session, because
+  a crash leaves the file and the next change then waits for ever.
+- A function that takes the change as a closure, in place of a value that
+  holds the lock. Rejected by the session, because it needs an error type
+  that wraps the caller's.
+- A lock file beside a link, where the file that changes is reached
+  through one. Rejected by the session, because two links to one file
+  would not exclude each other.
+- A crate for file locks. Rejected by the session, because the standard
+  library has the lock.
 
 ## Consequences
 
