@@ -39,6 +39,20 @@ What the research found, and what this record has to live with:
   keeps one per user by a lock, and tells a running server from a stale
   record by asking it.
 
+When the settings file was built, the owner decided how it is read and
+changed (2026-12-11). On a key that the program does not know: "i would
+argue we should raise an error unknown keys; this prevents accidental
+misstakes". On what the file holds: "default values that were never set,
+will not be written ... if the user never explicitly changed defaults,
+this makes migration to newer versions (with changed defaults) easier". On
+the names of a list: "This implies we require uniqueness in lists; I think
+this is ok ... this should be captured as a current decision, and to be
+revised if we ever run into requirements that conflict this". On the write
+by a rename: "This avoids the extremely hypothetical scenario that another
+process reads the config file half-written". On who may read the file: "a
+settings file should only be read and write allowed by its owner where
+possible / reasonable / canonical".
+
 ## Decision
 
 One server per user serves every repository, unit and session of that user
@@ -108,8 +122,8 @@ One server per user serves every repository, unit and session of that user
     own request came.
   - A file that is no YAML, or that holds a known key with a value of the
     wrong kind, is refused whole. The read fails with one line that names
-    the file and the line of the mistake, and for a key the key and what
-    was expected. The command that read the
+    the file and the line of the mistake and, for a key, names the key and
+    what was expected. The command that read the
     settings, such as the start of the server, then stops (owner,
     2026-12-11).
   - A key that the program does not know is a mistake too, at the top of
@@ -131,8 +145,8 @@ One server per user serves every repository, unit and session of that user
     the list of the file entry by entry and never puts a new list in its
     place, so a comment beside a name that stays or is changed is kept
     (owner, 2026-12-11).
-  - Only its owner can read and write the settings file after katai
-    wrote it, where the system has a usual way for that (owner,
+  - Only the user who owns the settings file can read and write it after
+    katai wrote it, where the system has a usual way for that (owner,
     2026-12-11).
 - **How a command finds the server.** It reads the address from the
   settings and asks `/agent/hello`. Where the setting binds every address
@@ -221,8 +235,21 @@ One server per user serves every repository, unit and session of that user
   (2026-12-11): an offset says which name is meant only against the list
   that the page read.
 - A `public_url` whose host must be listed in `hosts`. Rejected by the
-  owner (2026-12-11): the user would write the name twice, and the example
-  above would be refused.
+  owner (2026-12-11), because the user would write the name twice and the
+  example above would be refused.
+- A file of its own that tracks which values the user set. Rejected by the
+  owner's pick (2026-12-11), because the settings file already shows it.
+- The default written into the file at the first change. Rejected by the
+  owner's pick (2026-12-11), because a later default would not reach that
+  user.
+- A digest of the whole file as the state that the page sends. Rejected by
+  the owner's pick (2026-12-11), because it would refuse a change after
+  any edit of the file, also of a comment.
+- A list that may hold a name twice. Rejected by the owner's pick
+  (2026-12-11), because an edit by name would not say which entry it
+  means.
+- Wider permissions of the file after a write. Rejected by the owner's
+  pick (2026-12-11), because no reader other than the user needs the file.
 - On macOS, the settings file in `~/Library/Application Support/katai`
   with the data in a subfolder `data/` of it, or in `~/.config/katai`.
   Rejected by the owner, who picked `~/Library/Preferences`, the folder
@@ -290,8 +317,9 @@ One server per user serves every repository, unit and session of that user
   gives the file under the settings file's name its new content, and the
   second name keeps the old content, because the write replaces a file by
   a rename.
-- An editor takes no lock. Where it saves the file while katai changes
-  it, between katai's read and its rename, the editor's edit can be lost.
+- An editor that saves the settings file while katai changes it can lose
+  its edit, because it takes no lock
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - The user starts `katai serve` once per login, in a terminal or under a
   program of their own, before the first command of a session. The
   overview and the README say so where they say how katai is installed.
