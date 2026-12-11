@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::str::{self, FromStr};
 
 use url::{Host, Url};
+use yaml_edit::validator::{Severity, Validator};
 use yaml_edit::{
     Mapping, Scalar, TextPosition, YamlError, YamlFile, YamlNode, byte_offset_to_line_column,
 };
@@ -32,6 +33,10 @@ pub enum Key {
 }
 
 impl Key {
+    /// The keys that the program knows, which are the keys that `server` may
+    /// hold.
+    const ALL: [Key; 3] = [Key::Bind, Key::PublicUrl, Key::Hosts];
+
     /// Returns the key's name inside the `server` section, as the file spells it.
     fn name(self) -> &'static str {
         match self {
@@ -39,6 +44,11 @@ impl Key {
             Self::PublicUrl => "public_url",
             Self::Hosts => "hosts",
         }
+    }
+
+    /// Returns the key's name with its section in front, as `server.bind`.
+    fn name_with_section(self) -> String {
+        format!("{SERVER_SECTION}.{}", self.name())
     }
 }
 
@@ -104,8 +114,9 @@ pub fn parse_bind_address(text: &str) -> Option<BindAddress> {
     SocketAddr::from_str(text).ok().map(BindAddress)
 }
 
-/// The further names that the server answers under, in the order of the
-/// file. Only `parse_hosts_key` builds one.
+/// The further names that the server answers under, each once, in the
+/// order of the file. Only `parse_hosts_key` builds one, which refuses a
+/// name twice.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HostNames(Vec<HostName>);
 
@@ -139,16 +150,23 @@ pub enum Mistake {
     /// The file's bytes are no UTF-8 text. `line` is the line of the first
     /// byte that is none.
     NotUtf8 { line: usize },
-    /// The text is no YAML: the parser refused it. `line_and_column` is
-    /// where the library gives a place.
+    /// The text is no YAML: the parser or the strict check refused it.
+    /// `line_and_column` is where the library gives a place.
     NotYaml {
         line_and_column: Option<(usize, usize)>,
         message: String,
     },
+    /// The file holds more than one document. `line` is where the second
+    /// one starts.
+    SeveralDocuments { line: usize },
     /// The file's content is a list or a single value and no mapping of keys.
     RootNotMapping { line: usize },
     /// `server` holds a list or a single value and no mapping of keys.
     ServerNotMapping { line: usize },
+    /// The file holds a key that the program does not know. `key` is its
+    /// name with its section, as `server.bnid`, or alone where it stands at
+    /// the top of the file.
+    UnknownKey { key: String, line: usize },
     /// A known key holds a value of the wrong kind, such as `bind: yes`.
     /// `found` is the value's text as the file has it.
     WrongValue {
@@ -156,6 +174,8 @@ pub enum Mistake {
         line: usize,
         found: String,
     },
+    /// `hosts` lists a name twice.
+    HostListedTwice { name: HostName, line: usize },
 }
 
 /// Says what the file may hold as the value of key `k`, for the line of a
@@ -186,6 +206,10 @@ impl fmt::Display for Mistake {
                 line_and_column: None,
                 message,
             } => write!(f, "the file is not YAML: {message}"),
+            Self::SeveralDocuments { line } => write!(
+                f,
+                "line {line}: a second YAML document starts here, and katai reads a file with one"
+            ),
             Self::RootNotMapping { line } => write!(
                 f,
                 "line {line}: the file holds a list or a single value, and katai expects the key `{SERVER_SECTION}`"
@@ -194,11 +218,24 @@ impl fmt::Display for Mistake {
                 f,
                 "line {line}: `{SERVER_SECTION}` holds a list or a single value, and katai expects its keys below it"
             ),
+            Self::UnknownKey { key, line } => write!(
+                f,
+                "line {line}: katai does not know the key `{key}`, and it knows {}",
+                Key::ALL
+                    .map(|k| format!("`{}`", k.name_with_section()))
+                    .join(", ")
+            ),
             Self::WrongValue { key, line, found } => write!(
                 f,
-                "line {line}: `{SERVER_SECTION}.{}` holds `{found}`, and katai expects {}",
-                key.name(),
+                "line {line}: `{}` holds `{found}`, and katai expects {}",
+                key.name_with_section(),
                 expected_value(*key)
+            ),
+            Self::HostListedTwice { name, line } => write!(
+                f,
+                "line {line}: `{}` lists `{}` twice",
+                Key::Hosts.name_with_section(),
+                name.as_str()
             ),
         }
     }
@@ -238,10 +275,9 @@ fn line_of(text: &str, range: TextPosition) -> usize {
     byte_offset_to_line_column(text, range.start as usize).line
 }
 
-/// Parses `text` as a settings file. Fails with `NotYaml` where the parser
-/// refuses the text.
-fn parse_strict_yaml(text: &str) -> Result<YamlFile, Mistake> {
-    YamlFile::from_str(text).map_err(|e| match e {
+/// Builds the mistake of a text that the library's parser refused.
+fn parser_mistake(e: YamlError) -> Mistake {
+    match e {
         YamlError::Parse {
             message,
             line,
@@ -256,13 +292,94 @@ fn parse_strict_yaml(text: &str) -> Result<YamlFile, Mistake> {
             line_and_column: None,
             message: other.to_string(),
         },
-    })
+    }
+}
+
+/// Parses `text` as a settings file. Fails with `NotYaml` where the parser
+/// or the strict check refuses the text, and with `SeveralDocuments` where
+/// the text holds more than one document.
+fn parse_strict_yaml(text: &str) -> Result<YamlFile, Mistake> {
+    // The library's parser is lenient, so the text passes three checks
+    // before a tree is returned.
+    //
+    // 1. We parse the text, and the parser's own error is the mistake.
+    // 2. We run the library's strict check on each document. The parser
+    //    accepts a tab as indentation and a key given twice, and reads the
+    //    first of two equal keys, so without this check a second `bind`
+    //    would be ignored without a word.
+    // 3. We refuse a file with more than one document, which neither check
+    //    reports.
+
+    // 1. parse the text
+    let f = YamlFile::from_str(text).map_err(parser_mistake)?;
+
+    // 2. run the strict check
+    let violations = f
+        .documents()
+        .flat_map(|d| Validator::new().validate(&d))
+        // A warning of the check marks text that is valid YAML, such as the
+        // word `yes`, which an older YAML read as a boolean, so only an
+        // error refuses the file.
+        .filter(|v| v.severity == Severity::Error);
+    // One line names one mistake, and the user fixes the file from the top,
+    // so the violation that starts first is the one reported.
+    if let Some(v) = violations.min_by_key(|v| v.text_range.map(|r| r.start)) {
+        return Err(Mistake::NotYaml {
+            line_and_column: v.text_range.map(|r| {
+                let p = byte_offset_to_line_column(text, r.start as usize);
+                (p.line, p.column)
+            }),
+            message: v.message,
+        });
+    }
+
+    // 3. refuse several documents
+    if let Some(second) = f.documents().nth(1) {
+        return Err(Mistake::SeveralDocuments {
+            line: line_of(text, second.byte_range()),
+        });
+    }
+    Ok(f)
+}
+
+/// Returns the text of a plain or quoted scalar, or `None` for a list, a
+/// mapping, a tagged value or an alias.
+fn scalar_text(n: &YamlNode) -> Option<String> {
+    // The text is returned as written, so `12` and `yes` reach the key's own
+    // parse as text and fail there, and YAML's own typing of a value plays
+    // no part.
+    n.as_scalar().map(Scalar::as_string)
+}
+
+/// Checks that mapping `m` holds no key other than `known`. Fails with
+/// `UnknownKey` for the first other key, named with `section` in front
+/// where `m` is a section.
+fn refuse_unknown_keys(
+    text: &str,
+    m: &Mapping,
+    section: Option<&str>,
+    known: &[&str],
+) -> Result<(), Mistake> {
+    for k in m.keys() {
+        // A key that is no scalar, such as a list used as a key, is named
+        // by its text as the file has it, because no known key has that
+        // form.
+        let name = scalar_text(&k).unwrap_or_else(|| k.to_string().trim().to_owned());
+        if !known.contains(&name.as_str()) {
+            return Err(Mistake::UnknownKey {
+                line: line_of(text, k.byte_range()),
+                key: section.map_or(name.clone(), |s| format!("{s}.{name}")),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Returns the `server` section of a parsed file, or `None` where the file
 /// has no content, no `server` key or a `server` key with no value. Fails
 /// with `RootNotMapping` or `ServerNotMapping` where one of the two holds a
-/// list or a single value.
+/// list or a single value, and with `UnknownKey` where the file or the
+/// section holds a key that the program does not know.
 fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, Mistake> {
     // A file that is empty or holds only comments has no document, and reads
     // as the defaults.
@@ -270,17 +387,24 @@ fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, Mistake> 
         return Ok(None);
     };
     let Some(root) = d.as_mapping() else {
+        // The document's own range starts at the comments above its
+        // content, so the line is that of the content itself.
+        let content = d
+            .as_sequence()
+            .map(YamlNode::Sequence)
+            .or_else(|| d.as_scalar().map(YamlNode::Scalar))
+            .or_else(|| d.as_tagged().map(YamlNode::TaggedNode));
         // A file that is only `---` has a document with no content.
-        let has_content =
-            d.as_sequence().is_some() || d.as_scalar().is_some() || d.as_tagged().is_some();
-        return if has_content {
+        return content.map_or(Ok(None), |n| {
             Err(Mistake::RootNotMapping {
-                line: line_of(text, d.byte_range()),
+                line: line_of(text, n.byte_range()),
             })
-        } else {
-            Ok(None)
-        };
+        });
     };
+    // `server` is the one key that the top of the file may hold, so a `bind`
+    // outside its section is named as unknown and does not pass without
+    // effect.
+    refuse_unknown_keys(text, &root, None, &[SERVER_SECTION])?;
     let Some(server) = root.get(SERVER_SECTION) else {
         return Ok(None);
     };
@@ -289,12 +413,19 @@ fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, Mistake> 
     if server.as_scalar().is_some_and(Scalar::is_null) {
         return Ok(None);
     }
-    match server.as_mapping() {
-        Some(section) => Ok(Some(section.clone())),
-        None => Err(Mistake::ServerNotMapping {
+    let Some(section) = server.as_mapping() else {
+        return Err(Mistake::ServerNotMapping {
             line: line_of(text, server.byte_range()),
-        }),
-    }
+        });
+    };
+    // The names of `Key::ALL` are the keys that the section may hold.
+    refuse_unknown_keys(
+        text,
+        section,
+        Some(SERVER_SECTION),
+        &Key::ALL.map(Key::name),
+    )?;
+    Ok(Some(section.clone()))
 }
 
 /// Returns the value of key `k` in the `server` section, or `None` where the
@@ -305,15 +436,6 @@ fn value_of(server: &Mapping, k: Key) -> Option<YamlNode> {
         // `bind:` with nothing after it reads as the default, as an absent
         // key does.
         .filter(|n| !n.as_scalar().is_some_and(Scalar::is_null))
-}
-
-/// Returns the text of a plain or quoted scalar, or `None` for a list, a
-/// mapping, a tagged value or an alias.
-fn scalar_text(n: &YamlNode) -> Option<String> {
-    // The text is returned as written, so `12` and `yes` reach the key's own
-    // parse as text and fail there, and YAML's own typing of a value plays
-    // no part.
-    n.as_scalar().map(Scalar::as_string)
 }
 
 /// Builds the mistake of value `n` of key `k`, with the value's line and
@@ -354,7 +476,8 @@ fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl
 
 /// Parses the further host names from the `server` section, in the order of
 /// the file. Returns an empty list where the key is absent. Fails with
-/// `WrongValue` where the value is no list or an entry is no host name.
+/// `WrongValue` where the value is no list or an entry is no host name, and
+/// with `HostListedTwice` where two entries are one name.
 fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, Mistake> {
     let Some(n) = value_of(server, Key::Hosts) else {
         return Ok(HostNames::default());
@@ -362,16 +485,24 @@ fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, Mistake> {
     let list = n
         .as_sequence()
         .ok_or_else(|| wrong_value(text, Key::Hosts, &n))?;
-    list.values()
-        .map(|entry| {
-            // The line is the entry's own and not the key's, so the user
-            // finds the bad name in a long list.
-            scalar_text(&entry)
-                .and_then(|t| parse_host_name(&t))
-                .ok_or_else(|| wrong_value(text, Key::Hosts, &entry))
-        })
-        .collect::<Result<Vec<_>, _>>()
-        .map(HostNames)
+    let mut names = Vec::new();
+    for entry in list.values() {
+        // The line is the entry's own and not the key's, so the user finds
+        // the bad name in a long list.
+        let name = scalar_text(&entry)
+            .and_then(|t| parse_host_name(&t))
+            .ok_or_else(|| wrong_value(text, Key::Hosts, &entry))?;
+        // The parsed names are compared, so `Katai.LAN` and `katai.lan`
+        // count as one name.
+        if names.contains(&name) {
+            return Err(Mistake::HostListedTwice {
+                name,
+                line: line_of(text, entry.byte_range()),
+            });
+        }
+        names.push(name);
+    }
+    Ok(HostNames(names))
 }
 
 /// Parses the three settings from a parsed file. Fails with the first
@@ -641,6 +772,214 @@ mod tests {
             assert_eq!(s.bind, expected.bind.map(bind), "{name}");
             assert_eq!(s.public_url, expected.public_url.map(public_url), "{name}");
             assert_eq!(s.hosts.as_slice(), names(expected.hosts), "{name}");
+        }
+    }
+
+    /// Reads a settings file that holds `bytes` and returns the path that
+    /// the error names and the mistake.
+    fn mistake_of(name: &str, bytes: &[u8]) -> (PathBuf, PathBuf, Mistake) {
+        let (_tmp, file) = settings_file(None);
+        fs::write(&file, bytes).unwrap();
+        match read_settings(&file) {
+            Err(SettingsError::Mistake {
+                file: named,
+                mistake,
+            }) => (file, named, mistake),
+            other => panic!("{name}: got {other:?}"),
+        }
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one table with a row per kind of mistake"
+    )]
+    fn read_settings_refuses_each_mistake() {
+        /// What a row expects: a text that is no YAML with the line of the
+        /// fault, or one mistake whole.
+        enum Expected {
+            NotYamlAtLine(usize),
+            Is(Mistake),
+        }
+        let wrong_value = |key, line, found: &str| {
+            Expected::Is(Mistake::WrongValue {
+                key,
+                line,
+                found: found.to_owned(),
+            })
+        };
+        let unknown_key = |key: &str, line| {
+            Expected::Is(Mistake::UnknownKey {
+                key: key.to_owned(),
+                line,
+            })
+        };
+        let rows: Vec<(&str, &[u8], Expected)> = vec![
+            (
+                "bytes that are no UTF-8",
+                b"server:\n  bind: \xff\n",
+                Expected::Is(Mistake::NotUtf8 { line: 2 }),
+            ),
+            (
+                // The parser misses the bracket where the text ends, which
+                // is the start of line 3.
+                "an unclosed bracket",
+                b"server:\n  hosts: [katai.lan\n",
+                Expected::NotYamlAtLine(3),
+            ),
+            (
+                "a tab as indentation",
+                b"server:\n\tbind: 127.0.0.1:5282\n",
+                Expected::NotYamlAtLine(2),
+            ),
+            (
+                "bind given twice",
+                b"server:\n  bind: 127.0.0.1:5282\n  bind: 127.0.0.1:5283\n",
+                Expected::NotYamlAtLine(3),
+            ),
+            (
+                "two documents",
+                b"server:\n  bind: 127.0.0.1:5282\n---\nserver:\n",
+                Expected::Is(Mistake::SeveralDocuments { line: 3 }),
+            ),
+            (
+                "a root that is a list",
+                b"# katai\n- server\n",
+                Expected::Is(Mistake::RootNotMapping { line: 2 }),
+            ),
+            (
+                "a server that is a number",
+                b"server: 5\n",
+                Expected::Is(Mistake::ServerNotMapping { line: 1 }),
+            ),
+            (
+                "a section that the program does not know",
+                b"server:\n  bind: 127.0.0.1:5282\neditor:\n  theme: dark\n",
+                unknown_key("editor", 3),
+            ),
+            (
+                "bind at the top of the file",
+                b"bind: 127.0.0.1:5282\n",
+                unknown_key("bind", 1),
+            ),
+            (
+                "a misspelled key of server",
+                b"server:\n  bnid: 127.0.0.1:5282\n",
+                unknown_key("server.bnid", 2),
+            ),
+            (
+                "a bind that is a word",
+                b"server:\n  bind: yes\n",
+                wrong_value(Key::Bind, 2, "yes"),
+            ),
+            (
+                "a bind that names a host",
+                b"server:\n  bind: localhost:5282\n",
+                wrong_value(Key::Bind, 2, "localhost:5282"),
+            ),
+            (
+                "a public_url that is a number",
+                b"server:\n  public_url: 12\n",
+                wrong_value(Key::PublicUrl, 2, "12"),
+            ),
+            (
+                "a public_url with another scheme",
+                b"server:\n  public_url: ftp://x.example\n",
+                wrong_value(Key::PublicUrl, 2, "ftp://x.example"),
+            ),
+            (
+                "hosts that is a single value",
+                b"server:\n  hosts: one\n",
+                wrong_value(Key::Hosts, 2, "one"),
+            ),
+            (
+                "a host name with a port",
+                b"server:\n  hosts:\n    - katai.lan\n    - katai.lan:8080\n",
+                wrong_value(Key::Hosts, 4, "katai.lan:8080"),
+            ),
+            (
+                "a host name that is a mapping",
+                b"server:\n  hosts:\n    - name: katai.lan\n",
+                wrong_value(Key::Hosts, 3, "name: katai.lan"),
+            ),
+            (
+                "one host name in two spellings",
+                b"server:\n  hosts:\n    - katai.lan\n    - Katai.LAN\n",
+                Expected::Is(Mistake::HostListedTwice {
+                    name: parse_host_name("katai.lan").unwrap(),
+                    line: 4,
+                }),
+            ),
+        ];
+        for (name, bytes, expected) in rows {
+            let (file, named, mistake) = mistake_of(name, bytes);
+            assert_eq!(named, file, "{name}");
+            match expected {
+                Expected::Is(m) => assert_eq!(mistake, m, "{name}"),
+                Expected::NotYamlAtLine(line) => assert!(
+                    matches!(
+                        mistake,
+                        Mistake::NotYaml { line_and_column: Some((l, _)), .. } if l == line
+                    ),
+                    "{name}: got {mistake:?}"
+                ),
+            }
+        }
+    }
+
+    #[test]
+    fn the_line_of_a_mistake_names_the_file_the_line_and_the_key() {
+        // Each text opens with six comment lines, so its mistake lies on
+        // line 7, 8 or 9, and no value of a row holds one of these digits.
+        // A number found in the line of the error is then the line number.
+        let rows: [(&str, &[u8], usize, Option<&str>); 9] = [
+            ("NotUtf8", b"server:\n  bind: \xff\n", 8, None),
+            ("NotYaml", b"server:\n\tbind: 0.0.0.0:1\n", 8, None),
+            ("SeveralDocuments", b"server:\n---\nserver:\n", 8, None),
+            ("RootNotMapping", b"- server\n", 7, None),
+            ("ServerNotMapping", b"server: yes\n", 7, None),
+            (
+                "UnknownKey at the top",
+                b"server:\neditor: dark\n",
+                8,
+                Some("editor"),
+            ),
+            (
+                "UnknownKey in server",
+                b"server:\n  bnid: 0.0.0.0:1\n",
+                8,
+                Some("server.bnid"),
+            ),
+            (
+                "WrongValue",
+                b"server:\n  bind: yes\n",
+                8,
+                Some("server.bind"),
+            ),
+            (
+                "HostListedTwice",
+                b"server:\n  hosts:\n    - a.lan\n    - A.LAN\n",
+                10,
+                Some("server.hosts"),
+            ),
+        ];
+        for (name, bytes, line, key) in rows {
+            let (_tmp, file) = settings_file(None);
+            fs::write(&file, [b"# katai\n".repeat(6).as_slice(), bytes].concat()).unwrap();
+            let error = read_settings(&file).unwrap_err().to_string();
+            let path = file.display().to_string();
+            assert!(error.contains(&path), "{name}: {error}");
+            // The path can hold digits of its own, so it is taken out
+            // before the line number is looked for.
+            let rest = error.replace(&path, "");
+            assert!(
+                rest.split(|c: char| !c.is_ascii_digit())
+                    .any(|digits| digits == line.to_string()),
+                "{name}: {error}"
+            );
+            if let Some(k) = key {
+                assert!(rest.contains(&format!("`{k}`")), "{name}: {error}");
+            }
         }
     }
 }
