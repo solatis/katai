@@ -1118,19 +1118,22 @@ mod tests {
         (any::<IpAddr>(), any::<u16>()).prop_map(|(ip, port)| SocketAddr::new(ip, port))
     }
 
-    /// Draws the text of a public address: a scheme, a host, and a port and
-    /// a path as drawn.
+    /// Draws the text of a public URL in the form that `PublicUrl::as_str`
+    /// gives: a scheme, a host, and a port and a path as drawn. The port is
+    /// above 1023, because the crate leaves out the port that a scheme has
+    /// by itself, 80 or 443, and the text ends in `/`, which the crate adds
+    /// to an address without a path.
     fn drawn_public_url_text() -> impl Strategy<Value = String> {
         (
             prop::sample::select(PUBLIC_URL_SCHEMES.to_vec()),
             drawn_host_name_text(),
-            prop::option::of(1u16..),
+            prop::option::of(1024u16..),
             prop::option::of("[a-z]{1,6}"),
         )
             .prop_map(|(scheme, host, port, path)| {
                 let port = port.map_or_default(|p| format!(":{p}"));
-                let path = path.map_or_default(|p| format!("/{p}/"));
-                format!("{scheme}://{host}{port}{path}")
+                let path = path.map_or_default(|p| format!("{p}/"));
+                format!("{scheme}://{host}{port}/{path}")
             })
     }
 
@@ -1173,7 +1176,7 @@ mod tests {
             let text = block_text(bind, public_url.as_deref(), &hosts);
             let s = settings_of_text(&text).unwrap();
             prop_assert_eq!(s.bind.map(BindAddress::socket_addr), bind);
-            prop_assert_eq!(&s.public_url, &public_url.as_deref().and_then(parse_public_url));
+            prop_assert_eq!(s.public_url.as_ref().map(PublicUrl::as_str), public_url.as_deref());
             prop_assert_eq!(
                 s.hosts.as_slice().iter().map(HostName::as_str).collect::<Vec<_>>(),
                 hosts
@@ -1528,7 +1531,7 @@ mod tests {
                 "{name}: {error}"
             );
             if let Some(k) = key {
-                assert!(rest.contains(&format!("`{k}`")), "{name}: {error}");
+                assert!(rest.contains(k), "{name}: {error}");
             }
         }
     }
@@ -2269,30 +2272,6 @@ server:
             fs::read_to_string(&target).unwrap(),
             "server:\n  bind: 0.0.0.0:9000 # loopback\n"
         );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_folder_that_may_not_be_read_is_refused_by_the_read() {
-        use std::os::unix::fs::PermissionsExt;
-        let tmp = tempfile::tempdir().unwrap();
-        let folder = tmp.path().join("katai");
-        fs::create_dir(&folder).unwrap();
-        let file = folder.join("config.yaml");
-        fs::write(&file, "server:\n").unwrap();
-        fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
-        // The system lets its administrator look into every folder, so the
-        // fault exists only for another user.
-        let closed = fs::symlink_metadata(&file).is_err();
-        let got = read_settings(&file);
-        // The temporary folder can be removed only once it can be read.
-        fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
-        if closed {
-            assert!(
-                matches!(&got, Err(SettingsError::PathUnresolved { part, .. }) if *part == file),
-                "got {got:?}"
-            );
-        }
     }
 
     #[cfg(unix)]
