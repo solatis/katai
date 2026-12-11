@@ -99,8 +99,8 @@ pub fn parse_public_url(text: &str) -> Option<PublicUrl> {
         // the key, and its message says what the key takes.
         .ok()
         // The crate also accepts `ftp://x.example` and `mailto:a@b.c`, which
-        // no browser opens as a page. It gives no address of the two
-        // schemes without a host, so the scheme alone is checked.
+        // no browser opens as a page. The crate refuses an `http` or
+        // `https` address without a host, so the scheme alone is checked.
         .filter(|u| PUBLIC_URL_SCHEMES.contains(&u.scheme()))
         .map(PublicUrl)
 }
@@ -473,7 +473,9 @@ fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, Mistake> 
             .as_sequence()
             .map(YamlNode::Sequence)
             .or_else(|| d.as_scalar().map(YamlNode::Scalar));
-        // A file that is only `---` has a document with no content.
+        // A file that is only `---` has a document with no content. The one
+        // other content that is neither, an alias, is refused before as no
+        // YAML, because the file holds no anchor for it.
         return content.map_or(Ok(None), |n| {
             Err(Mistake::RootNotMapping {
                 line: line_of(text, n.byte_range()),
@@ -664,7 +666,9 @@ fn resolve_link(file: &Path) -> Result<PathBuf, SettingsError> {
     };
 
     // 2. resolve it
-    // dunce gives a path that the standard library can write on Windows.
+    // dunce resolves the path as the standard library does and leaves out
+    // the `\\?\` prefix that Windows puts before it, as the folders module
+    // does for a checkout's path.
     let resolved = dunce::canonicalize(existing).map_err(|source| unresolved(existing, source))?;
 
     // 3. join the rest
@@ -711,9 +715,9 @@ pub enum HostEdit {
     Add(HostName),
     /// After it the name is not listed.
     TakeOut(HostName),
-    /// Where `from` and `to` are two names, after it `from` is not listed
-    /// and `to` is, at the place of `from` where `from` was listed and `to`
-    /// was not. Where they are one name, it changes nothing.
+    /// Changes the name `from` into `to`. After it `from` is not listed
+    /// and `to` is. The entry keeps its place where `from` was listed and
+    /// `to` was not. Where `from` and `to` are one name, nothing changes.
     Rename { from: HostName, to: HostName },
 }
 
@@ -864,7 +868,8 @@ fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
     let existing = value_of(server, Key::Hosts).and_then(|n| n.as_sequence().cloned());
     // An edit that adds no name does nothing to a key with no list, so that
     // katai writes no `hosts` that names nothing. Edits that add a name and
-    // take it out again leave `hosts: []`.
+    // take it out again leave `hosts: []`, which is how the library writes
+    // a list without an entry.
     if existing.is_none() && !edits.iter().any(adds_a_name) {
         return;
     }
@@ -1761,7 +1766,8 @@ server:
             // drawn, and for the hosts the names by their roles. A name
             // that stays or is taken out is in the text, a name that is
             // taken out or added gives one edit. A change of a name into
-            // another is drawn by the property of the host edits.
+            // another is drawn by the test
+            // `host_edits_hold_their_definitions_on_any_list`.
             let listed: Vec<String> =
                 hosts.iter().filter(|(_, r)| *r != Role::Added).map(|(n, _)| n.clone()).collect();
             let text = if flow {
