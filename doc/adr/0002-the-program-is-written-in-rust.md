@@ -64,6 +64,15 @@ server.
   kind of a section.
 - A library for git inside the program. Rejected: it adds 150 crates, and
   the reads of the first katai are command lines that are ported one to one.
+- A second YAML crate that reads the settings into types, beside the crate
+  that changes the file. Rejected by the owner (2026-12-11), because two
+  parsers can disagree about one file.
+- A change of the settings that is written without a read-back of the new
+  text. Rejected by the session, because the YAML crate is young and a
+  settings file that does not read would stop the server.
+- A changed value written with the quotes that the user wrote around it.
+  Rejected by the session, because the program would have to quote and
+  escape a value itself, which the crate does.
 - An SDK for MCP. Rejected with MCP itself
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 
