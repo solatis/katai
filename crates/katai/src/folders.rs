@@ -546,8 +546,10 @@ pub struct LockedFile {
     /// The open lock file. The system gives the lock back when this handle
     /// closes, also where the process ends without dropping it. The lock
     /// file itself stays on the disk, one beside each file that was ever
-    /// changed this way: a holder that removed it could let two later
-    /// holders lock two files of the same name.
+    /// changed this way. Were a holder to remove it, a process that
+    /// already waits would get the lock of the removed file, and a process
+    /// that comes later would make a new lock file and lock that, so both
+    /// would change the file at once.
     lock: File,
     bytes: Option<Vec<u8>>,
 }
