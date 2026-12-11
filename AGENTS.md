@@ -267,9 +267,10 @@ that repository's instruction file.
   squash and no merge commit. Where `main` moved since the branch was cut,
   the branch is put on top of `main` first. GitHub has no button that does
   this, so the pull request lands by a push of its last commit onto `main`,
-  and GitHub then shows it as merged. The repository's rules for `main`
-  refuse a history that is not linear, a forced push and a commit without a
-  signature. Each commit of a branch lands as it was written, so each one
-  has the one-line form above.
+  and GitHub then shows it as merged. No rule on GitHub guards `main` until
+  the branch `next` replaces it, so nothing there refuses a history that is
+  not linear, a forced push or a commit without a signature, and each push
+  onto `main` keeps to this form by hand. Each commit of a branch lands as
+  it was written, so each one has the one-line form above.
 - To try an install without touching a real configuration, pass
   `--home <scratch folder>` to `install.py`.
