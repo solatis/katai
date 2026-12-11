@@ -159,8 +159,8 @@ pub fn parse_bind_address(text: &str) -> Option<BindAddress> {
 }
 
 /// The names of `hosts`, each once, in the order of the file. The default
-/// is the list without a name. Only `parse_hosts_key` builds a list with
-/// names, and it refuses a name twice.
+/// is an empty list. Only `parse_hosts_key` builds a list with names, and
+/// it refuses a name twice, so an edit by name always means one entry.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HostNames(Vec<HostName>);
 
@@ -305,7 +305,7 @@ pub enum SettingsError {
     },
     /// The text that a change would write does not read as settings, so
     /// nothing was written. The file at `file` is as it was, and the mistake
-    /// is in `text`, which katai made, and not in the user's file.
+    /// is in `text`, which katai made.
     ChangedTextRefused {
         file: PathBuf,
         text: String,
@@ -465,19 +465,19 @@ fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, Mistake> 
         return Ok(None);
     };
     let Some(root) = d.as_mapping() else {
-        // The document's own range starts at the comments above its
-        // content, so the line is that of the content itself. The document
-        // gives a value with a tag, such as `!!str katai`, as the list or
-        // the scalar inside it.
+        // The document gives a value with a tag, such as `!!str katai`, as
+        // the list or the scalar inside it.
         let content = d
             .as_sequence()
             .map(YamlNode::Sequence)
             .or_else(|| d.as_scalar().map(YamlNode::Scalar));
-        // A file that is only `---` has a document with no content. The one
-        // other content that is neither, an alias, is refused before as no
-        // YAML, because the file holds no anchor for it.
+        // A file that is only `---` has a document with no content. The
+        // strict check of `parse_strict_yaml` already refused an alias, the
+        // only other content, because the file holds no anchor for it.
         return content.map_or(Ok(None), |n| {
             Err(Mistake::RootNotMapping {
+                // The document's own range starts at the comments above
+                // its content, so the line is that of the content itself.
                 line: line_of(text, n.byte_range()),
             })
         });
@@ -590,8 +590,9 @@ fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, Mistake> {
 }
 
 /// Parses the three settings from a parsed file. Fails with the first
-/// mistake, in this order: the form of the file and of `server`, an unknown
-/// key, then `bind`, `public_url` and `hosts`.
+/// mistake, in this order: the form of the file, an unknown key at the top,
+/// the form of `server`, an unknown key in `server`, then `bind`,
+/// `public_url` and `hosts`.
 fn parse_settings(text: &str, f: &YamlFile) -> Result<Settings, Mistake> {
     let Some(server) = server_section(text, f)? else {
         return Ok(Settings::default());
@@ -666,9 +667,8 @@ fn resolve_link(file: &Path) -> Result<PathBuf, SettingsError> {
     };
 
     // 2. resolve it
-    // dunce resolves the path as the standard library does and leaves out
-    // the `\\?\` prefix that Windows puts before it, as the folders module
-    // does for a checkout's path.
+    // The path is resolved by dunce, which is how the folders module
+    // resolves a path, so the crate resolves a path in one way.
     let resolved = dunce::canonicalize(existing).map_err(|source| unresolved(existing, source))?;
 
     // 3. join the rest
@@ -739,8 +739,9 @@ pub struct Change {
     pub hosts: Option<HostsChange>,
 }
 
-/// The refusal of a change: the file's value of each of `keys` differs from
-/// the value that the caller read, and `in_file` is what the file holds.
+/// The refusal of a change. `keys` are the keys whose value in the file
+/// differs from the value that the caller read, and `in_file` holds the
+/// file's settings.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ChangedMeanwhile {
     pub keys: Vec<Key>,
@@ -781,12 +782,12 @@ enum ChangeFault {
 /// the value that the caller read.
 fn keys_changed_meanwhile(c: &Change, in_file: &Settings) -> Vec<Key> {
     // Typed values are compared, so a respelling in the file, such as other
-    // quotes or capitals in a host name, is no change, and a `bind` that
-    // the file does not name differs from one that it names with the
-    // default's value.
+    // quotes or capitals in a host name, is no change.
     let changed_meanwhile = [
         (
             Key::Bind,
+            // A `bind` that the file does not name differs from one that it
+            // names with the default's value.
             c.bind.as_ref().is_some_and(|k| k.read != in_file.bind),
         ),
         (
@@ -809,9 +810,11 @@ fn keys_changed_meanwhile(c: &Change, in_file: &Settings) -> Vec<Key> {
 /// Returns the position of the entry of list `s` that reads as name `n`.
 fn position_of(s: &Sequence, n: &HostName) -> Option<usize> {
     // The file may spell the name with capitals, so each entry is parsed
-    // and the parsed names are compared. Every entry parses, and no name is
-    // listed twice: `changed_text` reads the settings before any edit, and
-    // that read refuses a file with either fault.
+    // and the parsed names are compared.
+    //
+    // Every entry parses and no name is listed twice, because
+    // `changed_text` reads the settings before any edit, and that read
+    // refuses either fault.
     s.values().position(|entry| {
         scalar_text(&entry)
             .and_then(|t| parse_host_name(&t))
@@ -867,28 +870,28 @@ fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
     // edit of it changes the tree.
     let existing = value_of(server, Key::Hosts).and_then(|n| n.as_sequence().cloned());
     // An edit that adds no name does nothing to a key with no list, so that
-    // katai writes no `hosts` that names nothing. Edits that add a name and
-    // take it out again leave `hosts: []`, which is how the library writes
-    // a list without an entry.
+    // katai writes no `hosts` that names nothing.
     if existing.is_none() && !edits.iter().any(adds_a_name) {
         return;
     }
-    // A list that the file holds is kept and edited, also an empty one such
-    // as `[]`, so the comment lines around it stay. A `hosts` that is absent
-    // or has no value gets an empty list in block style, so that the names
-    // are written one per line as a user writes them, and the commented-out
-    // lines under a `hosts:` without a value stay.
     let made = || {
+        // A `hosts` that is absent or has no value gets an empty list in
+        // block style, so that the names are written one per line as a user
+        // writes them, and the commented-out lines under a `hosts:` without
+        // a value stay.
         server.set(Key::Hosts.name(), Sequence::new_pending_block());
         server.get_sequence(Key::Hosts.name())
     };
-    // The key holds a list here, because `made` set one where the file had
-    // none.
+    // A list that the file holds is kept and edited, also an empty one such
+    // as `[]`, so the comment lines around it stay. The key holds a list
+    // here, because `made` set one where the file had none.
     let Some(list) = existing.or_else(made) else {
         return;
     };
     // The list of the file is edited and never replaced, because a new list
-    // would lose the comments inside the old one.
+    // would lose the comments inside the old one. Edits that add a name and
+    // take it out again leave `hosts: []`, which is how the library writes
+    // a list without an entry.
     for e in edits {
         apply_host_edit(&list, e);
     }
@@ -905,7 +908,10 @@ fn sets_a_key(c: &Change) -> bool {
 }
 
 /// Makes the `server` section in the tree of a file that has none, or whose
-/// `server` has no value, and returns it.
+/// `server` has no value, and returns it. The section goes below the
+/// comments that the file holds. Where `server:` has only commented-out
+/// lines under it, those lines stay below the first key that the section
+/// gets.
 fn make_section(f: &YamlFile) -> Option<Mapping> {
     let d = f.ensure_document();
     // A file that is only `---` has a document with no mapping in it, so
@@ -915,9 +921,10 @@ fn make_section(f: &YamlFile) -> Option<Mapping> {
     }
     // The document holds a mapping here, because the read of the file
     // refused every other content and the lines above made one where the
-    // document had none. The library puts the new mapping in the place of
-    // a `server` that has no value.
+    // document had none.
     d.as_mapping()
+        // The library puts the new mapping in the place of a `server` that
+        // has no value.
         .map(|root| root.entry(SERVER_SECTION).or_insert_mapping())
 }
 
@@ -962,11 +969,9 @@ fn apply_change(f: &YamlFile, c: &Change, in_file: &Settings) {
         .document()
         .and_then(|d| d.as_mapping())
         .and_then(|root| root.get_mapping(SERVER_SECTION));
-    // A file with no content or no `server` gets the section, below the
-    // comments that the file holds. Where `server:` has only commented-out
-    // lines under it, those lines stay below the new key. The section is
-    // made only where the change sets a key, so a change that sets nothing
-    // adds no empty `server` to the file.
+    // A file with no content or no `server` gets the section. It is made
+    // only where the change sets a key, so a change that sets nothing adds
+    // no empty `server` to the file.
     let made = || sets_a_key(c).then(|| make_section(f)).flatten();
     let Some(server) = existing.or_else(made) else {
         return;
@@ -1013,9 +1018,8 @@ fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
     //    writes no file for it.
     // 4. We read the settings from the new text and return both. The caller
     //    then gets what a later read of the file gives. A new text that
-    //    does not read as settings is a fault of the change and not of the
-    //    user's file, so it fails with a case of its own, which carries
-    //    that text, and is never returned. No known input reaches that
+    //    does not read as settings is katai's own fault, so it fails with a
+    //    case of its own, which carries that text, and is never returned. No known input reaches that
     //    case. It guards against a fault of the YAML crate, which is young
     //    and could write a tree as a text that it does not read again.
 
@@ -1077,6 +1081,7 @@ pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, Setting
     //    back. Where a key changed meanwhile, or the change changes
     //    nothing, we write nothing, and returning drops the locked file,
     //    which gives the lock back too.
+
     // An error names the path as the caller gave it, which is the one that
     // the user knows, and not the file that a link leads to.
     let mistake_in = |mistake| SettingsError::Mistake {
@@ -1155,8 +1160,9 @@ mod tests {
     /// Draws the text of a public URL in the form that `PublicUrl::as_str`
     /// gives: a scheme, a host, and a port and a path as drawn. The port is
     /// above 1023, because the crate leaves out the port that a scheme has
-    /// by itself, 80 or 443. The text ends in `/`: the crate adds one to an
-    /// address without a path, and each drawn path is written with one.
+    /// by itself, 80 or 443. The text ends in `/`, because the crate adds
+    /// one to an address without a path and each drawn path is written
+    /// with one.
     fn drawn_public_url_text() -> impl Strategy<Value = String> {
         (
             prop::sample::select(PUBLIC_URL_SCHEMES.to_vec()),
@@ -1762,12 +1768,9 @@ server:
         ) {
             // The drawn values are written into a text, and the change is
             // built from the same values, so the expected settings are
-            // known without the code under test: each wanted value as
-            // drawn, and for the hosts the names by their roles. A name
-            // that stays or is taken out is in the text, a name that is
-            // taken out or added gives one edit. A change of a name into
-            // another is drawn by the test
-            // `host_edits_hold_their_definitions_on_any_list`.
+            // known without the code under test.
+            //
+            // The text lists each name that stays or is taken out.
             let listed: Vec<String> =
                 hosts.iter().filter(|(_, r)| *r != Role::Added).map(|(n, _)| n.clone()).collect();
             let text = if flow {
@@ -1776,6 +1779,9 @@ server:
                 block_text(bind_before, url_before.as_deref(), &listed)
             };
             let before = settings_of_text(&text).unwrap();
+            // Each name that is taken out or added gives one edit. The test
+            // `host_edits_hold_their_definitions_on_any_list` draws a
+            // change of a name into another.
             let edits = with_role(&hosts, Role::TakenOut)
                 .iter()
                 .map(|n| HostEdit::TakeOut(host(n)))
