@@ -28,6 +28,11 @@ const SERVER_SECTION: &str = "server";
 /// opens as a page. The parse and the line of a mistake both read them.
 const PUBLIC_URL_SCHEMES: [&str; 2] = ["http", "https"];
 
+/// Spells the key `name` with its section in front, as `server.bind`.
+fn with_section(section: &str, name: &str) -> String {
+    format!("{section}.{name}")
+}
+
 /// When a change of a key holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TakesEffect {
@@ -60,7 +65,7 @@ impl Key {
 
     /// Returns the key's name with its section in front, as `server.bind`.
     fn name_with_section(self) -> String {
-        format!("{SERVER_SECTION}.{}", self.name())
+        with_section(SERVER_SECTION, self.name())
     }
 
     /// Says when a change of the key holds (ADR-7).
@@ -424,7 +429,7 @@ fn refuse_unknown_keys(
         if !known.contains(&name.as_str()) {
             return Err(Mistake::UnknownKey {
                 line: line_of(text, k.byte_range()),
-                key: section.map_or(name.clone(), |s| format!("{s}.{name}")),
+                key: section.map_or(name.clone(), |s| with_section(s, &name)),
             });
         }
     }
@@ -504,16 +509,26 @@ fn wrong_value(text: &str, k: Key, n: &YamlNode) -> Mistake {
     }
 }
 
+/// Parses value `n` of key `k` with `parse`, which takes the text of a
+/// scalar. Fails with `WrongValue` where `n` is no scalar or `parse`
+/// refuses its text.
+fn parse_scalar<T>(
+    text: &str,
+    k: Key,
+    n: &YamlNode,
+    parse: impl Fn(&str) -> Option<T>,
+) -> Result<T, Mistake> {
+    scalar_text(n)
+        .and_then(|t| parse(&t))
+        .ok_or_else(|| wrong_value(text, k, n))
+}
+
 /// Parses the address to bind from the `server` section. Returns `None`
 /// where the key is absent, and fails with `WrongValue` where its value is
 /// no socket address.
 fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<BindAddress>, Mistake> {
     value_of(server, Key::Bind)
-        .map(|n| {
-            scalar_text(&n)
-                .and_then(|t| parse_bind_address(&t))
-                .ok_or_else(|| wrong_value(text, Key::Bind, &n))
-        })
+        .map(|n| parse_scalar(text, Key::Bind, &n, parse_bind_address))
         .transpose()
 }
 
@@ -522,11 +537,7 @@ fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<BindAddress>, M
 /// no public address.
 fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl>, Mistake> {
     value_of(server, Key::PublicUrl)
-        .map(|n| {
-            scalar_text(&n)
-                .and_then(|t| parse_public_url(&t))
-                .ok_or_else(|| wrong_value(text, Key::PublicUrl, &n))
-        })
+        .map(|n| parse_scalar(text, Key::PublicUrl, &n, parse_public_url))
         .transpose()
 }
 
@@ -545,9 +556,7 @@ fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, Mistake> {
     for entry in list.values() {
         // The line is the entry's own and not the key's, so the user finds
         // the bad name in a long list.
-        let name = scalar_text(&entry)
-            .and_then(|t| parse_host_name(&t))
-            .ok_or_else(|| wrong_value(text, Key::Hosts, &entry))?;
+        let name = parse_scalar(text, Key::Hosts, &entry, parse_host_name)?;
         // The parsed names are compared, so `Katai.LAN` and `katai.lan`
         // count as one name.
         if names.contains(&name) {
@@ -749,7 +758,7 @@ fn keys_changed_meanwhile(c: &Change, in_file: &Settings) -> Vec<Key> {
     // quotes or capitals in a host name, is no change, and a `bind` that
     // the file does not name differs from one that it names with the
     // default's value.
-    let moved = [
+    let changed_meanwhile = [
         (
             Key::Bind,
             c.bind.as_ref().is_some_and(|k| k.read != in_file.bind),
@@ -765,9 +774,9 @@ fn keys_changed_meanwhile(c: &Change, in_file: &Settings) -> Vec<Key> {
             c.hosts.as_ref().is_some_and(|h| h.read != in_file.hosts),
         ),
     ];
-    moved
+    changed_meanwhile
         .into_iter()
-        .filter_map(|(k, moved)| moved.then_some(k))
+        .filter_map(|(k, changed_meanwhile)| changed_meanwhile.then_some(k))
         .collect()
 }
 
@@ -897,6 +906,25 @@ fn set_or_take_out(server: &Mapping, k: Key, wanted: Option<String>) {
     }
 }
 
+/// Applies the change of key `k`, whose value the file reads as `in_file`,
+/// to the `server` section. `as_text` gives the text that the file holds
+/// for a value.
+fn apply_key_change<T: PartialEq>(
+    server: &Mapping,
+    k: Key,
+    change: Option<&KeyChange<Option<T>>>,
+    in_file: Option<&T>,
+    as_text: impl Fn(&T) -> String,
+) {
+    // A key whose wanted value the file already reads as stays as the file
+    // spells it. Setting it again would respell it, as `https://k.example`
+    // into `https://k.example/`, and taking out a key without a value, as
+    // `bind: # later`, would lose its line.
+    if let Some(c) = change.filter(|c| c.wanted.as_ref() != in_file) {
+        set_or_take_out(server, k, c.wanted.as_ref().map(as_text));
+    }
+}
+
 /// Applies each key that `c` names to the tree of the file, which reads as
 /// `in_file`.
 fn apply_change(f: &YamlFile, c: &Change, in_file: &Settings) {
@@ -913,19 +941,20 @@ fn apply_change(f: &YamlFile, c: &Change, in_file: &Settings) {
     let Some(server) = existing.or_else(made) else {
         return;
     };
-    // A key whose wanted value the file already reads as stays as the file
-    // spells it. Setting it again would respell it, as `https://k.example`
-    // into `https://k.example/`, and taking out a key without a value, as
-    // `bind: # later`, would lose its line.
-    if let Some(k) = c.bind.as_ref().filter(|k| k.wanted != in_file.bind) {
-        let wanted = k.wanted.map(|b| b.socket_addr().to_string());
-        set_or_take_out(&server, Key::Bind, wanted);
-    }
-    let public_url = c.public_url.as_ref();
-    if let Some(k) = public_url.filter(|k| k.wanted != in_file.public_url) {
-        let wanted = k.wanted.as_ref().map(|u| u.as_str().to_owned());
-        set_or_take_out(&server, Key::PublicUrl, wanted);
-    }
+    apply_key_change(
+        &server,
+        Key::Bind,
+        c.bind.as_ref(),
+        in_file.bind.as_ref(),
+        |b| b.socket_addr().to_string(),
+    );
+    apply_key_change(
+        &server,
+        Key::PublicUrl,
+        c.public_url.as_ref(),
+        in_file.public_url.as_ref(),
+        |u| u.as_str().to_owned(),
+    );
     if let Some(h) = &c.hosts {
         apply_host_edits(&server, &h.edits);
     }
