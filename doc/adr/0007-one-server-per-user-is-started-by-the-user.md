@@ -108,7 +108,8 @@ One server per user serves every repository, unit and session of that user
     own request came.
   - A file that is no YAML, or that holds a known key with a value of the
     wrong kind, is refused whole. The read fails with one line that names
-    the file, the key and what was expected. The command that read the
+    the file and the line of the mistake, and for a key the key and what
+    was expected. The command that read the
     settings, such as the start of the server, then stops (owner,
     2026-12-11).
   - A key that the program does not know is a mistake too, at the top of
