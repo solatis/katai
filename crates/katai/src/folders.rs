@@ -1,11 +1,13 @@
 //! Where katai keeps its files: the data folder and the settings file of
 //! each system or below a home folder, the folder of a repository and of a
-//! thread, and the write that replaces a file whole.
+//! thread, the read of a file whole and the write that replaces it whole,
+//! and the change of a file under a lock, for a file that another process
+//! may change too.
 
 use std::env;
 use std::error::Error;
 use std::fmt;
-use std::fs;
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{self, Path, PathBuf};
 
@@ -48,7 +50,7 @@ pub enum FoldersError {
     PathNotUtf8 {
         path: PathBuf,
     },
-    ThreadFolderNotMade {
+    FolderNotMade {
         path: PathBuf,
         source: io::Error,
     },
@@ -64,6 +66,16 @@ pub enum FoldersError {
         threads: PathBuf,
     },
     Write {
+        place: PathBuf,
+        source: io::Error,
+    },
+    /// The lock file beside a file could not be opened or locked.
+    LockNotTaken {
+        lock_file: PathBuf,
+        source: io::Error,
+    },
+    /// A file is there and could not be read.
+    Unreadable {
         place: PathBuf,
         source: io::Error,
     },
@@ -100,11 +112,9 @@ impl fmt::Display for FoldersError {
             Self::PathNotUtf8 { path } => {
                 write!(f, "the path {} is not UTF-8", path.display())
             }
-            Self::ThreadFolderNotMade { path, source } => write!(
-                f,
-                "cannot make the thread's folder {}: {source}",
-                path.display()
-            ),
+            Self::FolderNotMade { path, source } => {
+                write!(f, "cannot make the folder {}: {source}", path.display())
+            }
             Self::ThreadFolderNotFlushed { path, source } => write!(
                 f,
                 "made the thread's folder {} and cannot flush its parent folder: {source}",
@@ -116,6 +126,12 @@ impl fmt::Display for FoldersError {
             Self::Write { place, source } => {
                 write!(f, "cannot write {}: {source}", place.display())
             }
+            Self::LockNotTaken { lock_file, source } => {
+                write!(f, "cannot take the lock {}: {source}", lock_file.display())
+            }
+            Self::Unreadable { place, source } => {
+                write!(f, "cannot read {}: {source}", place.display())
+            }
         }
     }
 }
@@ -125,9 +141,11 @@ impl Error for FoldersError {
         match self {
             Self::CurrentFolderUnreadable { source, .. }
             | Self::CheckoutUnreadable { source, .. }
-            | Self::ThreadFolderNotMade { source, .. }
+            | Self::FolderNotMade { source, .. }
             | Self::ThreadFolderNotFlushed { source, .. }
-            | Self::Write { source, .. } => Some(source),
+            | Self::Write { source, .. }
+            | Self::LockNotTaken { source, .. }
+            | Self::Unreadable { source, .. } => Some(source),
             Self::NoUserHomeFolder
             | Self::SettingsInsideData { .. }
             | Self::PathNotUtf8 { .. }
@@ -379,9 +397,9 @@ fn flush_folder(f: &Path) -> io::Result<()> {
     fs::File::open(f)?.sync_all()
 }
 
-/// Wraps a system error of making `path` as `FoldersError::ThreadFolderNotMade`.
+/// Wraps a system error of making `path` as `FoldersError::FolderNotMade`.
 fn not_made(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
-    move |source| FoldersError::ThreadFolderNotMade {
+    move |source| FoldersError::FolderNotMade {
         path: path.to_path_buf(),
         source,
     }
@@ -404,7 +422,7 @@ fn not_flushed(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 /// earlier claim made it and the caller did not learn of it, as after a
 /// crash, so the claim steps past each folder that exists.
 ///
-/// Fails with `ThreadFolderNotMade` where `threads` or the thread's folder
+/// Fails with `FolderNotMade` where `threads` or the thread's folder
 /// cannot be made, other than because the folder exists. Fails with
 /// `NoThreadNumberLeft` where every number from `from` on is taken. Fails
 /// with `ThreadFolderNotFlushed` where `threads/` cannot be flushed after
@@ -498,10 +516,122 @@ pub fn write_whole(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
     Ok(())
 }
 
+/// Reads the file at `place` whole. Returns `None` where no file is there,
+/// and fails with `Unreadable` for any other fault. It takes no lock and
+/// looks at none, because a file is replaced by a rename and a reader so
+/// sees the old file or the new one (ADR-5).
+pub fn read_whole(place: &Path) -> Result<Option<Vec<u8>>, FoldersError> {
+    match fs::read(place) {
+        Ok(bytes) => Ok(Some(bytes)),
+        // A missing file is an answer and no fault, because a caller such as
+        // the settings has defaults for it.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(FoldersError::Unreadable {
+            place: place.to_path_buf(),
+            source,
+        }),
+    }
+}
+
+/// The suffix that names the lock file of a file, as `config.yaml.lock`
+/// beside `config.yaml`.
+const LOCK_SUFFIX: &str = ".lock";
+
+/// A file that this process holds the lock of, with the bytes that it held
+/// when the lock was taken. Only `lock_for_edit` builds one. Dropping it
+/// gives the lock back and writes nothing.
+#[derive(Debug)]
+pub struct LockedFile {
+    place: PathBuf,
+    /// The open lock file. The system gives the lock back when this handle
+    /// closes, also where the process ends without dropping it.
+    lock: File,
+    bytes: Option<Vec<u8>>,
+}
+
+/// Wraps a system error of opening or locking `lock_file` as
+/// `FoldersError::LockNotTaken`.
+fn lock_not_taken(lock_file: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
+    move |source| FoldersError::LockNotTaken {
+        lock_file: lock_file.to_path_buf(),
+        source,
+    }
+}
+
+/// Takes the lock of the file at `place` and reads the file, for a change
+/// that reads, decides and writes back. This is the way to change a file
+/// that another process may change too: no other process that takes the
+/// same lock can read or write the file until the returned value is
+/// replaced or dropped. Waits while another process holds the lock. Makes
+/// the file's folder where it is missing. A link at `place` is replaced by
+/// a file, as `write_whole` does, and its lock lies beside the link, so a
+/// caller that changes a file through a link resolves the link first.
+/// Fails with `FolderNotMade`, `LockNotTaken` or `Unreadable`.
+pub fn lock_for_edit(place: &Path) -> Result<LockedFile, FoldersError> {
+    // We take a lock that lives in a file of its own beside the place, and
+    // read the place only once we hold it.
+    //
+    // 1. We make the folder of the place, because the lock file lies in it
+    //    and the first change of a file finds no folder.
+    // 2. We open the lock file and create it where it is missing. The lock
+    //    is a file of its own, because the place itself is replaced by a
+    //    rename, and a lock on the old file would not hold for the new one.
+    // 3. We take the lock and wait while another process holds it.
+    // 4. We read the place under the lock, so that what the caller decides
+    //    on is what the last writer left.
+
+    // 1. make the folder
+    let folder = folder_of(place);
+    fs::create_dir_all(folder).map_err(not_made(folder))?;
+
+    // 2. open the lock file
+    // The suffix is added to the file's whole name, so that `config.yaml`
+    // and `config.json` in one folder have two locks.
+    let mut lock_file = place.as_os_str().to_owned();
+    lock_file.push(LOCK_SUFFIX);
+    let lock_file = PathBuf::from(lock_file);
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock_file)
+        .map_err(lock_not_taken(&lock_file))?;
+
+    // 3. take the lock
+    lock.lock().map_err(lock_not_taken(&lock_file))?;
+
+    // 4. read under the lock
+    let bytes = read_whole(place)?;
+    Ok(LockedFile {
+        place: place.to_path_buf(),
+        lock,
+        bytes,
+    })
+}
+
+impl LockedFile {
+    /// Returns the bytes that the file held when the lock was taken, or
+    /// `None` where no file was there.
+    pub fn bytes(&self) -> Option<&[u8]> {
+        self.bytes.as_deref()
+    }
+
+    /// Replaces the file with `bytes` and gives the lock back. Fails with
+    /// `Write` as `write_whole` does, and the lock is given back then too.
+    pub fn replace(self, bytes: &[u8]) -> Result<(), FoldersError> {
+        // `self` is dropped only after the rename, so the next holder of the
+        // lock reads the new file.
+        write_whole(&self.place, bytes)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::strategy::Strategy;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
 
     /// What a row of a table expects of `katai_folders`.
     enum Expected {
@@ -858,5 +988,81 @@ mod tests {
         drop(held);
         assert_eq!(fs::read(&place).unwrap(), b"old");
         assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn read_whole_gives_the_bytes_or_none() {
+        let tmp = tempfile::tempdir().unwrap();
+        let rows: [(&str, Option<&[u8]>); 2] =
+            [("a file", Some(b"kept")), ("a missing file", None)];
+        for (name, bytes) in rows {
+            let place = tmp.path().join(name);
+            if let Some(b) = bytes {
+                fs::write(&place, b).unwrap();
+            }
+            assert_eq!(read_whole(&place).unwrap().as_deref(), bytes, "{name}");
+        }
+    }
+
+    #[test]
+    fn lock_for_edit_reads_the_file_and_replace_writes_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().join("settings");
+        let place = folder.join("config.yaml");
+
+        // The first change finds no folder and no file.
+        let locked = lock_for_edit(&place).unwrap();
+        assert_eq!(locked.bytes(), None);
+        assert!(folder.is_dir());
+        locked.replace(b"a").unwrap();
+        assert_eq!(fs::read(&place).unwrap(), b"a");
+
+        // A holder that decides to write nothing drops the value.
+        let locked = lock_for_edit(&place).unwrap();
+        assert_eq!(locked.bytes(), Some(b"a".as_slice()));
+        drop(locked);
+        assert_eq!(fs::read(&place).unwrap(), b"a");
+    }
+
+    #[test]
+    fn a_second_lock_for_edit_waits_and_reads_what_the_first_wrote() {
+        // Two holders meet at one lock, and the second one must read what
+        // the first one wrote.
+        //
+        // 1. The main thread takes the lock of a file that holds "a".
+        // 2. A second thread calls `lock_for_edit` on the same file and
+        //    sends the bytes that it read over a channel.
+        // 3. The main thread waits a short time, finds the channel still
+        //    empty, and replaces the file with "b", which gives the lock
+        //    back.
+        // 4. The second thread's bytes arrive and are "b". Without the lock
+        //    it would have read "a" during the wait of step 3.
+        let tmp = tempfile::tempdir().unwrap();
+        let place = tmp.path().join("config.yaml");
+        fs::write(&place, b"a").unwrap();
+
+        // 1. take the lock
+        let first = lock_for_edit(&place).unwrap();
+
+        // 2. start the second holder
+        let (sent, received) = mpsc::channel();
+        let second = thread::spawn({
+            let place = place.clone();
+            move || {
+                let locked = lock_for_edit(&place).unwrap();
+                sent.send(locked.bytes().map(<[u8]>::to_vec)).unwrap();
+            }
+        });
+
+        // 3. wait, then write
+        // Where the second thread starts late, the test passes without
+        // having shown the wait, and it never fails for that reason.
+        assert!(received.recv_timeout(Duration::from_millis(100)).is_err());
+        first.replace(b"b").unwrap();
+
+        // 4. read what the second holder got
+        let bytes = received.recv().unwrap();
+        assert_eq!(bytes.as_deref(), Some(b"b".as_slice()));
+        second.join().unwrap();
     }
 }
