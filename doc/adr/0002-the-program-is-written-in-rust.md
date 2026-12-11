@@ -95,6 +95,7 @@ server.
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
 - A changed value loses the quotes that the user wrote around it, and a
   key that is taken out takes the comment on its line with it.
-- The crate is young. Before a change is written, the new text is read
-  back, and where a later version loses a comment, the test of the
-  settings fails.
+- The crate is young, so two things guard against a fault of a later
+  version. Before the program writes a change, it reads the new text
+  back, and writes nothing where that text does not read as settings.
+  Where a version loses a comment, the test of the settings fails.
