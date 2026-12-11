@@ -4,6 +4,8 @@
 
 use std::error::Error;
 use std::fmt;
+use std::fs;
+use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::str::{self, FromStr};
@@ -250,6 +252,14 @@ pub enum SettingsError {
         file: PathBuf,
         mistake: Mistake,
     },
+    /// The settings file is a link that cannot be resolved, as when it
+    /// points at nothing. `part` is the file or the folder on the way to it
+    /// that could not be resolved.
+    PathUnresolved {
+        file: PathBuf,
+        part: PathBuf,
+        source: io::Error,
+    },
     /// The text that a change would write does not read as settings, so
     /// nothing was written. The file at `file` is as it was, and the mistake
     /// is in `text`, which katai made, and not in the user's file.
@@ -266,6 +276,12 @@ impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Mistake { file, mistake } => write!(f, "{}: {mistake}", file.display()),
+            Self::PathUnresolved { file, part, source } => write!(
+                f,
+                "cannot find the file that the settings file {} leads to, because {} cannot be resolved: {source}",
+                file.display(),
+                part.display()
+            ),
             Self::ChangedTextRefused { file, mistake, .. } => write!(
                 f,
                 "the change of {} was not written and the file is unchanged, because the text that katai made for it does not read as settings: {mistake}",
@@ -279,6 +295,7 @@ impl fmt::Display for SettingsError {
 impl Error for SettingsError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
+            Self::PathUnresolved { source, .. } => Some(source),
             Self::Folders(e) => Some(e),
             Self::Mistake { .. } | Self::ChangedTextRefused { .. } => None,
         }
@@ -552,14 +569,70 @@ fn text_of(bytes: Option<&[u8]>) -> Result<&str, Mistake> {
     })
 }
 
-/// Reads the settings from the file at `file`. A missing file gives the
-/// settings that name nothing. Takes no lock. Fails with `Folders` where
-/// the file cannot be read, or with `Mistake`, which names the file, where
-/// the file has a mistake.
+/// Returns the file that the settings are read from and written to: the
+/// path of `file` with every symbolic link in it followed, as far as the
+/// path exists. Fails with `PathUnresolved` where the file, or a folder on
+/// the way to it, is a link that points at nothing, or where the path
+/// cannot be looked at.
+fn resolve_link(file: &Path) -> Result<PathBuf, SettingsError> {
+    // We resolve the part of the path that exists and put the rest back
+    // behind it.
+    //
+    // 1. We walk from the file up to the first part of the path that has an
+    //    entry on the disk, a link that points at nothing included. A user's
+    //    whole settings folder can be a link into dotfiles that are not
+    //    there yet, and the file itself then has no entry.
+    // 2. We resolve that part, which follows every link in it and fails
+    //    where one points at nothing.
+    // 3. We join the names below that part to the resolved path, so that a
+    //    file that is not there yet keeps its name in its real folder.
+    let unresolved = |part: &Path, source| SettingsError::PathUnresolved {
+        file: file.to_path_buf(),
+        part: part.to_path_buf(),
+        source,
+    };
+
+    // 1. find the part that exists
+    let existing = file
+        .ancestors()
+        // The check does not follow a link, so a link that points at
+        // nothing counts as there.
+        .find_map(|part| match fs::symlink_metadata(part) {
+            Ok(_) => Some(Ok(part)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            // Another fault, such as a folder that the user may not read,
+            // would fail a read or a write of that path too.
+            Err(source) => Some(Err(unresolved(part, source))),
+        })
+        .transpose()?;
+    // No part of a relative path below a missing folder exists, so it
+    // holds no link.
+    let Some(existing) = existing else {
+        return Ok(file.to_path_buf());
+    };
+
+    // 2. resolve it
+    // dunce gives a path that the standard library can write on Windows.
+    let resolved = dunce::canonicalize(existing).map_err(|source| unresolved(existing, source))?;
+
+    // 3. join the rest
+    let below = file.components().skip(existing.components().count());
+    Ok(below.fold(resolved, |path, name| path.join(name)))
+}
+
+/// Reads the settings from the file at `file`, through a link where it is
+/// one. A missing file gives the settings that name nothing. Takes no lock.
+/// Fails with `PathUnresolved`, with `Folders` where the file cannot be
+/// read, or with `Mistake`, which names the file, where the file has a
+/// mistake.
 pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
+    // A link that points at nothing would otherwise read as a missing file
+    // and give the defaults, while a change of the same path is refused, so
+    // the read refuses it too.
+    let place = resolve_link(file)?;
     // A read that no write follows takes no lock, because the file is
     // replaced by a rename and is never half written.
-    let bytes = folders::read_whole(file).map_err(SettingsError::Folders)?;
+    let bytes = folders::read_whole(&place).map_err(SettingsError::Folders)?;
     text_of(bytes.as_deref())
         .and_then(settings_of_text)
         .map_err(|mistake| SettingsError::Mistake {
@@ -889,21 +962,26 @@ fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
 /// writes the file whole, with every comment in place. Holds the file's
 /// lock from before the read until after the write, so that two changes do
 /// not lose each other's work. Makes the file and its folder where they are
-/// missing. Returns `Refused`, and writes nothing, where a key that `c`
-/// names was changed in the file since the caller read it. Returns
-/// `Unchanged`, and writes nothing, where `c` asks for what the file
-/// already holds. Fails with `Mistake` where the file has one, with
-/// `ChangedTextRefused` where the new text does not read as settings, and
-/// with `Folders` for a fault of the lock, the read or the write.
+/// missing, and writes through a symbolic link. Returns `Refused`, and
+/// writes nothing, where a key that `c` names was changed in the file since
+/// the caller read it. Returns `Unchanged`, and writes nothing, where `c`
+/// asks for what the file already holds. Fails with `Mistake` where the
+/// file has one, with `ChangedTextRefused` where the new text does not read
+/// as settings, with `PathUnresolved`, and with `Folders` for a fault of
+/// the lock, the read or the write.
 pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, SettingsError> {
     // We read the file again under its lock, work out the new text, and
-    // replace the file (ADR-7).
+    // replace the file that the path leads to (ADR-7).
     //
-    // 1. We take the file's lock and read the file under it, because the
+    // 1. We resolve a link to the file that it points to, first, so that
+    //    the lock, the read and the write name one file. The write replaces
+    //    a file by a rename, which would put a plain file where the link
+    //    was.
+    // 2. We take the file's lock and read the file under it, because the
     //    caller's own read may be old, and a second change must not read
     //    before this one wrote.
-    // 2. We work out the new text.
-    // 3. We replace the file with the new text, which also gives the lock
+    // 3. We work out the new text.
+    // 4. We replace the file with the new text, which also gives the lock
     //    back. Where a key moved, or the change changes nothing, we write
     //    nothing, and returning drops the locked file, which gives the lock
     //    back too.
@@ -912,11 +990,14 @@ pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, Setting
         mistake,
     };
 
-    // 1. lock and read
-    let locked = folders::lock_for_edit(file).map_err(SettingsError::Folders)?;
+    // 1. resolve a link
+    let place = resolve_link(file)?;
+
+    // 2. lock and read
+    let locked = folders::lock_for_edit(&place).map_err(SettingsError::Folders)?;
     let text = text_of(locked.bytes()).map_err(mistake_in)?;
 
-    // 2. work out the new text
+    // 3. work out the new text
     let change = changed_text(text, c).map_err(|fault| match fault {
         ChangeFault::InFile(mistake) => mistake_in(mistake),
         ChangeFault::InChangedText { text, mistake } => SettingsError::ChangedTextRefused {
@@ -926,7 +1007,7 @@ pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, Setting
         },
     })?;
 
-    // 3. replace the file
+    // 4. replace the file
     match change {
         TextChange::To { text, settings } => {
             locked
@@ -2062,6 +2143,60 @@ server:
                 (got, _) => panic!("{name}: got {got:?}"),
             }
             assert_eq!(fs::read_to_string(&file).unwrap(), before, "{name}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_read_and_the_change_go_through_a_link() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dotfiles = tmp.path().join("dotfiles");
+        fs::create_dir(&dotfiles).unwrap();
+        let target = dotfiles.join("katai.yaml");
+        fs::write(&target, "server:\n  bind: 127.0.0.1:5282 # loopback\n").unwrap();
+        let link = tmp.path().join("config.yaml");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        assert_eq!(
+            read_settings(&link).unwrap().bind,
+            Some(bind("127.0.0.1:5282"))
+        );
+        let change = change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000"));
+        written_text("through the link", &link, &change);
+
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(
+            fs::read_to_string(&target).unwrap(),
+            "server:\n  bind: 0.0.0.0:9000 # loopback\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_that_points_at_nothing_is_refused_by_the_read_and_the_change() {
+        // Each row gives the link's path and the settings file's path, both
+        // below the temporary folder.
+        let rows = [
+            ("a link at the file", "config.yaml", "config.yaml"),
+            ("a link at the file's folder", "katai", "katai/config.yaml"),
+        ];
+        for (name, link, file) in rows {
+            let tmp = tempfile::tempdir().unwrap();
+            let (link, file) = (tmp.path().join(link), tmp.path().join(file));
+            std::os::unix::fs::symlink(tmp.path().join("missing"), &link).unwrap();
+            let change = change_of_bind(None, Some("0.0.0.0:9000"));
+            let results = [
+                read_settings(&file).map(|_| ()),
+                change_settings(&file, &change).map(|_| ()),
+            ];
+            for r in results {
+                assert!(
+                    matches!(&r, Err(SettingsError::PathUnresolved { part, .. }) if *part == link),
+                    "{name}: got {r:?}"
+                );
+            }
+            assert!(fs::symlink_metadata(&link).unwrap().is_symlink(), "{name}");
+            assert!(!tmp.path().join("missing").exists(), "{name}");
         }
     }
 }
