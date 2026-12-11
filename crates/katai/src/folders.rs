@@ -549,6 +549,16 @@ pub struct LockedFile {
     bytes: Option<Vec<u8>>,
 }
 
+/// Returns the path of the lock file of the file at `place`, which lies
+/// beside the file.
+fn lock_file_of(place: &Path) -> PathBuf {
+    // The suffix is added to the file's whole name, so that `config.yaml`
+    // and `config.json` in one folder have two locks.
+    let mut lock_file = place.as_os_str().to_owned();
+    lock_file.push(LOCK_SUFFIX);
+    PathBuf::from(lock_file)
+}
+
 /// Wraps a system error of opening or locking `lock_file` as
 /// `FoldersError::LockNotTaken`.
 fn lock_not_taken(lock_file: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
@@ -585,11 +595,7 @@ pub fn lock_for_edit(place: &Path) -> Result<LockedFile, FoldersError> {
     fs::create_dir_all(folder).map_err(not_made(folder))?;
 
     // 2. open the lock file
-    // The suffix is added to the file's whole name, so that `config.yaml`
-    // and `config.json` in one folder have two locks.
-    let mut lock_file = place.as_os_str().to_owned();
-    lock_file.push(LOCK_SUFFIX);
-    let lock_file = PathBuf::from(lock_file);
+    let lock_file = lock_file_of(place);
     let lock = OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -1004,6 +1010,13 @@ mod tests {
             }
             assert_eq!(read_whole(&place).unwrap().as_deref(), bytes, "{name}");
         }
+    }
+
+    #[test]
+    fn lock_file_of_gives_two_files_of_one_folder_two_locks() {
+        let yaml = lock_file_of(Path::new("/k/config.yaml"));
+        assert_eq!(yaml, Path::new("/k/config.yaml.lock"));
+        assert_ne!(yaml, lock_file_of(Path::new("/k/config.json")));
     }
 
     #[test]
