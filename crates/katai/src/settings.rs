@@ -607,6 +607,14 @@ pub struct Change {
     pub hosts: Option<HostsChange>,
 }
 
+/// The refusal of a change: the file's value of each of `keys` differs from
+/// the value that the caller read, and `in_file` is what the file holds.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ChangedMeanwhile {
+    pub keys: Vec<Key>,
+    pub in_file: Settings,
+}
+
 /// What a change did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ChangeOutcome {
@@ -615,14 +623,17 @@ pub enum ChangeOutcome {
     /// The change asked for what the file already holds, so nothing was
     /// written, and the file reads as these settings.
     Unchanged(Settings),
+    /// Nothing was written, because a key moved.
+    Refused(ChangedMeanwhile),
 }
 
 /// What a change does to the text of a file: the new text with the
-/// settings it reads as, or the same text.
+/// settings it reads as, the same text, or the refusal.
 #[derive(Debug, PartialEq, Eq)]
 enum TextChange {
     To { text: String, settings: Settings },
     Unchanged(Settings),
+    Refused(ChangedMeanwhile),
 }
 
 /// Why the new text of a change could not be worked out.
@@ -632,6 +643,35 @@ enum ChangeFault {
     InFile(Mistake),
     /// The text that the change made does not read as settings.
     InChangedText { text: String, mistake: Mistake },
+}
+
+/// Returns each key that `c` names whose value in `in_file` differs from
+/// the value that the caller read.
+fn keys_changed_meanwhile(c: &Change, in_file: &Settings) -> Vec<Key> {
+    // Typed values are compared, so a respelling in the file, such as other
+    // quotes or capitals in a host name, is no change, and a `bind` that
+    // the file does not name differs from one that it names with the
+    // default's value.
+    let moved = [
+        (
+            Key::Bind,
+            c.bind.as_ref().is_some_and(|k| k.read != in_file.bind),
+        ),
+        (
+            Key::PublicUrl,
+            c.public_url
+                .as_ref()
+                .is_some_and(|k| k.read != in_file.public_url),
+        ),
+        (
+            Key::Hosts,
+            c.hosts.as_ref().is_some_and(|h| h.read != in_file.hosts),
+        ),
+    ];
+    moved
+        .into_iter()
+        .filter_map(|(k, moved)| moved.then_some(k))
+        .collect()
 }
 
 /// Returns the position of the entry of list `s` that reads as name `n`.
@@ -789,21 +829,26 @@ fn apply_change(f: &YamlFile, c: &Change) {
 }
 
 /// Works out what change `c` does to the text of a settings file. Returns
-/// the new text with the settings it reads as, or that the text stays the
-/// same. Fails with `InFile` where `text` has a mistake, so that a file with
-/// a mistake is not changed, and with `InChangedText` where the new text
-/// does not read as settings.
+/// the new text with the settings it reads as, that the text stays the
+/// same, or the refusal where a key that `c` names differs in `text` from
+/// the value that the caller read. Fails with `InFile` where `text` has a
+/// mistake, so that a file with a mistake is not changed, and with
+/// `InChangedText` where the new text does not read as settings.
 fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
-    // We read the file's settings, change the tree and read the result
-    // back.
+    // We read the file's settings, refuse where a named key moved, change
+    // the tree and read the result back (ADR-7).
     //
     // 1. We parse the text and read its settings, so that a file with a
     //    mistake is refused before anything changes.
-    // 2. We apply the change to the tree and write the tree as text. Where
+    // 2. We compare each key that the change names with the value that the
+    //    caller read, and return the refusal where one differs. This comes
+    //    before the first edit, so a refused change leaves the tree as it
+    //    was.
+    // 3. We apply the change to the tree and write the tree as text. Where
     //    that text is the old text, the change asked for what the file
     //    holds, and we return that nothing changes, so that the caller
     //    writes no file for it.
-    // 3. We read the settings from the new text and return both. The caller
+    // 4. We read the settings from the new text and return both. The caller
     //    then gets what a later read of the file gives. A new text that
     //    does not read as settings is a fault of the change and not of the
     //    user's file, so it fails with a case of its own, which carries
@@ -814,14 +859,20 @@ fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
     let f = parse_strict_yaml(text).map_err(ChangeFault::InFile)?;
     let in_file = parse_settings(text, &f).map_err(ChangeFault::InFile)?;
 
-    // 2. change the tree
+    // 2. refuse where a key moved
+    let keys = keys_changed_meanwhile(c, &in_file);
+    if !keys.is_empty() {
+        return Ok(TextChange::Refused(ChangedMeanwhile { keys, in_file }));
+    }
+
+    // 3. change the tree
     apply_change(&f, c);
     let new_text = f.to_string();
     if new_text == text {
         return Ok(TextChange::Unchanged(in_file));
     }
 
-    // 3. read the result back
+    // 4. read the result back
     match settings_of_text(&new_text) {
         Ok(settings) => Ok(TextChange::To {
             text: new_text,
@@ -838,11 +889,12 @@ fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
 /// writes the file whole, with every comment in place. Holds the file's
 /// lock from before the read until after the write, so that two changes do
 /// not lose each other's work. Makes the file and its folder where they are
-/// missing. Returns `Unchanged`, and writes nothing, where `c` asks for
-/// what the file already holds. Fails with `Mistake` where the file has
-/// one, with `ChangedTextRefused` where the new text does not read as
-/// settings, and with `Folders` for a fault of the lock, the read or the
-/// write.
+/// missing. Returns `Refused`, and writes nothing, where a key that `c`
+/// names was changed in the file since the caller read it. Returns
+/// `Unchanged`, and writes nothing, where `c` asks for what the file
+/// already holds. Fails with `Mistake` where the file has one, with
+/// `ChangedTextRefused` where the new text does not read as settings, and
+/// with `Folders` for a fault of the lock, the read or the write.
 pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, SettingsError> {
     // We read the file again under its lock, work out the new text, and
     // replace the file (ADR-7).
@@ -852,8 +904,9 @@ pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, Setting
     //    before this one wrote.
     // 2. We work out the new text.
     // 3. We replace the file with the new text, which also gives the lock
-    //    back. For a change that changes nothing we write nothing, and
-    //    returning drops the locked file, which gives the lock back too.
+    //    back. Where a key moved, or the change changes nothing, we write
+    //    nothing, and returning drops the locked file, which gives the lock
+    //    back too.
     let mistake_in = |mistake| SettingsError::Mistake {
         file: file.to_path_buf(),
         mistake,
@@ -882,6 +935,7 @@ pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, Setting
             Ok(ChangeOutcome::Written(settings))
         }
         TextChange::Unchanged(settings) => Ok(ChangeOutcome::Unchanged(settings)),
+        TextChange::Refused(refusal) => Ok(ChangeOutcome::Refused(refusal)),
     }
 }
 
@@ -1536,6 +1590,8 @@ server:
                     prop_assert_eq!(&settings, &before);
                     prop_assert_eq!(parts(&settings), expected);
                 }
+                // Each `read` value of the change is the text's own.
+                TextChange::Refused(refusal) => prop_assert!(false, "refused: {refusal:?}"),
             }
         }
     }
@@ -1897,5 +1953,115 @@ server:
         assert_eq!(s.bind, Some(bind("127.0.0.1:6019")));
         let listed: Vec<&str> = s.hosts.as_slice().iter().map(HostName::as_str).collect();
         assert_eq!(listed, hosts);
+    }
+
+    proptest! {
+        #[test]
+        fn a_change_is_refused_for_the_named_keys_that_changed_meanwhile(
+            bind_in_text in prop::option::of(drawn_socket_addr()),
+            url_in_text in prop::option::of(drawn_public_url_text()),
+            hosts_in_text in drawn_host_name_texts(),
+            // Per key, in the order bind, public_url, hosts: whether the
+            // change names the key, and whether its `read` value is another
+            // value than the text's.
+            named in any::<[bool; 3]>(),
+            stale in any::<[bool; 3]>(),
+            other_bind in prop::option::of(drawn_socket_addr()),
+            other_url in prop::option::of(drawn_public_url_text()),
+            other_hosts in drawn_host_name_texts(),
+        ) {
+            // A value that is drawn as another value differs from the
+            // text's.
+            prop_assume!(other_bind != bind_in_text);
+            prop_assume!(other_url != url_in_text);
+            prop_assume!(other_hosts != hosts_in_text);
+            let text = block_text(bind_in_text, url_in_text.as_deref(), &hosts_in_text);
+            let in_file = settings_of_text(&text).unwrap();
+            let other =
+                settings_of_text(&block_text(other_bind, other_url.as_deref(), &other_hosts)).unwrap();
+            let read = |key: usize| if stale[key] { &other } else { &in_file };
+            // Each named key asks for the value that the caller read. The
+            // refusal looks only at the `read` values.
+            let c = Change {
+                bind: named[0].then(|| KeyChange { read: read(0).bind, wanted: read(0).bind }),
+                public_url: named[1].then(|| KeyChange {
+                    read: read(1).public_url.clone(),
+                    wanted: read(1).public_url.clone(),
+                }),
+                hosts: named[2].then(|| HostsChange { read: read(2).hosts.clone(), edits: vec![] }),
+            };
+            let moved: Vec<Key> = [Key::Bind, Key::PublicUrl, Key::Hosts]
+                .into_iter()
+                .enumerate()
+                .filter_map(|(i, k)| (named[i] && stale[i]).then_some(k))
+                .collect();
+            let outcome = changed_text(&text, &c).unwrap();
+            if moved.is_empty() {
+                // The change may still write, as where it spells a value
+                // in another way than the text does.
+                prop_assert!(!matches!(outcome, TextChange::Refused(_)), "{:?}", outcome);
+            } else {
+                prop_assert_eq!(
+                    outcome,
+                    TextChange::Refused(ChangedMeanwhile { keys: moved, in_file })
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_change_is_not_refused_for_a_respelled_value() {
+        let rows = [
+            (
+                "a value in other quotes",
+                "server:\n  bind: '127.0.0.1:5282'\n",
+                change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000")),
+            ),
+            (
+                "a host name with capitals",
+                "server:\n  hosts:\n    - Katai.LAN\n",
+                change_of_hosts(&["katai.lan"], vec![HostEdit::Add(host("desk.lan"))]),
+            ),
+        ];
+        for (name, before, change) in rows {
+            let (_tmp, file) = settings_file(Some(before));
+            written_text(name, &file, &change);
+        }
+    }
+
+    #[test]
+    fn a_change_that_is_not_made_leaves_the_file_as_it_was() {
+        /// What a row expects of the change.
+        enum NotMade {
+            Mistake,
+            Refused(Vec<Key>),
+        }
+        let rows = [
+            (
+                "a file with a mistake",
+                "server:\n  bnid: 127.0.0.1:5282\n",
+                change_of_bind(None, Some("0.0.0.0:9000")),
+                NotMade::Mistake,
+            ),
+            (
+                // The caller read port 5282, and the file names 5283 by now.
+                "a named key that changed meanwhile",
+                "server:\n  bind: 127.0.0.1:5283 # edited by hand\n",
+                change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000")),
+                NotMade::Refused(vec![Key::Bind]),
+            ),
+        ];
+        for (name, before, change, expected) in rows {
+            let (_tmp, file) = settings_file(Some(before));
+            match (change_settings(&file, &change), expected) {
+                (Err(SettingsError::Mistake { .. }), NotMade::Mistake) => {}
+                (Ok(ChangeOutcome::Refused(refusal)), NotMade::Refused(keys)) => {
+                    assert_eq!(refusal.keys, keys, "{name}");
+                    assert_eq!(refusal.in_file, read_settings(&file).unwrap(), "{name}");
+                }
+                (got, _) => panic!("{name}: got {got:?}"),
+            }
+            assert_eq!(fs::read_to_string(&file).unwrap(), before, "{name}");
+        }
     }
 }
