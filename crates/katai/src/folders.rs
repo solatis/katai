@@ -575,7 +575,7 @@ fn lock_not_taken(lock_file: &Path) -> impl FnOnce(io::Error) -> FoldersError + 
 
 /// Takes the lock of the file at `place` and reads the file, for a change
 /// that reads, decides and writes back. This is the way to change a file
-/// that another process may change too: no other process that takes the
+/// that another process may change too. No other process that takes the
 /// same lock can read or write the file until the returned value is
 /// replaced or dropped. Waits while another holder has the lock, in another
 /// process or in another thread of this one. A thread that still holds the
