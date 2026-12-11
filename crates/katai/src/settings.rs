@@ -28,6 +28,14 @@ const SERVER_SECTION: &str = "server";
 /// opens as a page. The parse and the line of a mistake both read them.
 const PUBLIC_URL_SCHEMES: [&str; 2] = ["http", "https"];
 
+/// When a change of a key holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TakesEffect {
+    AtOnce,
+    /// The server binds its address once, when it starts.
+    AtNextStart,
+}
+
 /// One of the keys of the settings file that the program knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
@@ -53,6 +61,16 @@ impl Key {
     /// Returns the key's name with its section in front, as `server.bind`.
     fn name_with_section(self) -> String {
         format!("{SERVER_SECTION}.{}", self.name())
+    }
+
+    /// Says when a change of the key holds (ADR-7).
+    pub fn takes_effect(self) -> TakesEffect {
+        match self {
+            // A new address can cut off the device that changed it, so it
+            // waits for the next start.
+            Self::Bind => TakesEffect::AtNextStart,
+            Self::PublicUrl | Self::Hosts => TakesEffect::AtOnce,
+        }
     }
 }
 
