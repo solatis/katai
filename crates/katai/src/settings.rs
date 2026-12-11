@@ -25,7 +25,8 @@ const DEFAULT_BIND: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST)
 /// The section of the file that holds every key the program knows (ADR-7).
 const SERVER_SECTION: &str = "server";
 /// The schemes that a public URL may have, which are those a browser
-/// opens as a page. The parse and the line of a mistake both read them.
+/// opens as a page. The parse and the message of a wrong value both read
+/// them.
 const PUBLIC_URL_SCHEMES: [&str; 2] = ["http", "https"];
 
 /// Spells the key `name` with its section in front, as `server.bind`.
@@ -94,17 +95,19 @@ impl PublicUrl {
 /// address, has another scheme or has no host.
 pub fn parse_public_url(text: &str) -> Option<PublicUrl> {
     Url::parse(text)
-        // The crate's reason is dropped, because the mistake of the key
-        // says what the key takes.
+        // The crate's reason is dropped, because `Mistake::WrongValue` names
+        // the key, and its message says what the key takes.
         .ok()
         // The crate also accepts `ftp://x.example` and `mailto:a@b.c`, which
-        // no browser opens as a page.
-        .filter(|u| PUBLIC_URL_SCHEMES.contains(&u.scheme()) && u.has_host())
+        // no browser opens as a page. It gives no address of the two
+        // schemes without a host, so the scheme alone is checked.
+        .filter(|u| PUBLIC_URL_SCHEMES.contains(&u.scheme()))
         .map(PublicUrl)
 }
 
-/// A further name that the server answers under: a host name, an IPv4
-/// address or an IPv6 address in brackets, in lower case. Only
+/// A name that the server answers under beside the loopback names, the
+/// address of `bind` and the host of `public_url` (ADR-7): a host name, an
+/// IPv4 address or an IPv6 address in brackets, in lower case. Only
 /// `parse_host_name` builds one, so two names are equal when they name the
 /// same host, and a name is written into the file in lower case.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,8 +125,8 @@ impl HostName {
 pub fn parse_host_name(text: &str) -> Option<HostName> {
     // The crate lowers the case and writes a name outside ASCII as punycode,
     // so `Third.LAN` and `third.lan` become one name. Its reason for a
-    // refusal is dropped, because the mistake of the key says what the key
-    // takes.
+    // refusal is dropped, because `Mistake::WrongValue` names the key, and
+    // its message says what the key takes.
     let name = Host::parse(text).ok()?.to_string();
     // The crate keeps the dot that ends a full name in DNS, and `katai.lan.`
     // names the same host as `katai.lan`. A text that is only a dot names
@@ -134,8 +137,9 @@ pub fn parse_host_name(text: &str) -> Option<HostName> {
 
 /// The address that the server binds, as the settings file can hold it: an
 /// IPv4 or IPv6 address with a port. Only `parse_bind_address` builds one,
-/// from a text, so it carries no flow information, which the text of an
-/// address cannot hold.
+/// from a text, so it carries no flow information. The text of an address
+/// cannot hold one, and an address that carried one would not read back
+/// from the file as it was written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BindAddress(SocketAddr);
 
@@ -148,14 +152,15 @@ impl BindAddress {
 /// Parses `text` as an address to bind. Returns `None` where it is no IP
 /// address with a port, as for a name such as `localhost:5282`.
 pub fn parse_bind_address(text: &str) -> Option<BindAddress> {
-    // The standard library's reason is dropped, because the mistake of the
-    // key says what the key takes.
+    // The standard library's reason is dropped, because
+    // `Mistake::WrongValue` names the key, and its message says what the
+    // key takes.
     SocketAddr::from_str(text).ok().map(BindAddress)
 }
 
-/// The further names that the server answers under, each once, in the
-/// order of the file. Only `parse_hosts_key` builds one, which refuses a
-/// name twice.
+/// The names of `hosts`, each once, in the order of the file. The default
+/// is the list without a name. Only `parse_hosts_key` builds a list with
+/// names, and it refuses a name twice.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HostNames(Vec<HostName>);
 
@@ -166,8 +171,8 @@ impl HostNames {
 }
 
 /// The settings of the server as the settings file names them. A `bind` of
-/// `None` says that the file names no address, so the default holds and is
-/// not written.
+/// `None` says that the file names no address. The default then holds, and
+/// no change writes it into the file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Settings {
     pub bind: Option<BindAddress>,
@@ -183,14 +188,16 @@ impl Settings {
     }
 }
 
-/// What is wrong in the text of a settings file. A line counts from 1.
+/// What is wrong in the text of a settings file. A line and a column count
+/// from 1.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Mistake {
     /// The file's bytes are no UTF-8 text. `line` is the line of the first
     /// byte that is none.
     NotUtf8 { line: usize },
-    /// The text is no YAML: the parser or the strict check refused it.
-    /// `line_and_column` is where the library gives a place.
+    /// The text is no YAML: the library's parser refused it, or the
+    /// library's validator, which is the strict check that runs after the
+    /// parser. `line_and_column` is where the library gives a place.
     NotYaml {
         line_and_column: Option<(usize, usize)>,
         message: String,
@@ -213,12 +220,12 @@ pub enum Mistake {
         line: usize,
         found: String,
     },
-    /// `hosts` lists a name twice.
+    /// `hosts` lists a name twice. `line` is the line of the second entry.
     HostListedTwice { name: HostName, line: usize },
 }
 
-/// Says what the file may hold as the value of key `k`, for the line of a
-/// wrong value.
+/// Says what the file may hold as the value of key `k`, for the message of
+/// a wrong value.
 fn expected_value(k: Key) -> String {
     match k {
         Key::Bind => format!("a socket address such as `{DEFAULT_BIND}`"),
@@ -287,9 +294,10 @@ pub enum SettingsError {
         file: PathBuf,
         mistake: Mistake,
     },
-    /// The settings file is a link that cannot be resolved, as when it
-    /// points at nothing. `part` is the file or the folder on the way to it
-    /// that could not be resolved.
+    /// The path of the settings file cannot be resolved, as when the file
+    /// is a link that points at nothing or lies in a folder that may not be
+    /// read. `part` is the file or the folder on the way to it that could
+    /// not be resolved.
     PathUnresolved {
         file: PathBuf,
         part: PathBuf,
@@ -353,8 +361,10 @@ fn parser_mistake(e: YamlError) -> Mistake {
             line_and_column: line.zip(column),
             message,
         },
-        // The parse of a text reads no file and resolves no alias, so it
-        // fails with no other case.
+        // The parse of a text fails only with `Parse`. The other cases
+        // belong to other calls of the library, such as a read of a file.
+        // The match has to name them, and they give a mistake without a
+        // place.
         other => Mistake::NotYaml {
             line_and_column: None,
             message: other.to_string(),
@@ -375,7 +385,8 @@ fn parse_strict_yaml(text: &str) -> Result<YamlFile, Mistake> {
     //    first of two equal keys, so without this check a second `bind`
     //    would be ignored without a word.
     // 3. We refuse a file with more than one document, which neither check
-    //    reports.
+    //    reports. This comes last, so a file whose second document holds an
+    //    error is reported with that error.
 
     // 1. parse the text
     let f = YamlFile::from_str(text).map_err(parser_mistake)?;
@@ -389,7 +400,8 @@ fn parse_strict_yaml(text: &str) -> Result<YamlFile, Mistake> {
         // error refuses the file.
         .filter(|v| v.severity == Severity::Error);
     // One line names one mistake, and the user fixes the file from the top,
-    // so the violation that starts first is the one reported.
+    // so the violation that starts first is the one reported. A violation
+    // for which the library gives no place counts as the first.
     if let Some(v) = violations.min_by_key(|v| v.text_range.map(|r| r.start)) {
         return Err(Mistake::NotYaml {
             line_and_column: v.text_range.map(|r| {
@@ -428,9 +440,8 @@ fn refuse_unknown_keys(
     known: &[&str],
 ) -> Result<(), Mistake> {
     for k in m.keys() {
-        // A key that is no scalar, such as a list used as a key, is named
-        // by its text as the file has it, because no known key has that
-        // form.
+        // A key that is no scalar, such as a list used as a key, is unknown
+        // too, and the mistake names it by its text as the file has it.
         let name = scalar_text(&k).unwrap_or_else(|| k.to_string().trim().to_owned());
         if !known.contains(&name.as_str()) {
             return Err(Mistake::UnknownKey {
@@ -455,8 +466,9 @@ fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, Mistake> 
     };
     let Some(root) = d.as_mapping() else {
         // The document's own range starts at the comments above its
-        // content, so the line is that of the content itself. A value with
-        // a tag is a list or a single value too.
+        // content, so the line is that of the content itself. The document
+        // gives a value with a tag, such as `!!str katai`, as the list or
+        // the scalar inside it.
         let content = d
             .as_sequence()
             .map(YamlNode::Sequence)
@@ -485,7 +497,6 @@ fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, Mistake> 
             line: line_of(text, server.byte_range()),
         });
     };
-    // The names of `Key::ALL` are the keys that the section may hold.
     refuse_unknown_keys(
         text,
         section,
@@ -577,7 +588,8 @@ fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, Mistake> {
 }
 
 /// Parses the three settings from a parsed file. Fails with the first
-/// mistake.
+/// mistake, in this order: the form of the file and of `server`, an unknown
+/// key, then `bind`, `public_url` and `hosts`.
 fn parse_settings(text: &str, f: &YamlFile) -> Result<Settings, Mistake> {
     let Some(server) = server_section(text, f)? else {
         return Ok(Settings::default());
@@ -644,7 +656,8 @@ fn resolve_link(file: &Path) -> Result<PathBuf, SettingsError> {
             Err(source) => Some(Err(unresolved(part, source))),
         })
         .transpose()?;
-    // No part of a relative path below a missing folder exists, so it
+    // Only a relative path gets here, such as `a/config.yaml` where no `a`
+    // exists, because an absolute path always has its root. Such a path
     // holds no link.
     let Some(existing) = existing else {
         return Ok(file.to_path_buf());
@@ -674,6 +687,8 @@ pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
     let bytes = folders::read_whole(&place).map_err(SettingsError::Folders)?;
     text_of(bytes.as_deref())
         .and_then(settings_of_text)
+        // The error names the path as the caller gave it, which is the one
+        // that the user knows, and not the file that a link leads to.
         .map_err(|mistake| SettingsError::Mistake {
             file: file.to_path_buf(),
             mistake,
@@ -696,8 +711,9 @@ pub enum HostEdit {
     Add(HostName),
     /// After it the name is not listed.
     TakeOut(HostName),
-    /// After it `from` is not listed and `to` is, at the place of `from`
-    /// where `from` was listed and `to` was not.
+    /// Where `from` and `to` are two names, after it `from` is not listed
+    /// and `to` is, at the place of `from` where `from` was listed and `to`
+    /// was not. Where they are one name, it changes nothing.
     Rename { from: HostName, to: HostName },
 }
 
@@ -788,12 +804,10 @@ fn keys_changed_meanwhile(c: &Change, in_file: &Settings) -> Vec<Key> {
 
 /// Returns the position of the entry of list `s` that reads as name `n`.
 fn position_of(s: &Sequence, n: &HostName) -> Option<usize> {
-    // The file may spell the name with capitals, so the parsed forms are
-    // compared. An entry that does not parse matches no name, and none
-    // reaches this function, because `changed_text` reads the settings
-    // first, which refuses such an entry, and every entry that an edit adds
-    // is a `HostName`. The first match is the only one, because the same
-    // read refuses a name twice.
+    // The file may spell the name with capitals, so each entry is parsed
+    // and the parsed names are compared. Every entry parses, and no name is
+    // listed twice: `changed_text` reads the settings before any edit, and
+    // that read refuses a file with either fault.
     s.values().position(|entry| {
         scalar_text(&entry)
             .and_then(|t| parse_host_name(&t))
@@ -834,8 +848,7 @@ fn apply_host_edit(s: &Sequence, e: &HostEdit) {
     }
 }
 
-/// Says whether edit `e` leaves a name listed that an empty list does not
-/// hold.
+/// Says whether edit `e` adds a name to a list that holds none.
 fn adds_a_name(e: &HostEdit) -> bool {
     match e {
         HostEdit::Add(_) => true,
@@ -846,9 +859,12 @@ fn adds_a_name(e: &HostEdit) -> bool {
 
 /// Applies the edits to the `hosts` key of the `server` section.
 fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
+    // The clone is a second handle of the list in the file's tree, so an
+    // edit of it changes the tree.
     let existing = value_of(server, Key::Hosts).and_then(|n| n.as_sequence().cloned());
     // An edit that adds no name does nothing to a key with no list, so that
-    // katai writes no `hosts` that names nothing.
+    // katai writes no `hosts` that names nothing. Edits that add a name and
+    // take it out again leave `hosts: []`.
     if existing.is_none() && !edits.iter().any(adds_a_name) {
         return;
     }
@@ -887,14 +903,15 @@ fn sets_a_key(c: &Change) -> bool {
 /// `server` has no value, and returns it.
 fn make_section(f: &YamlFile) -> Option<Mapping> {
     let d = f.ensure_document();
-    // A file that is only `---` has a document with no mapping in it, and
-    // the document itself takes the first key.
+    // A file that is only `---` has a document with no mapping in it, so
+    // the key is set on the document, which makes the mapping.
     if d.as_mapping().is_none() {
         d.set(SERVER_SECTION, Mapping::new());
     }
     // The document holds a mapping here, because the read of the file
     // refused every other content and the lines above made one where the
-    // document had none.
+    // document had none. The library puts the new mapping in the place of
+    // a `server` that has no value.
     d.as_mapping()
         .map(|root| root.entry(SERVER_SECTION).or_insert_mapping())
 }
@@ -903,6 +920,8 @@ fn make_section(f: &YamlFile) -> Option<Mapping> {
 /// for `None`.
 fn set_or_take_out(server: &Mapping, k: Key, wanted: Option<String>) {
     match wanted {
+        // The library quotes a value that YAML would read as something
+        // else, such as `[::]:5282`, which opens a list.
         Some(value) => server.set(k.name(), value),
         // The key is taken out, so that the file names only what the user
         // set and a default is never written.
@@ -938,11 +957,11 @@ fn apply_change(f: &YamlFile, c: &Change, in_file: &Settings) {
         .document()
         .and_then(|d| d.as_mapping())
         .and_then(|root| root.get_mapping(SERVER_SECTION));
-    // A file with no content or no `server` gets the section, and its
-    // comments stay above it and, for a `server:` with only commented-out
-    // lines, below the new key. The section is made only where the change
-    // sets a key, so a change that sets nothing adds no empty `server` to
-    // the file.
+    // A file with no content or no `server` gets the section, below the
+    // comments that the file holds. Where `server:` has only commented-out
+    // lines under it, those lines stay below the new key. The section is
+    // made only where the change sets a key, so a change that sets nothing
+    // adds no empty `server` to the file.
     let made = || sets_a_key(c).then(|| make_section(f)).flatten();
     let Some(server) = existing.or_else(made) else {
         return;
@@ -967,11 +986,12 @@ fn apply_change(f: &YamlFile, c: &Change, in_file: &Settings) {
 }
 
 /// Works out what change `c` does to the text of a settings file. Returns
-/// the new text with the settings it reads as, that the text stays the
-/// same, or the refusal where a key that `c` names differs in `text` from
-/// the value that the caller read. Fails with `InFile` where `text` has a
-/// mistake, so that a file with a mistake is not changed, and with
-/// `InChangedText` where the new text does not read as settings.
+/// one of three results: `To` with the new text and the settings that it
+/// reads as, `Unchanged` where the text stays the same, or `Refused` where
+/// a key that `c` names has another value in `text` than the value that
+/// the caller read. Fails with `InFile` where `text` has a mistake, so
+/// that a file with a mistake is not changed, and with `InChangedText`
+/// where the new text does not read as settings.
 fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
     // We read the file's settings, refuse where a named key changed
     // meanwhile, change the tree and read the result back (ADR-7).
@@ -991,7 +1011,8 @@ fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
     //    does not read as settings is a fault of the change and not of the
     //    user's file, so it fails with a case of its own, which carries
     //    that text, and is never returned. No known input reaches that
-    //    case, and it guards a library that is young.
+    //    case. It guards against a fault of the YAML crate, which is young
+    //    and could write a tree as a text that it does not read again.
 
     // 1. parse and read
     let f = parse_strict_yaml(text).map_err(ChangeFault::InFile)?;
@@ -1051,6 +1072,8 @@ pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, Setting
     //    back. Where a key changed meanwhile, or the change changes
     //    nothing, we write nothing, and returning drops the locked file,
     //    which gives the lock back too.
+    // An error names the path as the caller gave it, which is the one that
+    // the user knows, and not the file that a link leads to.
     let mistake_in = |mistake| SettingsError::Mistake {
         file: file.to_path_buf(),
         mistake,
@@ -1127,8 +1150,8 @@ mod tests {
     /// Draws the text of a public URL in the form that `PublicUrl::as_str`
     /// gives: a scheme, a host, and a port and a path as drawn. The port is
     /// above 1023, because the crate leaves out the port that a scheme has
-    /// by itself, 80 or 443, and the text ends in `/`, which the crate adds
-    /// to an address without a path.
+    /// by itself, 80 or 443. The text ends in `/`: the crate adds one to an
+    /// address without a path, and each drawn path is written with one.
     fn drawn_public_url_text() -> impl Strategy<Value = String> {
         (
             prop::sample::select(PUBLIC_URL_SCHEMES.to_vec()),
@@ -1299,6 +1322,9 @@ mod tests {
                 only_hosts(&["katai.lan"]),
             ),
             (
+                // The host of `public_url` counts as a name by itself, and
+                // a file that lists it too must not be refused for a name
+                // twice.
                 "the host of public_url also listed in hosts",
                 "server:\n  public_url: https://katai.example.net\n  hosts:\n    - katai.example.net\n",
                 Named {
@@ -1313,12 +1339,15 @@ mod tests {
             let s = read_settings(&file).unwrap();
             assert_eq!(s.bind, expected.bind.map(bind), "{name}");
             assert_eq!(s.public_url, expected.public_url.map(public_url), "{name}");
-            assert_eq!(s.hosts.as_slice(), names(expected.hosts), "{name}");
+            // The names are compared as texts, because a parse of the
+            // expected name would lower its case and drop its last dot too.
+            let listed: Vec<&str> = s.hosts.as_slice().iter().map(HostName::as_str).collect();
+            assert_eq!(listed, expected.hosts, "{name}");
         }
     }
 
-    /// Reads a settings file that holds `bytes` and returns the path that
-    /// the error names and the mistake.
+    /// Reads a settings file that holds `bytes` and returns the file's
+    /// path, the path that the error names and the mistake.
     fn mistake_of(name: &str, bytes: &[u8]) -> (PathBuf, PathBuf, Mistake) {
         let (_tmp, file) = settings_file(None);
         fs::write(&file, bytes).unwrap();
@@ -1380,9 +1409,10 @@ mod tests {
                 Expected::NotYamlAtLine(3),
             ),
             (
-                // The second `bind` comes before the second `hosts`.
+                // The second `hosts` is the first fault in the file, on line
+                // 3, although the program reads `bind` before `hosts`.
                 "two keys given twice",
-                b"server:\n  bind: 127.0.0.1:5282\n  bind: 127.0.0.1:5283\n  hosts: [a.lan]\n  hosts: [b.lan]\n",
+                b"server:\n  hosts: [a.lan]\n  hosts: [b.lan]\n  bind: 127.0.0.1:5282\n  bind: 127.0.0.1:5283\n",
                 Expected::NotYamlAtLine(3),
             ),
             (
@@ -1401,6 +1431,9 @@ mod tests {
                 Expected::Is(Mistake::RootNotMapping { line: 2 }),
             ),
             (
+                // The library gives a value with a tag as a tagged value
+                // and also as the scalar inside it, and the read takes the
+                // scalar.
                 "a root that is a single value with a tag",
                 b"# katai\n!!str server\n",
                 Expected::Is(Mistake::RootNotMapping { line: 2 }),
@@ -1489,8 +1522,9 @@ mod tests {
     fn the_line_of_a_mistake_names_the_file_the_line_and_the_key() {
         // Each text opens with six comment lines, so its mistake lies on
         // line 7, 8 or 10, and no value of a row holds one of these
-        // numbers. A number found in the line of the error is then the line
-        // number.
+        // numbers. The fault of the `NotYaml` row lies in column 1, and the
+        // library's message for it holds no number. A number found in the
+        // line of the error is then the line number.
         let rows: [(&str, &[u8], usize, Option<&str>); 9] = [
             ("NotUtf8", b"server:\n  bind: \xff\n", 8, None),
             ("NotYaml", b"server:\n\tbind: 0.0.0.0:1\n", 8, None),
@@ -1666,7 +1700,7 @@ server:
     fn flow_text(bind: Option<SocketAddr>, public_url: Option<&str>, hosts: &[String]) -> String {
         let keys = [
             bind.map(|b| format!("bind: \"{b}\"")),
-            public_url.map(|u| format!("public_url: \"{u}\"")),
+            public_url.map(|u| format!("public_url: {u}")),
             (!hosts.is_empty()).then(|| format!("hosts: [{}]", hosts.join(", "))),
         ];
         let keys: Vec<String> = keys.into_iter().flatten().collect();
@@ -1678,7 +1712,8 @@ server:
     }
 
     /// The three values of settings, for a comparison with values that a
-    /// test holds.
+    /// test holds. A test builds no `HostNames` by itself, so it compares
+    /// the names of the list.
     fn parts(s: &Settings) -> (Option<BindAddress>, Option<PublicUrl>, Vec<HostName>) {
         (s.bind, s.public_url.clone(), s.hosts.as_slice().to_vec())
     }
@@ -1720,6 +1755,13 @@ server:
             hosts_named in any::<bool>(),
             flow in any::<bool>(),
         ) {
+            // The drawn values are written into a text, and the change is
+            // built from the same values, so the expected settings are
+            // known without the code under test: each wanted value as
+            // drawn, and for the hosts the names by their roles. A name
+            // that stays or is taken out is in the text, a name that is
+            // taken out or added gives one edit. A change of a name into
+            // another is drawn by the property of the host edits.
             let listed: Vec<String> =
                 hosts.iter().filter(|(_, r)| *r != Role::Added).map(|(n, _)| n.clone()).collect();
             let text = if flow {
@@ -1804,6 +1846,9 @@ server:
                     hosts: Some(HostsChange { read: before.clone(), edits: vec![e.clone()] }),
                     ..Change::default()
                 };
+                // The `read` list is the text's own, so no change is
+                // refused, and an edit that changes nothing leaves the
+                // text.
                 if let TextChange::To { text: new_text, .. } = changed_text(&text, &c).unwrap() {
                     text = new_text;
                 }
@@ -1817,8 +1862,9 @@ server:
                         prop_assert!(!after.contains(from) && after.contains(to));
                     }
                 }
-                // The read refuses a name twice, so a list that reads holds
-                // each name once.
+                // The names that the edit does not name keep their order.
+                // That the list holds each name once needs no check of its
+                // own, because the read of `after` refuses a name twice.
                 prop_assert_eq!(not_named_by(after, &e), not_named_by(before, &e));
             }
         }
@@ -1867,6 +1913,8 @@ server:
                 )],
             ),
             (
+                // The edit finds the entry by its parsed name, which is in
+                // lower case.
                 "a name that the file spells with capitals",
                 "server:\n  hosts:\n    - Katai.LAN # laptop\n    - b.lan # second\n",
                 vec![(
@@ -1927,6 +1975,9 @@ server:
                     hosts: Some(HostsChange { read, edits }),
                     ..Change::default()
                 };
+                // A step writes the file or, for a name changed into itself,
+                // leaves it, so the test looks at the file and not at the
+                // outcome.
                 change_settings(&file, &c).unwrap();
                 let after = fs::read_to_string(&file).unwrap();
                 assert_eq!(
@@ -1986,6 +2037,7 @@ server:
     #[test]
     fn the_first_change_makes_the_file_with_only_its_own_key() {
         let tmp = tempfile::tempdir().unwrap();
+        // The folder `settings` is missing too, and the change makes it.
         let file = tmp.path().join("settings").join("config.yaml");
         let url = "https://katai.example.net/";
         let after = written_text("first", &file, &change_of_public_url(None, Some(url)));
@@ -2017,8 +2069,9 @@ server:
                 change_of_hosts(&[], vec![rename("a.lan", "a.lan")]),
             ),
             (
-                // The change writes the address with a `/` at its end,
-                // which the file leaves out.
+                // katai spells the address with a `/` at its end, which the
+                // file leaves out. The two read as one value, so the change
+                // is not refused and writes nothing.
                 "a public_url set to the address that the file spells another way",
                 Some("server:\n  public_url: https://katai.example.net # proxy\n"),
                 change_of_public_url(
@@ -2084,9 +2137,15 @@ server:
                     bind: Some(bind("127.0.0.1:5282")),
                     ..Settings::default()
                 },
-                &["# top\n", "bind: 127.0.0.1:5282 # loopback\n"],
+                &[
+                    "# top\n",
+                    "bind: 127.0.0.1:5282 # loopback\n",
+                    "# the address of links\n",
+                ],
             ),
             (
+                // The emptied `server` keeps its comment line, and the file
+                // still reads.
                 "the only key of a server that holds a comment line",
                 "server:\n  # nothing else here\n  bind: 127.0.0.1:5282\n",
                 change_of_bind(Some("127.0.0.1:5282"), None),
@@ -2163,7 +2222,8 @@ server:
             other_hosts in drawn_host_name_texts(),
         ) {
             // A value that is drawn as another value differs from the
-            // text's.
+            // text's. The same host names in another order are another
+            // value, because a list is compared with its order.
             prop_assume!(other_bind != bind_in_text);
             prop_assume!(other_url != url_in_text);
             prop_assume!(other_hosts != hosts_in_text);
@@ -2215,6 +2275,7 @@ server:
         ];
         for (name, before, change) in rows {
             let (_tmp, file) = settings_file(Some(before));
+            // `written_text` panics where the change is refused.
             written_text(name, &file, &change);
         }
     }
@@ -2305,6 +2366,8 @@ server:
                 );
             }
             assert!(fs::symlink_metadata(&link).unwrap().is_symlink(), "{name}");
+            // The change cannot know where the user wants the file, so it
+            // makes nothing at the place that the link names.
             assert!(!tmp.path().join("missing").exists(), "{name}");
         }
     }
