@@ -24,7 +24,7 @@ use crate::folders::{self, FoldersError};
 const DEFAULT_BIND: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 5282);
 /// The section of the file that holds every key the program knows (ADR-7).
 const SERVER_SECTION: &str = "server";
-/// The schemes that a public address may have, which are those a browser
+/// The schemes that a public URL may have, which are those a browser
 /// opens as a page. The parse and the line of a mistake both read them.
 const PUBLIC_URL_SCHEMES: [&str; 2] = ["http", "https"];
 
@@ -90,10 +90,12 @@ impl PublicUrl {
     }
 }
 
-/// Parses `text` as a public address. Returns `None` where it is no
-/// absolute address, has another scheme or has no host.
+/// Parses `text` as a public URL. Returns `None` where it is no absolute
+/// address, has another scheme or has no host.
 pub fn parse_public_url(text: &str) -> Option<PublicUrl> {
     Url::parse(text)
+        // The crate's reason is dropped, because the mistake of the key
+        // says what the key takes.
         .ok()
         // The crate also accepts `ftp://x.example` and `mailto:a@b.c`, which
         // no browser opens as a page.
@@ -119,7 +121,9 @@ impl HostName {
 /// out, so `katai.lan.` gives `katai.lan`.
 pub fn parse_host_name(text: &str) -> Option<HostName> {
     // The crate lowers the case and writes a name outside ASCII as punycode,
-    // so `Third.LAN` and `third.lan` become one name.
+    // so `Third.LAN` and `third.lan` become one name. Its reason for a
+    // refusal is dropped, because the mistake of the key says what the key
+    // takes.
     let name = Host::parse(text).ok()?.to_string();
     // The crate keeps the dot that ends a full name in DNS, and `katai.lan.`
     // names the same host as `katai.lan`. A text that is only a dot names
@@ -144,6 +148,8 @@ impl BindAddress {
 /// Parses `text` as an address to bind. Returns `None` where it is no IP
 /// address with a port, as for a name such as `localhost:5282`.
 pub fn parse_bind_address(text: &str) -> Option<BindAddress> {
+    // The standard library's reason is dropped, because the mistake of the
+    // key says what the key takes.
     SocketAddr::from_str(text).ok().map(BindAddress)
 }
 
@@ -532,9 +538,9 @@ fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<BindAddress>, M
         .transpose()
 }
 
-/// Parses the public address from the `server` section. Returns `None`
-/// where the key is absent, and fails with `WrongValue` where its value is
-/// no public address.
+/// Parses the public URL from the `server` section. Returns `None` where
+/// the key is absent, and fails with `WrongValue` where its value is no
+/// public URL.
 fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl>, Mistake> {
     value_of(server, Key::PublicUrl)
         .map(|n| parse_scalar(text, Key::PublicUrl, &n, parse_public_url))
@@ -729,7 +735,7 @@ pub enum ChangeOutcome {
     /// The change asked for what the file already holds, so nothing was
     /// written, and the file reads as these settings.
     Unchanged(Settings),
-    /// Nothing was written, because a key moved.
+    /// Nothing was written, because a key changed meanwhile.
     Refused(ChangedMeanwhile),
 }
 
@@ -967,8 +973,8 @@ fn apply_change(f: &YamlFile, c: &Change, in_file: &Settings) {
 /// mistake, so that a file with a mistake is not changed, and with
 /// `InChangedText` where the new text does not read as settings.
 fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
-    // We read the file's settings, refuse where a named key moved, change
-    // the tree and read the result back (ADR-7).
+    // We read the file's settings, refuse where a named key changed
+    // meanwhile, change the tree and read the result back (ADR-7).
     //
     // 1. We parse the text and read its settings, so that a file with a
     //    mistake is refused before anything changes.
@@ -991,7 +997,7 @@ fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
     let f = parse_strict_yaml(text).map_err(ChangeFault::InFile)?;
     let in_file = parse_settings(text, &f).map_err(ChangeFault::InFile)?;
 
-    // 2. refuse where a key moved
+    // 2. refuse where a key changed meanwhile
     let keys = keys_changed_meanwhile(c, &in_file);
     if !keys.is_empty() {
         return Ok(TextChange::Refused(ChangedMeanwhile { keys, in_file }));
@@ -1042,9 +1048,9 @@ pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, Setting
     //    before this one wrote.
     // 3. We work out the new text.
     // 4. We replace the file with the new text, which also gives the lock
-    //    back. Where a key moved, or the change changes nothing, we write
-    //    nothing, and returning drops the locked file, which gives the lock
-    //    back too.
+    //    back. Where a key changed meanwhile, or the change changes
+    //    nothing, we write nothing, and returning drops the locked file,
+    //    which gives the lock back too.
     let mistake_in = |mistake| SettingsError::Mistake {
         file: file.to_path_buf(),
         mistake,
