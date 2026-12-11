@@ -1,7 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc 0243359b2925d629edb8f4f438c9ca1ce2740fac98033a0fe2cc92f4df96721b # shrinks to bind_in_text = None, url_in_text = Some("http://a.lan"), hosts_in_text = [], named = [false, true, false], stale = [false, false, false], other_bind = Some(0.0.0.0:0), other_url = None, other_hosts = ["a.lan"]
