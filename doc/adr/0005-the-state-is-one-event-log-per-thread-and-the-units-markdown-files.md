@@ -343,9 +343,11 @@ serialization of a projection".
 - **A file that the program writes is written whole or not at all.** It
   writes a file beside its place and renames it, so no reader meets half
   a reply. A log is the one file that it appends to. A file that is read,
-  changed and written back is changed under a lock: a lock file beside it,
-  named after it with `.lock` added and never removed, which the change
-  holds from before its read until after its rename. So two processes
+  changed and written back is changed under a lock. The lock is a lock of
+  the operating system on a lock file beside the file, named after it with
+  `.lock` added and never removed. The change holds it from before its
+  read until after its rename, and the system gives it back when the
+  process ends. So two processes
   that change one file do not lose each other's change. One utility of
   the folders code does this, and it is the way to change such a file
   (owner, 2026-12-11). A read that no write follows takes no lock and
@@ -573,7 +575,8 @@ serialization of a projection".
   A second server on the same folder would give numbers twice.
 - A lock file stays beside each file that is changed under a lock, as
   `config.yaml.lock` beside the settings file. A program that is not
-  katai, such as an editor, takes no lock.
+  katai, such as an editor, takes no lock, so what it saves while katai
+  changes the file can be lost.
 - A command that views is no event, so the logs do not say that a session
   only looked.
 - A thread's folder that is put back from an older copy lowers no
