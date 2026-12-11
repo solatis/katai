@@ -619,9 +619,11 @@ impl LockedFile {
     /// Replaces the file with `bytes` and gives the lock back. Fails with
     /// `Write` as `write_whole` does, and the lock is given back then too.
     pub fn replace(self, bytes: &[u8]) -> Result<(), FoldersError> {
-        // `self` is dropped only after the rename, so the next holder of the
-        // lock reads the new file.
-        write_whole(&self.place, bytes)
+        let written = write_whole(&self.place, bytes);
+        // The lock is given back only after the rename, so the next holder
+        // of the lock reads the new file.
+        drop(self.lock);
+        written
     }
 }
 
