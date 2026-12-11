@@ -153,6 +153,7 @@ that repository's instruction file.
   through the functions that a caller uses. Only a drawn test, which runs
   hundreds of cases, runs on values alone. This departs from rule 6 of
   `tests.md` of the standards, a behavior is tested at the lowest kind that
-  reaches it. Where a behavior holds for a set of inputs, its test draws
+  reaches it, because the repository prefers tests with real files and
+  real services. Where a behavior holds for a set of inputs, its test draws
   the inputs, and the cases that matter on their own are rows of one table
   (owner, 2026-12-11).
