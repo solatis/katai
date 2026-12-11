@@ -141,3 +141,16 @@ that repository's instruction file.
   refuse a history that is not linear, a forced push and a commit without
   a signature. Each commit lands as it was written, so each one has the
   one-line form above.
+- A value that does not depend on case, such as a host name or an email
+  address, is compared without case and stored in lower case. A value is
+  brought into its stored form before it is stored. A folder's path is
+  compared without case and stored as it was given, because some systems
+  tell two cases of a folder apart (owner, 2026-12-11).
+- A test of code that reads or writes files, or that talks to a service,
+  runs against the real files in a temporary folder, or the real service,
+  through the functions that a caller uses. Only a drawn test, which runs
+  hundreds of cases, runs on values alone. This departs from rule 6 of
+  `tests.md` of the standards, a behavior is tested at the lowest kind that
+  reaches it. Where a behavior holds for a set of inputs, its test draws
+  the inputs, and the cases that matter on their own are rows of one table
+  (owner, 2026-12-11).
