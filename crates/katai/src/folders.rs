@@ -516,15 +516,13 @@ pub fn write_whole(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
     Ok(())
 }
 
-/// Reads the file at `place` whole. Returns `None` where no file is there,
-/// and fails with `Unreadable` for any other fault. It takes no lock and
-/// looks at none, because a file is replaced by a rename and a reader so
-/// sees the old file or the new one (ADR-5).
+/// Reads the file at `place` whole, or returns `None` where no file is
+/// there. Fails with `Unreadable`.
 pub fn read_whole(place: &Path) -> Result<Option<Vec<u8>>, FoldersError> {
+    // A read takes no lock, because a write replaces the file by a rename
+    // and a reader sees the old file or the new one (ADR-5).
     match fs::read(place) {
         Ok(bytes) => Ok(Some(bytes)),
-        // A missing file is an answer and no fault, because a caller such as
-        // the settings has defaults for it.
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(source) => Err(FoldersError::Unreadable {
             place: place.to_path_buf(),
@@ -533,32 +531,27 @@ pub fn read_whole(place: &Path) -> Result<Option<Vec<u8>>, FoldersError> {
     }
 }
 
-/// The suffix that names the lock file of a file, as `config.yaml.lock`
-/// beside `config.yaml`.
+/// The suffix of a lock file's name, as `config.yaml.lock` beside
+/// `config.yaml`.
 const LOCK_SUFFIX: &str = ".lock";
 
-/// A file that this process holds the lock of, with the bytes that it held
-/// when the lock was taken. Only `lock_for_edit` builds one. Dropping it
-/// gives the lock back and writes nothing.
+/// A file whose lock this process holds, with the bytes that it held when
+/// the lock was taken. Dropping it gives the lock back and writes nothing.
 #[derive(Debug)]
 pub struct LockedFile {
     place: PathBuf,
     /// The open lock file. The system gives the lock back when this handle
-    /// closes, also where the process ends without dropping it. The lock
-    /// file itself stays on the disk, one beside each file that was ever
-    /// changed this way. Were a holder to remove it, a process that
-    /// already waits would get the lock of the removed file, and a process
-    /// that comes later would make a new lock file and lock that, so both
-    /// would change the file at once.
+    /// closes, also after a crash. The lock file is never removed, because
+    /// a process that already waits would then hold the lock of the removed
+    /// file while a later one locks a new file.
     lock: File,
     bytes: Option<Vec<u8>>,
 }
 
-/// Returns the path of the lock file of the file at `place`, which lies
-/// beside the file.
+/// Returns the path of the lock file of the file at `place`.
 fn lock_file_of(place: &Path) -> PathBuf {
-    // The suffix is added to the file's whole name, so that `config.yaml`
-    // and `config.json` in one folder have two locks.
+    // The suffix follows the whole name, so `config.yaml` and `config.json`
+    // in one folder have two locks.
     let mut lock_file = place.as_os_str().to_owned();
     lock_file.push(LOCK_SUFFIX);
     PathBuf::from(lock_file)
@@ -573,30 +566,20 @@ fn lock_not_taken(lock_file: &Path) -> impl FnOnce(io::Error) -> FoldersError + 
     }
 }
 
-/// Takes the lock of the file at `place` and reads the file, for a change
-/// that reads, decides and writes back. This is the way to change a file
-/// that another process may change too. No other process that takes the
-/// same lock can read or write the file until the returned value is
-/// replaced or dropped. Waits while another holder has the lock, in another
-/// process or in another thread of this one. A thread that still holds the
-/// returned value of a file must not call this for the same file, because
-/// the call would wait for itself. Makes the file's folder where it is
-/// missing. A link at `place` is replaced by a file, as `write_whole` does,
-/// and its lock lies beside the link, so a caller that changes a file
-/// through a link resolves the link first. Fails with `FolderNotMade`,
-/// `LockNotTaken` or `Unreadable`.
+/// Takes the lock of the file at `place` and reads the file, to change a
+/// file that another process may change too. The file need not exist. The
+/// caller decides on the returned bytes and then replaces the file or
+/// drops the value. `place` must hold no link, because the write would
+/// replace the link by a file. Fails with `FolderNotMade`, `LockNotTaken`
+/// or `Unreadable`.
 pub fn lock_for_edit(place: &Path) -> Result<LockedFile, FoldersError> {
-    // We take a lock that lives in a file of its own beside the place, and
-    // read the place only once we hold it.
-    //
-    // 1. We make the folder of the place, because the lock file lies in it
-    //    and the first change of a file finds no folder.
-    // 2. We open the lock file, create it where it is missing, and take its
-    //    lock. The lock is a file of its own, because the place itself is
-    //    replaced by a rename, and a lock on the old file would not hold for
-    //    the new one.
-    // 3. We read the place under the lock, so that what the caller decides
-    //    on is what the last writer left.
+    // 1. We make the folder of the place, because the lock file lies in it.
+    // 2. We open the lock file and wait for its lock. The lock is a file of
+    //    its own, because the place itself is replaced by a rename, and a
+    //    lock on the old file would not hold for the new one. A thread that
+    //    still holds the lock of this place would wait for itself here.
+    // 3. We read the place under the lock, so that the caller decides on
+    //    what the last writer left.
 
     // 1. make the folder
     let folder = folder_of(place);
@@ -622,14 +605,13 @@ pub fn lock_for_edit(place: &Path) -> Result<LockedFile, FoldersError> {
 }
 
 impl LockedFile {
-    /// Returns the bytes that the file held when the lock was taken, or
-    /// `None` where no file was there.
+    /// Returns the bytes of the file, or `None` where no file was there.
     pub fn bytes(&self) -> Option<&[u8]> {
         self.bytes.as_deref()
     }
 
     /// Replaces the file with `bytes` and gives the lock back. Fails with
-    /// `Write` as `write_whole` does, and the lock is given back then too.
+    /// `Write`.
     pub fn replace(self, bytes: &[u8]) -> Result<(), FoldersError> {
         let written = write_whole(&self.place, bytes);
         // The lock is given back only after the rename, so the next holder
