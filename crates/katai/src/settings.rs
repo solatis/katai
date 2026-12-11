@@ -1,5 +1,6 @@
 //! katai's settings file: the three keys of the server as typed values with
-//! their defaults.
+//! their defaults, and the change of single keys that keeps the user's
+//! comments.
 
 use std::error::Error;
 use std::fmt;
@@ -10,7 +11,8 @@ use std::str::{self, FromStr};
 use url::{Host, Url};
 use yaml_edit::validator::{Severity, Validator};
 use yaml_edit::{
-    Mapping, Scalar, TextPosition, YamlError, YamlFile, YamlNode, byte_offset_to_line_column,
+    Mapping, Scalar, Sequence, TextPosition, YamlError, YamlFile, YamlNode,
+    byte_offset_to_line_column,
 };
 
 use crate::folders::{self, FoldersError};
@@ -241,14 +243,22 @@ impl fmt::Display for Mistake {
     }
 }
 
-/// What failed while katai read the settings file.
+/// What failed while katai read or changed the settings file.
 #[derive(Debug)]
 pub enum SettingsError {
     Mistake {
         file: PathBuf,
         mistake: Mistake,
     },
-    /// The folders module could not read the file.
+    /// The text that a change would write does not read as settings, so
+    /// nothing was written. The file at `file` is as it was, and the mistake
+    /// is in `text`, which katai made, and not in the user's file.
+    ChangedTextRefused {
+        file: PathBuf,
+        text: String,
+        mistake: Mistake,
+    },
+    /// The folders module could not read, lock or write the file.
     Folders(FoldersError),
 }
 
@@ -256,6 +266,11 @@ impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Mistake { file, mistake } => write!(f, "{}: {mistake}", file.display()),
+            Self::ChangedTextRefused { file, mistake, .. } => write!(
+                f,
+                "the change of {} was not written and the file is unchanged, because the text that katai made for it does not read as settings: {mistake}",
+                file.display()
+            ),
             Self::Folders(e) => write!(f, "{e}"),
         }
     }
@@ -265,7 +280,7 @@ impl Error for SettingsError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Folders(e) => Some(e),
-            Self::Mistake { .. } => None,
+            Self::Mistake { .. } | Self::ChangedTextRefused { .. } => None,
         }
     }
 }
@@ -553,11 +568,329 @@ pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
         })
 }
 
+/// A change of one key: the value that the caller read and the value that
+/// it wants.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyChange<T> {
+    pub read: T,
+    pub wanted: T,
+}
+
+/// One edit of the list of host names. Each is defined by what holds after
+/// it, so it is valid on any list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostEdit {
+    /// After it the name is listed. A new name goes to the end.
+    Add(HostName),
+    /// After it the name is not listed.
+    TakeOut(HostName),
+    /// After it `from` is not listed and `to` is, at the place of `from`
+    /// where `from` was listed and `to` was not.
+    Rename { from: HostName, to: HostName },
+}
+
+/// A change of the host names: the list that the caller read, and the edits
+/// in the order they apply.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostsChange {
+    pub read: HostNames,
+    pub edits: Vec<HostEdit>,
+}
+
+/// The keys that a caller changes. A key that is `None` is not changed. For
+/// `bind` and `public_url`, a wanted `None` takes the key out of the file,
+/// which is back to the default.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Change {
+    pub bind: Option<KeyChange<Option<BindAddress>>>,
+    pub public_url: Option<KeyChange<Option<PublicUrl>>>,
+    pub hosts: Option<HostsChange>,
+}
+
+/// What a change did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ChangeOutcome {
+    /// The file was written and now reads as these settings.
+    Written(Settings),
+    /// The change asked for what the file already holds, so nothing was
+    /// written, and the file reads as these settings.
+    Unchanged(Settings),
+}
+
+/// What a change does to the text of a file: the new text with the
+/// settings it reads as, or the same text.
+#[derive(Debug, PartialEq, Eq)]
+enum TextChange {
+    To { text: String, settings: Settings },
+    Unchanged(Settings),
+}
+
+/// Why the new text of a change could not be worked out.
+#[derive(Debug, PartialEq, Eq)]
+enum ChangeFault {
+    /// The text of the file has a mistake.
+    InFile(Mistake),
+    /// The text that the change made does not read as settings.
+    InChangedText { text: String, mistake: Mistake },
+}
+
+/// Returns the position of the entry of list `s` that reads as name `n`.
+fn position_of(s: &Sequence, n: &HostName) -> Option<usize> {
+    // The file may spell the name with capitals, so the parsed forms are
+    // compared. An entry that does not parse matches no name, and none
+    // reaches this function, because `changed_text` reads the settings
+    // first, which refuses such an entry, and every entry that an edit adds
+    // is a `HostName`. The first match is the only one, because the same
+    // read refuses a name twice.
+    s.values().position(|entry| {
+        scalar_text(&entry)
+            .and_then(|t| parse_host_name(&t))
+            .as_ref()
+            == Some(n)
+    })
+}
+
+/// Applies edit `e` to list `s` of the file's tree, entry by entry, so that
+/// the comment beside every other entry stays.
+fn apply_host_edit(s: &Sequence, e: &HostEdit) {
+    match e {
+        HostEdit::Add(n) => {
+            // A name that is listed is not added again, so the edit holds
+            // on any list and the list keeps each name once.
+            if position_of(s, n).is_none() {
+                s.push(n.as_str());
+            }
+        }
+        HostEdit::TakeOut(n) => {
+            if let Some(i) = position_of(s, n) {
+                s.remove(i);
+            }
+        }
+        // The name is already what the edit asks for. A take-out followed
+        // by an add would move the entry to the end without its comment.
+        HostEdit::Rename { from, to } if from == to => {}
+        HostEdit::Rename { from, to } => {
+            // Where `from` is listed and `to` is not, the entry is set in
+            // place, which keeps its place and the comment beside it.
+            if let (Some(i), None) = (position_of(s, from), position_of(s, to)) {
+                s.set(i, to.as_str());
+            } else {
+                apply_host_edit(s, &HostEdit::TakeOut(from.clone()));
+                apply_host_edit(s, &HostEdit::Add(to.clone()));
+            }
+        }
+    }
+}
+
+/// Says whether edit `e` leaves a name listed that an empty list does not
+/// hold.
+fn adds_a_name(e: &HostEdit) -> bool {
+    match e {
+        HostEdit::Add(_) => true,
+        HostEdit::TakeOut(_) => false,
+        HostEdit::Rename { from, to } => from != to,
+    }
+}
+
+/// Applies the edits to the `hosts` key of the `server` section.
+fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
+    let existing = value_of(server, Key::Hosts).and_then(|n| n.as_sequence().cloned());
+    // An edit that adds no name does nothing to a key with no list, so that
+    // katai writes no `hosts` that names nothing.
+    if existing.is_none() && !edits.iter().any(adds_a_name) {
+        return;
+    }
+    // A list that the file holds is kept and edited, also an empty one such
+    // as `[]`, so the comment lines around it stay. A `hosts` that is absent
+    // or has no value gets an empty list in block style, so that the names
+    // are written one per line as a user writes them, and the commented-out
+    // lines under a `hosts:` without a value stay.
+    let made = || {
+        server.set(Key::Hosts.name(), Sequence::new_pending_block());
+        server.get_sequence(Key::Hosts.name())
+    };
+    // The key holds a list here, because `made` set one where the file had
+    // none.
+    let Some(list) = existing.or_else(made) else {
+        return;
+    };
+    // The list of the file is edited and never replaced, because a new list
+    // would lose the comments inside the old one.
+    for e in edits {
+        apply_host_edit(&list, e);
+    }
+}
+
+/// Says whether change `c` puts a value into the file, as opposed to a
+/// change that only takes values out or names no key.
+fn sets_a_key(c: &Change) -> bool {
+    c.bind.as_ref().is_some_and(|k| k.wanted.is_some())
+        || c.public_url.as_ref().is_some_and(|k| k.wanted.is_some())
+        || c.hosts
+            .as_ref()
+            .is_some_and(|h| h.edits.iter().any(adds_a_name))
+}
+
+/// Makes the `server` section in the tree of a file that has none, or whose
+/// `server` has no value, and returns it.
+fn make_section(f: &YamlFile) -> Option<Mapping> {
+    let d = f.ensure_document();
+    // A file that is only `---` has a document with no mapping in it, and
+    // the document itself takes the first key.
+    if d.as_mapping().is_none() {
+        d.set(SERVER_SECTION, Mapping::new());
+    }
+    // The document holds a mapping here, because the read of the file
+    // refused every other content and the lines above made one where the
+    // document had none.
+    d.as_mapping()
+        .map(|root| root.entry(SERVER_SECTION).or_insert_mapping())
+}
+
+/// Sets key `k` of the `server` section to `wanted`, or takes the key out
+/// for `None`.
+fn set_or_take_out(server: &Mapping, k: Key, wanted: Option<String>) {
+    match wanted {
+        Some(value) => server.set(k.name(), value),
+        // The key is taken out, so that the file names only what the user
+        // set and a default is never written.
+        None => {
+            server.remove(k.name());
+        }
+    }
+}
+
+/// Applies each key that `c` names to the tree of the file.
+fn apply_change(f: &YamlFile, c: &Change) {
+    let existing = f
+        .document()
+        .and_then(|d| d.as_mapping())
+        .and_then(|root| root.get_mapping(SERVER_SECTION));
+    // A file with no content or no `server` gets the section, and its
+    // comments stay above it and, for a `server:` with only commented-out
+    // lines, below the new key. The section is made only where the change
+    // sets a key, so a change that sets nothing adds no empty `server` to
+    // the file.
+    let made = || sets_a_key(c).then(|| make_section(f)).flatten();
+    let Some(server) = existing.or_else(made) else {
+        return;
+    };
+    if let Some(k) = &c.bind {
+        let wanted = k.wanted.map(|b| b.socket_addr().to_string());
+        set_or_take_out(&server, Key::Bind, wanted);
+    }
+    if let Some(k) = &c.public_url {
+        let wanted = k.wanted.as_ref().map(|u| u.as_str().to_owned());
+        set_or_take_out(&server, Key::PublicUrl, wanted);
+    }
+    if let Some(h) = &c.hosts {
+        apply_host_edits(&server, &h.edits);
+    }
+}
+
+/// Works out what change `c` does to the text of a settings file. Returns
+/// the new text with the settings it reads as, or that the text stays the
+/// same. Fails with `InFile` where `text` has a mistake, so that a file with
+/// a mistake is not changed, and with `InChangedText` where the new text
+/// does not read as settings.
+fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
+    // We read the file's settings, change the tree and read the result
+    // back.
+    //
+    // 1. We parse the text and read its settings, so that a file with a
+    //    mistake is refused before anything changes.
+    // 2. We apply the change to the tree and write the tree as text. Where
+    //    that text is the old text, the change asked for what the file
+    //    holds, and we return that nothing changes, so that the caller
+    //    writes no file for it.
+    // 3. We read the settings from the new text and return both. The caller
+    //    then gets what a later read of the file gives. A new text that
+    //    does not read as settings is a fault of the change and not of the
+    //    user's file, so it fails with a case of its own, which carries
+    //    that text, and is never returned. No known input reaches that
+    //    case, and it guards a library that is young.
+
+    // 1. parse and read
+    let f = parse_strict_yaml(text).map_err(ChangeFault::InFile)?;
+    let in_file = parse_settings(text, &f).map_err(ChangeFault::InFile)?;
+
+    // 2. change the tree
+    apply_change(&f, c);
+    let new_text = f.to_string();
+    if new_text == text {
+        return Ok(TextChange::Unchanged(in_file));
+    }
+
+    // 3. read the result back
+    match settings_of_text(&new_text) {
+        Ok(settings) => Ok(TextChange::To {
+            text: new_text,
+            settings,
+        }),
+        Err(mistake) => Err(ChangeFault::InChangedText {
+            text: new_text,
+            mistake,
+        }),
+    }
+}
+
+/// Changes the keys that `c` names in the settings file at `file` and
+/// writes the file whole, with every comment in place. Holds the file's
+/// lock from before the read until after the write, so that two changes do
+/// not lose each other's work. Makes the file and its folder where they are
+/// missing. Returns `Unchanged`, and writes nothing, where `c` asks for
+/// what the file already holds. Fails with `Mistake` where the file has
+/// one, with `ChangedTextRefused` where the new text does not read as
+/// settings, and with `Folders` for a fault of the lock, the read or the
+/// write.
+pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, SettingsError> {
+    // We read the file again under its lock, work out the new text, and
+    // replace the file (ADR-7).
+    //
+    // 1. We take the file's lock and read the file under it, because the
+    //    caller's own read may be old, and a second change must not read
+    //    before this one wrote.
+    // 2. We work out the new text.
+    // 3. We replace the file with the new text, which also gives the lock
+    //    back. For a change that changes nothing we write nothing, and
+    //    returning drops the locked file, which gives the lock back too.
+    let mistake_in = |mistake| SettingsError::Mistake {
+        file: file.to_path_buf(),
+        mistake,
+    };
+
+    // 1. lock and read
+    let locked = folders::lock_for_edit(file).map_err(SettingsError::Folders)?;
+    let text = text_of(locked.bytes()).map_err(mistake_in)?;
+
+    // 2. work out the new text
+    let change = changed_text(text, c).map_err(|fault| match fault {
+        ChangeFault::InFile(mistake) => mistake_in(mistake),
+        ChangeFault::InChangedText { text, mistake } => SettingsError::ChangedTextRefused {
+            file: file.to_path_buf(),
+            text,
+            mistake,
+        },
+    })?;
+
+    // 3. replace the file
+    match change {
+        TextChange::To { text, settings } => {
+            locked
+                .replace(text.as_bytes())
+                .map_err(SettingsError::Folders)?;
+            Ok(ChangeOutcome::Written(settings))
+        }
+        TextChange::Unchanged(settings) => Ok(ChangeOutcome::Unchanged(settings)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
     use std::fs;
+    use std::thread;
     use tempfile::TempDir;
 
     /// Makes a temporary folder and the path of a settings file in it,
@@ -981,5 +1314,588 @@ mod tests {
                 assert!(rest.contains(&format!("`{k}`")), "{name}: {error}");
             }
         }
+    }
+
+    fn host(text: &str) -> HostName {
+        parse_host_name(text).unwrap()
+    }
+
+    /// Reads a list of host names from a text, as a caller gets one from
+    /// the settings that it read.
+    fn host_names(texts: &[&str]) -> HostNames {
+        let text = format!("server: {{hosts: [{}]}}\n", texts.join(", "));
+        settings_of_text(&text).unwrap().hosts
+    }
+
+    fn change_of_bind(read: Option<&str>, wanted: Option<&str>) -> Change {
+        Change {
+            bind: Some(KeyChange {
+                read: read.map(bind),
+                wanted: wanted.map(bind),
+            }),
+            ..Change::default()
+        }
+    }
+
+    fn change_of_public_url(read: Option<&str>, wanted: Option<&str>) -> Change {
+        Change {
+            public_url: Some(KeyChange {
+                read: read.map(public_url),
+                wanted: wanted.map(public_url),
+            }),
+            ..Change::default()
+        }
+    }
+
+    fn change_of_hosts(read: &[&str], edits: Vec<HostEdit>) -> Change {
+        Change {
+            hosts: Some(HostsChange {
+                read: host_names(read),
+                edits,
+            }),
+            ..Change::default()
+        }
+    }
+
+    fn rename(from: &str, to: &str) -> HostEdit {
+        HostEdit::Rename {
+            from: host(from),
+            to: host(to),
+        }
+    }
+
+    /// Changes the settings file and returns its text after the change.
+    /// Panics where the change writes nothing.
+    fn written_text(name: &str, file: &Path, c: &Change) -> String {
+        match change_settings(file, c) {
+            Ok(ChangeOutcome::Written(_)) => fs::read_to_string(file).unwrap(),
+            other => panic!("{name}: got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_change_of_one_key_keeps_each_comment() {
+        let before = "\
+# katai's settings
+server:
+  # where the server listens
+  bind: 127.0.0.1:5282 # loopback
+  public_url: https://katai.example.net/ # behind the proxy
+  hosts:
+    - katai.lan # the laptop
+    # the desk
+    - desk.lan # the desktop
+# the end
+";
+        // Each row names the line that its change rewrites, counted from 0,
+        // the value that the line then holds and the comment beside it.
+        let rows = [
+            (
+                "bind",
+                change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000")),
+                3,
+                "0.0.0.0:9000",
+                "# loopback",
+            ),
+            (
+                "public_url",
+                change_of_public_url(
+                    Some("https://katai.example.net/"),
+                    Some("https://other.example.net/"),
+                ),
+                4,
+                "https://other.example.net/",
+                "# behind the proxy",
+            ),
+            (
+                "a host name changed into another",
+                change_of_hosts(
+                    &["katai.lan", "desk.lan"],
+                    vec![rename("katai.lan", "laptop.lan")],
+                ),
+                6,
+                "laptop.lan",
+                "# the laptop",
+            ),
+        ];
+        for (name, change, changed, value, comment) in rows {
+            let (_tmp, file) = settings_file(Some(before));
+            let after = written_text(name, &file, &change);
+            let (old, new): (Vec<_>, Vec<_>) = (before.lines().collect(), after.lines().collect());
+            assert_eq!(new.len(), old.len(), "{name}");
+            // The expected text is the input itself: every other line is
+            // the line that the file had.
+            for (i, (o, n)) in old.iter().zip(&new).enumerate() {
+                if i == changed {
+                    assert!(n.contains(value) && n.ends_with(comment), "{name}: {n}");
+                } else {
+                    assert_eq!(n, o, "{name}");
+                }
+            }
+        }
+    }
+
+    /// Writes a settings file in flow style that names each given value,
+    /// and leaves out a key that is `None` or a list that is empty.
+    fn flow_text(bind: Option<SocketAddr>, public_url: Option<&str>, hosts: &[String]) -> String {
+        let keys = [
+            bind.map(|b| format!("bind: \"{b}\"")),
+            public_url.map(|u| format!("public_url: \"{u}\"")),
+            (!hosts.is_empty()).then(|| format!("hosts: [{}]", hosts.join(", "))),
+        ];
+        let keys: Vec<String> = keys.into_iter().flatten().collect();
+        format!("server: {{{}}}\n", keys.join(", "))
+    }
+
+    fn bind_of(a: SocketAddr) -> BindAddress {
+        bind(&a.to_string())
+    }
+
+    /// The three values of settings, for a comparison with values that a
+    /// test holds.
+    fn parts(s: &Settings) -> (Option<BindAddress>, Option<PublicUrl>, Vec<HostName>) {
+        (s.bind, s.public_url.clone(), s.hosts.as_slice().to_vec())
+    }
+
+    /// What a drawn change does with a drawn host name.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Role {
+        /// The file lists the name, and the change leaves it.
+        Stays,
+        /// The file lists the name, and the change takes it out.
+        TakenOut,
+        /// The file does not list the name, and the change adds it.
+        Added,
+    }
+
+    /// Draws up to six host names, each once and each with its role.
+    fn drawn_host_roles() -> impl Strategy<Value = Vec<(String, Role)>> {
+        let role = prop::sample::select(vec![Role::Stays, Role::TakenOut, Role::Added]);
+        prop::collection::btree_map(drawn_host_name_text(), role, 0..=6)
+            .prop_map(|m| m.into_iter().collect::<Vec<_>>())
+            .prop_shuffle()
+    }
+
+    fn with_role(names: &[(String, Role)], role: Role) -> Vec<String> {
+        let of_role = names.iter().filter(|(_, r)| *r == role);
+        of_role.map(|(n, _)| n.clone()).collect()
+    }
+
+    proptest! {
+        #[test]
+        fn a_changed_text_reads_as_the_wanted_settings(
+            bind_before in prop::option::of(drawn_socket_addr()),
+            url_before in prop::option::of(drawn_public_url_text()),
+            // An outer `None` leaves the key out of the change, and an
+            // inner `None` takes the key out of the file.
+            bind_wanted in prop::option::of(prop::option::of(drawn_socket_addr())),
+            url_wanted in prop::option::of(prop::option::of(drawn_public_url_text())),
+            hosts in drawn_host_roles(),
+            hosts_named in any::<bool>(),
+            flow in any::<bool>(),
+        ) {
+            let listed: Vec<String> =
+                hosts.iter().filter(|(_, r)| *r != Role::Added).map(|(n, _)| n.clone()).collect();
+            let text = if flow {
+                flow_text(bind_before, url_before.as_deref(), &listed)
+            } else {
+                block_text(bind_before, url_before.as_deref(), &listed)
+            };
+            let before = settings_of_text(&text).unwrap();
+            let edits = with_role(&hosts, Role::TakenOut)
+                .iter()
+                .map(|n| HostEdit::TakeOut(host(n)))
+                .chain(with_role(&hosts, Role::Added).iter().map(|n| HostEdit::Add(host(n))))
+                .collect();
+            let c = Change {
+                bind: bind_wanted.map(|w| KeyChange { read: before.bind, wanted: w.map(bind_of) }),
+                public_url: url_wanted.clone().map(|w| KeyChange {
+                    read: before.public_url.clone(),
+                    wanted: w.as_deref().map(public_url),
+                }),
+                hosts: hosts_named.then(|| HostsChange { read: before.hosts.clone(), edits }),
+            };
+            // The names that stay keep their order, and the new names
+            // follow them.
+            let hosts_after: Vec<String> = if hosts_named {
+                [with_role(&hosts, Role::Stays), with_role(&hosts, Role::Added)].concat()
+            } else {
+                listed
+            };
+            let expected = (
+                bind_wanted.map_or(before.bind, |w| w.map(bind_of)),
+                url_wanted.map_or(before.public_url.clone(), |w| w.as_deref().map(public_url)),
+                hosts_after.iter().map(|n| host(n)).collect::<Vec<_>>(),
+            );
+            match changed_text(&text, &c).unwrap() {
+                TextChange::To { text: new_text, settings } => {
+                    prop_assert_eq!(parts(&settings), expected);
+                    prop_assert_eq!(settings_of_text(&new_text).unwrap(), settings);
+                }
+                TextChange::Unchanged(settings) => {
+                    prop_assert_eq!(&settings, &before);
+                    prop_assert_eq!(parts(&settings), expected);
+                }
+            }
+        }
+    }
+
+    /// The names that a drawn edit can name. The pool is small, so that an
+    /// edit often meets a listed name.
+    const POOL: [&str; 5] = ["a.lan", "b.lan", "c.lan", "d.lan", "e.lan"];
+
+    fn drawn_host_edit() -> impl Strategy<Value = HostEdit> {
+        let name = || prop::sample::select(POOL.to_vec()).prop_map(host);
+        prop_oneof![
+            name().prop_map(HostEdit::Add),
+            name().prop_map(HostEdit::TakeOut),
+            (name(), name()).prop_map(|(from, to)| HostEdit::Rename { from, to }),
+        ]
+    }
+
+    /// Returns the names of `list` that edit `e` does not name.
+    fn not_named_by(list: &[HostName], e: &HostEdit) -> Vec<HostName> {
+        let named = |n: &HostName| match e {
+            HostEdit::Add(x) | HostEdit::TakeOut(x) => n == x,
+            HostEdit::Rename { from, to } => n == from || n == to,
+        };
+        list.iter().filter(|n| !named(n)).cloned().collect()
+    }
+
+    proptest! {
+        #[test]
+        fn host_edits_hold_their_definitions_on_any_list(
+            listed in prop::sample::subsequence(POOL.to_vec(), 0..=POOL.len()).prop_shuffle(),
+            edits in prop::collection::vec(drawn_host_edit(), 0..=6),
+        ) {
+            let listed: Vec<String> = listed.into_iter().map(str::to_owned).collect();
+            let mut text = block_text(None, None, &listed);
+            for e in edits {
+                let before = settings_of_text(&text).unwrap().hosts;
+                let c = Change {
+                    hosts: Some(HostsChange { read: before.clone(), edits: vec![e.clone()] }),
+                    ..Change::default()
+                };
+                if let TextChange::To { text: new_text, .. } = changed_text(&text, &c).unwrap() {
+                    text = new_text;
+                }
+                let after = settings_of_text(&text).unwrap().hosts;
+                let (before, after) = (before.as_slice(), after.as_slice());
+                match &e {
+                    HostEdit::Add(n) => prop_assert!(after.contains(n)),
+                    HostEdit::TakeOut(n) => prop_assert!(!after.contains(n)),
+                    HostEdit::Rename { from, to } if from == to => prop_assert_eq!(after, before),
+                    HostEdit::Rename { from, to } => {
+                        prop_assert!(!after.contains(from) && after.contains(to));
+                    }
+                }
+                // The read refuses a name twice, so a list that reads holds
+                // each name once.
+                prop_assert_eq!(not_named_by(after, &e), not_named_by(before, &e));
+            }
+        }
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one table with a row per case of an edit"
+    )]
+    fn host_edits_keep_the_comments_of_the_list() {
+        /// One change of a row: the edits, the list that the file then
+        /// reads as, and the texts that the file must still hold.
+        type Step = (
+            Vec<HostEdit>,
+            &'static [&'static str],
+            &'static [&'static str],
+        );
+        const TWO_NAMES: &str = "server:\n  hosts:\n    - a.lan # first\n    - b.lan # second\n";
+        let rows: Vec<(&str, &str, Vec<Step>)> = vec![
+            (
+                "take out a name",
+                TWO_NAMES,
+                vec![(
+                    vec![HostEdit::TakeOut(host("a.lan"))],
+                    &["b.lan"],
+                    &["- b.lan # second"],
+                )],
+            ),
+            (
+                "change a name into another",
+                TWO_NAMES,
+                vec![(
+                    vec![rename("a.lan", "c.lan")],
+                    &["c.lan", "b.lan"],
+                    &["- c.lan # first", "- b.lan # second"],
+                )],
+            ),
+            (
+                "change a name into itself",
+                TWO_NAMES,
+                vec![(
+                    vec![rename("a.lan", "a.lan")],
+                    &["a.lan", "b.lan"],
+                    &[TWO_NAMES],
+                )],
+            ),
+            (
+                "a name that the file spells with capitals",
+                "server:\n  hosts:\n    - Katai.LAN # laptop\n    - b.lan # second\n",
+                vec![(
+                    vec![HostEdit::TakeOut(host("katai.lan"))],
+                    &["b.lan"],
+                    &["- b.lan # second"],
+                )],
+            ),
+            (
+                "add to a file without hosts",
+                "server:\n  bind: 127.0.0.1:5282 # loopback\n",
+                vec![(
+                    vec![HostEdit::Add(host("a.lan")), HostEdit::Add(host("b.lan"))],
+                    &["a.lan", "b.lan"],
+                    &["bind: 127.0.0.1:5282 # loopback"],
+                )],
+            ),
+            (
+                "add to a flow list",
+                "server:\n  hosts: [a.lan] # names\n",
+                vec![(
+                    vec![HostEdit::Add(host("b.lan"))],
+                    &["a.lan", "b.lan"],
+                    &["# names"],
+                )],
+            ),
+            (
+                "add to hosts with only commented-out lines",
+                "server:\n  hosts:\n    # - old.lan\n",
+                vec![(
+                    vec![HostEdit::Add(host("a.lan"))],
+                    &["a.lan"],
+                    &["# - old.lan"],
+                )],
+            ),
+            (
+                "take out the last name, then add one",
+                "server:\n  hosts:\n    # the names\n    - a.lan\n",
+                vec![
+                    (
+                        vec![HostEdit::TakeOut(host("a.lan"))],
+                        &[],
+                        &["# the names"],
+                    ),
+                    (
+                        vec![HostEdit::Add(host("b.lan"))],
+                        &["b.lan"],
+                        &["# the names"],
+                    ),
+                ],
+            ),
+        ];
+        for (name, before, steps) in rows {
+            let (_tmp, file) = settings_file(Some(before));
+            for (edits, listed, kept) in steps {
+                let read = read_settings(&file).unwrap().hosts;
+                let c = Change {
+                    hosts: Some(HostsChange { read, edits }),
+                    ..Change::default()
+                };
+                change_settings(&file, &c).unwrap();
+                let after = fs::read_to_string(&file).unwrap();
+                assert_eq!(
+                    read_settings(&file).unwrap().hosts.as_slice(),
+                    names(listed),
+                    "{name}: {after}"
+                );
+                for k in kept {
+                    assert!(after.contains(k), "{name}: {after}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_change_keeps_the_form_of_the_file() {
+        let url = "https://katai.example.net/";
+        let rows: [(&str, &str, &[&str]); 3] = [
+            (
+                "only comments",
+                "# katai\n# no settings yet\n",
+                &["# katai\n# no settings yet\n"],
+            ),
+            (
+                "CRLF line ends",
+                "# katai\r\nserver:\r\n  bind: 127.0.0.1:5282 # loopback\r\n",
+                &["# katai\r\n", "bind: 127.0.0.1:5282 # loopback\r\n"],
+            ),
+            (
+                "server with only commented-out lines",
+                "server:\n  # bind: 127.0.0.1:5282\n  # hosts:\n",
+                &["# bind: 127.0.0.1:5282\n", "# hosts:\n"],
+            ),
+        ];
+        for (name, before, kept) in rows {
+            let (_tmp, file) = settings_file(Some(before));
+            let after = written_text(name, &file, &change_of_public_url(None, Some(url)));
+            assert_eq!(
+                read_settings(&file).unwrap().public_url,
+                Some(public_url(url)),
+                "{name}"
+            );
+            for k in kept {
+                assert!(after.contains(k), "{name}: {after:?}");
+            }
+            // A file with CRLF line ends has no line that ends without the
+            // carriage return, also not the line that the change added.
+            if before.contains("\r\n") {
+                assert!(
+                    !after.replace("\r\n", "").contains('\n'),
+                    "{name}: {after:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_first_change_makes_the_file_with_only_its_own_key() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("settings").join("config.yaml");
+        let url = "https://katai.example.net/";
+        let after = written_text("first", &file, &change_of_public_url(None, Some(url)));
+        let s = read_settings(&file).unwrap();
+        assert_eq!(s.public_url, Some(public_url(url)));
+        // No default is written, so the file names no address to bind.
+        assert_eq!(s.bind, None);
+        assert!(!after.contains("bind"), "{after}");
+    }
+
+    #[test]
+    fn a_change_that_sets_nothing_writes_nothing() {
+        let named = "server:\n  bind: 127.0.0.1:5282 # loopback\n";
+        let rows = [
+            ("no key on a missing file", None, Change::default()),
+            (
+                "a bind that is not named and stays so",
+                None,
+                change_of_bind(None, None),
+            ),
+            (
+                "a take-out of a host name on a file without hosts",
+                Some(named),
+                change_of_hosts(&[], vec![HostEdit::TakeOut(host("a.lan"))]),
+            ),
+            (
+                "a bind set to the address that the file names",
+                Some(named),
+                change_of_bind(Some("127.0.0.1:5282"), Some("127.0.0.1:5282")),
+            ),
+        ];
+        for (name, before, change) in rows {
+            let (_tmp, file) = settings_file(before);
+            let outcome = change_settings(&file, &change).unwrap();
+            assert!(
+                matches!(outcome, ChangeOutcome::Unchanged(_)),
+                "{name}: {outcome:?}"
+            );
+            // A missing file is still missing, and a file keeps its bytes.
+            assert_eq!(fs::read_to_string(&file).ok().as_deref(), before, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_change_takes_a_key_out_of_the_file() {
+        let two_keys = "\
+# top
+server:
+  bind: 127.0.0.1:5282 # loopback
+  # the address of links
+  public_url: https://katai.example.net/ # proxy
+";
+        let url = "https://katai.example.net/";
+        // Each row names the key that goes, the settings that the file then
+        // reads as, and the texts that the file must still hold.
+        let rows: [(&str, &str, Change, Settings, &[&str]); 3] = [
+            (
+                "bind",
+                two_keys,
+                change_of_bind(Some("127.0.0.1:5282"), None),
+                Settings {
+                    public_url: Some(public_url(url)),
+                    ..Settings::default()
+                },
+                &[
+                    "# top\n",
+                    "# the address of links\n",
+                    "public_url: https://katai.example.net/ # proxy\n",
+                ],
+            ),
+            (
+                "public_url",
+                two_keys,
+                change_of_public_url(Some(url), None),
+                Settings {
+                    bind: Some(bind("127.0.0.1:5282")),
+                    ..Settings::default()
+                },
+                &["# top\n", "bind: 127.0.0.1:5282 # loopback\n"],
+            ),
+            (
+                "the only key of a server that holds a comment line",
+                "server:\n  # nothing else here\n  bind: 127.0.0.1:5282\n",
+                change_of_bind(Some("127.0.0.1:5282"), None),
+                Settings::default(),
+                &["# nothing else here\n"],
+            ),
+        ];
+        for (name, before, change, expected, kept) in rows {
+            let (_tmp, file) = settings_file(Some(before));
+            let after = written_text(name, &file, &change);
+            assert_eq!(read_settings(&file).unwrap(), expected, "{name}: {after}");
+            for k in kept {
+                assert!(after.contains(k), "{name}: {after}");
+            }
+        }
+    }
+
+    #[test]
+    fn two_writers_of_different_keys_lose_no_change() {
+        // Each writer passes as `read` what its last change returned for
+        // its own key, as a caller does that changes a key again.
+        let (_tmp, file) = settings_file(None);
+        let ports = 6000..6020u16;
+        let hosts: Vec<String> = (0..20).map(|i| format!("h{i}.lan")).collect();
+        thread::scope(|s| {
+            s.spawn(|| {
+                let mut read = None;
+                for p in ports.clone() {
+                    let wanted = Some(bind_of(SocketAddr::from(([127, 0, 0, 1], p))));
+                    let c = Change {
+                        bind: Some(KeyChange { read, wanted }),
+                        ..Change::default()
+                    };
+                    let ChangeOutcome::Written(s) = change_settings(&file, &c).unwrap() else {
+                        panic!("port {p}: the change was not written");
+                    };
+                    read = s.bind;
+                }
+            });
+            s.spawn(|| {
+                let mut read = HostNames::default();
+                for h in &hosts {
+                    let edits = vec![HostEdit::Add(host(h))];
+                    let c = Change {
+                        hosts: Some(HostsChange { read, edits }),
+                        ..Change::default()
+                    };
+                    let ChangeOutcome::Written(s) = change_settings(&file, &c).unwrap() else {
+                        panic!("host {h}: the change was not written");
+                    };
+                    read = s.hosts;
+                }
+            });
+        });
+        let s = read_settings(&file).unwrap();
+        assert_eq!(s.bind, Some(bind("127.0.0.1:6019")));
+        let listed: Vec<&str> = s.hosts.as_slice().iter().map(HostName::as_str).collect();
+        assert_eq!(listed, hosts);
     }
 }
