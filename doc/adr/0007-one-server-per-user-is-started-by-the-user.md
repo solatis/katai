@@ -91,8 +91,8 @@ One server per user serves every repository, unit and session of that user
   asked for both: the settings lie in a file at one place, and "these
   things should be configurable through UI as well" (owner, 2026-12-08).
   A page of the web shows `bind`, `public_url` and `hosts` and changes
-  them. The page sends the keys that the owner changed and the state of
-  the file that it showed. The server reads the file again under the
+  them. The page sends the keys that the owner changed and, for each of
+  them, the value that it showed. The server reads the file again under the
   file's lock
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
   changes those keys and keeps the rest with its comments, and writes the
@@ -107,9 +107,10 @@ One server per user serves every repository, unit and session of that user
   - The page refuses a change that takes away the name under which its
     own request came.
   - A file that is no YAML, or that holds a known key with a value of the
-    wrong kind, is refused whole: the read fails with one line that names
-    the file, the key and what was expected, and whoever asked does not
-    start (owner, 2026-12-11).
+    wrong kind, is refused whole. The read fails with one line that names
+    the file, the key and what was expected. The command that read the
+    settings, such as the start of the server, then stops (owner,
+    2026-12-11).
   - A key that the program does not know is a mistake too, at the top of
     the file and inside `server`, so that a misspelled key does not pass
     without effect (owner, 2026-12-11).
@@ -271,16 +272,25 @@ One server per user serves every repository, unit and session of that user
 - An older katai refuses a settings file into which a newer one wrote a
   key that the older one does not know.
 - A known key with no value, such as `bind:` with nothing after it, reads
-  as if the key were absent, and a file with several YAML documents is
-  refused.
+  as if the key were absent and is no mistake, and so does `server:` with
+  no value. A user's template starts that way, with every line under a
+  key commented out.
+- A file with several YAML documents is refused.
 - `bind` takes an address and no name such as `localhost`, because a name
-  can resolve to several addresses.
-- A link that points at nothing is refused by the read and by the write,
-  so a user whose dotfiles are not checked out yet cannot start the
-  server. A hard link is not followed, because the write replaces a file
-  by a rename, and the other name of a hard link then keeps the old file.
-- An editor that saves during a change takes no lock and can lose its
-  edit.
+  can resolve to several addresses. A file whose `bind` holds a name is
+  refused as a file with a value of the wrong kind.
+- A settings file that is a link that points at nothing is refused by the
+  read and by the write, and is not taken for a missing file. The write
+  cannot know where the user wants the file, and a read that gave the
+  defaults would start the server on them without a word. So a user whose
+  dotfiles are not checked out yet cannot start the server, and no
+  command that reads the settings runs.
+- Where the settings file has a second name by a hard link, a change
+  gives the file under the settings file's name its new content, and the
+  second name keeps the old content, because the write replaces a file by
+  a rename.
+- An editor takes no lock. Where it saves the file while katai changes
+  it, between katai's read and its rename, the editor's edit can be lost.
 - The user starts `katai serve` once per login, in a terminal or under a
   program of their own, before the first command of a session. The
   overview and the README say so where they say how katai is installed.
