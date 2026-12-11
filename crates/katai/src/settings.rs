@@ -110,11 +110,17 @@ impl HostName {
 }
 
 /// Parses `text` as a host name. Returns `None` where it holds a scheme, a
-/// port, a path or a space, or is empty.
+/// port, a path or a space, or is empty. A dot at the end of a name is left
+/// out, so `katai.lan.` gives `katai.lan`.
 pub fn parse_host_name(text: &str) -> Option<HostName> {
     // The crate lowers the case and writes a name outside ASCII as punycode,
     // so `Third.LAN` and `third.lan` become one name.
-    Host::parse(text).ok().map(|h| HostName(h.to_string()))
+    let name = Host::parse(text).ok()?.to_string();
+    // The crate keeps the dot that ends a full name in DNS, and `katai.lan.`
+    // names the same host as `katai.lan`. A text that is only a dot names
+    // no host.
+    let name = name.strip_suffix('.').unwrap_or(&name);
+    (!name.is_empty()).then(|| HostName(name.to_owned()))
 }
 
 /// The address that the server binds, as the settings file can hold it: an
@@ -438,12 +444,12 @@ fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, Mistake> 
     };
     let Some(root) = d.as_mapping() else {
         // The document's own range starts at the comments above its
-        // content, so the line is that of the content itself.
+        // content, so the line is that of the content itself. A value with
+        // a tag is a list or a single value too.
         let content = d
             .as_sequence()
             .map(YamlNode::Sequence)
-            .or_else(|| d.as_scalar().map(YamlNode::Scalar))
-            .or_else(|| d.as_tagged().map(YamlNode::TaggedNode));
+            .or_else(|| d.as_scalar().map(YamlNode::Scalar));
         // A file that is only `---` has a document with no content.
         return content.map_or(Ok(None), |n| {
             Err(Mistake::RootNotMapping {
@@ -891,8 +897,9 @@ fn set_or_take_out(server: &Mapping, k: Key, wanted: Option<String>) {
     }
 }
 
-/// Applies each key that `c` names to the tree of the file.
-fn apply_change(f: &YamlFile, c: &Change) {
+/// Applies each key that `c` names to the tree of the file, which reads as
+/// `in_file`.
+fn apply_change(f: &YamlFile, c: &Change, in_file: &Settings) {
     let existing = f
         .document()
         .and_then(|d| d.as_mapping())
@@ -906,11 +913,16 @@ fn apply_change(f: &YamlFile, c: &Change) {
     let Some(server) = existing.or_else(made) else {
         return;
     };
-    if let Some(k) = &c.bind {
+    // A key whose wanted value the file already reads as stays as the file
+    // spells it. Setting it again would respell it, as `https://k.example`
+    // into `https://k.example/`, and taking out a key without a value, as
+    // `bind: # later`, would lose its line.
+    if let Some(k) = c.bind.as_ref().filter(|k| k.wanted != in_file.bind) {
         let wanted = k.wanted.map(|b| b.socket_addr().to_string());
         set_or_take_out(&server, Key::Bind, wanted);
     }
-    if let Some(k) = &c.public_url {
+    let public_url = c.public_url.as_ref();
+    if let Some(k) = public_url.filter(|k| k.wanted != in_file.public_url) {
         let wanted = k.wanted.as_ref().map(|u| u.as_str().to_owned());
         set_or_take_out(&server, Key::PublicUrl, wanted);
     }
@@ -957,7 +969,7 @@ fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
     }
 
     // 3. change the tree
-    apply_change(&f, c);
+    apply_change(&f, c, &in_file);
     let new_text = f.to_string();
     if new_text == text {
         return Ok(TextChange::Unchanged(in_file));
@@ -977,7 +989,8 @@ fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
 }
 
 /// Changes the keys that `c` names in the settings file at `file` and
-/// writes the file whole, with every comment in place. Holds the file's
+/// writes the file whole. Every comment stays in place, except the comment
+/// beside a key or a host name that the change takes out. Holds the file's
 /// lock from before the read until after the write, so that two changes do
 /// not lose each other's work. Makes the file and its folder where they are
 /// missing, and writes through a symbolic link. Returns `Refused`, and
@@ -1243,6 +1256,11 @@ mod tests {
                 only_hosts(&["katai.lan"]),
             ),
             (
+                "a host name with a dot at its end",
+                "server:\n  hosts:\n    - katai.lan.\n",
+                only_hosts(&["katai.lan"]),
+            ),
+            (
                 "the host of public_url also listed in hosts",
                 "server:\n  public_url: https://katai.example.net\n  hosts:\n    - katai.example.net\n",
                 Named {
@@ -1324,6 +1342,12 @@ mod tests {
                 Expected::NotYamlAtLine(3),
             ),
             (
+                // The second `bind` comes before the second `hosts`.
+                "two keys given twice",
+                b"server:\n  bind: 127.0.0.1:5282\n  bind: 127.0.0.1:5283\n  hosts: [a.lan]\n  hosts: [b.lan]\n",
+                Expected::NotYamlAtLine(3),
+            ),
+            (
                 "two documents",
                 b"server:\n  bind: 127.0.0.1:5282\n---\nserver:\n",
                 Expected::Is(Mistake::SeveralDocuments { line: 3 }),
@@ -1331,6 +1355,16 @@ mod tests {
             (
                 "a root that is a list",
                 b"# katai\n- server\n",
+                Expected::Is(Mistake::RootNotMapping { line: 2 }),
+            ),
+            (
+                "a root that is a single value",
+                b"# katai\nserver\n",
+                Expected::Is(Mistake::RootNotMapping { line: 2 }),
+            ),
+            (
+                "a root that is a single value with a tag",
+                b"# katai\n!!str server\n",
                 Expected::Is(Mistake::RootNotMapping { line: 2 }),
             ),
             (
@@ -1416,8 +1450,9 @@ mod tests {
     #[test]
     fn the_line_of_a_mistake_names_the_file_the_line_and_the_key() {
         // Each text opens with six comment lines, so its mistake lies on
-        // line 7, 8 or 9, and no value of a row holds one of these digits.
-        // A number found in the line of the error is then the line number.
+        // line 7, 8 or 10, and no value of a row holds one of these
+        // numbers. A number found in the line of the error is then the line
+        // number.
         let rows: [(&str, &[u8], usize, Option<&str>); 9] = [
             ("NotUtf8", b"server:\n  bind: \xff\n", 8, None),
             ("NotYaml", b"server:\n\tbind: 0.0.0.0:1\n", 8, None),
@@ -1939,6 +1974,26 @@ server:
                 change_of_hosts(&[], vec![HostEdit::TakeOut(host("a.lan"))]),
             ),
             (
+                "a host name changed into itself on a file without hosts",
+                Some(named),
+                change_of_hosts(&[], vec![rename("a.lan", "a.lan")]),
+            ),
+            (
+                // The change writes the address with a `/` at its end,
+                // which the file leaves out.
+                "a public_url set to the address that the file spells another way",
+                Some("server:\n  public_url: https://katai.example.net # proxy\n"),
+                change_of_public_url(
+                    Some("https://katai.example.net/"),
+                    Some("https://katai.example.net/"),
+                ),
+            ),
+            (
+                "a bind without a value that stays not named",
+                Some("server:\n  bind: # later\n"),
+                change_of_bind(None, None),
+            ),
+            (
                 "a bind set to the address that the file names",
                 Some(named),
                 change_of_bind(Some("127.0.0.1:5282"), Some("127.0.0.1:5282")),
@@ -2079,8 +2134,8 @@ server:
             let other =
                 settings_of_text(&block_text(other_bind, other_url.as_deref(), &other_hosts)).unwrap();
             let read = |key: usize| if stale[key] { &other } else { &in_file };
-            // Each named key asks for the value that the caller read. The
-            // refusal looks only at the `read` values.
+            // Each named key asks for the value that the caller read, so a
+            // change that is not refused has nothing to write.
             let c = Change {
                 bind: named[0].then(|| KeyChange { read: read(0).bind, wanted: read(0).bind }),
                 public_url: named[1].then(|| KeyChange {
@@ -2096,9 +2151,7 @@ server:
                 .collect();
             let outcome = changed_text(&text, &c).unwrap();
             if moved.is_empty() {
-                // The change may still write, as where it spells a value
-                // in another way than the text does.
-                prop_assert!(!matches!(outcome, TextChange::Refused(_)), "{:?}", outcome);
+                prop_assert_eq!(outcome, TextChange::Unchanged(in_file));
             } else {
                 prop_assert_eq!(
                     outcome,
@@ -2187,6 +2240,30 @@ server:
             fs::read_to_string(&target).unwrap(),
             "server:\n  bind: 0.0.0.0:9000 # loopback\n"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_may_not_be_read_is_refused_by_the_read() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().join("katai");
+        fs::create_dir(&folder).unwrap();
+        let file = folder.join("config.yaml");
+        fs::write(&file, "server:\n").unwrap();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
+        // The system lets its administrator look into every folder, so the
+        // fault exists only for another user.
+        let closed = fs::symlink_metadata(&file).is_err();
+        let got = read_settings(&file);
+        // The temporary folder can be removed only once it can be read.
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+        if closed {
+            assert!(
+                matches!(&got, Err(SettingsError::PathUnresolved { part, .. }) if *part == file),
+                "got {got:?}"
+            );
+        }
     }
 
     #[cfg(unix)]
