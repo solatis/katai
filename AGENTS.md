@@ -144,8 +144,10 @@ that repository's instruction file.
 - A value that does not depend on case, such as a host name or an email
   address, is compared without case and stored in lower case. A value is
   brought into its stored form before it is stored. A folder's path is
-  compared without case and stored as it was given, because some systems
-  tell two cases of a folder apart (owner, 2026-12-11).
+  compared without case on every system, so two paths that differ only in
+  case count as one folder. It is stored as it was given, because a system
+  that tells two cases of a folder apart finds the folder only by the given
+  spelling (owner, 2026-12-11).
 - A test of code that reads or writes files, or that talks to a service,
   runs against the real files in a temporary folder, or the real service,
   through the functions that a caller uses. Only a drawn test, which runs
