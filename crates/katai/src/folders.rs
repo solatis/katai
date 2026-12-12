@@ -373,7 +373,9 @@ pub fn resolve_checkout(p: &Path) -> Result<CheckoutPath, FoldersError> {
 /// UTF-8 with forward slashes. An event holds the folder that a session
 /// worked in as a `ResolvedPath`, and that folder may be a linked worktree
 /// (ADR-5). Only the read of a log builds one. It takes any text and does
-/// not check its form, because only katai writes a log.
+/// not check its form, because only katai writes a log. No function
+/// resolves a folder on the disk into one, so no caller of the log passes
+/// a session's folder.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ResolvedPath(String);
