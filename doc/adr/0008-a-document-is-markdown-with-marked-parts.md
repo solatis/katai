@@ -264,7 +264,7 @@ is.
 
 ### The message
 
-`katai message post <file>` posts a message, prints its number and its
+`katai message post <file>` posts a message, prints its id and its
 address, and returns
 ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)). The
 server keeps the document as it was posted, with the text of each embed and
@@ -277,7 +277,7 @@ the commit or the checkout is gone
   gave. That is read from the replies and stored nowhere. A decision
   cannot be skipped. A closed tab changes nothing (owner, 2026-12-08).
 - **A message can be revised.** A revision is a new message that names
-  the one it revises, with `--revises <number>`. Two files of one name in
+  the one it revises, with `--revises <message>`, which takes that message's id. Two files of one name in
   one thread are two messages unless the second says so. Inside a stage
   no session adds that option: a post for a review's request that
   already holds a message revises that message (below). The
@@ -378,7 +378,7 @@ the commit or the checkout is gone
   checks it against the document:
 
   ```
-  reply      31, to message 12 in the thread of unit 41, sent at 2026-12-08T14:31Z
+  reply      01a25549-5698-7c3a-9d41-5e0b6f2a8c17, to message 01a2553e-2010-7b22-8f03-2d9c41a7e650 in the thread of unit 41, sent at 2026-12-08T14:31Z
   decision   approve | changes        (where the document names decisions)
   answers    cursor-form: picked ["The last item's id"], note "..."
              another-item: skipped       (an item that the reply does not name stays as it was)
@@ -402,12 +402,12 @@ the commit or the checkout is gone
   leaves, because a remark beside an approval can reopen a plan.
 - **A session reads a reply as Markdown, by a command.** What is pushed
   into the session is a short text that names the reply and that
-  command, `katai message view` with the number of the message
+  command, `katai message view` with the id of the message
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The
   command prints the reply under its first line:
 
   ```markdown
-  katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit 41, "Paging for the feed"
+  katai: reply 01a25549-5698-7c3a-9d41-5e0b6f2a8c17 to message 01a2553e-2010-7b22-8f03-2d9c41a7e650, "The cursor of the feed", in the thread of unit 41, "Paging for the feed"
 
   ## The form of the cursor (cursor-form)
 
@@ -433,7 +433,7 @@ the commit or the checkout is gone
   `in thread 44, "Review server"`, and with the number alone where the
   thread has no title yet. The
   owner's own words have a first line of their own,
-  `katai: reply 57, the owner's own words in thread 44, "Review server"`,
+  `katai: reply 01a2a1c4-0e88-7d15-b6a2-93f04c1e7b28, the owner's own words in thread 44, "Review server"`,
   and `katai thread view` prints them. The pushed text holds that first
   line and the command that prints the reply. In the thread of a unit it
   ends with one more line, the command that resumes the unit where it
@@ -619,7 +619,7 @@ The owner picked it: "A comment stays on the revision that you read"
   into that unit's thread, and holds it from then on.
 - A post of a stage that is run again, because its answer was lost, is
   one message: where the latest message of the same request holds the
-  same bytes, the command gets the number of that message again.
+  same bytes, the command gets the id of that message again.
 - The same file posted twice outside a stage without `--revises` leaves
   two open messages. The first stays open until the owner answers or
   skips what it asks.
