@@ -112,8 +112,9 @@ forgotten at a restart is in the server's memory alone.
   one did, with the agent's name and the session's id, and where they are
   known the agent's version, its model and its reasoning effort. It
   names the folder that the session worked in, where one is known, and
-  the version of katai that wrote it (owner, 2026-12-11). Only the
-  agent's name, the session's id and katai's version are always there.
+  the version of katai that wrote it (owner, 2026-12-11). Every
+  line names katai's version. A line that names an agent always names
+  the agent's name and the session's id, and the rest may be absent.
   - An event that names no model or effort says nothing new of them: the
     state takes them from the last event of that session that named them.
   - The reasoning effort is one of katai's own scale, `none`, `minimal`,
@@ -122,7 +123,8 @@ forgotten at a restart is in the server's memory alone.
     2026-12-11).
   - An event may name its cause under `meta`: `causation`, the id of the
     event that it is a direct answer to, and `correlation`, the id of the
-    first event of that chain. An event that follows another takes the
+    first event of that chain. An event that names another as its
+    `causation` takes the
     other's `correlation`, or the other's id where it has none (owner,
     2026-12-12).
 - **Every event may carry one list of files**, `files`, and each entry
@@ -131,9 +133,10 @@ forgotten at a restart is in the server's memory alone.
   is the thread's folder, and has forward slashes. Only an event of a
   thread's log names files.
 - **A line is read strictly** (owner, 2026-12-12). A line with a field
-  that its form does not have, a line whose kind belongs in the other
-  log, and a line of a thread's log that names another thread cannot be
-  read.
+  that its form does not have cannot be read. Neither can a line of a
+  thread's log that names another thread, or a line of a thread's log
+  whose kind belongs in the log that has no thread, and the other way
+  round.
 
 - **One more log holds what belongs to no thread**, `<data>/events.jsonl`:
   a repository that a command first ran in, and a session that the program
@@ -151,7 +154,8 @@ forgotten at a restart is in the server's memory alone.
   | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                  |
   | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                            |
 
-  The first two kinds are `repository_seen` and `thread_started` (owner,
+  The first two kinds that the program has are `repository_seen` and
+  `thread_started` (owner,
   2026-12-12). A repository seen carries the name of the repository's
   folder, the path of its main checkout and its remote where one is
   known. A thread started carries nothing under `data`, because its
@@ -378,7 +382,8 @@ serialization of a projection".
   server holds the file against its digest. A file that differs, as after
   a part of a folder was put back from an older copy, is named as damaged
   with its event, and only what needs that file stops. A file whose event
-  was never written is named by nothing. Its number is not given again,
+  was never written is named by nothing, unless a later event names it
+  as a file that is already there. Its number is not given again,
   so it never lies beside another post of that number.
 - **The owner's reply to a message is also written as a Markdown file**
   into `messages/` of the thread's folder, beside the document as he saw
