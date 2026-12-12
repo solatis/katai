@@ -35,6 +35,11 @@ the adapter of each agent come here with the issues that build them.
   `uuid` crate. This departs from rule 3 of `code.md` of the standards, a
   function gets what it uses as a parameter, because no result of the
   program depends on those bits (owner, 2026-12-12).
+- A checkout's path, the folder that a session worked in and the name of a
+  repository's folder are read from a line of a log as text, without a
+  check of their form. This departs from rule 8 of `code.md` of the
+  standards, a value is checked where it enters the program, because a
+  log is taken as the program wrote it (owner, 2026-12-12).
 - Before a change of the settings is written, the new text is read back as
   settings, although no known input makes that fail. This departs from rule
   5 of `code.md` of the standards, a branch that no input reaches is
