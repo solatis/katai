@@ -223,6 +223,20 @@ fn read_thread_log(data_folder: &Path, t: &ThreadKey) -> ThreadLogRead {
     }
 }
 
+/// Adds what the open of the log at `place` cut and found missing to what
+/// the start reports.
+fn report_log(l: &mut LoadedState, place: &Path, cut: Option<Cut>, missing: Vec<MissingFile>) {
+    l.cuts.extend(cut.map(|cut| CutLog {
+        place: place.to_path_buf(),
+        cut,
+    }));
+    l.missing
+        .extend(missing.into_iter().map(|file| MissingFileOf {
+            place: place.to_path_buf(),
+            file,
+        }));
+}
+
 /// Takes what the read of the thread `t` found into what the start has
 /// built so far. Fails with `NewerVersion`.
 fn with_thread(
@@ -249,17 +263,8 @@ fn with_thread(
             l.state.threads.insert(t, ThreadState::Damaged(e));
         }
         ThreadLogRead::Opened(opened) => {
-            let place = opened.log.place().to_path_buf();
             l.state = opened.recorded.iter().fold(mem::take(&mut l.state), apply);
-            l.cuts.extend(opened.cut.map(|cut| CutLog {
-                place: place.clone(),
-                cut,
-            }));
-            l.missing
-                .extend(opened.missing.into_iter().map(|file| MissingFileOf {
-                    place: place.clone(),
-                    file,
-                }));
+            report_log(&mut l, opened.log.place(), opened.cut, opened.missing);
             // The log stays open where its thread now stands. A log whose
             // events start no thread, as one that was cut back to nothing,
             // is closed, and the start reports its folder.
@@ -299,21 +304,15 @@ pub fn load_state(data_folder: &Path) -> Result<LoadedState, StateError> {
     // 1. the log without a thread
     let root = open_root_log(data_folder).map_err(|source| StateError::RootLog { source })?;
     let root_place = root.log.place().to_path_buf();
-    let loaded = LoadedState {
+    let mut loaded = LoadedState {
         state: root.recorded.iter().fold(State::default(), apply),
         root_log: root.log,
         thread_logs: BTreeMap::new(),
-        cuts: root
-            .cut
-            .map(|cut| CutLog {
-                place: root_place,
-                cut,
-            })
-            .into_iter()
-            .collect(),
+        cuts: Vec::new(),
         missing: Vec::new(),
         folders_without_thread: Vec::new(),
     };
+    report_log(&mut loaded, &root_place, root.cut, root.missing);
 
     // 2. list the threads
     let threads = list_threads(data_folder).map_err(StateError::Folders)?;
