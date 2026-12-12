@@ -413,8 +413,8 @@ proptest! {
         let mut thread = open_thread_log(&data, &t).unwrap().log;
 
         // 2. record each event
-        // The place after the last event stands for a run that opens the
-        // logs again at no event.
+        // A place after the last event means that the logs are not opened
+        // again before the end.
         let reopen_at = reopen.index(drawn.len() + 1);
         let (mut in_root, mut in_thread, mut on_disk) = (Vec::new(), Vec::new(), Vec::new());
         for (i, (event, origin, files)) in drawn.iter().enumerate() {
