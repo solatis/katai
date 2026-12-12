@@ -9,7 +9,10 @@ use std::mem;
 use std::path::{Path, PathBuf};
 
 use crate::event::{Event, EventId, LineError, Recorded, RootLog, ThreadLog};
-use crate::folders::{CheckoutPath, FoldersError, ThreadKey, list_threads, thread_log_place};
+use crate::folders::{
+    CheckoutPath, FoldersError, ThreadKey, claim_thread_folder, list_threads, thread_log_place,
+    threads_folder,
+};
 use crate::log::{Cut, LogError, MissingFile, OpenLog, Opened, open_root_log, open_thread_log};
 
 #[cfg(test)]
@@ -86,7 +89,21 @@ pub fn apply(mut s: State, e: &Recorded) -> State {
     s
 }
 
-/// What failed at a start.
+/// Returns the number that the next thread of `repository` asks for: one
+/// more than the highest that the state knows, standing or damaged, and 1
+/// for a repository without a thread.
+pub fn next_thread_number(s: &State, repository: &str) -> u32 {
+    s.threads
+        .keys()
+        .filter(|t| t.repository == repository)
+        .map(|t| t.number)
+        .max()
+        // The addition stops at the highest number there is, and the claim
+        // of the folder then fails with `NoThreadNumberLeft`.
+        .map_or(1, |highest| highest.saturating_add(1))
+}
+
+/// What failed at a start, or at the claim of a thread's number.
 #[derive(Debug)]
 pub enum StateError {
     /// The log without a thread could not be opened, or holds a line that
@@ -95,7 +112,8 @@ pub enum StateError {
     /// A thread's log holds an event in a version that a newer katai
     /// wrote. The source names the file and the line.
     NewerVersion { thread: ThreadKey, source: LogError },
-    /// The folders code failed: the threads could not be listed.
+    /// The folders code failed. It could not list the threads, or it
+    /// could not claim a thread's folder.
     Folders(FoldersError),
 }
 
@@ -122,6 +140,27 @@ impl Error for StateError {
             Self::Folders(e) => Some(e),
         }
     }
+}
+
+/// Takes the number of a new thread of `repository` by making its folder,
+/// and returns the thread's key, whose folder `thread_folder` names. A
+/// folder that the state does not know, as after a crash before a
+/// thread's first event, keeps its number. Fails with `Folders`, as
+/// `claim_thread_folder` does.
+pub fn claim_thread(
+    data_folder: &Path,
+    s: &State,
+    repository: &str,
+) -> Result<ThreadKey, StateError> {
+    let (number, _) = claim_thread_folder(
+        &threads_folder(data_folder, repository),
+        next_thread_number(s, repository),
+    )
+    .map_err(StateError::Folders)?;
+    Ok(ThreadKey {
+        repository: repository.to_owned(),
+        number,
+    })
 }
 
 /// An end without a line feed that a start cut out of a log.
