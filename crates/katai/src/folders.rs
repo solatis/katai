@@ -371,7 +371,8 @@ pub fn resolve_checkout(p: &Path) -> Result<CheckoutPath, FoldersError> {
 
 /// The path of a folder, resolved through every link to its full form, as
 /// UTF-8 with forward slashes. An event holds the folder that a session
-/// worked in as one, which may be a linked worktree (ADR-5).
+/// worked in as one, which may be a linked worktree (ADR-5). A path that is
+/// read from a log is taken as the program wrote it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ResolvedPath(String);
@@ -475,10 +476,12 @@ fn not_flushed(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
     }
 }
 
-/// Makes `folder` with each parent that is missing, so that they survive a
-/// crash once it returns. Fails with `FolderNotMade` where a folder cannot
-/// be made, and on Linux and macOS with `FolderNotFlushed` where the
-/// folder that holds a new one cannot be flushed.
+/// Makes `folder` with each parent that is missing, so that the folders
+/// that this call makes survive a crash once it returns. A folder that is
+/// already there is not flushed again, also where an earlier call made it
+/// and was killed before its flush. Fails with `FolderNotMade` where a
+/// folder cannot be made, and on Linux and macOS with `FolderNotFlushed`
+/// where the folder that holds a new one cannot be flushed.
 pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
     // A folder survives a crash once the folder that holds it is flushed.
     //
