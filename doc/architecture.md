@@ -138,7 +138,7 @@ Every command names a thing first and what is done to it second (owner,
 | -------------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------- |
 | `katai message post <file> [--thread <thread>] [--revises <number>]` | any session          | Checks the document, reads its embeds from git, posts it into a thread, prints its number, returns |
 | `katai message post <file> --stage <stage> --unit <unit>`            | a session in a stage | The same, into the thread of the unit, for the run of that stage. A step prints this command       |
-| `katai message post <file> --for-review <number>`                    | a session in a stage | The same, for a review that a step asked for, which the approval is then read from                 |
+| `katai message post <file> --for-review <id>`                        | a session in a stage | The same, for a review that a step asked for, which the approval is then read from                 |
 | `katai message view <number>`                                        | any session          | Prints one message and each reply to it                                                            |
 | `katai thread list [--all]`                                          | any session          | Prints the threads of this repository, or of all, with what is open in each                        |
 | `katai thread view (<thread> \| --unit <unit>)`                      | any session          | Prints a thread's messages and replies in order                                                    |
@@ -174,7 +174,7 @@ with the number of its thread, and a `<thread>` that would reach it is a
 fault. A post is inside a stage exactly where its command names a stage or the
 request of a review. `--revises` names the message that a post outside a
 stage revises. A review that a step asks for is posted with
-`--for-review <number>`, the number of that request, and a second post
+`--for-review <id>`, the id of that request, and a second post
 for the same request revises the first.
 
 A command that a session or a person runs and that cannot do its work exits

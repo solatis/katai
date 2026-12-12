@@ -1,0 +1,712 @@
+//! The tests of the events, and the generators of events, which the tests
+//! of the log use too.
+
+use super::repository::drawn_repository_seen;
+use super::thread::drawn_thread_started;
+use super::*;
+use crate::folders::CheckoutPath;
+use proptest::prelude::*;
+use proptest::strategy::ValueTree;
+use proptest::test_runner::TestRunner;
+
+/// How many files a drawn event of a thread names at most. The bound is
+/// small, so that a case that writes the files to the disk stays fast.
+pub(crate) const MAX_FILES: usize = 3;
+/// How many events `every_kind_of_the_list_is_drawn` draws. `drawn_event`
+/// picks one of the two logs evenly and then one of its kinds. Each log
+/// has one kind, so 64 draws miss a kind with a chance of 2^-63.
+const DRAWS_FOR_EVERY_KIND: usize = 64;
+/// The largest gap between two drawn times, in milliseconds, which is one
+/// day. A gap of one millisecond already orders two ids, and a gap of at
+/// most a day keeps the later time inside the year 9999.
+const MAX_GAP_MS: i64 = 86_400_000;
+/// The first second of the year 9999, which a drawn time stays below. The
+/// 48 bits of an id's time reach further, and `jiff` holds no time after
+/// the year 9999.
+const YEAR_9999_S: i64 = 253_370_764_800;
+
+/// One of the two logs, for a test that draws which one it reads.
+#[derive(Clone, Debug)]
+pub(crate) enum AnyLog {
+    Root(RootLog),
+    Thread(ThreadLog),
+}
+
+/// Reads a line of whichever log `log` is.
+fn read_line(bytes: &[u8], log: &AnyLog) -> Result<Recorded, LineError> {
+    match log {
+        AnyLog::Root(l) => Recorded::from_line(bytes, l),
+        AnyLog::Thread(l) => Recorded::from_line(bytes, l),
+    }
+}
+
+/// Draws a checkout's path by reading a drawn text as JSON, as the read of
+/// a line does, because the folders code builds one only from a folder on
+/// the disk.
+pub(crate) fn a_checkout_path() -> impl Strategy<Value = CheckoutPath> {
+    "/[a-z]{1,8}(/[a-z]{1,8}){0,3}".prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
+}
+
+/// Draws a resolved path by reading a drawn text as JSON, which is the
+/// only way that one is built.
+pub(crate) fn a_resolved_path() -> impl Strategy<Value = ResolvedPath> {
+    "/[a-z]{1,8}(/[a-z]{1,8}){0,3}".prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
+}
+
+/// Draws a time from 1970 to the end of the year 9998.
+pub(crate) fn a_time() -> impl Strategy<Value = Timestamp> {
+    (0..YEAR_9999_S, 0..1_000_000_000i32).prop_map(|(s, n)| Timestamp::new(s, n).unwrap())
+}
+
+pub(crate) fn an_event_id() -> impl Strategy<Value = EventId> {
+    a_time().prop_map(EventId::at)
+}
+
+/// Draws a thread's key. The repository's name has the form that the
+/// folders code gives a repository's folder, as `feed-518cce`.
+pub(crate) fn a_thread_key() -> impl Strategy<Value = ThreadKey> {
+    ("[a-z]{1,8}-[0-9a-f]{6}", any::<u32>())
+        .prop_map(|(repository, number)| ThreadKey { repository, number })
+}
+
+fn an_effort() -> impl Strategy<Value = Effort> {
+    prop::sample::select(vec![
+        Effort::None,
+        Effort::Minimal,
+        Effort::Low,
+        Effort::Medium,
+        Effort::High,
+        Effort::XHigh,
+        Effort::Max,
+    ])
+}
+
+pub(crate) fn an_agent() -> impl Strategy<Value = Agent> {
+    (
+        "[a-z-]{1,12}",
+        "[a-z0-9-]{1,36}",
+        prop::option::of("[0-9.]{1,8}"),
+        prop::option::of("[a-z0-9-]{1,16}"),
+        prop::option::of(an_effort()),
+    )
+        .prop_map(|(name, session, version, model, effort)| Agent {
+            name,
+            session,
+            version,
+            model,
+            effort,
+        })
+}
+
+pub(crate) fn a_cause() -> impl Strategy<Value = Cause> {
+    (an_event_id(), an_event_id()).prop_map(|(causation, correlation)| Cause {
+        causation,
+        correlation,
+    })
+}
+
+/// Draws what a line holds under `meta`, with `thread` as its thread.
+fn a_meta(thread: Option<ThreadKey>) -> impl Strategy<Value = Meta> {
+    (
+        prop::option::of(an_agent()),
+        prop::option::of(a_resolved_path()),
+        prop::option::of(a_cause()),
+        "[0-9.]{1,8}",
+    )
+        .prop_map(move |(agent, folder, cause, katai)| Meta {
+            thread: thread.clone(),
+            agent,
+            folder,
+            cause,
+            katai,
+        })
+}
+
+/// Draws the path of a file in up to two folders, as `ab/c.md`.
+pub(crate) fn a_file_path() -> impl Strategy<Value = FilePath> {
+    prop::collection::vec("[a-z0-9]{1,6}", 1..=3)
+        .prop_map(|parts| FilePath::try_from(format!("{}.md", parts.join("/"))).unwrap())
+}
+
+fn a_file_ref() -> impl Strategy<Value = FileRef> {
+    (
+        a_file_path(),
+        any::<u64>(),
+        prop::collection::vec(any::<u8>(), 0..8),
+    )
+        .prop_map(|(path, size, bytes)| FileRef {
+            path,
+            size,
+            sha256: Sha256Hex::of(&bytes),
+        })
+}
+
+/// Draws an event of the log without a thread. The choice has one line
+/// per kind of that log, so a new kind is one more line.
+pub(crate) fn drawn_root_event() -> impl Strategy<Value = Event> {
+    prop_oneof![drawn_repository_seen().prop_map(Event::from)]
+}
+
+/// Draws an event of a thread's log, with one line per kind as well.
+pub(crate) fn drawn_thread_event() -> impl Strategy<Value = Event> {
+    prop_oneof![drawn_thread_started().prop_map(Event::from)]
+}
+
+pub(crate) fn drawn_event() -> impl Strategy<Value = Event> {
+    prop_oneof![drawn_root_event(), drawn_thread_event()]
+}
+
+/// Draws a recorded event of the log `log`, whose kind `event` draws. Only
+/// an event of a thread's log names files.
+pub(crate) fn a_recorded<L: Log, E: Strategy<Value = Event>>(
+    log: &L,
+    event: E,
+) -> impl Strategy<Value = Recorded> + use<L, E> {
+    let most_files = match L::WHICH {
+        WhichLog::Root => 0,
+        WhichLog::Thread => MAX_FILES,
+    };
+    (
+        a_time(),
+        a_meta(log.thread().cloned()),
+        prop::collection::vec(a_file_ref(), 0..=most_files),
+        event,
+    )
+        .prop_map(|(at, meta, files, event)| Recorded {
+            id: EventId::at(at),
+            at,
+            meta,
+            files,
+            event,
+        })
+}
+
+/// Draws a log, the one without a thread or the log of a drawn thread, and
+/// one recorded event of it.
+fn a_log_and_one_recorded() -> impl Strategy<Value = (AnyLog, Recorded)> {
+    prop_oneof![
+        a_recorded(&RootLog, drawn_root_event()).prop_map(|r| (AnyLog::Root(RootLog), r)),
+        a_thread_key().prop_flat_map(|t| {
+            let log = ThreadLog(t);
+            a_recorded(&log, drawn_thread_event())
+                .prop_map(move |r| (AnyLog::Thread(log.clone()), r))
+        }),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn a_recorded_event_reads_back_from_its_line((log, r) in a_log_and_one_recorded()) {
+        let line = r.to_line().unwrap();
+        prop_assert_eq!(line.iter().position(|b| *b == b'\n'), Some(line.len() - 1));
+        prop_assert_eq!(read_line(&line, &log).unwrap(), r);
+    }
+}
+
+/// Reads the id of an event from its text.
+fn id(text: &str) -> EventId {
+    EventId::try_from(Uuid::parse_str(text).unwrap()).unwrap()
+}
+
+const FIRST_ID: &str = "0193a1e0-7b1c-7000-8000-000000000001";
+const SECOND_ID: &str = "0193a1e0-7b1d-7000-8000-000000000002";
+const THIRD_ID: &str = "0193a1e0-7b1e-7000-8000-000000000003";
+
+/// Builds a thread started of thread 41 of `feed-518cce` with the id `i`
+/// and the cause `cause`.
+fn a_thread_started(i: &str, cause: Option<Cause>) -> Recorded {
+    Recorded {
+        id: id(i),
+        at: "2026-12-08T10:41:07Z".parse().unwrap(),
+        meta: Meta {
+            thread: Some(ThreadKey {
+                repository: "feed-518cce".to_owned(),
+                number: 41,
+            }),
+            agent: None,
+            folder: None,
+            cause,
+            katai: "0.0.0".to_owned(),
+        },
+        files: Vec::new(),
+        event: Event::ThreadStarted(ThreadStarted {}),
+    }
+}
+
+#[test]
+fn a_cause_names_the_earlier_event_and_the_first_of_its_chain() {
+    let rows = [
+        (
+            "after an event without a cause",
+            a_thread_started(SECOND_ID, None),
+            Cause {
+                causation: id(SECOND_ID),
+                correlation: id(SECOND_ID),
+            },
+        ),
+        (
+            "after an event with a cause",
+            a_thread_started(
+                THIRD_ID,
+                Some(Cause {
+                    causation: id(SECOND_ID),
+                    correlation: id(FIRST_ID),
+                }),
+            ),
+            Cause {
+                causation: id(THIRD_ID),
+                correlation: id(FIRST_ID),
+            },
+        ),
+    ];
+    for (name, earlier, expected) in rows {
+        assert_eq!(Cause::after(&earlier), expected, "{name}");
+    }
+}
+
+/// How many kinds the list of events has. A kind that is added without a
+/// higher count fails the test, because its place lies outside the row.
+const KINDS: usize = 2;
+
+/// Gives each kind its place in a row of `KINDS` flags. The match has no
+/// catch-all, so a new kind does not compile until it has a place.
+fn place_of(e: &Event) -> usize {
+    match e {
+        Event::RepositorySeen(_) => 0,
+        Event::ThreadStarted(_) => 1,
+    }
+}
+
+#[test]
+fn every_kind_of_the_list_is_drawn() {
+    // The runner's seed is fixed, so the test draws the same events at
+    // every run.
+    let mut runner = TestRunner::deterministic();
+    let mut drawn = [false; KINDS];
+    for _ in 0..DRAWS_FOR_EVERY_KIND {
+        let e = drawn_event().new_tree(&mut runner).unwrap().current();
+        drawn[place_of(&e)] = true;
+    }
+    assert_eq!(drawn, [true; KINDS]);
+}
+
+/// The case of a `LineError`, without what it carries.
+#[derive(Debug, PartialEq)]
+enum Case {
+    NotAnEvent,
+    ThreadOfOtherLog,
+    UnknownKind,
+    KindOfOtherLog,
+    NewerVersion,
+    OlderVersion,
+    FilesInRootLog,
+    NotTheKindsData,
+}
+
+fn case_of(e: &LineError) -> Case {
+    match e {
+        LineError::NotAnEvent { .. } => Case::NotAnEvent,
+        LineError::ThreadOfOtherLog { .. } => Case::ThreadOfOtherLog,
+        LineError::UnknownKind { .. } => Case::UnknownKind,
+        LineError::KindOfOtherLog { .. } => Case::KindOfOtherLog,
+        LineError::NewerVersion { .. } => Case::NewerVersion,
+        LineError::OlderVersion { .. } => Case::OlderVersion,
+        LineError::FilesInRootLog => Case::FilesInRootLog,
+        LineError::NotTheKindsData { .. } => Case::NotTheKindsData,
+    }
+}
+
+/// A repository seen, as a line of the log without a thread.
+const ROOT_LINE: &str = r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","kind":"repository_seen","v":1,"meta":{"katai":"0.0.0"},"data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}}"#;
+
+/// A thread started with every part that a line can have, as a line of the
+/// log of thread 41 of `feed-518cce`.
+const THREAD_LINE: &str = r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","kind":"thread_started","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"32a20500","effort":"medium"},"cause":{"causation":"0193a1e0-7b1d-7000-8000-000000000002","correlation":"0193a1e0-7b1e-7000-8000-000000000003"},"katai":"0.0.0"},"files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"data":{}}"#;
+
+/// Replaces `from`, which `line` holds, by `to`.
+fn changed(line: &str, from: &str, to: &str) -> String {
+    assert!(line.contains(from), "the line holds no `{from}`");
+    line.replace(from, to)
+}
+
+fn root() -> AnyLog {
+    AnyLog::Root(RootLog)
+}
+
+/// Returns the log of the thread `number` of `feed-518cce`.
+fn thread(number: u32) -> AnyLog {
+    AnyLog::Thread(ThreadLog(ThreadKey {
+        repository: "feed-518cce".to_owned(),
+        number,
+    }))
+}
+
+/// A row of the table of lines that cannot be read: its name, the log that
+/// the line is read in, the line, and the case that the read fails with.
+type UnreadableLine = (&'static str, AnyLog, String, Case);
+
+fn lines_whose_form_is_wrong() -> Vec<UnreadableLine> {
+    vec![
+        ("no json", root(), "not json".to_owned(), Case::NotAnEvent),
+        (
+            "no id",
+            root(),
+            changed(
+                ROOT_LINE,
+                r#""id":"0193a1e0-7b1c-7000-8000-000000000001","#,
+                "",
+            ),
+            Case::NotAnEvent,
+        ),
+        (
+            "no meta",
+            root(),
+            changed(ROOT_LINE, r#""meta":{"katai":"0.0.0"},"#, ""),
+            Case::NotAnEvent,
+        ),
+        (
+            "a field at the top of a line that no line has",
+            root(),
+            changed(ROOT_LINE, r#""v":1,"#, r#""v":1,"seq":4811,"#),
+            Case::NotAnEvent,
+        ),
+        (
+            "a field of meta that it does not have",
+            root(),
+            changed(
+                ROOT_LINE,
+                r#""katai":"0.0.0""#,
+                r#""katai":"0.0.0","host":"a""#,
+            ),
+            Case::NotAnEvent,
+        ),
+        (
+            "a field of agent that it does not have",
+            thread(41),
+            changed(
+                THREAD_LINE,
+                r#""effort":"medium""#,
+                r#""effort":"medium","pid":7"#,
+            ),
+            Case::NotAnEvent,
+        ),
+        (
+            "a cause with one of its two ids",
+            thread(41),
+            changed(
+                THREAD_LINE,
+                r#","correlation":"0193a1e0-7b1e-7000-8000-000000000003""#,
+                "",
+            ),
+            Case::NotAnEvent,
+        ),
+        (
+            "a field of the thread that it does not have",
+            thread(41),
+            changed(THREAD_LINE, r#""number":41"#, r#""number":41,"title":"a""#),
+            Case::NotAnEvent,
+        ),
+        (
+            "a field of a file that it does not have",
+            thread(41),
+            changed(THREAD_LINE, r#""size":3"#, r#""size":3,"mode":420"#),
+            Case::NotAnEvent,
+        ),
+    ]
+}
+
+fn lines_with_a_wrong_value() -> Vec<UnreadableLine> {
+    vec![
+        (
+            "an id that is no UUID version 7",
+            root(),
+            changed(ROOT_LINE, "7b1c-7000", "7b1c-4000"),
+            Case::NotAnEvent,
+        ),
+        (
+            "an effort outside the scale",
+            thread(41),
+            changed(THREAD_LINE, r#""effort":"medium""#, r#""effort":"extreme""#),
+            Case::NotAnEvent,
+        ),
+        (
+            "a file's path with ..",
+            thread(41),
+            changed(THREAD_LINE, "messages/a.md", "../a.md"),
+            Case::NotAnEvent,
+        ),
+        (
+            "a digest in upper case",
+            thread(41),
+            changed(THREAD_LINE, "ba7816bf", "BA7816BF"),
+            Case::NotAnEvent,
+        ),
+    ]
+}
+
+fn lines_of_another_log() -> Vec<UnreadableLine> {
+    vec![
+        (
+            "a line of thread 41 in the log of thread 42",
+            thread(42),
+            THREAD_LINE.to_owned(),
+            Case::ThreadOfOtherLog,
+        ),
+        (
+            "a line that names a thread in the log without a thread",
+            root(),
+            changed(
+                ROOT_LINE,
+                r#""meta":{"#,
+                r#""meta":{"thread":{"repository":"feed-518cce","number":41},"#,
+            ),
+            Case::ThreadOfOtherLog,
+        ),
+        (
+            "a line that names no thread in a thread's log",
+            thread(41),
+            changed(
+                THREAD_LINE,
+                r#""thread":{"repository":"feed-518cce","number":41},"#,
+                "",
+            ),
+            Case::ThreadOfOtherLog,
+        ),
+        (
+            "files in a line of the log without a thread",
+            root(),
+            changed(
+                ROOT_LINE,
+                r#""data":{"#,
+                r#""files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"data":{"#,
+            ),
+            Case::FilesInRootLog,
+        ),
+        // The data changes with the kind, so that the kind's log is the
+        // only thing that is wrong with the line.
+        (
+            "a thread started in the log without a thread",
+            root(),
+            changed(
+                ROOT_LINE,
+                r#""kind":"repository_seen","v":1,"meta":{"katai":"0.0.0"},"data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}"#,
+                r#""kind":"thread_started","v":1,"meta":{"katai":"0.0.0"},"data":{}"#,
+            ),
+            Case::KindOfOtherLog,
+        ),
+        (
+            "a repository seen in a thread's log",
+            thread(41),
+            changed(
+                THREAD_LINE,
+                r#""kind":"thread_started""#,
+                r#""kind":"repository_seen""#,
+            ),
+            Case::KindOfOtherLog,
+        ),
+    ]
+}
+
+fn lines_whose_kind_does_not_read() -> Vec<UnreadableLine> {
+    vec![
+        (
+            "a kind outside the list",
+            root(),
+            changed(ROOT_LINE, "repository_seen", "no_such_kind"),
+            Case::UnknownKind,
+        ),
+        (
+            "version 2 of a kind at version 1",
+            root(),
+            changed(ROOT_LINE, r#""v":1"#, r#""v":2"#),
+            Case::NewerVersion,
+        ),
+        (
+            "version 0 of a kind at version 1",
+            root(),
+            changed(ROOT_LINE, r#""v":1"#, r#""v":0"#),
+            Case::OlderVersion,
+        ),
+        (
+            "a field the kind does not have",
+            thread(41),
+            changed(THREAD_LINE, r#""data":{}"#, r#""data":{"number":41}"#),
+            Case::NotTheKindsData,
+        ),
+        (
+            "a field of the kind missing",
+            root(),
+            changed(ROOT_LINE, r#","checkout":"/Users/a/feed""#, ""),
+            Case::NotTheKindsData,
+        ),
+    ]
+}
+
+#[test]
+fn from_line_names_why_a_line_cannot_be_read() {
+    // Each row but the first changes one thing of a line that reads, so
+    // the two lines have to read as they are.
+    read_line(ROOT_LINE.as_bytes(), &root()).unwrap();
+    read_line(THREAD_LINE.as_bytes(), &thread(41)).unwrap();
+    let rows = [
+        lines_whose_form_is_wrong(),
+        lines_with_a_wrong_value(),
+        lines_of_another_log(),
+        lines_whose_kind_does_not_read(),
+    ]
+    .into_iter()
+    .flatten();
+    for (name, log, line, expected) in rows {
+        let got = read_line(line.as_bytes(), &log);
+        assert_eq!(
+            got.as_ref().map_err(case_of).err(),
+            Some(expected),
+            "{name}: {got:?}"
+        );
+    }
+}
+
+/// Draws a few parts of a path, among them the ones that `FilePath`
+/// refuses.
+fn path_parts() -> impl Strategy<Value = Vec<&'static str>> {
+    prop::collection::vec(
+        prop::sample::select(vec!["a", "b.md", ".", "..", "", "C:", "a:b"]),
+        1..=4,
+    )
+}
+
+fn a_separator() -> impl Strategy<Value = &'static str> {
+    prop::sample::select(vec!["/", "\\"])
+}
+
+proptest! {
+    #[test]
+    fn a_file_path_that_is_taken_stays_below_its_folder(
+        parts in path_parts(),
+        separator in a_separator(),
+    ) {
+        let text = parts.join(separator);
+        let folder = Path::new("folder");
+        // The test knows which texts are refused from the parts that it
+        // joined, and not from the text. The list below names each part
+        // of `path_parts` that makes a path refused, and the property
+        // fails for such a part that the list lacks.
+        let refused = (separator == "\\" && parts.len() > 1)
+            || parts.iter().any(|p| matches!(*p, "." | ".." | "" | "C:" | "a:b"));
+        match FilePath::try_from(text) {
+            Ok(p) => {
+                prop_assert!(!refused);
+                let below = p.below(folder);
+                prop_assert!(below.starts_with(folder));
+                prop_assert!(below.components().all(|c| c != std::path::Component::ParentDir));
+            }
+            Err(_) => prop_assert!(refused),
+        }
+    }
+}
+
+#[test]
+fn file_path_takes_a_relative_path_and_refuses_the_others() {
+    let rows = [
+        ("a file in a folder", "messages/a.md", true),
+        ("a bare name", "a.md", true),
+        ("the empty text", "", false),
+        ("a leading slash", "/a.md", false),
+        ("a trailing slash", "a/", false),
+        ("a doubled slash", "a//b", false),
+        ("a leading .", "./a", false),
+        ("a leading ..", "../a", false),
+        ("a .. in the middle", "a/../b", false),
+        ("a backslash", "a\\b", false),
+        ("a drive", "C:/a.md", false),
+        ("a colon in a name", "a:b", false),
+    ];
+    for (name, text, taken) in rows {
+        assert_eq!(FilePath::try_from(text.to_owned()).is_ok(), taken, "{name}");
+    }
+}
+
+#[test]
+fn sha256_hex_takes_64_lower_case_hex_characters() {
+    let rows = [
+        (
+            "64 characters of 0-9a-f",
+            "0123456789abcdef".repeat(4),
+            true,
+        ),
+        ("63 characters", "a".repeat(63), false),
+        ("65 characters", "a".repeat(65), false),
+        ("an upper-case A", format!("A{}", "a".repeat(63)), false),
+        ("a g", format!("g{}", "a".repeat(63)), false),
+    ];
+    for (name, text, taken) in rows {
+        assert_eq!(Sha256Hex::try_from(text).is_ok(), taken, "{name}");
+    }
+}
+
+proptest! {
+    #[test]
+    fn an_event_id_made_later_sorts_later(earlier in a_time(), gap in 1..MAX_GAP_MS) {
+        let later = earlier + jiff::SignedDuration::from_millis(gap);
+        prop_assert!(EventId::at(earlier) < EventId::at(later));
+    }
+}
+
+#[test]
+fn an_event_id_before_1970_has_the_time_of_1970() {
+    let before: Timestamp = "1969-12-31T23:59:59Z".parse().unwrap();
+    let in_the_id = EventId::at(before).0.get_timestamp().unwrap().to_unix();
+    assert_eq!(in_the_id, (0, 0));
+}
+
+#[test]
+fn a_line_is_written_with_the_names_that_the_record_shows() {
+    let r = Recorded {
+        id: id(FIRST_ID),
+        at: "2026-12-08T10:41:07Z".parse().unwrap(),
+        meta: Meta {
+            thread: Some(ThreadKey {
+                repository: "feed-518cce".to_owned(),
+                number: 41,
+            }),
+            agent: Some(Agent {
+                name: "claude-code".to_owned(),
+                session: "32a20500".to_owned(),
+                version: Some("2.1.345".to_owned()),
+                model: Some("a-model".to_owned()),
+                effort: Some(Effort::XHigh),
+            }),
+            // Only the read of JSON builds a `ResolvedPath`, as the read of
+            // a line does.
+            folder: Some(
+                serde_json::from_value(Value::String("/Users/a/feed".to_owned())).unwrap(),
+            ),
+            cause: Some(Cause {
+                causation: id(SECOND_ID),
+                correlation: id(THIRD_ID),
+            }),
+            katai: "0.0.0".to_owned(),
+        },
+        files: vec![FileRef {
+            path: FilePath::try_from("messages/a.md".to_owned()).unwrap(),
+            size: 3,
+            sha256: Sha256Hex::of(b"abc"),
+        }],
+        event: Event::ThreadStarted(ThreadStarted {}),
+    };
+    // The digest is the published SHA-256 of `abc` (FIPS 180-2, appendix
+    // B.1).
+    let expected = concat!(
+        r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","#,
+        r#""kind":"thread_started","v":1,"#,
+        r#""meta":{"thread":{"repository":"feed-518cce","number":41},"#,
+        r#""agent":{"name":"claude-code","session":"32a20500","version":"2.1.345","model":"a-model","effort":"xhigh"},"#,
+        r#""folder":"/Users/a/feed","#,
+        r#""cause":{"causation":"0193a1e0-7b1d-7000-8000-000000000002","correlation":"0193a1e0-7b1e-7000-8000-000000000003"},"#,
+        r#""katai":"0.0.0"},"#,
+        r#""files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"#,
+        r#""data":{}}"#,
+        "\n",
+    );
+    assert_eq!(String::from_utf8(r.to_line().unwrap()).unwrap(), expected);
+}

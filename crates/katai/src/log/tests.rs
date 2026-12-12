@@ -1,0 +1,680 @@
+//! The tests of the log. Each runs on real files in a temporary folder.
+
+use super::*;
+use crate::event::tests::{
+    AnyLog, MAX_FILES, a_cause, a_recorded, a_resolved_path, a_thread_key, a_time, an_agent,
+    drawn_event, drawn_root_event, drawn_thread_event,
+};
+use crate::event::{Event, ThreadStarted};
+use crate::folders::{claim_thread_folder, thread_folder, threads_folder};
+use proptest::prelude::*;
+use proptest::sample::Index;
+use std::fs;
+use std::ops::Range;
+use tempfile::TempDir;
+
+/// The count of events of a drawn log stays below this. This bound and
+/// the two below it are small, so that a case on real files stays fast.
+const MAX_EVENTS: usize = 6;
+/// How many cases a property on real files runs, fewer than the default
+/// of 256, because each case writes and syncs files.
+const CASES_ON_DISK: u32 = 48;
+/// The count of events that the property of the append records stays
+/// below this.
+const MAX_APPENDS: usize = 6;
+/// How many bytes a drawn file has at most.
+const MAX_FILE_BYTES: usize = 16;
+
+/// Draws a log, the one without a thread or the log of a drawn thread, and
+/// a list of recorded events of that log.
+fn a_log_and_its_recorded(count: Range<usize>) -> impl Strategy<Value = (AnyLog, Vec<Recorded>)> {
+    let of_a_thread = count.clone();
+    prop_oneof![
+        prop::collection::vec(a_recorded(&RootLog, drawn_root_event()), count)
+            .prop_map(|r| (AnyLog::Root(RootLog), r)),
+        a_thread_key().prop_flat_map(move |t| {
+            let log = ThreadLog(t);
+            prop::collection::vec(a_recorded(&log, drawn_thread_event()), of_a_thread.clone())
+                .prop_map(move |r| (AnyLog::Thread(log.clone()), r))
+        }),
+    ]
+}
+
+/// Returns the place of whichever log `log` is, below `data_folder`.
+fn place_of(data_folder: &Path, log: &AnyLog) -> PathBuf {
+    match log {
+        AnyLog::Root(_) => root_log_place(data_folder),
+        AnyLog::Thread(l) => thread_log_place(data_folder, &l.0),
+    }
+}
+
+/// Opens whichever log `log` is, and returns its events and its cut.
+fn open_any(data_folder: &Path, log: &AnyLog) -> Result<(Vec<Recorded>, Option<Cut>), LogError> {
+    match log {
+        AnyLog::Root(_) => open_root_log(data_folder).map(|o| (o.recorded, o.cut)),
+        AnyLog::Thread(l) => open_thread_log(data_folder, &l.0).map(|o| (o.recorded, o.cut)),
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn a_log_cut_at_any_byte_gives_the_events_of_its_whole_lines_on_disk(
+        (log, recorded) in a_log_and_its_recorded(0..MAX_EVENTS),
+        cut in any::<Index>(),
+    ) {
+        // The test writes the lines of the drawn events up to a drawn byte
+        // into the log's file, as a crash in the middle of a write leaves
+        // it, and opens the log twice.
+        //
+        // 1. It works out from the drawn byte which lines are whole and
+        //    what the open has to cut.
+        // 2. It writes the bytes up to the drawn byte into the log's file.
+        // 3. It opens the log and compares the events, the cut and the
+        //    file.
+        // 4. It opens the log again. The second open finds the log as the
+        //    first left it, so it reads the same events and cuts nothing.
+
+        // 1. work out the whole lines and the cut
+        let lines: Vec<Vec<u8>> = recorded.iter().map(|r| r.to_line().unwrap()).collect();
+        let bytes = lines.concat();
+        // The place is any byte from 0 to the length, both included, so an
+        // empty log and an uncut log are drawn too.
+        let place_of_cut = cut.index(bytes.len() + 1);
+        // A line is whole where it ends at or before the place. The test
+        // adds up the lengths of the lines that it wrote, and searches no
+        // line feed.
+        let mut end = 0;
+        let whole_lines = lines
+            .iter()
+            .take_while(|l| {
+                end += l.len();
+                end <= place_of_cut
+            })
+            .count();
+        let whole_bytes: usize = lines[..whole_lines].iter().map(Vec::len).sum();
+        let expected_cut = (place_of_cut > whole_bytes).then(|| Cut {
+            offset: whole_bytes as u64,
+            length: (place_of_cut - whole_bytes) as u64,
+        });
+
+        // 2. write the cut file
+        let tmp = TempDir::new().unwrap();
+        let place = place_of(tmp.path(), &log);
+        fs::create_dir_all(folder_of(&place)).unwrap();
+        fs::write(&place, &bytes[..place_of_cut]).unwrap();
+
+        // 3. open and compare
+        let (events, cut) = open_any(tmp.path(), &log).unwrap();
+        prop_assert_eq!(&events[..], &recorded[..whole_lines]);
+        prop_assert_eq!(cut, expected_cut);
+        prop_assert_eq!(fs::read(&place).unwrap(), &bytes[..whole_bytes]);
+
+        // 4. open again
+        let (events_again, cut_again) = open_any(tmp.path(), &log).unwrap();
+        prop_assert_eq!(events_again, events);
+        prop_assert_eq!(cut_again, None);
+    }
+}
+
+/// Names the thread `number` of a repository whose folder is named
+/// `feed-518cce`. The name has the form of a repository's folder, and no
+/// test depends on its hex characters.
+fn thread_of_feed(number: u32) -> ThreadKey {
+    ThreadKey {
+        repository: "feed-518cce".to_owned(),
+        number,
+    }
+}
+
+#[test]
+fn a_thread_log_without_its_folder_is_not_opened_on_disk() {
+    let tmp = TempDir::new().unwrap();
+    let t = thread_of_feed(41);
+    assert!(matches!(
+        open_thread_log(tmp.path(), &t),
+        Err(LogError::NotOpened { .. })
+    ));
+    // The open makes no folder for a thread that nobody claimed.
+    assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0);
+}
+
+/// Copies the curated log `name` to `place`, and returns its bytes.
+fn copy_fixture(name: &str, place: &Path) -> Vec<u8> {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join("logs")
+        .join(name);
+    let bytes = fs::read(fixture).unwrap();
+    fs::write(place, &bytes).unwrap();
+    bytes
+}
+
+/// Makes the folder of thread 41 of `feed-518cce` in a temporary data
+/// folder, as the claim of the thread's number does.
+fn a_claimed_thread() -> (TempDir, ThreadKey) {
+    let tmp = TempDir::new().unwrap();
+    let t = thread_of_feed(41);
+    claim_thread_folder(&threads_folder(tmp.path(), &t.repository), t.number).unwrap();
+    (tmp, t)
+}
+
+#[test]
+fn open_thread_log_names_a_file_that_is_gone_on_disk() {
+    let (tmp, t) = a_claimed_thread();
+    copy_fixture("missing-file.jsonl", &thread_log_place(tmp.path(), &t));
+    let o = open_thread_log(tmp.path(), &t).unwrap();
+    assert_eq!(o.recorded.len(), 1);
+    assert_eq!(
+        o.missing,
+        [MissingFile {
+            event_id: o.recorded[0].id,
+            path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
+        }]
+    );
+}
+
+/// What a row of the table of curated logs expects of the open.
+enum Expected {
+    /// The log reads as `events` events. With `cut`, the open cuts what
+    /// follows the last of their lines, and without it the file stays.
+    Events { events: usize, cut: bool },
+    /// The line `line`, counted from 1, cannot be read, because its kind
+    /// is not known or for another reason, and the file stays as it was.
+    UnreadableLine { line: usize, unknown_kind: bool },
+}
+
+#[test]
+fn open_root_log_reads_each_curated_log_on_disk() {
+    let rows = [
+        (
+            "empty.jsonl",
+            Expected::Events {
+                events: 0,
+                cut: false,
+            },
+        ),
+        (
+            "cut-mid-line.jsonl",
+            Expected::Events {
+                events: 2,
+                cut: true,
+            },
+        ),
+        // The server never answered for a line without its line feed, so
+        // the open cuts it although its JSON is whole.
+        (
+            "whole-json-no-line-feed.jsonl",
+            Expected::Events {
+                events: 2,
+                cut: true,
+            },
+        ),
+        (
+            "unreadable-line.jsonl",
+            Expected::UnreadableLine {
+                line: 2,
+                unknown_kind: false,
+            },
+        ),
+        (
+            "unknown-kind.jsonl",
+            Expected::UnreadableLine {
+                line: 2,
+                unknown_kind: true,
+            },
+        ),
+    ];
+    for (name, expected) in rows {
+        let tmp = TempDir::new().unwrap();
+        let before = copy_fixture(name, &root_log_place(tmp.path()));
+        let opened = open_root_log(tmp.path());
+        let after = fs::read(root_log_place(tmp.path())).unwrap();
+        match (opened, expected) {
+            (Ok(o), Expected::Events { events, cut }) => {
+                assert_eq!(o.recorded.len(), events, "{name}");
+                // What stays in the file are the lines of the events: one
+                // piece per event when the file is split after each line
+                // feed, and no byte after the last line feed. The cut
+                // names the rest of what the file held.
+                assert!(before.starts_with(&after), "{name}");
+                assert_eq!(
+                    after.split_inclusive(|b| *b == b'\n').count(),
+                    events,
+                    "{name}"
+                );
+                assert!(after.last().is_none_or(|b| *b == b'\n'), "{name}");
+                let rest = Cut {
+                    offset: after.len() as u64,
+                    length: (before.len() - after.len()) as u64,
+                };
+                assert_eq!(o.cut.is_some(), cut, "{name}");
+                assert!(o.cut.is_none_or(|c| c == rest), "{name}");
+            }
+            (
+                Err(LogError::UnreadableLine {
+                    line: got, source, ..
+                }),
+                Expected::UnreadableLine { line, unknown_kind },
+            ) => {
+                assert_eq!(got, line, "{name}");
+                assert_eq!(
+                    matches!(source, LineError::UnknownKind { .. }),
+                    unknown_kind,
+                    "{name}: {source:?}"
+                );
+                assert_eq!(after, before, "{name}");
+            }
+            (got, _) => panic!("{name}: got {got:?}"),
+        }
+    }
+}
+
+/// What the caller of an append knows of an event, as a test draws it: the
+/// time, the agent, the folder that the session worked in and the cause.
+/// The append takes an `Origin`, which cannot be copied, so the test
+/// builds one from the tuple and keeps the tuple to compare.
+type DrawnOrigin = (
+    Timestamp,
+    Option<Agent>,
+    Option<ResolvedPath>,
+    Option<Cause>,
+);
+
+fn an_origin() -> impl Strategy<Value = DrawnOrigin> {
+    (
+        a_time(),
+        prop::option::of(an_agent()),
+        prop::option::of(a_resolved_path()),
+        prop::option::of(a_cause()),
+    )
+}
+
+fn origin_of(d: &DrawnOrigin) -> Origin {
+    let (at, agent, folder, cause) = d.clone();
+    Origin {
+        at,
+        agent,
+        folder,
+        cause,
+    }
+}
+
+/// Returns what a line holds under `meta` for an event of the log of
+/// `thread` whose caller knew `d`.
+fn meta_expected(thread: Option<&ThreadKey>, d: &DrawnOrigin) -> Meta {
+    let (_, agent, folder, cause) = d.clone();
+    Meta {
+        thread: thread.cloned(),
+        agent,
+        folder,
+        cause,
+        katai: env!("CARGO_PKG_VERSION").to_owned(),
+    }
+}
+
+/// A file of a drawn event: the folder below the log's folder that it
+/// lies in, or none, its bytes, and whether it lies there before the
+/// append or the event brings it.
+#[derive(Clone, Debug)]
+struct DrawnFile {
+    folder: Option<String>,
+    bytes: Vec<u8>,
+    already_there: bool,
+}
+
+fn event_files() -> impl Strategy<Value = Vec<DrawnFile>> {
+    prop::collection::vec(
+        (
+            prop::option::of("[a-z]{1,4}"),
+            prop::collection::vec(any::<u8>(), 0..=MAX_FILE_BYTES),
+            any::<bool>(),
+        )
+            .prop_map(|(folder, bytes, already_there)| DrawnFile {
+                folder,
+                bytes,
+                already_there,
+            }),
+        0..=MAX_FILES,
+    )
+}
+
+/// Names the file `file` of the event `event`, as `ab/e2f0.md`. The name
+/// holds both numbers, so no two files of a run share a path, and a
+/// folder's name has no digit, so no file's path is a folder of another.
+fn path_of(event: usize, file: usize, f: &DrawnFile) -> FilePath {
+    let name = format!("e{event}f{file}.md");
+    let text = match &f.folder {
+        Some(folder) => format!("{folder}/{name}"),
+        None => name,
+    };
+    FilePath::try_from(text).unwrap()
+}
+
+/// Prepares the files of the event `event` for an append to the log in
+/// `folder`: writes each file that is already there, and returns each
+/// file as the append takes it, and its path with its bytes.
+fn given_files(
+    folder: &Path,
+    event: usize,
+    files: &[DrawnFile],
+) -> (Vec<EventFile>, Vec<(FilePath, Vec<u8>)>) {
+    files
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            let path = path_of(event, i, f);
+            let given = if f.already_there {
+                let place = path.below(folder);
+                fs::create_dir_all(folder_of(&place)).unwrap();
+                fs::write(&place, &f.bytes).unwrap();
+                EventFile::Existing { path: path.clone() }
+            } else {
+                EventFile::New {
+                    path: path.clone(),
+                    bytes: f.bytes.clone(),
+                }
+            };
+            (given, (path, f.bytes.clone()))
+        })
+        .unzip()
+}
+
+/// Opens the log without a thread and the log of the thread `t`.
+fn open_both(data_folder: &Path, t: &ThreadKey) -> (Opened<RootLog>, Opened<ThreadLog>) {
+    (
+        open_root_log(data_folder).unwrap(),
+        open_thread_log(data_folder, t).unwrap(),
+    )
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn appended_events_and_their_files_are_read_back_on_disk(
+        drawn in prop::collection::vec((drawn_event(), an_origin(), event_files()), 0..MAX_APPENDS),
+        reopen in any::<Index>(),
+    ) {
+        // The test records the drawn events in the two logs of a data
+        // folder and reads both logs back.
+        //
+        // 1. It opens the log without a thread in a data folder that is
+        //    not there, claims the folder of one thread and opens that
+        //    thread's log.
+        // 2. It records each event through the `append` of its own log.
+        //    At a drawn place it opens both logs again, as a restart of
+        //    the server does, and records the remaining events in the
+        //    logs that it then holds.
+        // 3. It opens both logs once more and compares what they hold
+        //    with what each `append` returned.
+
+        // 1. open the two logs
+        let tmp = TempDir::new().unwrap();
+        let data = tmp.path().join("data");
+        let t = thread_of_feed(1);
+        let mut root = open_root_log(&data).unwrap().log;
+        let claimed = claim_thread_folder(&threads_folder(&data, &t.repository), t.number).unwrap();
+        // The claim made the thread's folder below `threads_folder`, and
+        // the open looks for the log below `thread_folder`. The two
+        // functions have to give one path, or the open finds no folder.
+        let folder = thread_folder(&data, &t);
+        prop_assert_eq!(claimed, (t.number, folder.clone()));
+        let mut thread = open_thread_log(&data, &t).unwrap().log;
+
+        // 2. record each event
+        // A place after the last event means that the logs are not opened
+        // again before the end.
+        let reopen_at = reopen.index(drawn.len() + 1);
+        let (mut in_root, mut in_thread, mut on_disk) = (Vec::new(), Vec::new(), Vec::new());
+        for (i, (event, origin, files)) in drawn.iter().enumerate() {
+            if i == reopen_at {
+                let (r, th) = open_both(&data, &t);
+                (root, thread) = (r.log, th.log);
+            }
+            // The match has no catch-all, so a new kind does not compile
+            // until this test records it through its log.
+            let r = match event.clone() {
+                // An event of the log without a thread names no file, so
+                // its drawn files go unused.
+                Event::RepositorySeen(k) => {
+                    let (log, r) = root.append(k, origin_of(origin)).unwrap();
+                    root = log;
+                    prop_assert_eq!(&r.meta, &meta_expected(None, origin));
+                    in_root.push(r.clone());
+                    r
+                }
+                Event::ThreadStarted(k) => {
+                    let (given, expected) = given_files(&folder, i, files);
+                    let (log, r) = thread.append(k, origin_of(origin), given).unwrap();
+                    thread = log;
+                    prop_assert_eq!(&r.meta, &meta_expected(Some(&t), origin));
+                    // The digest has a test of its own, on bytes whose
+                    // SHA-256 is published.
+                    let named: Vec<_> = r.files.iter().map(|f| (f.path.clone(), f.size)).collect();
+                    let brought: Vec<_> =
+                        expected.iter().map(|(p, b)| (p.clone(), b.len() as u64)).collect();
+                    prop_assert_eq!(named, brought);
+                    on_disk.extend(expected);
+                    in_thread.push(r.clone());
+                    r
+                }
+            };
+            prop_assert_eq!(r.at, origin.0);
+        }
+
+        // 3. read both logs back
+        let (root, thread) = open_both(&data, &t);
+        prop_assert_eq!(root.recorded, in_root);
+        prop_assert_eq!(thread.recorded, in_thread);
+        prop_assert_eq!((root.cut, thread.cut), (None, None));
+        prop_assert_eq!((root.missing, thread.missing), (Vec::new(), Vec::new()));
+        for (path, bytes) in on_disk {
+            prop_assert_eq!(fs::read(path.below(&folder)).unwrap(), bytes);
+        }
+    }
+}
+
+/// Makes the folder of thread 41 of `feed-518cce` in a temporary data
+/// folder and opens the thread's log.
+fn a_thread_log() -> (TempDir, ThreadKey, OpenLog<ThreadLog>) {
+    let (tmp, t) = a_claimed_thread();
+    let log = open_thread_log(tmp.path(), &t).unwrap().log;
+    (tmp, t, log)
+}
+
+fn at_a_fixed_time() -> Origin {
+    Origin {
+        at: "2026-12-08T10:41:07Z".parse().unwrap(),
+        agent: None,
+        folder: None,
+        cause: None,
+    }
+}
+
+fn file_path(text: &str) -> FilePath {
+    FilePath::try_from(text.to_owned()).unwrap()
+}
+
+#[test]
+fn an_appended_file_is_named_with_its_size_and_sha256_on_disk() {
+    let (_tmp, _, log) = a_thread_log();
+    let brought = EventFile::New {
+        path: file_path("messages/a.md"),
+        bytes: b"abc".to_vec(),
+    };
+    let (_, r) = log
+        .append(ThreadStarted {}, at_a_fixed_time(), vec![brought])
+        .unwrap();
+    // The published SHA-256 of `abc` (FIPS 180-2, appendix B.1).
+    let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    assert_eq!(
+        r.files,
+        [FileRef {
+            path: file_path("messages/a.md"),
+            size: 3,
+            sha256: Sha256Hex::try_from(digest.to_owned()).unwrap(),
+        }]
+    );
+}
+
+/// What a thread's folder holds before the append of a row, beside the
+/// log: nothing, a plain file at a path, or the file that an earlier
+/// event brought to a path. The file holds the bytes `first`.
+enum Before {
+    Nothing,
+    PlainFile(&'static str),
+    EarlierEvent(&'static str),
+}
+
+/// The case that an append fails with, without what it carries.
+#[derive(Debug, PartialEq)]
+enum Refused {
+    Folders,
+    PlaceTaken,
+    NamedFileNotThere,
+}
+
+#[test]
+fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
+    // Each row appends an event whose file the log refuses, to a thread's
+    // log of its own.
+    //
+    // 1. The test puts into the thread's folder what the row says lies
+    //    there before.
+    // 2. It appends the row's event and expects the row's refusal.
+    // 3. It compares the log and the file that lay there before with what
+    //    they were. The refused event left no byte in the log, because
+    //    its files come before its line. A file that lay in the folder
+    //    before is as it was, because a new file is refused where one
+    //    lies.
+    let brings = |path: &str| EventFile::New {
+        path: file_path(path),
+        bytes: b"second".to_vec(),
+    };
+    let names = |path: &str| EventFile::Existing {
+        path: file_path(path),
+    };
+    let rows = [
+        (
+            "a folder that cannot be made",
+            Before::PlainFile("messages"),
+            vec![brings("messages/a.md")],
+            Refused::Folders,
+        ),
+        (
+            "the log itself",
+            Before::Nothing,
+            vec![brings("events.jsonl")],
+            Refused::PlaceTaken,
+        ),
+        (
+            "the file of an earlier event",
+            Before::EarlierEvent("messages/a.md"),
+            vec![brings("messages/a.md")],
+            Refused::PlaceTaken,
+        ),
+        (
+            "one path twice in one event",
+            Before::Nothing,
+            vec![brings("messages/b.md"), brings("messages/b.md")],
+            Refused::PlaceTaken,
+        ),
+        (
+            "a named file that is not there",
+            Before::Nothing,
+            vec![names("messages/c.md")],
+            Refused::NamedFileNotThere,
+        ),
+        // The file of the earlier event made the folder `messages`, which
+        // the row then names as a file.
+        (
+            "a named file that is a folder",
+            Before::EarlierEvent("messages/a.md"),
+            vec![names("messages")],
+            Refused::NamedFileNotThere,
+        ),
+    ];
+    for (name, before, files, expected) in rows {
+        // 1. put what lies there before
+        let (tmp, t, log) = a_thread_log();
+        let folder = log.folder().to_path_buf();
+        let (log, events_before, kept) = match before {
+            Before::Nothing => (log, 0, None),
+            Before::PlainFile(p) => {
+                fs::write(folder.join(p), b"first").unwrap();
+                (log, 0, Some(p))
+            }
+            Before::EarlierEvent(p) => {
+                let earlier = EventFile::New {
+                    path: file_path(p),
+                    bytes: b"first".to_vec(),
+                };
+                let (log, _) = log
+                    .append(ThreadStarted {}, at_a_fixed_time(), vec![earlier])
+                    .unwrap();
+                (log, 1, Some(p))
+            }
+        };
+        let log_before = fs::read(thread_log_place(tmp.path(), &t)).unwrap();
+
+        // 2. append and expect the refusal
+        let refused = match log.append(ThreadStarted {}, at_a_fixed_time(), files) {
+            Err(LogError::Folders(_)) => Refused::Folders,
+            Err(LogError::PlaceTaken { .. }) => Refused::PlaceTaken,
+            Err(LogError::NamedFileNotThere { .. }) => Refused::NamedFileNotThere,
+            got => panic!("{name}: got {got:?}"),
+        };
+        assert_eq!(refused, expected, "{name}");
+
+        // 3. compare the log and the file
+        let log_after = fs::read(thread_log_place(tmp.path(), &t)).unwrap();
+        assert_eq!(log_after, log_before, "{name}");
+        let o = open_thread_log(tmp.path(), &t).unwrap();
+        assert_eq!((o.recorded.len(), o.cut), (events_before, None), "{name}");
+        if let Some(p) = kept {
+            assert_eq!(fs::read(folder.join(p)).unwrap(), b"first", "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
+    // A file that was written for an event that was then refused takes
+    // its path. A failed append takes the log with it, so each further
+    // append opens the log again.
+    //
+    // 1. An event brings one path twice. Its first file is written before
+    //    the second is refused, and no event names it.
+    // 2. An event that brings the path again is refused.
+    // 3. An event that names the file as already there is taken.
+
+    // 1. bring one path twice
+    let (tmp, t, log) = a_thread_log();
+    let brings = || EventFile::New {
+        path: file_path("messages/b.md"),
+        bytes: b"second".to_vec(),
+    };
+    let refused = log.append(
+        ThreadStarted {},
+        at_a_fixed_time(),
+        vec![brings(), brings()],
+    );
+    assert!(matches!(refused, Err(LogError::PlaceTaken { .. })));
+
+    // 2. bring the path again
+    let log = open_thread_log(tmp.path(), &t).unwrap().log;
+    let again = log.append(ThreadStarted {}, at_a_fixed_time(), vec![brings()]);
+    assert!(matches!(again, Err(LogError::PlaceTaken { .. })));
+
+    // 3. name the file as already there
+    let log = open_thread_log(tmp.path(), &t).unwrap().log;
+    let named = EventFile::Existing {
+        path: file_path("messages/b.md"),
+    };
+    let (_, r) = log
+        .append(ThreadStarted {}, at_a_fixed_time(), vec![named])
+        .unwrap();
+    assert_eq!(r.files[0].size, 6);
+}

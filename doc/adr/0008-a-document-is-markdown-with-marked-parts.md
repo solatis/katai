@@ -294,11 +294,11 @@ the commit or the checkout is gone
   its words is no longer picked, and the form says that it changed. The
   replaced message says that a revision waits, takes no reply and refuses
   a further save of its draft.
-- **A step asks for a review, and that request has a number.** The step
+- **A step asks for a review, and that request has an id.** The step
   of a stage that posts a message for an approval prints the path that
   the session writes and the command that posts it, which carries the
-  number of the request:
-  `katai message post <file> --for-review <number>`. The number is the
+  id of the request:
+  `katai message post <file> --for-review <id>`. The id is the
   one of the step's own event
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
   From it the server knows the unit, the run, the issue and the review

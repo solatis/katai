@@ -84,7 +84,7 @@ katai message post <file.md> [--thread <thread>] [--revises <number>]
                                                   realtime: post, print the message's number, return
 katai message post <file.md> --stage <stage> --unit <unit>
                                                   the same inside a stage, as a step prints it
-katai message post <file.md> --for-review <number>
+katai message post <file.md> --for-review <id>
                                                   a review that a step asked for, as the step prints it
 katai message view <number>                       manual: one message and each reply to it
 katai thread list [--all]                         manual: the threads of this repository, or of all
@@ -145,8 +145,9 @@ katai status                                     where each unit of this reposit
   posts, with the stage and the unit, as
   `katai message post <file> --stage plan --unit 41`, and the
   message goes into the unit's thread. A review that a step asks for is
-  posted with the number of that request,
-  `katai message post <file> --for-review 4809`, from which the server
+  posted with the id of that request,
+  `katai message post <file> --for-review 01a2553e-29b8-7c3a-9d41-5e0b6f2a8c17`,
+  from which the server
   knows the stage and the unit. A post is inside a stage exactly where
   its command names a stage or such a request. Outside a stage the session names the
   thread with `--thread`, or the message starts one

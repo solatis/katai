@@ -12,6 +12,7 @@ use std::io::{self, Write};
 use std::path::{self, Path, PathBuf};
 
 use directories::BaseDirs;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tempfile::NamedTempFile;
 
@@ -57,10 +58,11 @@ pub enum FoldersError {
         path: PathBuf,
         source: io::Error,
     },
-    /// The thread's folder was made, and `threads/` could not be flushed
-    /// after it, so the folder stays and a later call of
+    /// A folder was made, and the folder that holds it could not be
+    /// flushed after it, so the new folder stays and may not survive a
+    /// crash. Where the new folder is a thread's, a later call of
     /// `claim_thread_folder` skips its number.
-    ThreadFolderNotFlushed {
+    FolderNotFlushed {
         path: PathBuf,
         source: io::Error,
     },
@@ -118,9 +120,9 @@ impl fmt::Display for FoldersError {
             Self::FolderNotMade { path, source } => {
                 write!(f, "cannot make the folder {}: {source}", path.display())
             }
-            Self::ThreadFolderNotFlushed { path, source } => write!(
+            Self::FolderNotFlushed { path, source } => write!(
                 f,
-                "made the thread's folder {} and cannot flush its parent folder: {source}",
+                "made the folder {} and cannot flush its parent folder: {source}",
                 path.display()
             ),
             Self::NoThreadNumberLeft { threads } => {
@@ -145,7 +147,7 @@ impl Error for FoldersError {
             Self::CurrentFolderUnreadable { source, .. }
             | Self::CheckoutUnreadable { source, .. }
             | Self::FolderNotMade { source, .. }
-            | Self::ThreadFolderNotFlushed { source, .. }
+            | Self::FolderNotFlushed { source, .. }
             | Self::Write { source, .. }
             | Self::LockNotTaken { source, .. }
             | Self::Unreadable { source, .. } => Some(source),
@@ -325,8 +327,10 @@ pub fn katai_folders(
 
 /// The path of a repository's main checkout, the folder that `git clone`
 /// made and not a linked worktree, resolved through every link to its full
-/// form, as UTF-8 with forward slashes.
-#[derive(Debug, PartialEq)]
+/// form, as UTF-8 with forward slashes. The read of a log takes any text
+/// as one and does not check its form, because only katai writes a log.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct CheckoutPath(String);
 
 /// Spells a resolved path as a `CheckoutPath`: UTF-8, with forward slashes.
@@ -365,6 +369,17 @@ pub fn resolve_checkout(p: &Path) -> Result<CheckoutPath, FoldersError> {
     checkout_path_from(&resolved)
 }
 
+/// The path of a folder, resolved through every link to its full form, as
+/// UTF-8 with forward slashes. An event holds the folder that a session
+/// worked in as a `ResolvedPath`, and that folder may be a linked worktree
+/// (ADR-5). Only the read of a log builds one. It takes any text and does
+/// not check its form, because only katai writes a log. No function
+/// resolves a folder on the disk into one, so no caller of the log passes
+/// a session's folder.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ResolvedPath(String);
+
 /// Names a repository's folder by the checkout's folder name and the first
 /// six hex characters of the SHA-256 of its resolved path, as `feed-887c83`
 /// for `/Users/a/feed`.
@@ -391,12 +406,59 @@ pub fn thread_folder_name(n: u32) -> String {
     format!("{n:04}")
 }
 
+/// Names one thread: the name of its repository's folder in the data
+/// folder, as `feed-518cce`, and its number in that repository. A line of
+/// a thread's log holds one (ADR-5). The repository's name is taken as it
+/// is given or read, and is not checked.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadKey {
+    pub repository: String,
+    pub number: u32,
+}
+
+/// The name of the folder of all repositories in the data folder (ADR-5).
+const REPOSITORIES_FOLDER: &str = "repos";
+/// The name of the folder of all threads in a repository's folder (ADR-5).
+const THREADS_FOLDER: &str = "threads";
+
+/// Returns the folder that holds the threads of the repository whose
+/// folder is named `repository`, as `repos/feed-518cce/threads/`.
+pub fn threads_folder(data_folder: &Path, repository: &str) -> PathBuf {
+    data_folder
+        .join(REPOSITORIES_FOLDER)
+        .join(repository)
+        .join(THREADS_FOLDER)
+}
+
+/// Returns the folder of the thread `t`, as
+/// `repos/feed-518cce/threads/0041/`.
+pub fn thread_folder(data_folder: &Path, t: &ThreadKey) -> PathBuf {
+    threads_folder(data_folder, &t.repository).join(thread_folder_name(t.number))
+}
+
+/// The name of a log's file, in a thread's folder and in the data folder
+/// (ADR-5).
+const LOG_FILE: &str = "events.jsonl";
+
+/// Returns the place of the log that has no thread, `events.jsonl` in the
+/// data folder.
+pub fn root_log_place(data_folder: &Path) -> PathBuf {
+    data_folder.join(LOG_FILE)
+}
+
+/// Returns the place of the log of the thread `t`, `events.jsonl` in the
+/// thread's folder.
+pub fn thread_log_place(data_folder: &Path, t: &ThreadKey) -> PathBuf {
+    thread_folder(data_folder, t).join(LOG_FILE)
+}
+
 /// Flushes a folder's entries to the disk, so that a file renamed into it,
 /// or a folder made in it, survives a crash. Windows has no such flush in
 /// the standard library, and NTFS logs a rename and a new folder by itself,
 /// so only Linux and macOS call it.
 #[cfg(unix)]
-fn flush_folder(f: &Path) -> io::Result<()> {
+pub fn flush_folder(f: &Path) -> io::Result<()> {
     fs::File::open(f)?.sync_all()
 }
 
@@ -409,13 +471,50 @@ fn not_made(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 }
 
 /// Wraps a system error of the flush after `path` was made as
-/// `FoldersError::ThreadFolderNotFlushed`.
+/// `FoldersError::FolderNotFlushed`.
 #[cfg(unix)]
 fn not_flushed(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
-    move |source| FoldersError::ThreadFolderNotFlushed {
+    move |source| FoldersError::FolderNotFlushed {
         path: path.to_path_buf(),
         source,
     }
+}
+
+/// Makes `folder` with each parent that is missing, so that the folders
+/// that this call makes survive a crash once it returns. A folder that is
+/// already there is not flushed again, also where an earlier call made it
+/// and was killed before its flush. Fails with `FolderNotMade` where a
+/// folder cannot be made, and on Linux and macOS with `FolderNotFlushed`
+/// where the folder that holds a new one cannot be flushed.
+pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
+    // A folder survives a crash once the folder that holds it is flushed.
+    //
+    // 1. We list the folders that are missing, from `folder` up to the
+    //    first parent that exists.
+    // 2. We make them all.
+    // 3. On Linux and macOS we flush the parent of each folder that we
+    //    made. Windows logs a new folder by itself.
+
+    // 1. list the missing folders
+    // Only Linux and macOS use the list, so Windows does not build it, and
+    // no variable goes unused there.
+    // The parents of a relative path such as `a/b` end with the empty
+    // path, which stands for the current folder and is not missing.
+    #[cfg(unix)]
+    let missing: Vec<&Path> = folder
+        .ancestors()
+        .take_while(|a| !a.as_os_str().is_empty() && !a.exists())
+        .collect();
+
+    // 2. make them
+    fs::create_dir_all(folder).map_err(not_made(folder))?;
+
+    // 3. flush each parent
+    #[cfg(unix)]
+    for m in missing {
+        flush_folder(folder_of(m)).map_err(not_flushed(m))?;
+    }
+    Ok(())
 }
 
 /// Takes the first free thread number from `from` on, by making its folder
@@ -428,11 +527,13 @@ fn not_flushed(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 /// Fails with `FolderNotMade` where `threads` or the thread's folder
 /// cannot be made, other than because the folder exists. Fails with
 /// `NoThreadNumberLeft` where every number from `from` on is taken. Fails
-/// with `ThreadFolderNotFlushed` where `threads/` cannot be flushed after
-/// the new folder.
+/// with `FolderNotFlushed` where a folder that holds a new one cannot be
+/// flushed after it.
 pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), FoldersError> {
-    // The first thread of a repository finds no `threads/`.
-    fs::create_dir_all(threads).map_err(not_made(threads))?;
+    // The first thread of a repository finds no `threads/` and no folder
+    // of the repository. The thread's first event rests on both, so they
+    // must survive a crash with it.
+    make_folder(threads)?;
     let mut n = from;
     loop {
         let folder = threads.join(thread_folder_name(n));
@@ -461,7 +562,7 @@ pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), 
 
 /// Returns the folder that holds `place`, or the current folder `.` where
 /// `place` names no folder, as for a bare file name.
-fn folder_of(place: &Path) -> &Path {
+pub fn folder_of(place: &Path) -> &Path {
     // `Path::parent` gives an empty path for a bare file name, and
     // `NamedTempFile::new_in` needs a folder.
     match place.parent() {

@@ -309,6 +309,27 @@ fn claim_thread_folder_fails_when_no_number_is_left_on_disk() {
     ));
 }
 
+#[test]
+fn make_folder_makes_each_missing_parent_on_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("a").join("b").join("c");
+    make_folder(&folder).unwrap();
+    assert!(folder.is_dir());
+    // A folder that exists is made again without an error.
+    make_folder(&folder).unwrap();
+}
+
+#[test]
+fn make_folder_fails_below_a_plain_file_on_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("a");
+    fs::write(&file, b"").unwrap();
+    assert!(matches!(
+        make_folder(&file.join("b")),
+        Err(FoldersError::FolderNotMade { .. })
+    ));
+}
+
 #[cfg(unix)]
 #[test]
 fn write_whole_replaces_a_link_by_a_file_on_disk() {

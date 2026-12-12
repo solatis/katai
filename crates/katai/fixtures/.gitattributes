@@ -1,0 +1,3 @@
+# A log is the same bytes on every system, and a test cuts a log at a byte,
+# so a checkout must not rewrite the line ends of these files.
+*.jsonl -text

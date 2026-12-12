@@ -1,0 +1,650 @@
+//! The events of katai: the closed list of the kinds of events, what every
+//! recorded event has beside its kind, and the line of a log that a
+//! recorded event is written as and read from.
+
+use std::cmp::Ordering;
+use std::error::Error;
+use std::fmt::{self, Write as _};
+use std::path::{Path, PathBuf};
+
+use jiff::Timestamp;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
+use uuid::{NoContext, Uuid};
+
+use crate::folders::{ResolvedPath, ThreadKey};
+
+mod repository;
+mod thread;
+
+#[cfg(test)]
+pub(crate) mod tests;
+
+pub use repository::RepositorySeen;
+pub use thread::ThreadStarted;
+
+/// Why a UUID is no id of an event.
+#[derive(Debug)]
+pub struct NotAnEventId {
+    pub given: Uuid,
+}
+
+impl fmt::Display for NotAnEventId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} is no id of an event, which is a UUID version 7",
+            self.given
+        )
+    }
+}
+
+/// The id of an event: a UUID version 7, which holds the time it was made
+/// at in its first bits, so that ids sort by time (ADR-5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "Uuid", into = "Uuid")]
+pub struct EventId(Uuid);
+
+impl TryFrom<Uuid> for EventId {
+    type Error = NotAnEventId;
+
+    /// Refuses a UUID that is not of version 7, because only that version
+    /// holds the time that ids sort by.
+    fn try_from(u: Uuid) -> Result<Self, Self::Error> {
+        if u.get_version_num() == 7 {
+            Ok(Self(u))
+        } else {
+            Err(NotAnEventId { given: u })
+        }
+    }
+}
+
+impl From<EventId> for Uuid {
+    fn from(id: EventId) -> Self {
+        id.0
+    }
+}
+
+impl EventId {
+    /// Makes the id of an event that happened at `t`. Two ids of one
+    /// millisecond are different, and which of them sorts first says
+    /// nothing.
+    pub fn at(t: Timestamp) -> Self {
+        // The id's time has no sign, so a time before 1970 counts as 1970.
+        // Only a clock that is set wrong gives one, and the random bits
+        // still make the id unique.
+        let (seconds, nanoseconds) = match (
+            u64::try_from(t.as_second()),
+            u32::try_from(t.subsec_nanosecond()),
+        ) {
+            (Ok(s), Ok(n)) => (s, n),
+            _ => (0, 0),
+        };
+        // The random bits come from the system, through the `uuid` crate.
+        // They only keep two ids of one millisecond apart, and no code
+        // reads their value.
+        Self(Uuid::new_v7(uuid::Timestamp::from_unix(
+            NoContext,
+            seconds,
+            nanoseconds,
+        )))
+    }
+}
+
+/// How hard an agent was asked to reason, on katai's own scale. The code
+/// that speaks to one coding agent turns that agent's own value into a
+/// step of the scale (ADR-5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Effort {
+    None,
+    Minimal,
+    Low,
+    Medium,
+    High,
+    XHigh,
+    Max,
+}
+
+/// The coding agent's session that caused an event. Only the name and the
+/// session's id are always known. An event without a version, a model or
+/// an effort says nothing new of them, so what the last event of the same
+/// session said of each still holds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Agent {
+    /// The agent's name, as `claude-code`.
+    pub name: String,
+    /// The id of the session in that agent.
+    pub session: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<Effort>,
+}
+
+/// The cause of an event: the event that it is a direct answer to, and
+/// the first event of that chain (ADR-5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cause {
+    pub causation: EventId,
+    pub correlation: EventId,
+}
+
+/// What katai knows of where an event came from, which a line holds under
+/// `meta`, so that an event describes itself (ADR-5).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Meta {
+    /// The thread of the log, in every event of a thread's log and in no
+    /// event of the log without a thread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<ThreadKey>,
+    /// The session that caused the event, where one did. The owner's
+    /// reply on the web has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<Agent>,
+    /// The folder that the session worked in, where one is known, which
+    /// tells a worktree from the main checkout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<ResolvedPath>,
+    /// What the event answers, where it answers one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<Cause>,
+    /// The version of the katai that wrote the line.
+    pub katai: String,
+}
+
+/// Why a text is no path of an event's file.
+#[derive(Debug)]
+pub struct NotAFilePath {
+    pub given: String,
+}
+
+impl fmt::Display for NotAFilePath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "`{}` is no path of an event's file, which is relative, has forward slashes and no colon, and has no part `.` or `..`",
+            self.given
+        )
+    }
+}
+
+/// The path of a file that an event names: relative to the folder of the
+/// event's log, with forward slashes on every system, without a colon and
+/// without a part `.` or `..`, so that it stays inside that folder (ADR-5).
+/// Only `try_from` builds one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct FilePath(String);
+
+impl TryFrom<String> for FilePath {
+    type Error = NotAFilePath;
+
+    /// Takes `messages/a.md`, and refuses an empty text, `/a.md`,
+    /// `messages\a.md`, `a//b.md`, `../a.md` and `C:/a.md`.
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        // A backslash is refused on every system, because a log is the same
+        // bytes on Windows, where it would be a separator.
+        // A colon is refused, because on Windows `C:` names a drive, which
+        // would replace the folder that the path is joined to, and `a:b`
+        // names a stream of the file `a`.
+        let has_no_backslash_or_colon = !s.contains(['\\', ':']);
+        // An empty part covers a leading slash, a trailing slash and a
+        // doubled one, and the empty text is one empty part.
+        let stays_below = s.split('/').all(|part| !matches!(part, "" | "." | ".."));
+        if has_no_backslash_or_colon && stays_below {
+            Ok(Self(s))
+        } else {
+            Err(NotAFilePath { given: s })
+        }
+    }
+}
+
+impl From<FilePath> for String {
+    fn from(p: FilePath) -> Self {
+        p.0
+    }
+}
+
+impl FilePath {
+    /// Returns the file's place below `folder`.
+    pub fn below(&self, folder: &Path) -> PathBuf {
+        // Each part is joined on its own, so that the place has the
+        // separator of the system, which on Windows is a backslash.
+        self.0
+            .split('/')
+            .fold(folder.to_path_buf(), |place, part| place.join(part))
+    }
+}
+
+/// Why a text is no SHA-256 in hex.
+#[derive(Debug)]
+pub struct NotASha256 {
+    pub given: String,
+}
+
+impl fmt::Display for NotASha256 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "`{}` is no SHA-256, which is 64 hex characters in lower case",
+            self.given
+        )
+    }
+}
+
+/// The SHA-256 of a file's bytes, as 64 hex characters in lower case.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Sha256Hex(String);
+
+impl Sha256Hex {
+    /// Takes the digest of `bytes`.
+    pub fn of(bytes: &[u8]) -> Self {
+        let hex = Sha256::digest(bytes)
+            .iter()
+            .fold(String::with_capacity(64), |mut hex, b| {
+                // A write into a `String` cannot fail.
+                let _ = write!(hex, "{b:02x}");
+                hex
+            });
+        Self(hex)
+    }
+}
+
+impl TryFrom<String> for Sha256Hex {
+    type Error = NotASha256;
+
+    /// Refuses a text that is not 64 characters of `0-9` and `a-f`.
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        if s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+            Ok(Self(s))
+        } else {
+            Err(NotASha256 { given: s })
+        }
+    }
+}
+
+impl From<Sha256Hex> for String {
+    fn from(d: Sha256Hex) -> Self {
+        d.0
+    }
+}
+
+/// A file that an event names, as the log found it when the event was
+/// written (ADR-5).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileRef {
+    pub path: FilePath,
+    /// The file's length in bytes.
+    pub size: u64,
+    pub sha256: Sha256Hex,
+}
+
+/// Which of the two logs: the one without a thread, or a thread's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WhichLog {
+    Root,
+    Thread,
+}
+
+/// One of the two logs. A kind of event names the type of the log that it
+/// belongs in, and a log that is open for the next event carries that
+/// type, so the compiler tells the two logs apart. A `ThreadLog` holds
+/// the key of its thread, and a `RootLog` holds nothing.
+pub trait Log {
+    const WHICH: WhichLog;
+
+    /// Returns the thread of this log, or `None` for the log without a
+    /// thread.
+    fn thread(&self) -> Option<&ThreadKey>;
+}
+
+/// The log that has no thread, `<data>/events.jsonl`.
+#[derive(Clone, Debug)]
+pub struct RootLog;
+
+impl Log for RootLog {
+    const WHICH: WhichLog = WhichLog::Root;
+
+    fn thread(&self) -> Option<&ThreadKey> {
+        None
+    }
+}
+
+/// The log of one thread, `events.jsonl` in the thread's folder.
+#[derive(Clone, Debug)]
+pub struct ThreadLog(pub ThreadKey);
+
+impl Log for ThreadLog {
+    const WHICH: WhichLog = WhichLog::Thread;
+
+    fn thread(&self) -> Option<&ThreadKey> {
+        Some(&self.0)
+    }
+}
+
+/// Every kind of event, each with its data. A kind that a part of the
+/// program adds gets its type in the file below `event/` that holds the
+/// kinds about its subject, such as `repository.rs`, and a case here, in
+/// `Event::from_data` and in `Recorded::to_line`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    RepositorySeen(RepositorySeen),
+    ThreadStarted(ThreadStarted),
+}
+
+/// What every kind of event has: the name that a line of a log carries in
+/// `kind`, the version of the kind's data, which the line carries in `v`,
+/// and the log that it belongs in (ADR-5). A kind is written as a JSON
+/// object, under `data`. A command makes a kind with its data, and the
+/// log turns it into a `Recorded` event.
+pub trait Kind: Serialize + DeserializeOwned + Into<Event> {
+    const NAME: &'static str;
+    const VERSION: u32;
+    type Log: Log;
+}
+
+/// A kind of the log that has no thread. Every kind whose `Log` is
+/// `RootLog` is one, so a kind names its log in one place.
+pub trait RootKind: Kind<Log = RootLog> {}
+impl<K: Kind<Log = RootLog>> RootKind for K {}
+
+/// A kind of a thread's log. Every kind whose `Log` is `ThreadLog` is one,
+/// so a kind names its log in one place.
+pub trait ThreadKind: Kind<Log = ThreadLog> {}
+impl<K: Kind<Log = ThreadLog>> ThreadKind for K {}
+
+/// Why a line of a log cannot be read as an event.
+#[derive(Debug)]
+pub enum LineError {
+    /// The line is no JSON object of the line's form, because a field is
+    /// missing, is not known or has a wrong value, such as an id that is
+    /// no UUID or a file's path that leaves the folder.
+    NotAnEvent {
+        source: serde_json::Error,
+    },
+    /// The line names another thread than the log's, or a thread in the
+    /// log without a thread, or none in a thread's log.
+    ThreadOfOtherLog {
+        named: Option<ThreadKey>,
+    },
+    UnknownKind {
+        kind: String,
+    },
+    /// The kind belongs in the other log.
+    KindOfOtherLog {
+        kind: &'static str,
+    },
+    /// The line names a version of its kind that is higher than the one
+    /// this program knows, so a newer katai wrote it.
+    NewerVersion {
+        kind: &'static str,
+        version: u32,
+    },
+    /// The line names a version of its kind that is lower than the one
+    /// this program knows. The read takes only the version that the
+    /// program knows, so that it never takes the data of one version for
+    /// another. No log holds such a line while every kind is at its first
+    /// version.
+    OlderVersion {
+        kind: &'static str,
+        version: u32,
+    },
+    /// A line of the log without a thread names files, which only a
+    /// thread's event does.
+    FilesInRootLog,
+    /// The object under `data` is not the data of the line's kind.
+    NotTheKindsData {
+        kind: &'static str,
+        source: serde_json::Error,
+    },
+}
+
+impl fmt::Display for LineError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotAnEvent { source } => write!(f, "the line is no event: {source}"),
+            Self::ThreadOfOtherLog { named: Some(t) } => write!(
+                f,
+                "the line names thread {} of {}, which is not the thread of this log",
+                t.number, t.repository
+            ),
+            Self::ThreadOfOtherLog { named: None } => {
+                write!(f, "the line names no thread, and it lies in a thread's log")
+            }
+            Self::UnknownKind { kind } => write!(f, "katai does not know the kind `{kind}`"),
+            Self::KindOfOtherLog { kind } => {
+                write!(f, "an event of the kind `{kind}` belongs in the other log")
+            }
+            Self::NewerVersion { kind, version } => write!(
+                f,
+                "version {version} of the kind `{kind}` is newer than this katai knows"
+            ),
+            Self::OlderVersion { kind, version } => write!(
+                f,
+                "version {version} of the kind `{kind}` is older than this katai reads"
+            ),
+            Self::FilesInRootLog => write!(
+                f,
+                "the line names files, and it lies in the log without a thread"
+            ),
+            Self::NotTheKindsData { kind, source } => write!(
+                f,
+                "`data` does not hold the data of the kind `{kind}`: {source}"
+            ),
+        }
+    }
+}
+
+impl Error for LineError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::NotAnEvent { source } | Self::NotTheKindsData { source, .. } => Some(source),
+            Self::ThreadOfOtherLog { .. }
+            | Self::UnknownKind { .. }
+            | Self::KindOfOtherLog { .. }
+            | Self::NewerVersion { .. }
+            | Self::OlderVersion { .. }
+            | Self::FilesInRootLog => None,
+        }
+    }
+}
+
+/// Reads the data of the kind `K` at the version `v`, from a line of one
+/// of the two logs. Fails with `KindOfOtherLog` where `K` belongs in the
+/// other log, with `NewerVersion` or `OlderVersion` where `v` is not the
+/// kind's version, and with `NotTheKindsData` where a field is missing,
+/// has a wrong value or is not a field of the kind.
+fn read_kind<K: Kind>(
+    which: WhichLog,
+    v: u32,
+    data: Map<String, Value>,
+) -> Result<Event, LineError> {
+    // The read refuses a kind of the other log, so the code that applies an
+    // event to the state meets no such kind.
+    if K::Log::WHICH != which {
+        return Err(LineError::KindOfOtherLog { kind: K::NAME });
+    }
+    match v.cmp(&K::VERSION) {
+        Ordering::Greater => Err(LineError::NewerVersion {
+            kind: K::NAME,
+            version: v,
+        }),
+        // Temporary: the adapter that turns an older version of a kind into
+        // the newest one (ADR-5) replaces this refusal, once a kind has a
+        // `VERSION` above 1.
+        Ordering::Less => Err(LineError::OlderVersion {
+            kind: K::NAME,
+            version: v,
+        }),
+        Ordering::Equal => serde_json::from_value::<K>(Value::Object(data))
+            .map(Into::into)
+            .map_err(|source| LineError::NotTheKindsData {
+                kind: K::NAME,
+                source,
+            }),
+    }
+}
+
+impl Event {
+    /// Turns the kind's name, its version and its data, as a line of one
+    /// of the two logs holds them, into the typed event. Fails with
+    /// `UnknownKind` for a name that is not in the list, and as
+    /// `read_kind` does.
+    fn from_data(
+        which: WhichLog,
+        kind: &str,
+        v: u32,
+        data: Map<String, Value>,
+    ) -> Result<Self, LineError> {
+        // Each case names its kind by `Kind::NAME`, so a kind's name has one
+        // home.
+        match kind {
+            RepositorySeen::NAME => read_kind::<RepositorySeen>(which, v, data),
+            ThreadStarted::NAME => read_kind::<ThreadStarted>(which, v, data),
+            // A name outside the list fails, also the name of a kind that a
+            // newer katai wrote.
+            _ => Err(LineError::UnknownKind {
+                kind: kind.to_owned(),
+            }),
+        }
+    }
+}
+
+/// A recorded event: what happened, with what the log gave it when it was
+/// written, which is its id, what `meta` holds, and the size and the
+/// digest of each of its files (ADR-5).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Recorded {
+    pub id: EventId,
+    /// When it happened, as the caller's clock said. Inside a log the
+    /// order of the events is the order of the lines, whatever their times
+    /// say.
+    pub at: Timestamp,
+    pub meta: Meta,
+    /// The files that it names, which were on the disk before its line.
+    pub files: Vec<FileRef>,
+    pub event: Event,
+}
+
+impl Cause {
+    /// Returns the cause of an event that follows `earlier`.
+    pub fn after(earlier: &Recorded) -> Self {
+        Self {
+            causation: earlier.id,
+            // An event that itself has a cause passes the first event of its
+            // chain on, and one without a cause is the first event.
+            correlation: earlier.meta.cause.map_or(earlier.id, |c| c.correlation),
+        }
+    }
+}
+
+/// Says whether a line leaves `files` out, which it does for an event that
+/// names no file.
+fn names_no_file(files: &&[FileRef]) -> bool {
+    files.is_empty()
+}
+
+/// The form of a line as it is written: what katai adds under `meta`, the
+/// files under `files` and the kind's own fields under `data`, so that no
+/// field of a kind can take the name of one that katai adds. `LineIn` is
+/// the same form as it is read.
+#[derive(Serialize)]
+struct LineOut<'a, K> {
+    id: EventId,
+    at: Timestamp,
+    kind: &'static str,
+    v: u32,
+    meta: &'a Meta,
+    #[serde(skip_serializing_if = "names_no_file")]
+    files: &'a [FileRef],
+    data: &'a K,
+}
+
+/// The form of a line as it is read, with the kind's name and its data
+/// still untyped, because the name decides the type of the data. `LineOut`
+/// is the same form as it is written.
+#[derive(Deserialize)]
+// A field that the read would drop is a mistake or comes from a newer
+// katai, and the read shows both by refusing the line.
+#[serde(deny_unknown_fields)]
+struct LineIn {
+    id: EventId,
+    at: Timestamp,
+    kind: String,
+    v: u32,
+    meta: Meta,
+    #[serde(default)]
+    files: Vec<FileRef>,
+    data: Map<String, Value>,
+}
+
+/// Writes `r` with the data of its kind `k` as one line.
+fn line_of<K: Kind>(r: &Recorded, k: &K) -> Result<Vec<u8>, serde_json::Error> {
+    let mut line = serde_json::to_vec(&LineOut {
+        id: r.id,
+        at: r.at,
+        kind: K::NAME,
+        v: K::VERSION,
+        meta: &r.meta,
+        files: &r.files,
+        data: k,
+    })?;
+    // The line ends with a line feed and holds no other one, because JSON
+    // writes a line feed inside a text as `\n`. So a reader finds the end
+    // of an event by the line feed.
+    line.push(b'\n');
+    Ok(line)
+}
+
+impl Recorded {
+    /// Writes the event as one line of a log: one JSON object and a line
+    /// feed, on every system (ADR-5). Fails where a value of the event
+    /// cannot be written as JSON. No kind of `Event` holds such a value.
+    pub fn to_line(&self) -> Result<Vec<u8>, serde_json::Error> {
+        match &self.event {
+            Event::RepositorySeen(k) => line_of(self, k),
+            Event::ThreadStarted(k) => line_of(self, k),
+        }
+    }
+
+    /// Reads one line of the log `log`, with or without its line feed,
+    /// as a recorded event. Fails with the `LineError` that says why the
+    /// line is no event of this log.
+    pub fn from_line<L: Log>(bytes: &[u8], log: &L) -> Result<Self, LineError> {
+        let l: LineIn =
+            serde_json::from_slice(bytes).map_err(|source| LineError::NotAnEvent { source })?;
+        // A line names its own thread under `meta`. It has to be the thread
+        // of the log that holds the line, and a line of the log without a
+        // thread names none. So a log that was copied into the folder of
+        // another thread is refused.
+        if l.meta.thread.as_ref() != log.thread() {
+            return Err(LineError::ThreadOfOtherLog {
+                named: l.meta.thread,
+            });
+        }
+        // The folder of the log without a thread is the whole data folder,
+        // so a file of such an event could lie in a thread's folder, where
+        // it would take the place of a file of that thread's events.
+        if L::WHICH == WhichLog::Root && !l.files.is_empty() {
+            return Err(LineError::FilesInRootLog);
+        }
+        let event = Event::from_data(L::WHICH, &l.kind, l.v, l.data)?;
+        Ok(Self {
+            id: l.id,
+            at: l.at,
+            meta: l.meta,
+            files: l.files,
+            event,
+        })
+    }
+}
