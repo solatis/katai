@@ -404,8 +404,8 @@ fn write_or_read_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> 
                 return Err(LogError::NamedFileNotThere { place });
             }
             // Its size and digest are taken from its bytes as they lie on
-            // the disk at this moment. A file that went away since the
-            // look, as when a person deletes it, is not there either.
+            // the disk at this moment. A file that the read no longer
+            // finds is not there either.
             let bytes = read_whole(&place)
                 .map_err(LogError::Folders)?
                 .ok_or(LogError::NamedFileNotThere { place })?;
