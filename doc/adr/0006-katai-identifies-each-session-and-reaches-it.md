@@ -171,7 +171,7 @@ Then run: katai step plan open --unit 41
   and the command that prints it, `katai thread view`. The line goes
   before the replies of the thread that are queued. It is delivered as a
   reply is: the event of the assignment queues it, its first line names
-  the number of that event, and its hand is an event. A post that moves a
+  the id of that event, and its hand is an event. A post that moves a
   thread needs no such line.
 - **A reply on its way belongs to its thread, and names no session until
   it is handed.** It has one of four states:

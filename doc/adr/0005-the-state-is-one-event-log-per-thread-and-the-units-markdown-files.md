@@ -87,18 +87,53 @@ forgotten at a restart is in the server's memory alone.
   folder. A unit is a thread
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)), so the log of
   a unit lies in the unit's folder, beside its plans. One line is one
-  event, as one object of JSON that ends with a line feed. Every event of
-  every log has the same frame: its number, its time, its kind with the
-  version of that kind, the session that caused it where one did, and
-  what it carries. The order of the events of one log is the order of its
-  lines. The time is what a clock said, and it orders nothing.
+  event, as one object of JSON that ends with a line feed. The order of
+  the events of one log is the order of its lines. The time is what the
+  server's clock said, and inside a log it changes nothing of that order.
+  A line writes the time as RFC 3339 in UTC, with `Z`. In the program it
+  is a `Timestamp` of the `jiff` crate, which is always in UTC (owner,
+  2026-12-12).
+- **Every line has the same form**: its id, its time, its kind with the
+  version of that kind, then `meta` with what katai knows of where the
+  event came from, `files` with the files that it names, and `data` with
+  what the kind itself says (owner, 2026-12-11). So no field of a kind
+  can take the name of a field that katai adds.
 
   ```
-  {"seq":4811,"at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"session":["claude-code","9b9e..."],"run":41,"message":12,"review":4809,"title":"The cursor of the feed","file":"messages/m0012-plan-review.md"}
-  {"seq":4812,"at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"reply":31,"message":12,"decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}],"file":"messages/r0031-to-m0012.md"}
-  {"seq":4815,"at":"2026-12-08T10:53:21Z","kind":"reply_handed","v":1,"reply":31,"session":["claude-code","9b9e..."]}
-  {"seq":4816,"at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"reply":31,"session":["claude-code","9b9e..."]}
+  {"id":"01a2553e-29b8-7...","at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e...","version":"2.1.345","effort":"medium"},"folder":"/Users/a/feed","katai":"0.1.0"},"files":[{"path":"messages/m0012-plan-review.md","size":2140,"sha256":"9f2c..."}],"data":{"run":"01a2553b-1c40-7...","message":12,"review":"01a2553e-1a90-7...","title":"The cursor of the feed"}}
+  {"id":"01a25549-5a80-7...","at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"katai":"0.1.0"},"files":[{"path":"messages/r0031-to-m0012.md","size":412,"sha256":"1b7e..."}],"data":{"reply":31,"message":12,"decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}]}}
+  {"id":"01a25549-5e68-7...","at":"2026-12-08T10:53:21Z","kind":"reply_handed","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai":"0.1.0"},"data":{"reply":31}}
+  {"id":"01a25549-6a20-7...","at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai":"0.1.0"},"data":{"reply":31}}
   ```
+
+- **An event describes itself.** Under `meta`, a line of a thread's log
+  names its thread, as the repository's folder name and the thread's
+  number. A line names the agent's session that caused the event, where
+  one did, with the agent's name and the session's id, and where they are
+  known the agent's version, its model and its reasoning effort. It
+  names the folder that the session worked in, where one is known, and
+  the version of katai that wrote it (owner, 2026-12-11). Only the
+  agent's name, the session's id and katai's version are always there.
+  - An event that names no model or effort says nothing new of them: the
+    state takes them from the last event of that session that named them.
+  - The reasoning effort is one of katai's own scale, `none`, `minimal`,
+    `low`, `medium`, `high`, `xhigh` or `max` (owner, 2026-12-12), and
+    the adapter of each agent turns the agent's value into it (owner,
+    2026-12-11).
+  - An event may name its cause under `meta`: `causation`, the id of the
+    event that it is a direct answer to, and `correlation`, the id of the
+    first event of that chain. An event that follows another takes the
+    other's `correlation`, or the other's id where it has none (owner,
+    2026-12-12).
+- **Every event may carry one list of files**, `files`, and each entry
+  has the file's path, its size and its SHA-256 (owner, 2026-12-11). The
+  path is relative to the folder of the event's log, which for a thread
+  is the thread's folder, and has forward slashes. Only an event of a
+  thread's log names files.
+- **A line is read strictly** (owner, 2026-12-12). A line with a field
+  that its form does not have, a line whose kind belongs in the other
+  log, and a line of a thread's log that names another thread cannot be
+  read.
 
 - **One more log holds what belongs to no thread**, `<data>/events.jsonl`:
   a repository that a command first ran in, and a session that the program
@@ -115,6 +150,12 @@ forgotten at a restart is in the server's memory alone.
   | a thread that is a unit's  | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                  |
   | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                  |
   | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                            |
+
+  The first two kinds are `repository_seen` and `thread_started` (owner,
+  2026-12-12). A repository seen carries the name of the repository's
+  folder, the path of its main checkout and its remote where one is
+  known. A thread started carries nothing under `data`, because its
+  thread and who started it stand under `meta`.
 
   The issue that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
@@ -152,10 +193,11 @@ forgotten at a restart is in the server's memory alone.
 
   So the folder of a unit says who held its thread at every moment.
 
-- **A number orders the events across all logs.** The server gives each
-  event the next number, `seq`, whichever log it goes into. It says which
-  of two events in two threads came first, such as a reply that was
-  handed in one and the step that its session then called in another.
+- **An event has an id**, a UUID version 7, which the server makes from
+  the event's time. The order of the events of one log is the order of
+  its lines. Across logs only the time in the id orders, to the
+  millisecond. A run is named by the id of the event that opened it
+  (owner, 2026-12-11).
 - **A number comes from what is on the disk.** The server is the only
   writer of a data folder, so it gives the next number from what it
   finds there at its start, and counts on in memory:
@@ -166,8 +208,6 @@ forgotten at a restart is in the server's memory alone.
     names of the files `m<number>-...md` and `r<number>...md` of every
     thread. Such a file is written before its event, so the name is
     there also where a line of a log cannot be read.
-  - `seq` is one more than the highest in any log. A run is named by the
-    `seq` of the event that opened it.
 
   The owner proposed it: "you can just create a directory and derive the
   next number from that" (owner, 2026-12-09). What it costs: a number
@@ -223,7 +263,10 @@ forgotten at a restart is in the server's memory alone.
   cannot be read, also the last one, makes its thread unreadable:
   the server names the file and the line, shows the thread as damaged,
   takes no command for it, and serves the others. A line of the log
-  without a thread that cannot be read keeps the server from starting.
+  without a thread that cannot be read keeps the server from starting. A
+  log with a line that cannot be read is left as it was found, its
+  unfinished end included, so that whoever repairs it sees what the crash
+  left.
 - **A read is never an event.** A page that is opened, a command that
   views, and the save of a draft write no line. Where the print of a
   command hands a reply, the hand is an event, as every hand is, and the
@@ -233,7 +276,10 @@ forgotten at a restart is in the server's memory alone.
   are 'upgraded' to new events by some kind of versioning adapter. Ie all
   projections etc assume the latest version, and in the data layer, where
   events are read, old version events are transparently reinterpreted to
-  new version events" (owner, 2026-12-09).
+  new version events" (owner, 2026-12-09). Until the new katai replaces
+  the first one, version 1 of a kind may change without a new version,
+  and a log of an earlier build need not read in a later one (owner,
+  2026-12-11).
   - **Where the server reads an event, an adapter turns an older version
     into the newest one.** It has one step per version of a kind, and
     runs them one after another, so an event that is three versions old
@@ -263,11 +309,11 @@ serialization of a projection".
   stands: its title, its unit and stage, the last step, each issue with
   its state, the session that holds it, each message with what it asks
   and whether it is open, each reply with its decision and where it is on
-  its way, and the number of the last event that it includes.
+  its way, and the id of the last event that it includes.
 - **`threads.jsonl` lies beside each folder `threads/`** and lists every
   thread of that repository, one line each, also the ones that are long
   finished: its number, its title, whether it is a unit and in which
-  stage, when it started, the number and the time of its last event, and
+  stage, when it started, the id and the time of its last event, and
   whether something in it waits for the owner. A thread's folder is its
   number, so this file is where a person or an agent who lists the
   repository's folder reads which thread is which, and finds a thread of
@@ -277,8 +323,8 @@ serialization of a projection".
   `thread.json` whole, and `threads.jsonl` whole where a line changed.
   Where events come faster than it writes, it writes once for several.
   At its start, when it has read the logs, it writes every summary again.
-  Each names the number of its last event, and `threads.jsonl` names in
-  its first line the number of the last event of all, so a reader who
+  Each names the id of its last event, and `threads.jsonl` names in
+  its first line the id of the last event of all, so a reader who
   compares it with a log sees how fresh it is.
 - **A summary holds what the events say, and nothing that is in memory
   alone.** A reply is queued, handed, read or refused there, and never given.
@@ -321,7 +367,14 @@ serialization of a projection".
   a figure are files beside each other, and the event of the post names
   them, each with its size and a digest of its bytes. The server has the
   system write each file and its folder to the disk before it appends the
-  event. Before it draws a message or checks an approval against it, the
+  event. An event names a file that it brings, or a file that already
+  lies below the folder of its log, such as the kept copy of a document
+  (owner, 2026-12-12). A file that an event brings is written only where
+  nothing lies, so no event replaces the file of another, or the log.
+  When the server reads a log, it looks whether each named file is there
+  and compares neither its size nor its digest. A file that is gone is
+  named with its event, and the event stands (owner, 2026-12-11). Before
+  it draws a message or checks an approval against it, the
   server holds the file against its digest. A file that differs, as after
   a part of a folder was put back from an older copy, is named as damaged
   with its event, and only what needs that file stops. A file whose event
@@ -561,6 +614,28 @@ serialization of a projection".
   would not exclude each other.
 - A crate for file locks. Rejected by the session, because the standard
   library has the lock.
+- A number `seq` that counts across all logs, which this record held.
+  Rejected by the owner (2026-12-11): a start would have to find the
+  highest number in every log before the first event, and "I don't like
+  to have to manage state when I don't really need to". What it gave: a
+  strict order of two events in two threads.
+- A position that each line stores beside its id. Rejected by the owner's
+  pick (2026-12-11): the line's place in the file already is its
+  position.
+- The files of an event as fields of each kind. Rejected by the owner's
+  pick of one list for every event (2026-12-11).
+- A flat line with every field at the top, which this record held.
+  Rejected by the owner's pick of `meta` and `data` (2026-12-11): a
+  kind's field could take the name of one that katai adds.
+- A line that names no thread, because its folder does. Rejected by the
+  owner (2026-12-11), who wants an event to "describe itself, fully".
+- An event that names only files that it brings. Rejected by the owner
+  (2026-12-12): the event of a step names kept copies that an earlier
+  call wrote.
+- The `chrono` crate for the time, which the owner picked first
+  (2026-12-11). Rejected by the owner (2026-12-12): the advisory database
+  of Rust lists it as unmaintained (RUSTSEC-2026-0543), and the check of
+  the dependencies in CI refuses it.
 
 ## Consequences
 
@@ -590,7 +665,8 @@ serialization of a projection".
   everything.
 - One server at a time may write a data folder, which its lock keeps
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
-  A second server on the same folder would give numbers twice.
+  A second server on the same folder would append to the same logs, and
+  neither state would hold the other's events.
 - A lock file stays beside each file that is changed under a lock, as
   `config.yaml.lock` beside the settings file. A program that is not
   katai, such as an editor, takes no lock, so what it saves while katai
@@ -602,10 +678,17 @@ serialization of a projection".
   folder that is deleted, and a whole data folder that is put back, can
   give numbers again that were printed before, and a number alone then
   no longer says which thing is meant.
-- A `seq` in the part of a damaged log that cannot be read can be given
-  again. The thread of that log is not served until it is repaired
-  (above), and the order of its events against others is then open for
-  those lines.
+- Two events of one millisecond in two logs have no order, and a clock
+  that steps back orders a later event first. Where a rule asks which of
+  two events in two logs came first, as
+  [0006](0006-katai-identifies-each-session-and-reaches-it.md) does for a
+  session that is cleared, it reads the times of the two ids.
+- A thread's folder that is moved by hand to another number cannot be
+  read, because its lines name the thread.
+- The tests of the log run on real files in a temporary folder, and
+  curated logs in the repository show the named cases, such as a log that
+  was cut in the middle of a line (owner, 2026-12-11). A write or a sync
+  that fails while the program runs has no test (owner, 2026-12-11).
 - **A copy of the data folder is right only where nothing wrote while it
   was made**: the server stopped and no session at work, or a snapshot of
   the filesystem. A copy of a running folder can hold an event without
