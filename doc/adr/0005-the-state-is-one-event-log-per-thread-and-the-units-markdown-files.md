@@ -133,10 +133,10 @@ forgotten at a restart is in the server's memory alone.
   is the thread's folder, and has forward slashes. Only an event of a
   thread's log names files.
 - **A line is read strictly** (owner, 2026-12-12). A line with a field
-  that its form does not have cannot be read. Neither can a line of a
-  thread's log that names another thread, or a line of a thread's log
-  whose kind belongs in the log that has no thread, and the other way
-  round.
+  that its form does not have cannot be read. A line of a thread's log
+  that names another thread cannot be read either. Nor can a line whose
+  kind belongs in the other of the two logs, such as a thread started in
+  the log that has no thread.
 
 - **One more log holds what belongs to no thread**, `<data>/events.jsonl`:
   a repository that a command first ran in, and a session that the program
