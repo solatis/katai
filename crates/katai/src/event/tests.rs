@@ -1,9 +1,5 @@
 //! The tests of the events, and the generators of events, which the tests
 //! of the log use too.
-//!
-//! A generator builds a `CheckoutPath` and a `ResolvedPath` by reading a
-//! drawn text as JSON, as a line of a log does, because only the folders
-//! code builds one from a path on the disk.
 
 use super::repository::drawn_repository_seen;
 use super::thread::drawn_thread_started;
@@ -13,7 +9,8 @@ use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestRunner;
 
-/// How many files a drawn event of a thread names at most.
+/// How many files a drawn event of a thread names at most. The bound is
+/// small, so that a case that writes the files to the disk stays fast.
 pub(crate) const MAX_FILES: usize = 3;
 /// How many events `every_kind_of_the_list_is_drawn` draws. `drawn_event`
 /// picks one of the two logs evenly and then one of its kinds. Each log
@@ -43,10 +40,15 @@ fn read_line(bytes: &[u8], log: &AnyLog) -> Result<Recorded, LineError> {
     }
 }
 
+/// Draws a checkout's path by reading a drawn text as JSON, as the read of
+/// a line does, because the folders code builds one only from a folder on
+/// the disk.
 pub(crate) fn a_checkout_path() -> impl Strategy<Value = CheckoutPath> {
     "/[a-z]{1,8}(/[a-z]{1,8}){0,3}".prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
 }
 
+/// Draws a resolved path by reading a drawn text as JSON, which is the
+/// only way that one is built.
 pub(crate) fn a_resolved_path() -> impl Strategy<Value = ResolvedPath> {
     "/[a-z]{1,8}(/[a-z]{1,8}){0,3}".prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
 }
