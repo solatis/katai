@@ -1,6 +1,4 @@
-//! The tests of the log. Each runs on real files in a temporary folder,
-//! and a curated log of `fixtures/logs/` is copied there before it is
-//! opened, because the open of a log may cut the file.
+//! The tests of the log. Each runs on real files in a temporary folder.
 
 use super::*;
 use crate::event::tests::{
@@ -15,7 +13,8 @@ use std::fs;
 use std::ops::Range;
 use tempfile::TempDir;
 
-/// The count of events of a drawn log stays below this.
+/// The count of events of a drawn log stays below this. This bound and
+/// the two below it are small, so that a case on real files stays fast.
 const MAX_EVENTS: usize = 6;
 /// How many cases a property on real files runs, fewer than the default
 /// of 256, because each case writes and syncs files.
@@ -67,8 +66,17 @@ proptest! {
     ) {
         // The test writes the lines of the drawn events up to a drawn byte
         // into the log's file, as a crash in the middle of a write leaves
-        // it, and opens the log twice. The second open finds the log as
-        // the first left it, so it reads the same events and cuts nothing.
+        // it, and opens the log twice.
+        //
+        // 1. It works out from the drawn byte which lines are whole and
+        //    what the open has to cut.
+        // 2. It writes the bytes up to the drawn byte into the log's file.
+        // 3. It opens the log and compares the events, the cut and the
+        //    file.
+        // 4. It opens the log again. The second open finds the log as the
+        //    first left it, so it reads the same events and cuts nothing.
+
+        // 1. work out the whole lines and the cut
         let lines: Vec<Vec<u8>> = recorded.iter().map(|r| r.to_line().unwrap()).collect();
         let bytes = lines.concat();
         // The place is any byte from 0 to the length, both included, so an
@@ -91,16 +99,19 @@ proptest! {
             length: (place_of_cut - whole_bytes) as u64,
         });
 
+        // 2. write the cut file
         let tmp = TempDir::new().unwrap();
         let place = place_of(tmp.path(), &log);
         fs::create_dir_all(folder_of(&place)).unwrap();
         fs::write(&place, &bytes[..place_of_cut]).unwrap();
 
+        // 3. open and compare
         let (events, cut) = open_any(tmp.path(), &log).unwrap();
         prop_assert_eq!(&events[..], &recorded[..whole_lines]);
         prop_assert_eq!(cut, expected_cut);
         prop_assert_eq!(fs::read(&place).unwrap(), &bytes[..whole_bytes]);
 
+        // 4. open again
         let (events_again, cut_again) = open_any(tmp.path(), &log).unwrap();
         prop_assert_eq!(events_again, events);
         prop_assert_eq!(cut_again, None);
@@ -527,6 +538,17 @@ enum Refused {
 
 #[test]
 fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
+    // Each row appends an event whose file the log refuses, to a thread's
+    // log of its own.
+    //
+    // 1. The test puts into the thread's folder what the row says lies
+    //    there before.
+    // 2. It appends the row's event and expects the row's refusal.
+    // 3. It compares the log and the file that lay there before with what
+    //    they were. The refused event left no byte in the log, because
+    //    its files come before its line. A file that lay in the folder
+    //    before is as it was, because a new file is refused where one
+    //    lies.
     let brings = |path: &str| EventFile::New {
         path: file_path(path),
         bytes: b"second".to_vec(),
@@ -575,6 +597,7 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
         ),
     ];
     for (name, before, files, expected) in rows {
+        // 1. put what lies there before
         let (tmp, t, log) = a_thread_log();
         let folder = log.folder().to_path_buf();
         let (log, events_before, kept) = match before {
@@ -596,6 +619,7 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
         };
         let log_before = fs::read(thread_log_place(tmp.path(), &t)).unwrap();
 
+        // 2. append and expect the refusal
         let refused = match log.append(ThreadStarted {}, at_a_fixed_time(), files) {
             Err(LogError::Folders(_)) => Refused::Folders,
             Err(LogError::PlaceTaken { .. }) => Refused::PlaceTaken,
@@ -604,9 +628,7 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
         };
         assert_eq!(refused, expected, "{name}");
 
-        // The refused event left no byte in the log, because its files
-        // come before its line. A file that lay in the folder before is
-        // as it was, because a new file is refused where one lies.
+        // 3. compare the log and the file
         let log_after = fs::read(thread_log_place(tmp.path(), &t)).unwrap();
         assert_eq!(log_after, log_before, "{name}");
         let o = open_thread_log(tmp.path(), &t).unwrap();
@@ -619,8 +641,16 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
 
 #[test]
 fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
-    // The event brings one path twice. Its first file is written before
-    // the second is refused, and no event names it.
+    // A file that was written for an event that was then refused takes
+    // its path. A failed append takes the log with it, so each further
+    // append opens the log again.
+    //
+    // 1. An event brings one path twice. Its first file is written before
+    //    the second is refused, and no event names it.
+    // 2. An event that brings the path again is refused.
+    // 3. An event that names the file as already there is taken.
+
+    // 1. bring one path twice
     let (tmp, t, log) = a_thread_log();
     let brings = || EventFile::New {
         path: file_path("messages/b.md"),
@@ -633,12 +663,12 @@ fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
     );
     assert!(matches!(refused, Err(LogError::PlaceTaken { .. })));
 
-    // The file takes its path, so an event cannot bring the path again,
-    // and an event can name the file as already there. A failed append
-    // takes the log with it, so each further append opens the log again.
+    // 2. bring the path again
     let log = open_thread_log(tmp.path(), &t).unwrap().log;
     let again = log.append(ThreadStarted {}, at_a_fixed_time(), vec![brings()]);
     assert!(matches!(again, Err(LogError::PlaceTaken { .. })));
+
+    // 3. name the file as already there
     let log = open_thread_log(tmp.path(), &t).unwrap().log;
     let named = EventFile::Existing {
         path: file_path("messages/b.md"),
