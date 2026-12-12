@@ -390,6 +390,11 @@ fn write_or_read_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> 
     match f {
         EventFile::Existing { path } => {
             let place = path.below(folder);
+            // A folder at the place is no file, as for the open of a log,
+            // which names such a file as missing.
+            if !place.is_file() {
+                return Err(LogError::NamedFileNotThere { place });
+            }
             // Its size and digest are taken from its bytes as they lie on
             // the disk at this moment.
             let bytes = read_whole(&place)

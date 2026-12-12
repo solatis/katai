@@ -529,6 +529,12 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
             vec![names("messages/c.md")],
             Refused::NamedFileNotThere,
         ),
+        (
+            "a named file that is a folder",
+            Before::EarlierEvent("messages/a.md"),
+            vec![names("messages")],
+            Refused::NamedFileNotThere,
+        ),
     ];
     for (name, before, files, expected) in rows {
         let (tmp, t, log) = a_thread_log();
