@@ -479,8 +479,9 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
     for entry in entries {
         let entry = entry.map_err(|source| unreadable(folder, source))?;
         // An entry counts as a folder where it is a folder or a link to
-        // one, because `resolve_checkout` follows links too. The listing
-        // fails where the disk cannot say what an entry is, so that no
+        // one. The folders code follows a link wherever it reads a path,
+        // as `resolve_checkout` does, and the listing does the same. The
+        // listing fails where the disk cannot say what an entry is, so that no
         // thread goes missing without a word. An entry that is gone, as a
         // link that points at nothing, is no folder.
         let place = entry.path();
