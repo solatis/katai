@@ -17,7 +17,8 @@ const MAX_LISTED_THREADS: usize = 4;
 const CASES_ON_DISK: u32 = 32;
 /// The first thread number whose folder's name has five digits.
 const FIRST_FIVE_DIGITS: u32 = 10_000;
-/// How far from a bound a drawn thread number lies at most.
+/// How far a drawn thread number lies at most from 1, where the numbers
+/// of a repository's threads start, or from `FIRST_FIVE_DIGITS`.
 const NUMBERS_BESIDE_A_BOUND: u32 = 40;
 
 /// What a row of a table expects of `katai_folders`.
@@ -323,8 +324,9 @@ fn claim_thread_folder_fails_when_no_number_is_left_on_disk() {
     ));
 }
 
-/// Draws a few repository names, each with a few thread numbers from both
-/// sides of 10000, where a folder's name gets a fifth digit.
+/// Draws a few repository names, each with a few thread numbers. A number
+/// lies near 1, the first number of a thread, or on either side of 10000,
+/// where a folder's name gets a fifth digit.
 fn drawn_thread_numbers_by_repository()
 -> impl Strategy<Value = std::collections::BTreeMap<String, std::collections::BTreeSet<u32>>> {
     proptest::collection::btree_map(
@@ -373,8 +375,9 @@ fn list_threads_passes_over_what_is_no_thread_on_disk() {
         number: 1,
     };
     let threads = threads_folder(data, &thread.repository);
-    // A folder of versions inside a thread's folder, whose name is a
-    // number too.
+    // A folder inside a thread's folder whose name is a thread's number,
+    // as a folder of versions has. The listing does not look into a
+    // thread's folder.
     fs::create_dir_all(thread_folder(data, &thread).join("versions").join("0001")).unwrap();
     // A folder whose name is a number that is not written as a thread's
     // folder is, and one with more than a number.
