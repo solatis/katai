@@ -30,14 +30,14 @@ the issues that build them.
   that read and write the disk, and `src/event.rs` uses the types of a
   checkout's path and of a thread's key from `src/folders.rs`.
   `src/state.rs` holds the function that applies an event and also the
-  functions that read every log from the disk and make a thread's folder. This departs
-  from rule 12 of `code.md` of the standards, a module of logic does not
-  depend on a module of input and output, because the crate keeps each
-  part in one file, and the dependencies point one way: the state uses
-  the log, the log uses the events, and each of them and the settings use
-  `src/folders.rs`, which uses none of them (owner, 2026-12-11
-  for the settings, and 2026-12-12 for the log, the events and the
-  state).
+  functions that read every log from the disk and make a thread's folder.
+  This departs from rule 12 of `code.md` of the standards, a module of
+  logic does not depend on a module of input and output, because the
+  crate keeps each part in one file, and the dependencies point one way
+  (owner, 2026-12-11 for the settings, and 2026-12-12 for the log, the
+  events and the state). The state uses the log, the log uses the events,
+  and each of them and the settings use `src/folders.rs`, which uses none
+  of them.
 - The id of an event takes its random bits from the system, through the
   `uuid` crate. This departs from rule 3 of `code.md` of the standards, a
   function gets what it uses as a parameter, because no result of the
