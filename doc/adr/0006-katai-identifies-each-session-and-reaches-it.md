@@ -118,13 +118,13 @@ first line names the reply, the message that it answers and the thread
 ([0008](0008-a-document-is-markdown-with-marked-parts.md)):
 
 ```
-katai: reply 31 to message 12, "The cursor of the feed", in the thread of unit 41, "Paging for the feed"
-Read it: katai message view 12
+katai: reply 01a25549-5698-7c3a-9d41-5e0b6f2a8c17 to message 01a2553e-2010-7b22-8f03-2d9c41a7e650, "The cursor of the feed", in the thread of unit 41, "Paging for the feed"
+Read it: katai message view 01a2553e-2010-7b22-8f03-2d9c41a7e650
 Then run: katai step plan open --unit 41
 ```
 
 - **The second line is the command that prints the reply.** For a reply to
-  a message it is `katai message view` with the message's number. For the
+  a message it is `katai message view` with the message's id. For the
   owner's own words in a thread, which answer no message, it is
   `katai thread view` with the thread. The rule that approves katai's
   commands covers both
@@ -257,7 +257,7 @@ Then run: katai step plan open --unit 41
   from a new text. A report that finds no server is kept in a file and
   applied when a server runs again (below), so a server that ends and
   starts by itself hands nothing twice. The first line names the reply's
-  number, so the session sees that it is the same reply, and the command
+  id, so the session sees that it is the same reply, and the command
   that the text names prints nothing as new the second time.
 - **The web shows when a reply was handed and when it was read**, and the
   time of the first step or post of that session after the read. Each is
