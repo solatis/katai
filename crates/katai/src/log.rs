@@ -1,31 +1,42 @@
-//! The log of events: one line per event in `events.jsonl`, and the read
-//! that cuts an unfinished end, names a line it cannot read and names a
-//! file that an event names and that is gone.
+//! The log of events: one line per event in `events.jsonl`, the append of
+//! an event after its files, and the read that cuts an unfinished end,
+//! names a line it cannot read and names a file that an event names and
+//! that is gone.
 //!
-//! Only the server writes a log, one server at a time (ADR-7), so the cut
-//! of an unfinished end takes no lock.
+//! Only the server writes a log, one server at a time (ADR-7), so neither
+//! the cut of an unfinished end nor an append takes a lock.
 
 use std::error::Error;
 use std::fmt;
 use std::fs::{File, OpenOptions};
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-use crate::event::{EventId, FilePath, LineError, Log, Recorded, RootLog, ThreadLog};
+use jiff::Timestamp;
+
+use crate::event::{
+    Agent, Cause, EventId, FilePath, FileRef, Kind, LineError, Log, Meta, Recorded, RootKind,
+    RootLog, Sha256Hex, ThreadKind, ThreadLog,
+};
 #[cfg(unix)]
 use crate::folders::flush_folder;
 use crate::folders::{
-    FoldersError, ThreadKey, folder_of, make_folder, read_whole, root_log_place, thread_log_place,
+    FoldersError, ResolvedPath, ThreadKey, folder_of, make_folder, read_whole, root_log_place,
+    thread_log_place, write_whole,
 };
 
 #[cfg(test)]
 mod tests;
 
+/// The version of this katai, which each line that it writes names under
+/// `meta`. Cargo sets it from the crate's manifest.
+const KATAI_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// What failed while katai read or wrote a log.
 #[derive(Debug)]
 pub enum LogError {
-    /// The folders code failed: the log could not be read, or a folder
-    /// could not be made.
+    /// The folders code failed: the log could not be read, or a folder or
+    /// a file of an event could not be made.
     Folders(FoldersError),
     /// A line that ends with its line feed cannot be read. `line` counts
     /// from 1. The file is as it was found.
@@ -39,6 +50,26 @@ pub enum LogError {
     NotOpened { place: PathBuf, source: io::Error },
     /// The end without a line feed could not be cut out of the file.
     NotCut { place: PathBuf, source: io::Error },
+    /// The event could not be written as a line. No kind of the list
+    /// reaches this, because each is a struct of texts, numbers and
+    /// options, all of which JSON writes. A kind that is added with a
+    /// value that JSON cannot write, such as a map whose keys are no
+    /// text, does.
+    NotEncoded {
+        place: PathBuf,
+        kind: &'static str,
+        source: serde_json::Error,
+    },
+    /// An event names a file that should already lie below the log's
+    /// folder, and none is there.
+    NamedFileNotThere { place: PathBuf },
+    /// An event brings a file, and a file already lies at its place.
+    PlaceTaken { place: PathBuf },
+    /// The line could not be appended or synced. The log may hold a part
+    /// of it, which the next open cuts, or the whole line where only the
+    /// sync failed, which the next open reads as an event. So the caller
+    /// learns what became of the event from the next open.
+    NotAppended { place: PathBuf, source: io::Error },
 }
 
 impl fmt::Display for LogError {
@@ -62,6 +93,30 @@ impl fmt::Display for LogError {
                 "cannot cut the unfinished end out of the log {}: {source}",
                 place.display()
             ),
+            Self::NotEncoded {
+                place,
+                kind,
+                source,
+            } => write!(
+                f,
+                "cannot write an event of the kind `{kind}` as a line of the log {}: {source}",
+                place.display()
+            ),
+            Self::NamedFileNotThere { place } => write!(
+                f,
+                "an event names the file {}, and no file is there",
+                place.display()
+            ),
+            Self::PlaceTaken { place } => write!(
+                f,
+                "an event brings the file {}, and a file is already there",
+                place.display()
+            ),
+            Self::NotAppended { place, source } => write!(
+                f,
+                "cannot append an event to the log {}: {source}",
+                place.display()
+            ),
         }
     }
 }
@@ -71,14 +126,20 @@ impl Error for LogError {
         match self {
             Self::Folders(e) => Some(e),
             Self::UnreadableLine { source, .. } => Some(source),
-            Self::NotOpened { source, .. } | Self::NotCut { source, .. } => Some(source),
+            Self::NotOpened { source, .. }
+            | Self::NotCut { source, .. }
+            | Self::NotAppended { source, .. } => Some(source),
+            Self::NotEncoded { source, .. } => Some(source),
+            Self::NamedFileNotThere { .. } | Self::PlaceTaken { .. } => None,
         }
     }
 }
 
-/// A log that is open for the next event. `L` is `RootLog` or `ThreadLog`.
-/// Only `open_root_log` and `open_thread_log` make one, after they read
-/// the log and cut it to its last whole line (ADR-5).
+/// A log that takes events. `L` is `RootLog` or `ThreadLog` and decides
+/// which kinds `append` takes. Only `open_root_log` and `open_thread_log`
+/// make one, and `append` gives it back only after a line that is on the
+/// disk, so a log whose write failed takes no event until it is read
+/// again (ADR-5).
 #[derive(Debug)]
 pub struct OpenLog<L> {
     place: PathBuf,
@@ -111,6 +172,29 @@ pub struct Opened<L> {
     pub cut: Option<Cut>,
     pub missing: Vec<MissingFile>,
     pub log: OpenLog<L>,
+}
+
+/// A file that an event names, as the caller gives it.
+#[derive(Debug)]
+pub enum EventFile {
+    /// A file that the event brings: where it goes below the folder of
+    /// the log, and its bytes, which the log writes.
+    New { path: FilePath, bytes: Vec<u8> },
+    /// A file that already lies below the folder of the log, such as the
+    /// kept copy of a document.
+    Existing { path: FilePath },
+}
+
+/// What the caller knows of an event beside its kind: when it happened,
+/// which session caused it, where one did, the folder that the session
+/// worked in, where one is known, and what the event answers, where it
+/// answers one. The log adds the thread and katai's version.
+#[derive(Debug)]
+pub struct Origin {
+    pub at: Timestamp,
+    pub agent: Option<Agent>,
+    pub folder: Option<ResolvedPath>,
+    pub cause: Option<Cause>,
 }
 
 /// Splits the bytes of a log into the lines that end with a line feed and
@@ -280,4 +364,162 @@ pub fn open_root_log(data_folder: &Path) -> Result<Opened<RootLog>, LogError> {
 /// `t`.
 pub fn open_thread_log(data_folder: &Path, t: &ThreadKey) -> Result<Opened<ThreadLog>, LogError> {
     open_log(&thread_log_place(data_folder, t), ThreadLog(t.clone()))
+}
+
+/// Names the file at `path` by its bytes: their length and their digest.
+fn file_ref_of(path: FilePath, bytes: &[u8]) -> FileRef {
+    FileRef {
+        path,
+        size: bytes.len() as u64,
+        sha256: Sha256Hex::of(bytes),
+    }
+}
+
+/// Returns how an event names the file `f` below `folder`: its path, its
+/// size and its digest. A new file is written first, with the folder that
+/// holds it, so that it survives a crash once this returns. A file that
+/// is already there is read. Fails with `Folders`, with `PlaceTaken`
+/// where a file already lies at a new file's place, and with
+/// `NamedFileNotThere` where a file that should be there is not.
+fn write_or_read_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
+    match f {
+        EventFile::Existing { path } => {
+            let place = path.below(folder);
+            // Its size and digest are taken from its bytes as they lie on
+            // the disk at this moment.
+            let bytes = read_whole(&place)
+                .map_err(LogError::Folders)?
+                .ok_or(LogError::NamedFileNotThere { place })?;
+            Ok(file_ref_of(path, &bytes))
+        }
+        EventFile::New { path, bytes } => {
+            let place = path.below(folder);
+            // `write_whole` makes its temporary file in the place's folder,
+            // so `make_folder` makes that folder first.
+            make_folder(folder_of(&place)).map_err(LogError::Folders)?;
+            // A new file is refused where its place is taken, so that it
+            // replaces neither the log itself nor the file of an earlier
+            // event, which never changes. Only the server writes a
+            // thread's folder, so nothing takes the place between the look
+            // and the write.
+            // A look that fails counts as a free place, and the write then
+            // says what is wrong there.
+            if place.symlink_metadata().is_ok() {
+                return Err(LogError::PlaceTaken { place });
+            }
+            write_whole(&place, &bytes).map_err(LogError::Folders)?;
+            // The size and the SHA-256 are taken from the bytes that were
+            // written, so the event names the file as it was posted.
+            Ok(file_ref_of(path, &bytes))
+        }
+    }
+}
+
+/// Appends `line` to the log's file and has the system write the log to
+/// the disk. Fails with `NotAppended`.
+fn append_line(file: &mut File, place: &Path, line: &[u8]) -> Result<(), LogError> {
+    let not_appended = |source| LogError::NotAppended {
+        place: place.to_path_buf(),
+        source,
+    };
+    // `write_all` goes on where the system wrote only a part of the line.
+    file.write_all(line).map_err(not_appended)?;
+    file.sync_all().map_err(not_appended)
+}
+
+/// Puts together what a line holds under `meta`: the log's thread, what
+/// the caller knows of the session and of the cause, and this katai's
+/// version.
+fn meta_of<L: Log>(log: &L, o: Origin) -> Meta {
+    Meta {
+        thread: log.thread().cloned(),
+        agent: o.agent,
+        folder: o.folder,
+        cause: o.cause,
+        katai: KATAI_VERSION.to_owned(),
+    }
+}
+
+impl<L: Log> OpenLog<L> {
+    /// Returns the folder that holds the log, which the paths of an
+    /// event's files are relative to.
+    pub fn folder(&self) -> &Path {
+        folder_of(&self.place)
+    }
+
+    /// Records an event of the kind `k`: writes its files, then appends
+    /// its line, and returns the log and the event as it was recorded.
+    /// Fails with `Folders`, `PlaceTaken`, `NamedFileNotThere`,
+    /// `NotEncoded` or `NotAppended`, and the log is then gone, so the
+    /// caller opens it again.
+    fn append_event<K: Kind<Log = L>>(
+        mut self,
+        k: K,
+        o: Origin,
+        files: Vec<EventFile>,
+    ) -> Result<(Self, Recorded), LogError> {
+        // An event is on the disk before the caller learns of it, and its
+        // files are there before the event (ADR-5).
+        //
+        // 1. We write each file of the event below the log's folder. A
+        //    crash after this step leaves files that no event names, and
+        //    they count for nothing.
+        // 2. We give the event its id, from the time that the caller
+        //    passed, and what the line says of where it came from.
+        // 3. We append the whole line and have the system write the log to
+        //    the disk. A crash in this step leaves a part of the line,
+        //    which the next open cuts.
+        // 4. We give the log back. An earlier step that fails drops the
+        //    log, so no event follows a line that may be half written.
+
+        // 1. write the files
+        let folder = self.folder();
+        let files = files
+            .into_iter()
+            .map(|f| write_or_read_file(folder, f))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        // 2. give the id and the meta
+        let at = o.at;
+        let r = Recorded {
+            id: EventId::at(at),
+            at,
+            meta: meta_of(&self.log, o),
+            files,
+            event: k.into(),
+        };
+
+        // 3. append and sync
+        let line = r.to_line().map_err(|source| LogError::NotEncoded {
+            place: self.place.clone(),
+            kind: K::NAME,
+            source,
+        })?;
+        append_line(&mut self.file, &self.place, &line)?;
+
+        // 4. give the log back
+        Ok((self, r))
+    }
+}
+
+impl OpenLog<RootLog> {
+    /// Records an event of the log without a thread, as `append_event`
+    /// does. Such an event names no file, because files lie in a thread's
+    /// folder. The compiler refuses a kind of a thread's log here.
+    pub fn append(self, k: impl RootKind, o: Origin) -> Result<(Self, Recorded), LogError> {
+        self.append_event(k, o, Vec::new())
+    }
+}
+
+impl OpenLog<ThreadLog> {
+    /// Records an event of a thread's log, as `append_event` does. The
+    /// compiler refuses a kind of the log without a thread here.
+    pub fn append(
+        self,
+        k: impl ThreadKind,
+        o: Origin,
+        files: Vec<EventFile>,
+    ) -> Result<(Self, Recorded), LogError> {
+        self.append_event(k, o, files)
+    }
 }
