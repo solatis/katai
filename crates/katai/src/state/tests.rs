@@ -473,8 +473,13 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
         };
         assert_eq!(reports(&second, t, &place), again, "{name}");
         assert_eq!(reported.without_thread, again.without_thread, "{name}");
-        if let (Holds::Log(bytes), Stands::DamagedAtLine(_)) = (holds, expected) {
-            assert_eq!(&fs::read(&place).unwrap(), bytes, "{name}");
+        match (holds, expected) {
+            (Holds::Log(bytes), Stands::DamagedAtLine(_)) => {
+                assert_eq!(&fs::read(&place).unwrap(), bytes, "{name}");
+            }
+            // A start makes no log in a folder that has none.
+            (Holds::Nothing, _) => assert!(!place.exists(), "{name}"),
+            _ => {}
         }
     }
 }
@@ -688,21 +693,42 @@ fn next_thread_number_at_its_boundaries() {
 fn claim_thread_takes_the_number_after_the_highest_known_on_disk() {
     let tmp = TempDir::new().unwrap();
     // The state knows threads 1 and 2, and the disk holds no folder of
-    // them, so a claim that started at 1 would return thread 1.
+    // them, so a claim that started at 1 would return thread 1. The disk
+    // holds the folder of thread 3, which a claim made before a crash,
+    // and that folder keeps its number.
     let s = with_standing(State::default(), "feed-518cce", [1, 2]);
+    fs::create_dir_all(thread_folder(tmp.path(), &thread_of_feed(3))).unwrap();
     let t = claim_thread(tmp.path(), &s, "feed-518cce").unwrap();
-    assert_eq!(t, thread_of_feed(3));
+    assert_eq!(t, thread_of_feed(4));
     assert!(thread_folder(tmp.path(), &t).is_dir());
 }
 
+/// A folder whose rights are taken until this value is dropped, so that
+/// the temporary folder can be removed also after a failed check.
+#[cfg(unix)]
+struct WithoutRights<'a>(&'a Path);
+
+#[cfg(unix)]
+impl Drop for WithoutRights<'_> {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        // A folder whose rights cannot be given back fails the removal of
+        // the temporary folder, which says so.
+        let _ = fs::set_permissions(self.0, fs::Permissions::from_mode(0o755));
+    }
+}
+
 /// Takes every right from `folder`, runs `check`, and gives the rights
-/// back, so that the temporary folder can be removed.
+/// back. It runs no check for a user whom the rights do not stop, as
+/// root in a container.
 #[cfg(unix)]
 fn without_rights(folder: &Path, check: impl FnOnce()) {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(folder, fs::Permissions::from_mode(0o000)).unwrap();
-    check();
-    fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+    let _rights = WithoutRights(folder);
+    if fs::read_dir(folder).is_err() {
+        check();
+    }
 }
 
 #[cfg(unix)]
