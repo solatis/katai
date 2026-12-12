@@ -1,5 +1,5 @@
 // Temporary: no command calls a module of this list yet. Each pair of
-// attributes goes with the first commands that call its module. Once every
+// attributes is removed with the first commands that call its module. Once every
 // item of a module has a caller, `expect` warns, and clippy's `-D warnings`
 // turns the warning into a failed build.
 // The test build allows dead code and expects none, because there the
