@@ -95,7 +95,7 @@ forgotten at a restart is in the server's memory alone.
   2026-12-12).
 - **Every line has the same form**: its id, its time, its kind with the
   version of that kind, then `meta` with what katai knows of where the
-  event came from, `files` with the files that it names, and `data` with
+  event came from, `files`, where it names any, with the files that it names, and `data` with
   what the kind itself says (owner, 2026-12-11). So no field of a kind
   can take the name of a field that katai adds.
 
@@ -115,7 +115,7 @@ forgotten at a restart is in the server's memory alone.
   the version of katai that wrote it (owner, 2026-12-11). Every
   line names katai's version. A line that names an agent always names
   the agent's name and the session's id, and the rest may be absent.
-  - An event that names no model or effort says nothing new of them: the
+  - An event that names no model or effort says nothing new of them, and the
     state takes them from the last event of that session that named them.
   - The reasoning effort is one of katai's own scale, `none`, `minimal`,
     `low`, `medium`, `high`, `xhigh` or `max` (owner, 2026-12-12), and
@@ -134,9 +134,9 @@ forgotten at a restart is in the server's memory alone.
   thread's log names files.
 - **A line is read strictly** (owner, 2026-12-12). A line with a field
   that its form does not have cannot be read. A line of a thread's log
-  that names another thread cannot be read either. Nor can a line whose
+  that names another thread cannot be read either. A line whose
   kind belongs in the other of the two logs, such as a thread started in
-  the log that has no thread.
+  the log that has no thread, cannot be read either.
 
 - **One more log holds what belongs to no thread**, `<data>/events.jsonl`:
   a repository that a command first ran in, and a session that the program
@@ -640,7 +640,8 @@ serialization of a projection".
 - The `chrono` crate for the time, which the owner picked first
   (2026-12-11). Rejected by the owner (2026-12-12): the advisory database
   of Rust lists it as unmaintained (RUSTSEC-2026-0543), and the check of
-  the dependencies in CI refuses it.
+  the dependencies in CI refuses it. What the owner gives up: the most
+  used time crate of Rust.
 
 ## Consequences
 
