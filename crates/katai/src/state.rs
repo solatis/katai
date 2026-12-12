@@ -280,8 +280,9 @@ fn with_thread(
 /// nothing.
 ///
 /// Fails with `RootLog` where the log without a thread cannot be opened or
-/// read, with `NewerVersion` where a thread's log holds a line of a newer
-/// katai, and with `Folders` where the threads cannot be listed.
+/// read, with `NewerVersion` where the first line of a thread's log that
+/// cannot be read names a version that a newer katai wrote, and with
+/// `Folders` where the threads cannot be listed.
 pub fn load_state(data_folder: &Path) -> Result<LoadedState, StateError> {
     // We read the logs one after another and apply each event through
     // `apply`, the function that also applies a new event.
