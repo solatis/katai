@@ -162,8 +162,9 @@ enum Expected {
     /// The log reads as `events` events. With `cut`, the open cuts what
     /// follows the last of their lines, and without it the file stays.
     Events { events: usize, cut: bool },
-    /// The line `line` cannot be read, and the file stays as it was.
-    UnreadableLine { line: usize },
+    /// The line `line` cannot be read, because its kind is not known or
+    /// for another reason, and the file stays as it was.
+    UnreadableLine { line: usize, unknown_kind: bool },
 }
 
 #[test]
@@ -192,9 +193,18 @@ fn open_root_log_reads_each_curated_log_on_disk() {
         ),
         (
             "unreadable-line.jsonl",
-            Expected::UnreadableLine { line: 2 },
+            Expected::UnreadableLine {
+                line: 2,
+                unknown_kind: false,
+            },
         ),
-        ("unknown-kind.jsonl", Expected::UnreadableLine { line: 2 }),
+        (
+            "unknown-kind.jsonl",
+            Expected::UnreadableLine {
+                line: 2,
+                unknown_kind: true,
+            },
+        ),
     ];
     for (name, expected) in rows {
         let tmp = TempDir::new().unwrap();
@@ -222,10 +232,17 @@ fn open_root_log_reads_each_curated_log_on_disk() {
                 assert!(o.cut.is_none_or(|c| c == rest), "{name}");
             }
             (
-                Err(LogError::UnreadableLine { line: got, .. }),
-                Expected::UnreadableLine { line },
+                Err(LogError::UnreadableLine {
+                    line: got, source, ..
+                }),
+                Expected::UnreadableLine { line, unknown_kind },
             ) => {
                 assert_eq!(got, line, "{name}");
+                assert_eq!(
+                    matches!(source, LineError::UnknownKind { .. }),
+                    unknown_kind,
+                    "{name}: {source:?}"
+                );
                 assert_eq!(after, before, "{name}");
             }
             (got, _) => panic!("{name}: got {got:?}"),
@@ -567,7 +584,8 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
         assert_eq!(refused, expected, "{name}");
 
         // The files come before the line, so the refused event left no
-        // byte in the log, and what lay at its file's place is as it was.
+        // byte in the log, and a file that lay in the folder before is as
+        // it was.
         let log_after = fs::read(thread_log_place(tmp.path(), &t)).unwrap();
         assert_eq!(log_after, log_before, "{name}");
         let o = open_thread_log(tmp.path(), &t).unwrap();
@@ -576,4 +594,35 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
             assert_eq!(fs::read(folder.join(p)).unwrap(), b"first", "{name}");
         }
     }
+}
+
+#[test]
+fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
+    // The event brings one path twice. Its first file is written before
+    // the second is refused, and no event names it.
+    let (tmp, t, log) = a_thread_log();
+    let brings = || EventFile::New {
+        path: file_path("messages/b.md"),
+        bytes: b"second".to_vec(),
+    };
+    let refused = log.append(
+        ThreadStarted {},
+        at_a_fixed_time(),
+        vec![brings(), brings()],
+    );
+    assert!(matches!(refused, Err(LogError::PlaceTaken { .. })));
+
+    // The file takes its path, so an event cannot bring the path again,
+    // and an event can name the file as already there.
+    let log = open_thread_log(tmp.path(), &t).unwrap().log;
+    let again = log.append(ThreadStarted {}, at_a_fixed_time(), vec![brings()]);
+    assert!(matches!(again, Err(LogError::PlaceTaken { .. })));
+    let log = open_thread_log(tmp.path(), &t).unwrap().log;
+    let named = EventFile::Existing {
+        path: file_path("messages/b.md"),
+    };
+    let (_, r) = log
+        .append(ThreadStarted {}, at_a_fixed_time(), vec![named])
+        .unwrap();
+    assert_eq!(r.files[0].size, 6);
 }
