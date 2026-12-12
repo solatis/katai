@@ -15,12 +15,13 @@ use std::fs;
 use std::ops::Range;
 use tempfile::TempDir;
 
-/// How many events a drawn log holds at most.
+/// The count of events of a drawn log stays below this.
 const MAX_EVENTS: usize = 6;
 /// How many cases a property on real files runs, fewer than the default
 /// of 256, because each case writes and syncs files.
 const CASES_ON_DISK: u32 = 48;
-/// How many events the property of the append records at most.
+/// The count of events that the property of the append records stays
+/// below this.
 const MAX_APPENDS: usize = 6;
 /// How many bytes a drawn file has at most.
 const MAX_FILE_BYTES: usize = 16;
@@ -66,7 +67,8 @@ proptest! {
     ) {
         // The test writes the lines of the drawn events up to a drawn byte
         // into the log's file, as a crash in the middle of a write leaves
-        // it, and opens the log twice.
+        // it, and opens the log twice. The second open finds the log as
+        // the first left it, so it reads the same events and cuts nothing.
         let lines: Vec<Vec<u8>> = recorded.iter().map(|r| r.to_line().unwrap()).collect();
         let bytes = lines.concat();
         // The place is any byte from 0 to the length, both included, so an
@@ -105,17 +107,25 @@ proptest! {
     }
 }
 
+/// Names the thread `number` of a repository whose folder is named
+/// `feed-518cce`. The name has the form of a repository's folder, and no
+/// test depends on its hex characters.
+fn thread_of_feed(number: u32) -> ThreadKey {
+    ThreadKey {
+        repository: "feed-518cce".to_owned(),
+        number,
+    }
+}
+
 #[test]
 fn a_thread_log_without_its_folder_is_not_opened_on_disk() {
     let tmp = TempDir::new().unwrap();
-    let t = ThreadKey {
-        repository: "feed-518cce".to_owned(),
-        number: 41,
-    };
+    let t = thread_of_feed(41);
     assert!(matches!(
         open_thread_log(tmp.path(), &t),
         Err(LogError::NotOpened { .. })
     ));
+    // The open makes no folder for a thread that nobody claimed.
     assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0);
 }
 
@@ -134,10 +144,7 @@ fn copy_fixture(name: &str, place: &Path) -> Vec<u8> {
 /// folder, as the claim of the thread's number does.
 fn a_claimed_thread() -> (TempDir, ThreadKey) {
     let tmp = TempDir::new().unwrap();
-    let t = ThreadKey {
-        repository: "feed-518cce".to_owned(),
-        number: 41,
-    };
+    let t = thread_of_feed(41);
     claim_thread_folder(&threads_folder(tmp.path(), &t.repository), t.number).unwrap();
     (tmp, t)
 }
@@ -162,8 +169,8 @@ enum Expected {
     /// The log reads as `events` events. With `cut`, the open cuts what
     /// follows the last of their lines, and without it the file stays.
     Events { events: usize, cut: bool },
-    /// The line `line` cannot be read, because its kind is not known or
-    /// for another reason, and the file stays as it was.
+    /// The line `line`, counted from 1, cannot be read, because its kind
+    /// is not known or for another reason, and the file stays as it was.
     UnreadableLine { line: usize, unknown_kind: bool },
 }
 
@@ -184,6 +191,8 @@ fn open_root_log_reads_each_curated_log_on_disk() {
                 cut: true,
             },
         ),
+        // The server never answered for a line without its line feed, so
+        // the open cuts it although its JSON is whole.
         (
             "whole-json-no-line-feed.jsonl",
             Expected::Events {
@@ -214,9 +223,10 @@ fn open_root_log_reads_each_curated_log_on_disk() {
         match (opened, expected) {
             (Ok(o), Expected::Events { events, cut }) => {
                 assert_eq!(o.recorded.len(), events, "{name}");
-                // What stays in the file are the lines of the events, so
-                // it has one line feed per event and ends with one, and
-                // the cut names the rest of what the file held.
+                // What stays in the file are the lines of the events: one
+                // piece per event when the file is split after each line
+                // feed, and no byte after the last line feed. The cut
+                // names the rest of what the file held.
                 assert!(before.starts_with(&after), "{name}");
                 assert_eq!(
                     after.split_inclusive(|b| *b == b'\n').count(),
@@ -251,8 +261,9 @@ fn open_root_log_reads_each_curated_log_on_disk() {
 }
 
 /// What the caller of an append knows of an event, as a test draws it: the
-/// time, the agent, the folder and the cause. The test builds an `Origin`
-/// from it and keeps it to compare.
+/// time, the agent, the folder that the session worked in and the cause.
+/// The append takes an `Origin`, which cannot be copied, so the test
+/// builds one from the tuple and keeps the tuple to compare.
 type DrawnOrigin = (
     Timestamp,
     Option<Agent>,
@@ -383,23 +394,27 @@ proptest! {
         //    thread's log.
         // 2. It records each event through the `append` of its own log.
         //    At a drawn place it opens both logs again, as a restart of
-        //    the server does, and records the rest in what they hold.
+        //    the server does, and records the remaining events in the
+        //    logs that it then holds.
         // 3. It opens both logs once more and compares what they hold
         //    with what each `append` returned.
 
         // 1. open the two logs
         let tmp = TempDir::new().unwrap();
         let data = tmp.path().join("data");
-        let t = ThreadKey { repository: "feed-518cce".to_owned(), number: 1 };
+        let t = thread_of_feed(1);
         let mut root = open_root_log(&data).unwrap().log;
         let claimed = claim_thread_folder(&threads_folder(&data, &t.repository), t.number).unwrap();
-        // The open of the thread's log finds the folder that the claim
-        // made only where the two name it alike.
+        // The claim made the thread's folder below `threads_folder`, and
+        // the open looks for the log below `thread_folder`. The two
+        // functions have to give one path, or the open finds no folder.
         let folder = thread_folder(&data, &t);
         prop_assert_eq!(claimed, (t.number, folder.clone()));
         let mut thread = open_thread_log(&data, &t).unwrap().log;
 
         // 2. record each event
+        // The place after the last event stands for a run that opens the
+        // logs again at no event.
         let reopen_at = reopen.index(drawn.len() + 1);
         let (mut in_root, mut in_thread, mut on_disk) = (Vec::new(), Vec::new(), Vec::new());
         for (i, (event, origin, files)) in drawn.iter().enumerate() {
@@ -410,6 +425,8 @@ proptest! {
             // The match has no catch-all, so a new kind does not compile
             // until this test records it through its log.
             let r = match event.clone() {
+                // An event of the log without a thread names no file, so
+                // its drawn files go unused.
                 Event::RepositorySeen(k) => {
                     let (log, r) = root.append(k, origin_of(origin)).unwrap();
                     root = log;
@@ -422,6 +439,8 @@ proptest! {
                     let (log, r) = thread.append(k, origin_of(origin), given).unwrap();
                     thread = log;
                     prop_assert_eq!(&r.meta, &meta_expected(Some(&t), origin));
+                    // The digest has a test of its own, on bytes whose
+                    // SHA-256 is published.
                     let named: Vec<_> = r.files.iter().map(|f| (f.path.clone(), f.size)).collect();
                     let brought: Vec<_> =
                         expected.iter().map(|(p, b)| (p.clone(), b.len() as u64)).collect();
@@ -546,6 +565,8 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
             vec![names("messages/c.md")],
             Refused::NamedFileNotThere,
         ),
+        // The file of the earlier event made the folder `messages`, which
+        // the row then names as a file.
         (
             "a named file that is a folder",
             Before::EarlierEvent("messages/a.md"),
@@ -583,9 +604,9 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
         };
         assert_eq!(refused, expected, "{name}");
 
-        // The files come before the line, so the refused event left no
-        // byte in the log, and a file that lay in the folder before is as
-        // it was.
+        // The refused event left no byte in the log, because its files
+        // come before its line. A file that lay in the folder before is
+        // as it was, because a new file is refused where one lies.
         let log_after = fs::read(thread_log_place(tmp.path(), &t)).unwrap();
         assert_eq!(log_after, log_before, "{name}");
         let o = open_thread_log(tmp.path(), &t).unwrap();
@@ -613,7 +634,8 @@ fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
     assert!(matches!(refused, Err(LogError::PlaceTaken { .. })));
 
     // The file takes its path, so an event cannot bring the path again,
-    // and an event can name the file as already there.
+    // and an event can name the file as already there. A failed append
+    // takes the log with it, so each further append opens the log again.
     let log = open_thread_log(tmp.path(), &t).unwrap().log;
     let again = log.append(ThreadStarted {}, at_a_fixed_time(), vec![brings()]);
     assert!(matches!(again, Err(LogError::PlaceTaken { .. })));
