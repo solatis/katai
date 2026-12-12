@@ -26,5 +26,11 @@ mod log;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod settings;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no command calls the state yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod state;
 
 fn main() {}
