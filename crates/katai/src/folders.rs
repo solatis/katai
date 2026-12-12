@@ -12,6 +12,7 @@ use std::io::{self, Write};
 use std::path::{self, Path, PathBuf};
 
 use directories::BaseDirs;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tempfile::NamedTempFile;
 
@@ -325,8 +326,10 @@ pub fn katai_folders(
 
 /// The path of a repository's main checkout, the folder that `git clone`
 /// made and not a linked worktree, resolved through every link to its full
-/// form, as UTF-8 with forward slashes.
-#[derive(Debug, PartialEq)]
+/// form, as UTF-8 with forward slashes. A path that is read from a log is
+/// taken as the program wrote it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct CheckoutPath(String);
 
 /// Spells a resolved path as a `CheckoutPath`: UTF-8, with forward slashes.
@@ -365,6 +368,13 @@ pub fn resolve_checkout(p: &Path) -> Result<CheckoutPath, FoldersError> {
     checkout_path_from(&resolved)
 }
 
+/// The path of a folder, resolved through every link to its full form, as
+/// UTF-8 with forward slashes. An event holds the folder that a session
+/// worked in as one, which may be a linked worktree (ADR-5).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ResolvedPath(String);
+
 /// Names a repository's folder by the checkout's folder name and the first
 /// six hex characters of the SHA-256 of its resolved path, as `feed-887c83`
 /// for `/Users/a/feed`.
@@ -389,6 +399,52 @@ pub fn thread_folder_name(n: u32) -> String {
     // that order, and from thread 10000 on a name has five digits and sorts
     // apart in a plain listing.
     format!("{n:04}")
+}
+
+/// Names one thread: the name of its repository's folder in the data
+/// folder, as `feed-518cce`, and its number in that repository. A line of
+/// a thread's log holds one (ADR-5).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadKey {
+    pub repository: String,
+    pub number: u32,
+}
+
+/// The name of the folder of all repositories in the data folder (ADR-5).
+const REPOSITORIES_FOLDER: &str = "repos";
+/// The name of the folder of all threads in a repository's folder (ADR-5).
+const THREADS_FOLDER: &str = "threads";
+
+/// Returns the folder that holds the threads of the repository whose
+/// folder is named `repository`, as `repos/feed-518cce/threads/`.
+pub fn threads_folder(data_folder: &Path, repository: &str) -> PathBuf {
+    data_folder
+        .join(REPOSITORIES_FOLDER)
+        .join(repository)
+        .join(THREADS_FOLDER)
+}
+
+/// Returns the folder of the thread `t`, as
+/// `repos/feed-518cce/threads/0041/`.
+pub fn thread_folder(data_folder: &Path, t: &ThreadKey) -> PathBuf {
+    threads_folder(data_folder, &t.repository).join(thread_folder_name(t.number))
+}
+
+/// The name of a log's file, in a thread's folder and in the data folder
+/// (ADR-5).
+const LOG_FILE: &str = "events.jsonl";
+
+/// Returns the place of the log that has no thread, `events.jsonl` in the
+/// data folder.
+pub fn root_log_place(data_folder: &Path) -> PathBuf {
+    data_folder.join(LOG_FILE)
+}
+
+/// Returns the place of the log of the thread `t`, `events.jsonl` in the
+/// thread's folder.
+pub fn thread_log_place(data_folder: &Path, t: &ThreadKey) -> PathBuf {
+    thread_folder(data_folder, t).join(LOG_FILE)
 }
 
 /// Flushes a folder's entries to the disk, so that a file renamed into it,
