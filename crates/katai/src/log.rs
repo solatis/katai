@@ -68,8 +68,13 @@ pub enum LogError {
     /// The line could not be appended or synced. The log may hold a part
     /// of it, which the next open cuts, or the whole line where only the
     /// sync failed, which the next open reads as an event. So the caller
-    /// learns what became of the event from the next open.
-    NotAppended { place: PathBuf, source: io::Error },
+    /// learns what became of the event from the next open, where it finds
+    /// the event by `id` or not at all.
+    NotAppended {
+        place: PathBuf,
+        id: EventId,
+        source: io::Error,
+    },
 }
 
 impl fmt::Display for LogError {
@@ -112,7 +117,7 @@ impl fmt::Display for LogError {
                 "an event brings the file {}, and a file is already there",
                 place.display()
             ),
-            Self::NotAppended { place, source } => write!(
+            Self::NotAppended { place, source, .. } => write!(
                 f,
                 "cannot append an event to the log {}: {source}",
                 place.display()
@@ -416,15 +421,11 @@ fn write_or_read_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> 
 }
 
 /// Appends `line` to the log's file and has the system write the log to
-/// the disk. Fails with `NotAppended`.
-fn append_line(file: &mut File, place: &Path, line: &[u8]) -> Result<(), LogError> {
-    let not_appended = |source| LogError::NotAppended {
-        place: place.to_path_buf(),
-        source,
-    };
+/// the disk. Fails with the system's error of the write or of the sync.
+fn append_line(file: &mut File, line: &[u8]) -> io::Result<()> {
     // `write_all` goes on where the system wrote only a part of the line.
-    file.write_all(line).map_err(not_appended)?;
-    file.sync_all().map_err(not_appended)
+    file.write_all(line)?;
+    file.sync_all()
 }
 
 /// Puts together what a line holds under `meta`: the log's thread, what
@@ -495,7 +496,11 @@ impl<L: Log> OpenLog<L> {
             kind: K::NAME,
             source,
         })?;
-        append_line(&mut self.file, &self.place, &line)?;
+        append_line(&mut self.file, &line).map_err(|source| LogError::NotAppended {
+            place: self.place.clone(),
+            id: r.id,
+            source,
+        })?;
 
         // 4. give the log back
         Ok((self, r))
