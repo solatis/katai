@@ -36,8 +36,9 @@ const KATAI_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// What failed while katai read or wrote a log.
 #[derive(Debug)]
 pub enum LogError {
-    /// The folders code failed: the log could not be read, or a folder or
-    /// a file of an event could not be made.
+    /// The folders code failed. It could not read the log or a file that
+    /// an event names, or it could not make a folder or a file of an
+    /// event.
     Folders(FoldersError),
     /// A line that ends with its line feed cannot be read. `line` counts
     /// from 1. The file is as it was found.
@@ -63,7 +64,7 @@ pub enum LogError {
     },
     /// An event that is about to be appended names a file that should
     /// already lie below the log's folder, and none is there. A file that
-    /// goes away after its event is no error: the open of the log lists
+    /// goes away after its event is no error. The open of the log lists
     /// it as a `MissingFile`, and its event stands.
     NamedFileNotThere { place: PathBuf },
     /// An event brings a file, and a file already lies at its place.
@@ -281,12 +282,12 @@ fn open_to_append(place: &Path, holds_no_event: bool) -> Result<File, LogError> 
     // A log without an event is flushed with its folder at every open, and
     // not only where this call made it, because a server that was killed
     // right after it made the file never flushed the folder. A log with an
-    // event had its folder flushed by the open before that event. On Linux
-    // and macOS a new file survives a crash once its folder is flushed,
-    // and on Windows the file system keeps a new file without such a
-    // flush.
+    // event had its folder flushed by the open before that event.
     if holds_no_event {
         file.sync_all().map_err(not_opened)?;
+        // On Linux and macOS a new file survives a crash once its folder
+        // is flushed, and on Windows the file system keeps a new file
+        // without such a flush.
         #[cfg(unix)]
         flush_folder(folder_of(place)).map_err(not_opened)?;
     }
@@ -439,7 +440,6 @@ fn write_or_read_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> 
 /// Appends `line` to the log's file and has the system write the log to
 /// the disk. Fails with the system's error of the write or of the sync.
 fn append_line(file: &mut File, line: &[u8]) -> io::Result<()> {
-    // `write_all` goes on where the system wrote only a part of the line.
     file.write_all(line)?;
     file.sync_all()
 }
@@ -464,8 +464,9 @@ impl<L: Log> OpenLog<L> {
         folder_of(&self.place)
     }
 
-    /// Records an event of the kind `k`: writes its files, then appends
-    /// its line, and returns the log and the event as it was recorded.
+    /// Records an event of the kind `k`: writes the files that it brings,
+    /// reads the files that it names as already there, then appends its
+    /// line, and returns the log and the event as it was recorded.
     /// Fails with `Folders`, `PlaceTaken`, `NamedFileNotThere`,
     /// `NotEncoded` or `NotAppended`, and the log is then gone, so the
     /// caller opens it again.
@@ -478,7 +479,8 @@ impl<L: Log> OpenLog<L> {
         // An event is on the disk before the caller learns of it, and its
         // files are there before the event (ADR-5).
         //
-        // 1. We write each file of the event below the log's folder. A
+        // 1. We write each file that the event brings below the log's
+        //    folder, and read each file that it names as already there. A
         //    crash or a failure after a file is written leaves a file that
         //    no event names. Its place stays taken, so a caller that tries
         //    the event again names that file as already there, or picks
@@ -491,7 +493,7 @@ impl<L: Log> OpenLog<L> {
         // 4. We give the log back. An earlier step that fails drops the
         //    log, so no event follows a line that may be half written.
 
-        // 1. write the files
+        // 1. write or read each file
         let folder = self.folder();
         let files = files
             .into_iter()
