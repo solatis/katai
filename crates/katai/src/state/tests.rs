@@ -367,8 +367,9 @@ fn thread_rows() -> Vec<ThreadRow> {
                 ..nothing()
             },
         ),
-        // An older version damages its thread, and only a newer one stops
-        // the start.
+        // No katai writes version 0. It stands for a version below the one
+        // that this katai knows, which the read refuses. An older version
+        // damages its thread, and only a newer one stops the start.
         (
             "an older version",
             t(4),

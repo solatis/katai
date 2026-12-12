@@ -148,9 +148,9 @@ impl Error for StateError {
 
 /// Takes the number of a new thread of `repository` by making its folder,
 /// and returns the thread's key, whose folder `thread_folder` names. A
-/// folder that is there keeps its number, also where the state does not
-/// know it, as one that a claim made before a crash ended the program
-/// ahead of the thread's first event. Fails with `Folders`, as
+/// folder that is already there keeps its number. That holds also for a
+/// folder that the state does not know, which a claim leaves when the
+/// program ends before the thread's first event. Fails with `Folders`, as
 /// `claim_thread_folder` does.
 pub fn claim_thread(
     data_folder: &Path,
@@ -263,8 +263,9 @@ fn with_thread(
         ) => return Err(StateError::NewerVersion { thread: t, source }),
         // Any other failure damages this thread alone. None of the log's
         // events is applied, so the thread never shows as standing at an
-        // older moment. An unknown kind is such a failure too, because
-        // ADR-5 stops a start for a newer version alone.
+        // older moment. An unknown kind is such a failure too. ADR-5 stops
+        // a start for a newer version alone, and one line of an unknown
+        // kind would otherwise stop every thread.
         ThreadLogRead::Failed(e) => {
             l.state.threads.insert(t, ThreadState::Damaged(e));
         }
@@ -302,7 +303,8 @@ pub fn load_state(data_folder: &Path) -> Result<LoadedState, StateError> {
     //
     // 1. We open the log without a thread and apply its events. A line
     //    that cannot be read there ends the call, as ADR-5 rules for that
-    //    log. An unfinished end is cut and reported, as for any log.
+    //    log. An unfinished end after lines that all read is cut and
+    //    reported.
     // 2. We list the folders of the threads.
     // 3. We open each thread's log and apply its events in the order of
     //    their lines, and keep the log open where its thread stands. No
