@@ -480,14 +480,15 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
         let entry = entry.map_err(|source| unreadable(folder, source))?;
         // An entry counts as a folder where it is a folder or a link to
         // one. The folders code follows a link wherever it reads a path,
-        // as `resolve_checkout` does, and the listing does the same. The
-        // listing fails where the disk cannot say what an entry is, so that no
-        // thread goes missing without a word. An entry that is gone, as a
-        // link that points at nothing, is no folder.
+        // as `resolve_checkout` does, and the listing does the same.
         let place = entry.path();
         let is_folder = match fs::metadata(&place) {
             Ok(m) => m.is_dir(),
+            // An entry that is gone, as a link that points at nothing, is
+            // no folder.
             Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+            // The listing fails where the disk cannot say what an entry
+            // is, so that no thread goes missing without a word.
             Err(source) => return Err(unreadable(&place, source)),
         };
         // An entry whose name is not UTF-8 is passed over, because katai

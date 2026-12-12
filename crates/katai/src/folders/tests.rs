@@ -7,13 +7,13 @@ use std::thread;
 use std::time::Duration;
 
 /// How many repositories the listing of threads draws at most. This bound
-/// and the two below it are small, so that a case that makes the folders
+/// and the one below it are small, so that a case that makes the folders
 /// on the disk stays fast.
 const MAX_LISTED_REPOSITORIES: usize = 3;
 /// How many threads a drawn repository has at most.
 const MAX_LISTED_THREADS: usize = 4;
 /// How many cases the property of the listing runs, fewer than the
-/// default of 256.
+/// default of 256, because each case makes folders on the disk.
 const CASES_ON_DISK: u32 = 32;
 /// The first thread number whose folder's name has five digits.
 const FIRST_FIVE_DIGITS: u32 = 10_000;
@@ -375,20 +375,20 @@ fn list_threads_passes_over_what_is_no_thread_on_disk() {
         number: 1,
     };
     let threads = threads_folder(data, &thread.repository);
-    // A folder inside a thread's folder whose name is a thread's number.
+    // The thread's folder holds a folder whose name is a thread's number.
     // The listing does not look into a thread's folder.
     fs::create_dir_all(thread_folder(data, &thread).join("versions").join("0001")).unwrap();
-    // A folder whose name is a number that is not written as a thread's
-    // folder is, and one with more than a number.
+    // `41` is a number without the four digits of a thread's folder, and
+    // `0003x` has more than a number.
     fs::create_dir(threads.join("41")).unwrap();
     fs::create_dir(threads.join("0003x")).unwrap();
-    // A file with the name of a thread's folder.
+    // A file has the name of a thread's folder.
     fs::write(threads.join("0004"), b"").unwrap();
-    // A repository that holds a note and no `threads/`.
+    // A repository holds a note and no `threads/`.
     let noted = data.join("repos").join("c-333333");
     fs::create_dir(&noted).unwrap();
     fs::write(noted.join("note.md"), b"").unwrap();
-    // A file in `repos/`, as a file browser leaves one.
+    // `repos/` holds a file, as a file browser leaves one.
     fs::write(data.join("repos").join(".DS_Store"), b"").unwrap();
 
     assert_eq!(list_threads(data).unwrap(), [thread]);
