@@ -277,8 +277,9 @@ the commit or the checkout is gone
   gave. That is read from the replies and stored nowhere. A decision
   cannot be skipped. A closed tab changes nothing (owner, 2026-12-08).
 - **A message can be revised.** A revision is a new message that names
-  the one it revises, with `--revises <message>`, which takes that message's id. Two files of one name in
-  one thread are two messages unless the second says so. Inside a stage
+  the one it revises, with `--revises <message>`, which takes that
+  message's id. Two files of one name in one thread are two messages
+  unless the second says so. Inside a stage
   no session adds that option: a post for a review's request that
   already holds a message revises that message (below). The
   message that is revised has to be in the same thread and not replaced

@@ -214,8 +214,9 @@ forgotten at a restart is in the server's memory alone.
     post or the reply, so it keeps no count and finds none at a start
     (owner, 2026-12-11).
 
-  The owner proposed it: "you can just create a directory and derive the
-  next number from that" (owner, 2026-12-09). What it costs: a number
+  The owner proposed the thread's number from its folder: "you can just
+  create a directory and derive the next number from that" (owner,
+  2026-12-09). What the number from the folder costs: a number
   can be given again after the folder that held the highest one was
   deleted by hand.
 
@@ -252,7 +253,8 @@ forgotten at a restart is in the server's memory alone.
   that cannot be opened at all damages its thread as a line that cannot
   be read does. A thread's folder that holds no log, or a log without the
   event that starts the thread, is no thread, and the server prints a
-  warning that names it (owner, 2026-12-11). The start has an order:
+  warning that names it (owner, 2026-12-11 and 2026-12-12). The start has
+  an order:
   it reads and checks each log, builds the state, writes the events that
   a cleared session still owes and applies the files of the adapters
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), and
