@@ -110,7 +110,7 @@ pub enum Effort {
 
 /// The coding agent's session that caused an event. Only the name and the
 /// session's id are always known. An event without a version, a model or
-/// an effort says nothing new of them: what the last event of the same
+/// an effort says nothing new of them, so what the last event of the same
 /// session said of each still holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -366,9 +366,9 @@ impl<K: Kind<Log = ThreadLog>> ThreadKind for K {}
 /// Why a line of a log cannot be read as an event.
 #[derive(Debug)]
 pub enum LineError {
-    /// The line is no JSON object of the line's form: a field is missing,
-    /// is not known or has a wrong value, such as an id that is no UUID
-    /// or a file's path that leaves the folder.
+    /// The line is no JSON object of the line's form, because a field is
+    /// missing, is not known or has a wrong value, such as an id that is
+    /// no UUID or a file's path that leaves the folder.
     NotAnEvent {
         source: serde_json::Error,
     },
@@ -469,6 +469,8 @@ fn read_kind<K: Kind>(
     v: u32,
     data: Map<String, Value>,
 ) -> Result<Event, LineError> {
+    // The read refuses a kind of the other log, so the code that applies an
+    // event to the state meets no such kind.
     if K::Log::WHICH != which {
         return Err(LineError::KindOfOtherLog { kind: K::NAME });
     }
@@ -477,6 +479,9 @@ fn read_kind<K: Kind>(
             kind: K::NAME,
             version: v,
         }),
+        // Temporary: the adapter that turns an older version of a kind into
+        // the newest one (ADR-5) replaces this refusal, once a kind has a
+        // `VERSION` above 1.
         Ordering::Less => Err(LineError::OlderVersion {
             kind: K::NAME,
             version: v,
@@ -569,6 +574,8 @@ struct LineOut<'a, K> {
 /// still untyped, because the name decides the type of the data. `LineOut`
 /// is the same form as it is written.
 #[derive(Deserialize)]
+// A field that the read would drop is a mistake or comes from a newer
+// katai, and the read shows both by refusing the line.
 #[serde(deny_unknown_fields)]
 struct LineIn {
     id: EventId,
