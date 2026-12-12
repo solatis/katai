@@ -371,10 +371,10 @@ serialization of a projection".
   a figure are files beside each other, and the event of the post names
   them, each with its size and a digest of its bytes. The server has the
   system write each file and its folder to the disk before it appends the
-  event. An event names a file that it brings, or a file that already
-  lies below the folder of its log, such as the kept copy of a document
-  (owner, 2026-12-12). A file that an event brings is written only where
-  nothing lies, so no event replaces the file of another, or the log.
+  event. An event names only files that it brings, which the server
+  writes for it (owner, 2026-12-13). A file that an event brings is
+  written only where nothing lies, so no event replaces the file of
+  another, or the log.
   When the server reads a log, it looks whether each named file is there
   and compares neither its size nor its digest. A file that is gone is
   named with its event, and the event stands (owner, 2026-12-11). Before
@@ -382,8 +382,7 @@ serialization of a projection".
   server holds the file against its digest. A file that differs, as after
   a part of a folder was put back from an older copy, is named as damaged
   with its event, and only what needs that file stops. A file whose event
-  was never written is named by nothing, unless a later event names it
-  as a file that is already there. Its number is not given again,
+  was never written is named by nothing. Its number is not given again,
   so it never lies beside another post of that number.
 - **The owner's reply to a message is also written as a Markdown file**
   into `messages/` of the thread's folder, beside the document as he saw
@@ -634,9 +633,10 @@ serialization of a projection".
   kind's field could take the name of one that katai adds.
 - A line that names no thread, because its folder does. Rejected by the
   owner (2026-12-11), who wants an event to "describe itself, fully".
-- An event that names only files that it brings. Rejected by the owner
-  (2026-12-12): the event of a step names kept copies that an earlier
-  call wrote.
+- An event that can also name a file that already lies below the folder
+  of its log, which the log then reads for its size and its digest. This
+  record held it. Rejected by the owner (2026-12-13): no command needs it
+  yet.
 - The `chrono` crate for the time, which the owner picked first
   (2026-12-11). Rejected by the owner (2026-12-12): the advisory database
   of Rust lists it as unmaintained (RUSTSEC-2026-0543), and the check of
@@ -691,6 +691,10 @@ serialization of a projection".
   session that is cleared, it reads the times of the two ids.
 - A thread's folder that is moved by hand to another number cannot be
   read, because its lines name the thread.
+- An event cannot name a file that an earlier event brought. The event
+  of a step, which names the kept copy of a document that did not change
+  since an earlier step, is the evidence that brings back an event that
+  names a file that is already there.
 - The tests of the log run on real files in a temporary folder, and
   curated logs in the repository show the named cases, such as a log that
   was cut in the middle of a line (owner, 2026-12-11). A write or a sync
