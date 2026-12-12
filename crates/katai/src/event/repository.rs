@@ -11,11 +11,14 @@ use crate::folders::CheckoutPath;
 #[serde(deny_unknown_fields)]
 pub struct RepositorySeen {
     /// The name of the repository's folder in the data folder, as
-    /// `feed-518cce`, which never changes.
+    /// `feed-518cce`: the name of the checkout's folder and six hex
+    /// characters of a hash of the checkout's path when the repository
+    /// was first seen. The name never changes after that.
     pub repository: String,
     /// The resolved path of its main checkout.
     pub checkout: CheckoutPath,
-    /// Its remote, where it has one.
+    /// Its remote, where one is known, as text whose form this type does
+    /// not check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote: Option<String>,
 }
