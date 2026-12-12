@@ -6,6 +6,20 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+/// How many repositories the listing of threads draws at most. This bound
+/// and the two below it are small, so that a case that makes the folders
+/// on the disk stays fast.
+const MAX_LISTED_REPOSITORIES: usize = 3;
+/// How many threads a drawn repository has at most.
+const MAX_LISTED_THREADS: usize = 4;
+/// How many cases the property of the listing runs, fewer than the
+/// default of 256.
+const CASES_ON_DISK: u32 = 32;
+/// The first thread number whose folder's name has five digits.
+const FIRST_FIVE_DIGITS: u32 = 10_000;
+/// How far from a bound a drawn thread number lies at most.
+const NUMBERS_BESIDE_A_BOUND: u32 = 40;
+
 /// What a row of a table expects of `katai_folders`.
 enum Expected {
     Folders(&'static str, &'static str),
@@ -315,15 +329,20 @@ fn drawn_thread_numbers_by_repository()
 -> impl Strategy<Value = std::collections::BTreeMap<String, std::collections::BTreeSet<u32>>> {
     proptest::collection::btree_map(
         "[a-z]{1,6}-[0-9a-f]{6}",
-        proptest::collection::btree_set(proptest::prop_oneof![1u32..40, 9990u32..10010], 1..=4),
-        0..=3,
+        proptest::collection::btree_set(
+            proptest::prop_oneof![
+                1..NUMBERS_BESIDE_A_BOUND,
+                FIRST_FIVE_DIGITS - NUMBERS_BESIDE_A_BOUND
+                    ..FIRST_FIVE_DIGITS + NUMBERS_BESIDE_A_BOUND
+            ],
+            1..=MAX_LISTED_THREADS,
+        ),
+        0..=MAX_LISTED_REPOSITORIES,
     )
 }
 
 proptest::proptest! {
-    // Fewer cases than the default of 256, because each case makes folders
-    // on the disk.
-    #![proptest_config(proptest::test_runner::Config::with_cases(32))]
+    #![proptest_config(proptest::test_runner::Config::with_cases(CASES_ON_DISK))]
 
     #[test]
     fn list_threads_lists_the_drawn_threads_in_order_on_disk(
@@ -395,15 +414,21 @@ fn list_threads_follows_a_link_to_a_folder_on_disk() {
     )
     .unwrap();
 
-    // A link that points at nothing is no folder, and stops no listing.
-    std::os::unix::fs::symlink(elsewhere.join("gone"), data.join("repos").join("b-222222"))
-        .unwrap();
-
     let linked = ThreadKey {
         repository: "a-111111".to_owned(),
         number: 7,
     };
     assert_eq!(list_threads(&data).unwrap(), [linked]);
+}
+
+#[cfg(unix)]
+#[test]
+fn list_threads_passes_over_a_link_to_nothing_on_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repos = tmp.path().join("repos");
+    fs::create_dir(&repos).unwrap();
+    std::os::unix::fs::symlink(tmp.path().join("gone"), repos.join("b-222222")).unwrap();
+    assert_eq!(list_threads(tmp.path()).unwrap(), []);
 }
 
 #[test]
