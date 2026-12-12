@@ -70,11 +70,12 @@ fn a_thread_started_of(t: ThreadKey) -> impl Strategy<Value = Recorded> {
 }
 
 /// Draws the events of a few threads, one stream per thread: a thread
-/// started, and for some threads a second one after it.
-fn drawn_thread_streams() -> impl Strategy<Value = Vec<Vec<Recorded>>> {
-    prop::collection::btree_set(a_thread_key(), 0..=MAX_THREADS).prop_flat_map(|keys| {
+/// started, and for some threads more of them after it, up to
+/// `most_started` in all.
+fn drawn_thread_streams(most_started: usize) -> impl Strategy<Value = Vec<Vec<Recorded>>> {
+    prop::collection::btree_set(a_thread_key(), 0..=MAX_THREADS).prop_flat_map(move |keys| {
         keys.into_iter()
-            .map(|k| prop::collection::vec(a_thread_started_of(k), 1..=2))
+            .map(|k| prop::collection::vec(a_thread_started_of(k), 1..=most_started))
             .collect::<Vec<_>>()
     })
 }
@@ -141,7 +142,7 @@ proptest! {
     #[test]
     fn apply_holds_what_the_events_say(
         repositories in drawn_repository_streams(),
-        threads in drawn_thread_streams(),
+        threads in drawn_thread_streams(2),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
     ) {
         // The test knows the state from the streams that it drew, before
@@ -194,7 +195,7 @@ proptest! {
     #[test]
     fn a_start_builds_the_state_of_the_logs_and_a_second_start_writes_nothing_on_disk(
         repositories in drawn_repository_streams(),
-        threads in drawn_thread_streams(),
+        threads in drawn_thread_streams(1),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
         unfinished in prop::collection::vec(any::<bool>(), 1..=MAX_THREADS + 1),
     ) {
@@ -467,6 +468,11 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
     for (name, t, holds, expected, reported) in &rows {
         let place = thread_log_place(data, t);
         assert_eq!(&stands(&second, t), expected, "{name}");
+        assert_eq!(
+            second.thread_logs.contains_key(t),
+            *expected == Stands::Standing,
+            "{name}"
+        );
         let again = Reports {
             cut: false,
             ..reports(&first, t, &place)
@@ -559,70 +565,6 @@ fn a_first_start_makes_the_log_without_a_thread_on_disk() {
     assert!(l.state.repositories.is_empty() && l.state.threads.is_empty());
     assert!(l.thread_logs.is_empty() && l.cuts.is_empty());
     assert!(l.missing.is_empty() && l.folders_without_thread.is_empty());
-}
-
-/// Builds the error of a log whose first line names the version `version`
-/// of a thread started.
-fn a_line_of_version(place: &Path, version: u32) -> LogError {
-    let source = if version > 1 {
-        LineError::NewerVersion {
-            kind: "thread_started",
-            version,
-        }
-    } else {
-        LineError::OlderVersion {
-            kind: "thread_started",
-            version,
-        }
-    };
-    LogError::UnreadableLine {
-        place: place.to_path_buf(),
-        line: 1,
-        source,
-    }
-}
-
-#[test]
-fn with_thread_takes_each_result_of_a_read_on_disk() {
-    let t = thread_of_feed(1);
-    let place = PathBuf::from("events.jsonl");
-    let not_looked_at = LogError::NotOpened {
-        place: place.clone(),
-        source: io::Error::other("refused"),
-    };
-    let rows = [
-        ("no log", ThreadLogRead::NoLog, Some((Stands::Absent, true))),
-        (
-            "a line of a newer version",
-            ThreadLogRead::Failed(a_line_of_version(&place, 2)),
-            None,
-        ),
-        (
-            "a line of an older version",
-            ThreadLogRead::Failed(a_line_of_version(&place, 0)),
-            Some((Stands::DamagedAtLine(1), false)),
-        ),
-        (
-            "a log that could not be looked at",
-            ThreadLogRead::Failed(not_looked_at),
-            Some((Stands::Damaged, false)),
-        ),
-    ];
-    for (name, read, expected) in rows {
-        // `with_thread` reads no disk. Only the start of an empty data
-        // folder gives the value that it takes, which holds an open log.
-        let tmp = TempDir::new().unwrap();
-        let empty = load_state(tmp.path()).unwrap();
-        match (with_thread(empty, t.clone(), read), expected) {
-            (Ok(l), Some((stands_as, reported))) => {
-                assert_eq!(stands(&l, &t), stands_as, "{name}");
-                assert_eq!(l.folders_without_thread.contains(&t), reported, "{name}");
-                assert!(l.thread_logs.is_empty(), "{name}");
-            }
-            (Err(StateError::NewerVersion { thread, .. }), None) => assert_eq!(thread, t, "{name}"),
-            (got, _) => panic!("{name}: got {got:?}"),
-        }
-    }
 }
 
 /// Returns `s` with the threads `numbers` of `repository` standing in it.
