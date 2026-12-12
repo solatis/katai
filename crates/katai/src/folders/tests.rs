@@ -375,9 +375,8 @@ fn list_threads_passes_over_what_is_no_thread_on_disk() {
         number: 1,
     };
     let threads = threads_folder(data, &thread.repository);
-    // A folder inside a thread's folder whose name is a thread's number,
-    // as a folder of versions has. The listing does not look into a
-    // thread's folder.
+    // A folder inside a thread's folder whose name is a thread's number.
+    // The listing does not look into a thread's folder.
     fs::create_dir_all(thread_folder(data, &thread).join("versions").join("0001")).unwrap();
     // A folder whose name is a number that is not written as a thread's
     // folder is, and one with more than a number.
