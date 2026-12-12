@@ -14,7 +14,7 @@ use proptest::strategy::ValueTree;
 use proptest::test_runner::TestRunner;
 
 /// How many files a drawn event of a thread names at most.
-const MAX_FILES: usize = 3;
+pub(crate) const MAX_FILES: usize = 3;
 /// How many events `every_kind_of_the_list_is_drawn` draws. With two kinds
 /// that are drawn alike, 64 draws miss one with a chance of 2^-63.
 const DRAWS_FOR_EVERY_KIND: usize = 64;

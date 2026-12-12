@@ -4,8 +4,8 @@
 
 use super::*;
 use crate::event::tests::{
-    AnyLog, a_cause, a_recorded, a_resolved_path, a_thread_key, a_time, an_agent, drawn_event,
-    drawn_root_event, drawn_thread_event,
+    AnyLog, MAX_FILES, a_cause, a_recorded, a_resolved_path, a_thread_key, a_time, an_agent,
+    drawn_event, drawn_root_event, drawn_thread_event,
 };
 use crate::event::{Event, ThreadStarted};
 use crate::folders::{claim_thread_folder, thread_folder, threads_folder};
@@ -22,8 +22,6 @@ const MAX_EVENTS: usize = 6;
 const CASES_ON_DISK: u32 = 48;
 /// How many events the property of the append records at most.
 const MAX_APPENDS: usize = 6;
-/// How many files a drawn event of a thread names at most.
-const MAX_FILES: usize = 3;
 /// How many bytes a drawn file has at most.
 const MAX_FILE_BYTES: usize = 16;
 
@@ -132,14 +130,21 @@ fn copy_fixture(name: &str, place: &Path) -> Vec<u8> {
     bytes
 }
 
-#[test]
-fn open_thread_log_names_a_file_that_is_gone_on_disk() {
+/// Makes the folder of thread 41 of `feed-518cce` in a temporary data
+/// folder, as the claim of the thread's number does.
+fn a_claimed_thread() -> (TempDir, ThreadKey) {
     let tmp = TempDir::new().unwrap();
     let t = ThreadKey {
         repository: "feed-518cce".to_owned(),
         number: 41,
     };
     claim_thread_folder(&threads_folder(tmp.path(), &t.repository), t.number).unwrap();
+    (tmp, t)
+}
+
+#[test]
+fn open_thread_log_names_a_file_that_is_gone_on_disk() {
+    let (tmp, t) = a_claimed_thread();
     copy_fixture("missing-file.jsonl", &thread_log_place(tmp.path(), &t));
     let o = open_thread_log(tmp.path(), &t).unwrap();
     assert_eq!(o.recorded.len(), 1);
@@ -427,12 +432,7 @@ proptest! {
 /// Makes the folder of thread 41 of `feed-518cce` in a temporary data
 /// folder and opens the thread's log.
 fn a_thread_log() -> (TempDir, ThreadKey, OpenLog<ThreadLog>) {
-    let tmp = TempDir::new().unwrap();
-    let t = ThreadKey {
-        repository: "feed-518cce".to_owned(),
-        number: 41,
-    };
-    claim_thread_folder(&threads_folder(tmp.path(), &t.repository), t.number).unwrap();
+    let (tmp, t) = a_claimed_thread();
     let log = open_thread_log(tmp.path(), &t).unwrap().log;
     (tmp, t, log)
 }
