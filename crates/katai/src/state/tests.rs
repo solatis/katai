@@ -15,7 +15,7 @@ use std::time::SystemTime;
 use tempfile::TempDir;
 
 /// How many repositories a drawn state has at most. This bound and the
-/// three below it are small, so that a case on real files stays fast.
+/// two below it are small, so that a case on real files stays fast.
 const MAX_REPOSITORIES: usize = 4;
 /// How many times a drawn repository is seen at most. The last time
 /// counts.
@@ -324,6 +324,7 @@ struct Reports {
 /// holds, what the state holds of it, and what the first start reports.
 type ThreadRow = (&'static str, ThreadKey, Holds, Stands, Reports);
 
+/// Returns the rows of the table of a start, one thread each.
 fn thread_rows() -> Vec<ThreadRow> {
     let line = |t: &ThreadKey| a_thread_started(t, Vec::new()).to_line().unwrap();
     let nothing = Reports::default;
@@ -658,10 +659,10 @@ fn next_thread_number_at_its_boundaries() {
 fn claim_thread_takes_the_number_after_the_highest_known_on_disk() {
     let tmp = TempDir::new().unwrap();
     // The state knows threads 1 and 2, and the disk holds no folder of
-    // them, so a claim that started at 1 would return thread 1. The disk
-    // holds the folder of thread 3, which a claim made before a crash,
-    // and that folder keeps its number.
+    // them, so a claim that started at 1 would return thread 1.
     let s = with_standing(State::default(), "feed-518cce", [1, 2]);
+    // The disk holds the folder of thread 3, which a claim made before a
+    // crash, and that folder keeps its number.
     fs::create_dir_all(thread_folder(tmp.path(), &thread_of_feed(3))).unwrap();
     let t = claim_thread(tmp.path(), &s, "feed-518cce").unwrap();
     assert_eq!(t, thread_of_feed(4));
@@ -699,7 +700,7 @@ fn without_rights(folder: &Path, check: impl FnOnce()) {
 #[cfg(unix)]
 #[test]
 fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
-    // The data folder holds two threads that stand. Each row takes the
+    // The data folder holds two threads that stand. Each check takes the
     // rights from one folder, and the start runs without them.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
