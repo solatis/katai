@@ -3,10 +3,14 @@
 //! event and returns the state.
 
 use std::collections::BTreeMap;
+use std::error::Error;
+use std::fmt;
+use std::mem;
+use std::path::{Path, PathBuf};
 
-use crate::event::{Event, EventId, Recorded};
-use crate::folders::{CheckoutPath, ThreadKey};
-use crate::log::LogError;
+use crate::event::{Event, EventId, LineError, Recorded, RootLog, ThreadLog};
+use crate::folders::{CheckoutPath, FoldersError, ThreadKey, list_threads, thread_log_place};
+use crate::log::{Cut, LogError, MissingFile, OpenLog, Opened, open_root_log, open_thread_log};
 
 #[cfg(test)]
 mod tests;
@@ -80,4 +84,203 @@ pub fn apply(mut s: State, e: &Recorded) -> State {
         (None, Event::ThreadStarted(_)) | (Some(_), Event::RepositorySeen(_)) => {}
     }
     s
+}
+
+/// What failed at a start.
+#[derive(Debug)]
+pub enum StateError {
+    /// The log without a thread could not be opened, or holds a line that
+    /// cannot be read.
+    RootLog { source: LogError },
+    /// A thread's log holds an event in a version that a newer katai
+    /// wrote. The source names the file and the line.
+    NewerVersion { thread: ThreadKey, source: LogError },
+    /// The folders code failed: the threads could not be listed.
+    Folders(FoldersError),
+}
+
+impl fmt::Display for StateError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::RootLog { source } => {
+                write!(f, "cannot read the log that has no thread: {source}")
+            }
+            Self::NewerVersion { thread, source } => write!(
+                f,
+                "a newer katai wrote the log of thread {} of {}: {source}",
+                thread.number, thread.repository
+            ),
+            Self::Folders(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl Error for StateError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::RootLog { source } | Self::NewerVersion { source, .. } => Some(source),
+            Self::Folders(e) => Some(e),
+        }
+    }
+}
+
+/// An end without a line feed that a start cut out of a log.
+#[derive(Debug)]
+pub struct CutLog {
+    pub place: PathBuf,
+    pub cut: Cut,
+}
+
+/// A file that an event of a log names and that is gone.
+#[derive(Debug)]
+pub struct MissingFileOf {
+    pub place: PathBuf,
+    pub file: MissingFile,
+}
+
+/// What a start gives: the state, each open log for its next event, and
+/// what the start has to say about what it found, which its caller prints
+/// as warnings. The logs stay open, so that the next event of a thread
+/// needs no second read of its log.
+#[derive(Debug)]
+pub struct LoadedState {
+    pub state: State,
+    pub root_log: OpenLog<RootLog>,
+    /// The log of each thread that stands. A damaged thread has none, so
+    /// it takes no event.
+    pub thread_logs: BTreeMap<ThreadKey, OpenLog<ThreadLog>>,
+    pub cuts: Vec<CutLog>,
+    pub missing: Vec<MissingFileOf>,
+    /// Each thread's folder that holds no started thread: it has no log,
+    /// or a log without a thread started, as after a crash at its first
+    /// event.
+    pub folders_without_thread: Vec<ThreadKey>,
+}
+
+/// What the read of one thread's folder found.
+#[derive(Debug)]
+enum ThreadLogRead {
+    /// The folder holds no log.
+    NoLog,
+    /// The log could not be looked at or opened.
+    Failed(LogError),
+    Opened(Opened<ThreadLog>),
+}
+
+/// Looks for the log of the thread `t` and opens it where it is there. It
+/// makes no log, so a folder that was claimed before a crash stays as it
+/// is.
+fn read_thread_log(data_folder: &Path, t: &ThreadKey) -> ThreadLogRead {
+    let place = thread_log_place(data_folder, t);
+    match place.try_exists() {
+        Ok(false) => ThreadLogRead::NoLog,
+        Ok(true) => match open_thread_log(data_folder, t) {
+            Ok(opened) => ThreadLogRead::Opened(opened),
+            Err(e) => ThreadLogRead::Failed(e),
+        },
+        // A place that the disk refuses to look at counts as a log that
+        // could not be opened.
+        Err(source) => ThreadLogRead::Failed(LogError::NotOpened { place, source }),
+    }
+}
+
+/// Takes what the read of the thread `t` found into what the start has
+/// built so far. Fails with `NewerVersion`.
+fn with_thread(
+    mut l: LoadedState,
+    t: ThreadKey,
+    read: ThreadLogRead,
+) -> Result<LoadedState, StateError> {
+    match read {
+        // The folder holds no thread yet, and the start reports it.
+        ThreadLogRead::NoLog => l.folders_without_thread.push(t),
+        // A log of a newer katai ends the start, because this program
+        // would show the thread wrong. An older version is a failure like
+        // any other.
+        ThreadLogRead::Failed(
+            source @ LogError::UnreadableLine {
+                source: LineError::NewerVersion { .. },
+                ..
+            },
+        ) => return Err(StateError::NewerVersion { thread: t, source }),
+        // Any other failure damages this thread alone. None of the log's
+        // events is applied, so the thread never shows as standing at an
+        // older moment. An unknown kind is such a failure too.
+        ThreadLogRead::Failed(e) => {
+            l.state.threads.insert(t, ThreadState::Damaged(e));
+        }
+        ThreadLogRead::Opened(opened) => {
+            let place = opened.log.place().to_path_buf();
+            l.state = opened.recorded.iter().fold(mem::take(&mut l.state), apply);
+            l.cuts.extend(opened.cut.map(|cut| CutLog {
+                place: place.clone(),
+                cut,
+            }));
+            l.missing
+                .extend(opened.missing.into_iter().map(|file| MissingFileOf {
+                    place: place.clone(),
+                    file,
+                }));
+            // The log stays open where its thread now stands. A log whose
+            // events start no thread, as one that was cut back to nothing,
+            // is closed, and the start reports its folder.
+            if matches!(l.state.threads.get(&t), Some(ThreadState::Standing(_))) {
+                l.thread_logs.insert(t, opened.log);
+            } else {
+                l.folders_without_thread.push(t);
+            }
+        }
+    }
+    Ok(l)
+}
+
+/// Builds the state from every log of the data folder, and returns it with
+/// the open log without a thread and the open log of each thread that
+/// stands. A thread whose log cannot be opened is damaged in the state,
+/// and the others are read. A second call on the same files writes
+/// nothing.
+///
+/// Fails with `RootLog` where the log without a thread cannot be opened or
+/// read, with `NewerVersion` where a thread's log holds a line of a newer
+/// katai, and with `Folders` where the threads cannot be listed.
+pub fn load_state(data_folder: &Path) -> Result<LoadedState, StateError> {
+    // We read the logs one after another and apply each event through
+    // `apply`, the function that also applies a new event.
+    //
+    // 1. We open the log without a thread and apply its events. A line
+    //    that cannot be read there ends the call, because every thread
+    //    rests on what that log says (ADR-5).
+    // 2. We list the folders of the threads.
+    // 3. We open each thread's log and apply its events in the order of
+    //    their lines, and keep the log open where its thread stands. No
+    //    log refers to an event of another, so the order of the threads
+    //    changes nothing.
+
+    // 1. the log without a thread
+    let root = open_root_log(data_folder).map_err(|source| StateError::RootLog { source })?;
+    let root_place = root.log.place().to_path_buf();
+    let loaded = LoadedState {
+        state: root.recorded.iter().fold(State::default(), apply),
+        root_log: root.log,
+        thread_logs: BTreeMap::new(),
+        cuts: root
+            .cut
+            .map(|cut| CutLog {
+                place: root_place,
+                cut,
+            })
+            .into_iter()
+            .collect(),
+        missing: Vec::new(),
+        folders_without_thread: Vec::new(),
+    };
+
+    // 2. list the threads
+    let threads = list_threads(data_folder).map_err(StateError::Folders)?;
+
+    // 3. each thread's log
+    threads.into_iter().try_fold(loaded, |l, t| {
+        let read = read_thread_log(data_folder, &t);
+        with_thread(l, t, read)
+    })
 }

@@ -309,6 +309,105 @@ fn claim_thread_folder_fails_when_no_number_is_left_on_disk() {
     ));
 }
 
+/// Draws a few repository names, each with a few thread numbers from both
+/// sides of 10000, where a folder's name gets a fifth digit.
+fn drawn_thread_numbers_by_repository()
+-> impl Strategy<Value = std::collections::BTreeMap<String, std::collections::BTreeSet<u32>>> {
+    proptest::collection::btree_map(
+        "[a-z]{1,6}-[0-9a-f]{6}",
+        proptest::collection::btree_set(proptest::prop_oneof![1u32..40, 9990u32..10010], 1..=4),
+        0..=3,
+    )
+}
+
+proptest::proptest! {
+    // Fewer cases than the default of 256, because each case makes folders
+    // on the disk.
+    #![proptest_config(proptest::test_runner::Config::with_cases(32))]
+
+    #[test]
+    fn list_threads_lists_the_drawn_threads_in_order_on_disk(
+        drawn in drawn_thread_numbers_by_repository(),
+    ) {
+        let tmp = tempfile::tempdir().unwrap();
+        // The drawn map and its sets hold the threads by repository name
+        // and then by number, which is the order of the listing.
+        let expected: Vec<ThreadKey> = drawn
+            .iter()
+            .flat_map(|(repository, numbers)| {
+                numbers.iter().map(|number| ThreadKey { repository: repository.clone(), number: *number })
+            })
+            .collect();
+        for t in &expected {
+            fs::create_dir_all(thread_folder(tmp.path(), t)).unwrap();
+        }
+        proptest::prop_assert_eq!(list_threads(tmp.path()).unwrap(), expected);
+    }
+}
+
+#[test]
+fn list_threads_passes_over_what_is_no_thread_on_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path();
+    let thread = ThreadKey {
+        repository: "a-111111".to_owned(),
+        number: 1,
+    };
+    let threads = threads_folder(data, &thread.repository);
+    // A folder of versions inside a thread's folder, whose name is a
+    // number too.
+    fs::create_dir_all(thread_folder(data, &thread).join("versions").join("0001")).unwrap();
+    // A folder whose name is a number that is not written as a thread's
+    // folder is, and one with more than a number.
+    fs::create_dir(threads.join("41")).unwrap();
+    fs::create_dir(threads.join("0003x")).unwrap();
+    // A file with the name of a thread's folder.
+    fs::write(threads.join("0004"), b"").unwrap();
+    // A repository that holds a note and no `threads/`.
+    let noted = data.join("repos").join("c-333333");
+    fs::create_dir(&noted).unwrap();
+    fs::write(noted.join("note.md"), b"").unwrap();
+    // A file in `repos/`, as a file browser leaves one.
+    fs::write(data.join("repos").join(".DS_Store"), b"").unwrap();
+
+    assert_eq!(list_threads(data).unwrap(), [thread]);
+}
+
+#[cfg(unix)]
+#[test]
+fn list_threads_follows_a_link_to_a_folder_on_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let elsewhere = tmp.path().join("elsewhere");
+    fs::create_dir_all(elsewhere.join("repository").join("threads")).unwrap();
+    fs::create_dir_all(elsewhere.join("thread")).unwrap();
+    fs::create_dir_all(data.join("repos")).unwrap();
+    // The repository's folder and the thread's folder are each a link to a
+    // folder outside the data folder.
+    std::os::unix::fs::symlink(
+        elsewhere.join("repository"),
+        data.join("repos").join("a-111111"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        elsewhere.join("thread"),
+        threads_folder(&data, "a-111111").join("0007"),
+    )
+    .unwrap();
+
+    let linked = ThreadKey {
+        repository: "a-111111".to_owned(),
+        number: 7,
+    };
+    assert_eq!(list_threads(&data).unwrap(), [linked]);
+}
+
+#[test]
+fn list_threads_of_a_data_folder_without_repos_is_empty_on_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert_eq!(list_threads(tmp.path()).unwrap(), []);
+}
+
 #[test]
 fn make_folder_makes_each_missing_parent_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
