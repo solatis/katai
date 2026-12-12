@@ -6,6 +6,21 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+/// How many repositories the listing of threads draws at most. This bound
+/// and the one below it are small, so that a case that makes the folders
+/// on the disk stays fast.
+const MAX_LISTED_REPOSITORIES: usize = 3;
+/// How many threads a drawn repository has at most.
+const MAX_LISTED_THREADS: usize = 4;
+/// How many cases the property of the listing runs, fewer than the
+/// default of 256, because each case makes folders on the disk.
+const CASES_ON_DISK: u32 = 32;
+/// The first thread number whose folder's name has five digits.
+const FIRST_FIVE_DIGITS: u32 = 10_000;
+/// How far a drawn thread number lies at most from 1, where the numbers
+/// of a repository's threads start, or from `FIRST_FIVE_DIGITS`.
+const NUMBERS_BESIDE_A_BOUND: u32 = 40;
+
 /// What a row of a table expects of `katai_folders`.
 enum Expected {
     Folders(&'static str, &'static str),
@@ -307,6 +322,121 @@ fn claim_thread_folder_fails_when_no_number_is_left_on_disk() {
         claim_thread_folder(&threads, u32::MAX),
         Err(FoldersError::NoThreadNumberLeft { .. })
     ));
+}
+
+/// Draws a few repository names, each with a few thread numbers. A number
+/// lies near 1, the first number of a thread, or on either side of 10000,
+/// where a folder's name gets a fifth digit.
+fn drawn_thread_numbers_by_repository()
+-> impl Strategy<Value = std::collections::BTreeMap<String, std::collections::BTreeSet<u32>>> {
+    proptest::collection::btree_map(
+        "[a-z]{1,6}-[0-9a-f]{6}",
+        proptest::collection::btree_set(
+            proptest::prop_oneof![
+                1..NUMBERS_BESIDE_A_BOUND,
+                FIRST_FIVE_DIGITS - NUMBERS_BESIDE_A_BOUND
+                    ..FIRST_FIVE_DIGITS + NUMBERS_BESIDE_A_BOUND
+            ],
+            1..=MAX_LISTED_THREADS,
+        ),
+        0..=MAX_LISTED_REPOSITORIES,
+    )
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::test_runner::Config::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn list_threads_lists_the_drawn_threads_in_order_on_disk(
+        drawn in drawn_thread_numbers_by_repository(),
+    ) {
+        let tmp = tempfile::tempdir().unwrap();
+        // The drawn map and its sets hold the threads by repository name
+        // and then by number, which is the order of the listing.
+        let expected: Vec<ThreadKey> = drawn
+            .iter()
+            .flat_map(|(repository, numbers)| {
+                numbers.iter().map(|number| ThreadKey { repository: repository.clone(), number: *number })
+            })
+            .collect();
+        for t in &expected {
+            fs::create_dir_all(thread_folder(tmp.path(), t)).unwrap();
+        }
+        proptest::prop_assert_eq!(list_threads(tmp.path()).unwrap(), expected);
+    }
+}
+
+#[test]
+fn list_threads_passes_over_what_is_no_thread_on_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path();
+    let thread = ThreadKey {
+        repository: "a-111111".to_owned(),
+        number: 1,
+    };
+    let threads = threads_folder(data, &thread.repository);
+    // The thread's folder holds a folder whose name is a thread's number.
+    // The listing does not look into a thread's folder.
+    fs::create_dir_all(thread_folder(data, &thread).join("versions").join("0001")).unwrap();
+    // `41` is a number without the four digits of a thread's folder, and
+    // `0003x` has more than a number.
+    fs::create_dir(threads.join("41")).unwrap();
+    fs::create_dir(threads.join("0003x")).unwrap();
+    // A file has the name of a thread's folder.
+    fs::write(threads.join("0004"), b"").unwrap();
+    // A repository holds a note and no `threads/`.
+    let noted = data.join("repos").join("c-333333");
+    fs::create_dir(&noted).unwrap();
+    fs::write(noted.join("note.md"), b"").unwrap();
+    // `repos/` holds a file, as a file browser leaves one.
+    fs::write(data.join("repos").join(".DS_Store"), b"").unwrap();
+
+    assert_eq!(list_threads(data).unwrap(), [thread]);
+}
+
+#[cfg(unix)]
+#[test]
+fn list_threads_follows_a_link_to_a_folder_on_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let elsewhere = tmp.path().join("elsewhere");
+    fs::create_dir_all(elsewhere.join("repository").join("threads")).unwrap();
+    fs::create_dir_all(elsewhere.join("thread")).unwrap();
+    fs::create_dir_all(data.join("repos")).unwrap();
+    // The repository's folder and the thread's folder are each a link to a
+    // folder outside the data folder.
+    std::os::unix::fs::symlink(
+        elsewhere.join("repository"),
+        data.join("repos").join("a-111111"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        elsewhere.join("thread"),
+        threads_folder(&data, "a-111111").join("0007"),
+    )
+    .unwrap();
+
+    let linked = ThreadKey {
+        repository: "a-111111".to_owned(),
+        number: 7,
+    };
+    assert_eq!(list_threads(&data).unwrap(), [linked]);
+}
+
+#[cfg(unix)]
+#[test]
+fn list_threads_passes_over_a_link_to_nothing_on_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repos = tmp.path().join("repos");
+    fs::create_dir(&repos).unwrap();
+    std::os::unix::fs::symlink(tmp.path().join("gone"), repos.join("b-222222")).unwrap();
+    assert_eq!(list_threads(tmp.path()).unwrap(), []);
+}
+
+#[test]
+fn list_threads_of_a_data_folder_without_repos_is_empty_on_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert_eq!(list_threads(tmp.path()).unwrap(), []);
 }
 
 #[test]

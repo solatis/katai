@@ -79,7 +79,7 @@ pub enum FoldersError {
         lock_file: PathBuf,
         source: io::Error,
     },
-    /// A file is there and could not be read.
+    /// A file or a folder is there and could not be read.
     Unreadable {
         place: PathBuf,
         source: io::Error,
@@ -451,6 +451,89 @@ pub fn root_log_place(data_folder: &Path) -> PathBuf {
 /// thread's folder.
 pub fn thread_log_place(data_folder: &Path, t: &ThreadKey) -> PathBuf {
     thread_folder(data_folder, t).join(LOG_FILE)
+}
+
+/// Returns the number of the thread whose folder has the name `name`, or
+/// `None` for a name that is no thread's folder, as `41` or `0041x`.
+fn thread_number_of(name: &str) -> Option<u32> {
+    // Only a name that `thread_folder_name` writes for its number counts,
+    // as `0041`, so that one thread has one folder.
+    name.parse().ok().filter(|n| thread_folder_name(*n) == name)
+}
+
+/// Lists the names of the folders that `folder` holds, or returns `None`
+/// where `folder` is not there. Fails with `Unreadable` where `folder` is
+/// there and cannot be listed, as a file of that name, or where an entry
+/// cannot be looked at.
+fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
+    let unreadable = |place: &Path, source| FoldersError::Unreadable {
+        place: place.to_path_buf(),
+        source,
+    };
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => return Err(unreadable(folder, source)),
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|source| unreadable(folder, source))?;
+        // An entry counts as a folder where it is a folder or a link to
+        // one. The folders code follows a link wherever it reads a path,
+        // as `resolve_checkout` does, and the listing does the same.
+        let place = entry.path();
+        let is_folder = match fs::metadata(&place) {
+            Ok(m) => m.is_dir(),
+            // An entry that is gone, as a link that points at nothing, is
+            // no folder.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+            // The listing fails where the disk cannot say what an entry
+            // is, so that no thread goes missing without a word.
+            Err(source) => return Err(unreadable(&place, source)),
+        };
+        // An entry whose name is not UTF-8 is passed over, because katai
+        // writes no such name.
+        if let (true, Ok(name)) = (is_folder, entry.file_name().into_string()) {
+            names.push(name);
+        }
+    }
+    Ok(Some(names))
+}
+
+/// Lists every thread whose folder the data folder holds, in the order of
+/// the repositories' names and the threads' numbers. A data folder
+/// without `repos/` and a repository without `threads/` have none. Fails
+/// with `Unreadable` where a folder is there and cannot be listed.
+pub fn list_threads(data_folder: &Path) -> Result<Vec<ThreadKey>, FoldersError> {
+    // A data folder without `repos/` has no thread yet, which is how a
+    // first start finds it. Only a folder in `repos/` is a repository, so
+    // a file that a file browser leaves there, such as `.DS_Store`, is
+    // passed over.
+    let repositories = subfolder_names(&data_folder.join(REPOSITORIES_FOLDER))?.unwrap_or_default();
+    let mut threads = Vec::new();
+    for repository in repositories {
+        // A repository has no `threads/` until its first thread is
+        // claimed, so only a missing one counts as none. Anything else
+        // that cannot be listed fails the listing, because the threads
+        // behind it could not be shown.
+        let names = subfolder_names(&threads_folder(data_folder, &repository))?.unwrap_or_default();
+        // Only a folder whose name `thread_number_of` takes is a thread's,
+        // so a file and any other folder are passed over.
+        threads.extend(
+            names
+                .iter()
+                .filter_map(|n| thread_number_of(n))
+                .map(|number| ThreadKey {
+                    repository: repository.clone(),
+                    number,
+                }),
+        );
+    }
+    // The system lists a folder in any order, and a caller gets one order
+    // at every call. The threads sort by their numbers and not by their
+    // names, which differ from thread 10000 on.
+    threads.sort();
+    Ok(threads)
 }
 
 /// Flushes a folder's entries to the disk, so that a file renamed into it,

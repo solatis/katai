@@ -100,10 +100,10 @@ forgotten at a restart is in the server's memory alone.
   can take the name of a field that katai adds.
 
   ```
-  {"id":"01a2553e-29b8-7...","at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e...","version":"2.1.345","effort":"medium"},"folder":"/Users/a/feed","katai":"0.1.0"},"files":[{"path":"messages/m0012-plan-review.md","size":2140,"sha256":"9f2c..."}],"data":{"run":"01a2553b-1c40-7...","message":12,"review":"01a2553e-1a90-7...","title":"The cursor of the feed"}}
-  {"id":"01a25549-5a80-7...","at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"katai":"0.1.0"},"files":[{"path":"messages/r0031-to-m0012.md","size":412,"sha256":"1b7e..."}],"data":{"reply":31,"message":12,"decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}]}}
-  {"id":"01a25549-5e68-7...","at":"2026-12-08T10:53:21Z","kind":"reply_handed","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai":"0.1.0"},"data":{"reply":31}}
-  {"id":"01a25549-6a20-7...","at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai":"0.1.0"},"data":{"reply":31}}
+  {"id":"01a2553e-29b8-7...","at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e...","version":"2.1.345","effort":"medium"},"folder":"/Users/a/feed","katai":"0.1.0"},"files":[{"path":"messages/m-01a2553e-2010-7...-plan-review.md","size":2140,"sha256":"9f2c..."}],"data":{"run":"01a2553b-1c40-7...","message":"01a2553e-2010-7...","review":"01a2553e-1a90-7...","title":"The cursor of the feed"}}
+  {"id":"01a25549-5a80-7...","at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"katai":"0.1.0"},"files":[{"path":"messages/r-01a25549-5698-7....md","size":412,"sha256":"1b7e..."}],"data":{"reply":"01a25549-5698-7...","message":"01a2553e-2010-7...","decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}]}}
+  {"id":"01a25549-5e68-7...","at":"2026-12-08T10:53:21Z","kind":"reply_handed","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
+  {"id":"01a25549-6a20-7...","at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
   ```
 
 - **An event describes itself.** Under `meta`, a line of a thread's log
@@ -202,19 +202,21 @@ forgotten at a restart is in the server's memory alone.
   its lines. Across logs only the time in the id orders, to the
   millisecond. A run is named by the id of the event that opened it
   (owner, 2026-12-11).
-- **A number comes from what is on the disk.** The server is the only
-  writer of a data folder, so it gives the next number from what it
-  finds there at its start, and counts on in memory:
-  - A thread's number is the next free folder below `threads/`, and
-    making that folder gives the number. Making a folder that exists
-    fails, so no two threads share one.
-  - A message's and a reply's number is one more than the highest in the
-    names of the files `m<number>-...md` and `r<number>...md` of every
-    thread. Such a file is written before its event, so the name is
-    there also where a line of a log cannot be read.
+- **A thread's number comes from what is on the disk, and an event, a
+  message and a reply have an id.** The server is the only writer of a
+  data folder:
+  - A thread's number is the next free folder below `threads/`, from the
+    number after the highest thread that the state knows, and making that
+    folder gives the number. Making a folder that exists fails, so no two
+    threads share one.
+  - A message and a reply each have an id, a UUID version 7 in its usual
+    text form, as an event has. The server makes it when it takes the
+    post or the reply, so it keeps no count and finds none at a start
+    (owner, 2026-12-11).
 
-  The owner proposed it: "you can just create a directory and derive the
-  next number from that" (owner, 2026-12-09). What it costs: a number
+  The owner proposed the thread's number from its folder: "you can just
+  create a directory and derive the next number from that" (owner,
+  2026-12-09). What the number from the folder costs: a number
   can be given again after the folder that held the highest one was
   deleted by hand.
 
@@ -245,7 +247,14 @@ forgotten at a restart is in the server's memory alone.
   through the same function that applies a new event. So the code that
   replays runs at every start, and a fix of that function reaches every
   thread at the next start. It finds a log only where a thread's folder
-  lies, and never inside a folder of versions. The start has an order:
+  lies, and never inside a folder of versions. It reads the log without
+  a thread first and then each thread's log, one after another, and no
+  log refers to an event of another (owner, 2026-12-11). A thread's log
+  that cannot be opened at all damages its thread as a line that cannot
+  be read does. A thread's folder that holds no log, or a log without the
+  event that starts the thread, is no thread, and the server prints a
+  warning that names it (owner, 2026-12-11 and 2026-12-12). The start has
+  an order:
   it reads and checks each log, builds the state, writes the events that
   a cleared session still owes and applies the files of the adapters
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), and
@@ -383,8 +392,9 @@ serialization of a projection".
   a part of a folder was put back from an older copy, is named as damaged
   with its event, and only what needs that file stops. A file whose event
   was never written is named by nothing, unless a later event names it
-  as a file that is already there. Its number is not given again,
-  so it never lies beside another post of that number.
+  as a file that is already there. Such a file keeps its
+  name. Each post has a new id, so no later post gets a file of the same
+  name.
 - **The owner's reply to a message is also written as a Markdown file**
   into `messages/` of the thread's folder, beside the document as he saw
   it. The event holds the typed reply that the program acts on. The file
@@ -393,10 +403,11 @@ serialization of a projection".
   event, from the event and the message, with the same code that makes
   the text that is pushed to a session. At its start it writes the file
   of each reply again where the file is missing or differs.
-  Each reply is a file of its own, named by its number and the message
-  that it answers, as `r0031-to-m0012.md` beside `m0012-plan-review.md`,
-  so a second reply to one message and the owner's own words in a thread
-  have files too.
+  Each reply is a file of its own, named by its id, as `r-<id>.md` beside
+  the message's `m-<id>-<name>.md`, where the name is the one of the
+  posted document, as `plan-review`. So a second reply to one message
+  and the owner's own words in a thread have files too. The reply's event
+  names the message that it answers.
 - **A draft of the owner's reply is a file of its own**, in `drafts/` of
   the thread's folder, named by what it answers: a message, or the thread
   itself for words that he writes unasked. It is written whole at each
@@ -637,6 +648,14 @@ serialization of a projection".
 - An event that names only files that it brings. Rejected by the owner
   (2026-12-12): the event of a step names kept copies that an earlier
   call wrote.
+- A number for each message and each reply, counted from the names of
+  their files, which this record held. Rejected by the owner
+  (2026-12-11): "it means we need to keep track of some counter
+  separately, and I don't like to have to manage state when I don't
+  really need to". What the owner gives up: a short number to read.
+- A reply's file named by its id and the id of its message. Rejected by
+  the session: the name would repeat what the reply's event says, in 83
+  characters.
 - The `chrono` crate for the time, which the owner picked first
   (2026-12-11). Rejected by the owner (2026-12-12): the advisory database
   of Rust lists it as unmaintained (RUSTSEC-2026-0543), and the check of
@@ -679,11 +698,16 @@ serialization of a projection".
   changes the file can be lost.
 - A command that views is no event, so the logs do not say that a session
   only looked.
-- A thread's folder that is put back from an older copy lowers no
-  number, because the highest one is taken over every thread. A thread's
-  folder that is deleted, and a whole data folder that is put back, can
-  give numbers again that were printed before, and a number alone then
-  no longer says which thing is meant.
+- A thread's folder that is deleted by hand can give its number to a new
+  thread, and a number alone then no longer says which thread is meant.
+  An id is never given twice.
+- The id of a message has 36 characters. The server writes the files of
+  the messages, and a session reaches a message through a command that
+  katai printed with the id, so nobody types one.
+- The server keeps the log of every thread that stands open, one open
+  file each (owner, 2026-12-12). A process on macOS may hold 256 files by
+  default, so a data folder near 250 threads brings back a server that
+  raises that limit at its start or closes the logs of idle threads.
 - Two events of one millisecond in two logs have no order, and a clock
   that steps back orders a later event first. Where a rule asks which of
   two events in two logs came first, as

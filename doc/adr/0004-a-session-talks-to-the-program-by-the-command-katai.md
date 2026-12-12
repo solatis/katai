@@ -80,13 +80,13 @@ Messages and threads, which are general purpose (owner, 2026-12-08, who
 picked the words "Thread, message, reply"):
 
 ```
-katai message post <file.md> [--thread <thread>] [--revises <number>]
-                                                  realtime: post, print the message's number, return
+katai message post <file.md> [--thread <thread>] [--revises <message>]
+                                                  realtime: post, print the message's id, return
 katai message post <file.md> --stage <stage> --unit <unit>
                                                   the same inside a stage, as a step prints it
 katai message post <file.md> --for-review <id>
                                                   a review that a step asked for, as the step prints it
-katai message view <number>                       manual: one message and each reply to it
+katai message view <message>                      manual: one message and each reply to it
 katai thread list [--all]                         manual: the threads of this repository, or of all
 katai thread view (<thread> | --unit <unit>)
                                                   manual: a thread's messages and replies, in order
@@ -115,9 +115,9 @@ katai status                                     where each unit of this reposit
 ```
 
 - **Realtime.** `katai message post` puts a message on the web and returns
-  at once with the message's number. When the owner replies, the program
+  at once with the message's id. When the owner replies, the program
   pushes a short text into the session, which names the reply and the
-  command that prints it, `katai message view` with that number
+  command that prints it, `katai message view` with the message's id
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), as
   the owner picked it (2026-12-09).
 - **Manual.** The other commands let a session explore what is there: the
