@@ -27,6 +27,9 @@ const MAX_PICKS: usize = 32;
 /// How many cases a property on real files runs, fewer than the default
 /// of 256, because each case writes and syncs files.
 const CASES_ON_DISK: u32 = 32;
+/// A drawn thread number stays below this, which leaves room for the next
+/// number.
+const MAX_THREAD_NUMBER: u32 = 1_000_000;
 /// The start of a line that a crash cut off.
 const HALF_A_LINE: &[u8] = b"{\"id\":\"01a2553e-29b8";
 
@@ -615,6 +618,81 @@ fn with_thread_takes_each_result_of_a_read_on_disk() {
             (got, _) => panic!("{name}: got {got:?}"),
         }
     }
+}
+
+/// Returns `s` with the threads `numbers` of `repository` standing in it.
+fn with_standing(mut s: State, repository: &str, numbers: impl IntoIterator<Item = u32>) -> State {
+    let started = EventId::at("2026-12-08T10:41:07Z".parse().unwrap());
+    for number in numbers {
+        let t = ThreadKey {
+            repository: repository.to_owned(),
+            number,
+        };
+        s.threads
+            .insert(t, ThreadState::Standing(Thread { started }));
+    }
+    s
+}
+
+/// Draws the highest thread number of a repository and some numbers below
+/// it.
+fn drawn_number_and_numbers_below() -> impl Strategy<Value = (u32, BTreeSet<u32>)> {
+    (2..MAX_THREAD_NUMBER).prop_flat_map(|highest| {
+        (
+            Just(highest),
+            prop::collection::btree_set(1..highest, 0..=MAX_THREADS),
+        )
+    })
+}
+
+proptest! {
+    #[test]
+    fn next_thread_number_follows_the_highest_known_thread(
+        (highest, lower) in drawn_number_and_numbers_below(),
+        others in prop::collection::btree_set(1..MAX_THREAD_NUMBER, 0..=MAX_THREADS),
+    ) {
+        let s = with_standing(State::default(), "feed-518cce", lower.into_iter().chain([highest]));
+        // The threads of another repository change nothing.
+        let s = with_standing(s, "shop-0a1b2c", others);
+        prop_assert_eq!(next_thread_number(&s, "feed-518cce"), highest + 1);
+    }
+}
+
+#[test]
+fn next_thread_number_at_its_boundaries() {
+    let damaged = |number| {
+        let mut s = State::default();
+        let e = LogError::NotOpened {
+            place: PathBuf::from("events.jsonl"),
+            source: io::Error::other("refused"),
+        };
+        s.threads
+            .insert(thread_of_feed(number), ThreadState::Damaged(e));
+        s
+    };
+    let rows = [
+        ("no thread", State::default(), 1),
+        ("a damaged thread 4 counts", damaged(4), 5),
+        (
+            "the highest number there is",
+            with_standing(State::default(), "feed-518cce", [u32::MAX]),
+            u32::MAX,
+        ),
+    ];
+    for (name, s, expected) in rows {
+        assert_eq!(next_thread_number(&s, "feed-518cce"), expected, "{name}");
+    }
+}
+
+#[test]
+fn claim_thread_takes_the_number_after_the_highest_known_on_disk() {
+    let tmp = TempDir::new().unwrap();
+    // The state knows threads 1 and 2, and the disk holds no folder of
+    // them, so a claim that started at 1 would return thread 1.
+    let s = with_standing(State::default(), "feed-518cce", [1, 2]);
+    let t = claim_thread(tmp.path(), &s, "feed-518cce").unwrap();
+    assert_eq!(t, thread_of_feed(3));
+    assert!(thread_folder(tmp.path(), &t).is_dir());
 }
 
 /// Takes every right from `folder`, runs `check`, and gives the rights
