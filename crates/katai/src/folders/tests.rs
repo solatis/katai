@@ -395,6 +395,10 @@ fn list_threads_follows_a_link_to_a_folder_on_disk() {
     )
     .unwrap();
 
+    // A link that points at nothing is no folder, and stops no listing.
+    std::os::unix::fs::symlink(elsewhere.join("gone"), data.join("repos").join("b-222222"))
+        .unwrap();
+
     let linked = ThreadKey {
         repository: "a-111111".to_owned(),
         number: 7,
