@@ -389,8 +389,8 @@ serialization of a projection".
   server holds the file against its digest. A file that differs, as after
   a part of a folder was put back from an older copy, is named as damaged
   with its event, and only what needs that file stops. A file whose event
-  was never written is named by nothing. Its name holds an id that no event
-  carries, so it never lies beside another post of that id.
+  was never written is named by nothing. The name of such a file holds an
+  id that no event names, so no later post gets a file of the same name.
 - **The owner's reply to a message is also written as a Markdown file**
   into `messages/` of the thread's folder, beside the document as he saw
   it. The event holds the typed reply that the program acts on. The file
@@ -400,7 +400,8 @@ serialization of a projection".
   the text that is pushed to a session. At its start it writes the file
   of each reply again where the file is missing or differs.
   Each reply is a file of its own, named by its id, as `r-<id>.md` beside
-  the message's `m-<id>-plan-review.md`, so a second reply to one message
+  the message's `m-<id>-<name>.md`, where the name is the one of the
+  posted document, as `plan-review`. So a second reply to one message
   and the owner's own words in a thread have files too. The reply's event
   names the message that it answers.
 - **A draft of the owner's reply is a file of its own**, in `drafts/` of

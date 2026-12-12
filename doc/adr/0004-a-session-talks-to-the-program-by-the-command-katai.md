@@ -117,7 +117,7 @@ katai status                                     where each unit of this reposit
 - **Realtime.** `katai message post` puts a message on the web and returns
   at once with the message's id. When the owner replies, the program
   pushes a short text into the session, which names the reply and the
-  command that prints it, `katai message view` with that id
+  command that prints it, `katai message view` with the message's id
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), as
   the owner picked it (2026-12-09).
 - **Manual.** The other commands let a session explore what is there: the
