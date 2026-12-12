@@ -36,9 +36,8 @@ const KATAI_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// What failed while katai read or wrote a log.
 #[derive(Debug)]
 pub enum LogError {
-    /// The folders code failed. It could not read the log or a file that
-    /// an event names, or it could not make a folder or a file of an
-    /// event.
+    /// The folders code failed. It could not read the log, or it could
+    /// not make a folder or a file of an event.
     Folders(FoldersError),
     /// A line that ends with its line feed cannot be read. `line` counts
     /// from 1. The file is as it was found.
@@ -62,11 +61,6 @@ pub enum LogError {
         kind: &'static str,
         source: serde_json::Error,
     },
-    /// An event that is about to be appended names a file that should
-    /// already lie below the log's folder, and none is there. A file that
-    /// goes away after its event is no error. The open of the log lists
-    /// it as a `MissingFile`, and its event stands.
-    NamedFileNotThere { place: PathBuf },
     /// An event brings a file, and a file already lies at its place.
     PlaceTaken { place: PathBuf },
     /// The line could not be appended or synced. The log may hold a part
@@ -111,11 +105,6 @@ impl fmt::Display for LogError {
                 "cannot write an event of the kind `{kind}` as a line of the log {}: {source}",
                 place.display()
             ),
-            Self::NamedFileNotThere { place } => write!(
-                f,
-                "an event names the file {}, and no file is there",
-                place.display()
-            ),
             Self::PlaceTaken { place } => write!(
                 f,
                 "an event brings the file {}, and a file is already there",
@@ -139,7 +128,7 @@ impl Error for LogError {
             | Self::NotCut { source, .. }
             | Self::NotAppended { source, .. } => Some(source),
             Self::NotEncoded { source, .. } => Some(source),
-            Self::NamedFileNotThere { .. } | Self::PlaceTaken { .. } => None,
+            Self::PlaceTaken { .. } => None,
         }
     }
 }
@@ -183,15 +172,12 @@ pub struct Opened<L> {
     pub log: OpenLog<L>,
 }
 
-/// A file that an event names, as the caller gives it.
+/// A file that an event brings, as the caller gives it: where it goes
+/// below the folder of the log, and its bytes, which the log writes.
 #[derive(Debug)]
-pub enum EventFile {
-    /// A file that the event brings: where it goes below the folder of
-    /// the log, and its bytes, which the log writes.
-    New { path: FilePath, bytes: Vec<u8> },
-    /// A file that already lies below the folder of the log, such as a
-    /// copy of a document that an earlier command kept there.
-    Existing { path: FilePath },
+pub struct EventFile {
+    pub path: FilePath,
+    pub bytes: Vec<u8>,
 }
 
 /// What the caller knows of an event beside its kind: when it happened,
@@ -379,62 +365,35 @@ pub fn open_thread_log(data_folder: &Path, t: &ThreadKey) -> Result<Opened<Threa
     open_log(&thread_log_place(data_folder, t), ThreadLog(t.clone()))
 }
 
-/// Names the file at `path` by its bytes: their length and their digest.
-fn file_ref_of(path: FilePath, bytes: &[u8]) -> FileRef {
-    FileRef {
-        path,
-        size: bytes.len() as u64,
-        sha256: Sha256Hex::of(bytes),
+/// Writes the file `f` below `folder` and returns how its event names it:
+/// its path, its size and its digest. The file is synced to the disk, in
+/// a folder that `make_folder` makes where it is missing. Fails with
+/// `Folders`, and with `PlaceTaken` where a file already lies at the
+/// file's place.
+fn write_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
+    let place = f.path.below(folder);
+    // `write_whole` makes its temporary file in the place's folder, so
+    // `make_folder` makes that folder first.
+    make_folder(folder_of(&place)).map_err(LogError::Folders)?;
+    // A file is refused where its place is taken, so that it replaces
+    // neither the log itself nor the file of an earlier event, which never
+    // changes. Only the server writes a thread's folder, so nothing takes
+    // the place between the look and the write.
+    // The look does not follow a link, because the write would replace a
+    // link at the place by a file.
+    // A look that fails counts as a free place, and the write then says
+    // what is wrong there.
+    if place.symlink_metadata().is_ok() {
+        return Err(LogError::PlaceTaken { place });
     }
-}
-
-/// Returns how an event names the file `f` below `folder`: its path, its
-/// size and its digest. A new file is written first and synced to the
-/// disk, in a folder that `make_folder` makes where it is missing. A file
-/// that is already there is read. Fails with `Folders`, with `PlaceTaken`
-/// where a file already lies at a new file's place, and with
-/// `NamedFileNotThere` where a file that should be there is not.
-fn write_or_read_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
-    match f {
-        EventFile::Existing { path } => {
-            let place = path.below(folder);
-            // A folder at the place is no file, as for the open of a log,
-            // which names such a file as missing. A link to a file counts
-            // as the file, because the read follows it.
-            if !place.is_file() {
-                return Err(LogError::NamedFileNotThere { place });
-            }
-            // Its size and digest are taken from its bytes as they lie on
-            // the disk at this moment. A file that the read no longer
-            // finds is not there either.
-            let bytes = read_whole(&place)
-                .map_err(LogError::Folders)?
-                .ok_or(LogError::NamedFileNotThere { place })?;
-            Ok(file_ref_of(path, &bytes))
-        }
-        EventFile::New { path, bytes } => {
-            let place = path.below(folder);
-            // `write_whole` makes its temporary file in the place's folder,
-            // so `make_folder` makes that folder first.
-            make_folder(folder_of(&place)).map_err(LogError::Folders)?;
-            // A new file is refused where its place is taken, so that it
-            // replaces neither the log itself nor the file of an earlier
-            // event, which never changes. Only the server writes a
-            // thread's folder, so nothing takes the place between the look
-            // and the write.
-            // The look does not follow a link, because the write would
-            // replace a link at the place by a file.
-            // A look that fails counts as a free place, and the write then
-            // says what is wrong there.
-            if place.symlink_metadata().is_ok() {
-                return Err(LogError::PlaceTaken { place });
-            }
-            write_whole(&place, &bytes).map_err(LogError::Folders)?;
-            // The size and the SHA-256 are taken from the bytes that were
-            // written, so the event names the file as the caller gave it.
-            Ok(file_ref_of(path, &bytes))
-        }
-    }
+    write_whole(&place, &f.bytes).map_err(LogError::Folders)?;
+    // The size and the SHA-256 are taken from the bytes that were written,
+    // so the event names the file as the caller gave it.
+    Ok(FileRef {
+        path: f.path,
+        size: f.bytes.len() as u64,
+        sha256: Sha256Hex::of(&f.bytes),
+    })
 }
 
 /// Appends `line` to the log's file and has the system write the log to
@@ -465,11 +424,10 @@ impl<L: Log> OpenLog<L> {
     }
 
     /// Records an event of the kind `k`: writes the files that it brings,
-    /// reads the files that it names as already there, then appends its
-    /// line, and returns the log and the event as it was recorded.
-    /// Fails with `Folders`, `PlaceTaken`, `NamedFileNotThere`,
-    /// `NotEncoded` or `NotAppended`, and the log is then gone, so the
-    /// caller opens it again.
+    /// then appends its line, and returns the log and the event as it was
+    /// recorded. Fails with `Folders`, `PlaceTaken`, `NotEncoded` or
+    /// `NotAppended`, and the log is then gone, so the caller opens it
+    /// again.
     fn append_event<K: Kind<Log = L>>(
         mut self,
         k: K,
@@ -480,11 +438,9 @@ impl<L: Log> OpenLog<L> {
         // files are there before the event (ADR-5).
         //
         // 1. We write each file that the event brings below the log's
-        //    folder, and read each file that it names as already there. A
-        //    crash or a failure after a file is written leaves a file that
-        //    no event names. Its place stays taken, so a caller that tries
-        //    the event again names that file as already there, or picks
-        //    another path.
+        //    folder. A crash or a failure after a file is written leaves a
+        //    file that no event names. Its place stays taken, so a caller
+        //    that tries the event again brings its file at another path.
         // 2. We make the event's id from the time that the caller passed,
         //    and fill in what the line holds under `meta`.
         // 3. We append the whole line and have the system write the log to
@@ -493,11 +449,11 @@ impl<L: Log> OpenLog<L> {
         // 4. We give the log back. An earlier step that fails drops the
         //    log, so no event follows a line that may be half written.
 
-        // 1. write or read each file
+        // 1. write the files
         let folder = self.folder();
         let files = files
             .into_iter()
-            .map(|f| write_or_read_file(folder, f))
+            .map(|f| write_file(folder, f))
             .collect::<Result<Vec<_>, _>>()?;
 
         // 2. make the id and fill in `meta`

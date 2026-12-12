@@ -315,13 +315,11 @@ fn meta_expected(thread: Option<&ThreadKey>, d: &DrawnOrigin) -> Meta {
 }
 
 /// A file of a drawn event: the folder below the log's folder that it
-/// lies in, or none, its bytes, and whether it lies there before the
-/// append or the event brings it.
+/// goes into, or none, and its bytes.
 #[derive(Clone, Debug)]
 struct DrawnFile {
     folder: Option<String>,
     bytes: Vec<u8>,
-    already_there: bool,
 }
 
 fn event_files() -> impl Strategy<Value = Vec<DrawnFile>> {
@@ -329,13 +327,8 @@ fn event_files() -> impl Strategy<Value = Vec<DrawnFile>> {
         (
             prop::option::of("[a-z]{1,4}"),
             prop::collection::vec(any::<u8>(), 0..=MAX_FILE_BYTES),
-            any::<bool>(),
         )
-            .prop_map(|(folder, bytes, already_there)| DrawnFile {
-                folder,
-                bytes,
-                already_there,
-            }),
+            .prop_map(|(folder, bytes)| DrawnFile { folder, bytes }),
         0..=MAX_FILES,
     )
 }
@@ -352,29 +345,17 @@ fn path_of(event: usize, file: usize, f: &DrawnFile) -> FilePath {
     FilePath::try_from(text).unwrap()
 }
 
-/// Prepares the files of the event `event` for an append to the log in
-/// `folder`: writes each file that is already there, and returns each
-/// file as the append takes it, and its path with its bytes.
-fn given_files(
-    folder: &Path,
-    event: usize,
-    files: &[DrawnFile],
-) -> (Vec<EventFile>, Vec<(FilePath, Vec<u8>)>) {
+/// Returns the files of the event `event` as the append takes them, and
+/// the path of each with its bytes.
+fn given_files(event: usize, files: &[DrawnFile]) -> (Vec<EventFile>, Vec<(FilePath, Vec<u8>)>) {
     files
         .iter()
         .enumerate()
         .map(|(i, f)| {
             let path = path_of(event, i, f);
-            let given = if f.already_there {
-                let place = path.below(folder);
-                fs::create_dir_all(folder_of(&place)).unwrap();
-                fs::write(&place, &f.bytes).unwrap();
-                EventFile::Existing { path: path.clone() }
-            } else {
-                EventFile::New {
-                    path: path.clone(),
-                    bytes: f.bytes.clone(),
-                }
+            let given = EventFile {
+                path: path.clone(),
+                bytes: f.bytes.clone(),
             };
             (given, (path, f.bytes.clone()))
         })
@@ -446,7 +427,7 @@ proptest! {
                     r
                 }
                 Event::ThreadStarted(k) => {
-                    let (given, expected) = given_files(&folder, i, files);
+                    let (given, expected) = given_files(i, files);
                     let (log, r) = thread.append(k, origin_of(origin), given).unwrap();
                     thread = log;
                     prop_assert_eq!(&r.meta, &meta_expected(Some(&t), origin));
@@ -500,7 +481,7 @@ fn file_path(text: &str) -> FilePath {
 #[test]
 fn an_appended_file_is_named_with_its_size_and_sha256_on_disk() {
     let (_tmp, _, log) = a_thread_log();
-    let brought = EventFile::New {
+    let brought = EventFile {
         path: file_path("messages/a.md"),
         bytes: b"abc".to_vec(),
     };
@@ -533,7 +514,6 @@ enum Before {
 enum Refused {
     Folders,
     PlaceTaken,
-    NamedFileNotThere,
 }
 
 #[test]
@@ -549,12 +529,9 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
     //    its files come before its line. A file that lay in the folder
     //    before is as it was, because a new file is refused where one
     //    lies.
-    let brings = |path: &str| EventFile::New {
+    let brings = |path: &str| EventFile {
         path: file_path(path),
         bytes: b"second".to_vec(),
-    };
-    let names = |path: &str| EventFile::Existing {
-        path: file_path(path),
     };
     let rows = [
         (
@@ -581,20 +558,6 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
             vec![brings("messages/b.md"), brings("messages/b.md")],
             Refused::PlaceTaken,
         ),
-        (
-            "a named file that is not there",
-            Before::Nothing,
-            vec![names("messages/c.md")],
-            Refused::NamedFileNotThere,
-        ),
-        // The file of the earlier event made the folder `messages`, which
-        // the row then names as a file.
-        (
-            "a named file that is a folder",
-            Before::EarlierEvent("messages/a.md"),
-            vec![names("messages")],
-            Refused::NamedFileNotThere,
-        ),
     ];
     for (name, before, files, expected) in rows {
         // 1. put what lies there before
@@ -607,7 +570,7 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
                 (log, 0, Some(p))
             }
             Before::EarlierEvent(p) => {
-                let earlier = EventFile::New {
+                let earlier = EventFile {
                     path: file_path(p),
                     bytes: b"first".to_vec(),
                 };
@@ -623,7 +586,6 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
         let refused = match log.append(ThreadStarted {}, at_a_fixed_time(), files) {
             Err(LogError::Folders(_)) => Refused::Folders,
             Err(LogError::PlaceTaken { .. }) => Refused::PlaceTaken,
-            Err(LogError::NamedFileNotThere { .. }) => Refused::NamedFileNotThere,
             got => panic!("{name}: got {got:?}"),
         };
         assert_eq!(refused, expected, "{name}");
@@ -648,11 +610,10 @@ fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
     // 1. An event brings one path twice. Its first file is written before
     //    the second is refused, and no event names it.
     // 2. An event that brings the path again is refused.
-    // 3. An event that names the file as already there is taken.
 
     // 1. bring one path twice
     let (tmp, t, log) = a_thread_log();
-    let brings = || EventFile::New {
+    let brings = || EventFile {
         path: file_path("messages/b.md"),
         bytes: b"second".to_vec(),
     };
@@ -667,14 +628,4 @@ fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
     let log = open_thread_log(tmp.path(), &t).unwrap().log;
     let again = log.append(ThreadStarted {}, at_a_fixed_time(), vec![brings()]);
     assert!(matches!(again, Err(LogError::PlaceTaken { .. })));
-
-    // 3. name the file as already there
-    let log = open_thread_log(tmp.path(), &t).unwrap().log;
-    let named = EventFile::Existing {
-        path: file_path("messages/b.md"),
-    };
-    let (_, r) = log
-        .append(ThreadStarted {}, at_a_fixed_time(), vec![named])
-        .unwrap();
-    assert_eq!(r.files[0].size, 6);
 }
