@@ -468,8 +468,9 @@ impl<L: Log> OpenLog<L> {
         // files are there before the event (ADR-5).
         //
         // 1. We write each file of the event below the log's folder. A
-        //    crash after this step leaves files that no event names, and
-        //    they count for nothing.
+        //    crash or a failure after a file is written leaves a file that
+        //    no event names. It still takes its path, so a later event
+        //    names it as already there or brings its file at another path.
         // 2. We give the event its id, from the time that the caller
         //    passed, and what the line says of where it came from.
         // 3. We append the whole line and have the system write the log to
