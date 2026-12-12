@@ -464,8 +464,8 @@ impl<L: Log> OpenLog<L> {
         folder_of(&self.place)
     }
 
-    /// Returns the place of the log's file, which names the log in what a
-    /// caller reports of it.
+    /// Returns the place of the log's file, by which a caller names the
+    /// log in a report.
     pub fn place(&self) -> &Path {
         &self.place
     }
