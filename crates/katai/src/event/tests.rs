@@ -15,14 +15,18 @@ use proptest::test_runner::TestRunner;
 
 /// How many files a drawn event of a thread names at most.
 pub(crate) const MAX_FILES: usize = 3;
-/// How many events `every_kind_of_the_list_is_drawn` draws. With two kinds
-/// that are drawn alike, 64 draws miss one with a chance of 2^-63.
+/// How many events `every_kind_of_the_list_is_drawn` draws. `drawn_event`
+/// picks one of the two logs evenly and then one of its kinds. Each log
+/// has one kind, so 64 draws miss a kind with a chance of 2^-63.
 const DRAWS_FOR_EVERY_KIND: usize = 64;
 /// The largest gap between two drawn times, in milliseconds, which is one
-/// day.
+/// day. A gap of one millisecond already orders two ids, and a gap of at
+/// most a day keeps the later time inside the year 9999.
 const MAX_GAP_MS: i64 = 86_400_000;
-/// The first second of the year 10000, which a drawn time stays below.
-const YEAR_10000_S: i64 = 253_402_300_800;
+/// The first second of the year 9999, which a drawn time stays below. The
+/// 48 bits of an id's time reach further, and `jiff` holds no time after
+/// the year 9999.
+const YEAR_9999_S: i64 = 253_370_764_800;
 
 /// One of the two logs, for a test that draws which one it reads.
 #[derive(Clone, Debug)]
@@ -47,16 +51,17 @@ pub(crate) fn a_resolved_path() -> impl Strategy<Value = ResolvedPath> {
     "/[a-z]{1,8}(/[a-z]{1,8}){0,3}".prop_map(|s| serde_json::from_value(Value::String(s)).unwrap())
 }
 
-/// Draws a time between 1970 and the year 9999, which the 48 bits of an
-/// id's time hold.
+/// Draws a time from 1970 to the end of the year 9998.
 pub(crate) fn a_time() -> impl Strategy<Value = Timestamp> {
-    (0..YEAR_10000_S, 0..1_000_000_000i32).prop_map(|(s, n)| Timestamp::new(s, n).unwrap())
+    (0..YEAR_9999_S, 0..1_000_000_000i32).prop_map(|(s, n)| Timestamp::new(s, n).unwrap())
 }
 
 pub(crate) fn an_event_id() -> impl Strategy<Value = EventId> {
     a_time().prop_map(EventId::at)
 }
 
+/// Draws a thread's key. The repository's name has the form that the
+/// folders code gives a repository's folder, as `feed-518cce`.
 pub(crate) fn a_thread_key() -> impl Strategy<Value = ThreadKey> {
     ("[a-z]{1,8}-[0-9a-f]{6}", any::<u32>())
         .prop_map(|(repository, number)| ThreadKey { repository, number })
@@ -115,7 +120,7 @@ fn a_meta(thread: Option<ThreadKey>) -> impl Strategy<Value = Meta> {
         })
 }
 
-/// Draws the path of a file one to three folders deep, as `ab/c.md`.
+/// Draws the path of a file in up to two folders, as `ab/c.md`.
 pub(crate) fn a_file_path() -> impl Strategy<Value = FilePath> {
     prop::collection::vec("[a-z0-9]{1,6}", 1..=3)
         .prop_map(|parts| FilePath::try_from(format!("{}.md", parts.join("/"))).unwrap())
@@ -134,10 +139,13 @@ fn a_file_ref() -> impl Strategy<Value = FileRef> {
         })
 }
 
+/// Draws an event of the log without a thread. The choice has one line
+/// per kind of that log, so a new kind is one more line.
 pub(crate) fn drawn_root_event() -> impl Strategy<Value = Event> {
     prop_oneof![drawn_repository_seen().prop_map(Event::from)]
 }
 
+/// Draws an event of a thread's log, with one line per kind as well.
 pub(crate) fn drawn_thread_event() -> impl Strategy<Value = Event> {
     prop_oneof![drawn_thread_started().prop_map(Event::from)]
 }
@@ -254,7 +262,8 @@ fn a_cause_names_the_earlier_event_and_the_first_of_its_chain() {
     }
 }
 
-/// How many kinds the list of events has.
+/// How many kinds the list of events has. A kind that is added without a
+/// higher count fails the test, because its place lies outside the row.
 const KINDS: usize = 2;
 
 /// Gives each kind its place in a row of `KINDS` flags. The match has no
@@ -354,7 +363,7 @@ fn lines_whose_form_is_wrong() -> Vec<UnreadableLine> {
             Case::NotAnEvent,
         ),
         (
-            "a field at the top that the form does not have",
+            "a field at the top of a line that no line has",
             root(),
             changed(ROOT_LINE, r#""v":1,"#, r#""v":1,"seq":4811,"#),
             Case::NotAnEvent,
@@ -425,7 +434,7 @@ fn lines_with_a_wrong_value() -> Vec<UnreadableLine> {
             Case::NotAnEvent,
         ),
         (
-            "a digest that is no SHA-256",
+            "a digest in upper case",
             thread(41),
             changed(THREAD_LINE, "ba7816bf", "BA7816BF"),
             Case::NotAnEvent,
@@ -462,11 +471,17 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
             Case::ThreadOfOtherLog,
         ),
         (
-            "a kind outside the list",
+            "files in a line of the log without a thread",
             root(),
-            changed(ROOT_LINE, "repository_seen", "no_such_kind"),
-            Case::UnknownKind,
+            changed(
+                ROOT_LINE,
+                r#""data":{"#,
+                r#""files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"data":{"#,
+            ),
+            Case::FilesInRootLog,
         ),
+        // The data changes with the kind, so that the kind's log is the
+        // only thing that is wrong with the line.
         (
             "a thread started in the log without a thread",
             root(),
@@ -493,6 +508,12 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
 fn lines_whose_kind_does_not_read() -> Vec<UnreadableLine> {
     vec![
         (
+            "a kind outside the list",
+            root(),
+            changed(ROOT_LINE, "repository_seen", "no_such_kind"),
+            Case::UnknownKind,
+        ),
+        (
             "version 2 of a kind at version 1",
             root(),
             changed(ROOT_LINE, r#""v":1"#, r#""v":2"#),
@@ -503,16 +524,6 @@ fn lines_whose_kind_does_not_read() -> Vec<UnreadableLine> {
             root(),
             changed(ROOT_LINE, r#""v":1"#, r#""v":0"#),
             Case::OlderVersion,
-        ),
-        (
-            "files in a line of the log without a thread",
-            root(),
-            changed(
-                ROOT_LINE,
-                r#""data":{"#,
-                r#""files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"data":{"#,
-            ),
-            Case::FilesInRootLog,
         ),
         (
             "a field the kind does not have",
@@ -531,8 +542,8 @@ fn lines_whose_kind_does_not_read() -> Vec<UnreadableLine> {
 
 #[test]
 fn from_line_names_why_a_line_cannot_be_read() {
-    // Each row changes one thing of a line that reads, so the two lines
-    // have to read as they are.
+    // Each row but the first changes one thing of a line that reads, so
+    // the two lines have to read as they are.
     read_line(ROOT_LINE.as_bytes(), &root()).unwrap();
     read_line(THREAD_LINE.as_bytes(), &thread(41)).unwrap();
     let rows = [
@@ -575,7 +586,9 @@ proptest! {
         let text = parts.join(separator);
         let folder = Path::new("folder");
         // The test knows which texts are refused from the parts that it
-        // joined, and not from the text.
+        // joined, and not from the text. The list below names each part
+        // of `path_parts` that makes a path refused, and the property
+        // fails for such a part that the list lacks.
         let refused = (separator == "\\" && parts.len() > 1)
             || parts.iter().any(|p| matches!(*p, "." | ".." | "" | "C:" | "a:b"));
         match FilePath::try_from(text) {
@@ -661,6 +674,8 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
                 model: Some("a-model".to_owned()),
                 effort: Some(Effort::XHigh),
             }),
+            // Only the read of JSON builds a `ResolvedPath`, as the read of
+            // a line does.
             folder: Some(
                 serde_json::from_value(Value::String("/Users/a/feed".to_owned())).unwrap(),
             ),

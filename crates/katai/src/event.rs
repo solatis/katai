@@ -83,7 +83,8 @@ impl EventId {
             _ => (0, 0),
         };
         // The random bits come from the system, through the `uuid` crate.
-        // No result of the program depends on them.
+        // They only keep two ids of one millisecond apart, and no code
+        // reads their value.
         Self(Uuid::new_v7(uuid::Timestamp::from_unix(
             NoContext,
             seconds,
@@ -92,9 +93,10 @@ impl EventId {
     }
 }
 
-/// How hard an agent was asked to reason, on katai's own scale, which the
-/// adapter of each agent turns the agent's value into (ADR-5).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+/// How hard an agent was asked to reason, on katai's own scale. The code
+/// that speaks to one coding agent turns that agent's own value into a
+/// step of the scale (ADR-5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Effort {
     None,
@@ -108,7 +110,8 @@ pub enum Effort {
 
 /// The coding agent's session that caused an event. Only the name and the
 /// session's id are always known. An event without a version, a model or
-/// an effort says nothing new of them.
+/// an effort says nothing new of them: what the last event of the same
+/// session said of each still holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Agent {
@@ -173,8 +176,6 @@ impl fmt::Display for NotAFilePath {
     }
 }
 
-impl Error for NotAFilePath {}
-
 /// The path of a file that an event names: relative to the folder of the
 /// event's log, with forward slashes on every system, without a colon and
 /// without a part `.` or `..`, so that it stays inside that folder (ADR-5).
@@ -194,11 +195,11 @@ impl TryFrom<String> for FilePath {
         // A colon is refused, because on Windows `C:` names a drive, which
         // would replace the folder that the path is joined to, and `a:b`
         // names a stream of the file `a`.
-        let has_no_separator_of_windows = !s.contains(['\\', ':']);
+        let has_no_backslash_or_colon = !s.contains(['\\', ':']);
         // An empty part covers a leading slash, a trailing slash and a
         // doubled one, and the empty text is one empty part.
         let stays_below = s.split('/').all(|part| !matches!(part, "" | "." | ".."));
-        if has_no_separator_of_windows && stays_below {
+        if has_no_backslash_or_colon && stays_below {
             Ok(Self(s))
         } else {
             Err(NotAFilePath { given: s })
@@ -215,6 +216,8 @@ impl From<FilePath> for String {
 impl FilePath {
     /// Returns the file's place below `folder`.
     pub fn below(&self, folder: &Path) -> PathBuf {
+        // Each part is joined on its own, so that the place has the
+        // separator of the system, which on Windows is a backslash.
         self.0
             .split('/')
             .fold(folder.to_path_buf(), |place, part| place.join(part))
@@ -293,8 +296,10 @@ pub enum WhichLog {
     Thread,
 }
 
-/// One of the two logs. Its type names the log to the compiler, for a
-/// kind and for an open log, and its value names the thread.
+/// One of the two logs. A kind of event names the type of the log that it
+/// belongs in, and a log that is open for the next event carries that
+/// type, so the compiler tells the two logs apart. The value names the
+/// thread.
 pub trait Log {
     const WHICH: WhichLog;
 
@@ -304,7 +309,7 @@ pub trait Log {
 }
 
 /// The log that has no thread, `<data>/events.jsonl`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct RootLog;
 
 impl Log for RootLog {
@@ -316,7 +321,7 @@ impl Log for RootLog {
 }
 
 /// The log of one thread, `events.jsonl` in the thread's folder.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct ThreadLog(pub ThreadKey);
 
 impl Log for ThreadLog {
@@ -328,8 +333,9 @@ impl Log for ThreadLog {
 }
 
 /// Every kind of event, each with its data. A kind that a part of the
-/// program adds gets its type in a file of its group below `event/` and a
-/// case here, in `Event::from_data` and in `Recorded::to_line`.
+/// program adds gets its type in the file below `event/` that holds the
+/// kinds about its subject, such as `repository.rs`, and a case here, in
+/// `Event::from_data` and in `Recorded::to_line`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     RepositorySeen(RepositorySeen),
@@ -385,7 +391,9 @@ pub enum LineError {
         version: u32,
     },
     /// The line names a version of its kind that is lower than the one
-    /// this program knows.
+    /// this program knows. The read takes only the version that the
+    /// program knows, so that it never takes the data of one version for
+    /// another.
     OlderVersion {
         kind: &'static str,
         version: u32,
@@ -507,7 +515,8 @@ impl Event {
 }
 
 /// A recorded event: what happened, with what the log gave it when it was
-/// written (ADR-5).
+/// written, which is its id, what `meta` holds, and the size and the
+/// digest of each of its files (ADR-5).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recorded {
     pub id: EventId,
@@ -582,17 +591,17 @@ fn line_of<K: Kind>(r: &Recorded, k: &K) -> Result<Vec<u8>, serde_json::Error> {
         files: &r.files,
         data: k,
     })?;
-    // The line feed is the last byte and the only one of the line, because
-    // JSON writes a line feed inside a text as `\n`, so a reader finds the
-    // end of an event by it.
+    // The line ends with a line feed and holds no other one, because JSON
+    // writes a line feed inside a text as `\n`. So a reader finds the end
+    // of an event by the line feed.
     line.push(b'\n');
     Ok(line)
 }
 
 impl Recorded {
     /// Writes the event as one line of a log: one JSON object and a line
-    /// feed, on every system (ADR-5). Fails where JSON cannot write a
-    /// value of the event, which no kind of the list holds.
+    /// feed, on every system (ADR-5). Fails where a value of the event
+    /// cannot be written as JSON. No kind of `Event` holds such a value.
     pub fn to_line(&self) -> Result<Vec<u8>, serde_json::Error> {
         match &self.event {
             Event::RepositorySeen(k) => line_of(self, k),
@@ -601,18 +610,22 @@ impl Recorded {
     }
 
     /// Reads one line of the log `log`, with or without its line feed,
-    /// as a recorded event. Fails with a `LineError`.
+    /// as a recorded event. Fails with the `LineError` that says why the
+    /// line is no event of this log.
     pub fn from_line<L: Log>(bytes: &[u8], log: &L) -> Result<Self, LineError> {
         let l: LineIn =
             serde_json::from_slice(bytes).map_err(|source| LineError::NotAnEvent { source })?;
-        // The thread that the line names has to be the log's own, and a
-        // line of the log without a thread names none, so that an event
-        // that describes itself cannot contradict the folder it lies in.
+        // A line names its own thread under `meta`. It has to be the thread
+        // of the log that holds the line, and a line of the log without a
+        // thread names none. So a log that was copied into the folder of
+        // another thread is refused.
         if l.meta.thread.as_ref() != log.thread() {
             return Err(LineError::ThreadOfOtherLog {
                 named: l.meta.thread,
             });
         }
+        // The folder of the log without a thread is the whole data folder,
+        // so a file of such an event could lie in a thread's folder.
         if L::WHICH == WhichLog::Root && !l.files.is_empty() {
             return Err(LineError::FilesInRootLog);
         }
