@@ -1,6 +1,8 @@
 //! Where everything stands, built from the logs alone. The state is a
 //! projection of the events: `apply` takes the state and one recorded
-//! event and returns the state.
+//! event and returns the state. A start is one call of `load_state`,
+//! which the server makes when it starts. A thread stands where its log
+//! was read and holds the event that starts it.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -53,14 +55,15 @@ pub struct State {
     pub threads: BTreeMap<ThreadKey, ThreadState>,
 }
 
-/// Applies one recorded event to the state and returns the state. It
-/// writes no file and answers nobody, and the read of the logs and a new
-/// event both go through it (ADR-5).
+/// Applies one recorded event to the state and returns the state. It only
+/// changes the state: it writes no file and sends nothing to a session or
+/// a page. The read of the logs and a new event both go through it
+/// (ADR-5).
 pub fn apply(mut s: State, e: &Recorded) -> State {
     // The thread of an event is the one that its line names under `meta`,
     // and an event of the log without a thread names none.
     match (&e.meta.thread, &e.event) {
-        // The first thread started of a thread counts, and a second one in
+        // Only the first event that starts a thread counts. A second one in
         // the same log changes nothing, so the id that a thread holds never
         // changes.
         (Some(t), Event::ThreadStarted(_)) => {
@@ -79,11 +82,12 @@ pub fn apply(mut s: State, e: &Recorded) -> State {
                 },
             );
         }
-        // A kind of a thread's log without a thread, or a kind of the other
-        // log with one, cannot come here, because the read of a log refuses
-        // such a line and the compiler refuses such a write. The case names
-        // each such pair and leaves the state as it is, so that a new kind
-        // does not compile until it has a case.
+        // An event of a thread's kind that names no thread cannot come
+        // here, and neither can an event of the other log's kind that names
+        // one, because the read of a log refuses such a line and the
+        // compiler refuses such a write. The case names each such pair and
+        // leaves the state as it is, so that a new kind does not compile
+        // until it has a case.
         (None, Event::ThreadStarted(_)) | (Some(_), Event::RepositorySeen(_)) => {}
     }
     s
@@ -144,8 +148,9 @@ impl Error for StateError {
 
 /// Takes the number of a new thread of `repository` by making its folder,
 /// and returns the thread's key, whose folder `thread_folder` names. A
-/// folder that the state does not know, as after a crash before a
-/// thread's first event, keeps its number. Fails with `Folders`, as
+/// folder that is there keeps its number, also where the state does not
+/// know it, as one that a claim made before a crash ended the program
+/// ahead of the thread's first event. Fails with `Folders`, as
 /// `claim_thread_folder` does.
 pub fn claim_thread(
     data_folder: &Path,
@@ -258,7 +263,8 @@ fn with_thread(
         ) => return Err(StateError::NewerVersion { thread: t, source }),
         // Any other failure damages this thread alone. None of the log's
         // events is applied, so the thread never shows as standing at an
-        // older moment. An unknown kind is such a failure too.
+        // older moment. An unknown kind is such a failure too, because
+        // ADR-5 stops a start for a newer version alone.
         ThreadLogRead::Failed(e) => {
             l.state.threads.insert(t, ThreadState::Damaged(e));
         }
@@ -281,20 +287,22 @@ fn with_thread(
 /// Builds the state from every log of the data folder, and returns it with
 /// the open log without a thread and the open log of each thread that
 /// stands. A thread whose log cannot be opened is damaged in the state,
-/// and the others are read. A second call on the same files writes
-/// nothing.
+/// and the others are read. A call writes only a first, empty log without
+/// a thread and the cut of each unfinished end, so a second call on the
+/// same files writes nothing.
 ///
 /// Fails with `RootLog` where the log without a thread cannot be opened or
-/// read, with `NewerVersion` where the first line of a thread's log that
-/// cannot be read names a version that a newer katai wrote, and with
-/// `Folders` where the threads cannot be listed.
+/// read. Fails with `NewerVersion` where a thread's log has a line that
+/// cannot be read, and the first such line names a version of its kind
+/// that only a newer katai knows. Fails with `Folders` where the threads
+/// cannot be listed.
 pub fn load_state(data_folder: &Path) -> Result<LoadedState, StateError> {
     // We read the logs one after another and apply each event through
     // `apply`, the function that also applies a new event.
     //
     // 1. We open the log without a thread and apply its events. A line
-    //    that cannot be read there ends the call, because every thread
-    //    rests on what that log says (ADR-5).
+    //    that cannot be read there ends the call, as ADR-5 rules for that
+    //    log. An unfinished end is cut and reported, as for any log.
     // 2. We list the folders of the threads.
     // 3. We open each thread's log and apply its events in the order of
     //    their lines, and keep the log open where its thread stands. No
