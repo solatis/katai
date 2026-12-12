@@ -1,7 +1,8 @@
 //! The log of events: one line per event in `events.jsonl`, the append of
-//! an event after its files, and the read that cuts an unfinished end,
-//! names a line it cannot read and names a file that an event names and
-//! that is gone.
+//! an event after its files, and the read of a log. The read cuts an
+//! unfinished end, which is what a crash in the middle of a write leaves
+//! after the last line feed. It names a line that it cannot read, and a
+//! file that an event names and that is gone.
 //!
 //! Only the server writes a log, one server at a time (ADR-7), so neither
 //! the cut of an unfinished end nor an append takes a lock.
@@ -45,12 +46,12 @@ pub enum LogError {
         line: usize,
         source: LineError,
     },
-    /// The log's file could not be opened or made, or its folder could
-    /// not be flushed after the file was made.
+    /// The log's file could not be opened or made, or a log without an
+    /// event could not be synced or its folder flushed.
     NotOpened { place: PathBuf, source: io::Error },
     /// The end without a line feed could not be cut out of the file.
     NotCut { place: PathBuf, source: io::Error },
-    /// The event could not be written as a line. No kind of the list
+    /// The event could not be written as a line. No kind of `Event`
     /// reaches this, because each is a struct of texts, numbers and
     /// options, all of which JSON writes. A kind that is added with a
     /// value that JSON cannot write, such as a map whose keys are no
@@ -60,8 +61,10 @@ pub enum LogError {
         kind: &'static str,
         source: serde_json::Error,
     },
-    /// An event names a file that should already lie below the log's
-    /// folder, and none is there.
+    /// An event that is about to be appended names a file that should
+    /// already lie below the log's folder, and none is there. A file that
+    /// goes away after its event is no error: the open of the log lists
+    /// it as a `MissingFile`, and its event stands.
     NamedFileNotThere { place: PathBuf },
     /// An event brings a file, and a file already lies at its place.
     PlaceTaken { place: PathBuf },
@@ -185,15 +188,15 @@ pub enum EventFile {
     /// A file that the event brings: where it goes below the folder of
     /// the log, and its bytes, which the log writes.
     New { path: FilePath, bytes: Vec<u8> },
-    /// A file that already lies below the folder of the log, such as the
-    /// kept copy of a document.
+    /// A file that already lies below the folder of the log, such as a
+    /// copy of a document that an earlier command kept there.
     Existing { path: FilePath },
 }
 
 /// What the caller knows of an event beside its kind: when it happened,
 /// which session caused it, where one did, the folder that the session
-/// worked in, where one is known, and what the event answers, where it
-/// answers one. The log adds the thread and katai's version.
+/// worked in, where one is known, and the event's cause, where it follows
+/// another event. The log adds the thread and katai's version.
 #[derive(Debug)]
 pub struct Origin {
     pub at: Timestamp,
@@ -278,9 +281,10 @@ fn open_to_append(place: &Path, holds_no_event: bool) -> Result<File, LogError> 
     // A log without an event is flushed with its folder at every open, and
     // not only where this call made it, because a server that was killed
     // right after it made the file never flushed the folder. A log with an
-    // event was flushed before that event. On Linux and macOS a new file
-    // survives a crash once its folder is flushed, and Windows logs it by
-    // itself.
+    // event had its folder flushed by the open before that event. On Linux
+    // and macOS a new file survives a crash once its folder is flushed,
+    // and on Windows the file system keeps a new file without such a
+    // flush.
     if holds_no_event {
         file.sync_all().map_err(not_opened)?;
         #[cfg(unix)]
@@ -327,11 +331,14 @@ fn open_log<L: Log>(place: &Path, log: L) -> Result<Opened<L>, LogError> {
         offset: whole.len() as u64,
         length: rest.len() as u64,
     };
-    // A log that ends with a line feed is not written at all, so a second
-    // start changes no file.
+    // A log that ends with a line feed is not written at all, so the open
+    // of a log that was written whole changes no file, as at a second
+    // start of the server.
     let cut = if cut.length == 0 {
         None
     } else {
+        // The cut begins where the whole lines end, so its offset is the
+        // length that the file keeps.
         cut_end(place, cut.offset)?;
         Some(cut)
     };
@@ -364,9 +371,9 @@ pub fn open_root_log(data_folder: &Path) -> Result<Opened<RootLog>, LogError> {
 }
 
 /// Opens the log of the thread `t`, in the thread's folder below the data
-/// folder, as `open_log` does. The folder exists, because the claim of the
-/// thread's number made it, so this makes none. Each line of the log names
-/// `t`.
+/// folder, as `open_log` does. The folder exists, because
+/// `claim_thread_folder` made it when the thread got its number, so this
+/// makes none. Each line of the log names `t`.
 pub fn open_thread_log(data_folder: &Path, t: &ThreadKey) -> Result<Opened<ThreadLog>, LogError> {
     open_log(&thread_log_place(data_folder, t), ThreadLog(t.clone()))
 }
@@ -381,9 +388,9 @@ fn file_ref_of(path: FilePath, bytes: &[u8]) -> FileRef {
 }
 
 /// Returns how an event names the file `f` below `folder`: its path, its
-/// size and its digest. A new file is written first, with the folder that
-/// holds it, so that it survives a crash once this returns. A file that
-/// is already there is read. Fails with `Folders`, with `PlaceTaken`
+/// size and its digest. A new file is written first and synced to the
+/// disk, in a folder that `make_folder` makes where it is missing. A file
+/// that is already there is read. Fails with `Folders`, with `PlaceTaken`
 /// where a file already lies at a new file's place, and with
 /// `NamedFileNotThere` where a file that should be there is not.
 fn write_or_read_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
@@ -391,12 +398,14 @@ fn write_or_read_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> 
         EventFile::Existing { path } => {
             let place = path.below(folder);
             // A folder at the place is no file, as for the open of a log,
-            // which names such a file as missing.
+            // which names such a file as missing. A link to a file counts
+            // as the file, because the read follows it.
             if !place.is_file() {
                 return Err(LogError::NamedFileNotThere { place });
             }
             // Its size and digest are taken from its bytes as they lie on
-            // the disk at this moment.
+            // the disk at this moment. A file that went away since the
+            // look, as when a person deletes it, is not there either.
             let bytes = read_whole(&place)
                 .map_err(LogError::Folders)?
                 .ok_or(LogError::NamedFileNotThere { place })?;
@@ -412,6 +421,8 @@ fn write_or_read_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> 
             // event, which never changes. Only the server writes a
             // thread's folder, so nothing takes the place between the look
             // and the write.
+            // The look does not follow a link, because the write would
+            // replace a link at the place by a file.
             // A look that fails counts as a free place, and the write then
             // says what is wrong there.
             if place.symlink_metadata().is_ok() {
@@ -419,7 +430,7 @@ fn write_or_read_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> 
             }
             write_whole(&place, &bytes).map_err(LogError::Folders)?;
             // The size and the SHA-256 are taken from the bytes that were
-            // written, so the event names the file as it was posted.
+            // written, so the event names the file as the caller gave it.
             Ok(file_ref_of(path, &bytes))
         }
     }
@@ -469,10 +480,11 @@ impl<L: Log> OpenLog<L> {
         //
         // 1. We write each file of the event below the log's folder. A
         //    crash or a failure after a file is written leaves a file that
-        //    no event names. It still takes its path, so a later event
-        //    names it as already there or brings its file at another path.
-        // 2. We give the event its id, from the time that the caller
-        //    passed, and what the line says of where it came from.
+        //    no event names. Its place stays taken, so a caller that tries
+        //    the event again names that file as already there, or picks
+        //    another path.
+        // 2. We make the event's id from the time that the caller passed,
+        //    and fill in what the line holds under `meta`.
         // 3. We append the whole line and have the system write the log to
         //    the disk. A crash in this step leaves a part of the line,
         //    which the next open cuts.
@@ -486,7 +498,7 @@ impl<L: Log> OpenLog<L> {
             .map(|f| write_or_read_file(folder, f))
             .collect::<Result<Vec<_>, _>>()?;
 
-        // 2. give the id and the meta
+        // 2. make the id and fill in `meta`
         let at = o.at;
         let r = Recorded {
             id: EventId::at(at),
