@@ -298,8 +298,8 @@ pub enum WhichLog {
 
 /// One of the two logs. A kind of event names the type of the log that it
 /// belongs in, and a log that is open for the next event carries that
-/// type, so the compiler tells the two logs apart. The value names the
-/// thread.
+/// type, so the compiler tells the two logs apart. A `ThreadLog` holds
+/// the key of its thread, and a `RootLog` holds nothing.
 pub trait Log {
     const WHICH: WhichLog;
 
@@ -393,7 +393,8 @@ pub enum LineError {
     /// The line names a version of its kind that is lower than the one
     /// this program knows. The read takes only the version that the
     /// program knows, so that it never takes the data of one version for
-    /// another.
+    /// another. No log holds such a line while every kind is at its first
+    /// version.
     OlderVersion {
         kind: &'static str,
         version: u32,
@@ -625,7 +626,8 @@ impl Recorded {
             });
         }
         // The folder of the log without a thread is the whole data folder,
-        // so a file of such an event could lie in a thread's folder.
+        // so a file of such an event could lie in a thread's folder, where
+        // it would take the place of a file of that thread's events.
         if L::WHICH == WhichLog::Root && !l.files.is_empty() {
             return Err(LineError::FilesInRootLog);
         }
