@@ -16,6 +16,9 @@ mod event;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod folders;
+#[cfg_attr(not(test), expect(dead_code, reason = "no command calls the log yet"))]
+#[cfg_attr(test, allow(dead_code))]
+mod log;
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "no command calls the settings yet")

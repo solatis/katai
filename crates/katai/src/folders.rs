@@ -58,10 +58,11 @@ pub enum FoldersError {
         path: PathBuf,
         source: io::Error,
     },
-    /// The thread's folder was made, and `threads/` could not be flushed
-    /// after it, so the folder stays and a later call of
-    /// `claim_thread_folder` skips its number.
-    ThreadFolderNotFlushed {
+    /// A folder was made, and the folder that holds it could not be
+    /// flushed after it, so the new folder stays and may not survive a
+    /// crash. A later call of `claim_thread_folder` skips the number of
+    /// such a thread's folder.
+    FolderNotFlushed {
         path: PathBuf,
         source: io::Error,
     },
@@ -119,9 +120,9 @@ impl fmt::Display for FoldersError {
             Self::FolderNotMade { path, source } => {
                 write!(f, "cannot make the folder {}: {source}", path.display())
             }
-            Self::ThreadFolderNotFlushed { path, source } => write!(
+            Self::FolderNotFlushed { path, source } => write!(
                 f,
-                "made the thread's folder {} and cannot flush its parent folder: {source}",
+                "made the folder {} and cannot flush its parent folder: {source}",
                 path.display()
             ),
             Self::NoThreadNumberLeft { threads } => {
@@ -146,7 +147,7 @@ impl Error for FoldersError {
             Self::CurrentFolderUnreadable { source, .. }
             | Self::CheckoutUnreadable { source, .. }
             | Self::FolderNotMade { source, .. }
-            | Self::ThreadFolderNotFlushed { source, .. }
+            | Self::FolderNotFlushed { source, .. }
             | Self::Write { source, .. }
             | Self::LockNotTaken { source, .. }
             | Self::Unreadable { source, .. } => Some(source),
@@ -452,7 +453,7 @@ pub fn thread_log_place(data_folder: &Path, t: &ThreadKey) -> PathBuf {
 /// the standard library, and NTFS logs a rename and a new folder by itself,
 /// so only Linux and macOS call it.
 #[cfg(unix)]
-fn flush_folder(f: &Path) -> io::Result<()> {
+pub fn flush_folder(f: &Path) -> io::Result<()> {
     fs::File::open(f)?.sync_all()
 }
 
@@ -465,13 +466,48 @@ fn not_made(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 }
 
 /// Wraps a system error of the flush after `path` was made as
-/// `FoldersError::ThreadFolderNotFlushed`.
+/// `FoldersError::FolderNotFlushed`.
 #[cfg(unix)]
 fn not_flushed(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
-    move |source| FoldersError::ThreadFolderNotFlushed {
+    move |source| FoldersError::FolderNotFlushed {
         path: path.to_path_buf(),
         source,
     }
+}
+
+/// Makes `folder` with each parent that is missing, so that they survive a
+/// crash once it returns. Fails with `FolderNotMade` where a folder cannot
+/// be made, and on Linux and macOS with `FolderNotFlushed` where the
+/// folder that holds a new one cannot be flushed.
+pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
+    // A folder survives a crash once the folder that holds it is flushed.
+    //
+    // 1. We list the folders that are missing, from `folder` up to the
+    //    first parent that exists.
+    // 2. We make them all.
+    // 3. On Linux and macOS we flush the parent of each folder that we
+    //    made. Windows logs a new folder by itself.
+
+    // 1. list the missing folders
+    // Only Linux and macOS use the list, so Windows does not build it, and
+    // no variable goes unused there.
+    // The parents of a relative path such as `a/b` end with the empty
+    // path, which stands for the current folder and is not missing.
+    #[cfg(unix)]
+    let missing: Vec<&Path> = folder
+        .ancestors()
+        .take_while(|a| !a.as_os_str().is_empty() && !a.exists())
+        .collect();
+
+    // 2. make them
+    fs::create_dir_all(folder).map_err(not_made(folder))?;
+
+    // 3. flush each parent
+    #[cfg(unix)]
+    for m in missing {
+        flush_folder(folder_of(m)).map_err(not_flushed(m))?;
+    }
+    Ok(())
 }
 
 /// Takes the first free thread number from `from` on, by making its folder
@@ -484,11 +520,13 @@ fn not_flushed(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 /// Fails with `FolderNotMade` where `threads` or the thread's folder
 /// cannot be made, other than because the folder exists. Fails with
 /// `NoThreadNumberLeft` where every number from `from` on is taken. Fails
-/// with `ThreadFolderNotFlushed` where `threads/` cannot be flushed after
-/// the new folder.
+/// with `FolderNotFlushed` where a folder that holds a new one cannot be
+/// flushed after it.
 pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), FoldersError> {
-    // The first thread of a repository finds no `threads/`.
-    fs::create_dir_all(threads).map_err(not_made(threads))?;
+    // The first thread of a repository finds no `threads/` and no folder
+    // of the repository. The thread's first event rests on both, so they
+    // must survive a crash with it.
+    make_folder(threads)?;
     let mut n = from;
     loop {
         let folder = threads.join(thread_folder_name(n));
@@ -517,7 +555,7 @@ pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), 
 
 /// Returns the folder that holds `place`, or the current folder `.` where
 /// `place` names no folder, as for a bare file name.
-fn folder_of(place: &Path) -> &Path {
+pub fn folder_of(place: &Path) -> &Path {
     // `Path::parent` gives an empty path for a bare file name, and
     // `NamedTempFile::new_in` needs a folder.
     match place.parent() {
