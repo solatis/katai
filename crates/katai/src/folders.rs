@@ -478,11 +478,11 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
     let mut names = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|source| unreadable(folder, source))?;
-        // An entry counts as a folder where it is one or a link to one,
-        // as the paths of the folders code follow links. An entry that the
-        // disk refuses to say that of fails the listing, so that no thread
-        // goes missing without a word. An entry that is gone, as a link
-        // that points at nothing, is no folder.
+        // An entry counts as a folder where it is a folder or a link to
+        // one, because `resolve_checkout` follows links too. The listing
+        // fails where the disk cannot say what an entry is, so that no
+        // thread goes missing without a word. An entry that is gone, as a
+        // link that points at nothing, is no folder.
         let place = entry.path();
         let is_folder = match fs::metadata(&place) {
             Ok(m) => m.is_dir(),
