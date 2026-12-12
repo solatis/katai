@@ -1,5 +1,6 @@
-//! The tests of the state. A test of `apply` runs on values, and a test of
-//! a start runs on real files in a temporary data folder.
+//! The tests of the state. A test of `apply` runs on values. A test of a
+//! start, which is a call of `load_state`, runs on real files in a
+//! temporary data folder.
 
 use super::*;
 use crate::event::tests::{a_recorded, a_thread_key, drawn_root_event, drawn_thread_event};
@@ -16,8 +17,8 @@ use tempfile::TempDir;
 /// How many repositories a drawn state has at most. This bound and the
 /// three below it are small, so that a case on real files stays fast.
 const MAX_REPOSITORIES: usize = 4;
-/// How many events of a repository seen a drawn repository has at most, of
-/// which the last one counts.
+/// How many times a drawn repository is seen at most. The last time
+/// counts.
 const MAX_SEEN: usize = 3;
 /// How many threads a drawn state has at most.
 const MAX_THREADS: usize = 6;
@@ -87,6 +88,7 @@ fn interleaved(streams: Vec<Vec<Recorded>>, picks: &[Index]) -> Vec<Recorded> {
     let mut picks = picks.iter().cycle();
     let mut merged = Vec::new();
     while !streams.is_empty() {
+        // A list without a pick takes the first stream each time.
         let i = picks.next().map_or(0, |p| p.index(streams.len()));
         merged.extend(streams[i].pop_front());
         if streams[i].is_empty() {
@@ -126,8 +128,9 @@ fn threads_of(streams: &[Vec<Recorded>]) -> BTreeMap<ThreadKey, Option<EventId>>
         .collect()
 }
 
-/// Returns of each thread of the state the id of the event that started
-/// it, or `None` for a damaged thread, whose error has no equality.
+/// Returns, for each thread of the state, the id of the event that
+/// started it, or `None` for a damaged thread, whose error has no
+/// equality.
 fn started_ids(s: &State) -> BTreeMap<ThreadKey, Option<EventId>> {
     s.threads
         .iter()
@@ -195,6 +198,8 @@ proptest! {
     #[test]
     fn a_start_builds_the_state_of_the_logs_and_a_second_start_writes_nothing_on_disk(
         repositories in drawn_repository_streams(),
+        // One thread started per thread, because the test of `apply` pins
+        // what a second one does.
         threads in drawn_thread_streams(1),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
         unfinished in prop::collection::vec(any::<bool>(), 1..=MAX_THREADS + 1),
@@ -205,17 +210,21 @@ proptest! {
         // 1. It writes the log without a thread, with the events of the
         //    repositories in a drawn order, and the log of each thread.
         // 2. It starts and compares the state with what it drew.
-        // 3. It starts again and expects the same state, no cut and no
-        //    file that changed.
+        // 3. It starts again. The first start cut each unfinished end, so
+        //    the second one finds nothing to cut and changes no file.
 
         // 1. write the logs
         let tmp = TempDir::new().unwrap();
+        // The data folder is not there yet, and the write of the first
+        // log makes it.
         let data = tmp.path().join("data");
         // The first flag is the one of the log without a thread, and the
         // flags are used again from their start where they run out.
         let mut unfinished = unfinished.iter().cycle().map(|u| if *u { HALF_A_LINE } else { b"" });
         let mut with_unfinished_end = BTreeSet::new();
         let mut write = |place: PathBuf, events: &[Recorded]| {
+            // The list of flags holds one at least, so it always gives a
+            // next one.
             let end = unfinished.next().unwrap_or_default();
             write_log(&place, events, end);
             if !end.is_empty() {
@@ -273,7 +282,7 @@ fn a_thread_started(t: &ThreadKey, files: Vec<FileRef>) -> Recorded {
     }
 }
 
-/// Writes the line of a thread started of `t` with `from` replaced by
+/// Returns the line of a thread started of `t` with `from` replaced by
 /// `to`, as a line that another katai or a person wrote.
 fn a_changed_line(t: &ThreadKey, from: &str, to: &str) -> Vec<u8> {
     let line = String::from_utf8(a_thread_started(t, Vec::new()).to_line().unwrap()).unwrap();
@@ -332,6 +341,8 @@ fn thread_rows() -> Vec<ThreadRow> {
             Stands::Standing,
             nothing(),
         ),
+        // A log with a line that cannot be read is left as it was found,
+        // its unfinished end included, so the start reports no cut.
         (
             "an unknown kind",
             t(2),
@@ -356,6 +367,8 @@ fn thread_rows() -> Vec<ThreadRow> {
                 ..nothing()
             },
         ),
+        // An older version damages its thread, and only a newer one stops
+        // the start.
         (
             "an older version",
             t(4),
@@ -473,12 +486,14 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
             *expected == Stands::Standing,
             "{name}"
         );
+        // The second start reports what the row says of the first, but
+        // for the cut.
         let again = Reports {
             cut: false,
-            ..reports(&first, t, &place)
+            missing: reported.missing,
+            without_thread: reported.without_thread,
         };
         assert_eq!(reports(&second, t, &place), again, "{name}");
-        assert_eq!(reported.without_thread, again.without_thread, "{name}");
         match (holds, expected) {
             (Holds::Log(bytes), Stands::DamagedAtLine(_)) => {
                 assert_eq!(&fs::read(&place).unwrap(), bytes, "{name}");
@@ -501,8 +516,9 @@ enum Stopped {
 }
 
 /// Puts into a data folder what a row of the table of failed starts says
-/// lies there. Its second argument is the curated log with a line that
-/// cannot be read.
+/// lies there. Its second argument is the place of
+/// `unreadable-line.jsonl` in `fixtures/logs/`, a log whose second line
+/// is `not json`.
 type Prepare = fn(&Path, &Path);
 
 #[test]
@@ -534,6 +550,8 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
             },
             Stopped::NewerVersion(thread_of_feed(1)),
         ),
+        // `repos` is where the folders of the repositories lie, so a file
+        // of that name cannot be listed.
         (
             "`repos` is a file",
             |data, _| fs::write(data.join("repos"), b"").unwrap(),
@@ -559,6 +577,7 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
 #[test]
 fn a_first_start_makes_the_log_without_a_thread_on_disk() {
     let tmp = TempDir::new().unwrap();
+    // The data folder is not there, as at the first start of a user.
     let data = tmp.path().join("data");
     let l = load_state(&data).unwrap();
     assert_eq!(fs::read(root_log_place(&data)).unwrap(), b"");
@@ -584,6 +603,7 @@ fn with_standing(mut s: State, repository: &str, numbers: impl IntoIterator<Item
 /// Draws the highest thread number of a repository and some numbers below
 /// it.
 fn drawn_number_and_numbers_below() -> impl Strategy<Value = (u32, BTreeSet<u32>)> {
+    // The highest number is 2 at least, so that a number below it exists.
     (2..MAX_THREAD_NUMBER).prop_flat_map(|highest| {
         (
             Just(highest),
@@ -620,6 +640,8 @@ fn next_thread_number_at_its_boundaries() {
     let rows = [
         ("no thread", State::default(), 1),
         ("a damaged thread 4 counts", damaged(4), 5),
+        // No number follows the highest one, so the next number stays at
+        // it, and the claim of its folder then fails.
         (
             "the highest number there is",
             with_standing(State::default(), "feed-518cce", [u32::MAX]),
