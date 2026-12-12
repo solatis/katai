@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::event::tests::{AnyLog, a_recorded, a_thread_key, drawn_root_event, drawn_thread_event};
+use crate::folders::{claim_thread_folder, threads_folder};
 use proptest::prelude::*;
 use proptest::sample::Index;
 use std::fs;
@@ -110,16 +111,35 @@ fn a_thread_log_without_its_folder_is_not_opened_on_disk() {
     assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0);
 }
 
-/// Copies the curated log `name` into the data folder `data_folder` as the
-/// log without a thread, and returns its bytes.
-fn copy_fixture_as_root_log(name: &str, data_folder: &Path) -> Vec<u8> {
+/// Copies the curated log `name` to `place`, and returns its bytes.
+fn copy_fixture(name: &str, place: &Path) -> Vec<u8> {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures")
         .join("logs")
         .join(name);
     let bytes = fs::read(fixture).unwrap();
-    fs::write(root_log_place(data_folder), &bytes).unwrap();
+    fs::write(place, &bytes).unwrap();
     bytes
+}
+
+#[test]
+fn open_thread_log_names_a_file_that_is_gone_on_disk() {
+    let tmp = TempDir::new().unwrap();
+    let t = ThreadKey {
+        repository: "feed-518cce".to_owned(),
+        number: 41,
+    };
+    claim_thread_folder(&threads_folder(tmp.path(), &t.repository), t.number).unwrap();
+    copy_fixture("missing-file.jsonl", &thread_log_place(tmp.path(), &t));
+    let o = open_thread_log(tmp.path(), &t).unwrap();
+    assert_eq!(o.recorded.len(), 1);
+    assert_eq!(
+        o.missing,
+        [MissingFile {
+            event_id: o.recorded[0].id,
+            path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
+        }]
+    );
 }
 
 /// What a row of the table of curated logs expects of the open.
@@ -163,7 +183,7 @@ fn open_root_log_reads_each_curated_log_on_disk() {
     ];
     for (name, expected) in rows {
         let tmp = TempDir::new().unwrap();
-        let before = copy_fixture_as_root_log(name, tmp.path());
+        let before = copy_fixture(name, &root_log_place(tmp.path()));
         let opened = open_root_log(tmp.path());
         let after = fs::read(root_log_place(tmp.path())).unwrap();
         match (opened, expected) {

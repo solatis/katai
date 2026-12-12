@@ -1,5 +1,6 @@
 //! The log of events: one line per event in `events.jsonl`, and the read
-//! that cuts an unfinished end and names a line it cannot read.
+//! that cuts an unfinished end, names a line it cannot read and names a
+//! file that an event names and that is gone.
 //!
 //! Only the server writes a log, one server at a time (ADR-7), so the cut
 //! of an unfinished end takes no lock.
@@ -10,7 +11,7 @@ use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::event::{LineError, Log, Recorded, RootLog, ThreadLog};
+use crate::event::{EventId, FilePath, LineError, Log, Recorded, RootLog, ThreadLog};
 #[cfg(unix)]
 use crate::folders::flush_folder;
 use crate::folders::{
@@ -94,12 +95,21 @@ pub struct Cut {
     pub length: u64,
 }
 
+/// A file that an event names and that is not in the folder of the log.
+#[derive(Debug, PartialEq, Eq)]
+pub struct MissingFile {
+    pub event_id: EventId,
+    pub path: FilePath,
+}
+
 /// What the open of a log found: the recorded events in the order of
-/// their lines, the end that it cut, and the log for the next event.
+/// their lines, the end that it cut, the files that are gone, and the log
+/// for the next event.
 #[derive(Debug)]
 pub struct Opened<L> {
     pub recorded: Vec<Recorded>,
     pub cut: Option<Cut>,
+    pub missing: Vec<MissingFile>,
     pub log: OpenLog<L>,
 }
 
@@ -125,6 +135,22 @@ fn read_lines<L: Log>(whole: &[u8], log: &L) -> Result<Vec<Recorded>, (usize, Li
         .split_inclusive(|b| *b == b'\n')
         .enumerate()
         .map(|(i, line)| Recorded::from_line(line, log).map_err(|e| (i + 1, e)))
+        .collect()
+}
+
+/// Lists each file that an event names and that is not below `folder`.
+fn missing_files(folder: &Path, events: &[Recorded]) -> Vec<MissingFile> {
+    events
+        .iter()
+        .flat_map(|r| r.files.iter().map(move |f| (r.id, &f.path)))
+        // A file that the disk refuses to look at counts as not there,
+        // because whoever needs it cannot read it either, and the event
+        // still stands.
+        .filter(|(_, path)| !path.below(folder).is_file())
+        .map(|(event_id, path)| MissingFile {
+            event_id,
+            path: path.clone(),
+        })
         .collect()
 }
 
@@ -192,6 +218,8 @@ fn open_log<L: Log>(place: &Path, log: L) -> Result<Opened<L>, LogError> {
     // 3. We cut the unfinished end out of the file. The server never
     //    answered for that event, so nothing relied on it (ADR-5).
     // 4. We open the file to append, and make it where it was not there.
+    // 5. We name each file that an event names and that is gone. The
+    //    events stand without it.
 
     // 1. read the file
     let found = read_whole(place).map_err(LogError::Folders)?;
@@ -221,9 +249,13 @@ fn open_log<L: Log>(place: &Path, log: L) -> Result<Opened<L>, LogError> {
 
     // 4. open to append
     let file = open_to_append(place, whole.is_empty())?;
+
+    // 5. name the missing files
+    let missing = missing_files(folder_of(place), &recorded);
     Ok(Opened {
         recorded,
         cut,
+        missing,
         log: OpenLog {
             place: place.to_path_buf(),
             file,
