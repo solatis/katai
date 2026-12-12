@@ -30,7 +30,7 @@ the issues that build them.
   that read and write the disk, and `src/event.rs` uses the types of a
   checkout's path and of a thread's key from `src/folders.rs`.
   `src/state.rs` holds the function that applies an event and also the
-  function that reads every log from the disk. This departs
+  functions that read every log from the disk and make a thread's folder. This departs
   from rule 12 of `code.md` of the standards, a module of logic does not
   depend on a module of input and output, because the crate keeps each
   part in one file and the dependency points one way (owner, 2026-12-11
