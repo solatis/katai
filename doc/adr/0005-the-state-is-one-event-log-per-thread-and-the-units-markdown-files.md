@@ -390,8 +390,9 @@ serialization of a projection".
   a part of a folder was put back from an older copy, is named as damaged
   with its event, and only what needs that file stops. A file whose event
   was never written is named by nothing, unless a later event names it
-  as a file that is already there. The name of such a file holds an
-  id that no event names, so no later post gets a file of the same name.
+  as a file that is already there. Such a file keeps its
+  name. Each post has a new id, so no later post gets a file of the same
+  name.
 - **The owner's reply to a message is also written as a Markdown file**
   into `messages/` of the thread's folder, beside the document as he saw
   it. The event holds the typed reply that the program acts on. The file
