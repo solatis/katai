@@ -60,8 +60,8 @@ pub enum FoldersError {
     },
     /// A folder was made, and the folder that holds it could not be
     /// flushed after it, so the new folder stays and may not survive a
-    /// crash. A later call of `claim_thread_folder` skips the number of
-    /// such a thread's folder.
+    /// crash. Where the new folder is a thread's, a later call of
+    /// `claim_thread_folder` skips its number.
     FolderNotFlushed {
         path: PathBuf,
         source: io::Error,
@@ -327,8 +327,8 @@ pub fn katai_folders(
 
 /// The path of a repository's main checkout, the folder that `git clone`
 /// made and not a linked worktree, resolved through every link to its full
-/// form, as UTF-8 with forward slashes. A path that is read from a log is
-/// taken as the program wrote it.
+/// form, as UTF-8 with forward slashes. The read of a log takes any text
+/// as one and does not check its form, because only katai writes a log.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct CheckoutPath(String);
@@ -371,8 +371,9 @@ pub fn resolve_checkout(p: &Path) -> Result<CheckoutPath, FoldersError> {
 
 /// The path of a folder, resolved through every link to its full form, as
 /// UTF-8 with forward slashes. An event holds the folder that a session
-/// worked in as one, which may be a linked worktree (ADR-5). A path that is
-/// read from a log is taken as the program wrote it.
+/// worked in as a `ResolvedPath`, and that folder may be a linked worktree
+/// (ADR-5). Only the read of a log builds one. It takes any text and does
+/// not check its form, because only katai writes a log.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ResolvedPath(String);
@@ -405,7 +406,8 @@ pub fn thread_folder_name(n: u32) -> String {
 
 /// Names one thread: the name of its repository's folder in the data
 /// folder, as `feed-518cce`, and its number in that repository. A line of
-/// a thread's log holds one (ADR-5).
+/// a thread's log holds one (ADR-5). The repository's name is taken as it
+/// is given or read, and is not checked.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ThreadKey {
