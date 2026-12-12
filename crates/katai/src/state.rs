@@ -2,7 +2,8 @@
 //! projection of the events: `apply` takes the state and one recorded
 //! event and returns the state. A start is one call of `load_state`,
 //! which the server makes when it starts. A thread stands where its log
-//! was read and holds the event that starts it.
+//! was read and holds the event that starts it. The state keeps the id of
+//! that event.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -55,9 +56,8 @@ pub struct State {
     pub threads: BTreeMap<ThreadKey, ThreadState>,
 }
 
-/// Applies one recorded event to the state and returns the state. It only
-/// changes the state: it writes no file and sends nothing to a session or
-/// a page. The read of the logs and a new event both go through it
+/// Applies one recorded event to the state and returns the state. It
+/// writes no file and sends nothing to a session or a page. The read of the logs and a new event both go through it
 /// (ADR-5).
 pub fn apply(mut s: State, e: &Recorded) -> State {
     // The thread of an event is the one that its line names under `meta`,
