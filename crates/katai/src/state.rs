@@ -57,8 +57,8 @@ pub struct State {
 }
 
 /// Applies one recorded event to the state and returns the state. It
-/// writes no file and sends nothing to a session or a page. The read of the logs and a new event both go through it
-/// (ADR-5).
+/// writes no file and sends nothing to a session or a page. The read of the
+/// logs and a new event both go through it (ADR-5).
 pub fn apply(mut s: State, e: &Recorded) -> State {
     // The thread of an event is the one that its line names under `meta`,
     // and an event of the root log names none.

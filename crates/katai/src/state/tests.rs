@@ -577,7 +577,7 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
 }
 
 #[test]
-fn a_first_start_makes_the_log_without_a_thread_on_disk() {
+fn a_first_start_makes_the_root_log_on_disk() {
     let tmp = TempDir::new().unwrap();
     // The data folder is not there, as at the first start of a user.
     let data = tmp.path().join("data");
