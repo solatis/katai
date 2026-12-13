@@ -23,20 +23,27 @@ wins.
    nothing else. A function that both decides and does input or output is
    split where the two meet.
 3. A function gets what it uses, such as a store, a clock or a cancellation
-   context, as a parameter, and it reaches for no global. Mutable state at
+   context, as a parameter, and it reaches for no global. A process-wide
+   service that does not change a result, such as logging, metrics or
+   tracing, may be reached without a parameter. Mutable state at
    the level of a module or a package says at its definition why it lives
    there.
 4. A function works at one level of the problem. It decides, or it does
    input and output, or it composes other functions. A function that mixes
-   levels is split where they meet. Its length does not decide whether it
-   is split.
+   levels is split where they meet. A function at the edge may branch on
+   the outcome of its own input or output, such as a retry or the end of a
+   file, and a function that composes may branch to route a result.
+   Neither computes the answer to the problem. Its length does not decide
+   whether a function is split.
 5. Each branch of a function is reached by an input the function can get. A
    branch for a case that cannot happen says why it cannot, and a branch
    that nothing reaches is deleted.
 6. An error says what failed and carries the value that caused it. A caller
    tells errors apart by their type or their code and not by their text. An
-   error is handled where something can be done about it, and passed up
-   unchanged until then. No error is caught and dropped, unless a note at
+   error is handled where something can be done about it. Until then it is
+   passed up, and a layer may wrap it with what that layer was doing, as
+   long as the caller can still tell it apart by its type or its code. No
+   error is caught and dropped, unless a note at
    that place says why nothing has to be done about it.
 7. A call shows what each of its arguments means. A bare `true`, `false`
    or number whose meaning the reader finds only in the signature of the
@@ -47,7 +54,14 @@ wins.
 
 8. A value is checked once, where it enters the program, and becomes a type
    that holds only valid values. Code past that point trusts the type and
-   does not check the rule again. States that exclude one another are one
+   does not check the rule again. No function checks again what code
+   before it has already checked, such as a web handler that checks an
+   email address which the authentication component checks, or a value
+   that a library it calls has checked. An assertion that states an
+   invariant is no second check. A second check stays only where it has an
+   effect of its own, and a note at it says which. Where the language makes
+   a type costly, one parse function is the single place where the value
+   is checked. States that exclude one another are one
    type with a case for each, and not several booleans that can also hold
    a combination no state has.
 9. A rule, a constant or a conversion has one home. Where a boundary
@@ -59,11 +73,14 @@ wins.
     way to report an error or to read configuration, uses the existing way
     or ends it, as rule 15 says.
 11. An interface or a generic parameter exists for implementations that
-    the tree has. One that only a test implements is a fake, and rule 14 of
+    the tree has, or that a published contract invites from outside it.
+    One that only a test implements is a fake, and rule 14 of
     `tests.md` holds for it.
-12. A dependency between two modules points one way. A module that holds
-    the logic of the problem does not depend on a module that does input
-    or output for it.
+12. A dependency between two modules points one way. A function that
+    holds the logic of the problem calls no function that does input or
+    output, wherever the two live. One module may hold the pure functions
+    of a part and the functions that do its input and output, such as a
+    parser and the function that reads its file.
 13. A change builds the end state that its requirement implies: the code as
     it would be had the requirement been known when the code it reaches was
     written, with the fewest concepts. The requirement reaches a piece when

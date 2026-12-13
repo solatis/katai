@@ -7,6 +7,13 @@ of `comments.md` says how it is commented.
 
 ## The kinds
 
+Tests run against real systems. A test reaches a behavior through the real
+code and the real dependencies it has in production, such as a live
+database, the file system and the services it calls, and never through a
+mock, a fake or a simulated environment. Wherever a behavior touches a
+dependency, it gets an integration test with that dependency. The kinds
+below differ only in where the test stands.
+
 1. What a test touches sets its kind. Where each kind lives and how it is
    run are facts of the repository.
 2. A unit test runs one piece of logic in the test process and touches
@@ -39,15 +46,24 @@ of `comments.md` says how it is commented.
 
 ## What a test checks
 
-9. A behavior that holds for a set of inputs gets a property test, which
-   draws the inputs and states what holds for each. Drawn inputs come from
-   a seed that a failing run prints. A case that matters on its own, such
-   as a boundary or a fixed defect, gets an example test named after it.
+9. A test is a property test wherever one can state what holds for drawn
+   inputs. It draws its inputs and states what holds for each, such as a
+   round trip, an invariant, or agreement with a simpler model of the same
+   logic. Drawn inputs come from a seed that a failing run prints. An
+   example test is written only for a case that a generator would rarely
+   draw, such as a boundary or a fixed defect, or for complex logic whose
+   scenario is hard to simulate, such as the sequence of failures that
+   trips a circuit breaker. It is named after that case. Rules 6 and 7 say
+   whether a behavior gets a test at all. A few tests that each check
+   several aspects of a component are preferred over many tests that each
+   check one.
 10. A test knows its expected value by construction. It builds the input
     from a value it holds and compares what comes back with that value, and
     it does not compute the expected value with a second copy of the logic.
 11. A test checks what a caller can rely on, such as a result, a state or
-    the kind of an error. It does not check the wording of a message.
+    the kind of an error. It does not check the wording of a message,
+    unless the text is the contract, such as usage text or output that
+    another program parses.
 12. No test checks what a library or the language already guarantees. No
     flag, hook or interface exists only for a test unless a Rationale row
     of the plan names it. Making logic stateless is design and not a change

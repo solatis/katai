@@ -263,7 +263,9 @@ sketch" above, and carries four lines:
   the fake, word for word. A sketch has one `fake:` line per fake.
 
 A property test names in its sketch what is drawn and what holds for each
-drawn value. A new case in an existing structure of tests names that
+drawn value. An example test names in its `level:` line why a generator
+would rarely draw its case, or why its scenario is hard to simulate, as
+rule 9 of `tests.md` says. A new case in an existing structure of tests names that
 structure instead of a new shape. A behavior the change adds and no test
 of the plan reaches is named below the blocks with the reason, such as
 "the exit code: only the process shows it, and the repository has no

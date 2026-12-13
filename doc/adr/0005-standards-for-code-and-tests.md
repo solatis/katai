@@ -19,7 +19,10 @@ lint or a script carried held.
 
 ## Decision
 
-`tests.md` draws the kinds of test by what a test touches. A unit test
+Tests run against real systems, with no mock, fake or simulated
+environment, and a behavior that touches a dependency gets an integration
+test with that dependency. `tests.md` draws the kinds of test by what a
+test touches. A unit test
 touches nothing outside the test process. An integration test drives a
 component in the test process with its real dependencies, and it starts no
 process of the program under test. An end-to-end test is the only kind that
@@ -27,12 +30,20 @@ starts the program, and it lives apart. A behavior is tested at the lowest
 kind that reaches it. The kinds a repository has are its own decision, and
 the first test of a kind is a proposal the owner rules on.
 
-A fake of a subsystem is a Rationale row of the plan. A behavior that holds
-for a set of inputs gets a property test. Glue gets no unit test.
+A fake of a subsystem is a Rationale row of the plan. A test is a property
+test wherever one can state what holds for drawn inputs, and an example
+test covers only a case that a generator would rarely draw or a scenario
+that is hard to simulate. A few tests that each check several aspects of a
+component are preferred over many small ones. Glue gets no unit test.
 
 `code.md` gives the shape of code in any language: a function computes from
 its arguments, input and output sit at the edges, a value is checked once
-where it enters, and an interface exists for implementations the tree has. A
+where it enters, and an interface exists for implementations the tree has
+or that a published contract invites. The line between logic and input or
+output runs between functions, and one module may hold both. An edge
+function may branch on the outcome of its own input or output, a layer may
+wrap an error with context, and logging, metrics and tracing are reached
+without a parameter. A
 rule that a linter can check belongs in the repository's lint and not in a
 sentence. Its rules 13 to 15 say what a change ends and on what ground a
 piece stays beside new code, as record 0013 decides.
@@ -84,6 +95,19 @@ with their sources.
   a note in plain words says why a line departs.
 - The tests standard before the code standard. A test is code, and the rule
   that sets a fake apart from an interface needs both files.
+- Logic and input or output in separate modules, so that a module of
+  logic depended on no module that does input or output. Rejected by the
+  owner on 2026-12-13: every new module that parsed a file and read it had
+  to depart from the rule, while the split between functions that rules 2
+  and 4 ask for already keeps the logic testable.
+- A property test only where a behavior holds for a set of inputs, with
+  example tests for the rest. Rejected by the owner on 2026-12-13: nearly
+  every behavior holds for a set of inputs, and the owner wants generative
+  tests wherever one can state what holds.
+- An error passed up unchanged, a function that does input or output with
+  no branch, and no global at all, not even for logging. Rejected by the
+  owner on 2026-12-13: each forbade ordinary code, such as wrapping an
+  error with context, a retry loop or a logger.
 
 ## Consequences
 
