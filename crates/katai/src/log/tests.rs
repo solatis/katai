@@ -25,7 +25,7 @@ const MAX_APPENDS: usize = 6;
 /// How many bytes a drawn file has at most.
 const MAX_FILE_BYTES: usize = 16;
 
-/// Draws a log, the one without a thread or the log of a drawn thread, and
+/// Draws a log, the root log or the log of a drawn thread, and
 /// a list of recorded events of that log.
 fn a_log_and_its_recorded(count: Range<usize>) -> impl Strategy<Value = (AnyLog, Vec<Recorded>)> {
     let of_a_thread = count.clone();
@@ -362,7 +362,7 @@ fn given_files(event: usize, files: &[DrawnFile]) -> (Vec<EventFile>, Vec<(FileP
         .unzip()
 }
 
-/// Opens the log without a thread and the log of the thread `t`.
+/// Opens the root log and the log of the thread `t`.
 fn open_both(data_folder: &Path, t: &ThreadKey) -> (Opened<RootLog>, Opened<ThreadLog>) {
     (
         open_root_log(data_folder).unwrap(),
@@ -381,7 +381,7 @@ proptest! {
         // The test records the drawn events in the two logs of a data
         // folder and reads both logs back.
         //
-        // 1. It opens the log without a thread in a data folder that is
+        // 1. It opens the root log in a data folder that is
         //    not there, claims the folder of one thread and opens that
         //    thread's log.
         // 2. It records each event through the `append` of its own log.
@@ -417,7 +417,7 @@ proptest! {
             // The match has no catch-all, so a new kind does not compile
             // until this test records it through its log.
             let r = match event.clone() {
-                // An event of the log without a thread names no file, so
+                // An event of the root log names no file, so
                 // its drawn files go unused.
                 Event::RepositorySeen(k) => {
                     let (log, r) = root.append(k, origin_of(origin)).unwrap();

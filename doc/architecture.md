@@ -42,7 +42,7 @@ for each system.
 
 ```
 <data>/
-  events.jsonl                           what belongs to no thread: repositories and sessions
+  events.jsonl                           the root log, what belongs to no thread: repositories and sessions
   server.json                            the running server: its process, address and build
   install.json                           what `katai install` wrote, with a hash per file
   spool/                                 what an adapter told while no server took it

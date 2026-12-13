@@ -347,7 +347,7 @@ fn open_log<L: Log>(place: &Path, log: L) -> Result<Opened<L>, LogError> {
     })
 }
 
-/// Opens the log that has no thread, `events.jsonl` in the data folder, as
+/// Opens the root log, `events.jsonl` in the data folder, as
 /// `open_log` does, and makes the data folder first where it is missing.
 /// The log is then a `RootLog` by its type.
 pub fn open_root_log(data_folder: &Path) -> Result<Opened<RootLog>, LogError> {
@@ -490,7 +490,7 @@ impl<L: Log> OpenLog<L> {
 }
 
 impl OpenLog<RootLog> {
-    /// Records an event of the log without a thread, as `append_event`
+    /// Records an event of the root log, as `append_event`
     /// does. Such an event names no file, because files lie in a thread's
     /// folder. The compiler refuses a kind of a thread's log here.
     pub fn append(self, k: impl RootKind, o: Origin) -> Result<(Self, Recorded), LogError> {
@@ -500,7 +500,7 @@ impl OpenLog<RootLog> {
 
 impl OpenLog<ThreadLog> {
     /// Records an event of a thread's log, as `append_event` does. The
-    /// compiler refuses a kind of the log without a thread here.
+    /// compiler refuses a kind of the root log here.
     pub fn append(
         self,
         k: impl ThreadKind,

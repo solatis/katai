@@ -35,7 +35,7 @@ const MAX_THREAD_NUMBER: u32 = 1_000_000;
 const HALF_A_LINE: &[u8] = b"{\"id\":\"01a2553e-29b8";
 
 /// Draws a repository seen of the repository `name`, as a recorded event of
-/// the log without a thread.
+/// the root log.
 fn a_repository_seen_of(name: String) -> impl Strategy<Value = Recorded> {
     a_recorded(&RootLog, drawn_root_event()).prop_map(move |mut r| {
         // `drawn_root_event` draws the repository's name too, and the
@@ -207,7 +207,7 @@ proptest! {
         // The test writes the drawn events into the logs of a data folder,
         // some logs with an unfinished end, and starts twice.
         //
-        // 1. It writes the log without a thread, with the events of the
+        // 1. It writes the root log, with the events of the
         //    repositories in a drawn order, and the log of each thread.
         // 2. It starts and compares the state with what it drew.
         // 3. It starts again. The first start cut each unfinished end, so
@@ -218,7 +218,7 @@ proptest! {
         // The data folder is not there yet, and the write of the first
         // log makes it.
         let data = tmp.path().join("data");
-        // The first flag is the one of the log without a thread, and the
+        // The first flag is the one of the root log, and the
         // flags are used again from their start where they run out.
         let mut unfinished = unfinished.iter().cycle().map(|u| if *u { HALF_A_LINE } else { b"" });
         let mut with_unfinished_end = BTreeSet::new();
@@ -510,7 +510,7 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
 /// The case that a start fails with, without what it carries.
 #[derive(Debug, PartialEq)]
 enum Stopped {
-    /// The log without a thread, at this line where a line stopped it.
+    /// The root log, at this line where a line stopped it.
     RootLog(Option<usize>),
     /// A newer version in the log of this thread.
     NewerVersion(ThreadKey),
@@ -531,14 +531,14 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
         .join("unreadable-line.jsonl");
     let rows: [(&str, Prepare, Stopped); 4] = [
         (
-            "the log without a thread holds a line that cannot be read",
+            "the root log holds a line that cannot be read",
             |data, fixture| {
                 fs::copy(fixture, root_log_place(data)).unwrap();
             },
             Stopped::RootLog(Some(2)),
         ),
         (
-            "the log without a thread is a folder",
+            "the root log is a folder",
             |data, _| fs::create_dir(root_log_place(data)).unwrap(),
             Stopped::RootLog(None),
         ),

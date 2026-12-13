@@ -141,7 +141,7 @@ fn a_file_ref() -> impl Strategy<Value = FileRef> {
         })
 }
 
-/// Draws an event of the log without a thread. The choice has one line
+/// Draws an event of the root log. The choice has one line
 /// per kind of that log, so a new kind is one more line.
 pub(crate) fn drawn_root_event() -> impl Strategy<Value = Event> {
     prop_oneof![drawn_repository_seen().prop_map(Event::from)]
@@ -181,7 +181,7 @@ pub(crate) fn a_recorded<L: Log, E: Strategy<Value = Event>>(
         })
 }
 
-/// Draws a log, the one without a thread or the log of a drawn thread, and
+/// Draws a log, the root log or the log of a drawn thread, and
 /// one recorded event of it.
 fn a_log_and_one_recorded() -> impl Strategy<Value = (AnyLog, Recorded)> {
     prop_oneof![
@@ -316,7 +316,7 @@ fn case_of(e: &LineError) -> Case {
     }
 }
 
-/// A repository seen, as a line of the log without a thread.
+/// A repository seen, as a line of the root log.
 const ROOT_LINE: &str = r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","kind":"repository_seen","v":1,"meta":{"katai":"0.0.0"},"data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}}"#;
 
 /// A thread started with every part that a line can have, as a line of the
@@ -453,7 +453,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
             Case::ThreadOfOtherLog,
         ),
         (
-            "a line that names a thread in the log without a thread",
+            "a line that names a thread in the root log",
             root(),
             changed(
                 ROOT_LINE,
@@ -473,7 +473,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
             Case::ThreadOfOtherLog,
         ),
         (
-            "files in a line of the log without a thread",
+            "files in a line of the root log",
             root(),
             changed(
                 ROOT_LINE,
@@ -485,7 +485,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
         // The data changes with the kind, so that the kind's log is the
         // only thing that is wrong with the line.
         (
-            "a thread started in the log without a thread",
+            "a thread started in the root log",
             root(),
             changed(
                 ROOT_LINE,

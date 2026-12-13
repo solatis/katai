@@ -381,7 +381,7 @@ start and before it answers any request of an adapter.
   any report of a hand, before the server queues again what was given for
   more than a minute.
 - A change is a fact: the id before, the id after and its time. It is
-  one event of the log without a thread
+  one event of the root log
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
   Applying it writes one event into the log of the thread that the
   earlier id held at that time and still holds, which binds the thread to

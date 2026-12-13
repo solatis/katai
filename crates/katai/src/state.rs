@@ -61,7 +61,7 @@ pub struct State {
 /// (ADR-5).
 pub fn apply(mut s: State, e: &Recorded) -> State {
     // The thread of an event is the one that its line names under `meta`,
-    // and an event of the log without a thread names none.
+    // and an event of the root log names none.
     match (&e.meta.thread, &e.event) {
         // Only the first event that starts a thread counts. A second one in
         // the same log changes nothing, so the id that a thread holds never
@@ -110,7 +110,7 @@ pub fn next_thread_number(s: &State, repository: &str) -> u32 {
 /// What failed at a start, or at the claim of a thread's number.
 #[derive(Debug)]
 pub enum StateError {
-    /// The log without a thread could not be opened, or holds a line that
+    /// The root log could not be opened, or holds a line that
     /// cannot be read.
     RootLog { source: LogError },
     /// A thread's log holds an event in a version that a newer katai
@@ -125,7 +125,7 @@ impl fmt::Display for StateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::RootLog { source } => {
-                write!(f, "cannot read the log that has no thread: {source}")
+                write!(f, "cannot read the root log: {source}")
             }
             Self::NewerVersion { thread, source } => write!(
                 f,
@@ -286,22 +286,21 @@ fn with_thread(
 }
 
 /// Builds the state from every log of the data folder, and returns it with
-/// the open log without a thread and the open log of each thread that
-/// stands. A thread whose log cannot be opened is damaged in the state,
-/// and the others are read. A call writes only a first, empty log without
-/// a thread and the cut of each unfinished end, so a second call on the
-/// same files writes nothing.
+/// the open root log and the open log of each thread that stands. A thread
+/// whose log cannot be opened is damaged in the state, and the others are
+/// read. A call writes only a first, empty root log and the cut of each
+/// unfinished end, so a second call on the same files writes nothing.
 ///
-/// Fails with `RootLog` where the log without a thread cannot be opened or
-/// read. Fails with `NewerVersion` where a thread's log has a line that
-/// cannot be read, and the first such line names a version of its kind
-/// that only a newer katai knows. Fails with `Folders` where the threads
-/// cannot be listed.
+/// Fails with `RootLog` where the root log cannot be opened or read.
+/// Fails with `NewerVersion` where a thread's log has a line that cannot be
+/// read, and the first such line names a version of its kind that only a
+/// newer katai knows. Fails with `Folders` where the threads cannot be
+/// listed.
 pub fn load_state(data_folder: &Path) -> Result<LoadedState, StateError> {
     // We read the logs one after another and apply each event through
     // `apply`, the function that also applies a new event.
     //
-    // 1. We open the log without a thread and apply its events. A line
+    // 1. We open the root log and apply its events. A line
     //    that cannot be read there ends the call, as ADR-5 rules for that
     //    log. An unfinished end after lines that all read is cut and
     //    reported.
@@ -311,7 +310,7 @@ pub fn load_state(data_folder: &Path) -> Result<LoadedState, StateError> {
     //    log refers to an event of another, so the order of the threads
     //    changes nothing.
 
-    // 1. the log without a thread
+    // 1. the root log
     let root = open_root_log(data_folder).map_err(|source| StateError::RootLog { source })?;
     let root_place = root.log.place().to_path_buf();
     let mut loaded = LoadedState {

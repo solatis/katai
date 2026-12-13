@@ -441,7 +441,7 @@ pub fn thread_folder(data_folder: &Path, t: &ThreadKey) -> PathBuf {
 /// (ADR-5).
 const LOG_FILE: &str = "events.jsonl";
 
-/// Returns the place of the log that has no thread, `events.jsonl` in the
+/// Returns the place of the root log, `events.jsonl` in the
 /// data folder.
 pub fn root_log_place(data_folder: &Path) -> PathBuf {
     data_folder.join(LOG_FILE)

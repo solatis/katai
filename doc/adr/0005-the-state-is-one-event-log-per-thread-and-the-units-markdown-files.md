@@ -136,9 +136,10 @@ forgotten at a restart is in the server's memory alone.
   that its form does not have cannot be read. A line of a thread's log
   that names another thread cannot be read either. A line whose
   kind belongs in the other of the two logs, such as a thread started in
-  the log that has no thread, cannot be read either.
+  the root log, cannot be read either.
 
-- **One more log holds what belongs to no thread**, `<data>/events.jsonl`:
+- **One more log, the root log, holds what belongs to no thread**,
+  `<data>/events.jsonl`:
   a repository that a command first ran in, and a session that the program
   first saw, that was cleared into another one, or that ended.
   `<data>` is katai's own data folder, which `architecture.md` lists for
@@ -146,13 +147,13 @@ forgotten at a restart is in the server's memory alone.
 - **An event has a kind from a closed list and a type in Rust.** The issue
   that builds each part makes the list exact. What it holds:
 
-  | In the log of              | Events                                                                                                                                                                                                                                                                                                                                                             |
-  | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | a thread                   | the thread was made; it got its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
-  | a thread, for delivery     | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear, or let go by its session for another thread                   |
-  | a thread that is a unit's  | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                  |
-  | a thread that is a unit's  | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                  |
-  | the log that has no thread | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                            |
+  | In the log of             | Events                                                                                                                                                                                                                                                                                                                                                             |
+  | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | a thread                  | the thread was made; it got its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
+  | a thread, for delivery    | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear, or let go by its session for another thread                   |
+  | a thread that is a unit's | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                  |
+  | a thread that is a unit's | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                  |
+  | the root log              | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                            |
 
   The first two kinds that the program has are `repository_seen` and
   `thread_started` (owner,
@@ -188,7 +189,7 @@ forgotten at a restart is in the server's memory alone.
     the event that binds it. Where the server ends between the two, the
     session holds no thread, and the command, which got no answer, is
     run again.
-  - A session that is cleared is one event of the log without a thread,
+  - A session that is cleared is one event of the root log,
     and then one event in the log of the thread that it held, which
     binds that thread to the session that follows. Where the server ends
     in between, it writes that event at its next start, where the
@@ -247,9 +248,8 @@ forgotten at a restart is in the server's memory alone.
   through the same function that applies a new event. So the code that
   replays runs at every start, and a fix of that function reaches every
   thread at the next start. It finds a log only where a thread's folder
-  lies, and never inside a folder of versions. It reads the log without
-  a thread first and then each thread's log, one after another, and no
-  log refers to an event of another (owner, 2026-12-11). A thread's log
+  lies, and never inside a folder of versions. It reads the root log first and then
+  each thread's log, one after another, and no log refers to an event of another (owner, 2026-12-11). A thread's log
   that cannot be opened at all damages its thread as a line that cannot
   be read does. A thread's folder that holds no log, or a log without the
   event that starts the thread, is no thread, and the server prints a
@@ -275,9 +275,8 @@ forgotten at a restart is in the server's memory alone.
   says where and how much. Any line that ends with its line feed and
   cannot be read, also the last one, makes its thread unreadable:
   the server names the file and the line, shows the thread as damaged,
-  takes no command for it, and serves the others. A line of the log
-  without a thread that cannot be read keeps the server from starting. A
-  log with a line that cannot be read is left as it was found, its
+  takes no command for it, and serves the others. A line of the root
+  log that cannot be read keeps the server from starting. A log with a line that cannot be read is left as it was found, its
   unfinished end included, so that whoever repairs it sees what the crash
   left.
 - **A read is never an event.** A page that is opened, a command that
@@ -606,7 +605,7 @@ serialization of a projection".
   worked out from the order of the numbers, which this record held for an
   hour. Rejected after an attack: the log and the summary of a unit would
   not say who held its thread after a clear.
-- Numbers that an event of the log without a thread reserves ahead, in
+- Numbers that an event of the root log reserves ahead, in
   blocks, so that none is ever given twice, which this record held after
   Codex's attack on a number that was one more than the highest in the
   logs: a line that cannot be read hid the numbers behind it. Rejected by

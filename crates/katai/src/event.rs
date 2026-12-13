@@ -142,7 +142,7 @@ pub struct Cause {
 #[serde(deny_unknown_fields)]
 pub struct Meta {
     /// The thread of the log, in every event of a thread's log and in no
-    /// event of the log without a thread.
+    /// event of the root log.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thread: Option<ThreadKey>,
     /// The session that caused the event, where one did. The owner's
@@ -289,7 +289,7 @@ pub struct FileRef {
     pub sha256: Sha256Hex,
 }
 
-/// Which of the two logs: the one without a thread, or a thread's.
+/// Which of the two logs: the root log, or a thread's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WhichLog {
     Root,
@@ -308,7 +308,7 @@ pub trait Log {
     fn thread(&self) -> Option<&ThreadKey>;
 }
 
-/// The log that has no thread, `<data>/events.jsonl`.
+/// The root log, `<data>/events.jsonl`.
 #[derive(Clone, Debug)]
 pub struct RootLog;
 
@@ -353,7 +353,7 @@ pub trait Kind: Serialize + DeserializeOwned + Into<Event> {
     type Log: Log;
 }
 
-/// A kind of the log that has no thread. Every kind whose `Log` is
+/// A kind of the root log. Every kind whose `Log` is
 /// `RootLog` is one, so a kind names its log in one place.
 pub trait RootKind: Kind<Log = RootLog> {}
 impl<K: Kind<Log = RootLog>> RootKind for K {}
@@ -373,7 +373,7 @@ pub enum LineError {
         source: serde_json::Error,
     },
     /// The line names another thread than the log's, or a thread in the
-    /// log without a thread, or none in a thread's log.
+    /// root log, or none in a thread's log.
     ThreadOfOtherLog {
         named: Option<ThreadKey>,
     },
@@ -399,7 +399,7 @@ pub enum LineError {
         kind: &'static str,
         version: u32,
     },
-    /// A line of the log without a thread names files, which only a
+    /// A line of the root log names files, which only a
     /// thread's event does.
     FilesInRootLog,
     /// The object under `data` is not the data of the line's kind.
@@ -433,10 +433,7 @@ impl fmt::Display for LineError {
                 f,
                 "version {version} of the kind `{kind}` is older than this katai reads"
             ),
-            Self::FilesInRootLog => write!(
-                f,
-                "the line names files, and it lies in the log without a thread"
-            ),
+            Self::FilesInRootLog => write!(f, "the line names files, and it lies in the root log"),
             Self::NotTheKindsData { kind, source } => write!(
                 f,
                 "`data` does not hold the data of the kind `{kind}`: {source}"
@@ -632,7 +629,7 @@ impl Recorded {
                 named: l.meta.thread,
             });
         }
-        // The folder of the log without a thread is the whole data folder,
+        // The folder of the root log is the whole data folder,
         // so a file of such an event could lie in a thread's folder, where
         // it would take the place of a file of that thread's events.
         if L::WHICH == WhichLog::Root && !l.files.is_empty() {
