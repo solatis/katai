@@ -1,8 +1,9 @@
 //! Where katai keeps its files: the data folder and the settings file of
 //! each system or below a home folder, the folder of a repository and of a
-//! thread, the read of a file whole and the write that replaces it whole,
-//! the change of a file under a lock, for a file that another process may
-//! change too, and a lock that is taken without waiting, as the server's.
+//! thread, the read of a file from an offset to its end and the write that
+//! replaces a file whole, the change of a file under a lock, for a file
+//! that another process may change too, and a lock that is taken without
+//! waiting, as the server's.
 
 use std::env;
 use std::error::Error;
@@ -715,8 +716,9 @@ pub fn write_whole(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
 /// Reads the file at `place` from the byte `offset` to its end, or returns
 /// `None` where no file is there. Fails with `Unreadable`.
 pub fn read_from(place: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersError> {
-    // A read takes no lock, because a write replaces the file by a rename
-    // and a reader sees the old file or the new one (ADR-5).
+    // A read takes no lock. `write_whole` replaces a file by a rename, so a
+    // reader sees the old file or the new one (ADR-5). A log grows only at
+    // its end, and its reader stops before a line without its line feed.
     let unreadable = |source| FoldersError::Unreadable {
         place: place.to_path_buf(),
         source,
