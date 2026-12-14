@@ -296,14 +296,14 @@ forgotten at a restart is in the server's memory alone.
     into the newest one.** Each older version of a kind is a type of its
     own, frozen as it was written, and one conversion turns each version
     into the next (owner, 2026-12-14). The adapter runs them one after
-    another, so an event that is three versions old is read as well, and
-    a chain that skips a version does not build. Everything above that
+    another, so an event that is three versions old is read as well. A
+    chain that skips a version does not build. Everything above that
     reads only the newest version: the function that applies an event,
     the state and the pages.
   - The adapter runs at every start, because the server reads every log.
     So the code for an old version is run for as long as a log holds such
-    an event, and the change that gives a kind a new version brings a
-    test that reads a log of each of its versions. The test of the
+    an event. The change that gives a kind a new version brings a test
+    that reads a log of each of its versions. The test of the
     adapter itself uses a kind with three versions that exists only in
     the tests and is no case of the closed list of kinds. It reads a log
     of that kind line by line and calls the adapter directly, which the
@@ -755,9 +755,9 @@ serialization of a projection".
   summary, is therefore written again with its next change where the
   rename failed, and a log is never renamed. A test that holds a file open
   and renames onto it runs on Windows in CI.
-- The adapter's step for each old version of an event stays in the
-  program for as long as a log may hold such an event, which is for
-  good.
+- The frozen type of each old version of a kind, and its conversion into
+  the next version, stay in the program for as long as a log may hold
+  such an event, which is for good.
 - A thread that the owner archived keeps its log, its documents and what
   is on its way to a session
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
