@@ -50,10 +50,13 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     //    that the listener bound. The settings name port 0, so an address
     //    with port 0 shows that the record or the printed address took the
     //    settings and not the listener.
-    // 2. We start a second server on the same home, which fails with
-    //    `AlreadyRunning` while the first one holds the lock.
+    // 2. We put half a line at the end of the root log, as a crash would,
+    //    and start a second server on the same home. It fails with
+    //    `AlreadyRunning` while the first one holds the lock, and leaves
+    //    the half line, because it reads no log without the lock.
     // 3. We run the first server and send it a plain HTTP request, which
-    //    gets 404, because the router has no route.
+    //    gets 404, because the router has no route. A start while it
+    //    serves fails with `AlreadyRunning` too.
     // 4. We stop it through a stop future that resolves to an error, as a
     //    signal handler that cannot be set up does, and the run returns
     //    that error.
@@ -74,10 +77,19 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     assert!(first.warnings.is_empty(), "{:?}", first.warnings);
 
     // 2. refuse a second start
+    let root_log = root_log_place(f.data_folder());
+    let half_a_line = b"{\"id\":\"01a2553e-29b8";
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&root_log)
+        .unwrap()
+        .write_all(half_a_line)
+        .unwrap();
     assert!(matches!(
         start(&f),
         Err(StartError::AlreadyRunning { data_folder }) if &data_folder == f.data_folder()
     ));
+    assert_eq!(fs::read(&root_log).unwrap(), half_a_line);
 
     // 3. ask the running server
     let rt = Runtime::new().unwrap();
@@ -91,6 +103,7 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     };
     let served = rt.spawn(run(first, stop));
     assert!(status_line(bound).starts_with("HTTP/1.1 404"));
+    assert!(matches!(start(&f), Err(StartError::AlreadyRunning { .. })));
 
     // 4. stop with an error
     let refused = io::Error::from(io::ErrorKind::Unsupported);
