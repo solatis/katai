@@ -59,9 +59,9 @@ pub struct State {
 }
 
 /// Applies one recorded event to the state and returns the state. It
-/// writes no file and sends nothing to a session or a page. Only
-/// `catch_up` calls it, so that every event reaches the state from its log
-/// on the disk (ADR-5).
+/// writes no file and sends nothing to a session or a page. In the program
+/// only `catch_up` calls it, so that every event reaches the state from its
+/// log on the disk (ADR-5).
 fn apply(mut s: State, e: &Recorded) -> State {
     // The thread of an event is the one that its line names under `meta`,
     // and an event of the root log names none.
@@ -259,9 +259,9 @@ pub struct MissingFileOf {
 
 /// What `load_state` gives at the server's start: the state, each log with
 /// its projection, and what the start has to say about what it found,
-/// which its caller prints as warnings. Each log stays open for writes, and its projection keeps its
-/// offset, so that the next event of a log is read from where the last one
-/// ended.
+/// which its caller prints as warnings. Each log stays open for writes,
+/// and its projection keeps its offset, so that the next event of a log is
+/// read from where the last one ended.
 #[derive(Debug)]
 pub struct LoadedState {
     pub state: State,
@@ -319,9 +319,21 @@ fn with_thread(
     t: ThreadKey,
     read: ThreadLogRead,
 ) -> Result<LoadedState, StateError> {
+    // We read the thread's log into the state and only then open it for
+    // writes, so that the cut of an unfinished end drops only what the
+    // projection did not apply.
+    //
+    // 1. We catch the log's projection up. A folder without a log holds no
+    //    thread yet, and the start reports it.
+    // 2. We sort the outcome of the read. A newer version ends the start,
+    //    and any other failure damages this thread alone.
+    // 3. We open the log for writes at the projection's offset, report its
+    //    cut and its missing files, and keep it open where its thread
+    //    stands.
+
+    // 1. catch the projection up
     let unread = match read {
         ThreadLogRead::NoLog => {
-            // The folder holds no thread yet, and the start reports it.
             l.folders_without_thread.push(t);
             return Ok(l);
         }
@@ -330,28 +342,27 @@ fn with_thread(
     let place = unread.place.clone();
     let (state, caught_up) = catch_up(mem::take(&mut l.state), &unread);
     l.state = state;
+
+    // 2. sort the outcome of the read
     let (moved, missing) = match caught_up {
         Ok(read) => read,
-        // A log of a newer katai ends the start, because this program
-        // would show the thread wrong.
+        // This program would show the thread of a newer katai wrong.
         Err(
             source @ LogError::UnreadableLine {
                 source: LineError::NewerVersion { .. },
                 ..
             },
         ) => return Err(StateError::NewerVersion { thread: t, source }),
-        // Any other failure of the read damages this thread alone. None of
-        // the log's events is applied, so the state never shows the thread
-        // as the lines before the unreadable one left it. An unknown kind
-        // and a version below the first are such failures too. ADR-5 stops
-        // a start only for a newer version of a kind, and says why there.
+        // An unknown kind and a version below the first damage the thread
+        // as well. ADR-5 stops a start only for a newer version of a kind,
+        // and says why there.
         Err(e) => {
             l.state.threads.insert(t, ThreadState::Damaged(e));
             return Ok(l);
         }
     };
-    // The log is opened for writes only after its lines were read, so that
-    // the cut drops only what the projection did not apply.
+
+    // 3. open for writes and keep where the thread stands
     match follow(moved) {
         // A log that cannot be cut or opened damages its thread, which then
         // takes no event. The files that its read found missing are still
