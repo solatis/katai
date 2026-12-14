@@ -44,7 +44,7 @@ for each system.
 <data>/
   events.jsonl                           the root log, what belongs to no thread: repositories and sessions
   server.json                            the server that started last: its process, address and version
-  server.json.lock                       the lock that keeps a second server from the data folder, never removed, so that every server locks the same file
+  server.json.lock                       the lock that keeps a second server from the data folder, which is never removed
   install.json                           what `katai install` wrote, with a hash per file
   spool/                                 what an adapter told while no server took it
   repos/feed-518cce/                     a repository: the name of its main checkout's folder and six hex characters of the SHA-256 of that checkout's resolved path
