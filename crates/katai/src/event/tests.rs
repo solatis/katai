@@ -779,11 +779,17 @@ const TALLY: &str = "tally";
 
 #[test]
 fn a_log_of_three_versions_reads_as_the_newest() {
+    // The file is written by hand, as three earlier katais would have
+    // written it, so it pins the bytes of each old version. A log that the
+    // test wrote itself would pin only what the test's own code writes.
     let place = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures")
         .join("logs")
         .join("three-versions-of-a-test-kind.jsonl");
     let text = std::fs::read_to_string(place).unwrap();
+    // `tally` is no case of the closed list of kinds, so the test reads the
+    // form of each line and calls the walk itself, where the read of a line
+    // of a real kind would call it.
     let got: Vec<Tally> = text
         .lines()
         .map(|line| {
@@ -821,6 +827,7 @@ proptest! {
     fn a_drawn_version_reads_as_the_newest_or_is_refused(
         count in any::<u32>(),
         label in "[a-z]{0,8}",
+        // Version 4 is the first version above `Tally`'s version 3.
         newer in 4..=u32::MAX,
     ) {
         let total = u64::from(count);
