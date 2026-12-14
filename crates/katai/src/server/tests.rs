@@ -77,6 +77,8 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     assert!(first.warnings.is_empty(), "{:?}", first.warnings);
 
     // 2. refuse a second start
+    // The first start made the root log, which holds no event, so after
+    // the append it holds only the half line.
     let root_log = root_log_place(f.data_folder());
     let half_a_line = b"{\"id\":\"01a2553e-29b8";
     fs::OpenOptions::new()
@@ -134,14 +136,19 @@ fn put_fixture(name: &str, place: &Path) {
 #[test]
 fn start_gives_one_warning_per_finding_of_the_logs() {
     // One data folder holds one finding of each kind. The table of the
-    // kinds stands behind the tests of the start of the state, so this
-    // test checks only that each finding gives one line that names its
-    // place, and never the wording of the line.
+    // kinds of findings is in the test of the state
+    // `a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk`,
+    // so this test checks only that each finding gives one line that names
+    // its place, and never the wording of the line.
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let data = f.data_folder();
     // The root log was cut in the middle of its last line.
     put_fixture("cut-mid-line.jsonl", &root_log_place(data));
-    // The log of thread 41 names `messages/gone.md`, which is not there.
+    // The lines of `missing-file.jsonl` name thread 41, and a log whose
+    // lines name another thread than its folder cannot be read, so it goes
+    // into the folder of thread 41. It names `messages/gone.md`, which is
+    // not there. The lines of `unreadable-line.jsonl` belong to the root
+    // log, so thread 43 cannot read them whatever its number.
     let (gone, without_log, unreadable) =
         (thread_of_feed(41), thread_of_feed(42), thread_of_feed(43));
     put_fixture("missing-file.jsonl", &thread_log_place(data, &gone));
@@ -203,8 +210,9 @@ const MISSPELLED_KEY: &str = "server:\n  bnd: 127.0.0.1:0\n";
 
 #[test]
 fn start_fails_with_its_cause_and_leaves_no_record() {
-    // Each row prepares a home of its own, starts, compares the failure,
-    // and starts once more after the repair, which takes the lock.
+    // Each row prepares a home of its own, starts and compares the
+    // failure. It then repairs the home and starts again. That start
+    // succeeds, which shows that the failed start gave its lock back.
     let rows: [(&str, Prepare, Failed, Repair); 5] = [
         (
             "a misspelled key",
