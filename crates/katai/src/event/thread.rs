@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Event, Kind, KindVersion, NoPreviousVersion, ThreadLog};
+use super::{Event, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, ThreadLog};
 
 /// A thread was made. Its line says which thread and who made it under
 /// `meta`, so the kind has no data of its own.
@@ -11,7 +11,7 @@ use super::{Event, Kind, KindVersion, NoPreviousVersion, ThreadLog};
 pub struct ThreadStarted {}
 
 impl KindVersion for ThreadStarted {
-    const VERSION: u32 = 1;
+    const VERSION: u32 = FIRST_VERSION;
     type Previous = NoPreviousVersion;
 }
 

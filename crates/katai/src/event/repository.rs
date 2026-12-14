@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Event, Kind, KindVersion, NoPreviousVersion, RootLog};
+use super::{Event, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, RootLog};
 use crate::folders::CheckoutPath;
 
 /// The program saw a repository for the first time, or saw it again at
@@ -24,7 +24,7 @@ pub struct RepositorySeen {
 }
 
 impl KindVersion for RepositorySeen {
-    const VERSION: u32 = 1;
+    const VERSION: u32 = FIRST_VERSION;
     type Previous = NoPreviousVersion;
 }
 
