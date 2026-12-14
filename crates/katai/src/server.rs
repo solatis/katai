@@ -28,8 +28,8 @@ mod tests;
 
 /// What the server writes into `server.json` after the bind, so that a
 /// command can find a server that listens elsewhere than the settings say.
-/// The record stays after the server stops or crashes, so a command asks
-/// the server at the record's address before it relies on the record.
+/// The record stays after the server stops or crashes, so it may name a
+/// server that no longer runs.
 #[derive(Debug, Serialize)]
 struct ServerRecord {
     process_id: u32,
@@ -270,10 +270,9 @@ pub async fn run(
     let shutdown = async move {
         outcome.send(stop.await).ok();
     };
-    // The router has no route yet, so every request gets 404. axum's serve
-    // tries a failed accept again and returns `Ok`, so its error, the
-    // error of a listener's input and output, does not come with the
-    // listener of tokio.
+    // The router has no route yet, so every request gets 404. On tokio's
+    // listener, axum's serve tries a failed accept again and returns no
+    // error. Its signature still names one, which `Listener` carries.
     axum::serve(listener, Router::new())
         .with_graceful_shutdown(shutdown)
         .await
