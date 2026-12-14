@@ -248,8 +248,9 @@ forgotten at a restart is in the server's memory alone.
   "sent" on the owner's page means that the reply is on the disk. A reply
   is given to an adapter only after that.
 - **Where a write or its sync fails**, the server takes no further event
-  for that log until its projection has read the log again and the log
-  is opened again, which cuts it back to the last whole line. A send that is repeated then finds its reply by the
+  for that log until its projection has read the log again from the
+  point that it had reached and the log is opened again, which cuts it
+  back to the last whole line. A send that is repeated then finds its reply by the
   mark of its form, or finds none and is taken.
 - **Applying an event does nothing but change the state.** It writes no
   file, answers nobody and gives nothing to an adapter. The check of a
@@ -258,9 +259,9 @@ forgotten at a restart is in the server's memory alone.
   which knows how far it has read. It reads the whole lines after that
   point from the log's file, applies each event through the one function
   that applies an event, and moves past them. At its start the server
-  catches each projection up from the first line of its log, and it opens
-  no log for writes, binds no address and takes no command until every
-  projection has caught up. After an append the same read takes the new
+  catches each projection up from the first line of its log. It opens a
+  log for writes only once its projection has caught up, and it binds no
+  address and takes no command until every projection has caught up. After an append the same read takes the new
   line, so every event reaches the state from its log on the disk, and
   the code that replays runs at every start and at every write (owner,
   2026-12-14). A fix of the function that applies an event reaches every
