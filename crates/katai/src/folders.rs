@@ -728,7 +728,6 @@ pub fn read_from(place: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersEr
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(source) => return Err(unreadable(source)),
     };
-    // The offset counts bytes from the start of the file.
     f.seek(SeekFrom::Start(offset)).map_err(unreadable)?;
     let mut bytes = Vec::new();
     f.read_to_end(&mut bytes).map_err(unreadable)?;
@@ -820,6 +819,8 @@ pub fn lock_without_wait(place: &Path) -> Result<Option<HeldLock>, FoldersError>
 /// replace the link by a file. Fails with `FolderNotMade`,
 /// `FolderNotFlushed`, `LockNotTaken` or `Unreadable`.
 pub fn lock_for_edit(place: &Path) -> Result<LockedFile, FoldersError> {
+    // We take the lock and read the file under it.
+    //
     // 1. We open the lock file beside the place and wait for its lock. A
     //    thread that still holds the lock of this place would wait for
     //    itself here.
