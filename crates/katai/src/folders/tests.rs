@@ -591,3 +591,21 @@ fn a_second_lock_for_edit_waits_and_reads_what_the_first_wrote() {
     assert_eq!(bytes.as_deref(), Some(b"b".as_slice()));
     second.join().unwrap();
 }
+
+#[test]
+fn lock_without_wait_makes_its_folder_refuses_while_held_and_takes_after_drop() {
+    // The three moments of one lock, held, given back and taken again,
+    // form one scenario.
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("data");
+    let place = folder.join("server.json");
+
+    let first = lock_without_wait(&place).unwrap();
+    assert!(first.is_some());
+    assert!(folder.is_dir());
+
+    assert!(lock_without_wait(&place).unwrap().is_none());
+
+    drop(first);
+    assert!(lock_without_wait(&place).unwrap().is_some());
+}

@@ -1,13 +1,13 @@
 //! Where katai keeps its files: the data folder and the settings file of
 //! each system or below a home folder, the folder of a repository and of a
 //! thread, the read of a file whole and the write that replaces it whole,
-//! and the change of a file under a lock, for a file that another process
-//! may change too.
+//! the change of a file under a lock, for a file that another process may
+//! change too, and a lock that is taken without waiting, as the server's.
 
 use std::env;
 use std::error::Error;
 use std::fmt;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{self, Path, PathBuf};
 
@@ -447,6 +447,15 @@ pub fn root_log_place(data_folder: &Path) -> PathBuf {
     data_folder.join(LOG_FILE)
 }
 
+/// The name of the server's record in the data folder (ADR-7).
+const SERVER_RECORD_FILE: &str = "server.json";
+
+/// Returns the place of the server's record, `server.json` in the data
+/// folder.
+pub fn server_record_place(data_folder: &Path) -> PathBuf {
+    data_folder.join(SERVER_RECORD_FILE)
+}
+
 /// Returns the place of the log of the thread `t`, `events.jsonl` in the
 /// thread's folder.
 pub fn thread_log_place(data_folder: &Path, t: &ThreadKey) -> PathBuf {
@@ -780,6 +789,20 @@ fn open_lock_file(place: &Path) -> Result<(PathBuf, File), FoldersError> {
         .open(&lock_file)
         .map_err(lock_not_taken(&lock_file))?;
     Ok((lock_file, f))
+}
+
+/// Takes the lock of the file at `place` where no other process holds it,
+/// and returns `None` where one does. It does not wait and reads nothing.
+/// Fails with `FolderNotMade`, `FolderNotFlushed` or `LockNotTaken`.
+pub fn lock_without_wait(place: &Path) -> Result<Option<HeldLock>, FoldersError> {
+    let (lock_file, f) = open_lock_file(place)?;
+    match f.try_lock() {
+        Ok(()) => Ok(Some(HeldLock { _file: f })),
+        // Another process holds the lock, which is an answer and no
+        // failure.
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(source)) => Err(lock_not_taken(&lock_file)(source)),
+    }
 }
 
 /// Takes the lock of the file at `place` and reads the file, to change a
