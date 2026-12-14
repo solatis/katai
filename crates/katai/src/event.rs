@@ -422,9 +422,11 @@ pub enum LineError {
     /// A line of the root log names files, which only a
     /// thread's event does.
     FilesInRootLog,
-    /// The object under `data` is not the data of the line's kind.
+    /// The object under `data` is not the data of the line's kind at the
+    /// line's version.
     NotTheKindsData {
         kind: &'static str,
+        version: u32,
         source: serde_json::Error,
     },
 }
@@ -454,9 +456,13 @@ impl fmt::Display for LineError {
                 "version {version} of the kind `{kind}` comes before its first version"
             ),
             Self::FilesInRootLog => write!(f, "the line names files, and it lies in the root log"),
-            Self::NotTheKindsData { kind, source } => write!(
+            Self::NotTheKindsData {
+                kind,
+                version,
+                source,
+            } => write!(
                 f,
-                "`data` does not hold the data of the kind `{kind}`: {source}"
+                "`data` does not hold the data of version {version} of the kind `{kind}`: {source}"
             ),
         }
     }
@@ -476,12 +482,45 @@ impl Error for LineError {
     }
 }
 
+/// Reads `data`, which a line of the kind `kind` holds at the version `v`,
+/// as the newest version `V` of that kind. Fails with `NewerVersion` where
+/// `v` is above `V`'s version, with `VersionBelowFirst` where `v` is below
+/// the first version, and with `NotTheKindsData` where `data` is not the
+/// data of version `v`.
+pub(crate) fn read_newest<V: KindVersion>(
+    kind: &'static str,
+    v: u32,
+    data: Map<String, Value>,
+) -> Result<V, LineError> {
+    // A chain that skips a version, such as a version 3 whose version
+    // before it is version 1, fails to build here, because each step goes
+    // from one version to the next.
+    const { assert!(V::VERSION <= FIRST_VERSION || V::Previous::VERSION + 1 == V::VERSION) };
+    match v.cmp(&V::VERSION) {
+        Ordering::Greater => Err(LineError::NewerVersion { kind, version: v }),
+        Ordering::Equal => serde_json::from_value::<V>(Value::Object(data)).map_err(|source| {
+            LineError::NotTheKindsData {
+                kind,
+                version: v,
+                source,
+            }
+        }),
+        // Below the first version the chain has no type to read the line
+        // as, so the walk stops here and never reads `NoEarlierVersion`.
+        Ordering::Less if V::VERSION <= FIRST_VERSION => {
+            Err(LineError::VersionBelowFirst { kind, version: v })
+        }
+        // Reads the line as the version before `V` and converts the result
+        // one version up, so a line of version 1 read as version 3 passes
+        // through version 2.
+        Ordering::Less => read_newest::<V::Previous>(kind, v, data).map(Into::into),
+    }
+}
+
 /// Reads the data of the kind `K` at the version `v`, from a line of one
-/// of the two logs. Fails with `KindOfOtherLog` where `K` belongs in the
-/// other log, with `NewerVersion` where `v` is above the kind's version,
-/// with `VersionBelowFirst` where it is below, and with `NotTheKindsData`
-/// where a field is missing, has a wrong value or is not a field of the
-/// kind.
+/// of the two logs, as the newest version of `K`. Fails with
+/// `KindOfOtherLog` where `K` belongs in the other log, and as
+/// `read_newest` does.
 fn read_kind<K: Kind>(
     which: WhichLog,
     v: u32,
@@ -492,25 +531,7 @@ fn read_kind<K: Kind>(
     if K::Log::WHICH != which {
         return Err(LineError::KindOfOtherLog { kind: K::NAME });
     }
-    match v.cmp(&K::VERSION) {
-        Ordering::Greater => Err(LineError::NewerVersion {
-            kind: K::NAME,
-            version: v,
-        }),
-        // Temporary: the adapter that turns an older version of a kind into
-        // the newest one (ADR-5) replaces this refusal, once a kind has a
-        // `VERSION` above 1.
-        Ordering::Less => Err(LineError::VersionBelowFirst {
-            kind: K::NAME,
-            version: v,
-        }),
-        Ordering::Equal => serde_json::from_value::<K>(Value::Object(data))
-            .map(Into::into)
-            .map_err(|source| LineError::NotTheKindsData {
-                kind: K::NAME,
-                source,
-            }),
-    }
+    read_newest::<K>(K::NAME, v, data).map(Into::into)
 }
 
 impl Event {
