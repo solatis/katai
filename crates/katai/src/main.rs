@@ -5,9 +5,6 @@
 // that call the rest of its module. Once every item of a module has a
 // caller, `expect` warns, and clippy's `-D warnings` turns the warning
 // into a failed build.
-// The test build allows dead code and expects none, because there the
-// tests may call every item of a module, and an `expect` that finds no
-// dead code fails.
 #[cfg_attr(
     not(test),
     expect(
@@ -15,6 +12,9 @@
         reason = "no command appends an event yet, so no event is written as a line"
     )
 )]
+// The test build allows dead code and expects none, because there the
+// tests may call every item of a module, and an `expect` that finds no
+// dead code fails.
 #[cfg_attr(test, allow(dead_code))]
 mod event;
 #[cfg_attr(
@@ -87,12 +87,15 @@ enum Command {
 /// server, prints what its start found and its address, and serves until
 /// Ctrl-C. Fails with the error of the first step that fails.
 fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
+    // We find the folders, start the server and then run it on a runtime
+    // until Ctrl-C.
+    //
     // 1. We find katai's folders from the options, the variables and the
     //    system.
     // 2. We start the server, and print a line for each warning of the
     //    start on stderr and its address on stdout. The address comes
-    //    after `start` wrote `server.json`, so that a user who sees the
-    //    address finds the same one in that file.
+    //    after `start` wrote `server.json`, so the record already exists
+    //    when the user sees the line.
     // 3. We serve on a runtime of tokio until Ctrl-C. Only this step
     //    builds the runtime, so that the start does its file work without
     //    one. A `kill` or a closed console ends the process without this
