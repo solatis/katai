@@ -318,7 +318,7 @@ fn with_thread(
     t: ThreadKey,
     read: ThreadLogRead,
 ) -> Result<LoadedState, StateError> {
-    let p = match read {
+    let unread = match read {
         ThreadLogRead::NoLog => {
             // The folder holds no thread yet, and the start reports it.
             l.folders_without_thread.push(t);
@@ -326,10 +326,10 @@ fn with_thread(
         }
         ThreadLogRead::Present(p) => p,
     };
-    let place = p.place.clone();
-    let (state, caught_up) = catch_up(mem::take(&mut l.state), &p);
+    let place = unread.place.clone();
+    let (state, caught_up) = catch_up(mem::take(&mut l.state), &unread);
     l.state = state;
-    let (p, missing) = match caught_up {
+    let (moved, missing) = match caught_up {
         Ok(read) => read,
         // A log of a newer katai ends the start, because this program
         // would show the thread wrong.
@@ -352,7 +352,7 @@ fn with_thread(
     };
     // The log is opened for writes only after its lines were read, so that
     // the cut drops only what the projection did not apply.
-    match follow(p) {
+    match follow(moved) {
         // A log that cannot be cut or opened damages its thread, which then
         // takes no event. The files that its read found missing are still
         // reported.
