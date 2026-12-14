@@ -1,36 +1,131 @@
-// Temporary: no command calls a module of this list yet. Each pair of
-// attributes is removed with the first commands that call its module. Once
-// every item of a module has a caller, `expect` warns, and clippy's
-// `-D warnings` turns the warning into a failed build.
+// Temporary: `katai serve` calls each module of this list, and each still
+// has items that no command calls: the append of an event, the change of a
+// settings key, the claim of a thread and what they use. Each pair of
+// attributes is removed with the first commands that call the rest of its
+// module. Once every item of a module has a caller, `expect` warns, and
+// clippy's `-D warnings` turns the warning into a failed build.
 // The test build allows dead code and expects none, because there the
 // tests may call every item of a module, and an `expect` that finds no
 // dead code fails.
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "no command calls the events yet")
+    expect(
+        dead_code,
+        reason = "no command writes an event yet, so its line is never made"
+    )
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod event;
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "no command calls the folders yet")
+    expect(
+        dead_code,
+        reason = "no command changes a file under its lock, claims a thread or resolves a checkout yet"
+    )
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod folders;
-#[cfg_attr(not(test), expect(dead_code, reason = "no command calls the log yet"))]
-#[cfg_attr(test, allow(dead_code))]
-mod log;
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "no command calls the settings yet")
+    expect(dead_code, reason = "no command appends an event yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod log;
+mod server;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no command changes a settings key yet")
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod settings;
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "no command calls the state yet")
+    expect(
+        dead_code,
+        reason = "no command claims a thread or appends to a followed log yet"
+    )
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod state;
 
-fn main() {}
+use std::error::Error;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use tokio::runtime::Runtime;
+
+use crate::folders::{GivenPaths, find_system_folders, katai_folders, read_overrides};
+use crate::server::{run, start};
+
+/// The command line of katai.
+#[derive(Parser)]
+struct Cli {
+    /// The folder that katai keeps its data and its settings file below,
+    /// in place of the folders of the system.
+    // Every command takes `--home` and `--config` the same way, and passes
+    // them to `read_overrides` (ADR-7).
+    #[arg(long, global = true)]
+    home: Option<PathBuf>,
+    /// The settings file, in place of the one below the home or the
+    /// system's.
+    #[arg(long, global = true)]
+    config: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Command,
+}
+
+/// The commands of katai.
+#[derive(Subcommand)]
+enum Command {
+    /// Runs the server in the foreground, until the user stops it.
+    Serve,
+}
+
+/// Runs `katai serve` with the folders that `given` names: starts the
+/// server, prints what its start found and its address, and serves until
+/// Ctrl-C. Fails with the error of the first step that fails.
+fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
+    // 1. We find katai's folders from the options, the variables and the
+    //    system.
+    // 2. We start the server, and print a line for each warning of the
+    //    start on stderr and its address on stdout. The address comes
+    //    after the record is written, so that a user who sees it can rely
+    //    on the record.
+    // 3. We run the listener on a runtime until Ctrl-C.
+
+    // 1. find the folders
+    let f = katai_folders(&read_overrides(given)?, find_system_folders().as_ref())?;
+
+    // 2. start and print
+    let s = start(&f)?;
+    for w in &s.warnings {
+        eprintln!("warning: {w}");
+    }
+    println!("{}", s.printed_address);
+
+    // 3. run until Ctrl-C
+    Runtime::new()?.block_on(run(s, tokio::signal::ctrl_c()))?;
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let given = GivenPaths {
+        home: cli.home,
+        settings_file: cli.config,
+    };
+    let done = match cli.command {
+        Command::Serve => serve(given),
+    };
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        // Every failure of a command prints its one line on stderr and
+        // exits 1, and clap exits 2 on a mistake of the command line by
+        // itself.
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

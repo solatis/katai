@@ -29,8 +29,9 @@ use crate::folders::{FoldersError, ResolvedPath, folder_of, make_folder, read_fr
 mod tests;
 
 /// The version of this katai, which each line that it writes names under
-/// `meta`. Cargo sets it from the crate's manifest.
-const KATAI_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// `meta` and the server's record names. Cargo sets it from the crate's
+/// manifest.
+pub(crate) const KATAI_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// What failed while katai read or wrote a log.
 #[derive(Debug)]
