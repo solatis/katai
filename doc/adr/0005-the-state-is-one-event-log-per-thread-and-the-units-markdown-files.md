@@ -64,7 +64,7 @@ managing writes to files should be written as a general-purpose utility: I
 can imagine this to be come our standard way to apply edits to files"
 (owner, 2026-12-11).
 
-When the server came to be built, the state had two ways in: the start
+When the server came to be built, the state had two ways in. The start
 read every log, and a write applied its event beside the append. The
 owner asked for one: "the most elegant would be if there was just a
 single code path, so that the projections just keep reading from the
@@ -250,8 +250,8 @@ forgotten at a restart is in the server's memory alone.
 - **Where a write or its sync fails**, the server takes no further event
   for that log until its projection has read the log again from the
   point that it had reached and the log is opened again, which cuts it
-  back to the last whole line. A send that is repeated then finds its reply by the
-  mark of its form, or finds none and is taken.
+  back to the last whole line. A send that is repeated then finds its
+  reply by the mark of its form, or finds none and is taken.
 - **Applying an event does nothing but change the state.** It writes no
   file, answers nobody and gives nothing to an adapter. The check of a
   command, the files, the answer and the delivery stand outside it.
@@ -261,15 +261,16 @@ forgotten at a restart is in the server's memory alone.
   that applies an event, and moves past them. At its start the server
   catches each projection up from the first line of its log. It opens a
   log for writes only once its projection has caught up, and it binds no
-  address and takes no command until every projection has caught up. After an append the same read takes the new
-  line, so every event reaches the state from its log on the disk, and
-  the code that replays runs at every start and at every write (owner,
-  2026-12-14). A fix of the function that applies an event reaches every
-  thread at the next start. It finds a log only where a thread's folder
-  lies, and never inside a folder of versions. It reads the root log first and then
-  each thread's log, one after another, and no log refers to an event of another (owner, 2026-12-11). A thread's log
-  that cannot be opened at all damages its thread as a line that cannot
-  be read does. A thread's folder that holds no log, or a log without the
+  address and takes no command until every projection has caught up.
+  After an append the same read takes the new line, so every event
+  reaches the state from its log on the disk, and the code that replays
+  runs at every start and at every write (owner, 2026-12-14). A fix of
+  the function that applies an event reaches every thread at the next
+  start. It finds a log only where a thread's folder lies, and never
+  inside a folder of versions. It reads the root log first and then each
+  thread's log, one after another, and no log refers to an event of
+  another (owner, 2026-12-11). A thread's log that cannot be read at all
+  damages its thread as a line that cannot be read does. A thread's folder that holds no log, or a log without the
   event that starts the thread, is no thread, and the server prints a
   warning that names it (owner, 2026-12-11 and 2026-12-12). The start has
   an order:
