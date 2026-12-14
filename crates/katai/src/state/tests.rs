@@ -302,6 +302,7 @@ fn caught_up<L: Log + Clone>(
     s: State,
 ) -> (FollowedLog<L>, State) {
     let (s, read) = catch_up(s, projection);
+    // The drawn events name no file, so no file is missing.
     let (projection, _) = read.unwrap();
     (FollowedLog { projection, log }, s)
 }
@@ -312,8 +313,12 @@ proptest! {
     #[test]
     fn a_catch_up_after_an_append_holds_every_drawn_event_on_disk(
         repositories in drawn_repository_streams(),
+        // Each thread's log has up to two threads started, so that a
+        // second one, which changes nothing, can land on the disk or come
+        // with an append.
         threads in drawn_thread_streams(2),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
+        // One index for the root log and one for each thread, at most.
         splits in prop::collection::vec(any::<Index>(), 1..=MAX_THREADS + 1),
     ) {
         // The test writes a first part of the drawn events into the logs of
@@ -862,9 +867,9 @@ fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
 #[test]
 fn a_log_that_cannot_be_cut_damages_its_thread_and_reports_its_missing_files_on_disk() {
     use std::os::unix::fs::PermissionsExt;
-    // The log of thread 1 reads, names a file that is gone, and ends with
-    // half a line. The log may only be read, so the cut of the half line
-    // fails after the read.
+    // The log of thread 1 holds one whole line, which names a file that is
+    // gone, and half a line after it. The log may only be read, so the cut
+    // of the half line fails after the read.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let t = thread_of_feed(1);
