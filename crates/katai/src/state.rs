@@ -253,8 +253,7 @@ fn with_thread(
         // The folder holds no thread yet, and the start reports it.
         ThreadLogRead::NoLog => l.folders_without_thread.push(t),
         // A log of a newer katai ends the start, because this program
-        // would show the thread wrong. A version below the first is a
-        // failure like any other.
+        // would show the thread wrong.
         ThreadLogRead::Failed(
             source @ LogError::UnreadableLine {
                 source: LineError::NewerVersion { .. },
@@ -263,9 +262,10 @@ fn with_thread(
         ) => return Err(StateError::NewerVersion { thread: t, source }),
         // Any other failure damages this thread alone. None of the log's
         // events is applied, so the thread never shows as standing at an
-        // older moment. An unknown kind is such a failure too. ADR-5 stops
-        // a start for a newer version alone, and one line of an unknown
-        // kind would otherwise stop every thread.
+        // older moment. An unknown kind and a version below the first are
+        // such failures too. ADR-5 stops a start for a newer version alone,
+        // and one line of an unknown kind would otherwise stop every
+        // thread.
         ThreadLogRead::Failed(e) => {
             l.state.threads.insert(t, ThreadState::Damaged(e));
         }
