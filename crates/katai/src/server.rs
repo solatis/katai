@@ -194,8 +194,8 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
         address: bound,
         version: KATAI_VERSION,
     };
-    // JSON writes a number, a socket address and a text, so the encoding
-    // cannot fail.
+    // `serde_json` encodes a number, a socket address and a text without
+    // failing, so the encoding cannot fail.
     let bytes = serde_json::to_vec(&record).expect("a server record encodes as JSON");
     write_whole(&record_place, &bytes).map_err(StartError::Folders)?;
     Ok(Started {
@@ -210,9 +210,9 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
 /// What failed while the server ran.
 #[derive(Debug)]
 pub enum RunError {
-    /// The runtime that runs the listener could not be built. `main`
-    /// builds it before it calls `run`, and reports this failure as one of
-    /// the run.
+    /// The runtime that runs the listener could not be built. `serve` of
+    /// `main.rs` builds it before it calls `run`, and reports this failure
+    /// as one of the run.
     Runtime(io::Error),
     /// The listener could not be handed to the runtime.
     Listener(io::Error),
@@ -248,6 +248,20 @@ pub async fn run(
     s: Started,
     stop: impl Future<Output = io::Result<()>> + Send + 'static,
 ) -> Result<(), RunError> {
+    // We serve until `stop` resolves, and then let a new server in only
+    // once this one has closed everything it holds.
+    //
+    // 1. We hand the listener to tokio, which takes a listener of the
+    //    standard library only in non-blocking mode.
+    // 2. We serve until `stop` resolves. The shutdown keeps the outcome of
+    //    `stop`, so that a stop that fails, as a signal handler that could
+    //    not be set up does at once, still ends the run and is reported
+    //    after it.
+    // 3. We close the logs that the state keeps open, and only then give
+    //    the lock back. A new server then opens the logs and binds only
+    //    after this one closed them and its listener (ADR-7).
+    // 4. We return the outcome of `stop`.
+
     // Temporary: no route reads the state yet, so the run only keeps it
     // until the listener closed. The first route that reads the state
     // takes it from here as the router's state.
@@ -257,17 +271,16 @@ pub async fn run(
         loaded,
         ..
     } = s;
-    // tokio takes a listener of the standard library only in non-blocking
-    // mode.
+
+    // 1. hand the listener to tokio
     listener.set_nonblocking(true).map_err(RunError::Listener)?;
     let listener = tokio::net::TcpListener::from_std(listener).map_err(RunError::Listener)?;
-    // The shutdown keeps the outcome of `stop`, so that a signal handler
-    // that could not be set up still ends the run and is reported after
-    // it. Such a stop fails at once, and the server closes before it
-    // serves a request. The receiver lives until the end of `run`, so the
-    // send cannot fail.
+
+    // 2. serve until the stop
     let (outcome, stopped) = mpsc::channel();
     let shutdown = async move {
+        // The receiver lives until the end of `run`, so the send cannot
+        // fail.
         outcome.send(stop.await).ok();
     };
     // The router has no route yet, so every request gets 404. On tokio's
@@ -277,14 +290,13 @@ pub async fn run(
         .with_graceful_shutdown(shutdown)
         .await
         .map_err(RunError::Listener)?;
-    // The logs that the state keeps open close before the lock is given
-    // back, so that a new server opens them only after this one closed
-    // them (ADR-7).
+
+    // 3. close the logs, then give the lock back
     drop(loaded);
-    // The lock is given back only after the listener closed, so that a new
-    // server cannot bind while this one still answers.
     drop(lock);
-    // The serve returns only after the shutdown ran, so its outcome is
+
+    // 4. return the outcome of the stop
+    // The serve returns only after the shutdown ran, so the outcome is
     // always there. An empty channel would count as a stop without error.
     stopped.try_recv().unwrap_or(Ok(())).map_err(RunError::Stop)
 }
