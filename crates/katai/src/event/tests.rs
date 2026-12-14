@@ -298,7 +298,7 @@ enum Case {
     UnknownKind,
     KindOfOtherLog,
     NewerVersion,
-    OlderVersion,
+    VersionBelowFirst,
     FilesInRootLog,
     NotTheKindsData,
 }
@@ -310,7 +310,7 @@ fn case_of(e: &LineError) -> Case {
         LineError::UnknownKind { .. } => Case::UnknownKind,
         LineError::KindOfOtherLog { .. } => Case::KindOfOtherLog,
         LineError::NewerVersion { .. } => Case::NewerVersion,
-        LineError::OlderVersion { .. } => Case::OlderVersion,
+        LineError::VersionBelowFirst { .. } => Case::VersionBelowFirst,
         LineError::FilesInRootLog => Case::FilesInRootLog,
         LineError::NotTheKindsData { .. } => Case::NotTheKindsData,
     }
@@ -525,7 +525,7 @@ fn lines_whose_kind_does_not_read() -> Vec<UnreadableLine> {
             "version 0 of a kind at version 1",
             root(),
             changed(ROOT_LINE, r#""v":1"#, r#""v":0"#),
-            Case::OlderVersion,
+            Case::VersionBelowFirst,
         ),
         (
             "a field the kind does not have",

@@ -253,8 +253,8 @@ fn with_thread(
         // The folder holds no thread yet, and the start reports it.
         ThreadLogRead::NoLog => l.folders_without_thread.push(t),
         // A log of a newer katai ends the start, because this program
-        // would show the thread wrong. An older version is a failure like
-        // any other.
+        // would show the thread wrong. A version below the first is a
+        // failure like any other.
         ThreadLogRead::Failed(
             source @ LogError::UnreadableLine {
                 source: LineError::NewerVersion { .. },

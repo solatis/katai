@@ -413,12 +413,9 @@ pub enum LineError {
         kind: &'static str,
         version: u32,
     },
-    /// The line names a version of its kind that is lower than the one
-    /// this program knows. The read takes only the version that the
-    /// program knows, so that it never takes the data of one version for
-    /// another. No log holds such a line while every kind is at its first
-    /// version.
-    OlderVersion {
+    /// The line names a version of its kind below the first version, which
+    /// no katai writes, so the kind has no type to read it as.
+    VersionBelowFirst {
         kind: &'static str,
         version: u32,
     },
@@ -452,9 +449,9 @@ impl fmt::Display for LineError {
                 f,
                 "version {version} of the kind `{kind}` is newer than this katai knows"
             ),
-            Self::OlderVersion { kind, version } => write!(
+            Self::VersionBelowFirst { kind, version } => write!(
                 f,
-                "version {version} of the kind `{kind}` is older than this katai reads"
+                "version {version} of the kind `{kind}` comes before its first version"
             ),
             Self::FilesInRootLog => write!(f, "the line names files, and it lies in the root log"),
             Self::NotTheKindsData { kind, source } => write!(
@@ -473,7 +470,7 @@ impl Error for LineError {
             | Self::UnknownKind { .. }
             | Self::KindOfOtherLog { .. }
             | Self::NewerVersion { .. }
-            | Self::OlderVersion { .. }
+            | Self::VersionBelowFirst { .. }
             | Self::FilesInRootLog => None,
         }
     }
@@ -481,9 +478,10 @@ impl Error for LineError {
 
 /// Reads the data of the kind `K` at the version `v`, from a line of one
 /// of the two logs. Fails with `KindOfOtherLog` where `K` belongs in the
-/// other log, with `NewerVersion` or `OlderVersion` where `v` is not the
-/// kind's version, and with `NotTheKindsData` where a field is missing,
-/// has a wrong value or is not a field of the kind.
+/// other log, with `NewerVersion` where `v` is above the kind's version,
+/// with `VersionBelowFirst` where it is below, and with `NotTheKindsData`
+/// where a field is missing, has a wrong value or is not a field of the
+/// kind.
 fn read_kind<K: Kind>(
     which: WhichLog,
     v: u32,
@@ -502,7 +500,7 @@ fn read_kind<K: Kind>(
         // Temporary: the adapter that turns an older version of a kind into
         // the newest one (ADR-5) replaces this refusal, once a kind has a
         // `VERSION` above 1.
-        Ordering::Less => Err(LineError::OlderVersion {
+        Ordering::Less => Err(LineError::VersionBelowFirst {
             kind: K::NAME,
             version: v,
         }),

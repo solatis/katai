@@ -368,11 +368,11 @@ fn thread_rows() -> Vec<ThreadRow> {
                 ..nothing()
             },
         ),
-        // No katai writes version 0. It stands for a version below the one
-        // that this katai knows, which the read refuses. An older version
-        // damages its thread, and only a newer one stops the start.
+        // No katai writes version 0, which comes before every kind's first
+        // version. Such a line damages its thread, and only a newer version
+        // stops the start.
         (
-            "an older version",
+            "a version below the first",
             t(4),
             Holds::Log(a_changed_line(&t(4), r#""v":1"#, r#""v":0"#)),
             Stands::DamagedAtLine(1),
