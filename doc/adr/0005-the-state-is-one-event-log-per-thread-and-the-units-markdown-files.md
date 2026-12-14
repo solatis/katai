@@ -293,14 +293,19 @@ forgotten at a restart is in the server's memory alone.
   and a log of an earlier build need not read in a later one (owner,
   2026-12-11).
   - **Where the server reads an event, an adapter turns an older version
-    into the newest one.** It has one step per version of a kind, and
-    runs them one after another, so an event that is three versions old
-    is read as well. Everything above that reads only the newest
-    version: the function that applies an event, the state and the
-    pages.
+    into the newest one.** Each older version of a kind is a type of its
+    own, frozen as it was written, and one conversion turns each version
+    into the next (owner, 2026-12-14). The adapter runs them one after
+    another, so an event that is three versions old is read as well, and
+    a chain that skips a version does not build. Everything above that
+    reads only the newest version: the function that applies an event,
+    the state and the pages.
   - The adapter runs at every start, because the server reads every log.
     So the code for an old version is run for as long as a log holds such
-    an event, and a test holds a log of each version.
+    an event, and a test holds a log of each version. The test of the
+    adapter reads a log of three versions of a kind that exists only in
+    the tests, through the same function that reads every kind (owner,
+    2026-12-14).
   - A release that renames a step leaves the old name in the logs. The
     trail of a run of last year shows the step as it was called then,
     and the adapter gives a run that still stands at that step the step
@@ -601,6 +606,12 @@ serialization of a projection".
   earlier version. Rejected: in the earlier program such cases stayed in
   the fold and nothing ran them. The adapter stands below the fold and
   runs at every start.
+- Steps that rewrite the JSON object of a line's data, with a type only
+  for the newest version. Rejected by the owner (2026-12-14), who picked
+  typed versions because they "fully leverages rust's typechecks".
+- A kind for the tests in the closed list of kinds, in test builds only.
+  Rejected by the owner (2026-12-14): the test kind stays "scoped to the
+  tests only, no pollution of global namespaces".
 - A clear of a session as one event, with the threads that follow it
   worked out from the order of the numbers, which this record held for an
   hour. Rejected after an attack: the log and the summary of a unit would
