@@ -64,6 +64,15 @@ managing writes to files should be written as a general-purpose utility: I
 can imagine this to be come our standard way to apply edits to files"
 (owner, 2026-12-11).
 
+When the server came to be built, the state had two ways in: the start
+read every log, and a write applied its event beside the append. The
+owner asked for one: "the most elegant would be if there was just a
+single code path, so that the projections just keep reading from the
+underlying event log files, rather than having to have one path (at
+startup) that applies events by reading and another that applies events
+'directly' while writing the event in a separate path" (owner,
+2026-12-14).
+
 ## Decision
 
 What happened is an event, and the events are the truth. A text is a
@@ -225,8 +234,8 @@ forgotten at a restart is in the server's memory alone.
 
 - **Only the server writes a log**, and one change at a time. For each
   command and each request of a page it checks what is asked against the
-  state in its memory, writes the event, applies it to the state, and
-  tells the open pages
+  state in its memory, writes the event, has the projection of that log
+  read the new line into the state, and tells the open pages
   ([0009](0009-pages-are-rendered-on-the-server.md)). Nothing changes the
   state in another way.
 - **An event is written when it is on the disk, and only then does the
@@ -234,19 +243,27 @@ forgotten at a restart is in the server's memory alone.
   the disk, with the folder that holds it, also a log's own folder when
   the log is new. Then the server appends the whole line with its line
   feed, goes on where the system wrote only a part, and has the system
-  write the log to the disk. Then it applies the event and answers. So
+  write the log to the disk. Then the projection of the log reads the
+  line and applies the event, and the server answers. So
   "sent" on the owner's page means that the reply is on the disk. A reply
   is given to an adapter only after that.
 - **Where a write or its sync fails**, the server takes no further event
-  for that log until it has read the log again and cut it back to its
-  last whole line. A send that is repeated then finds its reply by the
+  for that log until its projection has read the log again and the log
+  is opened again, which cuts it back to the last whole line. A send that is repeated then finds its reply by the
   mark of its form, or finds none and is taken.
 - **Applying an event does nothing but change the state.** It writes no
   file, answers nobody and gives nothing to an adapter. The check of a
   command, the files, the answer and the delivery stand outside it.
-- **At its start the server reads every log** and applies each event
-  through the same function that applies a new event. So the code that
-  replays runs at every start, and a fix of that function reaches every
+- **The state is a projection of the logs.** Each log has a projection,
+  which knows how far it has read. It reads the whole lines after that
+  point from the log's file, applies each event through the one function
+  that applies an event, and moves past them. At its start the server
+  catches each projection up from the first line of its log, and it opens
+  no log for writes, binds no address and takes no command until every
+  projection has caught up. After an append the same read takes the new
+  line, so every event reaches the state from its log on the disk, and
+  the code that replays runs at every start and at every write (owner,
+  2026-12-14). A fix of the function that applies an event reaches every
   thread at the next start. It finds a log only where a thread's folder
   lies, and never inside a folder of versions. It reads the root log first and then
   each thread's log, one after another, and no log refers to an event of another (owner, 2026-12-11). A thread's log
@@ -651,6 +668,9 @@ forgotten at a restart is in the server's memory alone.
   of Rust lists it as unmaintained (RUSTSEC-2026-0543), and the check of
   the dependencies in CI refuses it. What the owner gives up: the most
   used time crate of Rust.
+- A start that reads every log once, and a write that applies its event
+  to the state beside the append, which this record held. Rejected by the
+  owner (2026-12-14): two paths lead into the state.
 
 ## Consequences
 
