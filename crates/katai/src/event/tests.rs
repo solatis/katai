@@ -828,8 +828,8 @@ proptest! {
         let v2 = data_of(&serde_json::json!({ "count": count, "label": label }));
         let v3 = data_of(&serde_json::json!({ "total": total, "label": label }));
         // Each expected `Tally` is written from the drawn values, with no
-        // call of a step, so a step that drops or changes a field fails
-        // here.
+        // call of the `From` conversions between the versions, so a
+        // conversion that drops or changes a field fails here.
         let unlabelled = Tally { total, label: String::new() };
         let labelled = || Tally { total, label: label.clone() };
         prop_assert_eq!(read_newest::<Tally>(TALLY, 1, v1).unwrap(), unlabelled);
