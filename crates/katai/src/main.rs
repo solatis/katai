@@ -56,7 +56,7 @@ use clap::{Parser, Subcommand};
 use tokio::runtime::Runtime;
 
 use crate::folders::{GivenPaths, find_system_folders, katai_folders, read_overrides};
-use crate::server::{run, start};
+use crate::server::{RunError, run, start};
 
 /// The command line of katai.
 #[derive(Parser)]
@@ -105,7 +105,9 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     println!("{}", s.printed_address);
 
     // 3. run until Ctrl-C
-    Runtime::new()?.block_on(run(s, tokio::signal::ctrl_c()))?;
+    Runtime::new()
+        .map_err(RunError::Runtime)?
+        .block_on(run(s, tokio::signal::ctrl_c()))?;
     Ok(())
 }
 

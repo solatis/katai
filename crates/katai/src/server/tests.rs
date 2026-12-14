@@ -109,7 +109,10 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     let refused = io::Error::from(io::ErrorKind::Unsupported);
     send_stop.send(Err(refused)).unwrap();
     let ended = rt.block_on(served).unwrap();
-    assert_eq!(ended.unwrap_err().kind(), io::ErrorKind::Unsupported);
+    assert!(
+        matches!(&ended, Err(RunError::Stop(e)) if e.kind() == io::ErrorKind::Unsupported),
+        "{ended:?}"
+    );
 
     // 5. start again with a public URL
     let url = "https://katai.example/";

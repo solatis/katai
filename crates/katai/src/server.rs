@@ -205,15 +205,45 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     })
 }
 
+/// What failed while the server ran.
+#[derive(Debug)]
+pub enum RunError {
+    /// The runtime that runs the listener could not be built.
+    Runtime(io::Error),
+    /// The listener could not be handed to the runtime.
+    Listener(io::Error),
+    /// The stop resolved to an error, as where the signal of Ctrl-C could
+    /// not be set up.
+    Stop(io::Error),
+}
+
+impl fmt::Display for RunError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Runtime(e) => write!(f, "cannot build the runtime of the server: {e}"),
+            Self::Listener(e) => write!(f, "cannot hand the listener to the runtime: {e}"),
+            Self::Stop(e) => write!(f, "cannot wait for the signal to stop: {e}"),
+        }
+    }
+}
+
+impl Error for RunError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Runtime(e) | Self::Listener(e) | Self::Stop(e) => Some(e),
+        }
+    }
+}
+
 /// Serves the started server until `stop` resolves, then gives the lock
 /// back. A connection that cannot be accepted is tried again and ends
-/// nothing. Fails where the listener cannot be handed to the runtime, and
-/// with the error of `stop` where `stop` resolves to one, after the
-/// listener closed.
+/// nothing. Fails with `Listener` where the listener cannot be handed to
+/// the runtime, and with `Stop` where `stop` resolves to an error, after
+/// the listener closed.
 pub async fn run(
     s: Started,
     stop: impl Future<Output = io::Result<()>> + Send + 'static,
-) -> io::Result<()> {
+) -> Result<(), RunError> {
     // Temporary: no route reads the state yet, so the run only keeps it
     // until the listener closed. The first route that reads the state
     // takes it from here as the router's state.
@@ -225,8 +255,8 @@ pub async fn run(
     } = s;
     // tokio takes a listener of the standard library only in non-blocking
     // mode.
-    listener.set_nonblocking(true)?;
-    let listener = tokio::net::TcpListener::from_std(listener)?;
+    listener.set_nonblocking(true).map_err(RunError::Listener)?;
+    let listener = tokio::net::TcpListener::from_std(listener).map_err(RunError::Listener)?;
     // The shutdown keeps the outcome of `stop`, so that a signal handler
     // that could not be set up still ends the run and is reported after
     // it. The receiver lives until the end of `run`, so the send cannot
@@ -235,15 +265,18 @@ pub async fn run(
     let shutdown = async move {
         outcome.send(stop.await).ok();
     };
-    // The router has no route yet, so every request gets 404.
+    // The router has no route yet, so every request gets 404. The serve
+    // retries a failed accept itself, and its error type stays for the
+    // listeners that it does not retry.
     axum::serve(listener, Router::new())
         .with_graceful_shutdown(shutdown)
-        .await?;
+        .await
+        .map_err(RunError::Listener)?;
     drop(loaded);
     // The lock is given back only after the listener closed, so that a new
     // server cannot bind while this one still answers.
     drop(lock);
     // The serve returns only after the shutdown ran, so its outcome is
     // there.
-    stopped.try_recv().unwrap_or(Ok(()))
+    stopped.try_recv().unwrap_or(Ok(())).map_err(RunError::Stop)
 }
