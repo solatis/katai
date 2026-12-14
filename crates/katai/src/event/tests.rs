@@ -835,10 +835,27 @@ proptest! {
         prop_assert_eq!(read_newest::<Tally>(TALLY, 1, v1).unwrap(), unlabelled);
         prop_assert_eq!(read_newest::<Tally>(TALLY, 2, v2.clone()).unwrap(), labelled());
         prop_assert_eq!(read_newest::<Tally>(TALLY, 3, v3).unwrap(), labelled());
+        // Each refusal carries the version that the line named.
         let refused_newer = read_newest::<Tally>(TALLY, newer, v2.clone()).unwrap_err();
-        prop_assert_eq!(case_of(&refused_newer), Case::NewerVersion);
+        prop_assert!(
+            matches!(&refused_newer, LineError::NewerVersion { version, .. } if *version == newer),
+            "{:?}",
+            refused_newer
+        );
         // Version 0 is the only version below the first.
-        let refused_below = read_newest::<Tally>(TALLY, 0, v2).unwrap_err();
-        prop_assert_eq!(case_of(&refused_below), Case::VersionBelowFirst);
+        let refused_below = read_newest::<Tally>(TALLY, 0, v2.clone()).unwrap_err();
+        prop_assert!(
+            matches!(&refused_below, LineError::VersionBelowFirst { version: 0, .. }),
+            "{:?}",
+            refused_below
+        );
+        // The data of version 2 has no `total`, so it is not the data of
+        // version 3.
+        let refused_data = read_newest::<Tally>(TALLY, 3, v2).unwrap_err();
+        prop_assert!(
+            matches!(&refused_data, LineError::NotTheKindsData { version: 3, .. }),
+            "{:?}",
+            refused_data
+        );
     }
 }
