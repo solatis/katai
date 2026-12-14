@@ -722,16 +722,21 @@ pub fn read_whole(place: &Path) -> Result<Option<Vec<u8>>, FoldersError> {
 /// `config.yaml`.
 const LOCK_SUFFIX: &str = ".lock";
 
+/// A lock that this process holds on the lock file of a place. Dropping
+/// it gives the lock back.
+#[derive(Debug)]
+pub struct HeldLock {
+    /// The open lock file. The system gives the lock back when this handle
+    /// closes, also after a crash, and nothing reads the field.
+    _file: File,
+}
+
 /// A file whose lock this process holds, with the bytes that it held when
 /// the lock was taken. Dropping it gives the lock back and writes nothing.
 #[derive(Debug)]
 pub struct LockedFile {
     place: PathBuf,
-    /// The open lock file. The system gives the lock back when this handle
-    /// closes, also after a crash. The lock file is never removed, because
-    /// a process that already waits would then hold the lock of the removed
-    /// file while a later one locks a new file.
-    lock: File,
+    lock: HeldLock,
     bytes: Option<Vec<u8>>,
 }
 
@@ -753,36 +758,49 @@ fn lock_not_taken(lock_file: &Path) -> impl FnOnce(io::Error) -> FoldersError + 
     }
 }
 
-/// Takes the lock of the file at `place` and reads the file, to change a
-/// file that another process may change too. The file need not exist. The
-/// caller decides on the returned bytes and then replaces the file or
-/// drops the value. `place` must hold no link, because the write would
-/// replace the link by a file. Fails with `FolderNotMade`, `LockNotTaken`
-/// or `Unreadable`.
-pub fn lock_for_edit(place: &Path) -> Result<LockedFile, FoldersError> {
-    // 1. We make the folder of the place, because the lock file lies in it.
-    // 2. We open the lock file and wait for its lock. The lock is a file of
-    //    its own, because the place itself is replaced by a rename, and a
-    //    lock on the old file would not hold for the new one. A thread that
-    //    still holds the lock of this place would wait for itself here.
-    // 3. We read the place under the lock, so that the caller decides on
-    //    what the last writer left.
-
-    // 1. make the folder
-    let folder = folder_of(place);
-    fs::create_dir_all(folder).map_err(not_made(folder))?;
-
-    // 2. open and lock the lock file
+/// Makes the folder of `place` and opens the lock file beside it, and
+/// returns the lock file's path and its open handle, which holds no lock
+/// yet. Fails with `FolderNotMade`, `FolderNotFlushed` or `LockNotTaken`.
+fn open_lock_file(place: &Path) -> Result<(PathBuf, File), FoldersError> {
+    // The lock file lies in the folder of the place, which may not exist
+    // yet, as on a first start. The folder must survive a crash, because
+    // later writes put files into it.
+    make_folder(folder_of(place))?;
     let lock_file = lock_file_of(place);
-    let lock = OpenOptions::new()
+    // The lock is a file of its own, because the place itself is replaced
+    // by a rename, and a lock on the old file would not hold for the new
+    // one.
+    let f = OpenOptions::new()
         .create(true)
+        // The lock file is never emptied or removed, because a process that
+        // already waits would then hold the lock of a removed file while a
+        // later one locks a new file.
         .truncate(false)
         .write(true)
         .open(&lock_file)
         .map_err(lock_not_taken(&lock_file))?;
-    lock.lock().map_err(lock_not_taken(&lock_file))?;
+    Ok((lock_file, f))
+}
 
-    // 3. read under the lock
+/// Takes the lock of the file at `place` and reads the file, to change a
+/// file that another process may change too. The file need not exist. The
+/// caller decides on the returned bytes and then replaces the file or
+/// drops the value. `place` must hold no link, because the write would
+/// replace the link by a file. Fails with `FolderNotMade`,
+/// `FolderNotFlushed`, `LockNotTaken` or `Unreadable`.
+pub fn lock_for_edit(place: &Path) -> Result<LockedFile, FoldersError> {
+    // 1. We open the lock file beside the place and wait for its lock. A
+    //    thread that still holds the lock of this place would wait for
+    //    itself here.
+    // 2. We read the place under the lock, so that the caller decides on
+    //    what the last writer left.
+
+    // 1. open and lock the lock file
+    let (lock_file, f) = open_lock_file(place)?;
+    f.lock().map_err(lock_not_taken(&lock_file))?;
+    let lock = HeldLock { _file: f };
+
+    // 2. read under the lock
     let bytes = read_whole(place)?;
     Ok(LockedFile {
         place: place.to_path_buf(),
