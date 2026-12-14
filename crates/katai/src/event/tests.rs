@@ -720,11 +720,11 @@ struct TallyV1 {
 
 impl KindVersion for TallyV1 {
     const VERSION: u32 = 1;
-    type Previous = NoEarlierVersion;
+    type Previous = NoPreviousVersion;
 }
 
-impl From<NoEarlierVersion> for TallyV1 {
-    fn from(n: NoEarlierVersion) -> Self {
+impl From<NoPreviousVersion> for TallyV1 {
+    fn from(n: NoPreviousVersion) -> Self {
         match n {}
     }
 }

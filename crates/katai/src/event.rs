@@ -350,7 +350,7 @@ pub const FIRST_VERSION: u32 = 1;
 /// `v`, and the version before it, which converts into it. The newest
 /// version is the kind's own type, and each older one is a frozen copy of
 /// the type as it was, beside the kind in its file below `event/` (ADR-5).
-/// A first version names `NoEarlierVersion` as the version before it.
+/// A first version names `NoPreviousVersion` as the version before it.
 pub trait KindVersion: DeserializeOwned {
     const VERSION: u32;
     type Previous: KindVersion + Into<Self>;
@@ -359,9 +359,9 @@ pub trait KindVersion: DeserializeOwned {
 /// The version before a kind's first version, which no line holds. It has
 /// no value, so no conversion into a first version ever runs.
 #[derive(Deserialize)]
-pub enum NoEarlierVersion {}
+pub enum NoPreviousVersion {}
 
-impl KindVersion for NoEarlierVersion {
+impl KindVersion for NoPreviousVersion {
     const VERSION: u32 = FIRST_VERSION - 1;
     type Previous = Self;
 }
@@ -506,7 +506,7 @@ pub(crate) fn read_newest<V: KindVersion>(
             }
         }),
         // Below the first version the chain has no type to read the line
-        // as, so the walk stops here and never reads `NoEarlierVersion`.
+        // as, so the walk stops here and never reads `NoPreviousVersion`.
         Ordering::Less if V::VERSION <= FIRST_VERSION => {
             Err(LineError::VersionBelowFirst { kind, version: v })
         }
