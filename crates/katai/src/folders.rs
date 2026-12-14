@@ -669,7 +669,7 @@ fn write_error(place: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 /// Fails with `Write`, and
 /// leaves no temporary file, where the temporary file cannot be written or
 /// the rename fails, as on Windows when another program holds the file
-/// open. The caller then writes the file again with its next change. Also
+/// open. Also
 /// fails with `Write` where the folder cannot be flushed after the rename,
 /// and then the new bytes lie at `place` but may not survive a crash.
 pub fn write_whole(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {

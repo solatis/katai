@@ -258,8 +258,8 @@ forgotten at a restart is in the server's memory alone.
   it reads and checks each log, builds the state, writes the events that
   a cleared session still owes and applies the files of the adapters
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), and
-  only then gives a reply to an adapter and writes the summaries. A
-  second start on the same files writes no new event.
+  only then gives a reply to an adapter. A second start on the same files
+  writes no new event.
 - **What the state holds** is where each unit and issue stands, the runs,
   the threads with their messages and replies and what is open, which
   session holds each thread, and what is on its way to a session.
@@ -316,46 +316,13 @@ forgotten at a restart is in the server's memory alone.
     names the file and the line. A step back to an older katai works for
     as long as the logs hold no event that the older one does not know.
 
-### The summaries
+### No state is written beside the logs
 
-The owner asked for something to look at beside the events: "We'll also
-want to be able to have metadata next to the events, I think, for quick
-inspection", and "some overall index of historical threads" (owner,
-2026-12-08). Both are the state, written out. In his words it is "a
-serialization of a projection".
-
-- **`thread.json` lies beside each log** and holds the thread as it
-  stands: its title, its unit and stage, the last step, each issue with
-  its state, the session that holds it, each message with what it asks
-  and whether it is open, each reply with its decision and where it is on
-  its way, and the id of the last event that it includes.
-- **`threads.jsonl` lies beside each folder `threads/`** and lists every
-  thread of that repository, one line each, also the ones that are long
-  finished: its number, its title, whether it is a unit and in which
-  stage, when it started, the id and the time of its last event, and
-  whether something in it waits for the owner. A thread's folder is its
-  number, so this file is where a person or an agent who lists the
-  repository's folder reads which thread is which, and finds a thread of
-  last month.
-- **The server writes them and never reads them.** The owner picked "Only
-  written". After an event of a thread the server writes that thread's
-  `thread.json` whole, and `threads.jsonl` whole where a line changed.
-  Where events come faster than it writes, it writes once for several.
-  At its start, when it has read the logs, it writes every summary again.
-  Each names the id of its last event, and `threads.jsonl` names in
-  its first line the id of the last event of all, so a reader who
-  compares it with a log sees how fresh it is.
-- **A summary holds what the events say, and nothing that is in memory
-  alone.** A reply is queued, handed, read or refused there, and never given.
-- **How far a summary can be behind.** By the events that the server has
-  not written out yet, which is one event on a quiet machine and more on
-  a slow disk. A reply that is on the disk is in its log whatever the
-  summary says. A summary that the server could not write is written at
-  the next event, and the server's output says that it failed.
-- **A thread that is damaged** has a `thread.json` that says so and names
-  the line, and `threads.jsonl` lists it as damaged.
-- A summary that is wrong or missing changes nothing that the server
-  does, because the server builds its state from the logs alone.
+- **The logs are the only state on disk.** No file beside a log holds the
+  state written out, for a thread or for a list of threads. A person or a
+  session reads where a thread stands with `katai thread view`, and which
+  thread a folder holds with `katai thread list`, both from the state in
+  the server's memory (owner, 2026-12-14).
 
 ### The files
 
@@ -373,14 +340,13 @@ serialization of a projection".
   2026-12-09).
 - **No path holds a name.** A thread has a title
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)), which the
-  owner can change, and the title stands in `thread.json` and in
-  `threads.jsonl` and in no folder's name. So a rename moves nothing, and
-  a path that katai printed works for good. The tools that the owner
-  compared keep it the same way: each names what it stores by an id, and
-  keeps the name as data inside.
+  owner can change, and the title stands in the thread's log and in no
+  folder's name. So a rename moves nothing, and a path that katai printed
+  works for good. The tools that the owner compared keep it the same way:
+  each names what it stores by an id, and keeps the name as data inside.
 - **Every thread's folder has the same parts**: `events.jsonl`,
-  `thread.json`, `messages/` with the documents and the replies, and
-  `drafts/`. A unit's folder holds the unit's documents beside them.
+  `messages/` with the documents and the replies, and `drafts/`. A unit's
+  folder holds the unit's documents beside them.
 - **A file that an event names is on the disk before the event.** The
   document of a message, the text of each of its embeds and the bytes of
   a figure are files beside each other, and the event of the post names
@@ -454,8 +420,8 @@ serialization of a projection".
   document of the unit's folder that changed since its last kept copy
   into `versions/<number>-<stage>-<step>/`, as in the first katai, so
   that a later analysis and a reader can open a version by its path. The
-  log, the summary, the drafts, the messages and the versions themselves
-  are not copied: a message never changes after its post. The number is
+  log, the drafts, the messages and the versions themselves are not
+  copied: a message never changes after its post. The number is
   one more than the highest folder that `versions/` holds, and a call
   that finds nothing changed makes no folder. The event of the step or of
   the post then names every document of the unit as it stood: for each,
@@ -554,12 +520,24 @@ serialization of a projection".
   have to be kept in step.
 - The same events as the rows of one table in a database. Rejected by the
   owner's pick: a person and an agent read lines of JSON with any tool.
-- A server that starts from the summaries and reads a log only when its
-  thread is opened or its summary is behind its log. It starts faster
-  with many threads. Rejected by the owner, who picked "Only written": a
-  summary that a build with a fault wrote would stay wrong until it is
-  built again, and the read of every log is fast enough. It comes back
-  with a start that he finds slow, and the summaries are there for it.
+- Summaries beside the logs: `thread.json` in each thread's folder, with
+  the thread as it stands, and `threads.jsonl` beside each folder
+  `threads/`, with one line per thread, which the server would write
+  after each event and at each start and never read. The owner had asked
+  for "metadata next to the events, I think, for quick inspection" and
+  "some overall index of historical threads" (owner, 2026-12-08), and
+  this record held them for some days. Rejected by the owner
+  (2026-12-14), who expects every reader to go through the `katai`
+  command: `threads.jsonl` follows from the files `thread.json`, and a
+  summary is wrong exactly when the state that it writes out has a fault,
+  which is when someone reads beside the server. Because they would be
+  written again at each start, they can come later without a migration.
+- A server that starts from a copy of the state written beside the logs,
+  and reads a log only when its thread is opened or the copy is behind
+  its log. It starts faster with many threads. Rejected by the owner: a
+  copy that a build with a fault wrote would stay wrong until it is built
+  again, and the read of every log is fast enough. It comes back with a
+  start that he finds slow.
 - A folder that carries the thread's name and is renamed when the name
   comes or changes, as `threads/0041-feed-paging/`. An earlier form of
   this record renamed the folder of a seed's run to the folder of its
@@ -571,9 +549,9 @@ serialization of a projection".
 - Links by name beside the folders, as `by-name/0041-feed-paging`, which
   the owner picked first and this record held for some hours. Rejected by
   him: they rest on what a filesystem offers, which differs on Windows,
-  and a file already says the same.
-- A file per name that points to the folder. Rejected: it repeats a line
-  of `threads.jsonl`.
+  and `katai thread list` already says the same.
+- A file per name that points to the folder. Rejected: it repeats what
+  `katai thread list` says.
 - A random short id for a thread, as `7c3f9a`. It is found by a search
   and needs no counting. Rejected by the owner, who picked
   the number: the folders then sort by age.
@@ -617,8 +595,8 @@ serialization of a projection".
   tests only, no pollution of global namespaces".
 - A clear of a session as one event, with the threads that follow it
   worked out from the order of the numbers, which this record held for an
-  hour. Rejected after an attack: the log and the summary of a unit would
-  not say who held its thread after a clear.
+  hour. Rejected after an attack: the log of a unit would not say who
+  held its thread after a clear.
 - Numbers that an event of the root log reserves ahead, in
   blocks, so that none is ever given twice, which this record held after
   Codex's attack on a number that was one more than the highest in the
@@ -681,16 +659,14 @@ serialization of a projection".
   happened. A person, a session and the postmortem read it with any tool.
 - The form of an event is read by more than the program. A session that
   reads a log by itself depends on that form, and a release can change
-  it, and so can the form of a summary. The skills name the commands that
-  view a thread as the way to read it, and the log and the summary as
-  what is there beside them.
+  it. The skills name the commands that view a thread as the way to read
+  it, and the log as what is there beside them.
 - The server reads every log at each start, and holds the state of every
   thread in memory. A scratch run read 1,000 logs of 150 events each,
   58 MB, in 0.29 seconds in Python. That says little about a start as a
   whole. The issue that builds the server measures it in Rust: the walk
-  of the folders, the typed events, the state, the summaries written
-  again, the memory at its peak, and a post and a reply on a disk that is
-  slow to sync.
+  of the folders, the typed events, the state, the memory at its peak,
+  and a post and a reply on a disk that is slow to sync.
 - Every event waits for the disk before its answer. A reply and a step
   are as slow as one sync of the disk.
 - No list on the web is a query. Each is code over the state in memory.
@@ -739,11 +715,10 @@ serialization of a projection".
   was made**: the server stopped and no session at work, or a snapshot of
   the filesystem. A copy of a running folder can hold an event without
   its file. The settings lie in another folder and are copied apart, and
-  so is a worktree with work that is not committed. The summaries are
-  made again at a start. `server.json`, `install.json`, the files of the
-  adapters and how a session is reached belong to the machine, so a copy
-  on a second machine is for reading, and a server there reaches no
-  session of the first.
+  so is a worktree with work that is not committed. `server.json`,
+  `install.json`, the files of the adapters and how a session is reached
+  belong to the machine, so a copy on a second machine is for reading,
+  and a server there reaches no session of the first.
 - The data folder lies on a disk of the machine. A lock that is not seen
   by a second machine, as on some shared filesystems, and a rename that
   is no single step are not supported, and the server does not fall back
@@ -751,10 +726,10 @@ serialization of a projection".
 - **On Windows** a log is the same file as on every other system: a line
   ends with a line feed alone, and a path that an event names has forward
   slashes. A rename onto a file that another program holds open fails on
-  Windows. A file that is written beside its place and renamed, such as a
-  summary, is therefore written again with its next change where the
-  rename failed, and a log is never renamed. A test that holds a file open
-  and renames onto it runs on Windows in CI.
+  Windows. A file that is written beside its place and renamed, such as
+  the settings file, is therefore not written where the rename failed,
+  and the change that wrote it fails. A log is never renamed. A test that
+  holds a file open and renames onto it runs on Windows in CI.
 - The frozen type of each old version of a kind, and its conversion into
   the next version, stay in the program for as long as a log may hold
   such an event, which is for good.
@@ -770,9 +745,9 @@ serialization of a projection".
   renames one of those lines. Asked, he picked the program as the home of
   the state (owner, 2026-12-08).
 - The folders of threads are numbers. Someone who lists a repository's
-  folder sees `threads/` and `threads.jsonl` side by side, and the file
-  says which number is which thread. Nothing in the storage rests on a
-  link or on another feature of one filesystem.
+  folder sees numbers, and `katai thread list` says which number is which
+  thread. Nothing in the storage rests on a link or on another feature of
+  one filesystem.
 - Two seeds in one checkout each have a thread and a run of their own,
   where the first katai's second seed overwrote the first one's run file.
 - A Codex session that was cleared in the middle of a seed has a new id
