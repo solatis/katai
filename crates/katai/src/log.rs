@@ -137,8 +137,8 @@ impl Error for LogError {
 /// A log that takes events. `L` is `RootLog` or `ThreadLog` and decides
 /// which kinds `append` takes. Only `open_log` makes one, and `append`
 /// gives it back only after a line that is on the disk, so a log whose
-/// write failed takes no event until its projection caught up and the log
-/// was opened again (ADR-5).
+/// write failed takes no event until it was read again up to its last
+/// whole line and opened again (ADR-5).
 #[derive(Debug)]
 pub struct OpenLog<L> {
     place: PathBuf,
@@ -350,9 +350,10 @@ fn cut_after(place: &Path, offset: u64) -> Result<Option<Cut>, LogError> {
             });
         }
     };
-    // A log that ends with a line feed is not written at all, so the open
-    // of a log that was written whole changes no file, as at a second start
-    // of the server.
+    // Where nothing follows the offset, as in a log whose last line ends
+    // with its line feed, the file is not written, so a second start of the
+    // server changes no file. Only a file that someone shortened after the
+    // read is shorter than the offset, and it has nothing to cut either.
     if length <= offset {
         return Ok(None);
     }
@@ -364,9 +365,10 @@ fn cut_after(place: &Path, offset: u64) -> Result<Option<Cut>, LogError> {
 }
 
 /// Opens the log `log` at `place`, whose folder exists, for writes: cuts
-/// what follows `offset`, the offset after the last whole line that its
-/// projection read, and returns the log for the next event with the cut.
-/// A log that is not there is made. Fails with `NotCut` or `NotOpened`.
+/// what follows `offset`, which `read_after` returned as the offset after
+/// the last whole line of the log, and returns the log for the next event
+/// with the cut. A log that is not there is made. Fails with `NotCut` or
+/// `NotOpened`.
 pub fn open_log<L: Log>(
     place: &Path,
     log: L,
@@ -376,14 +378,15 @@ pub fn open_log<L: Log>(
     //    without a line feed that the read stopped before. The server never
     //    answered for its event, so nothing relied on it (ADR-5).
     // 2. We open the file to append, and make it where it was not there.
-    //    A thread's folder is made by the claim of its number, so a log
-    //    whose folder is missing is not opened.
+    //    `claim_thread_folder` makes a thread's folder when the thread gets
+    //    its number, so a log whose folder is missing is not opened.
 
     // 1. cut after the last whole line
     let cut = cut_after(place, offset)?;
 
     // 2. open to append
-    // A log with no whole line holds no event.
+    // An offset of 0 means that the read found no whole line, so the log
+    // holds no event.
     let file = open_to_append(place, offset == 0)?;
     let open = OpenLog {
         place: place.to_path_buf(),
