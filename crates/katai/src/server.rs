@@ -147,7 +147,9 @@ pub struct Started {
 /// data folder's lock, reads every log, binds the listener and writes the
 /// record. Fails with `AlreadyRunning` where another server holds the
 /// lock, and with `Settings`, `Folders`, `State` or `Bind` where a step
-/// fails, and then writes no record.
+/// fails. A failed start writes no record, except where the flush of the
+/// data folder after the record's rename fails, which leaves the new
+/// record in place.
 pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     // The start reads and checks everything before it listens, so that a
     // server that answers has its lock and its state.
@@ -204,8 +206,10 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
 }
 
 /// Serves the started server until `stop` resolves, then gives the lock
-/// back. Fails where the listener fails, and with the error of `stop`
-/// where `stop` resolves to one, after the listener closed.
+/// back. A connection that cannot be accepted is tried again and ends
+/// nothing. Fails where the listener cannot be handed to the runtime, and
+/// with the error of `stop` where `stop` resolves to one, after the
+/// listener closed.
 pub async fn run(
     s: Started,
     stop: impl Future<Output = io::Result<()>> + Send + 'static,
