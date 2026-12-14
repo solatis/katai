@@ -332,24 +332,47 @@ impl Log for ThreadLog {
     }
 }
 
-/// Every kind of event, each with its data. A kind that a part of the
-/// program adds gets its type in the file below `event/` that holds the
-/// kinds about its subject, such as `repository.rs`, and a case here, in
-/// `Event::from_data` and in `Recorded::to_line`.
+/// Every kind of event, each with its data in its newest version. A kind
+/// that a part of the program adds gets its type in the file below
+/// `event/` that holds the kinds about its subject, such as
+/// `repository.rs`, with the frozen types of its older versions beside it,
+/// and a case here, in `Event::from_data` and in `Recorded::to_line`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     RepositorySeen(RepositorySeen),
     ThreadStarted(ThreadStarted),
 }
 
-/// What every kind of event has: the name that a line of a log carries in
-/// `kind`, the version of the kind's data, which the line carries in `v`,
-/// and the log that it belongs in (ADR-5). A kind is written as a JSON
-/// object, under `data`. A command makes a kind with its data, and the
-/// log turns it into a `Recorded` event.
-pub trait Kind: Serialize + DeserializeOwned + Into<Event> {
-    const NAME: &'static str;
+/// The version that every kind starts at.
+pub const FIRST_VERSION: u32 = 1;
+
+/// One version of the data of a kind: its number, which a line carries in
+/// `v`, and the version before it, which converts into it. The newest
+/// version is the kind's own type, and each older one is a frozen copy of
+/// the type as it was, beside the kind in its file below `event/` (ADR-5).
+/// A first version names `NoEarlierVersion` as the version before it.
+pub trait KindVersion: DeserializeOwned {
     const VERSION: u32;
+    type Previous: KindVersion + Into<Self>;
+}
+
+/// The version before a kind's first version, which no line holds. It has
+/// no value, so no conversion into a first version ever runs.
+#[derive(Deserialize)]
+pub enum NoEarlierVersion {}
+
+impl KindVersion for NoEarlierVersion {
+    const VERSION: u32 = FIRST_VERSION - 1;
+    type Previous = Self;
+}
+
+/// What every kind of event has beside its versions: the name that a line
+/// of a log carries in `kind`, and the log that it belongs in (ADR-5). A
+/// kind is written as a JSON object, under `data`, in its newest version.
+/// A command makes a kind with its data, and the log turns it into a
+/// `Recorded` event.
+pub trait Kind: KindVersion + Serialize + Into<Event> {
+    const NAME: &'static str;
     type Log: Log;
 }
 
