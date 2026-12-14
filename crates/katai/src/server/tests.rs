@@ -43,8 +43,8 @@ fn status_line(address: SocketAddr) -> String {
 
 #[test]
 fn start_holds_the_data_folder_until_the_server_stops() {
-    // One home goes through three starts, and the second one's outcome
-    // depends on the first still running.
+    // One home goes through four starts, and the outcome of the second and
+    // the third depends on the first still running.
     //
     // 1. We start a server and read its record, which names the address
     //    that the listener bound. The settings name port 0, so an address
@@ -60,8 +60,8 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     // 4. We stop it through a stop future that resolves to an error, as a
     //    signal handler that cannot be set up does, and the run returns
     //    that error.
-    // 5. We add `public_url` to the settings, and a third start on the
-    //    same home succeeds and gives that URL as its address.
+    // 5. We add `public_url` to the settings, and a last start on the same
+    //    home succeeds and gives that URL as its address.
 
     // 1. start and read the record
     let (_tmp, f) = a_home(BIND_ANY_PORT);
@@ -123,8 +123,8 @@ fn start_holds_the_data_folder_until_the_server_stops() {
         format!("{BIND_ANY_PORT}  public_url: {url}\n"),
     )
     .unwrap();
-    let third = start(&f).unwrap();
-    assert_eq!(third.printed_address, url);
+    let last = start(&f).unwrap();
+    assert_eq!(last.printed_address, url);
 }
 
 /// Makes the folder of `place` and copies the curated log `name` there.
@@ -147,12 +147,13 @@ fn start_gives_one_warning_per_finding_of_the_logs() {
     // The lines of `missing-file.jsonl` name thread 41, and a log whose
     // lines name another thread than its folder cannot be read, so it goes
     // into the folder of thread 41. It names `messages/gone.md`, which is
-    // not there. The lines of `unreadable-line.jsonl` belong to the root
-    // log, so thread 43 cannot read them whatever its number.
+    // not there.
     let (gone, without_log, unreadable) =
         (thread_of_feed(41), thread_of_feed(42), thread_of_feed(43));
     put_fixture("missing-file.jsonl", &thread_log_place(data, &gone));
     fs::create_dir_all(thread_folder(data, &without_log)).unwrap();
+    // The lines of `unreadable-line.jsonl` belong to the root log, so
+    // thread 43 cannot read them whatever its number.
     put_fixture(
         "unreadable-line.jsonl",
         &thread_log_place(data, &unreadable),
