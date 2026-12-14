@@ -2,10 +2,10 @@
 //! projection of the events: each log has a `Projection`, and `catch_up`
 //! reads the lines after its offset and applies each event through
 //! `apply`, which takes the state and one recorded event and returns the
-//! state. A start is one call of `load_state`, which catches each
-//! projection up from the first line of its log. A thread stands where its
-//! log was read and holds the event that starts it. The state keeps the id
-//! of that event.
+//! state. The server's start is one call of `load_state`, which catches
+//! each projection up from the first line of its log. A thread stands, as
+//! `ThreadState::Standing`, once its log holds the event that starts it,
+//! and the state keeps the id of that event.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -59,8 +59,9 @@ pub struct State {
 }
 
 /// Applies one recorded event to the state and returns the state. It
-/// writes no file and sends nothing to a session or a page. Every event
-/// reaches it through `catch_up`, at a start and after an append (ADR-5).
+/// writes no file and sends nothing to a session or a page. Only
+/// `catch_up` calls it, so that every event reaches the state from its log
+/// on the disk (ADR-5).
 fn apply(mut s: State, e: &Recorded) -> State {
     // The thread of an event is the one that its line names under `meta`,
     // and an event of the root log names none.
@@ -197,7 +198,7 @@ impl<L> Projection<L> {
     }
 }
 
-/// What a catch-up gives beside the state: the projection moved past the
+/// What `catch_up` gives beside the state: the projection moved past the
 /// lines that it read and each file that an event of the lines names and
 /// that is gone, or the error of the read.
 pub type CaughtUp<L> = Result<(Projection<L>, Vec<MissingFile>), LogError>;
@@ -256,9 +257,9 @@ pub struct MissingFileOf {
     pub file: MissingFile,
 }
 
-/// What a start gives: the state, each log with its projection, and what
-/// the start has to say about what it found, which its caller prints as
-/// warnings. Each log stays open for writes, and its projection keeps its
+/// What `load_state` gives at the server's start: the state, each log with
+/// its projection, and what the start has to say about what it found,
+/// which its caller prints as warnings. Each log stays open for writes, and its projection keeps its
 /// offset, so that the next event of a log is read from where the last one
 /// ended.
 #[derive(Debug)]
@@ -342,9 +343,9 @@ fn with_thread(
         // Any other failure of the read damages this thread alone. None of
         // the log's events is applied, so the thread never shows as
         // standing at an older moment. An unknown kind and a version below
-        // the first are such failures too. ADR-5 stops a start for a newer
-        // version alone, and one line of an unknown kind would otherwise
-        // stop every thread.
+        // the first are such failures too. ADR-5 stops a start only for a
+        // newer version. A line of an unknown kind damages its thread alone,
+        // because it would otherwise stop every thread.
         Err(e) => {
             l.state.threads.insert(t, ThreadState::Damaged(e));
             return Ok(l);
