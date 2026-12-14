@@ -710,3 +710,135 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
     );
     assert_eq!(String::from_utf8(r.to_line().unwrap()).unwrap(), expected);
 }
+
+/// Version 1 of `tally`, a kind that exists only in these tests: a count.
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TallyV1 {
+    count: u32,
+}
+
+impl KindVersion for TallyV1 {
+    const VERSION: u32 = 1;
+    type Previous = NoEarlierVersion;
+}
+
+impl From<NoEarlierVersion> for TallyV1 {
+    fn from(n: NoEarlierVersion) -> Self {
+        match n {}
+    }
+}
+
+/// Version 2 of `tally`, which adds a label to the count.
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TallyV2 {
+    count: u32,
+    label: String,
+}
+
+impl KindVersion for TallyV2 {
+    const VERSION: u32 = 2;
+    type Previous = TallyV1;
+}
+
+impl From<TallyV1> for TallyV2 {
+    fn from(t: TallyV1) -> Self {
+        Self {
+            count: t.count,
+            label: String::new(),
+        }
+    }
+}
+
+/// The newest version of `tally`, version 3, whose count is a `total` of
+/// 64 bits.
+#[derive(Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Tally {
+    total: u64,
+    label: String,
+}
+
+impl KindVersion for Tally {
+    const VERSION: u32 = 3;
+    type Previous = TallyV2;
+}
+
+impl From<TallyV2> for Tally {
+    fn from(t: TallyV2) -> Self {
+        Self {
+            total: u64::from(t.count),
+            label: t.label,
+        }
+    }
+}
+
+/// The name of the kind that exists only in these tests.
+const TALLY: &str = "tally";
+
+#[test]
+fn a_log_of_three_versions_reads_as_the_newest() {
+    let place = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join("logs")
+        .join("three-versions-of-a-test-kind.jsonl");
+    let text = std::fs::read_to_string(place).unwrap();
+    let got: Vec<Tally> = text
+        .lines()
+        .map(|line| {
+            let l: LineIn = serde_json::from_str(line).unwrap();
+            read_newest::<Tally>(TALLY, l.v, l.data).unwrap()
+        })
+        .collect();
+    // The file holds version 1 with the count 4, version 2 with the count 5
+    // and the label `b`, and version 3 with the total 6 and the label `c`.
+    // A count of version 1 has no label, so it reads with an empty one.
+    let expected = vec![
+        Tally {
+            total: 4,
+            label: String::new(),
+        },
+        Tally {
+            total: 5,
+            label: "b".to_owned(),
+        },
+        Tally {
+            total: 6,
+            label: "c".to_owned(),
+        },
+    ];
+    assert_eq!(got, expected);
+}
+
+/// Returns the object that `json!` built, as the data of a line.
+fn data_of(v: &Value) -> Map<String, Value> {
+    v.as_object().unwrap().clone()
+}
+
+proptest! {
+    #[test]
+    fn a_drawn_version_reads_as_the_newest_or_is_refused(
+        count in any::<u32>(),
+        label in "[a-z]{0,8}",
+        newer in 4..=u32::MAX,
+    ) {
+        let total = u64::from(count);
+        let v1 = data_of(&serde_json::json!({ "count": count }));
+        let v2 = data_of(&serde_json::json!({ "count": count, "label": label }));
+        let v3 = data_of(&serde_json::json!({ "total": total, "label": label }));
+        // Each expected `Tally` is written from the drawn values, with no
+        // call of a step, so a step that drops or changes a field fails
+        // here.
+        let unlabelled = Tally { total, label: String::new() };
+        let labelled = || Tally { total, label: label.clone() };
+        prop_assert_eq!(read_newest::<Tally>(TALLY, 1, v1).unwrap(), unlabelled);
+        prop_assert_eq!(read_newest::<Tally>(TALLY, 2, v2.clone()).unwrap(), labelled());
+        prop_assert_eq!(read_newest::<Tally>(TALLY, 3, v3).unwrap(), labelled());
+        let refused_newer = read_newest::<Tally>(TALLY, newer, v2.clone()).unwrap_err();
+        prop_assert_eq!(case_of(&refused_newer), Case::NewerVersion);
+        // Version 0 is the only version below the first.
+        let refused_below = read_newest::<Tally>(TALLY, 0, v2).unwrap_err();
+        prop_assert_eq!(case_of(&refused_below), Case::VersionBelowFirst);
+    }
+}
