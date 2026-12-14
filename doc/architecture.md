@@ -43,7 +43,8 @@ for each system.
 ```
 <data>/
   events.jsonl                           the root log, what belongs to no thread: repositories and sessions
-  server.json                            the running server: its process, address and build
+  server.json                            the server that started last: its process, address and version
+  server.json.lock                       the lock that keeps a second server from the data folder, which is never removed
   install.json                           what `katai install` wrote, with a hash per file
   spool/                                 what an adapter told while no server took it
   repos/feed-518cce/                     a repository: the name of its main checkout's folder and six hex characters of the SHA-256 of that checkout's resolved path
@@ -109,9 +110,11 @@ The files below `<data>` are laid out the same on each system.
   nothing
   ([0007](adr/0007-one-server-per-user-is-started-by-the-user.md)).
   It alone writes the logs.
-- **The state** is in the server's memory. It is built from the logs of
-  events, one per thread, which lie in the folders of the threads and the
-  units beside their documents. There is no database
+- **The state** is in the server's memory. Each log of events has a
+  projection, which reads the log's events from its file into the state,
+  from the first line at the start and from where it stopped after each
+  append. There is one log per thread, which lies in the folder of the
+  thread or the unit beside its documents. There is no database
   ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - **The steps** are a table per stage with the texts of the stage
   ([0010](adr/0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md)).
