@@ -2,9 +2,8 @@
 //! and a real socket on the loopback address.
 
 use super::*;
-use crate::folders::{
-    GivenPaths, ThreadKey, katai_folders, read_overrides, root_log_place, thread_log_place,
-};
+use crate::event::tests::{copy_fixture, thread_of_feed};
+use crate::folders::{GivenPaths, katai_folders, read_overrides, root_log_place, thread_log_place};
 use std::any::Any;
 use std::fs;
 use std::io::{Read as _, Write as _};
@@ -110,24 +109,10 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     assert_eq!(third.printed_address, url);
 }
 
-/// Copies the curated log `name` of `fixtures/logs/` to `place`, and makes
-/// the folder of `place` first.
-fn copy_fixture(name: &str, place: &Path) {
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("fixtures")
-        .join("logs")
-        .join(name);
+/// Makes the folder of `place` and copies the curated log `name` there.
+fn put_fixture(name: &str, place: &Path) {
     fs::create_dir_all(folder_of(place)).unwrap();
-    fs::copy(fixture, place).unwrap();
-}
-
-/// Names the thread `number` of the repository whose folder is named
-/// `feed-518cce`, which the curated logs name.
-fn thread_of_feed(number: u32) -> ThreadKey {
-    ThreadKey {
-        repository: "feed-518cce".to_owned(),
-        number,
-    }
+    copy_fixture(name, place);
 }
 
 #[test]
@@ -139,13 +124,13 @@ fn start_gives_one_warning_per_finding_of_the_logs() {
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let data = f.data_folder();
     // The root log was cut in the middle of its last line.
-    copy_fixture("cut-mid-line.jsonl", &root_log_place(data));
+    put_fixture("cut-mid-line.jsonl", &root_log_place(data));
     // The log of thread 41 names `messages/gone.md`, which is not there.
     let (gone, without_log, unreadable) =
         (thread_of_feed(41), thread_of_feed(42), thread_of_feed(43));
-    copy_fixture("missing-file.jsonl", &thread_log_place(data, &gone));
+    put_fixture("missing-file.jsonl", &thread_log_place(data, &gone));
     fs::create_dir_all(thread_folder(data, &without_log)).unwrap();
-    copy_fixture(
+    put_fixture(
         "unreadable-line.jsonl",
         &thread_log_place(data, &unreadable),
     );
@@ -230,7 +215,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
         (
             "a root log with a line that cannot be read",
             |f| {
-                copy_fixture("unreadable-line.jsonl", &root_log_place(f.data_folder()));
+                put_fixture("unreadable-line.jsonl", &root_log_place(f.data_folder()));
                 None
             },
             Failed::State,

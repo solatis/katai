@@ -69,6 +69,29 @@ pub(crate) fn a_thread_key() -> impl Strategy<Value = ThreadKey> {
         .prop_map(|(repository, number)| ThreadKey { repository, number })
 }
 
+/// Names the thread `number` of a repository whose folder is named
+/// `feed-518cce`, which the curated logs of `fixtures/logs/` name. The
+/// name has the form of a repository's folder, and no test depends on its
+/// hex characters.
+pub(crate) fn thread_of_feed(number: u32) -> ThreadKey {
+    ThreadKey {
+        repository: "feed-518cce".to_owned(),
+        number,
+    }
+}
+
+/// Copies the curated log `name` of `fixtures/logs/` to `place`, whose
+/// folder exists, and returns its bytes.
+pub(crate) fn copy_fixture(name: &str, place: &Path) -> Vec<u8> {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join("logs")
+        .join(name);
+    let bytes = std::fs::read(fixture).unwrap();
+    std::fs::write(place, &bytes).unwrap();
+    bytes
+}
+
 fn an_effort() -> impl Strategy<Value = Effort> {
     prop::sample::select(vec![
         Effort::None,

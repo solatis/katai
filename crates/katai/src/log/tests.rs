@@ -3,7 +3,7 @@
 use super::*;
 use crate::event::tests::{
     AnyLog, MAX_FILES, a_cause, a_recorded, a_resolved_path, a_thread_key, a_time, an_agent,
-    drawn_event, drawn_root_event, drawn_thread_event,
+    copy_fixture, drawn_event, drawn_root_event, drawn_thread_event, thread_of_feed,
 };
 use crate::event::{Event, ThreadStarted};
 use crate::folders::{
@@ -205,16 +205,6 @@ proptest! {
     }
 }
 
-/// Names the thread `number` of a repository whose folder is named
-/// `feed-518cce`. The name has the form of a repository's folder, and no
-/// test depends on its hex characters.
-fn thread_of_feed(number: u32) -> ThreadKey {
-    ThreadKey {
-        repository: "feed-518cce".to_owned(),
-        number,
-    }
-}
-
 #[test]
 fn a_thread_log_without_its_folder_is_not_opened_on_disk() {
     let tmp = TempDir::new().unwrap();
@@ -225,17 +215,6 @@ fn a_thread_log_without_its_folder_is_not_opened_on_disk() {
     ));
     // The open makes no folder for a thread that nobody claimed.
     assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0);
-}
-
-/// Copies the curated log `name` to `place`, and returns its bytes.
-fn copy_fixture(name: &str, place: &Path) -> Vec<u8> {
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("fixtures")
-        .join("logs")
-        .join(name);
-    let bytes = fs::read(fixture).unwrap();
-    fs::write(place, &bytes).unwrap();
-    bytes
 }
 
 /// Makes the folder of thread 41 of `feed-518cce` in a temporary data

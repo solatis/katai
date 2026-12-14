@@ -3,7 +3,9 @@
 //! temporary data folder.
 
 use super::*;
-use crate::event::tests::{a_recorded, a_thread_key, drawn_root_event, drawn_thread_event};
+use crate::event::tests::{
+    a_recorded, a_thread_key, drawn_root_event, drawn_thread_event, thread_of_feed,
+};
 use crate::event::{FilePath, FileRef, Meta, Sha256Hex, ThreadStarted};
 use crate::folders::thread_folder;
 use crate::log::Origin;
@@ -253,15 +255,6 @@ proptest! {
         prop_assert_eq!(started_ids(&second.state), started_ids(&first.state));
         prop_assert!(second.cuts.is_empty());
         prop_assert_eq!(snapshot(&data), after_first);
-    }
-}
-
-/// Names the thread `number` of a repository whose folder is named
-/// `feed-518cce`.
-fn thread_of_feed(number: u32) -> ThreadKey {
-    ThreadKey {
-        repository: "feed-518cce".to_owned(),
-        number,
     }
 }
 
