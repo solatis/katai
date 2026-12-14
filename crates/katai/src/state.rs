@@ -326,12 +326,11 @@ fn with_thread(
         }
         ThreadLogRead::Present(p) => p,
     };
+    let place = p.place.clone();
     let (state, caught_up) = catch_up(mem::take(&mut l.state), &p);
     l.state = state;
-    // The log is opened for writes only after its lines were read, so that
-    // the cut drops only what the projection did not apply.
-    let opened = caught_up.and_then(|(p, missing)| Ok((follow(p)?, missing)));
-    match opened {
+    let (p, missing) = match caught_up {
+        Ok(read) => read,
         // A log of a newer katai ends the start, because this program
         // would show the thread wrong.
         Err(
@@ -340,17 +339,29 @@ fn with_thread(
                 ..
             },
         ) => return Err(StateError::NewerVersion { thread: t, source }),
-        // Any other failure damages this thread alone. Where the read
-        // failed, none of the log's events is applied, so the thread never
-        // shows as standing at an older moment. An unknown kind and a
-        // version below the first are such failures too. ADR-5 stops a
-        // start for a newer version alone, and one line of an unknown kind
-        // would otherwise stop every thread.
+        // Any other failure of the read damages this thread alone. None of
+        // the log's events is applied, so the thread never shows as
+        // standing at an older moment. An unknown kind and a version below
+        // the first are such failures too. ADR-5 stops a start for a newer
+        // version alone, and one line of an unknown kind would otherwise
+        // stop every thread.
         Err(e) => {
             l.state.threads.insert(t, ThreadState::Damaged(e));
+            return Ok(l);
         }
-        Ok(((followed, cut), missing)) => {
-            report_log(&mut l, followed.log.place(), cut, missing);
+    };
+    // The log is opened for writes only after its lines were read, so that
+    // the cut drops only what the projection did not apply.
+    match follow(p) {
+        // A log that cannot be cut or opened damages its thread, which then
+        // takes no event. The files that its read found missing are still
+        // reported.
+        Err(e) => {
+            report_log(&mut l, &place, None, missing);
+            l.state.threads.insert(t, ThreadState::Damaged(e));
+        }
+        Ok((followed, cut)) => {
+            report_log(&mut l, &place, cut, missing);
             // The log stays open where its thread now stands. A log whose
             // events start no thread, as one that was cut back to nothing,
             // is closed, and the start reports its folder.

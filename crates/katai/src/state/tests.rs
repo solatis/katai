@@ -857,3 +857,36 @@ fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
         });
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_log_that_cannot_be_cut_damages_its_thread_and_reports_its_missing_files_on_disk() {
+    use std::os::unix::fs::PermissionsExt;
+    // The log of thread 1 reads, names a file that is gone, and ends with
+    // half a line. The log may only be read, so the cut of the half line
+    // fails after the read.
+    let tmp = TempDir::new().unwrap();
+    let data = tmp.path();
+    let t = thread_of_feed(1);
+    let place = thread_log_place(data, &t);
+    let gone = FileRef {
+        path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
+        size: 3,
+        sha256: Sha256Hex::of(b"abc"),
+    };
+    write_log(&place, &[a_thread_started(&t, vec![gone])], HALF_A_LINE);
+    fs::set_permissions(&place, fs::Permissions::from_mode(0o444)).unwrap();
+    // A user whom the rights do not stop, as root in a container, can cut
+    // the log, and the test has nothing to show.
+    if fs::OpenOptions::new().write(true).open(&place).is_ok() {
+        return;
+    }
+    let l = load_state(data).unwrap();
+    assert_eq!(stands(&l, &t), Stands::Damaged);
+    let expected = Reports {
+        missing: true,
+        ..Reports::default()
+    };
+    assert_eq!(reports(&l, &t, &place), expected);
+    assert!(!l.threads.contains_key(&t));
+}
