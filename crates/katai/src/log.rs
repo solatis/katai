@@ -374,6 +374,9 @@ pub fn open_log<L: Log>(
     log: L,
     offset: u64,
 ) -> Result<(OpenLog<L>, Option<Cut>), LogError> {
+    // We cut what follows the offset that the read reached, and then open
+    // the log to append.
+    //
     // 1. We cut what follows `offset` out of the file. That is the end
     //    without a line feed that the read stopped before. The server never
     //    answered for its event, so nothing relied on it (ADR-5).
