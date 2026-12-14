@@ -362,6 +362,9 @@ pub trait KindVersion: DeserializeOwned {
 pub enum NoPreviousVersion {}
 
 impl KindVersion for NoPreviousVersion {
+    // The trait asks for a number, and no read compares a line with it,
+    // because the walk stops at a first version. The version before the
+    // first keeps the chain counting down by one.
     const VERSION: u32 = FIRST_VERSION - 1;
     type Previous = Self;
 }
@@ -493,8 +496,10 @@ pub(crate) fn read_newest<V: KindVersion>(
     data: Map<String, Value>,
 ) -> Result<V, LineError> {
     // A chain that skips a version, such as a version 3 whose version
-    // before it is version 1, fails to build here, because each step goes
-    // from one version to the next.
+    // before it is version 1, fails to build here, because each conversion
+    // goes from one version to the next. A first version names
+    // `NoPreviousVersion`, which no conversion leaves, so the check starts
+    // above the first version.
     const { assert!(V::VERSION <= FIRST_VERSION || V::Previous::VERSION + 1 == V::VERSION) };
     match v.cmp(&V::VERSION) {
         Ordering::Greater => Err(LineError::NewerVersion { kind, version: v }),
