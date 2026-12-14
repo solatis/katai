@@ -379,7 +379,8 @@ pub fn open_log<L: Log>(
     //    answered for its event, so nothing relied on it (ADR-5).
     // 2. We open the file to append, and make it where it was not there.
     //    `claim_thread_folder` makes a thread's folder when the thread gets
-    //    its number, so a log whose folder is missing is not opened.
+    //    its number. The open makes no folder, so for a log whose folder
+    //    is missing it fails with `NotOpened`.
 
     // 1. cut after the last whole line
     let cut = cut_after(place, offset)?;
