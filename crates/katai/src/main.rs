@@ -1,9 +1,10 @@
 // Temporary: `katai serve` calls each module of this list, and each still
 // has items that no command calls: the append of an event, the change of a
-// settings key, the claim of a thread and what they use. Each pair of
-// attributes is removed with the first commands that call the rest of its
-// module. Once every item of a module has a caller, `expect` warns, and
-// clippy's `-D warnings` turns the warning into a failed build.
+// settings key, the claim of a thread, the resolve of a checkout and what
+// they use. Each pair of attributes is removed with the first commands
+// that call the rest of its module. Once every item of a module has a
+// caller, `expect` warns, and clippy's `-D warnings` turns the warning
+// into a failed build.
 // The test build allows dead code and expects none, because there the
 // tests may call every item of a module, and an `expect` that finds no
 // dead code fails.
@@ -11,7 +12,7 @@
     not(test),
     expect(
         dead_code,
-        reason = "no command writes an event yet, so its line is never made"
+        reason = "no command appends an event yet, so no event is written as a line"
     )
 )]
 #[cfg_attr(test, allow(dead_code))]
@@ -42,7 +43,7 @@ mod settings;
     not(test),
     expect(
         dead_code,
-        reason = "no command claims a thread or appends to a followed log yet"
+        reason = "no command claims a thread or appends an event to a log yet"
     )
 )]
 #[cfg_attr(test, allow(dead_code))]
@@ -90,9 +91,13 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     //    system.
     // 2. We start the server, and print a line for each warning of the
     //    start on stderr and its address on stdout. The address comes
-    //    after the record is written, so that a user who sees it can rely
-    //    on the record.
-    // 3. We run the listener on a runtime until Ctrl-C.
+    //    after `start` wrote `server.json`, so that a user who sees the
+    //    address finds the same one in that file.
+    // 3. We serve on a runtime of tokio until Ctrl-C. Only this step
+    //    builds the runtime, so that the start does its file work without
+    //    one. A `kill` or a closed console ends the process without this
+    //    stop. The system then gives the lock back all the same, and
+    //    `server.json` stays.
 
     // 1. find the folders
     let f = katai_folders(&read_overrides(given)?, find_system_folders().as_ref())?;
