@@ -349,7 +349,7 @@ pub const FIRST_VERSION: u32 = 1;
 /// One version of the data of a kind: its number, which a line carries in
 /// `v`, and the version before it, which converts into it. The newest
 /// version is the kind's own type, and each older one is a frozen copy of
-/// the type as it was, beside the kind in its file below `event/` (ADR-5).
+/// the type as it was (ADR-5).
 /// A first version names `NoPreviousVersion` as the version before it.
 pub trait KindVersion: DeserializeOwned {
     const VERSION: u32;
@@ -362,7 +362,7 @@ pub trait KindVersion: DeserializeOwned {
 pub enum NoPreviousVersion {}
 
 impl KindVersion for NoPreviousVersion {
-    // The trait asks for a number, and no read compares a line with it,
+    // The trait asks for a number. No read compares a line with it,
     // because the walk stops at a first version. The version before the
     // first keeps the chain counting down by one.
     const VERSION: u32 = FIRST_VERSION - 1;
@@ -495,11 +495,10 @@ pub(crate) fn read_newest<V: KindVersion>(
     v: u32,
     data: Map<String, Value>,
 ) -> Result<V, LineError> {
-    // A chain that skips a version, such as a version 3 whose version
-    // before it is version 1, fails to build here, because each conversion
-    // goes from one version to the next. A first version names
-    // `NoPreviousVersion`, which no conversion leaves, so the check starts
-    // above the first version.
+    // A chain that skips a version, such as a version 3 that converts from
+    // version 1, fails to build here. The walk compiles this check for
+    // `NoPreviousVersion` too, which names itself as the version before
+    // it, so the check starts above the first version.
     const { assert!(V::VERSION <= FIRST_VERSION || V::Previous::VERSION + 1 == V::VERSION) };
     match v.cmp(&V::VERSION) {
         Ordering::Greater => Err(LineError::NewerVersion { kind, version: v }),
