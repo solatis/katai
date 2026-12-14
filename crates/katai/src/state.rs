@@ -341,11 +341,10 @@ fn with_thread(
             },
         ) => return Err(StateError::NewerVersion { thread: t, source }),
         // Any other failure of the read damages this thread alone. None of
-        // the log's events is applied, so the thread never shows as
-        // standing at an older moment. An unknown kind and a version below
-        // the first are such failures too. ADR-5 stops a start only for a
-        // newer version. A line of an unknown kind damages its thread alone,
-        // because it would otherwise stop every thread.
+        // the log's events is applied, so the state never shows the thread
+        // as the lines before the unreadable one left it. An unknown kind
+        // and a version below the first are such failures too. ADR-5 stops
+        // a start only for a newer version of a kind, and says why there.
         Err(e) => {
             l.state.threads.insert(t, ThreadState::Damaged(e));
             return Ok(l);
