@@ -133,8 +133,8 @@ python3 "{{skill_dir}}/scripts/check_steps.py" --words <any words>
 ```
 
 `--plan` checks the sketches of a plan as `--markdown` does, and also its
-Tests part: each test sketch names its kind, what it pins, why it has its
-level and its fakes. It also checks that the Design holds its `Searched:`
+Tests part: each test sketch names its kind, what it pins, what it runs
+through and its fakes. It also checks that the Design holds its `Searched:`
 line and that its table of pieces has the form of `code.md`, a ground
 included for each `kept beside` row. Step 1 of `checks.md` names the deny
 patterns.

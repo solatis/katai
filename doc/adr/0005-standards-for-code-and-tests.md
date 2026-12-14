@@ -26,8 +26,13 @@ test touches. A unit test
 touches nothing outside the test process. An integration test drives a
 component in the test process with its real dependencies, and it starts no
 process of the program under test. An end-to-end test is the only kind that
-starts the program, and it lives apart. A behavior is tested at the lowest
-kind that reaches it. The kinds a repository has are its own decision, and
+starts the program, and it lives apart. A file the repository keeps as a
+test's input is input and sets no kind. A behavior is tested through the
+interface its callers use, as high as a failing test still names what
+broke, and that test may check the results of the logic beneath it. A unit
+test is for logic whose cases the caller's interface reaches only slowly or
+by roundabout inputs, and a table of cases stands in one test. The kinds a
+repository has are its own decision, and
 the first test of a kind is a proposal the owner rules on.
 
 A fake of a subsystem is a Rationale row of the plan. A test is a property
@@ -62,7 +67,7 @@ it. Both files state kinds and no quantities.
 Three checks carry the two standards:
 
 1. The plan has a Tests part. Each test sketch names its kind, what it pins,
-   why it has its level and its fakes, and `check_steps.py --plan` checks
+   what it runs through and its fakes, and `check_steps.py --plan` checks
    that form, and the form of the table of pieces that opens the Design.
 2. The plan stage audits each plan against `code.md` and `tests.md` before
    any code exists.
@@ -108,11 +113,21 @@ with their sources.
   no branch, and no global at all, not even for logging. Rejected by the
   owner on 2026-12-13: each forbade ordinary code, such as wrapping an
   error with context, a retry loop or a logger.
+- A behavior tested at the lowest kind that reaches it, with no case
+  checked at two levels, and a sketch line that says why the test has its
+  level. Rejected by the owner on 2026-12-14: with logic split from input
+  and output, it put most tests on internal functions, so a test of the
+  pieces passed while their composition was wrong, and an integration test
+  could check the wiring and never a result. Three departures from it
+  stood within one week, and the owner prefers higher-level tests that each
+  check much behavior.
 
 ## Consequences
 
 A plan without a Tests part fails its step check, so a plan written before
 this record needs the part, or the word "none", before it is checked again.
+A plan whose sketches carry a `level:` line needs a `through:` line in its
+place before it is checked again.
 
 A build runs two more audits, and a plan stage two. Each reads one or two
 rule files and the lines of one change.

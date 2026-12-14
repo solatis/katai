@@ -1795,7 +1795,7 @@ class PlanTestsPart(unittest.TestCase):
         m = rng.choice(self.MARKERS)
         return {"kind": "%skind: %s" % (m, rng.choice(self.KINDS)),
                 "pins": "%spins: a decoded value equals the encoded one" % m,
-                "level": "%slevel: the decoder stands alone" % m,
+                "through": "%sthrough: the decoder, on values alone" % m,
                 "fake": "%sfake: %s" % (m, fake)}
 
     def plan(self, sketches, rows=("the mail server is faked",)):
@@ -1814,7 +1814,7 @@ class PlanTestsPart(unittest.TestCase):
     def test_valid_sketches_have_no_finding_and_each_missing_fact_has_its_own(self):
         seed = random.randrange(1 << 32)
         rng = random.Random(seed)
-        missing = {"kind": "T2", "pins": "T3", "level": "T3", "fake": "T4"}
+        missing = {"kind": "T2", "pins": "T3", "through": "T3", "fake": "T4"}
         for _ in range(200):
             # The valid fake values: none, or the first cell of a Rationale row
             # in another case.
@@ -1829,11 +1829,11 @@ class PlanTestsPart(unittest.TestCase):
             self.assertEqual(self.rules(self.plan(broken)), [missing[gone]], "seed %d" % seed)
 
     def test_unknown_kind(self):
-        lines = self.plan([["kind: smoke", "pins: x", "level: y", "fake: none"]])
+        lines = self.plan([["kind: smoke", "pins: x", "through: y", "fake: none"]])
         self.assertEqual(self.rules(lines), ["T2"])
 
     def test_fake_that_names_no_rationale_row(self):
-        lines = self.plan([["kind: unit", "pins: x", "level: y", "fake: the clock is faked"]])
+        lines = self.plan([["kind: unit", "pins: x", "through: y", "fake: the clock is faked"]])
         self.assertEqual(self.rules(lines), ["T4"])
 
     def test_part_without_sketch_says_none_or_is_a_finding(self):
@@ -1844,8 +1844,8 @@ class PlanTestsPart(unittest.TestCase):
 
     def test_fact_line_in_a_fenced_block_is_no_heading(self):
         # "# fake: none" in a block would otherwise end the Tests part early.
-        lines = self.plan([["# kind: unit", "# pins: x", "# level: y", "# fake: none"],
-                           ["# kind: bogus", "# pins: x", "# level: y", "# fake: none"]])
+        lines = self.plan([["# kind: unit", "# pins: x", "# through: y", "# fake: none"],
+                           ["# kind: bogus", "# pins: x", "# through: y", "# fake: none"]])
         self.assertEqual(self.rules(lines), ["T2"])
 
     def test_command_line_reports_the_fence_line_and_counts_the_plan(self):
@@ -1855,7 +1855,7 @@ class PlanTestsPart(unittest.TestCase):
             p = os.path.join(d, "plan.md")
             status, out, _ = main_output(["--plan", p])
         self.assertEqual(status, 1)
-        self.assertEqual(out[0], "%s:%d: T3: the sketch has no `level:` line that says something"
+        self.assertEqual(out[0], "%s:%d: T3: the sketch has no `through:` line that says something"
                          % (p, lines.index("```text") + 1))
         self.assertEqual(out[-1], "check_steps: 1 finding in 1 file")
 

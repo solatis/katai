@@ -39,7 +39,7 @@ You open no other part of the standards, no other plan and no seed report.
    alternative it rejects is worse for the reason it gives.
 3. Each sketch of the Design: its contract claims.
 4. Each entry of the Tests part: that the test pins what its `pins:` line
-   says, and that its `level:` line holds.
+   says, and that its `through:` line holds.
 5. The table of pieces that opens the Design: that it names every piece of
    your list, and that each "after the change", each verdict and each
    ground holds.

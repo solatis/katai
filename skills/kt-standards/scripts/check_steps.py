@@ -10,7 +10,7 @@ how each language writes strings and comments, and finds the scope of a
 walkthrough from the indentation of formatted code. It knows no grammar.
 
 With --plan the check also reads the Tests part of a plan, where each test
-sketch names its kind, what it pins, why it has its level and its fakes,
+sketch names its kind, what it pins, what it runs through and its fakes,
 and its Design, which holds a Searched line and whose table of pieces gives
 each piece a verdict and each kept piece a ground.
 
@@ -684,7 +684,7 @@ RULES = {
     "D1": "no comment matches a --deny pattern",
     "T1": "a plan has a Tests part that holds a test sketch or says none",
     "T2": "a test sketch names its kind: unit, integration or end-to-end",
-    "T3": "a test sketch says what it pins and why it has its level",
+    "T3": "a test sketch says what it pins and what it runs through",
     "T4": "a test sketch names each fake by its Rationale row, or says none",
     "P1": "a plan's Design holds its Searched line",
     "P2": "a row of the table of pieces has four cells and a verdict of code.md",
@@ -1003,7 +1003,7 @@ def fences(raw_lines):
 HEADING = re.compile(r"^(#{1,6})\s+(?:\d+\.\s*)?(.+?)\s*$")
 # A line of a test sketch that states one of its four facts, behind the
 # comment marker of any language, such as "// kind: unit" or "# fake: none".
-TEST_FACT = re.compile(r"^\s*(?://+|#+|--+|;+|%+|\*)?\s*(kind|pins|level|fake):\s*(.*?)\s*$")
+TEST_FACT = re.compile(r"^\s*(?://+|#+|--+|;+|%+|\*)?\s*(kind|pins|through|fake):\s*(.*?)\s*$")
 TEST_KINDS = ("unit", "integration", "end-to-end")
 # The lines below a heading, as indexes into the lines of the document: the
 # first line of the body, and the line after its last.
@@ -1051,7 +1051,7 @@ def check_sketch(path, line, body, decisions):
         out.append(Finding(path, line, "T2", "the sketch names no kind" if not kind
                            else "the sketch names the unknown kind %r" % kind))
     out.extend(Finding(path, line, "T3", "the sketch has no `%s:` line that says something" % f)
-               for f in ("pins", "level") if not any(facts.get(f, [])))
+               for f in ("pins", "through") if not any(facts.get(f, [])))
     fakes = [f for f in facts.get("fake", []) if f]
     if not fakes:
         out.append(Finding(path, line, "T4", "the sketch has no `fake:` line"))
@@ -1344,7 +1344,7 @@ plan: --plan FILE checks a plan. Its fenced code blocks are checked as with
 next heading of the same or a higher level. The part holds one fenced block
 per test or group of tests, or the word "none". Each block has a line
 "kind:" with unit, integration or end-to-end, a line "pins:", a line
-"level:", and one line "fake:" per fake. A "fake:" line says "none" or
+"through:", and one line "fake:" per fake. A "fake:" line says "none" or
 repeats the first cell of a row of the table below the heading "Rationale".
 The four lines may stand behind a comment marker. A T finding names the line
 of the block's opening fence.

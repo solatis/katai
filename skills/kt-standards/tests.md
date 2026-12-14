@@ -14,12 +14,15 @@ mock, a fake or a simulated environment. Wherever a behavior touches a
 dependency, it gets an integration test with that dependency. The kinds
 below differ only in where the test stands.
 
-1. What a test touches sets its kind. Where each kind lives and how it is
-   run are facts of the repository.
+1. What a test touches sets its kind. A file that the repository keeps as
+   a test's input, such as a hand-written log or a golden file, is input,
+   and the test does not touch it. Where each kind lives and how it is run
+   are facts of the repository.
 2. A unit test runs one piece of logic in the test process and touches
-   nothing outside it. It is for logic that stands alone and is easy to get
-   wrong, such as a parser, an encoder or a state machine, and that logic
-   gets its exhaustive tests there.
+   nothing outside it. It is for logic whose cases a test through the
+   caller's interface reaches only slowly or by roundabout inputs, such as
+   a parser, an encoder or a state machine, and that logic gets its
+   exhaustive tests there.
 3. An integration test drives a component through the interface its callers
    use, in the test process, with its real dependencies. A dependency that
    is a system of its own, such as a database, is live, and the fixture
@@ -32,17 +35,18 @@ below differ only in where the test stands.
 5. The kinds a repository has are its own decision, and a change tests with
    the kinds the repository has. The first test of a kind, such as a first
    end-to-end harness, is a Rationale row of the plan marked `proposal`.
-6. A behavior is tested at the lowest kind that reaches it. A unit test
-   reaches logic that stands alone. An integration test reaches what needs
-   a real dependency. Only what the process alone shows, such as an exit
+6. A behavior is tested through the interface its callers use, with the
+   real dependencies it has there, as high as a failing test still names
+   what broke. A unit test below that interface is for the logic that rule
+   2 names. Only what the process alone shows, such as an exit
    code, the usage text or a signal handler, needs an end-to-end test.
    Where the repository has none, that behavior stays untested, and the
    plan says so.
 7. Code that forwards, wires components or maps fields one to one is glue.
    Glue gets no unit test, and the integration test of its path covers it.
-8. No case is enumerated at two levels. An integration test checks the
-   contract with the real dependency, and not the cases of the logic
-   beneath it.
+8. A test through the caller's interface may check the results that the
+   logic beneath it produces. A table of cases stands in one test, and no
+   second test repeats it.
 
 ## What a test checks
 
@@ -104,8 +108,8 @@ below differ only in where the test stands.
 Correct: a change adds a decoder and a route that stores what it decodes.
 The plan sketches a property test that decodes drawn values after encoding
 them, with the kind `unit`, and one test that stores a record through the
-real router and reads it back from the real database, with the kind
-`integration`, which does not repeat the decoder's cases.
+real router and reads it back unchanged from the real database, with the
+kind `integration`.
 
 Incorrect: a change adds a route, and the plan sketches tests of the kind
 `integration` that start the program from the test framework to call the
@@ -114,5 +118,7 @@ starts the program is end-to-end, the repository has no such tests, and
 nothing the change adds is shown by the process alone. Or: the plan
 sketches a unit test against a fake store for each handler that copies a
 request into a store call. The handlers are glue, and no Rationale row
-names the fake. Or: a test compares an error's text with a string, so a
-reworded message fails a test whose contract did not change.
+names the fake. Or: the test through the router copies the decoder's
+table of cases, so each case is written twice. Or: a test compares an
+error's text with a string, so a reworded message fails a test whose
+contract did not change.

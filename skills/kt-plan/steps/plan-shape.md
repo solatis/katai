@@ -247,7 +247,7 @@ sketch" above, and carries four lines:
 ```clojure
 ;; kind: integration
 ;; pins: a record stored through the router is read back unchanged
-;; level: the route needs the real store, and no unit holds this logic
+;; through: the router, with a live database
 ;; fake: none
 (deftest <name>
   <pseudo-code anchor, illustrative>)
@@ -256,14 +256,15 @@ sketch" above, and carries four lines:
 - `kind:` is `unit`, `integration` or `end-to-end`, by what the test
   touches, as rules 2 to 4 of `tests.md` draw them.
 - `pins:` says what a caller can rely on after this test passes.
-- `level:` says why this kind reaches the behavior and the kind below it
-  does not. For a unit test it says why the logic stands alone and is easy
-  to get wrong.
+- `through:` names the interface the test drives and the real systems it
+  runs against. For a unit test below the caller's interface it also says
+  why the caller's interface reaches its cases only slowly or by
+  roundabout inputs, as rule 2 of `tests.md` says.
 - `fake:` is `none`, or the decision cell of the Rationale row that allows
   the fake, word for word. A sketch has one `fake:` line per fake.
 
 A property test names in its sketch what is drawn and what holds for each
-drawn value. An example test names in its `level:` line why a generator
+drawn value. An example test names in its sketch why a generator
 would rarely draw its case, or why its scenario is hard to simulate, as
 rule 9 of `tests.md` says. A new case in an existing structure of tests names that
 structure instead of a new shape. A behavior the change adds and no test
@@ -279,6 +280,5 @@ the right one is for the audit of the plan and for the owner.
 Incorrect: the plan says "tests: cover the new route", so the build
 decides the kind, and the owner meets a test that starts the program only
 in the pull request. Or: every handler gets a unit test against a fake
-store, and no Rationale row names the fake. Or: the `level:` line says
-"integration tests are more realistic", which is true of every test and
-says nothing about this one.
+store, and no Rationale row names the fake. Or: the `through:` line says
+"the real system", which names no interface and no dependency.
