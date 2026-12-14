@@ -254,7 +254,7 @@ enum Expected {
 }
 
 #[test]
-fn read_after_reads_each_curated_log_on_disk() {
+fn a_read_and_open_takes_each_curated_log_on_disk() {
     let rows = [
         (
             "empty.jsonl",
