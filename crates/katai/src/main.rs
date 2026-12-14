@@ -96,8 +96,7 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     // 3. We serve on a runtime of tokio until Ctrl-C. Only this step
     //    builds the runtime, so that the start does its file work without
     //    one. A `kill` or a closed console ends the process without this
-    //    stop. The system then gives the lock back all the same, and
-    //    `server.json` stays.
+    //    stop. The system then gives the lock back all the same.
 
     // 1. find the folders
     let f = katai_folders(&read_overrides(given)?, find_system_folders().as_ref())?;
