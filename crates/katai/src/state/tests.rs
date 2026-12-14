@@ -5,7 +5,8 @@
 use super::*;
 use crate::event::tests::{a_recorded, a_thread_key, drawn_root_event, drawn_thread_event};
 use crate::event::{FilePath, FileRef, Meta, Sha256Hex, ThreadStarted};
-use crate::folders::{root_log_place, thread_folder};
+use crate::folders::thread_folder;
+use crate::log::Origin;
 use proptest::prelude::*;
 use proptest::sample::Index;
 use std::collections::{BTreeSet, VecDeque};
@@ -241,7 +242,7 @@ proptest! {
         let first = load_state(&data).unwrap();
         prop_assert_eq!(&first.state.repositories, &repositories_of(&repositories));
         prop_assert_eq!(started_ids(&first.state), threads_of(&threads));
-        prop_assert!(first.thread_logs.keys().eq(first.state.threads.keys()));
+        prop_assert!(first.threads.keys().eq(first.state.threads.keys()));
         prop_assert_eq!(cut_places(&first), with_unfinished_end);
         prop_assert!(first.missing.is_empty() && first.folders_without_thread.is_empty());
 
@@ -288,6 +289,141 @@ fn a_changed_line(t: &ThreadKey, from: &str, to: &str) -> Vec<u8> {
     let line = String::from_utf8(a_thread_started(t, Vec::new()).to_line().unwrap()).unwrap();
     assert!(line.contains(from), "the line holds no `{from}`");
     line.replace(from, to).into_bytes()
+}
+
+/// Returns what the caller of an append knew of the recorded event `r`.
+fn origin_of(r: &Recorded) -> Origin {
+    Origin {
+        at: r.at,
+        agent: r.meta.agent.clone(),
+        folder: r.meta.folder.clone(),
+        cause: r.meta.cause,
+    }
+}
+
+/// Catches `projection` up on `s` after an append to `log`, the log that
+/// it follows, and returns the two together with the state.
+fn caught_up<L: Log + Clone>(
+    projection: &Projection<L>,
+    log: OpenLog<L>,
+    s: State,
+) -> (FollowedLog<L>, State) {
+    let (s, read) = catch_up(s, projection);
+    let (projection, _) = read.unwrap();
+    (FollowedLog { projection, log }, s)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn a_catch_up_after_an_append_holds_every_drawn_event_on_disk(
+        repositories in drawn_repository_streams(),
+        threads in drawn_thread_streams(2),
+        picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
+        splits in prop::collection::vec(any::<Index>(), 1..=MAX_THREADS + 1),
+    ) {
+        // The test writes a first part of the drawn events into the logs of
+        // a data folder, starts, and records the rest through the logs that
+        // the start opened, as the server does after its start.
+        //
+        // 1. It splits the events of the root log, in a drawn order, and
+        //    the events of each thread at a drawn index, and writes the
+        //    first part of each into its log.
+        // 2. It starts. A thread whose log holds no event yet does not
+        //    stand, so the start keeps no log of it, and the test opens
+        //    that log for writes with a projection at its first line.
+        // 3. It records each event of the second parts through the
+        //    `append` of its log, and catches that log's projection up
+        //    after each.
+        // 4. It compares the state with what it drew. An event that an
+        //    append recorded has the id that the append returned.
+        // 5. It writes a line of a newer version into the log of a thread
+        //    of its own, and the catch-up of that log fails and leaves the
+        //    state as it was.
+
+        // 1. split and write the first parts
+        let tmp = TempDir::new().unwrap();
+        let data = tmp.path().join("data");
+        // The list of indexes holds one at least, so it always gives a
+        // next one. Each index is any from 0 to the count of the events,
+        // both included, so a log with no event on the disk and a log
+        // with no event to append are drawn too.
+        let mut splits = splits.iter().cycle();
+        let mut split = |mut first: Vec<Recorded>| {
+            let at = splits.next().unwrap().index(first.len() + 1);
+            let second = first.split_off(at);
+            (first, second)
+        };
+        let (on_disk, to_append) = split(interleaved(repositories.clone(), &picks));
+        write_log(&root_log_place(&data), &on_disk, b"");
+        let thread_parts: Vec<_> = threads
+            .into_iter()
+            .map(|stream| {
+                let t = stream[0].meta.thread.clone().unwrap();
+                let (first, second) = split(stream);
+                write_log(&thread_log_place(&data, &t), &first, b"");
+                (t, first, second)
+            })
+            .collect();
+
+        // 2. start
+        let loaded = load_state(&data).unwrap();
+        let (mut s, mut root, mut followed) = (loaded.state, loaded.root, loaded.threads);
+
+        // 3. append and catch up
+        for r in &to_append {
+            let Event::RepositorySeen(k) = r.event.clone() else {
+                unreachable!("the root log holds only repositories seen")
+            };
+            let (log, _) = root.log.append(k, origin_of(r)).unwrap();
+            (root, s) = caught_up(&root.projection, log, s);
+        }
+        let mut streams = Vec::new();
+        for (t, mut stream, second) in thread_parts {
+            let place = thread_log_place(&data, &t);
+            let mut f = match followed.remove(&t) {
+                Some(f) => f,
+                None => follow(Projection::new(place, ThreadLog(t.clone()))).unwrap().0,
+            };
+            for r in &second {
+                let Event::ThreadStarted(k) = r.event.clone() else {
+                    unreachable!("a thread's log holds only threads started")
+                };
+                let (log, recorded) = f.log.append(k, origin_of(r), Vec::new()).unwrap();
+                (f, s) = caught_up(&f.projection, log, s);
+                stream.push(recorded);
+            }
+            streams.push(stream);
+        }
+
+        // 4. compare
+        // An append keeps what a repository seen says of its repository,
+        // so the drawn streams give the repositories.
+        prop_assert_eq!(&s.repositories, &repositories_of(&repositories));
+        prop_assert_eq!(started_ids(&s), threads_of(&streams));
+
+        // 5. fail to read a newer version
+        // No drawn repository has the name `newer-katai`, because a drawn
+        // name ends in six hex digits.
+        let t = ThreadKey {
+            repository: "newer-katai".to_owned(),
+            number: 1,
+        };
+        let place = thread_log_place(&data, &t);
+        write_log(&place, &[], &a_changed_line(&t, r#""v":1"#, r#""v":2"#));
+        let (repositories_before, threads_before) = (s.repositories.clone(), started_ids(&s));
+        let (s, read) = catch_up(s, &Projection::new(place, ThreadLog(t)));
+        prop_assert!(
+            matches!(
+                read,
+                Err(LogError::UnreadableLine { source: LineError::NewerVersion { .. }, .. })
+            ),
+            "{read:?}"
+        );
+        prop_assert_eq!(&s.repositories, &repositories_before);
+        prop_assert_eq!(started_ids(&s), threads_before);
+    }
 }
 
 /// What the folder of a thread holds in a row of the table of a start.
@@ -471,7 +607,7 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
         assert_eq!(&stands(&first, t), expected, "{name}");
         assert_eq!(&reports(&first, t, &place), reported, "{name}");
         assert_eq!(
-            first.thread_logs.contains_key(t),
+            first.threads.contains_key(t),
             *expected == Stands::Standing,
             "{name}"
         );
@@ -484,7 +620,7 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
         let place = thread_log_place(data, t);
         assert_eq!(&stands(&second, t), expected, "{name}");
         assert_eq!(
-            second.thread_logs.contains_key(t),
+            second.threads.contains_key(t),
             *expected == Stands::Standing,
             "{name}"
         );
@@ -584,7 +720,7 @@ fn a_first_start_makes_the_root_log_on_disk() {
     let l = load_state(&data).unwrap();
     assert_eq!(fs::read(root_log_place(&data)).unwrap(), b"");
     assert!(l.state.repositories.is_empty() && l.state.threads.is_empty());
-    assert!(l.thread_logs.is_empty() && l.cuts.is_empty());
+    assert!(l.threads.is_empty() && l.cuts.is_empty());
     assert!(l.missing.is_empty() && l.folders_without_thread.is_empty());
 }
 

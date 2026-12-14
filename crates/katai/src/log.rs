@@ -1,15 +1,17 @@
-//! The log of events: one line per event in `events.jsonl`, the append of
-//! an event after its files, and the read of a log. The read cuts an
-//! unfinished end, which is what a crash in the middle of a write leaves
-//! after the last line feed. It names a line that it cannot read, and a
-//! file that an event names and that is gone.
+//! The log of events: one line per event in `events.jsonl`, the read of
+//! the whole lines after an offset, the open of a log for writes, which
+//! cuts an unfinished end after the last line that was read, and the
+//! append of an event after its files. An unfinished end is what a crash
+//! in the middle of a write leaves after the last line feed. The read names
+//! a line that it cannot read, and a file that an event names and that is
+//! gone.
 //!
 //! Only the server writes a log, one server at a time (ADR-7), so neither
 //! the cut of an unfinished end nor an append takes a lock.
 
 use std::error::Error;
 use std::fmt;
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
@@ -21,10 +23,7 @@ use crate::event::{
 };
 #[cfg(unix)]
 use crate::folders::flush_folder;
-use crate::folders::{
-    FoldersError, ResolvedPath, ThreadKey, folder_of, make_folder, read_whole, root_log_place,
-    thread_log_place, write_whole,
-};
+use crate::folders::{FoldersError, ResolvedPath, folder_of, make_folder, read_from, write_whole};
 
 #[cfg(test)]
 mod tests;
@@ -64,10 +63,11 @@ pub enum LogError {
     /// An event brings a file, and a file already lies at its place.
     PlaceTaken { place: PathBuf },
     /// The line could not be appended or synced. The log may hold a part
-    /// of it, which the next open cuts, or the whole line where only the
-    /// sync failed, which the next open reads as an event. So the caller
-    /// learns what became of the event from the next open, where it finds
-    /// the event by `id` or not at all.
+    /// of it, or the whole line where only the sync failed. The next
+    /// catch-up of the log's projection reads a whole line as an event,
+    /// and the next open for writes at the projection's offset cuts a
+    /// part. So the caller learns what became of the event from that
+    /// catch-up, where it finds the event by `id` or not at all.
     NotAppended {
         place: PathBuf,
         id: EventId,
@@ -134,10 +134,10 @@ impl Error for LogError {
 }
 
 /// A log that takes events. `L` is `RootLog` or `ThreadLog` and decides
-/// which kinds `append` takes. Only `open_root_log` and `open_thread_log`
-/// make one, and `append` gives it back only after a line that is on the
-/// disk, so a log whose write failed takes no event until it is read
-/// again (ADR-5).
+/// which kinds `append` takes. Only `open_log` makes one, and `append`
+/// gives it back only after a line that is on the disk, so a log whose
+/// write failed takes no event until its projection caught up and the log
+/// was opened again (ADR-5).
 #[derive(Debug)]
 pub struct OpenLog<L> {
     place: PathBuf,
@@ -161,15 +161,21 @@ pub struct MissingFile {
     pub path: FilePath,
 }
 
-/// What the open of a log found: the recorded events in the order of
-/// their lines, the end that it cut, the files that are gone, and the log
-/// for the next event.
+/// What a read of a log found after an offset: the events of its whole
+/// lines in the order of the lines, the offset after the last of them,
+/// how many lines lie before that offset, and each file that an event
+/// names and that is gone.
 #[derive(Debug)]
-pub struct Opened<L> {
+pub struct ReadLines {
     pub recorded: Vec<Recorded>,
-    pub cut: Option<Cut>,
+    /// The offset in bytes from the start of the file, after the line feed
+    /// of the last whole line that was read, or the offset that the read
+    /// started at where it read none.
+    pub offset: u64,
+    /// The number of whole lines before `offset`, the lines before the read
+    /// included.
+    pub line_count: usize,
     pub missing: Vec<MissingFile>,
-    pub log: OpenLog<L>,
 }
 
 /// A file that an event brings, as the caller gives it: where it goes
@@ -233,6 +239,53 @@ fn missing_files(folder: &Path, events: &[Recorded]) -> Vec<MissingFile> {
         .collect()
 }
 
+/// Reads the whole lines of the log `log` at `place` after the byte
+/// `offset`, which ends a whole line or is 0, where `lines_before` lines
+/// lie before it. A log that is not there has no lines. It writes nothing.
+/// Fails with `Folders` where the file cannot be read, and with
+/// `UnreadableLine`, whose line counts from the start of the file, where a
+/// whole line cannot be read.
+pub fn read_after<L: Log>(
+    place: &Path,
+    log: &L,
+    offset: u64,
+    lines_before: usize,
+) -> Result<ReadLines, LogError> {
+    // We read the bytes after the offset and take only the lines that a
+    // line feed ends.
+    //
+    // 1. We read the file from the offset to its end.
+    // 2. We split off the end without a line feed and read each whole
+    //    line. An end without a line feed is a write in progress or what a
+    //    crash left, so the read stops before it, and the next read takes
+    //    it once its line feed is there.
+    // 3. We name each file that an event of these lines names and that is
+    //    gone. The events stand without it.
+
+    // 1. read from the offset
+    let found = read_from(place, offset).map_err(LogError::Folders)?;
+    let bytes = found.as_deref().unwrap_or_default();
+
+    // 2. split and read the whole lines
+    let (whole, _) = split_at_last_line_feed(bytes);
+    // `read_lines` counts the lines from 1 within `whole`, and the lines
+    // before the offset come before them.
+    let recorded = read_lines(whole, log).map_err(|(line, source)| LogError::UnreadableLine {
+        place: place.to_path_buf(),
+        line: lines_before + line,
+        source,
+    })?;
+
+    // 3. name the missing files
+    let missing = missing_files(folder_of(place), &recorded);
+    Ok(ReadLines {
+        offset: offset + whole.len() as u64,
+        line_count: lines_before + recorded.len(),
+        recorded,
+        missing,
+    })
+}
+
 /// Shortens the log at `place` to `length` bytes and has the system write
 /// that to the disk. Fails with `NotCut`.
 fn cut_end(place: &Path, length: u64) -> Result<(), LogError> {
@@ -280,89 +333,63 @@ fn open_to_append(place: &Path, holds_no_event: bool) -> Result<File, LogError> 
     Ok(file)
 }
 
-/// Opens the log `log` at `place`, whose folder exists: reads its events,
-/// cuts an end that has no line feed out of the file, and returns the log
-/// for the next event. A log that is not there is made and has no events.
-///
-/// Fails with `UnreadableLine` where a whole line cannot be read, and then
-/// leaves the file as it found it. Fails with `Folders`, `NotCut` or
-/// `NotOpened` where the disk fails.
-fn open_log<L: Log>(place: &Path, log: L) -> Result<Opened<L>, LogError> {
-    // We read the log whole, and change the file only once every whole
-    // line is read.
-    //
-    // 1. We read the file. A log that is not there has no bytes.
-    // 2. We split off the end without a line feed and read each whole line.
-    //    A line that cannot be read ends the call here, before any write,
-    //    so that whoever repairs the log finds what the crash left.
-    // 3. We cut the unfinished end out of the file. The server never
-    //    answered for that event, so nothing relied on it (ADR-5).
-    // 4. We open the file to append, and make it where it was not there.
-    // 5. We name each file that an event names and that is gone. The
-    //    events stand without it.
-
-    // 1. read the file
-    let found = read_whole(place).map_err(LogError::Folders)?;
-    let bytes = found.as_deref().unwrap_or_default();
-
-    // 2. split and read the lines
-    let (whole, rest) = split_at_last_line_feed(bytes);
-    let recorded = read_lines(whole, &log).map_err(|(line, source)| LogError::UnreadableLine {
-        place: place.to_path_buf(),
-        line,
-        source,
-    })?;
-
-    // 3. cut the unfinished end
-    let cut = Cut {
-        offset: whole.len() as u64,
-        length: rest.len() as u64,
+/// Cuts what follows `offset` out of the log at `place` and returns the
+/// cut, or `None` where nothing follows it or no file is there. Fails with
+/// `NotCut`.
+fn cut_after(place: &Path, offset: u64) -> Result<Option<Cut>, LogError> {
+    let length = match fs::metadata(place) {
+        Ok(m) => m.len(),
+        // A file that is not there has nothing to cut, and the open for
+        // writes makes it.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => {
+            return Err(LogError::NotCut {
+                place: place.to_path_buf(),
+                source,
+            });
+        }
     };
     // A log that ends with a line feed is not written at all, so the open
-    // of a log that was written whole changes no file, as at a second
-    // start of the server.
-    let cut = if cut.length == 0 {
-        None
-    } else {
-        // The cut begins where the whole lines end, so its offset is the
-        // length that the file keeps.
-        cut_end(place, cut.offset)?;
-        Some(cut)
+    // of a log that was written whole changes no file, as at a second start
+    // of the server.
+    if length <= offset {
+        return Ok(None);
+    }
+    cut_end(place, offset)?;
+    Ok(Some(Cut {
+        offset,
+        length: length - offset,
+    }))
+}
+
+/// Opens the log `log` at `place`, whose folder exists, for writes: cuts
+/// what follows `offset`, the offset after the last whole line that its
+/// projection read, and returns the log for the next event with the cut.
+/// A log that is not there is made. Fails with `NotCut` or `NotOpened`.
+pub fn open_log<L: Log>(
+    place: &Path,
+    log: L,
+    offset: u64,
+) -> Result<(OpenLog<L>, Option<Cut>), LogError> {
+    // 1. We cut what follows `offset` out of the file. That is the end
+    //    without a line feed that the read stopped before. The server never
+    //    answered for its event, so nothing relied on it (ADR-5).
+    // 2. We open the file to append, and make it where it was not there.
+    //    A thread's folder is made by the claim of its number, so a log
+    //    whose folder is missing is not opened.
+
+    // 1. cut after the last whole line
+    let cut = cut_after(place, offset)?;
+
+    // 2. open to append
+    // A log with no whole line holds no event.
+    let file = open_to_append(place, offset == 0)?;
+    let open = OpenLog {
+        place: place.to_path_buf(),
+        file,
+        log,
     };
-
-    // 4. open to append
-    let file = open_to_append(place, whole.is_empty())?;
-
-    // 5. name the missing files
-    let missing = missing_files(folder_of(place), &recorded);
-    Ok(Opened {
-        recorded,
-        cut,
-        missing,
-        log: OpenLog {
-            place: place.to_path_buf(),
-            file,
-            log,
-        },
-    })
-}
-
-/// Opens the root log, `events.jsonl` in the data folder, as
-/// `open_log` does, and makes the data folder first where it is missing.
-/// The log is then a `RootLog` by its type.
-pub fn open_root_log(data_folder: &Path) -> Result<Opened<RootLog>, LogError> {
-    // The first start of a user finds no data folder, and the log is the
-    // first file in it.
-    make_folder(data_folder).map_err(LogError::Folders)?;
-    open_log(&root_log_place(data_folder), RootLog)
-}
-
-/// Opens the log of the thread `t`, in the thread's folder below the data
-/// folder, as `open_log` does. The folder exists, because
-/// `claim_thread_folder` made it when the thread got its number, so this
-/// makes none. Each line of the log names `t`.
-pub fn open_thread_log(data_folder: &Path, t: &ThreadKey) -> Result<Opened<ThreadLog>, LogError> {
-    open_log(&thread_log_place(data_folder, t), ThreadLog(t.clone()))
+    Ok((open, cut))
 }
 
 /// Writes the file `f` below `folder` and returns how its event names it:

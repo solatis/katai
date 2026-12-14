@@ -600,7 +600,7 @@ pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
     // file and give the defaults.
     let place = resolve_link(file)?;
     // A read takes no lock, because a write replaces the file by a rename.
-    let bytes = folders::read_whole(&place).map_err(SettingsError::Folders)?;
+    let bytes = folders::read_from(&place, 0).map_err(SettingsError::Folders)?;
     text_of(bytes.as_deref())
         .and_then(settings_of_text)
         .map_err(|mistake| SettingsError::Mistake {

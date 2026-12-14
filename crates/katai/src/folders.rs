@@ -8,7 +8,7 @@ use std::env;
 use std::error::Error;
 use std::fmt;
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io::{self, Write};
+use std::io::{self, Read as _, Seek as _, SeekFrom, Write};
 use std::path::{self, Path, PathBuf};
 
 use directories::BaseDirs;
@@ -712,19 +712,25 @@ pub fn write_whole(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
     Ok(())
 }
 
-/// Reads the file at `place` whole, or returns `None` where no file is
-/// there. Fails with `Unreadable`.
-pub fn read_whole(place: &Path) -> Result<Option<Vec<u8>>, FoldersError> {
+/// Reads the file at `place` from the byte `offset` to its end, or returns
+/// `None` where no file is there. Fails with `Unreadable`.
+pub fn read_from(place: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersError> {
     // A read takes no lock, because a write replaces the file by a rename
     // and a reader sees the old file or the new one (ADR-5).
-    match fs::read(place) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(FoldersError::Unreadable {
-            place: place.to_path_buf(),
-            source,
-        }),
-    }
+    let unreadable = |source| FoldersError::Unreadable {
+        place: place.to_path_buf(),
+        source,
+    };
+    let mut f = match File::open(place) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => return Err(unreadable(source)),
+    };
+    // The offset counts bytes from the start of the file.
+    f.seek(SeekFrom::Start(offset)).map_err(unreadable)?;
+    let mut bytes = Vec::new();
+    f.read_to_end(&mut bytes).map_err(unreadable)?;
+    Ok(Some(bytes))
 }
 
 /// The suffix of a lock file's name, as `config.yaml.lock` beside
@@ -824,7 +830,7 @@ pub fn lock_for_edit(place: &Path) -> Result<LockedFile, FoldersError> {
     let lock = HeldLock { _file: f };
 
     // 2. read under the lock
-    let bytes = read_whole(place)?;
+    let bytes = read_from(place, 0)?;
     Ok(LockedFile {
         place: place.to_path_buf(),
         lock,

@@ -511,7 +511,7 @@ fn write_whole_fails_cleanly_when_the_place_is_held_on_disk() {
 }
 
 #[test]
-fn read_whole_gives_the_bytes_or_none() {
+fn read_from_the_start_gives_the_bytes_or_none() {
     let tmp = tempfile::tempdir().unwrap();
     let rows: [(&str, Option<&[u8]>); 2] = [("a file", Some(b"kept")), ("a missing file", None)];
     for (name, bytes) in rows {
@@ -519,7 +519,7 @@ fn read_whole_gives_the_bytes_or_none() {
         if let Some(b) = bytes {
             fs::write(&place, b).unwrap();
         }
-        assert_eq!(read_whole(&place).unwrap().as_deref(), bytes, "{name}");
+        assert_eq!(read_from(&place, 0).unwrap().as_deref(), bytes, "{name}");
     }
 }
 
