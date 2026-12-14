@@ -28,6 +28,8 @@ mod tests;
 
 /// What the server writes into `server.json` after the bind, so that a
 /// command can find a server that listens elsewhere than the settings say.
+/// The record stays after the server stops or crashes, so a command asks
+/// the server at the record's address before it relies on the record.
 #[derive(Debug, Serialize)]
 struct ServerRecord {
     process_id: u32,
@@ -39,8 +41,8 @@ struct ServerRecord {
 #[derive(Debug)]
 pub enum StartError {
     Settings(SettingsError),
-    /// The lock file could not be opened, or the record could not be
-    /// written.
+    /// The data folder or the lock file could not be made or opened, or
+    /// the record could not be written.
     Folders(FoldersError),
     /// Another process holds the lock of `data_folder`.
     AlreadyRunning {
@@ -208,7 +210,9 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
 /// What failed while the server ran.
 #[derive(Debug)]
 pub enum RunError {
-    /// The runtime that runs the listener could not be built.
+    /// The runtime that runs the listener could not be built. `main`
+    /// builds it before it calls `run`, and reports this failure as one of
+    /// the run.
     Runtime(io::Error),
     /// The listener could not be handed to the runtime.
     Listener(io::Error),
@@ -259,24 +263,29 @@ pub async fn run(
     let listener = tokio::net::TcpListener::from_std(listener).map_err(RunError::Listener)?;
     // The shutdown keeps the outcome of `stop`, so that a signal handler
     // that could not be set up still ends the run and is reported after
-    // it. The receiver lives until the end of `run`, so the send cannot
-    // fail.
+    // it. Such a stop fails at once, and the server closes before it
+    // serves a request. The receiver lives until the end of `run`, so the
+    // send cannot fail.
     let (outcome, stopped) = mpsc::channel();
     let shutdown = async move {
         outcome.send(stop.await).ok();
     };
-    // The router has no route yet, so every request gets 404. The serve
-    // retries a failed accept itself, and its error type stays for the
-    // listeners that it does not retry.
+    // The router has no route yet, so every request gets 404. axum's serve
+    // tries a failed accept again and returns `Ok`, so its error, the
+    // error of a listener's input and output, does not come with the
+    // listener of tokio.
     axum::serve(listener, Router::new())
         .with_graceful_shutdown(shutdown)
         .await
         .map_err(RunError::Listener)?;
+    // The logs that the state keeps open close before the lock is given
+    // back, so that a new server opens them only after this one closed
+    // them (ADR-7).
     drop(loaded);
     // The lock is given back only after the listener closed, so that a new
     // server cannot bind while this one still answers.
     drop(lock);
     // The serve returns only after the shutdown ran, so its outcome is
-    // there.
+    // always there. An empty channel would count as a stop without error.
     stopped.try_recv().unwrap_or(Ok(())).map_err(RunError::Stop)
 }
