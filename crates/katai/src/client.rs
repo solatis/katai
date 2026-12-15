@@ -26,7 +26,7 @@ mod tests;
 pub const API_PREFIX: &str = API_V1_PREFIX;
 
 /// How long a command waits for each answer of a greeting. A server that
-/// answers later counts as silent (ADR-6).
+/// answers later counts as one that does not answer (ADR-6).
 pub const HELLO_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Why a command could not reach the server.
@@ -53,10 +53,11 @@ pub enum ClientError {
         asked: SocketAddr,
         other_data_folder: String,
     },
-    /// A process held the lock of `data_folder` when the command took it
-    /// for a moment, and no server of this katai and data folder answered
-    /// at `asked`, the address of its record, or of the settings where
-    /// there is no record.
+    /// Another process holds the lock of `data_folder`, which the command
+    /// tried to take and give back at once, and no server of this katai and
+    /// data folder answered at `asked`. `asked` is the address that the
+    /// record names, or the address of the settings where there is no
+    /// record.
     ServerSilent {
         data_folder: PathBuf,
         asked: SocketAddr,
@@ -196,7 +197,8 @@ fn ask_hello(c: &Client, address: SocketAddr) -> Heard {
     match answer {
         Ok(a) => {
             // The answer's data folder is resolved here, where the command
-            // reads, so that the sort of the answer compares texts alone.
+            // reads the disk, so that `classify_heard` only compares the
+            // texts of two canonical paths.
             let d = canonical_or_given(Path::new(&a.data_folder));
             Heard::Answer(a, d)
         }
@@ -231,15 +233,18 @@ const FROM_THE_START: u64 = 0;
 /// lock file cannot be locked.
 fn lock_is_held(data_folder: &Path) -> Result<bool, ClientError> {
     let record_place = server_record_place(data_folder);
-    // The take would make the data folder and the lock file, so a home
-    // where no server ever ran is not tested and stays as it was. Every
-    // start makes the lock file before it reads a log.
+    // Taking the lock would make the data folder and the lock file, so a
+    // home where no server ever ran is not tested and stays as it was. A
+    // server makes the lock file at its start, before it reads the logs of
+    // the data folder, so where the file is missing no server holds the
+    // lock.
     if !lock_file_of(&record_place).exists() {
         return Ok(false);
     }
-    // `None` means that another process holds the lock. `Some` holds the
-    // lock that this call took, which is given back when the value drops at
-    // the end of the statement.
+    // `lock_without_wait` takes the place of the record and locks the lock
+    // file beside it. `None` means that another process holds the lock.
+    // `Some` holds the lock that this call took, which is given back when
+    // the value drops at the end of the statement.
     Ok(lock_without_wait(&record_place)
         .map_err(ClientError::Folders)?
         .is_none())
@@ -260,6 +265,8 @@ enum AtAddress {
 /// folder `ours`.
 fn classify_heard(h: Heard, address: SocketAddr, ours: &Path) -> AtAddress {
     match h {
+        // katai counts two paths that differ only in case as one folder,
+        // on every system.
         Heard::Answer(answer, d) if same_path_text(&d, ours) => {
             AtAddress::Ours(Reached { address, answer })
         }
@@ -269,11 +276,11 @@ fn classify_heard(h: Heard, address: SocketAddr, ours: &Path) -> AtAddress {
     }
 }
 
-/// What the command found of the data folder's lock: not held, which
-/// includes a lock that it did not test because a server of this data
-/// folder answered at the settings' address or no lock file is there; or
-/// held, with what it learned at the address of the record where there is
-/// one.
+/// What the command found of the data folder's lock. `NotHeld` covers a
+/// free lock, and a lock that the command did not test, because a server of
+/// this data folder answered at the settings' address or no lock file is
+/// there. `Held` carries what the command learned at the record's address,
+/// where there is a record.
 enum LockFound {
     NotHeld,
     /// The record's address in the form that the command asks, the version
@@ -281,10 +288,10 @@ enum LockFound {
     Held(Option<(SocketAddr, String, AtAddress)>),
 }
 
-/// Decides what a command reports from what it learned at the address
-/// `asked` of the settings, `at_settings`, and of the lock of the data
-/// folder `data_folder`, `lock`. Returns the server of this data folder, or
-/// the error that names why there is none.
+/// Decides what a command reports. `at_settings` is what it learned at
+/// `asked`, the address of the settings, and `lock` is what it found of the
+/// lock of `data_folder`. Returns the server of this data folder, or the
+/// error that names why there is none.
 fn server_or_reason(
     at_settings: AtAddress,
     asked: SocketAddr,
@@ -299,16 +306,17 @@ fn server_or_reason(
         (AtAddress::Ours(r), _) | (_, LockFound::Held(Some((_, _, AtAddress::Ours(r))))) => Ok(r),
         // A server answered at the record's address, most likely an older
         // katai, as after an update while the old server still runs. The
-        // version comes from the record, so the line names both versions.
+        // server's version comes from the record, so the error's line names
+        // both versions.
         (_, LockFound::Held(Some((at_record, server_version, AtAddress::NotServed)))) => {
             Err(ClientError::OtherApiVersion {
                 asked: at_record,
                 server_version: Some(server_version),
             })
         }
-        // The record names the version where it names this address, also
-        // where its server stopped before the greeting of the record's
-        // address.
+        // Where the record names this same address, the line takes the
+        // server's version from the record. That holds also where the
+        // server stopped before the command greeted the record's address.
         (AtAddress::NotServed, lock) => Err(ClientError::OtherApiVersion {
             asked,
             server_version: match lock {
@@ -336,8 +344,9 @@ fn server_or_reason(
 
 /// Finds the server of the data folder of `f`, greets it and returns where
 /// it answered and its answer. Waits at most `t` for each answer. Fails
-/// with the error that `server_or_reason` gives, and with `Settings`,
-/// `Folders` or `NoClient` where a step cannot run.
+/// with the error that `server_or_reason` gives, with `Settings`, `Folders`
+/// or `NoClient` where a step cannot run, and with `RecordUnreadable` where
+/// the record is there and is no record.
 pub fn reach_server(f: &KataiFolders, t: Duration) -> Result<Reached, ClientError> {
     // We ask the address of the settings first, and the address of the
     // record only where a process holds the data folder's lock.
@@ -352,8 +361,8 @@ pub fn reach_server(f: &KataiFolders, t: Duration) -> Result<Reached, ClientErro
     //    says that its address may answer. A `katai serve` that starts
     //    while this step holds the lock fails once, and the user runs it
     //    again.
-    // 3. We hand what we learned to `server_or_reason`, which returns the
-    //    server or the error.
+    // 3. We decide from both steps together, because a held lock outranks
+    //    some of what answered at the settings' address.
 
     // 1. greet the address of the settings
     let settings = read_settings(f.settings_file()).map_err(ClientError::Settings)?;
