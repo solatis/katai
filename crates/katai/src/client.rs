@@ -7,6 +7,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use reqwest::StatusCode;
 use reqwest::blocking::{Client, Response};
 
 use crate::folders::{
@@ -60,6 +61,13 @@ pub enum ClientError {
         data_folder: PathBuf,
         asked: SocketAddr,
     },
+    /// The server at `asked` does not serve this command's API version.
+    /// `server_version` is the version that the record names, where the
+    /// record names `asked` (ADR-7).
+    OtherApiVersion {
+        asked: SocketAddr,
+        server_version: Option<String>,
+    },
 }
 
 impl fmt::Display for ClientError {
@@ -93,6 +101,21 @@ impl fmt::Display for ClientError {
                  for a moment; run the command again",
                 data_folder.display()
             ),
+            Self::OtherApiVersion {
+                asked,
+                server_version,
+            } => {
+                write!(f, "the server at {asked} ")?;
+                if let Some(v) = server_version {
+                    write!(f, "(katai {v}) ")?;
+                }
+                write!(
+                    f,
+                    "does not serve {API_PREFIX}, which katai {KATAI_VERSION} speaks; where it \
+                     is an older katai, stop it and start `katai serve` of this katai, and where \
+                     it is another program, give this home another address"
+                )
+            }
         }
     }
 }
@@ -104,9 +127,10 @@ impl Error for ClientError {
             Self::Folders(e) => Some(e),
             Self::RecordUnreadable { source, .. } => Some(source),
             Self::NoClient(e) => Some(e),
-            Self::NoServer { .. } | Self::OtherDataFolder { .. } | Self::ServerSilent { .. } => {
-                None
-            }
+            Self::NoServer { .. }
+            | Self::OtherDataFolder { .. }
+            | Self::ServerSilent { .. }
+            | Self::OtherApiVersion { .. } => None,
         }
     }
 }
@@ -145,10 +169,11 @@ fn hello_client(t: Duration) -> Result<Client, ClientError> {
 }
 
 /// What a command heard at one address: an answer of the greeting with the
-/// canonical form of the data folder that it names, or nothing that is a
-/// greeting.
+/// canonical form of the data folder that it names, the answer 404, or
+/// nothing that is a greeting.
 enum Heard {
     Answer(HelloAnswer, PathBuf),
+    NotServed,
     NoAnswer,
 }
 
@@ -159,10 +184,13 @@ fn ask_hello(c: &Client, address: SocketAddr) -> Heard {
     let request = HelloRequest {
         version: KATAI_VERSION.to_owned(),
     };
-    let answer = c
-        .post(url)
-        .json(&request)
-        .send()
+    let sent = c.post(url).json(&request).send();
+    // The server there serves no greeting of this API version, which is an
+    // answer of its own.
+    if matches!(&sent, Ok(r) if r.status() == StatusCode::NOT_FOUND) {
+        return Heard::NotServed;
+    }
+    let answer = sent
         .and_then(Response::error_for_status)
         .and_then(Response::json::<HelloAnswer>);
     match answer {
@@ -172,8 +200,8 @@ fn ask_hello(c: &Client, address: SocketAddr) -> Heard {
             let d = canonical_or_given(Path::new(&a.data_folder));
             Heard::Answer(a, d)
         }
-        // A refused connection, a timeout, an error status and a body that
-        // is no greeting all mean that no katai server answers there
+        // A refused connection, a timeout, another error status and a body
+        // that is no greeting all mean that no katai server answers there
         // (ADR-6).
         Err(_) => Heard::NoAnswer,
     }
@@ -218,11 +246,13 @@ fn take_lock_for_a_moment(data_folder: &Path) -> Result<LockFound, ClientError> 
 }
 
 /// What a command learned at one address: a server of its data folder, a
-/// katai server of another data folder, or no answer.
+/// katai server of another data folder, a server that does not serve its
+/// API version, or no answer.
 enum AtAddress {
     Ours(Reached),
     /// The text of the data folder of the server that answered.
     OtherDataFolder(String),
+    NotServed,
     NoAnswer,
 }
 
@@ -234,6 +264,7 @@ fn classify_heard(h: Heard, address: SocketAddr, ours: &Path) -> AtAddress {
             AtAddress::Ours(Reached { address, answer })
         }
         Heard::Answer(answer, _) => AtAddress::OtherDataFolder(answer.data_folder),
+        Heard::NotServed => AtAddress::NotServed,
         Heard::NoAnswer => AtAddress::NoAnswer,
     }
 }
@@ -260,10 +291,25 @@ fn server_or_reason(
     lock: LockFound,
     data_folder: &Path,
 ) -> Result<Reached, ClientError> {
-    // The first case that applies decides. A held lock comes before another
-    // data folder, and another data folder comes before no server.
+    // The first case that applies decides. An address that does not serve
+    // this API version comes after a server of ours and before a held lock,
+    // the record's address first. A held lock comes before another data
+    // folder, and another data folder comes before no server.
     match (at_settings, lock) {
         (AtAddress::Ours(r), _) | (_, LockFound::Held(Some((_, _, AtAddress::Ours(r))))) => Ok(r),
+        // A server answered at the record's address, most likely an older
+        // katai, as after an update while the old server still runs. The
+        // version comes from the record, so the line names both versions.
+        (_, LockFound::Held(Some((at_record, server_version, AtAddress::NotServed)))) => {
+            Err(ClientError::OtherApiVersion {
+                asked: at_record,
+                server_version: Some(server_version),
+            })
+        }
+        (AtAddress::NotServed, _) => Err(ClientError::OtherApiVersion {
+            asked,
+            server_version: None,
+        }),
         // A held lock means that a process of this data folder runs or
         // starts, whatever answers elsewhere. The line names the record's
         // address, or the settings' address where there is no record.

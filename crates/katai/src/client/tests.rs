@@ -8,8 +8,10 @@ use crate::server::tests::{BIND_ANY_PORT, Serving, a_home, serve_in_background};
 use proptest::prelude::*;
 use std::any::Any;
 use std::fs;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::TcpListener;
 use std::path::PathBuf;
+use std::thread;
 
 /// How long a command of the tests waits for each answer: long enough for
 /// a server of the tests, and short, because a row with a listener that
@@ -76,6 +78,41 @@ enum Outcome {
     OtherDataFolder(SocketAddr, String),
     RecordUnreadable(PathBuf),
     ServerSilent(SocketAddr, PathBuf),
+    OtherApiVersion(SocketAddr, Option<String>),
+}
+
+/// Starts a listener of the test that answers one request with 404, as a
+/// server older than the command does, and returns its address and the
+/// thread that answers.
+fn not_found_listener() -> (SocketAddr, thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let answers = thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut request = BufReader::new(&stream);
+        // The request is read whole before the answer, because a socket
+        // that closes with unread bytes resets the connection, and the
+        // command would then see no answer.
+        let mut body_length = 0;
+        loop {
+            let mut line = String::new();
+            request.read_line(&mut line).unwrap();
+            if line == "\r\n" {
+                break;
+            }
+            if let Some((name, value)) = line.split_once(':')
+                && name.eq_ignore_ascii_case("content-length")
+            {
+                body_length = value.trim().parse().unwrap();
+            }
+        }
+        let mut body = vec![0; body_length];
+        request.read_exact(&mut body).unwrap();
+        (&stream)
+            .write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+            .unwrap();
+    });
+    (address, answers)
 }
 
 /// A check that a row runs on its home after the command returned.
@@ -124,6 +161,10 @@ fn outcome_of(r: &Result<Reached, ClientError>) -> Option<Outcome> {
         Err(ClientError::ServerSilent { data_folder, asked }) => {
             Some(Outcome::ServerSilent(*asked, data_folder.clone()))
         }
+        Err(ClientError::OtherApiVersion {
+            asked,
+            server_version,
+        }) => Some(Outcome::OtherApiVersion(*asked, server_version.clone())),
         Err(_) => None,
     }
 }
@@ -138,6 +179,15 @@ fn named_in_line(o: &Outcome) -> Vec<String> {
         Outcome::ServerSilent(asked, data_folder) => {
             vec![asked.to_string(), data_folder.display().to_string()]
         }
+        Outcome::OtherApiVersion(asked, server_version) => [
+            Some(asked.to_string()),
+            server_version.clone(),
+            Some(KATAI_VERSION.to_owned()),
+            Some(API_PREFIX.to_owned()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
     }
 }
 
@@ -196,6 +246,19 @@ fn rows_at_the_settings() -> Vec<Row> {
                 ..Prepared::expecting(Outcome::NoServer(address))
             }
         }),
+        // No record names the address, so the line names only the
+        // command's version.
+        (
+            "the settings name a server that does not serve this API version",
+            |f| {
+                let (address, answers) = not_found_listener();
+                bind_to(f, address);
+                Prepared {
+                    kept: vec![Box::new(answers)],
+                    ..Prepared::expecting(Outcome::OtherApiVersion(address, None))
+                }
+            },
+        ),
     ];
     // A link to a folder needs rights of its own on Windows.
     #[cfg(unix)]
@@ -274,6 +337,23 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
                 Prepared {
                     kept: vec![held, Box::new(silent)],
                     ..Prepared::expecting(Outcome::ServerSilent(address, f.data_folder().clone()))
+                }
+            },
+        ),
+        // The record of an older server names its version, which the line
+        // names beside the command's.
+        (
+            "the lock is held and the record names a listener answering 404",
+            |f| {
+                let held = hold_lock(f);
+                let (address, answers) = not_found_listener();
+                write_record(f, address, "0.0.1");
+                Prepared {
+                    kept: vec![held, Box::new(answers)],
+                    ..Prepared::expecting(Outcome::OtherApiVersion(
+                        address,
+                        Some("0.0.1".to_owned()),
+                    ))
                 }
             },
         ),
