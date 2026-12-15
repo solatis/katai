@@ -100,7 +100,7 @@ fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
     //    because the settings name port 0. The environment names a proxy,
     //    which the command does not use.
     // 5. `katai status` with standard output on a closed pipe fails with
-    //    its one line, where `println!` would panic.
+    //    its one line and does not panic.
     // 6. A command that does not exist gets the parser's own lines.
 
     // 1. status before a server
