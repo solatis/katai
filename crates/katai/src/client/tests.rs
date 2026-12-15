@@ -75,7 +75,7 @@ fn settings_address(f: &KataiFolders) -> SocketAddr {
 enum Outcome {
     Reached(SocketAddr),
     NoServer(SocketAddr),
-    OtherDataFolder(SocketAddr, String),
+    WrongDataFolder(SocketAddr, String),
     RecordUnreadable(PathBuf),
     ServerSilent(SocketAddr, PathBuf),
     /// The address, and the server's version where the record names that
@@ -153,10 +153,10 @@ fn outcome_of(r: &Result<Reached, ClientError>) -> Option<Outcome> {
     match r {
         Ok(r) => Some(Outcome::Reached(r.address)),
         Err(ClientError::NoServer { asked }) => Some(Outcome::NoServer(*asked)),
-        Err(ClientError::OtherDataFolder {
+        Err(ClientError::WrongDataFolder {
             asked,
             other_data_folder,
-        }) => Some(Outcome::OtherDataFolder(*asked, other_data_folder.clone())),
+        }) => Some(Outcome::WrongDataFolder(*asked, other_data_folder.clone())),
         Err(ClientError::RecordUnreadable { place, .. }) => {
             Some(Outcome::RecordUnreadable(place.clone()))
         }
@@ -178,7 +178,7 @@ fn named_in_line(o: &Outcome) -> Vec<String> {
     match o {
         Outcome::Reached(_) => Vec::new(),
         Outcome::NoServer(asked) => vec![asked.to_string()],
-        Outcome::OtherDataFolder(asked, other) => vec![asked.to_string(), other.clone()],
+        Outcome::WrongDataFolder(asked, other) => vec![asked.to_string(), other.clone()],
         Outcome::RecordUnreadable(place) => vec![place.display().to_string()],
         Outcome::ServerSilent(asked, data_folder) => {
             vec![asked.to_string(), data_folder.display().to_string()]
@@ -240,7 +240,7 @@ fn rows_at_the_settings() -> Vec<Row> {
             Prepared {
                 servers: vec![serving],
                 kept: vec![Box::new(other_tmp)],
-                ..Prepared::expecting(Outcome::OtherDataFolder(bound, other_data_folder))
+                ..Prepared::expecting(Outcome::WrongDataFolder(bound, other_data_folder))
             }
         }),
         // No lock file is there, so the command does not test the lock, and

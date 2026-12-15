@@ -56,7 +56,7 @@ pub enum ClientError {
     /// data folder. A server of the same data folder, also one that names
     /// it through a link or in another case, counts as this command's
     /// server and never gives this error.
-    OtherDataFolder {
+    WrongDataFolder {
         asked: SocketAddr,
         other_data_folder: String,
     },
@@ -93,7 +93,7 @@ impl fmt::Display for ClientError {
                 f,
                 "no katai server answers at {asked}; start one with `katai serve`"
             ),
-            Self::OtherDataFolder {
+            Self::WrongDataFolder {
                 asked,
                 other_data_folder,
             } => write!(
@@ -136,7 +136,7 @@ impl Error for ClientError {
             Self::RecordUnreadable { source, .. } => Some(source),
             Self::NoClient(e) => Some(e),
             Self::NoServer { .. }
-            | Self::OtherDataFolder { .. }
+            | Self::WrongDataFolder { .. }
             | Self::ServerSilent { .. }
             | Self::OtherApiVersion { .. } => None,
         }
@@ -263,7 +263,7 @@ fn lock_is_held(data_folder: &Path) -> Result<bool, ClientError> {
 enum AtAddress {
     Ours(Reached),
     /// The text of the data folder of the server that answered.
-    OtherDataFolder(String),
+    WrongDataFolder(String),
     NotServed,
     NoAnswer,
 }
@@ -277,7 +277,7 @@ fn classify_heard(h: Heard, address: SocketAddr, ours: &Path) -> AtAddress {
         Heard::Answer(answer, d) if same_path_text(&d, ours) => {
             AtAddress::Ours(Reached { address, answer })
         }
-        Heard::Answer(answer, _) => AtAddress::OtherDataFolder(answer.data_folder),
+        Heard::Answer(answer, _) => AtAddress::WrongDataFolder(answer.data_folder),
         Heard::NotServed => AtAddress::NotServed,
         Heard::NoAnswer => AtAddress::NoAnswer,
     }
@@ -347,7 +347,7 @@ fn server_or_reason(
         // A katai server answers here, so the line says whose it is, where
         // the line of no server would send the user to a `katai serve` that
         // cannot bind this address (ADR-7).
-        (AtAddress::OtherDataFolder(other_data_folder), _) => Err(ClientError::OtherDataFolder {
+        (AtAddress::WrongDataFolder(other_data_folder), _) => Err(ClientError::WrongDataFolder {
             asked,
             other_data_folder,
         }),
