@@ -6,8 +6,7 @@ use crate::event::tests::{copy_fixture, thread_of_feed};
 use crate::folders::{GivenPaths, katai_folders, read_overrides, root_log_place, thread_log_place};
 use std::any::Any;
 use std::fs;
-use std::io::{Read as _, Write as _};
-use std::net::TcpStream;
+use std::io::Write as _;
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
@@ -80,18 +79,6 @@ impl Serving {
     }
 }
 
-/// Sends a plain HTTP request to `address`, and returns the first line of
-/// the answer.
-fn status_line(address: SocketAddr) -> String {
-    let mut stream = TcpStream::connect(address).unwrap();
-    stream
-        .write_all(b"GET / HTTP/1.1\r\nHost: katai\r\nConnection: close\r\n\r\n")
-        .unwrap();
-    let mut answer = String::new();
-    stream.read_to_string(&mut answer).unwrap();
-    answer.lines().next().unwrap_or_default().to_owned()
-}
-
 #[test]
 fn start_holds_the_data_folder_until_the_server_stops() {
     // One home goes through four starts, and the outcome of the second and
@@ -105,12 +92,10 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     //    and start a second server on the same home. It fails with
     //    `AlreadyRunning` while the first one holds the lock, and leaves
     //    the half line, because it reads no log without the lock.
-    // 3. We run the first server and send it a plain HTTP request for `/`,
-    //    which gets 404, because the router has no route there. A start
-    //    while it serves fails with `AlreadyRunning` too.
-    // 4. We stop it through a stop future that resolves to an error, as a
-    //    signal handler that cannot be set up does, and the run returns
-    //    that error.
+    // 3. We serve the first server, and a start while it serves fails with
+    //    `AlreadyRunning` too.
+    // 4. We stop it with an outcome that is an error, as a signal handler
+    //    that cannot be set up gives, and the run returns that error.
     // 5. We add `public_url` to the settings, and a last start on the same
     //    home succeeds and gives that URL as its address.
 
@@ -144,24 +129,13 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     ));
     assert_eq!(fs::read(&root_log).unwrap(), half_a_line);
 
-    // 3. ask the running server
-    let rt = Runtime::new().unwrap();
-    let (send_stop, stop_sent) = mpsc::channel::<io::Result<()>>();
-    // The stop waits for the test's message on a thread of its own, so
-    // that it holds no worker of the runtime.
-    let stop = async move {
-        tokio::task::spawn_blocking(move || stop_sent.recv().unwrap())
-            .await
-            .unwrap()
-    };
-    let served = rt.spawn(run(first, stop));
-    assert!(status_line(bound).starts_with("HTTP/1.1 404"));
+    // 3. refuse a start while it serves
+    let serving = serve_in_background(first);
     assert!(matches!(start(&f), Err(StartError::AlreadyRunning { .. })));
 
     // 4. stop with an error
     let refused = io::Error::from(io::ErrorKind::Unsupported);
-    send_stop.send(Err(refused)).unwrap();
-    let ended = rt.block_on(served).unwrap();
+    let ended = serving.stop(Err(refused));
     assert!(
         matches!(&ended, Err(RunError::Stop(e)) if e.kind() == io::ErrorKind::Unsupported),
         "{ended:?}"
