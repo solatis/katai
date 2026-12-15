@@ -92,25 +92,21 @@ fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
     // One home sees a status with no server, a server, a second server and
     // a status that reaches the first.
     //
-    // 1. We run `katai status` before any server ran, and it exits 2 with
-    //    one `katai: ` line on stderr and nothing on stdout (ADR-7).
+    // 1. We run `katai status` before any server ran, and it fails with its
+    //    one line (ADR-7).
     // 2. We start `katai serve` and read the address that it prints.
-    // 3. We start a second `katai serve` on the same home, and it exits 2
-    //    with one `katai: ` line.
-    // 4. We run `katai status` with `HTTP_PROXY` and `http_proxy` naming an
-    //    address where nothing listens, and it reaches the first server at
-    //    the record's address, because the settings name port 0 and the
-    //    command uses no proxy. It exits 0 with four lines: the address
-    //    that `katai serve` printed without its scheme, the katai version,
-    //    the API prefix and the home's data folder.
-    // 5. We run `katai status` with standard output on a closed pipe, and
-    //    it exits 2 with one `katai: ` line and no panic.
-    // 6. We run `katai stauts`, a command that does not exist, and it exits
-    //    2 with the parser's own lines, which hold its usage text and no
-    //    `katai: ` line.
+    // 3. A second `katai serve` on the same home fails with its one line.
+    // 4. `katai status` reaches the first server at the record's address,
+    //    because the settings name port 0. The environment names a proxy,
+    //    which the command does not use.
+    // 5. `katai status` with standard output on a closed pipe fails with
+    //    its one line, where `println!` would panic.
+    // 6. A command that does not exist gets the parser's own lines.
 
     // 1. status before a server
     let home = a_home();
+    // The settings name port 0 and no lock file is there yet, so the
+    // command finds no server and names `katai serve`.
     let refused = katai(home.path(), &[], &["status"]);
     assert!(failed_with_one_line(&refused), "{refused:?}");
     assert!(refused.stdout.is_empty(), "{refused:?}");
@@ -124,6 +120,9 @@ fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
     assert!(failed_with_one_line(&second), "{second:?}");
 
     // 4. status reaches the server
+    // Port 9 belongs to the discard service, which a test machine does not
+    // run. A request that went through this proxy would not reach katai in
+    // either case.
     let nothing_listens = "http://127.0.0.1:9";
     let reached = katai(
         home.path(),
