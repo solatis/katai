@@ -352,7 +352,8 @@ module's request once the module reports the session idle.
 Where the command fails, or no server takes its request, the command
 prints nothing and the module asks again later. No server takes a request
 where none answers in time, and where the one that answers does not serve
-the command's API version and answers its greeting with 404
+the command's API version, which it shows by answering the command's first
+request, the greeting, with 404
 ([0007](0007-one-server-per-user-is-started-by-the-user.md)). No
 error of katai becomes a prompt.
 
