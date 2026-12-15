@@ -213,7 +213,7 @@ fn ask_hello(c: &Client, address: SocketAddr) -> Heard {
 /// where it is no record.
 fn read_record(data_folder: &Path) -> Result<Option<ServerRecord>, ClientError> {
     let place = server_record_place(data_folder);
-    let Some(bytes) = read_from(&place, 0).map_err(ClientError::Folders)? else {
+    let Some(bytes) = read_from(&place, FROM_THE_START).map_err(ClientError::Folders)? else {
         return Ok(None);
     };
     serde_json::from_slice(&bytes)
@@ -221,28 +221,28 @@ fn read_record(data_folder: &Path) -> Result<Option<ServerRecord>, ClientError> 
         .map_err(|source| ClientError::RecordUnreadable { place, source })
 }
 
+/// The byte offset at the start of a file, from which `read_record` reads
+/// the whole record.
+const FROM_THE_START: u64 = 0;
+
 /// Takes the lock of the data folder `data_folder` for a moment and gives
-/// it back, where its lock file exists, and returns what it found:
-/// `NotTested` where there is no lock file, `Free`, or `Held(None)`, whose
-/// record the caller fills in. Fails where the lock file cannot be locked.
-fn take_lock_for_a_moment(data_folder: &Path) -> Result<LockFound, ClientError> {
+/// it back, where its lock file exists, and returns whether another process
+/// held it. Returns `false` where there is no lock file. Fails where the
+/// lock file cannot be locked.
+fn lock_is_held(data_folder: &Path) -> Result<bool, ClientError> {
     let record_place = server_record_place(data_folder);
     // The take would make the data folder and the lock file, so a home
     // where no server ever ran is not tested and stays as it was. Every
     // start makes the lock file before it reads a log.
     if !lock_file_of(&record_place).exists() {
-        return Ok(LockFound::NotTested);
+        return Ok(false);
     }
-    // `Some` holds the lock that this call took, and the lock is given back
-    // when the value drops at the end of the statement.
-    let free = lock_without_wait(&record_place)
+    // `None` means that another process holds the lock. `Some` holds the
+    // lock that this call took, which is given back when the value drops at
+    // the end of the statement.
+    Ok(lock_without_wait(&record_place)
         .map_err(ClientError::Folders)?
-        .is_some();
-    Ok(if free {
-        LockFound::Free
-    } else {
-        LockFound::Held(None)
-    })
+        .is_none())
 }
 
 /// What a command learned at one address: a server of its data folder, a
@@ -269,13 +269,13 @@ fn classify_heard(h: Heard, address: SocketAddr, ours: &Path) -> AtAddress {
     }
 }
 
-/// What the command found of the data folder's lock: not tested, because a
-/// server of this data folder answered at the settings' address or no lock
-/// file is there; free; or held, with what it learned at the address of the
-/// record where there is one.
+/// What the command found of the data folder's lock: not held, which
+/// includes a lock that it did not test because a server of this data
+/// folder answered at the settings' address or no lock file is there; or
+/// held, with what it learned at the address of the record where there is
+/// one.
 enum LockFound {
-    NotTested,
-    Free,
+    NotHeld,
     /// The record's address in the form that the command asks, the version
     /// that the record names, and what answered there.
     Held(Option<(SocketAddr, String, AtAddress)>),
@@ -364,11 +364,11 @@ pub fn reach_server(f: &KataiFolders, t: Duration) -> Result<Reached, ClientErro
 
     // 2. test the lock and greet the address of the record
     let lock = match at_settings {
-        AtAddress::Ours(_) => LockFound::NotTested,
-        _ => match take_lock_for_a_moment(f.data_folder())? {
-            // The record names the address that its server bound, which may
-            // bind every address of the machine.
-            LockFound::Held(_) => LockFound::Held(read_record(f.data_folder())?.map(|r| {
+        AtAddress::Ours(_) => LockFound::NotHeld,
+        _ if lock_is_held(f.data_folder())? => {
+            LockFound::Held(read_record(f.data_folder())?.map(|r| {
+                // The record names the address that its server bound, which
+                // may bind every address of the machine.
                 let at_record = address_to_ask(r.address);
                 let heard = ask_hello(&c, at_record);
                 (
@@ -376,9 +376,9 @@ pub fn reach_server(f: &KataiFolders, t: Duration) -> Result<Reached, ClientErro
                     r.version,
                     classify_heard(heard, at_record, &ours),
                 )
-            })),
-            other => other,
-        },
+            }))
+        }
+        _ => LockFound::NotHeld,
     };
 
     // 3. decide
