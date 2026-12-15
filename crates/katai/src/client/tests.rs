@@ -2,7 +2,6 @@
 //! servers, real sockets on the loopback address and real files.
 
 use super::*;
-use crate::folders::{GivenPaths, katai_folders, read_overrides};
 use crate::server::start;
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home, serve_in_background};
 use proptest::prelude::*;
@@ -204,7 +203,7 @@ type Row = (&'static str, Prepare);
 /// Returns the rows where the command finds what it reports at the
 /// address of the settings.
 fn rows_at_the_settings() -> Vec<Row> {
-    let mut rows: Vec<Row> = vec![
+    vec![
         ("the settings name the running server", |f| {
             let (serving, bound) = serve_on(f);
             bind_to(f, bound);
@@ -268,50 +267,64 @@ fn rows_at_the_settings() -> Vec<Row> {
                 }
             },
         ),
-    ];
-    // A link to a folder needs rights of its own on Windows.
-    #[cfg(unix)]
-    rows.push(("the home is given through a link", |f| {
-        let (serving, bound) = serve_on(f);
-        bind_to(f, bound);
-        let links = tempfile::TempDir::new().unwrap();
-        let link = links.path().join("home");
-        std::os::unix::fs::symlink(f.settings_file().parent().unwrap(), &link).unwrap();
-        let given = GivenPaths {
-            home: Some(link),
-            settings_file: None,
-        };
-        // `None` stands for the system's folders, which a given home does
-        // not need.
-        Prepared {
-            folders: Some(katai_folders(&read_overrides(given).unwrap(), None).unwrap()),
-            servers: vec![serving],
-            kept: vec![Box::new(links)],
-            ..Prepared::expecting(Outcome::Reached(bound))
-        }
-    }));
-    // The server's answer names its data folder through the link, and the
-    // command recognizes that folder as its own only after it resolves the
-    // answer's path.
-    #[cfg(unix)]
-    rows.push(("the server's home is given through a link", |f| {
-        let links = tempfile::TempDir::new().unwrap();
-        let link = links.path().join("home");
-        std::os::unix::fs::symlink(f.settings_file().parent().unwrap(), &link).unwrap();
-        let given = GivenPaths {
-            home: Some(link),
-            settings_file: None,
-        };
-        let through_link = katai_folders(&read_overrides(given).unwrap(), None).unwrap();
-        let (serving, bound) = serve_on(&through_link);
-        bind_to(f, bound);
-        Prepared {
-            servers: vec![serving],
-            kept: vec![Box::new(links)],
-            ..Prepared::expecting(Outcome::Reached(bound))
-        }
-    }));
-    rows
+    ]
+}
+
+/// Makes a link to the home of `f` in a temporary folder, and returns that
+/// folder and katai's folders found through the link.
+#[cfg(unix)]
+fn folders_through_link(f: &KataiFolders) -> (tempfile::TempDir, KataiFolders) {
+    use crate::folders::{GivenPaths, katai_folders, read_overrides};
+    let links = tempfile::TempDir::new().unwrap();
+    let link = links.path().join("home");
+    std::os::unix::fs::symlink(f.settings_file().parent().unwrap(), &link).unwrap();
+    let given = GivenPaths {
+        home: Some(link),
+        settings_file: None,
+    };
+    // `None` stands for the system's folders, which a given home does not
+    // need.
+    let through_link = katai_folders(&read_overrides(given).unwrap(), None).unwrap();
+    (links, through_link)
+}
+
+/// Returns the rows where a home is given through a link. A link to a
+/// folder needs rights of its own on Windows, so the rows run elsewhere.
+#[cfg(unix)]
+fn rows_through_links() -> Vec<Row> {
+    vec![
+        ("the home is given through a link", |f| {
+            let (serving, bound) = serve_on(f);
+            bind_to(f, bound);
+            let (links, through_link) = folders_through_link(f);
+            Prepared {
+                folders: Some(through_link),
+                servers: vec![serving],
+                kept: vec![Box::new(links)],
+                ..Prepared::expecting(Outcome::Reached(bound))
+            }
+        }),
+        // The server's answer names its data folder through the link, and
+        // the command recognizes that folder as its own only after it
+        // resolves the answer's path.
+        ("the server's home is given through a link", |f| {
+            let (links, through_link) = folders_through_link(f);
+            let (serving, bound) = serve_on(&through_link);
+            bind_to(f, bound);
+            Prepared {
+                servers: vec![serving],
+                kept: vec![Box::new(links)],
+                ..Prepared::expecting(Outcome::Reached(bound))
+            }
+        }),
+    ]
+}
+
+/// Returns no rows, because a link to a folder needs rights of its own on
+/// Windows.
+#[cfg(not(unix))]
+fn rows_through_links() -> Vec<Row> {
+    Vec::new()
 }
 
 /// Returns the rows where more than one case applies, and the order of the
@@ -474,7 +487,8 @@ fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
     let rows = rows_at_the_settings()
         .into_iter()
         .chain(rows_of_the_lock_and_the_record())
-        .chain(rows_of_the_order_of_the_cases());
+        .chain(rows_of_the_order_of_the_cases())
+        .chain(rows_through_links());
     for (name, prepare) in rows {
         let (_tmp, f) = a_home(BIND_ANY_PORT);
         let p = prepare(&f);
