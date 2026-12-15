@@ -1,10 +1,10 @@
 // Temporary: the commands call each module of this list, and each module
 // that carries a pair of attributes below still has items that no command
 // calls: the append of an event, the change of a settings key, the claim
-// of a thread, the resolve of a checkout and what they use. Each pair of attributes is removed with the first commands
-// that call the rest of its module. Once every item of a module has a
-// caller, `expect` warns, and clippy's `-D warnings` turns the warning
-// into a failed build.
+// of a thread, the resolve of a checkout and what they use. Each pair of
+// attributes is removed with the first commands that call the rest of its
+// module. Once every item of a module has a caller, `expect` warns, and
+// clippy's `-D warnings` turns the warning into a failed build.
 mod client;
 #[cfg_attr(
     not(test),
@@ -93,8 +93,8 @@ enum Command {
 }
 
 /// Finds katai's folders from the folders that `given` names, the
-/// variables `KATAI_HOME` and `KATAI_CONFIG` and the system. Fails where a given path cannot be made
-/// absolute or the system names no folder.
+/// variables `KATAI_HOME` and `KATAI_CONFIG` and the system. Fails where a
+/// given path cannot be made absolute or the system names no folder.
 fn find_folders(given: GivenPaths) -> Result<KataiFolders, FoldersError> {
     katai_folders(&read_overrides(given)?, find_system_folders().as_ref())
 }
