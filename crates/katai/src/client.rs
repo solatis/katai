@@ -317,6 +317,9 @@ fn server_or_reason(
         // Where the record names this same address, the line takes the
         // server's version from the record. That holds also where the
         // server stopped before the command greeted the record's address.
+        // A server answered at the settings' address, most likely an older
+        // katai. Its line asks for a restart, where the line of a held lock
+        // only asks to run the command again.
         (AtAddress::NotServed, lock) => Err(ClientError::OtherApiVersion {
             asked,
             server_version: match lock {
