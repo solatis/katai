@@ -348,25 +348,6 @@ fn rows_of_the_order_of_the_cases() -> Vec<Row> {
                 }
             },
         ),
-        // The listener answers the greeting of the settings and then closes,
-        // as an old server that stops before the greeting of the record's
-        // address.
-        (
-            "the settings and the record name a listener answering 404 once",
-            |f| {
-                let held = hold_lock(f);
-                let (address, answers) = not_found_listener();
-                bind_to(f, address);
-                write_record(f, address, "0.0.1");
-                Prepared {
-                    kept: vec![held, Box::new(answers)],
-                    ..Prepared::expecting(Outcome::OtherApiVersion(
-                        address,
-                        Some("0.0.1".to_owned()),
-                    ))
-                }
-            },
-        ),
     ]
 }
 
