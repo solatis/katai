@@ -39,14 +39,10 @@ What the research found, and what this record has to live with:
   keeps one per user by a lock, and tells a running server from a stale
   record by asking it.
 
-In the first form of this record, a command named a number of the
-interface between a command and a server in its greeting, its first
-request to the server. When `katai status` became the first command that greets
-the server, the owner put the version into the path of the routes
-instead: "routes should be versioned [...] /api/v1/agent/hello [...] so
-that we separate the regular web frontend from api-style communication",
-and "i feel, however, that "just" using api versions is much more common"
-(owner, 2026-12-15).
+When `katai status` became the first command that greets the server, the
+owner asked for versioned routes: "routes should be versioned [...]
+/api/v1/agent/hello [...] so that we separate the regular web frontend
+from api-style communication" (owner, 2026-12-15).
 
 When the settings file was built, the owner decided how it is read and
 changed (2026-12-11). On a key that the program does not know: "i would
@@ -164,10 +160,10 @@ One server per user serves every repository, unit and session of that user
 - **How a command finds the server.** It reads the address from the
   settings and greets the server at `/api/v1/agent/hello`, the greeting of
   its API version. Where an address binds every address of the machine,
-  the command asks the loopback one. Where no server answers there and
-  the lock is held, a server runs at another address, as after a change
-  of `bind` that holds from the next start: the command then asks the
-  address that the server's record names. The answer names the data
+  the command asks the loopback one. Where no server of its data folder
+  answers there and the lock is held, a server runs at another address,
+  as after a change of `bind` that holds from the next start. The command
+  then asks the address that the server's record names. The answer names the data
   folder and the version of the server, so a command knows that the
   listener is this user's katai, and no other program on that port.
 - **What the server holds in memory.** The state, which it builds from the
@@ -203,8 +199,10 @@ One server per user serves every repository, unit and session of that user
     old client = ok. older server + new client = not ok" (owner,
     2026-12-15). A command whose API version the server does not serve
     exits 2 with one line that names the command's katai version and API
-    version, and the server's version where its record names it, and says
-    that `katai serve` of this katai has to be started. No command ends a
+    version, and the server's version where its record names it. The line
+    says to start `katai serve` of this katai where the server is an older
+    katai, and to give the home another address where it is another
+    program. No command ends a
     server, so an old binary that still lies on a `PATH` cannot end one
     whose logs it could not read.
   - The new server reads the events of older versions as the newest and
@@ -312,6 +310,26 @@ One server per user serves every repository, unit and session of that user
   sandbox allows a socket file only by a setting per path (read), and it allows
   the loopback address with the network access that katai already asks
   for.
+- A number of the interface between a command and a server, which a
+  command named in its greeting, its first request to the server, and
+  which this record held first. The owner replaced it by the API version
+  in the path of the routes: "i feel, however, that "just" using api
+  versions is much more common" (owner, 2026-12-15).
+- An unversioned greeting, `/api/hello`, whose answer lists the API
+  versions that the server serves, which the session recommended. Rejected
+  by the owner, who picked "Greeting versioned too", because "servers
+  will - likely - never drop old versions, but instead provide backwards
+  compatibility" (owner, 2026-12-15). What he gives up: a server older
+  than the command answers 404 and cannot name its own version, which
+  the command then reads from the record where it can.
+- A greeting without the command's version, which the session
+  recommended. Rejected by the owner: "there's no reason for a client not
+  to send the version of the command/api it thinks it's using" (owner,
+  2026-12-14).
+- A command that trusts the greeting's answer alone and never tests the
+  lock. Rejected by the owner, who picked "As the record says"
+  (2026-12-14): a record stays after its server stops, and only a held
+  lock says that its address may answer.
 
 ## Consequences
 
@@ -355,7 +373,8 @@ One server per user serves every repository, unit and session of that user
   learns of it only where the old server refuses a command, from that
   command's line. Where
   it does not serve their API version, every
-  command of a session stops with the line that names both versions, which
+  command of a session stops with the line that names the command's
+  version, and the server's where its record names that address, which
   tells the user to restart it, and the commands of an adapter stay
   silent, so no reply is pushed until the restart.
 - A restart drops the streams of the open pages and the waiting requests
