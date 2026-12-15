@@ -111,7 +111,9 @@ katai step <stage> open [--unit <unit>] [--<fact> <value>]...
                                                  start or resume a run, and print the step that it is at
 katai step <stage> <step> --unit <unit> [--<fact> <value>]...
                                                  print that step, as the command of an outcome names it
-katai status                                     where each unit of this repository stands
+katai status                                     the server that it reached, with its address,
+                                                 katai version, API version and data folder,
+                                                 and where each unit of this repository stands
 ```
 
 - **Realtime.** `katai message post` puts a message on the web and returns
@@ -158,7 +160,9 @@ katai status                                     where each unit of this reposit
   stands in front, because `katai plan answer` read as a command that
   answers something, where it prints the plan stage's step named `answer`.
 - A call that the program refuses exits 2 with one line `katai: <reason>`
-  on standard error, and changes nothing. A call whose answer is lost on
+  on standard error, and changes nothing. A mistake on the command line,
+  such as an unknown command, gets the parser's own lines with the usage
+  text, and exits 2 too (owner, 2026-12-15). A call whose answer is lost on
   the way back may have done its work
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - The owner types a skill by its name, as `/katai-start` in Claude Code

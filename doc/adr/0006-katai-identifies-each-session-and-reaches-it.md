@@ -351,8 +351,8 @@ module's request once the module reports the session idle.
 
 Where the command fails, or no server takes its request, the command
 prints nothing and the module asks again later. No server takes a request
-where none answers in time, and where the one that answers speaks another
-number of the interface
+where none answers in time, and where the one that answers does not serve
+the command's API version and answers its greeting with 404
 ([0007](0007-one-server-per-user-is-started-by-the-user.md)). No
 error of katai becomes a prompt.
 
@@ -403,8 +403,8 @@ that a session loaded before an update works with the command after it. No
 command starts a server, and one of the adapter stays silent where none
 answers. After an update the user restarts the server
 ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
-Until then the adapter's commands talk to the old server where both have
-the same number of the interface, and stay silent where they do not, so
+Until then the adapter's commands talk to the old server where it serves
+their API version, and stay silent where it does not, so
 no reply is pushed in that case until the restart.
 
 **Codex.** The server runs `codex queue --thread=<id> --message=<text>`,

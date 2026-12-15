@@ -39,6 +39,14 @@ What the research found, and what this record has to live with:
   keeps one per user by a lock, and tells a running server from a stale
   record by asking it.
 
+The first form of this record had the greeting name a number of the
+interface between a command and a server. When the first command greeted
+the server, the owner put the version into the path of the routes
+instead: "routes should be versioned [...] /api/v1/agent/hello [...] so
+that we separate the regular web frontend from api-style communication",
+and "i feel, however, that "just" using api versions is much more common"
+(owner, 2026-12-15).
+
 When the settings file was built, the owner decided how it is read and
 changed (2026-12-11). On a key that the program does not know: "i would
 argue we should raise an error unknown keys; this prevents accidental
@@ -62,9 +70,13 @@ One server per user serves every repository, unit and session of that user
   foreground, in a terminal or under whatever the user runs their programs
   with. Whoever started it stops it and starts it again, as with any
   program. No command of katai starts, stops or restarts a server.
-- **A command that finds no server says so.** It prints one line that
-  names the address that it asked and the command `katai serve`, and
-  exits 2. It is the same for every session, in a sandbox or outside one.
+- **A command that finds no server of its data folder says why.** It
+  prints one line and exits 2. Where nothing answers and no process holds
+  the data folder's lock, the line names the address that it asked and
+  the command `katai serve`. Where the lock is held and nothing of this
+  data folder answers, where a server of another data folder answers, or
+  where the server does not serve the command's API version, the line
+  says that. It is the same for every session, in a sandbox or outside one.
   What an adapter runs stays silent
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - **One server per data folder.** A lock in the data folder keeps a second
@@ -149,14 +161,14 @@ One server per user serves every repository, unit and session of that user
     katai wrote it, where the system has a usual way for that (owner,
     2026-12-11).
 - **How a command finds the server.** It reads the address from the
-  settings and asks `/agent/hello`. Where the setting binds every address
-  of the machine, the command asks the loopback one. Where no server
-  answers there and the lock is held, a server runs at another address,
-  as after a change of `bind` that holds from the next start: the command
-  then asks the address that the server's record names. The answer names the data folder, the
-  version of the server and the number of the interface between a command
-  and a server, so a command knows that the listener is this user's katai,
-  and no other program on that port.
+  settings and greets the server at `/api/v1/agent/hello`, the greeting of
+  its API version. Where an address binds every address of the machine,
+  the command asks the loopback one. Where no server answers there and
+  the lock is held, a server runs at another address, as after a change
+  of `bind` that holds from the next start: the command then asks the
+  address that the server's record names. The answer names the data
+  folder and the version of the server, so a command knows that the
+  listener is this user's katai, and no other program on that port.
 - **What the server holds in memory.** The state, which it builds from the
   logs of the data folder at its start, the open streams of pages and the
   waiting requests of sessions. Whatever has to outlive the server is a
@@ -180,13 +192,20 @@ One server per user serves every repository, unit and session of that user
   - After an update of the package the user stops `katai serve` and
     starts it again, where they run it, and runs `katai install` again
     ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
-  - Until the restart the old server runs. Every command sends its
-    version with its first request. A command talks to the server where
-    both have the same number of the interface, whichever of the two is
-    newer. Where the numbers differ, it exits 2 with one line that names
-    both versions and says that `katai serve` has to be started again.
-    No command ends a server, so an old binary that still lies on a
-    `PATH` cannot end one whose logs it could not read.
+  - Until the restart the old server runs. Every command sends its katai
+    version with its greeting, so that a server can answer an older
+    command in the form that this command knows (owner, 2026-12-14). A
+    server keeps serving every API version that it served (owner,
+    2026-12-15). The same server and command work together, a newer
+    server works with an older command, and an older server does not work
+    with a newer command: "same server + same client = ok. newer server +
+    old client = ok. older server + new client = not ok" (owner,
+    2026-12-15). A command whose API version the server does not serve
+    exits 2 with one line that names the command's katai version and API
+    version, and the server's version where its record names it, and says
+    that `katai serve` of this katai has to be started. No command ends a
+    server, so an old binary that still lies on a `PATH` cannot end one
+    whose logs it could not read.
   - The new server reads the events of older versions as the newest and
     writes no log again
     ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
@@ -330,12 +349,12 @@ One server per user serves every repository, unit and session of that user
   reply goes on only after the user started the server and the owner sent
   his reply.
 - After an update the old server runs until the user restarts it. The
-  commands work with it where the number of the interface is the same, so
-  what is new in the server, such as a page, is not there until the
-  restart, and only the line of a refused command tells the user. Where
-  the numbers differ, every command of a session
-  stops with that line, and the commands of an adapter stay silent, so
-  no reply is pushed until the restart.
+  commands work with it where it serves their API version, so what is new
+  in the server, such as a page, is not there until the restart, and only
+  the line of a refused command tells the user. Where it does not serve
+  their API version, every command of a session stops with that line, and
+  the commands of an adapter stay silent, so no reply is pushed until the
+  restart.
 - A restart drops the streams of the open pages and the waiting requests
   of the adapters, and each connects again.
 - A command reaches a server that is bound to another address than the
