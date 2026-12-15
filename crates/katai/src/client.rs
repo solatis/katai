@@ -306,9 +306,15 @@ fn server_or_reason(
                 server_version: Some(server_version),
             })
         }
-        (AtAddress::NotServed, _) => Err(ClientError::OtherApiVersion {
+        // The record names the version where it names this address, also
+        // where its server stopped before the greeting of the record's
+        // address.
+        (AtAddress::NotServed, lock) => Err(ClientError::OtherApiVersion {
             asked,
-            server_version: None,
+            server_version: match lock {
+                LockFound::Held(Some((at_record, v, _))) if at_record == asked => Some(v),
+                _ => None,
+            },
         }),
         // A held lock means that a process of this data folder runs or
         // starts, whatever answers elsewhere. The line names the record's

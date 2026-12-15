@@ -62,10 +62,9 @@ fn serve_on(f: &KataiFolders) -> (Serving, SocketAddr) {
     (serve_in_background(s), bound)
 }
 
-/// The address of the settings of a test's home, `BIND_ANY_PORT`, which no
-/// connection reaches.
-fn settings_address() -> SocketAddr {
-    "127.0.0.1:0".parse().unwrap()
+/// Returns the address that the settings of the home of `f` bind.
+fn settings_address(f: &KataiFolders) -> SocketAddr {
+    read_settings(f.settings_file()).unwrap().bind_or_default()
 }
 
 /// What a row expects of `reach_server`: the address where it reaches a
@@ -222,9 +221,9 @@ fn rows_at_the_settings() -> Vec<Row> {
         ),
         // The command leaves a home where no server ever ran as it found
         // it.
-        ("no server ever ran", |_| Prepared {
+        ("no server ever ran", |f| Prepared {
             after: Some(Box::new(|f| assert!(!f.data_folder().exists()))),
-            ..Prepared::expecting(Outcome::NoServer(settings_address()))
+            ..Prepared::expecting(Outcome::NoServer(settings_address(f)))
         }),
         ("the settings name the server of another home", |f| {
             let (other_tmp, other) = a_home(BIND_ANY_PORT);
@@ -279,7 +278,79 @@ fn rows_at_the_settings() -> Vec<Row> {
             ..Prepared::expecting(Outcome::Reached(bound))
         }
     }));
+    // The server names its data folder through the link, and the command
+    // finds it its own only by the canonical form of the answer.
+    #[cfg(unix)]
+    rows.push(("the server's home is given through a link", |f| {
+        let links = tempfile::TempDir::new().unwrap();
+        let link = links.path().join("home");
+        std::os::unix::fs::symlink(f.settings_file().parent().unwrap(), &link).unwrap();
+        let given = GivenPaths {
+            home: Some(link),
+            settings_file: None,
+        };
+        let through_link = katai_folders(&read_overrides(given).unwrap(), None).unwrap();
+        let (serving, bound) = serve_on(&through_link);
+        bind_to(f, bound);
+        Prepared {
+            servers: vec![serving],
+            kept: vec![Box::new(links)],
+            ..Prepared::expecting(Outcome::Reached(bound))
+        }
+    }));
     rows
+}
+
+/// Returns the rows where more than one case applies, and the order of the
+/// cases decides what the command reports.
+fn rows_of_the_order_of_the_cases() -> Vec<Row> {
+    vec![
+        (
+            "the lock is held without a record and the server of another home answers",
+            |f| {
+                let held = hold_lock(f);
+                let (other_tmp, other) = a_home(BIND_ANY_PORT);
+                let (serving, bound) = serve_on(&other);
+                bind_to(f, bound);
+                Prepared {
+                    servers: vec![serving],
+                    kept: vec![held, Box::new(other_tmp)],
+                    ..Prepared::expecting(Outcome::ServerSilent(bound, f.data_folder().clone()))
+                }
+            },
+        ),
+        (
+            "the lock is held without a record and the settings name a listener answering 404",
+            |f| {
+                let held = hold_lock(f);
+                let (address, answers) = not_found_listener();
+                bind_to(f, address);
+                Prepared {
+                    kept: vec![held, Box::new(answers)],
+                    ..Prepared::expecting(Outcome::OtherApiVersion(address, None))
+                }
+            },
+        ),
+        // The listener answers the greeting of the settings and then closes,
+        // as an old server that stops before the greeting of the record's
+        // address.
+        (
+            "the settings and the record name a listener answering 404 once",
+            |f| {
+                let held = hold_lock(f);
+                let (address, answers) = not_found_listener();
+                bind_to(f, address);
+                write_record(f, address, "0.0.1");
+                Prepared {
+                    kept: vec![held, Box::new(answers)],
+                    ..Prepared::expecting(Outcome::OtherApiVersion(
+                        address,
+                        Some("0.0.1".to_owned()),
+                    ))
+                }
+            },
+        ),
+    ]
 }
 
 /// Returns the rows where the lock of the data folder and the record decide
@@ -315,7 +386,7 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
                     let lock = lock_without_wait(&server_record_place(f.data_folder()));
                     assert!(lock.unwrap().is_some());
                 })),
-                ..Prepared::expecting(Outcome::NoServer(settings_address()))
+                ..Prepared::expecting(Outcome::NoServer(settings_address(f)))
             }
         }),
         ("the record is no record", |f| {
@@ -362,7 +433,7 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
         ("the lock is held and there is no record", |f| Prepared {
             kept: vec![hold_lock(f)],
             ..Prepared::expecting(Outcome::ServerSilent(
-                settings_address(),
+                settings_address(f),
                 f.data_folder().clone(),
             ))
         }),
@@ -387,7 +458,7 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
                 };
                 Prepared {
                     after: Some(Box::new(after)),
-                    ..Prepared::expecting(Outcome::NoServer(settings_address()))
+                    ..Prepared::expecting(Outcome::NoServer(settings_address(f)))
                 }
             },
         ),
@@ -400,7 +471,8 @@ fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
     // compares the outcome with the one that the row expects.
     let rows = rows_at_the_settings()
         .into_iter()
-        .chain(rows_of_the_lock_and_the_record());
+        .chain(rows_of_the_lock_and_the_record())
+        .chain(rows_of_the_order_of_the_cases());
     for (name, prepare) in rows {
         let (_tmp, f) = a_home(BIND_ANY_PORT);
         let p = prepare(&f);
@@ -408,9 +480,12 @@ fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
         assert_eq!(outcome_of(&got), Some(p.expected), "{name}");
         match &got {
             Ok(r) => {
+                // A server whose home is given through a link names its
+                // data folder through the link, so the two are compared in
+                // their canonical forms.
                 assert_eq!(
-                    PathBuf::from(&r.answer.data_folder),
-                    *f.data_folder(),
+                    dunce::canonicalize(&r.answer.data_folder).unwrap(),
+                    dunce::canonicalize(f.data_folder()).unwrap(),
                     "{name}"
                 );
                 assert_eq!(r.answer.version, KATAI_VERSION, "{name}");
