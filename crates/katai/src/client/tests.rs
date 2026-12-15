@@ -2,7 +2,7 @@
 //! servers, real sockets on the loopback address and real files.
 
 use super::*;
-use crate::folders::{GivenPaths, katai_folders, read_overrides, server_record_place};
+use crate::folders::{GivenPaths, katai_folders, read_overrides};
 use crate::server::start;
 use crate::server::tests::{BIND_ANY_PORT, Serving, a_home, serve_in_background};
 use proptest::prelude::*;
@@ -29,12 +29,41 @@ fn recorded_address(f: &KataiFolders) -> SocketAddr {
     record["address"].as_str().unwrap().parse().unwrap()
 }
 
+/// Writes a record into the data folder of `f` that names `address` and
+/// `version`, as a server writes it.
+fn write_record(f: &KataiFolders, address: SocketAddr, version: &str) {
+    fs::create_dir_all(f.data_folder()).unwrap();
+    let record = serde_json::json!({
+        "process_id": std::process::id(),
+        "address": address.to_string(),
+        "version": version,
+    });
+    fs::write(
+        server_record_place(f.data_folder()),
+        serde_json::to_vec(&record).unwrap(),
+    )
+    .unwrap();
+}
+
+/// Takes the lock of the data folder of `f`, as a server does, and returns
+/// it to be kept while the command runs.
+fn hold_lock(f: &KataiFolders) -> Box<dyn Any> {
+    let held = lock_without_wait(&server_record_place(f.data_folder())).unwrap();
+    Box::new(held.unwrap())
+}
+
 /// Starts a server on the home of `f` and serves it, and returns it with
 /// the address that it bound.
 fn serve_on(f: &KataiFolders) -> (Serving, SocketAddr) {
     let s = start(f).unwrap();
     let bound = recorded_address(f);
     (serve_in_background(s), bound)
+}
+
+/// The address of the settings of a test's home, `BIND_ANY_PORT`, which no
+/// connection reaches.
+fn settings_address() -> SocketAddr {
+    "127.0.0.1:0".parse().unwrap()
 }
 
 /// What a row expects of `reach_server`: the address where it reaches a
@@ -45,6 +74,8 @@ enum Outcome {
     Reached(SocketAddr),
     NoServer(SocketAddr),
     OtherDataFolder(SocketAddr, String),
+    RecordUnreadable(PathBuf),
+    ServerSilent(SocketAddr, PathBuf),
 }
 
 /// A check that a row runs on its home after the command returned.
@@ -87,6 +118,12 @@ fn outcome_of(r: &Result<Reached, ClientError>) -> Option<Outcome> {
             asked,
             other_data_folder,
         }) => Some(Outcome::OtherDataFolder(*asked, other_data_folder.clone())),
+        Err(ClientError::RecordUnreadable { place, .. }) => {
+            Some(Outcome::RecordUnreadable(place.clone()))
+        }
+        Err(ClientError::ServerSilent { data_folder, asked }) => {
+            Some(Outcome::ServerSilent(*asked, data_folder.clone()))
+        }
         Err(_) => None,
     }
 }
@@ -97,12 +134,20 @@ fn named_in_line(o: &Outcome) -> Vec<String> {
         Outcome::Reached(_) => Vec::new(),
         Outcome::NoServer(asked) => vec![asked.to_string()],
         Outcome::OtherDataFolder(asked, other) => vec![asked.to_string(), other.clone()],
+        Outcome::RecordUnreadable(place) => vec![place.display().to_string()],
+        Outcome::ServerSilent(asked, data_folder) => {
+            vec![asked.to_string(), data_folder.display().to_string()]
+        }
     }
 }
 
-/// Returns the rows of the table, each with its name and its preparation.
-fn rows() -> Vec<(&'static str, Prepare)> {
-    let mut rows: Vec<(&'static str, Prepare)> = vec![
+/// A row of the table: its name and its preparation.
+type Row = (&'static str, Prepare);
+
+/// Returns the rows where the command finds what it reports at the
+/// address of the settings.
+fn rows_at_the_settings() -> Vec<Row> {
+    let mut rows: Vec<Row> = vec![
         ("the settings name the running server", |f| {
             let (serving, bound) = serve_on(f);
             bind_to(f, bound);
@@ -127,12 +172,9 @@ fn rows() -> Vec<(&'static str, Prepare)> {
         ),
         // The command leaves a home where no server ever ran as it found
         // it.
-        ("no server ever ran", |_| {
-            let asked: SocketAddr = "127.0.0.1:0".parse().unwrap();
-            Prepared {
-                after: Some(Box::new(|f| assert!(!f.data_folder().exists()))),
-                ..Prepared::expecting(Outcome::NoServer(asked))
-            }
+        ("no server ever ran", |_| Prepared {
+            after: Some(Box::new(|f| assert!(!f.data_folder().exists()))),
+            ..Prepared::expecting(Outcome::NoServer(settings_address()))
         }),
         ("the settings name the server of another home", |f| {
             let (other_tmp, other) = a_home(BIND_ANY_PORT);
@@ -177,11 +219,109 @@ fn rows() -> Vec<(&'static str, Prepare)> {
     rows
 }
 
+/// Returns the rows where the lock of the data folder and the record decide
+/// what the command reports.
+fn rows_of_the_lock_and_the_record() -> Vec<Row> {
+    vec![
+        (
+            "the settings name port 0 and a server holds the lock",
+            |f| {
+                let (serving, bound) = serve_on(f);
+                Prepared {
+                    servers: vec![serving],
+                    ..Prepared::expecting(Outcome::Reached(bound))
+                }
+            },
+        ),
+        ("the record names every address at the server's port", |f| {
+            let (serving, bound) = serve_on(f);
+            let every = SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), bound.port());
+            write_record(f, every, KATAI_VERSION);
+            Prepared {
+                servers: vec![serving],
+                ..Prepared::expecting(Outcome::Reached(bound))
+            }
+        }),
+        // A record stays after its server stops, and the free lock keeps the
+        // command from asking it.
+        ("the record names a server that stopped", |f| {
+            let (serving, _) = serve_on(f);
+            serving.stop(Ok(())).unwrap();
+            Prepared {
+                after: Some(Box::new(|f| {
+                    let lock = lock_without_wait(&server_record_place(f.data_folder()));
+                    assert!(lock.unwrap().is_some());
+                })),
+                ..Prepared::expecting(Outcome::NoServer(settings_address()))
+            }
+        }),
+        ("the record is no record", |f| {
+            let held = hold_lock(f);
+            let place = server_record_place(f.data_folder());
+            fs::write(&place, "no record").unwrap();
+            Prepared {
+                kept: vec![held],
+                ..Prepared::expecting(Outcome::RecordUnreadable(place))
+            }
+        }),
+        (
+            "the lock is held and the record names a listener that never answers",
+            |f| {
+                let held = hold_lock(f);
+                let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+                let address = silent.local_addr().unwrap();
+                write_record(f, address, KATAI_VERSION);
+                Prepared {
+                    kept: vec![held, Box::new(silent)],
+                    ..Prepared::expecting(Outcome::ServerSilent(address, f.data_folder().clone()))
+                }
+            },
+        ),
+        // A server in its first start holds the lock while it reads its
+        // logs, and has written no record yet.
+        ("the lock is held and there is no record", |f| Prepared {
+            kept: vec![hold_lock(f)],
+            ..Prepared::expecting(Outcome::ServerSilent(
+                settings_address(),
+                f.data_folder().clone(),
+            ))
+        }),
+        (
+            "the record names a listener that never answers and the lock is free",
+            |f| {
+                // The lock is taken and given back, so that its file exists
+                // and the command tests it.
+                drop(hold_lock(f));
+                let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+                write_record(f, silent.local_addr().unwrap(), KATAI_VERSION);
+                // The listener has accepted no connection after the
+                // command, which shows that a free lock keeps the command
+                // from asking the record's address.
+                let after = move |_: &KataiFolders| {
+                    silent.set_nonblocking(true).unwrap();
+                    let accepted = silent.accept();
+                    assert!(
+                        matches!(&accepted, Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+                        "{accepted:?}"
+                    );
+                };
+                Prepared {
+                    after: Some(Box::new(after)),
+                    ..Prepared::expecting(Outcome::NoServer(settings_address()))
+                }
+            },
+        ),
+    ]
+}
+
 #[test]
 fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
     // Each row prepares a home of its own, runs the command on it and
     // compares the outcome with the one that the row expects.
-    for (name, prepare) in rows() {
+    let rows = rows_at_the_settings()
+        .into_iter()
+        .chain(rows_of_the_lock_and_the_record());
+    for (name, prepare) in rows {
         let (_tmp, f) = a_home(BIND_ANY_PORT);
         let p = prepare(&f);
         let got = reach_server(p.folders.as_ref().unwrap_or(&f), TEST_TIMEOUT);

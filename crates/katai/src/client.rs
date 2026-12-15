@@ -9,9 +9,12 @@ use std::time::Duration;
 
 use reqwest::blocking::{Client, Response};
 
-use crate::folders::{KataiFolders, canonical_or_given, same_path_text};
+use crate::folders::{
+    FoldersError, KataiFolders, canonical_or_given, lock_file_of, lock_without_wait, read_from,
+    same_path_text, server_record_place,
+};
 use crate::log::KATAI_VERSION;
-use crate::server::{API_V1_PREFIX, HELLO_ROUTE, HelloAnswer, HelloRequest};
+use crate::server::{API_V1_PREFIX, HELLO_ROUTE, HelloAnswer, HelloRequest, ServerRecord};
 use crate::settings::{SettingsError, read_settings};
 
 #[cfg(test)]
@@ -29,9 +32,17 @@ pub const HELLO_TIMEOUT: Duration = Duration::from_secs(3);
 #[derive(Debug)]
 pub enum ClientError {
     Settings(SettingsError),
+    /// The record could not be read, or the lock could not be taken.
+    Folders(FoldersError),
+    /// The record at `place` is there and is no record.
+    RecordUnreadable {
+        place: PathBuf,
+        source: serde_json::Error,
+    },
     /// The HTTP client could not be built.
     NoClient(reqwest::Error),
-    /// No server answered in time at `asked` (ADR-7).
+    /// No server answered in time at `asked`, and no process holds the
+    /// data folder's lock (ADR-7).
     NoServer {
         asked: SocketAddr,
     },
@@ -41,12 +52,26 @@ pub enum ClientError {
         asked: SocketAddr,
         other_data_folder: String,
     },
+    /// A process held the lock of `data_folder` when the command took it
+    /// for a moment, and no server of this katai and data folder answered
+    /// at `asked`, the address of its record, or of the settings where
+    /// there is no record.
+    ServerSilent {
+        data_folder: PathBuf,
+        asked: SocketAddr,
+    },
 }
 
 impl fmt::Display for ClientError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Settings(e) => write!(f, "{e}"),
+            Self::Folders(e) => write!(f, "{e}"),
+            Self::RecordUnreadable { place, source } => write!(
+                f,
+                "the server's record {} cannot be read: {source}",
+                place.display()
+            ),
             Self::NoClient(e) => write!(f, "cannot build the HTTP client: {e}"),
             Self::NoServer { asked } => write!(
                 f,
@@ -61,6 +86,13 @@ impl fmt::Display for ClientError {
                  give this command that server's home, or give the settings of this home \
                  another address"
             ),
+            Self::ServerSilent { data_folder, asked } => write!(
+                f,
+                "the lock of the data folder {} is held and no server of this katai answers \
+                 at {asked}; a server may still be starting, or another command held the lock \
+                 for a moment; run the command again",
+                data_folder.display()
+            ),
         }
     }
 }
@@ -69,8 +101,12 @@ impl Error for ClientError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Settings(e) => Some(e),
+            Self::Folders(e) => Some(e),
+            Self::RecordUnreadable { source, .. } => Some(source),
             Self::NoClient(e) => Some(e),
-            Self::NoServer { .. } | Self::OtherDataFolder { .. } => None,
+            Self::NoServer { .. } | Self::OtherDataFolder { .. } | Self::ServerSilent { .. } => {
+                None
+            }
         }
     }
 }
@@ -143,6 +179,44 @@ fn ask_hello(c: &Client, address: SocketAddr) -> Heard {
     }
 }
 
+/// Returns the record in `data_folder`, with the address and the version of
+/// the server that wrote it, or `None` where there is no record. Fails with
+/// `Folders` where the file cannot be read, and with `RecordUnreadable`
+/// where it is no record.
+fn read_record(data_folder: &Path) -> Result<Option<ServerRecord>, ClientError> {
+    let place = server_record_place(data_folder);
+    let Some(bytes) = read_from(&place, 0).map_err(ClientError::Folders)? else {
+        return Ok(None);
+    };
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|source| ClientError::RecordUnreadable { place, source })
+}
+
+/// Takes the lock of the data folder `data_folder` for a moment and gives
+/// it back, where its lock file exists, and returns what it found:
+/// `NotTested` where there is no lock file, `Free`, or `Held(None)`, whose
+/// record the caller fills in. Fails where the lock file cannot be locked.
+fn take_lock_for_a_moment(data_folder: &Path) -> Result<LockFound, ClientError> {
+    let record_place = server_record_place(data_folder);
+    // The take would make the data folder and the lock file, so a home
+    // where no server ever ran is not tested and stays as it was. Every
+    // start makes the lock file before it reads a log.
+    if !lock_file_of(&record_place).exists() {
+        return Ok(LockFound::NotTested);
+    }
+    // `Some` holds the lock that this call took, and the lock is given back
+    // when the value drops at the end of the statement.
+    let free = lock_without_wait(&record_place)
+        .map_err(ClientError::Folders)?
+        .is_some();
+    Ok(if free {
+        LockFound::Free
+    } else {
+        LockFound::Held(None)
+    })
+}
+
 /// What a command learned at one address: a server of its data folder, a
 /// katai server of another data folder, or no answer.
 enum AtAddress {
@@ -164,35 +238,69 @@ fn classify_heard(h: Heard, address: SocketAddr, ours: &Path) -> AtAddress {
     }
 }
 
+/// What the command found of the data folder's lock: not tested, because a
+/// server of this data folder answered at the settings' address or no lock
+/// file is there; free; or held, with what it learned at the address of the
+/// record where there is one.
+enum LockFound {
+    NotTested,
+    Free,
+    /// The record's address in the form that the command asks, the version
+    /// that the record names, and what answered there.
+    Held(Option<(SocketAddr, String, AtAddress)>),
+}
+
 /// Decides what a command reports from what it learned at the address
-/// `asked` of the settings, `at_settings`. Returns the server of this data
-/// folder, or the error that names why there is none.
-fn server_or_reason(at_settings: AtAddress, asked: SocketAddr) -> Result<Reached, ClientError> {
-    match at_settings {
-        AtAddress::Ours(r) => Ok(r),
+/// `asked` of the settings, `at_settings`, and of the lock of the data
+/// folder `data_folder`, `lock`. Returns the server of this data folder, or
+/// the error that names why there is none.
+fn server_or_reason(
+    at_settings: AtAddress,
+    asked: SocketAddr,
+    lock: LockFound,
+    data_folder: &Path,
+) -> Result<Reached, ClientError> {
+    // The first case that applies decides. A held lock comes before another
+    // data folder, and another data folder comes before no server.
+    match (at_settings, lock) {
+        (AtAddress::Ours(r), _) | (_, LockFound::Held(Some((_, _, AtAddress::Ours(r))))) => Ok(r),
+        // A held lock means that a process of this data folder runs or
+        // starts, whatever answers elsewhere. The line names the record's
+        // address, or the settings' address where there is no record.
+        (_, LockFound::Held(record)) => Err(ClientError::ServerSilent {
+            data_folder: data_folder.to_path_buf(),
+            asked: record.map_or(asked, |(at_record, _, _)| at_record),
+        }),
         // A katai server answers here, so the line says whose it is, where
         // the line of no server would send the user to a `katai serve` that
         // cannot bind this address (ADR-7).
-        AtAddress::OtherDataFolder(other_data_folder) => Err(ClientError::OtherDataFolder {
+        (AtAddress::OtherDataFolder(other_data_folder), _) => Err(ClientError::OtherDataFolder {
             asked,
             other_data_folder,
         }),
-        AtAddress::NoAnswer => Err(ClientError::NoServer { asked }),
+        (AtAddress::NoAnswer, _) => Err(ClientError::NoServer { asked }),
     }
 }
 
 /// Finds the server of the data folder of `f`, greets it and returns where
 /// it answered and its answer. Waits at most `t` for each answer. Fails
-/// with the error that `server_or_reason` gives, and with `Settings` or
-/// `NoClient` where a step cannot run.
+/// with the error that `server_or_reason` gives, and with `Settings`,
+/// `Folders` or `NoClient` where a step cannot run.
 pub fn reach_server(f: &KataiFolders, t: Duration) -> Result<Reached, ClientError> {
-    // We greet the address of the settings, and `server_or_reason` decides
-    // from what we heard (ADR-7).
+    // We ask the address of the settings first, and the address of the
+    // record only where a process holds the data folder's lock.
+    // `server_or_reason` decides from what we learned (ADR-7).
     //
     // 1. We read the settings and greet their address. The command's data
     //    folder is resolved once, so that each answer is compared with its
     //    canonical form.
-    // 2. We hand what we learned to `server_or_reason`, which returns the
+    // 2. Where nothing of ours answered, we take the lock for a moment, and
+    //    where it is held we greet the address of the record, where there
+    //    is one. A record stays after its server stops, so only a held lock
+    //    says that its address may answer. A `katai serve` that starts
+    //    while this step holds the lock fails once, and the user runs it
+    //    again.
+    // 3. We hand what we learned to `server_or_reason`, which returns the
     //    server or the error.
 
     // 1. greet the address of the settings
@@ -202,6 +310,25 @@ pub fn reach_server(f: &KataiFolders, t: Duration) -> Result<Reached, ClientErro
     let asked = address_to_ask(settings.bind_or_default());
     let at_settings = classify_heard(ask_hello(&c, asked), asked, &ours);
 
-    // 2. decide
-    server_or_reason(at_settings, asked)
+    // 2. test the lock and greet the address of the record
+    let lock = match at_settings {
+        AtAddress::Ours(_) => LockFound::NotTested,
+        _ => match take_lock_for_a_moment(f.data_folder())? {
+            // The record names the address that its server bound, which may
+            // bind every address of the machine.
+            LockFound::Held(_) => LockFound::Held(read_record(f.data_folder())?.map(|r| {
+                let at_record = address_to_ask(r.address);
+                let heard = ask_hello(&c, at_record);
+                (
+                    at_record,
+                    r.version,
+                    classify_heard(heard, at_record, &ours),
+                )
+            })),
+            other => other,
+        },
+    };
+
+    // 3. decide
+    server_or_reason(at_settings, asked, lock, f.data_folder())
 }

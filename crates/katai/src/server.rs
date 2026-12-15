@@ -32,11 +32,11 @@ pub(crate) mod tests;
 /// command can find a server that listens elsewhere than the settings say.
 /// The record stays after the server stops or crashes, so it may name a
 /// server that no longer runs.
-#[derive(Debug, Serialize)]
-struct ServerRecord {
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct ServerRecord {
     process_id: u32,
-    address: SocketAddr,
-    version: &'static str,
+    pub(crate) address: SocketAddr,
+    pub(crate) version: String,
 }
 
 /// What a command sends to the greeting: its katai version (ADR-7).
@@ -243,7 +243,7 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     let record = ServerRecord {
         process_id: process::id(),
         address: bound,
-        version: KATAI_VERSION,
+        version: KATAI_VERSION.to_owned(),
     };
     // `serde_json` encodes a number, a socket address and a text without
     // failing, so the encoding cannot fail.

@@ -773,7 +773,7 @@ pub struct LockedFile {
 }
 
 /// Returns the path of the lock file of the file at `place`.
-fn lock_file_of(place: &Path) -> PathBuf {
+pub fn lock_file_of(place: &Path) -> PathBuf {
     // The suffix follows the whole name, so `config.yaml` and `config.json`
     // in one folder have two locks.
     let mut lock_file = place.as_os_str().to_owned();

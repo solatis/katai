@@ -2,7 +2,7 @@
 //! home, as a user does.
 
 use std::fs;
-use std::io::{BufRead as _, BufReader};
+use std::io::{self, BufRead as _, BufReader};
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
 
@@ -44,6 +44,17 @@ fn failed_with_one_line(o: &Output) -> bool {
     o.status.code() == Some(2) && stderr.lines().count() == 1 && stderr.starts_with("katai: ")
 }
 
+/// Runs the built `katai` with `--home home` and `args` until it exits,
+/// with standard output on a pipe whose reader is closed before the start,
+/// and returns its exit status and standard error.
+fn katai_to_closed_pipe(home: &Path, args: &[&str]) -> Output {
+    let (reader, writer) = io::pipe().unwrap();
+    // The reader is dropped before the child starts, so every write of the
+    // child fails, whatever the timing of the child.
+    drop(reader);
+    katai_command(home, args).stdout(writer).output().unwrap()
+}
+
 /// A `katai serve` that the test started, which is killed when the value
 /// drops, also when the test panics.
 struct RunningServer {
@@ -79,14 +90,22 @@ fn start_server(home: &Path) -> (RunningServer, String) {
 #[test]
 fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
     // One home sees a status with no server, a server, a second server and
-    // a mistyped command.
+    // a status that reaches the first.
     //
     // 1. We run `katai status` before any server ran, and it exits 2 with
     //    one `katai: ` line on stderr and nothing on stdout (ADR-7).
     // 2. We start `katai serve` and read the address that it prints.
     // 3. We start a second `katai serve` on the same home, and it exits 2
     //    with one `katai: ` line.
-    // 4. We run `katai stauts`, a command that does not exist, and it exits
+    // 4. We run `katai status` with `HTTP_PROXY` and `http_proxy` naming an
+    //    address where nothing listens, and it reaches the first server at
+    //    the record's address, because the settings name port 0 and the
+    //    command uses no proxy. It exits 0 with four lines: the address
+    //    that `katai serve` printed without its scheme, the katai version,
+    //    the API prefix and the home's data folder.
+    // 5. We run `katai status` with standard output on a closed pipe, and
+    //    it exits 2 with one `katai: ` line and no panic.
+    // 6. We run `katai stauts`, a command that does not exist, and it exits
     //    2 with the parser's own lines, which hold its usage text and no
     //    `katai: ` line.
 
@@ -104,7 +123,30 @@ fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
     let second = katai(home.path(), &[], &["serve"]);
     assert!(failed_with_one_line(&second), "{second:?}");
 
-    // 4. a mistyped command
+    // 4. status reaches the server
+    let nothing_listens = "http://127.0.0.1:9";
+    let reached = katai(
+        home.path(),
+        &[
+            ("HTTP_PROXY", nothing_listens),
+            ("http_proxy", nothing_listens),
+        ],
+        &["status"],
+    );
+    assert_eq!(reached.status.code(), Some(0), "{reached:?}");
+    let expected = format!(
+        "address: {}\nversion: {}\napi: /api/v1\ndata folder: {}\n",
+        printed.trim_start_matches("http://"),
+        env!("CARGO_PKG_VERSION"),
+        home.path().join("data").display()
+    );
+    assert_eq!(String::from_utf8_lossy(&reached.stdout), expected);
+
+    // 5. status to a closed pipe
+    let unwritten = katai_to_closed_pipe(home.path(), &["status"]);
+    assert!(failed_with_one_line(&unwritten), "{unwritten:?}");
+
+    // 6. a mistyped command
     let mistyped = katai(home.path(), &[], &["stauts"]);
     let stderr = String::from_utf8_lossy(&mistyped.stderr);
     assert_eq!(mistyped.status.code(), Some(2), "{stderr}");
