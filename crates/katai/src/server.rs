@@ -60,7 +60,8 @@ async fn hello(State(d): State<PathBuf>, Json(_): Json<HelloRequest>) -> Json<He
     // is refused, and no answer depends on the version yet.
     Json(HelloAnswer {
         // serde writes no path that is not UTF-8 as JSON, so the answer
-        // carries the path's text.
+        // carries the path's text. A command makes the text of its own path
+        // the same way before it compares the two.
         data_folder: d.to_string_lossy().into_owned(),
         version: KATAI_VERSION.to_owned(),
     })
