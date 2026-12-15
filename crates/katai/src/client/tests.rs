@@ -62,14 +62,16 @@ fn serve_on(f: &KataiFolders) -> (Serving, SocketAddr) {
     (serve_in_background(s), bound)
 }
 
-/// Returns the address that the settings of the home of `f` bind.
+/// Returns the address that the settings of the home of `f` bind. For a
+/// home of `BIND_ANY_PORT` it is `127.0.0.1:0`, which the command asks as
+/// it is, and where no connection succeeds.
 fn settings_address(f: &KataiFolders) -> SocketAddr {
     read_settings(f.settings_file()).unwrap().bind_or_default()
 }
 
 /// What a row expects of `reach_server`: the address where it reaches a
 /// server of its data folder, or the case of the error with the values
-/// that its line names.
+/// that the error's one-line message names.
 #[derive(Debug, PartialEq)]
 enum Outcome {
     Reached(SocketAddr),
@@ -77,6 +79,8 @@ enum Outcome {
     OtherDataFolder(SocketAddr, String),
     RecordUnreadable(PathBuf),
     ServerSilent(SocketAddr, PathBuf),
+    /// The address, and the server's version where the record names that
+    /// address.
     OtherApiVersion(SocketAddr, Option<String>),
 }
 
@@ -164,6 +168,8 @@ fn outcome_of(r: &Result<Reached, ClientError>) -> Option<Outcome> {
             asked,
             server_version,
         }) => Some(Outcome::OtherApiVersion(*asked, server_version.clone())),
+        // `Settings`, `Folders` and `NoClient` are failures of a step that
+        // no row prepares, and a row that gets one fails.
         Err(_) => None,
     }
 }
@@ -178,6 +184,8 @@ fn named_in_line(o: &Outcome) -> Vec<String> {
         Outcome::ServerSilent(asked, data_folder) => {
             vec![asked.to_string(), data_folder.display().to_string()]
         }
+        // The line names the address, both katai versions where it knows
+        // them, and `API_PREFIX`, the prefix that this command speaks.
         Outcome::OtherApiVersion(asked, server_version) => [
             Some(asked.to_string()),
             server_version.clone(),
@@ -236,6 +244,8 @@ fn rows_at_the_settings() -> Vec<Row> {
                 ..Prepared::expecting(Outcome::OtherDataFolder(bound, other_data_folder))
             }
         }),
+        // No lock file is there, so the command does not test the lock, and
+        // nothing answers.
         ("the settings name a listener that never answers", |f| {
             let silent = TcpListener::bind("127.0.0.1:0").unwrap();
             let address = silent.local_addr().unwrap();
@@ -271,6 +281,8 @@ fn rows_at_the_settings() -> Vec<Row> {
             home: Some(link),
             settings_file: None,
         };
+        // `None` stands for the system's folders, which a given home does
+        // not need.
         Prepared {
             folders: Some(katai_folders(&read_overrides(given).unwrap(), None).unwrap()),
             servers: vec![serving],
@@ -278,8 +290,9 @@ fn rows_at_the_settings() -> Vec<Row> {
             ..Prepared::expecting(Outcome::Reached(bound))
         }
     }));
-    // The server names its data folder through the link, and the command
-    // finds it its own only by the canonical form of the answer.
+    // The server's answer names its data folder through the link, and the
+    // command recognizes that folder as its own only after it resolves the
+    // answer's path.
     #[cfg(unix)]
     rows.push(("the server's home is given through a link", |f| {
         let links = tempfile::TempDir::new().unwrap();
@@ -305,6 +318,8 @@ fn rows_at_the_settings() -> Vec<Row> {
 /// cases decides what the command reports.
 fn rows_of_the_order_of_the_cases() -> Vec<Row> {
     vec![
+        // A held lock comes before a server of another data folder at the
+        // settings' address.
         (
             "the lock is held without a record and the server of another home answers",
             |f| {
@@ -319,6 +334,8 @@ fn rows_of_the_order_of_the_cases() -> Vec<Row> {
                 }
             },
         ),
+        // An address that does not serve this API version comes before a
+        // held lock.
         (
             "the lock is held without a record and the settings name a listener answering 404",
             |f| {
@@ -368,6 +385,8 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
             },
         ),
         ("the record names every address at the server's port", |f| {
+            // The home's settings bind `127.0.0.1:0`, so `bound` is the
+            // loopback address at the server's port.
             let (serving, bound) = serve_on(f);
             let every = SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), bound.port());
             write_record(f, every, KATAI_VERSION);
@@ -376,12 +395,14 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
                 ..Prepared::expecting(Outcome::Reached(bound))
             }
         }),
-        // A record stays after its server stops, and the free lock keeps the
-        // command from asking it.
+        // A record stays after its server stops. The stopped server gave
+        // the lock back, so the command finds no server.
         ("the record names a server that stopped", |f| {
             let (serving, _) = serve_on(f);
+            // The server stops as it does after Ctrl-C.
             serving.stop(Ok(())).unwrap();
             Prepared {
+                // The command gave back the lock that it took for its test.
                 after: Some(Box::new(|f| {
                     let lock = lock_without_wait(&server_record_place(f.data_folder()));
                     assert!(lock.unwrap().is_some());
@@ -502,7 +523,8 @@ fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
         if let Some(after) = p.after {
             after(&f);
         }
-        // A row that panics drops its servers, which also ends their runs.
+        // Each row stops its servers here. A row that panics never gets
+        // here, and its servers end their runs when the panic drops them.
         for s in p.servers {
             s.stop(Ok(())).unwrap();
         }
