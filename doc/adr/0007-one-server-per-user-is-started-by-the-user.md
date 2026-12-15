@@ -39,8 +39,9 @@ What the research found, and what this record has to live with:
   keeps one per user by a lock, and tells a running server from a stale
   record by asking it.
 
-The first form of this record had the greeting name a number of the
-interface between a command and a server. When the first command greeted
+The first form of this record had the greeting, the first request of a
+command to the server, name a number of the interface between a command
+and a server. When `katai status` became the first command that greets
 the server, the owner put the version into the path of the routes
 instead: "routes should be versioned [...] /api/v1/agent/hello [...] so
 that we separate the regular web frontend from api-style communication",
@@ -351,10 +352,11 @@ One server per user serves every repository, unit and session of that user
 - After an update the old server runs until the user restarts it. The
   commands work with it where it serves their API version, so what is new
   in the server, such as a page, is not there until the restart, and only
-  the line of a refused command tells the user. Where it does not serve
-  their API version, every command of a session stops with that line, and
-  the commands of an adapter stay silent, so no reply is pushed until the
-  restart.
+  the line of a command that the old server refuses tells the user. Where
+  it does not serve their API version, every
+  command of a session stops with the line that names both versions, which
+  tells the user to restart it, and the commands of an adapter stay
+  silent, so no reply is pushed until the restart.
 - A restart drops the streams of the open pages and the waiting requests
   of the adapters, and each connects again.
 - A command reaches a server that is bound to another address than the
