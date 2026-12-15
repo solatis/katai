@@ -13,12 +13,12 @@ use tokio::runtime::Runtime;
 
 /// The settings of a test's home: the loopback address with port 0, so
 /// that the system picks a free port.
-const BIND_ANY_PORT: &str = "server:\n  bind: 127.0.0.1:0\n";
+pub(crate) const BIND_ANY_PORT: &str = "server:\n  bind: 127.0.0.1:0\n";
 
 /// Makes a home in a temporary folder whose settings file holds
 /// `settings`, and returns the folder and katai's folders below it, as
 /// `main` finds them for `--home`.
-fn a_home(settings: &str) -> (TempDir, KataiFolders) {
+pub(crate) fn a_home(settings: &str) -> (TempDir, KataiFolders) {
     let tmp = TempDir::new().unwrap();
     let given = GivenPaths {
         home: Some(tmp.path().to_path_buf()),
@@ -27,6 +27,57 @@ fn a_home(settings: &str) -> (TempDir, KataiFolders) {
     let f = katai_folders(&read_overrides(given).unwrap(), None).unwrap();
     fs::write(f.settings_file(), settings).unwrap();
     (tmp, f)
+}
+
+/// A server of the tests that serves on a runtime of its own until `stop`
+/// is called.
+pub(crate) struct Serving {
+    // The fields drop in their order, so the sender goes before the
+    // runtime. A `Serving` that a panic drops then ends its stop future,
+    // and the runtime, which waits for its blocking tasks when it drops,
+    // does not wait forever.
+    send_stop: mpsc::Sender<io::Result<()>>,
+    served: tokio::task::JoinHandle<Result<(), RunError>>,
+    runtime: Runtime,
+}
+
+/// Serves the started server `s` on a runtime of its own, and returns the
+/// handle that stops it.
+pub(crate) fn serve_in_background(s: Started) -> Serving {
+    let runtime = Runtime::new().unwrap();
+    let (send_stop, stop_sent) = mpsc::channel::<io::Result<()>>();
+    // The stop waits for the test's message on a thread of its own, so
+    // that it holds no worker of the runtime.
+    let stop = async move {
+        tokio::task::spawn_blocking(move || {
+            // A sender that dropped without a message counts as a stop
+            // without error, which ends the run of a `Serving` that a
+            // panic dropped.
+            stop_sent.recv().unwrap_or(Ok(()))
+        })
+        .await
+        .unwrap()
+    };
+    let served = runtime.spawn(run(s, stop));
+    Serving {
+        send_stop,
+        served,
+        runtime,
+    }
+}
+
+impl Serving {
+    /// Stops the server with the outcome `o` that the stop future gives,
+    /// and returns what `run` returned.
+    pub(crate) fn stop(self, o: io::Result<()>) -> Result<(), RunError> {
+        let Self {
+            send_stop,
+            served,
+            runtime,
+        } = self;
+        send_stop.send(o).unwrap();
+        runtime.block_on(served).unwrap()
+    }
 }
 
 /// Sends a plain HTTP request to `address`, and returns the first line of
@@ -54,9 +105,9 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     //    and start a second server on the same home. It fails with
     //    `AlreadyRunning` while the first one holds the lock, and leaves
     //    the half line, because it reads no log without the lock.
-    // 3. We run the first server and send it a plain HTTP request, which
-    //    gets 404, because the router has no route. A start while it
-    //    serves fails with `AlreadyRunning` too.
+    // 3. We run the first server and send it a plain HTTP request for `/`,
+    //    which gets 404, because the router has no route there. A start
+    //    while it serves fails with `AlreadyRunning` too.
     // 4. We stop it through a stop future that resolves to an error, as a
     //    signal handler that cannot be set up does, and the run returns
     //    that error.

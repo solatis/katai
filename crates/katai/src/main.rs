@@ -5,6 +5,7 @@
 // that call the rest of its module. Once every item of a module has a
 // caller, `expect` warns, and clippy's `-D warnings` turns the warning
 // into a failed build.
+mod client;
 #[cfg_attr(
     not(test),
     expect(
@@ -50,13 +51,17 @@ mod settings;
 mod state;
 
 use std::error::Error;
+use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use tokio::runtime::Runtime;
 
-use crate::folders::{GivenPaths, find_system_folders, katai_folders, read_overrides};
+use crate::client::{API_PREFIX, HELLO_TIMEOUT, Reached, reach_server};
+use crate::folders::{
+    FoldersError, GivenPaths, KataiFolders, find_system_folders, katai_folders, read_overrides,
+};
 use crate::server::{RunError, run, start};
 
 /// The command line of katai.
@@ -81,6 +86,47 @@ struct Cli {
 enum Command {
     /// Runs the server in the foreground, until the user stops it.
     Serve,
+    /// Prints the server that this katai reaches: the address where it
+    /// reached it, its katai version, the API version and its data folder.
+    Status,
+}
+
+/// Finds katai's folders from the folders that `given` names, the
+/// variables and the system. Fails where a given path cannot be made
+/// absolute or the system names no folder.
+fn find_folders(given: GivenPaths) -> Result<KataiFolders, FoldersError> {
+    katai_folders(&read_overrides(given)?, find_system_folders().as_ref())
+}
+
+/// Writes `text` to standard output. Fails where the write fails, as where
+/// the reader closed the pipe.
+fn write_out(text: &str) -> io::Result<()> {
+    // `println!` panics where the write fails, and a failure here goes to
+    // the one line of `main` instead.
+    let mut out = io::stdout().lock();
+    out.write_all(text.as_bytes())?;
+    out.flush()
+}
+
+/// Returns the lines that `katai status` prints for the server `r`: its
+/// address, katai version, the `API_PREFIX` of the command and its data
+/// folder, one per line.
+fn status_lines(r: &Reached) -> String {
+    format!(
+        "address: {}\nversion: {}\napi: {API_PREFIX}\ndata folder: {}\n",
+        r.address, r.answer.version, r.answer.data_folder
+    )
+}
+
+/// Runs `katai status` with the folders that `given` names: finds and
+/// greets the server, waiting `HELLO_TIMEOUT` for each answer, and prints
+/// its lines. Fails where the folders cannot be found or the server cannot
+/// be reached.
+fn status(given: GivenPaths) -> Result<(), Box<dyn Error>> {
+    let f = find_folders(given)?;
+    let r = reach_server(&f, HELLO_TIMEOUT)?;
+    write_out(&status_lines(&r))?;
+    Ok(())
 }
 
 /// Runs `katai serve` with the folders that `given` names: starts the
@@ -90,26 +136,26 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     // We find the folders, start the server and then run it on a runtime
     // until Ctrl-C.
     //
-    // 1. We find katai's folders from the options, the variables and the
-    //    system.
+    // 1. We find katai's folders.
     // 2. We start the server, and print a line for each warning of the
     //    start on stderr and its address on stdout. The address comes
     //    after `start` wrote `server.json`, so the record already exists
-    //    when the user sees the line.
+    //    when the user sees the line. A failed write of the address, as on
+    //    a closed pipe, fails the command.
     // 3. We serve on a runtime of tokio until Ctrl-C. Only this step
     //    builds the runtime, so that the start does its file work without
     //    one. A `kill` or a closed console ends the process without this
     //    stop. The system then gives the lock back all the same.
 
     // 1. find the folders
-    let f = katai_folders(&read_overrides(given)?, find_system_folders().as_ref())?;
+    let f = find_folders(given)?;
 
     // 2. start and print
     let s = start(&f)?;
     for w in &s.warnings {
         eprintln!("warning: {w}");
     }
-    println!("{}", s.printed_address);
+    write_out(&format!("{}\n", s.printed_address))?;
 
     // 3. run until Ctrl-C
     Runtime::new()
@@ -132,6 +178,7 @@ fn main() -> ExitCode {
     };
     let done = match cli.command {
         Command::Serve => serve(given),
+        Command::Status => status(given),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

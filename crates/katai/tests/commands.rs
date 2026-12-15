@@ -77,26 +77,34 @@ fn start_server(home: &Path) -> (RunningServer, String) {
 }
 
 #[test]
-fn a_failing_command_prints_one_katai_line() {
-    // One home sees a server, a second server and a mistyped command.
+fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
+    // One home sees a status with no server, a server, a second server and
+    // a mistyped command.
     //
-    // 1. We start `katai serve` and read the address that it prints.
-    // 2. We start a second `katai serve` on the same home, and it exits 2
+    // 1. We run `katai status` before any server ran, and it exits 2 with
+    //    one `katai: ` line on stderr and nothing on stdout (ADR-7).
+    // 2. We start `katai serve` and read the address that it prints.
+    // 3. We start a second `katai serve` on the same home, and it exits 2
     //    with one `katai: ` line.
-    // 3. We run `katai stauts`, a command that does not exist, and it exits
+    // 4. We run `katai stauts`, a command that does not exist, and it exits
     //    2 with the parser's own lines, which hold its usage text and no
     //    `katai: ` line.
 
-    // 1. start the server
+    // 1. status before a server
     let home = a_home();
+    let refused = katai(home.path(), &[], &["status"]);
+    assert!(failed_with_one_line(&refused), "{refused:?}");
+    assert!(refused.stdout.is_empty(), "{refused:?}");
+
+    // 2. start the server
     let (_server, printed) = start_server(home.path());
     assert!(printed.starts_with("http://127.0.0.1:"), "{printed}");
 
-    // 2. refuse a second server
+    // 3. refuse a second server
     let second = katai(home.path(), &[], &["serve"]);
     assert!(failed_with_one_line(&second), "{second:?}");
 
-    // 3. a mistyped command
+    // 4. a mistyped command
     let mistyped = katai(home.path(), &[], &["stauts"]);
     let stderr = String::from_utf8_lossy(&mistyped.stderr);
     assert_eq!(mistyped.status.code(), Some(2), "{stderr}");

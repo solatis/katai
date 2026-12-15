@@ -457,6 +457,22 @@ pub fn server_record_place(data_folder: &Path) -> PathBuf {
     data_folder.join(SERVER_RECORD_FILE)
 }
 
+/// Returns the canonical form of the path `p`, with its links and `..`
+/// resolved, or `p` as given where it cannot be resolved, as where no
+/// folder is there.
+pub fn canonical_or_given(p: &Path) -> PathBuf {
+    // A path that cannot be resolved, for any cause, is compared by its
+    // text, and where that takes one folder for two, a command only
+    // reports that it found no server.
+    dunce::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+}
+
+/// Returns whether the texts of the paths `a` and `b` differ at most in
+/// case, so that they name one folder where both are canonical.
+pub fn same_path_text(a: &Path, b: &Path) -> bool {
+    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+}
+
 /// Returns the place of the log of the thread `t`, `events.jsonl` in the
 /// thread's folder.
 pub fn thread_log_place(data_folder: &Path, t: &ThreadKey) -> PathBuf {

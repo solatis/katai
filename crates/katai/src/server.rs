@@ -12,8 +12,10 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::mpsc;
 
-use axum::Router;
-use serde::Serialize;
+use axum::extract::State;
+use axum::routing::post;
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
 
 use crate::folders::{
     FoldersError, HeldLock, KataiFolders, folder_of, lock_without_wait, server_record_place,
@@ -24,7 +26,7 @@ use crate::settings::{Settings, SettingsError, read_settings};
 use crate::state::{LoadedState, StateError, ThreadState, load_state};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// What the server writes into `server.json` after the bind, so that a
 /// command can find a server that listens elsewhere than the settings say.
@@ -35,6 +37,53 @@ struct ServerRecord {
     process_id: u32,
     address: SocketAddr,
     version: &'static str,
+}
+
+/// What a command sends to the greeting: its katai version (ADR-7).
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct HelloRequest {
+    pub(crate) version: String,
+}
+
+/// What the greeting answers: the text of the path of the data folder that
+/// the server serves, and its katai version.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct HelloAnswer {
+    pub(crate) data_folder: String,
+    pub(crate) version: String,
+}
+
+/// Answers a command's greeting with the data folder `d` that the server
+/// serves and its katai version (ADR-7).
+async fn hello(State(d): State<PathBuf>, Json(_): Json<HelloRequest>) -> Json<HelloAnswer> {
+    // The request is parsed so that a body without the command's version
+    // is refused, and no answer depends on the version yet.
+    Json(HelloAnswer {
+        // serde writes no path that is not UTF-8 as JSON, so the answer
+        // carries the path's text.
+        data_folder: d.to_string_lossy().into_owned(),
+        version: KATAI_VERSION.to_owned(),
+    })
+}
+
+/// The prefix under which `router` mounts the routes of version 1 of the
+/// API, and which a command of that version asks.
+pub(crate) const API_V1_PREFIX: &str = "/api/v1";
+
+/// The route of the greeting below the prefix of each version.
+pub(crate) const HELLO_ROUTE: &str = "/agent/hello";
+
+/// Returns the routes of version 1 of the API, which `router` mounts under
+/// `API_V1_PREFIX`.
+fn v1_routes() -> Router<PathBuf> {
+    Router::new().route(HELLO_ROUTE, post(hello))
+}
+
+/// Returns the router of the server, which mounts each version of the API
+/// under its prefix, and whose routes serve the data folder `d`. A server
+/// keeps each version that it ever served (ADR-7).
+fn router(d: PathBuf) -> Router {
+    Router::new().nest(API_V1_PREFIX, v1_routes()).with_state(d)
 }
 
 /// What failed at the start of the server.
@@ -141,6 +190,8 @@ pub struct Started {
     listener: TcpListener,
     /// The state that the server holds in its memory (ADR-7).
     loaded: LoadedState,
+    /// The data folder that the server serves, which the greeting names.
+    data_folder: PathBuf,
     pub printed_address: String,
     pub warnings: Vec<String>,
 }
@@ -203,6 +254,7 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
         listener,
         warnings: warnings_of(data_folder, &loaded),
         loaded,
+        data_folder: data_folder.clone(),
         printed_address: printed_address(&s, bound),
     })
 }
@@ -269,6 +321,7 @@ pub async fn run(
         lock,
         listener,
         loaded,
+        data_folder,
         ..
     } = s;
 
@@ -283,10 +336,10 @@ pub async fn run(
         // fail.
         outcome.send(stop.await).ok();
     };
-    // The router has no route yet, so every request gets 404. On tokio's
-    // listener, axum's serve tries a failed accept again and returns no
-    // error. Its signature still names one, which `Listener` carries.
-    axum::serve(listener, Router::new())
+    // On tokio's listener, axum's serve tries a failed accept again and
+    // returns no error. Its signature still names one, which `Listener`
+    // carries.
+    axum::serve(listener, router(data_folder))
         .with_graceful_shutdown(shutdown)
         .await
         .map_err(RunError::Listener)?;

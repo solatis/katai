@@ -288,6 +288,43 @@ fn resolve_checkout_follows_a_link_on_disk() {
 }
 
 proptest::proptest! {
+    // The paths are ASCII, so that a change of case swaps one letter for
+    // one letter, which a letter such as `ß` does not.
+    #[test]
+    fn paths_that_differ_only_in_case_name_one_folder(
+        p in "[A-Za-z0-9/._-]{1,40}",
+        flips in proptest::collection::vec(proptest::bool::ANY, 40),
+    ) {
+        let flipped: String = p
+            .chars()
+            .zip(flips)
+            .map(|(c, flip)| match (flip, c.is_ascii_uppercase()) {
+                (false, _) => c,
+                (true, true) => c.to_ascii_lowercase(),
+                (true, false) => c.to_ascii_uppercase(),
+            })
+            .collect();
+        proptest::prop_assert!(same_path_text(Path::new(&p), Path::new(&flipped)));
+    }
+
+    #[test]
+    fn paths_that_differ_in_a_letter_name_two_folders(
+        before in "[A-Za-z0-9/._-]{0,20}",
+        letter in proptest::char::range('a', 'z'),
+        shift in 1u8..26,
+        after in "[A-Za-z0-9/._-]{0,20}",
+    ) {
+        // `shift` moves the letter by 1 to 25 places around the alphabet,
+        // so that the other letter differs from it in more than case, as
+        // `c` and `x`, and both texts keep their length.
+        let other = char::from(b'a' + (letter as u8 - b'a' + shift) % 26);
+        let a = format!("{before}{letter}{after}");
+        let b = format!("{before}{}{after}", other.to_ascii_uppercase());
+        proptest::prop_assert!(!same_path_text(Path::new(&a), Path::new(&b)));
+    }
+}
+
+proptest::proptest! {
     #[test]
     fn thread_folder_names_below_10000_sort_as_their_numbers(a in 0u32..10000, b in 0u32..10000) {
         let (na, nb) = (thread_folder_name(a), thread_folder_name(b));
