@@ -123,13 +123,10 @@ fn a_failing_command_prints_one_katai_line_and_status_reaches_the_server() {
     // Port 9 belongs to the discard service, which a test machine does not
     // run. Whether or not something listens there, a request sent through
     // this proxy does not reach katai.
-    let nothing_listens = "http://127.0.0.1:9";
+    let unused_proxy = "http://127.0.0.1:9";
     let reached = katai(
         home.path(),
-        &[
-            ("HTTP_PROXY", nothing_listens),
-            ("http_proxy", nothing_listens),
-        ],
+        &[("HTTP_PROXY", unused_proxy), ("http_proxy", unused_proxy)],
         &["status"],
     );
     assert_eq!(reached.status.code(), Some(0), "{reached:?}");
