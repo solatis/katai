@@ -186,7 +186,10 @@ session.
 The stages are `seed`, `plan`, `build`, `postmortem` and `merge`. The owner
 types a skill: `katai-start` and `katai-start-next` for the seed, and
 `katai-plan`, `katai-build`, `katai-postmortem` and `katai-merge`. Each
-skill holds one command, such as `katai step seed open`.
+skill holds one command, such as `katai step seed open`. Beside the
+stages, the skill `katai-codebase-analysis` runs the steps of an analysis
+of a codebase, `katai step codebase-analysis <step>`, which belongs to no
+unit.
 
 A run is found by its unit and its stage. Each command that a step prints
 names the unit by the number of its thread, `--unit 41`. An `open` that names no unit is

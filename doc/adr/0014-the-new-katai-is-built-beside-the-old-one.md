@@ -18,7 +18,10 @@ seed's questions" as the first thing that works end to end, because it is
 design ends with "something like a base repository layout, docs-only", and
 that "We should then plan in milestones + issues in github to proceed
 towards our goal", proposed in a file first and created after his yes
-(owner, 2026-12-08).
+(owner, 2026-12-08). He then asked to "work towards feature-parity of the
+'legacy' katai first, before implementing the plannotator-style web
+interface", with the owner asked as the first katai asks him and the
+switch at parity (owner, 2026-12-15).
 
 ## Decision
 
@@ -31,24 +34,33 @@ towards our goal", proposed in a file first and created after his yes
   before any code exists.
 - **The work proceeds by milestones and issues in GitHub** (owner,
   2026-12-08). A milestone is one part of the program, and the milestones
-  stand in the order in which one part rests on another: the workspace
-  and the settings, the data layer, the server, the document model,
-  threads and messages, the web view, the sessions of the two agents, the
-  step engine, the installer, the stages, the release, and the switch.
-  The owner asked for this cut: "I typically build things more from the
-  bottom-up", as "a bit of a hybrid bottom-up and top-down" (owner,
-  2026-12-09).
+  stand in the order in which one part rests on another. The owner asked
+  for this cut: "I typically build things more from the bottom-up", as "a
+  bit of a hybrid bottom-up and top-down" (owner, 2026-12-09).
   - A part is built whole and once, and it builds what the records name
     for it.
   - A milestone says what goes into it, what does not, and when it is
     reached. Each part is shown working at its own edge, by tests and by
     a command or a request made by hand.
-  - Three walks by the owner stand where parts first meet: a message
-    answered on a phone, a reply that starts a session's next turn, and
-    a unit from its seed to its merge.
+  - Three walks by the owner stand where parts first meet: a unit from
+    its seed to its merge, a message answered on a phone, and a reply
+    that starts a session's next turn.
   - What only one stage needs is built with that stage.
   - The first step of a stage that works is the seed's step of
     questions, as the first user of the step engine.
+- **Parity with the first katai comes before the web view** (owner,
+  2026-12-15). The milestones stand in two phases:
+  - Parity: the workspace and the settings, the data layer, the server,
+    the step engine, the installer, the stages, the release, and the
+    switch. A stage asks the owner and shows a review as the first katai
+    does: its text says "ask the owner" and "show this for review", and
+    the owner's own configuration does it. A session reports the owner's
+    answer and approval with the options of a step's command, and the
+    program writes the state from them.
+  - The web view: the document model, threads and messages, the web view,
+    the sessions of the two agents, and the stages on the web, which
+    turns each stage's asking and reviews into messages
+    ([0010](0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md)).
 - **Both katais are installed on one machine until the switch**, and
   neither reads the other's state:
 
@@ -87,11 +99,10 @@ towards our goal", proposed in a file first and created after his yes
   - a unit of two issues, one stacked on the other, in Claude Code;
   - through the seed, the plan stage, the build with "How it works" and the
     review of each pull request, the postmortem and the merge;
-  - with every question and review answered on the web, at least one from
-    another device through a proxy;
+  - with every question and review answered as the owner answers the
+    first katai's;
   - with one session cleared while a review waits, and one handover;
-  - and a second unit of one issue in Codex through the same stages, with
-    its session woken by a reply.
+  - and a second unit of one issue in Codex through the same stages.
 - **The switch**, in this order. The units in flight of the first katai
   are finished with it, or seeded again in the new one. The first katai is
   uninstalled with its own installer, which may take back the settings that
@@ -128,11 +139,25 @@ towards our goal", proposed in a file first and created after his yes
   owner: "they seem to be very much focused on the 'high level
   features'" (owner, 2026-12-09). Its gain was a page to try after few
   issues, and the walks keep a part of that.
+- The web view before the stages, with the switch after it. It was the
+  order of the parts until 2026-12-15. Rejected by the owner, who wants
+  parity with the first katai first. Its gain was that each stage text is
+  ported once, with messages, where parity ports the asking twice.
+- Threads and messages in the parity phase, answered by a command in a
+  terminal. Rejected by the owner: the first katai asks through the
+  owner's own configuration, and parity keeps that.
+- The switch after the web view. Rejected by the owner: at parity, the
+  new katai is in use sooner, and the web view is built with it.
 
 ## Consequences
 
-- Two katais exist for as long as the milestones take, and a fix of a stage
-  text on `main` has to reach the port of that text.
+- Two katais exist until parity, and a fix of a stage text on `main` has
+  to reach the port of that text.
+- The part of each stage text on asking and on reviews is written twice:
+  once as the first katai's, at parity, and once as messages, in the
+  stages on the web.
+- After the switch, the new katai asks through the owner's own
+  configuration until the stages on the web are built.
 - The owner types longer names, which he accepted: "katai-start for good"
   (owner, 2026-12-08).
 - Two units with one branch name, one in each katai, would meet in one

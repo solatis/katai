@@ -46,17 +46,18 @@ change to katai is held against this page.
 
 ## How katai is built
 
-| #   | Requirement                                                                                                               | Record                                                        |
-| --- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| 21  | The program is written in Rust.                                                                                           | [0002](adr/0002-the-program-is-written-in-rust.md)            |
-| 22  | Pages are rendered by the server. A small amount of plain JavaScript does what only a browser can. No TypeScript.         | [0009](adr/0009-pages-are-rendered-on-the-server.md)          |
-| 23  | katai may hold any dependency it needs.                                                                                   | [0002](adr/0002-the-program-is-written-in-rust.md)            |
-| 24  | katai has CI.                                                                                                             | [0013](adr/0013-ci-builds-tests-and-releases-the-binary.md)   |
-| 25  | The new katai is built beside the first one, on an orphan branch, and replaces it once it runs a unit from seed to merge. | [0014](adr/0014-the-new-katai-is-built-beside-the-old-one.md) |
-| 26  | The first step of a stage that works end to end is the seed's step of questions, answered on the web.                     | [0014](adr/0014-the-new-katai-is-built-beside-the-old-one.md) |
-| 27  | The work proceeds by milestones and issues in GitHub. A milestone is one part of the program, built bottom-up.            | [0014](adr/0014-the-new-katai-is-built-beside-the-old-one.md) |
-| 28  | katai is public. Nothing in it names a company, a person, a private repository or a product for asking the user.          | The root `AGENTS.md`                                          |
-| 32  | katai runs on macOS, on Linux and on Windows, and a release holds a binary for each.                                      | [0013](adr/0013-ci-builds-tests-and-releases-the-binary.md)   |
+| #   | Requirement                                                                                                                                                           | Record                                                        |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| 21  | The program is written in Rust.                                                                                                                                       | [0002](adr/0002-the-program-is-written-in-rust.md)            |
+| 22  | Pages are rendered by the server. A small amount of plain JavaScript does what only a browser can. No TypeScript.                                                     | [0009](adr/0009-pages-are-rendered-on-the-server.md)          |
+| 23  | katai may hold any dependency it needs.                                                                                                                               | [0002](adr/0002-the-program-is-written-in-rust.md)            |
+| 24  | katai has CI.                                                                                                                                                         | [0013](adr/0013-ci-builds-tests-and-releases-the-binary.md)   |
+| 25  | The new katai is built beside the first one, on an orphan branch, and replaces it once it runs a unit from seed to merge.                                             | [0014](adr/0014-the-new-katai-is-built-beside-the-old-one.md) |
+| 26  | The first step of a stage that works end to end is the seed's step of questions, answered on the web.                                                                 | [0014](adr/0014-the-new-katai-is-built-beside-the-old-one.md) |
+| 27  | The work proceeds by milestones and issues in GitHub. A milestone is one part of the program, built bottom-up.                                                        | [0014](adr/0014-the-new-katai-is-built-beside-the-old-one.md) |
+| 33  | Parity with the first katai comes before the web view, and the switch happens at parity. Until the stages ask on the web, they ask the owner as the first katai does. | [0014](adr/0014-the-new-katai-is-built-beside-the-old-one.md) |
+| 28  | katai is public. Nothing in it names a company, a person, a private repository or a product for asking the user.                                                      | The root `AGENTS.md`                                          |
+| 32  | katai runs on macOS, on Linux and on Windows, and a release holds a binary for each.                                                                                  | [0013](adr/0013-ci-builds-tests-and-releases-the-binary.md)   |
 
 ## From the first katai
 

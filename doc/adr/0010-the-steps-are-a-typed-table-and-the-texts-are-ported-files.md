@@ -74,8 +74,8 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   ([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)), as it can
   ask for a fact of the repository. The step's base text holds for every
   session, and such a part adds to it. The part on the handover is printed
-  for a session that has the handover tool. The step that posts a message
-  says to every session that it ends its turn and that the stage resumes
+  for a session that has the handover tool. Once the stages ask by
+  messages, the step that posts a message says to every session that it ends its turn and that the stage resumes
   from the owner's reply, and the part for a session that can be woken
   adds that its next prompt names the reply and the command that prints
   it. No text names an agent, and no text
@@ -86,6 +86,11 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   `katai step seed open` and `katai step seed open --next yes`, and
   `katai-plan`,
   `katai-build`, `katai-postmortem` and `katai-merge`.
+- **The codebase analysis is ported too** (owner, 2026-12-15). It is the
+  skill `katai-codebase-analysis`, which runs when the owner types it or
+  asks for it, also outside a stage, with its steps as
+  `katai step codebase-analysis <step>` and its subagent
+  `katai-explorer`. It belongs to no unit.
 - **The stages share the code that reads.** One module reads the checkout,
   git and GitHub, one reads a plan's header, and one decides where an issue
   stands and whether its pull request may merge. Each stage's module holds
@@ -107,8 +112,14 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   installer writes them into each agent as a skill, as before, and a step
   names the rule files it reads by their paths.
 
-The texts change in these places when their stage is ported, and each
-change belongs to a record of this design:
+The texts change in these places, and each change belongs to a record of
+this design. A stage is ported first for parity with the first katai
+([0014](0014-the-new-katai-is-built-beside-the-old-one.md)), with every
+change of the table except the two rows of record 0008 and the row on
+resuming a review from the channel: its asking and its reviews stay the
+first katai's, "ask the owner" and "show this for review", and the session
+reports the owner's answer and approval by the options of the step's
+command. The stages on the web make those three changes later.
 
 | Text                                                                        | Change                                                                | Record                                                                             |
 | --------------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
