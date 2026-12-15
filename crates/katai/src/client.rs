@@ -50,7 +50,12 @@ pub enum ClientError {
         asked: SocketAddr,
     },
     /// A katai server answered at `asked`, and it serves
-    /// `other_data_folder`, which is not this command's (ADR-7).
+    /// `other_data_folder`, another folder than this command's data folder
+    /// (ADR-7). Example: a build from a clone with `--home /tmp/k` asks the
+    /// default port, where the installed server answers for the user's own
+    /// data folder. A server of the same data folder, also one that names
+    /// it through a link or in another case, counts as this command's
+    /// server and never gives this error.
     OtherDataFolder {
         asked: SocketAddr,
         other_data_folder: String,
