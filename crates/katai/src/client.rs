@@ -1,5 +1,6 @@
 //! How a command reaches the server: it finds the server of its data
-//! folder and greets it at the greeting of its API version (ADR-7).
+//! folder and greets it at `/api/v1/agent/hello`, the greeting of its API
+//! version (ADR-7).
 
 use std::error::Error;
 use std::fmt;
@@ -26,7 +27,8 @@ mod tests;
 pub const API_PREFIX: &str = API_V1_PREFIX;
 
 /// How long a command waits for each answer of a greeting. A server that
-/// answers later counts as one that does not answer (ADR-6).
+/// answers later counts as one that does not answer (ADR-6). Three seconds
+/// cover a loaded machine and keep a refused command quick.
 pub const HELLO_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Why a command could not reach the server.
@@ -300,9 +302,12 @@ fn server_or_reason(
 ) -> Result<Reached, ClientError> {
     // The first case that applies decides. An address that does not serve
     // this API version comes after a server of ours and before a held lock,
-    // the record's address first. A held lock comes before another data
-    // folder, and another data folder comes before no server.
+    // and the record's address is checked before the settings' address. A
+    // held lock comes before another data folder, and another data folder
+    // comes before no server.
     match (at_settings, lock) {
+        // A server of this data folder answered at the settings' address or
+        // at the record's address, and either one is the server.
         (AtAddress::Ours(r), _) | (_, LockFound::Held(Some((_, _, AtAddress::Ours(r))))) => Ok(r),
         // A server answered at the record's address, most likely an older
         // katai, as after an update while the old server still runs. The
@@ -314,14 +319,14 @@ fn server_or_reason(
                 server_version: Some(server_version),
             })
         }
-        // Where the record names this same address, the line takes the
-        // server's version from the record. That holds also where the
-        // server stopped before the command greeted the record's address.
         // A server answered at the settings' address, most likely an older
         // katai. Its line asks for a restart, where the line of a held lock
         // only asks to run the command again.
         (AtAddress::NotServed, lock) => Err(ClientError::OtherApiVersion {
             asked,
+            // Where the record names this same address, the line takes the
+            // server's version from the record, also where the server
+            // stopped before the command greeted the record's address.
             server_version: match lock {
                 LockFound::Held(Some((at_record, v, _))) if at_record == asked => Some(v),
                 _ => None,
@@ -374,13 +379,13 @@ pub fn reach_server(f: &KataiFolders, t: Duration) -> Result<Reached, ClientErro
     let asked = address_to_ask(settings.bind_or_default());
     let at_settings = classify_heard(ask_hello(&c, asked), asked, &ours);
 
-    // 2. test the lock and greet the address of the record
+    // 2. test the lock and greet the record
     let lock = match at_settings {
         AtAddress::Ours(_) => LockFound::NotHeld,
         _ if lock_is_held(f.data_folder())? => {
             LockFound::Held(read_record(f.data_folder())?.map(|r| {
-                // The record names the address that its server bound, which
-                // may bind every address of the machine.
+                // The server may have bound every address of the machine,
+                // and its record then names `0.0.0.0` or `[::]`.
                 let at_record = address_to_ask(r.address);
                 let heard = ask_hello(&c, at_record);
                 (
