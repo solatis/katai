@@ -470,7 +470,8 @@ pub fn canonical_or_given(p: &Path) -> PathBuf {
 /// Returns whether the texts of the paths `a` and `b` differ at most in
 /// case, so that they name one folder where both are canonical. katai
 /// compares a folder's path without case on every system, also where the
-/// system tells two cases apart.
+/// system tells two cases apart, so that a path typed in another case is
+/// no mistake and katai behaves the same on every system.
 pub fn same_path_text(a: &Path, b: &Path) -> bool {
     a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
 }
