@@ -32,9 +32,9 @@ pub(crate) fn a_home(settings: &str) -> (TempDir, KataiFolders) {
 /// is called.
 pub(crate) struct Serving {
     // Rust drops the fields in their order, so the sender drops before the
-    // runtime. Where a panic drops a `Serving`, the stop future then ends,
-    // and the runtime, which waits for its blocking tasks when it drops,
-    // can finish, so the test does not hang.
+    // runtime. Where a panic drops a `Serving`, the stop future then ends.
+    // The runtime waits for its blocking tasks when it drops, so it can
+    // finish and the test does not hang.
     send_stop: mpsc::Sender<io::Result<()>>,
     served: tokio::task::JoinHandle<Result<(), RunError>>,
     runtime: Runtime,
@@ -94,8 +94,9 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     //    the half line, because it reads no log without the lock.
     // 3. We serve the first server, and a start while it serves fails with
     //    `AlreadyRunning` too.
-    // 4. We stop it with an outcome that is an error, as a signal handler
-    //    that cannot be set up gives, and the run returns that error.
+    // 4. We stop it with an outcome that is an error, as
+    //    `tokio::signal::ctrl_c` returns where it cannot set up its handler,
+    //    and the run returns that error.
     // 5. We add `public_url` to the settings, and a last start on the same
     //    home succeeds and gives that URL as its address.
 
