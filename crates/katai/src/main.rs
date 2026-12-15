@@ -118,7 +118,13 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// The exit code of a command that cannot do its work. clap exits with the
+/// same code on a mistake of the command line.
+const FAILED: u8 = 2;
+
 fn main() -> ExitCode {
+    // A mistake on the command line never gets past the parse, because
+    // clap prints its own lines with the usage text and exits 2 by itself.
     let cli = Cli::parse();
     let given = GivenPaths {
         home: cli.home,
@@ -129,12 +135,11 @@ fn main() -> ExitCode {
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
-        // Every failure of a command prints its one line on stderr and
-        // exits 1, and clap exits 2 on a mistake of the command line by
-        // itself.
+        // Every command that cannot do its work prints one line
+        // `katai: <reason>` on stderr and exits 2 (ADR-4).
         Err(e) => {
-            eprintln!("error: {e}");
-            ExitCode::FAILURE
+            eprintln!("katai: {e}");
+            ExitCode::from(FAILED)
         }
     }
 }
