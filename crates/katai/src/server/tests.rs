@@ -152,6 +152,24 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     assert_eq!(last.printed_address, url);
 }
 
+#[test]
+fn the_greeting_refuses_a_body_without_the_version() {
+    let (_tmp, f) = a_home(BIND_ANY_PORT);
+    let s = start(&f).unwrap();
+    let bound = s.listener.local_addr().unwrap();
+    let serving = serve_in_background(s);
+    let answer = reqwest::blocking::Client::builder()
+        .no_proxy()
+        .build()
+        .unwrap()
+        .post(format!("http://{bound}{API_V1_PREFIX}{HELLO_ROUTE}"))
+        .json(&serde_json::json!({}))
+        .send()
+        .unwrap();
+    assert!(answer.status().is_client_error(), "{}", answer.status());
+    serving.stop(Ok(())).unwrap();
+}
+
 /// Makes the folder of `place` and copies the curated log `name` there.
 fn put_fixture(name: &str, place: &Path) {
     fs::create_dir_all(folder_of(place)).unwrap();
