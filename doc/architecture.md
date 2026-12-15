@@ -314,7 +314,7 @@ the command, and the other routes, the pages, serve the owner's browser.
 The `<n>` of a route is the version of the API, and a server keeps serving
 each version that it ever served. A newer server therefore answers an
 older command, and an older server answers the greeting of a newer
-command with 404
+command, its first request, with 404
 ([0007](adr/0007-one-server-per-user-is-started-by-the-user.md)). This version
 has no login. It answers a request of either group only under a name that
 it is set up with, and it refuses a browser's request that changes
