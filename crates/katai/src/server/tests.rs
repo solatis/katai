@@ -31,10 +31,10 @@ pub(crate) fn a_home(settings: &str) -> (TempDir, KataiFolders) {
 /// A server of the tests that serves on a runtime of its own until `stop`
 /// is called.
 pub(crate) struct Serving {
-    // The fields drop in their order, so the sender goes before the
-    // runtime. A `Serving` that a panic drops then ends its stop future,
+    // Rust drops the fields in their order, so the sender drops before the
+    // runtime. Where a panic drops a `Serving`, the stop future then ends,
     // and the runtime, which waits for its blocking tasks when it drops,
-    // does not wait forever.
+    // can finish, so the test does not hang.
     send_stop: mpsc::Sender<io::Result<()>>,
     served: tokio::task::JoinHandle<Result<(), RunError>>,
     runtime: Runtime,
@@ -159,6 +159,8 @@ fn the_greeting_refuses_a_body_without_the_version() {
     let bound = s.listener.local_addr().unwrap();
     let serving = serve_in_background(s);
     let answer = reqwest::blocking::Client::builder()
+        // A proxy that the environment of the test machine names must not
+        // carry the request to the loopback address.
         .no_proxy()
         .build()
         .unwrap()
@@ -166,7 +168,9 @@ fn the_greeting_refuses_a_body_without_the_version() {
         .json(&serde_json::json!({}))
         .send()
         .unwrap();
-    assert!(answer.status().is_client_error(), "{}", answer.status());
+    // axum refuses a JSON body without a field of its type with 422, which
+    // tells the refusal apart from the 404 of a route that is not there.
+    assert_eq!(answer.status(), reqwest::StatusCode::UNPROCESSABLE_ENTITY);
     serving.stop(Ok(())).unwrap();
 }
 
