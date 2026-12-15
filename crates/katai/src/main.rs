@@ -1,7 +1,7 @@
-// Temporary: `katai serve` calls each module of this list, and each still
-// has items that no command calls: the append of an event, the change of a
-// settings key, the claim of a thread, the resolve of a checkout and what
-// they use. Each pair of attributes is removed with the first commands
+// Temporary: the commands call each module of this list, and each module
+// that carries a pair of attributes below still has items that no command
+// calls: the append of an event, the change of a settings key, the claim
+// of a thread, the resolve of a checkout and what they use. Each pair of attributes is removed with the first commands
 // that call the rest of its module. Once every item of a module has a
 // caller, `expect` warns, and clippy's `-D warnings` turns the warning
 // into a failed build.
@@ -87,12 +87,13 @@ enum Command {
     /// Runs the server in the foreground, until the user stops it.
     Serve,
     /// Prints the server that this katai reaches: the address where it
-    /// reached it, its katai version, the API version and its data folder.
+    /// reached it, its katai version, the API prefix that the command spoke
+    /// and its data folder.
     Status,
 }
 
 /// Finds katai's folders from the folders that `given` names, the
-/// variables and the system. Fails where a given path cannot be made
+/// variables `KATAI_HOME` and `KATAI_CONFIG` and the system. Fails where a given path cannot be made
 /// absolute or the system names no folder.
 fn find_folders(given: GivenPaths) -> Result<KataiFolders, FoldersError> {
     katai_folders(&read_overrides(given)?, find_system_folders().as_ref())
@@ -109,8 +110,8 @@ fn write_out(text: &str) -> io::Result<()> {
 }
 
 /// Returns the lines that `katai status` prints for the server `r`: its
-/// address, katai version, the `API_PREFIX` of the command and its data
-/// folder, one per line.
+/// address, its katai version, `API_PREFIX`, the prefix of the API version
+/// that this command speaks, and its data folder, one per line.
 fn status_lines(r: &Reached) -> String {
     format!(
         "address: {}\nversion: {}\napi: {API_PREFIX}\ndata folder: {}\n",
