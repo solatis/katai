@@ -222,6 +222,17 @@ katai status                                     the server that it reached, wit
   owner. What he gives up: the narrow scope of the first brief, in which
   katai's web view served katai's units and nothing else
   ([0001](0001-katai-is-one-program-with-a-web-view.md)).
+- `katai server status`, a command of its own for the server. Rejected by
+  the owner, who picked "Early katai status" (2026-12-14): `katai status`
+  prints the server that it reached now, and no command outside the
+  architecture's table is added.
+- The tree's `error: <reason>` with exit 1 for every failure, or the one
+  line only for the commands that talk to the server. Rejected by the
+  owner, who picked "Every command as the docs say" (2026-12-14).
+- A mistake on the command line printed as one line `katai: <reason>`,
+  the first line of the parser's message. Rejected by the owner, who
+  picked "Keep the parser's block" (2026-12-15): its usage text helps the
+  person who mistyped.
 
 ## Consequences
 
