@@ -316,7 +316,10 @@ proptest::proptest! {
     ) {
         // `shift` moves the letter by 1 to 25 places around the alphabet,
         // so that the other letter differs from it in more than case, as
-        // `c` and `x`, and both texts keep their length.
+        // `c` and `x`, and both texts keep their length. The other letter
+        // is upper case, so that the texts also differ in case, and the
+        // test shows that a comparison without case still tells two
+        // letters apart.
         let other = char::from(b'a' + (letter as u8 - b'a' + shift) % 26);
         let a = format!("{before}{letter}{after}");
         let b = format!("{before}{}{after}", other.to_ascii_uppercase());
