@@ -9,9 +9,9 @@
 //! request appends through the writer and answers once the projection
 //! folded past its event, so the event reaches the state from the disk
 //! first (ADR-5). A thread's first event starts its two tasks, and its
-//! writer loads the log as the server's start does. The stop closes every mailbox:
-//! each writer ends after the messages before it, and each projection after
-//! it read past the writer's last publish.
+//! writer loads the log as the server's start does. The stop closes every
+//! mailbox. Each writer then ends after the messages before the close, and
+//! each projection once it has read past the writer's last publish.
 
 mod projection;
 pub mod shared;
@@ -62,10 +62,8 @@ struct LogsAndTasks {
 /// Every log of the running server.
 pub struct RunningLogs {
     data_folder: PathBuf,
-    // `None` after `close`, so a clone of the router that outlives the
-    // serve reaches no mailbox. The lock guards the handles and the tasks,
-    // never a log's state. No lock is held across an await and no disk is
-    // touched under it, and a task that starts is closed with the others.
+    // The field is `None` after `close`, so a clone of the router that
+    // outlives the serve reaches no mailbox.
     logs: Mutex<Option<LogsAndTasks>>,
     panicked: mpsc::UnboundedSender<()>,
 }
@@ -82,9 +80,8 @@ enum LogStart<L: Folds> {
 /// handles. It makes the log's channels, and for a `NotLoaded` start the
 /// handover, the oneshot through which the writer hands the projection and
 /// its state over after its load. It spawns the writer and the projection
-/// into `tasks`, each with a guard that sends on `panicked`, and returns the
-/// log's
-/// handles. The synced offset starts at the loaded projection's offset, or
+/// into `tasks`, each with a guard that sends on `panicked`. The synced
+/// offset starts at the loaded projection's offset, or
 /// at 0. The tasks run on the runtime whose context the caller runs in.
 fn start_log_tasks<L: Folds>(
     place: PathBuf,
@@ -105,8 +102,8 @@ fn start_log_tasks<L: Folds>(
                 offset,
             )
         }
-        // Both offsets begin at 0, which no waiter relies on: the writer
-        // publishes the offset of its load, and writes only once the
+        // Both offsets begin at 0, which no waiter relies on, because the
+        // writer publishes the offset of its load, and writes only once the
         // projection published that it holds the load.
         LogStart::NotLoaded(load) => {
             let (handover, received) = oneshot::channel();
@@ -294,7 +291,10 @@ impl RunningLogs {
         &self.data_folder
     }
 
-    /// Takes the lock of the handles and the tasks.
+    /// Takes the lock of the handles and the tasks. The lock guards these
+    /// alone and never a log's state. No caller holds it across an await or
+    /// touches the disk under it, and a task that starts under it is closed
+    /// with the others.
     fn locked(&self) -> MutexGuard<'_, Option<LogsAndTasks>> {
         // The code under the lock only reads and changes the maps and
         // spawns tasks on the runtime that it runs on, and none of that
@@ -348,8 +348,8 @@ impl RunningLogs {
     }
 
     /// Returns the handles of the thread `t`, and starts its two tasks
-    /// where it has none and the claim of its number made its folder. Fails with
-    /// `ThreadDamaged`, `Unclaimed`, `ThreadFolder` or `Stopped`.
+    /// where it has none and the claim of its number made its folder. Fails
+    /// with `ThreadDamaged`, `Unclaimed`, `ThreadFolder` or `Stopped`.
     async fn find_or_start_thread(
         &self,
         t: &ThreadKey,
@@ -361,8 +361,8 @@ impl RunningLogs {
         // 1. We look the thread up under the lock. A damaged thread fails,
         //    and a running one is returned.
         // 2. Without the lock, on a blocking thread, we look for the
-        //    thread's folder. A failed look fails with `ThreadFolder`, a
-        //    missing folder with `Unclaimed`, and neither starts anything.
+        //    thread's folder, and stop where it is missing or the look
+        //    fails.
         // 3. We start the thread's tasks under the lock, unless another
         //    request started them since step 1.
 
