@@ -456,7 +456,7 @@ pub fn start(f: &KataiPaths) -> Result<Started, StartError> {
     // server that answers has its lock, its state and its allowed hosts.
     //
     // 1. We read the settings first, so that a settings file with a
-    //    mistake is reported whether or not a server runs.
+    //    parse error is reported whether or not a server runs.
     // 2. We take the lock of the data folder without waiting, and stop
     //    where another server holds it. It comes before the read of the
     //    logs, so that two servers never truncate the same log (ADR-7).

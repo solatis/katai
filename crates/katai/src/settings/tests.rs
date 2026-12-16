@@ -323,10 +323,10 @@ proptest! {
         let found = *wrong.get(wrongs);
         lines[line - 1] = format!("{indent}{found}");
 
-        let mistake = settings_of_text(&file.join(&lines)).unwrap_err();
+        let error = settings_of_text(&file.join(&lines)).unwrap_err();
 
-        prop_assert!(mistake.to_string().contains(&key.name_with_section()));
-        prop_assert_eq!(mistake, Mistake::WrongValue { key, line, found: found.to_owned() });
+        prop_assert!(error.to_string().contains(&key.name_with_section()));
+        prop_assert_eq!(error, ParseError::WrongValue { key, line, found: found.to_owned() });
     }
 
     /// A key that the program does not know is refused with its name and
@@ -348,10 +348,10 @@ proptest! {
         };
         lines.insert(at, entry);
 
-        let mistake = settings_of_text(&file.join(&lines)).unwrap_err();
+        let error = settings_of_text(&file.join(&lines)).unwrap_err();
 
-        prop_assert!(mistake.to_string().contains(&key));
-        prop_assert_eq!(mistake, Mistake::UnknownKey { key, line: at + 1 });
+        prop_assert!(error.to_string().contains(&key));
+        prop_assert_eq!(error, ParseError::UnknownKey { key, line: at + 1 });
     }
 
     /// A host name that is listed a second time is refused with the line of
@@ -364,10 +364,10 @@ proptest! {
         let last = hosts[hosts.len() - 1];
         lines.insert(last, format!("    - {}", name.to_uppercase()));
 
-        let mistake = settings_of_text(&file.join(&lines)).unwrap_err();
+        let error = settings_of_text(&file.join(&lines)).unwrap_err();
 
-        let expected = Mistake::HostListedTwice { name: host(name), line: last + 1 };
-        prop_assert_eq!(mistake, expected);
+        let expected = ParseError::HostListedTwice { name: host(name), line: last + 1 };
+        prop_assert_eq!(error, expected);
     }
 }
 
@@ -409,16 +409,16 @@ fn read_settings_names_nothing_for_a_file_without_a_value() {
     }
 }
 
-/// The mistakes in the form of a file, which no drawn file has. The
-/// properties above cover a mistake in a value or a key.
+/// The parse errors in the form of a file, which no drawn file has. The
+/// properties above cover a parse error in a value or a key.
 #[test]
 fn read_settings_refuses_a_file_of_the_wrong_form() {
-    let not_yaml_at = |line| Mistake::NotYaml {
+    let not_yaml_at = |line| ParseError::NotYaml {
         line_and_column: Some((line, 0)),
         message: String::new(),
     };
-    let rows: [(&str, &[u8], Mistake); 8] = [
-        ("bytes that are no UTF-8", b"server:\n  bind: \xff\n", Mistake::NotUtf8 { line: 2 }),
+    let rows: [(&str, &[u8], ParseError); 8] = [
+        ("bytes that are no UTF-8", b"server:\n  bind: \xff\n", ParseError::NotUtf8 { line: 2 }),
         // The parser misses the bracket where the text ends, on line 3.
         ("an unclosed bracket", b"server:\n  hosts: [katai.lan\n", not_yaml_at(3)),
         ("a tab as indentation", b"server:\n\tbind: 127.0.0.1:5282\n", not_yaml_at(2)),
@@ -429,10 +429,10 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
             b"server:\n  hosts: [a.lan]\n  hosts: [b.lan]\n  bind: 127.0.0.1:1\n  bind: 127.0.0.1:2\n",
             not_yaml_at(3),
         ),
-        ("two documents", b"server:\n---\nserver:\n", Mistake::SeveralDocuments { line: 2 }),
-        ("a root that is a list", b"# katai\n- server\n", Mistake::RootNotMapping { line: 2 }),
-        ("a root that is a single value", b"# katai\nserver\n", Mistake::RootNotMapping { line: 2 }),
-        ("a server that is a number", b"server: 5\n", Mistake::ServerNotMapping { line: 1 }),
+        ("two documents", b"server:\n---\nserver:\n", ParseError::SeveralDocuments { line: 2 }),
+        ("a root that is a list", b"# katai\n- server\n", ParseError::RootNotMapping { line: 2 }),
+        ("a root that is a single value", b"# katai\nserver\n", ParseError::RootNotMapping { line: 2 }),
+        ("a server that is a number", b"server: 5\n", ParseError::ServerNotMapping { line: 1 }),
     ];
     for (name, bytes, expected) in rows {
         let (_tmp, file) = settings_file(Some(bytes));
@@ -442,9 +442,9 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
             error.to_string().contains(&file.display().to_string()),
             "{name}"
         );
-        let SettingsError::Mistake {
+        let SettingsError::Parse {
             file: named,
-            mistake,
+            error: parse_error,
         } = error
         else {
             panic!("{name}: got {error:?}");
@@ -452,18 +452,18 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
         assert_eq!(named, file, "{name}");
         // The library's message and its column are its own, so a `NotYaml`
         // is compared by its line.
-        match (mistake, expected) {
+        match (parse_error, expected) {
             (
-                Mistake::NotYaml {
+                ParseError::NotYaml {
                     line_and_column: Some((got, _)),
                     ..
                 },
-                Mistake::NotYaml {
+                ParseError::NotYaml {
                     line_and_column: Some((line, _)),
                     ..
                 },
             ) => assert_eq!(got, line, "{name}"),
-            (mistake, expected) => assert_eq!(mistake, expected, "{name}"),
+            (parse_error, expected) => assert_eq!(parse_error, expected, "{name}"),
         }
     }
 }
@@ -474,7 +474,7 @@ fn read_settings_refuses_a_file_of_the_wrong_form() {
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Role {
     Stays,
-    TakenOut,
+    Removed,
     /// The name is changed into `renamed(name)`.
     Renamed,
 }
@@ -485,47 +485,48 @@ fn renamed(name: &str) -> String {
     format!("new-{name}")
 }
 
-/// What a drawn change wants of `bind` or of `public_url`.
+/// The new value that a drawn change gives `bind` or `public_url`.
 #[derive(Debug, Clone)]
-enum Wanted<T> {
+enum NewValue<T> {
     /// The change does not name the key.
     NotNamed,
-    /// The change takes the key out of the file.
-    TakenOut,
+    /// The change removes the key from the file.
+    Removed,
     Set(T),
 }
 
-impl<T: Clone> Wanted<T> {
+impl<T: Clone> NewValue<T> {
     /// Returns the value that the file names after the change, where it
     /// named `before`.
     fn after(&self, before: Option<T>) -> Option<T> {
         match self {
             Self::NotNamed => before,
-            Self::TakenOut => None,
+            Self::Removed => None,
             Self::Set(value) => Some(value.clone()),
         }
     }
 
-    /// Builds the change of the key as a caller does that read `read`.
+    /// Builds the change of the key as a caller does that expects
+    /// `expected`.
     fn key_change<V>(
         &self,
-        read: Option<V>,
+        expected: Option<V>,
         typed: impl Fn(&T) -> V,
     ) -> Option<KeyChange<Option<V>>> {
-        let wanted = match self {
+        let new = match self {
             Self::NotNamed => return None,
-            Self::TakenOut => None,
+            Self::Removed => None,
             Self::Set(value) => Some(typed(value)),
         };
-        Some(KeyChange { read, wanted })
+        Some(KeyChange { expected, new })
     }
 }
 
 /// A change of a drawn file.
 #[derive(Debug, Clone)]
 struct DrawnChange {
-    bind: Wanted<SocketAddr>,
-    public_url: Wanted<String>,
+    bind: NewValue<SocketAddr>,
+    public_url: NewValue<String>,
     /// One role per host of the file, in the file's order, and the names
     /// that the change adds. `None` leaves `hosts` out of the change.
     hosts: Option<(Vec<Role>, Vec<String>)>,
@@ -537,7 +538,7 @@ impl DrawnChange {
         let hosts = self.hosts.as_ref().map(|(roles, added)| {
             let edits_of_listed = file.hosts.iter().zip(roles).filter_map(|(h, r)| match r {
                 Role::Stays => None,
-                Role::TakenOut => Some(HostEdit::TakeOut(host(&h.name))),
+                Role::Removed => Some(HostEdit::Remove(host(&h.name))),
                 Role::Renamed => Some(HostEdit::Rename {
                     from: host(&h.name),
                     to: host(&renamed(&h.name)),
@@ -545,7 +546,7 @@ impl DrawnChange {
             });
             let adds = added.iter().map(|n| HostEdit::Add(host(n)));
             HostsChange {
-                read: read.hosts.clone(),
+                expected: read.hosts.clone(),
                 edits: edits_of_listed.chain(adds).collect(),
             }
         });
@@ -559,7 +560,7 @@ impl DrawnChange {
     }
 
     /// Returns the values that the file must name after the change: each
-    /// wanted value, and each value of a key that the change leaves out. A
+    /// new value, and each value of a key that the change leaves out. A
     /// renamed host keeps its place, and an added one goes to the end.
     fn values_after(&self, file: &DrawnFile) -> Values {
         let hosts = match &self.hosts {
@@ -567,7 +568,7 @@ impl DrawnChange {
             Some((roles, added)) => {
                 let listed = file.hosts.iter().zip(roles).filter_map(|(h, r)| match r {
                     Role::Stays => Some(h.name.clone()),
-                    Role::TakenOut => None,
+                    Role::Removed => None,
                     Role::Renamed => Some(renamed(&h.name)),
                 });
                 listed.chain(added.iter().cloned()).collect()
@@ -582,24 +583,24 @@ impl DrawnChange {
 
     /// Returns the comments that the file must still hold after the
     /// change: every comment on a line of its own, and the comment beside
-    /// each value that the change does not take out.
+    /// each value that the change does not remove.
     fn comments_after(&self, file: &DrawnFile) -> Vec<String> {
         let mut kept: Vec<String> = (0..file.top_comments)
             .map(|i| format!("# top {i}"))
             .collect();
         kept.push("# end".to_owned());
-        // A key without a value is absent for the change, so a take-out
+        // A key without a value is absent for the change, so a removal
         // leaves its line.
         let bind_goes = matches!(
             (&file.bind, &self.bind),
-            (DrawnKey::Named(..), Wanted::TakenOut)
+            (DrawnKey::Named(..), NewValue::Removed)
         );
         if !matches!(file.bind, DrawnKey::Absent) && !bind_goes {
             kept.push("# beside bind".to_owned());
         }
         let url_goes = matches!(
             (&file.public_url, &self.public_url),
-            (DrawnKey::Named(..), Wanted::TakenOut)
+            (DrawnKey::Named(..), NewValue::Removed)
         );
         if !matches!(file.public_url, DrawnKey::Absent) && !url_goes {
             kept.push("# beside public_url".to_owned());
@@ -609,7 +610,7 @@ impl DrawnChange {
                 .hosts
                 .as_ref()
                 .map_or(Role::Stays, |(roles, _)| roles[i]);
-            if role != Role::TakenOut {
+            if role != Role::Removed {
                 kept.push(format!("# beside {}", h.name));
             }
         }
@@ -617,28 +618,28 @@ impl DrawnChange {
     }
 }
 
-fn drawn_wanted<T: Clone + std::fmt::Debug>(
+fn drawn_new_value<T: Clone + std::fmt::Debug>(
     value: impl Strategy<Value = T>,
-) -> impl Strategy<Value = Wanted<T>> {
+) -> impl Strategy<Value = NewValue<T>> {
     prop_oneof![
-        Just(Wanted::NotNamed),
-        Just(Wanted::TakenOut),
-        value.prop_map(Wanted::Set),
+        Just(NewValue::NotNamed),
+        Just(NewValue::Removed),
+        value.prop_map(NewValue::Set),
     ]
 }
 
 /// Draws a file and a change of it. An added name is none that the file
 /// lists.
 fn drawn_file_and_change() -> impl Strategy<Value = (DrawnFile, DrawnChange)> {
-    let role = prop::sample::select(vec![Role::Stays, Role::TakenOut, Role::Renamed]);
+    let role = prop::sample::select(vec![Role::Stays, Role::Removed, Role::Renamed]);
     drawn_file()
         .prop_flat_map(move |file| {
             let roles = prop::collection::vec(role.clone(), file.hosts.len());
             let added = prop::collection::btree_set(drawn_host_name(), 0..=2)
                 .prop_map(|s| s.into_iter().collect::<Vec<_>>());
             let change = (
-                drawn_wanted(drawn_socket_addr()),
-                drawn_wanted(drawn_public_url()),
+                drawn_new_value(drawn_socket_addr()),
+                drawn_new_value(drawn_public_url()),
                 prop::option::of((roles, added)),
             )
                 .prop_map(|(bind, public_url, hosts)| DrawnChange {
@@ -658,11 +659,11 @@ fn drawn_file_and_change() -> impl Strategy<Value = (DrawnFile, DrawnChange)> {
 }
 
 proptest! {
-    /// After a change, the text names each wanted value and each value that
+    /// After a change, the text names each new value and each value that
     /// the change left out, and a read of the text gives the settings that
     /// the change returned.
     #[test]
-    fn a_changed_text_reads_as_the_wanted_settings(
+    fn a_changed_text_reads_as_the_new_settings(
         (file, drawn) in drawn_file_and_change(),
         flow in any::<bool>(),
     ) {
@@ -672,17 +673,17 @@ proptest! {
         let outcome = changed_text(&text, &drawn.change(&file, &read)).unwrap();
 
         let (new_text, settings) = match outcome {
-            TextChange::To { text, settings } => (text, settings),
+            TextChange::Changed { text, settings } => (text, settings),
             TextChange::Unchanged(settings) => (text, settings),
             // The change holds the values that the text names.
-            TextChange::Refused(refusal) => panic!("refused: {refusal:?}"),
+            TextChange::Conflict(conflict) => panic!("conflict: {conflict:?}"),
         };
         prop_assert_eq!(values_of(&settings), drawn.values_after(&file));
         prop_assert_eq!(settings_of_text(&new_text).unwrap(), settings);
     }
 
     /// A change keeps every comment of the file, except the comment beside
-    /// a value that it takes out, and it keeps the file's line ends.
+    /// a value that it removes, and it keeps the file's line ends.
     #[test]
     fn a_change_keeps_the_comments_and_the_line_ends((file, drawn) in drawn_file_and_change()) {
         let text = file.text();
@@ -691,7 +692,7 @@ proptest! {
         let outcome = changed_text(&text, &drawn.change(&file, &read)).unwrap();
 
         let new_text = match outcome {
-            TextChange::To { text, .. } => text,
+            TextChange::Changed { text, .. } => text,
             _ => text,
         };
         for comment in drawn.comments_after(&file) {
@@ -704,11 +705,11 @@ proptest! {
         }
     }
 
-    /// A change is refused with exactly the keys that it names and whose
-    /// value the caller read differently from the text. A change that is
-    /// not refused and asks for what the text holds changes nothing.
+    /// A change reports a conflict with exactly the keys that it names and
+    /// whose expected value differs from the text. A change without a
+    /// conflict that asks for what the text holds changes nothing.
     #[test]
-    fn a_change_is_refused_for_the_named_keys_that_changed_meanwhile(
+    fn a_change_conflicts_on_the_named_keys_whose_expected_value_differs(
         file in drawn_file(),
         // What the caller read, where its read is stale.
         other in drawn_file(),
@@ -729,15 +730,15 @@ proptest! {
         // `hosts` ask for what any list already holds after them.
         let unlisted = host("not-listed.lan");
         let c = Change {
-            bind: named[0].then(|| KeyChange { read: read(0).bind, wanted: read(0).bind }),
+            bind: named[0].then(|| KeyChange { expected: read(0).bind, new: read(0).bind }),
             public_url: named[1].then(|| KeyChange {
-                read: read(1).public_url.clone(),
-                wanted: read(1).public_url.clone(),
+                expected: read(1).public_url.clone(),
+                new: read(1).public_url.clone(),
             }),
             hosts: named[2].then(|| HostsChange {
-                read: read(2).hosts.clone(),
+                expected: read(2).hosts.clone(),
                 edits: vec![
-                    HostEdit::TakeOut(unlisted.clone()),
+                    HostEdit::Remove(unlisted.clone()),
                     HostEdit::Rename { from: unlisted.clone(), to: unlisted },
                 ],
             }),
@@ -753,7 +754,7 @@ proptest! {
         if keys.is_empty() {
             prop_assert_eq!(outcome, TextChange::Unchanged(in_file));
         } else {
-            prop_assert_eq!(outcome, TextChange::Refused(ChangedMeanwhile { keys, in_file }));
+            prop_assert_eq!(outcome, TextChange::Conflict(Conflict { keys, current: in_file }));
         }
     }
 }
@@ -766,7 +767,7 @@ fn drawn_host_edit() -> impl Strategy<Value = HostEdit> {
     let name = || prop::sample::select(POOL.to_vec()).prop_map(host);
     prop_oneof![
         name().prop_map(HostEdit::Add),
-        name().prop_map(HostEdit::TakeOut),
+        name().prop_map(HostEdit::Remove),
         (name(), name()).prop_map(|(from, to)| HostEdit::Rename { from, to }),
     ]
 }
@@ -774,7 +775,7 @@ fn drawn_host_edit() -> impl Strategy<Value = HostEdit> {
 /// Returns the names of `list` that edit `e` does not name.
 fn not_named_by(list: &[HostName], e: &HostEdit) -> Vec<HostName> {
     let named = |n: &HostName| match e {
-        HostEdit::Add(x) | HostEdit::TakeOut(x) => n == x,
+        HostEdit::Add(x) | HostEdit::Remove(x) => n == x,
         HostEdit::Rename { from, to } => n == from || n == to,
     };
     list.iter().filter(|n| !named(n)).cloned().collect()
@@ -800,11 +801,11 @@ proptest! {
         for e in edits {
             let before = settings_of_text(&text).unwrap().hosts;
             let c = Change {
-                hosts: Some(HostsChange { read: before.clone(), edits: vec![e.clone()] }),
+                hosts: Some(HostsChange { expected: before.clone(), edits: vec![e.clone()] }),
                 ..Change::default()
             };
 
-            if let TextChange::To { text: new_text, .. } = changed_text(&text, &c).unwrap() {
+            if let TextChange::Changed { text: new_text, .. } = changed_text(&text, &c).unwrap() {
                 text = new_text;
             }
 
@@ -814,7 +815,7 @@ proptest! {
             let (before, after) = (before.as_slice(), after.as_slice());
             match &e {
                 HostEdit::Add(n) => prop_assert!(after.contains(n)),
-                HostEdit::TakeOut(n) => prop_assert!(!after.contains(n)),
+                HostEdit::Remove(n) => prop_assert!(!after.contains(n)),
                 HostEdit::Rename { from, to } if from == to => prop_assert_eq!(after, before),
                 HostEdit::Rename { from, to } => {
                     prop_assert!(!after.contains(from) && after.contains(to));
@@ -827,11 +828,11 @@ proptest! {
 
 // The file on the disk
 
-fn change_of_bind(read: Option<&str>, wanted: Option<&str>) -> Change {
+fn change_of_bind(expected: Option<&str>, new: Option<&str>) -> Change {
     Change {
         bind: Some(KeyChange {
-            read: read.map(bind),
-            wanted: wanted.map(bind),
+            expected: expected.map(bind),
+            new: new.map(bind),
         }),
         ..Change::default()
     }
@@ -890,28 +891,28 @@ fn a_missing_file_is_made_by_the_first_change_that_sets_a_key() {
 fn a_change_that_is_not_made_leaves_the_file_as_it_was() {
     let rows = [
         (
-            "a file with a mistake",
+            "a file with a parse error",
             "server:\n  bnid: 127.0.0.1:5282\n",
             false,
         ),
-        // The caller read port 5282, and the file names 5283 by now.
+        // The caller expects port 5282, and the file names 5283 by now.
         (
-            "a key that changed meanwhile",
+            "a key that conflicts",
             "server:\n  bind: 127.0.0.1:5283 # by hand\n",
             true,
         ),
     ];
-    for (name, before, refused) in rows {
+    for (name, before, conflicts) in rows {
         let (_tmp, file) = settings_file(Some(before.as_bytes()));
         let change = change_of_bind(Some("127.0.0.1:5282"), Some("0.0.0.0:9000"));
 
         let got = change_settings(&file, &change);
 
         match got {
-            Ok(ChangeOutcome::Refused(refusal)) if refused => {
-                assert_eq!(refusal.keys, [Key::Bind], "{name}");
+            Ok(ChangeOutcome::Conflict(conflict)) if conflicts => {
+                assert_eq!(conflict.keys, [Key::Bind], "{name}");
             }
-            Err(SettingsError::Mistake { .. }) if !refused => {}
+            Err(SettingsError::Parse { .. }) if !conflicts => {}
             got => panic!("{name}: got {got:?}"),
         }
         assert_eq!(fs::read_to_string(&file).unwrap(), before, "{name}");
@@ -926,35 +927,35 @@ fn two_writers_of_different_keys_lose_no_change() {
     let (_tmp, file) = settings_file(None);
     let ports = 6000..6020u16;
     let hosts: Vec<String> = (0..20).map(|i| format!("h{i}.lan")).collect();
-    // Each writer passes as `read` what its last change returned for its
-    // own key, as a caller does that changes a key again.
+    // Each writer passes as `expected` what its last change returned for
+    // its own key, as a caller does that changes a key again.
     thread::scope(|s| {
         s.spawn(|| {
-            let mut read = None;
+            let mut expected = None;
             for p in ports.clone() {
-                let wanted = Some(bind(&format!("127.0.0.1:{p}")));
+                let new = Some(bind(&format!("127.0.0.1:{p}")));
                 let c = Change {
-                    bind: Some(KeyChange { read, wanted }),
+                    bind: Some(KeyChange { expected, new }),
                     ..Change::default()
                 };
                 let ChangeOutcome::Written(s) = change_settings(&file, &c).unwrap() else {
                     panic!("port {p}: the change was not written");
                 };
-                read = s.bind;
+                expected = s.bind;
             }
         });
         s.spawn(|| {
-            let mut read = HostNames::default();
+            let mut expected = HostNames::default();
             for h in &hosts {
                 let edits = vec![HostEdit::Add(host(h))];
                 let c = Change {
-                    hosts: Some(HostsChange { read, edits }),
+                    hosts: Some(HostsChange { expected, edits }),
                     ..Change::default()
                 };
                 let ChangeOutcome::Written(s) = change_settings(&file, &c).unwrap() else {
                     panic!("host {h}: the change was not written");
                 };
-                read = s.hosts;
+                expected = s.hosts;
             }
         });
     });

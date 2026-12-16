@@ -121,7 +121,7 @@ impl PublicUrl {
 /// Parses `text` as a public URL, or returns `None` where it is none, as
 /// for `ftp://x.example` or `http://./`.
 pub fn parse_public_url(text: &str) -> Option<PublicUrl> {
-    // `Mistake::WrongValue` says what the key takes, so this parse drops the
+    // `ParseError::WrongValue` says what the key takes, so this parse drops the
     // reason of a failure, as `parse_host_name` and `parse_bind_address`
     // do.
     let url = Url::parse(text)
@@ -179,7 +179,7 @@ impl Settings {
 /// What is wrong in the text of a settings file. A line and a column count
 /// from 1.
 #[derive(Debug, PartialEq, Eq)]
-pub enum Mistake {
+pub enum ParseError {
     /// `line` holds the first byte that is no UTF-8.
     NotUtf8 { line: usize },
     /// The YAML library refused the text.
@@ -219,7 +219,7 @@ fn expected_value(k: Key) -> String {
     }
 }
 
-impl fmt::Display for Mistake {
+impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotUtf8 { line } => write!(f, "line {line}: the file is not UTF-8 text"),
@@ -273,9 +273,9 @@ impl fmt::Display for Mistake {
 /// the path as the caller gave it.
 #[derive(Debug)]
 pub enum SettingsError {
-    Mistake {
+    Parse {
         file: PathBuf,
-        mistake: Mistake,
+        error: ParseError,
     },
     /// `part` of the path could not be resolved, as for a link that points
     /// at nothing.
@@ -286,10 +286,10 @@ pub enum SettingsError {
     },
     /// The text that a change would write does not read as settings.
     /// Nothing was written, and `text` is what katai made.
-    ChangedTextRefused {
+    RoundTripFailed {
         file: PathBuf,
         text: String,
-        mistake: Mistake,
+        error: ParseError,
     },
     Folders(FoldersError),
 }
@@ -297,16 +297,16 @@ pub enum SettingsError {
 impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Mistake { file, mistake } => write!(f, "{}: {mistake}", file.display()),
+            Self::Parse { file, error } => write!(f, "{}: {error}", file.display()),
             Self::PathUnresolved { file, part, source } => write!(
                 f,
                 "cannot find the file that the settings file {} leads to, because {} cannot be resolved: {source}",
                 file.display(),
                 part.display()
             ),
-            Self::ChangedTextRefused { file, mistake, .. } => write!(
+            Self::RoundTripFailed { file, error, .. } => write!(
                 f,
-                "the change of {} was not written and the file is unchanged, because the text that katai made for it does not read as settings: {mistake}",
+                "the change of {} was not written and the file is unchanged, because the text that katai made for it does not read as settings: {error}",
                 file.display()
             ),
             Self::Folders(e) => write!(f, "{e}"),
@@ -319,7 +319,7 @@ impl Error for SettingsError {
         match self {
             Self::PathUnresolved { source, .. } => Some(source),
             Self::Folders(e) => Some(e),
-            Self::Mistake { .. } | Self::ChangedTextRefused { .. } => None,
+            Self::Parse { .. } | Self::RoundTripFailed { .. } => None,
         }
     }
 }
@@ -329,20 +329,21 @@ fn line_of(text: &str, range: TextPosition) -> usize {
     byte_offset_to_line_column(text, range.start as usize).line
 }
 
-/// Builds the mistake of a text that the library's parser refused.
-fn parser_mistake(e: YamlError) -> Mistake {
+/// Converts the error of the library's parser into the parse error of the
+/// text that it refused.
+fn convert_parser_error(e: YamlError) -> ParseError {
     match e {
         YamlError::Parse {
             message,
             line,
             column,
-        } => Mistake::NotYaml {
+        } => ParseError::NotYaml {
             line_and_column: line.zip(column),
             message,
         },
         // The parse of a text fails only with `Parse`. The other cases
         // belong to other calls of the library, such as a read of a file.
-        other => Mistake::NotYaml {
+        other => ParseError::NotYaml {
             line_and_column: None,
             message: other.to_string(),
         },
@@ -351,7 +352,7 @@ fn parser_mistake(e: YamlError) -> Mistake {
 
 /// Parses `text` as one YAML document. Fails with `NotYaml` or
 /// `SeveralDocuments`.
-fn parse_strict_yaml(text: &str) -> Result<YamlFile, Mistake> {
+fn parse_strict_yaml(text: &str) -> Result<YamlFile, ParseError> {
     // The library's parser is lenient, so the text passes three checks.
     //
     // 1. We parse the text.
@@ -361,7 +362,7 @@ fn parse_strict_yaml(text: &str) -> Result<YamlFile, Mistake> {
     // 3. We refuse a second document, which neither check reports.
 
     // 1. parse the text
-    let f = YamlFile::from_str(text).map_err(parser_mistake)?;
+    let f = YamlFile::from_str(text).map_err(convert_parser_error)?;
 
     // 2. run the strict check
     let violations = f
@@ -373,7 +374,7 @@ fn parse_strict_yaml(text: &str) -> Result<YamlFile, Mistake> {
     // The user fixes the file from the top, so the first violation in the
     // file is reported. One without a place counts as the first.
     if let Some(v) = violations.min_by_key(|v| v.text_range.map(|r| r.start)) {
-        return Err(Mistake::NotYaml {
+        return Err(ParseError::NotYaml {
             line_and_column: v.text_range.map(|r| {
                 let p = byte_offset_to_line_column(text, r.start as usize);
                 (p.line, p.column)
@@ -384,7 +385,7 @@ fn parse_strict_yaml(text: &str) -> Result<YamlFile, Mistake> {
 
     // 3. refuse a second document
     if let Some(second) = f.documents().nth(1) {
-        return Err(Mistake::SeveralDocuments {
+        return Err(ParseError::SeveralDocuments {
             line: line_of(text, second.byte_range()),
         });
     }
@@ -405,12 +406,12 @@ fn refuse_unknown_keys(
     m: &Mapping,
     section: Option<&str>,
     known: &[&str],
-) -> Result<(), Mistake> {
+) -> Result<(), ParseError> {
     for k in m.keys() {
         // A key that is no scalar, such as a list, is named by its text.
         let name = scalar_text(&k).unwrap_or_else(|| k.to_string().trim().to_owned());
         if !known.contains(&name.as_str()) {
-            return Err(Mistake::UnknownKey {
+            return Err(ParseError::UnknownKey {
                 line: line_of(text, k.byte_range()),
                 key: section.map_or(name.clone(), |s| with_section(s, &name)),
             });
@@ -421,7 +422,7 @@ fn refuse_unknown_keys(
 
 /// Returns the `server` section, or `None` where the file names none.
 /// Fails with `RootNotMapping`, `ServerNotMapping` or `UnknownKey`.
-fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, Mistake> {
+fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, ParseError> {
     // A file that is empty or holds only comments has no document.
     let Some(d) = f.document() else {
         return Ok(None);
@@ -435,7 +436,7 @@ fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, Mistake> 
             .or_else(|| d.as_scalar().map(YamlNode::Scalar));
         // A file that is only `---` has a document with no content.
         return content.map_or(Ok(None), |n| {
-            Err(Mistake::RootNotMapping {
+            Err(ParseError::RootNotMapping {
                 // The document's own range starts at the comments above
                 // its content.
                 line: line_of(text, n.byte_range()),
@@ -454,7 +455,7 @@ fn server_section(text: &str, f: &YamlFile) -> Result<Option<Mapping>, Mistake> 
         return Ok(None);
     }
     let Some(section) = server.as_mapping() else {
-        return Err(Mistake::ServerNotMapping {
+        return Err(ParseError::ServerNotMapping {
             line: line_of(text, server.byte_range()),
         });
     };
@@ -475,9 +476,9 @@ fn value_of(server: &Mapping, k: Key) -> Option<YamlNode> {
         .filter(|n| !n.as_scalar().is_some_and(Scalar::is_null))
 }
 
-/// Builds the mistake of value `n` of key `k`.
-fn wrong_value(text: &str, k: Key, n: &YamlNode) -> Mistake {
-    Mistake::WrongValue {
+/// Builds the parse error of value `n` of key `k`.
+fn wrong_value(text: &str, k: Key, n: &YamlNode) -> ParseError {
+    ParseError::WrongValue {
         key: k,
         line: line_of(text, n.byte_range()),
         found: n.to_string().trim().to_owned(),
@@ -491,19 +492,19 @@ fn parse_scalar<T>(
     k: Key,
     n: &YamlNode,
     parse: impl Fn(&str) -> Option<T>,
-) -> Result<T, Mistake> {
+) -> Result<T, ParseError> {
     scalar_text(n)
         .and_then(|t| parse(&t))
         .ok_or_else(|| wrong_value(text, k, n))
 }
 
-fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<BindAddress>, Mistake> {
+fn parse_bind_key(text: &str, server: &Mapping) -> Result<Option<BindAddress>, ParseError> {
     value_of(server, Key::Bind)
         .map(|n| parse_scalar(text, Key::Bind, &n, parse_bind_address))
         .transpose()
 }
 
-fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl>, Mistake> {
+fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl>, ParseError> {
     value_of(server, Key::PublicUrl)
         .map(|n| parse_scalar(text, Key::PublicUrl, &n, parse_public_url))
         .transpose()
@@ -511,7 +512,7 @@ fn parse_public_url_key(text: &str, server: &Mapping) -> Result<Option<PublicUrl
 
 /// Fails with `WrongValue` where the value is no list or an entry is no
 /// host name, and with `HostListedTwice`.
-fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, Mistake> {
+fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, ParseError> {
     let Some(n) = value_of(server, Key::Hosts) else {
         return Ok(HostNames::default());
     };
@@ -524,7 +525,7 @@ fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, Mistake> {
         // The parsed names are compared, so `Katai.LAN` and `katai.lan`
         // count as one name.
         if names.contains(&name) {
-            return Err(Mistake::HostListedTwice {
+            return Err(ParseError::HostListedTwice {
                 name,
                 line: line_of(text, entry.byte_range()),
             });
@@ -534,8 +535,9 @@ fn parse_hosts_key(text: &str, server: &Mapping) -> Result<HostNames, Mistake> {
     Ok(HostNames(names))
 }
 
-/// Parses the settings from a parsed file. Fails with the first mistake.
-fn parse_settings(text: &str, f: &YamlFile) -> Result<Settings, Mistake> {
+/// Parses the settings from a parsed file. Fails with the first parse
+/// error.
+fn parse_settings(text: &str, f: &YamlFile) -> Result<Settings, ParseError> {
     let Some(server) = server_section(text, f)? else {
         return Ok(Settings::default());
     };
@@ -547,25 +549,27 @@ fn parse_settings(text: &str, f: &YamlFile) -> Result<Settings, Mistake> {
 }
 
 /// Reads the settings from the text of a settings file. Fails with the
-/// first mistake of the text.
-pub fn settings_of_text(text: &str) -> Result<Settings, Mistake> {
+/// first parse error of the text.
+pub fn settings_of_text(text: &str) -> Result<Settings, ParseError> {
     parse_settings(text, &parse_strict_yaml(text)?)
 }
 
 /// Returns the bytes of a settings file as text. Fails with `NotUtf8`.
-fn text_of(bytes: Option<&[u8]>) -> Result<&str, Mistake> {
+fn text_of(bytes: Option<&[u8]>) -> Result<&str, ParseError> {
     // A missing file reads as an empty one, because a server without a
     // settings file is the simple case (ADR-7).
     let bytes = bytes.unwrap_or_default();
-    str::from_utf8(bytes).map_err(|e| Mistake::NotUtf8 {
+    str::from_utf8(bytes).map_err(|e| ParseError::NotUtf8 {
         // The bytes before the first bad one end in the line that holds it.
         line: bytes[..e.valid_up_to()].split(|b| *b == b'\n').count(),
     })
 }
 
-/// Returns the path of `file` with every symbolic link in it followed.
-/// The file itself need not exist. Fails with `PathUnresolved`.
-fn resolve_link(file: &Path) -> Result<PathBuf, SettingsError> {
+/// Returns the path of `file` with every symbolic link in it followed: the
+/// canonical form of the longest prefix that exists, with the rest joined
+/// on as it is. The file itself need not exist. Fails with
+/// `PathUnresolved`.
+fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsError> {
     // We resolve the part of the path that exists and put the rest back
     // behind it.
     //
@@ -607,28 +611,28 @@ fn resolve_link(file: &Path) -> Result<PathBuf, SettingsError> {
 }
 
 /// Reads the settings from the file at `file`. A missing file gives the
-/// settings that name nothing. Fails with `Mistake`, `PathUnresolved` or
+/// settings that name nothing. Fails with `Parse`, `PathUnresolved` or
 /// `Folders`.
 pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
     // Without this, a link that points at nothing would read as a missing
     // file and give the defaults.
-    let place = resolve_link(file)?;
+    let place = canonicalize_existing_prefix(file)?;
     // A read takes no lock, because a write replaces the file by a rename.
     let bytes = folders::read_from(&place, 0).map_err(SettingsError::Folders)?;
     text_of(bytes.as_deref())
         .and_then(settings_of_text)
-        .map_err(|mistake| SettingsError::Mistake {
+        .map_err(|error| SettingsError::Parse {
             file: file.to_path_buf(),
-            mistake,
+            error,
         })
 }
 
-/// A change of one key: the value that the caller read and the value that
-/// it wants.
+/// A compare-and-set of one key: the value that the caller expects the
+/// file to hold, and the new value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyChange<T> {
-    pub read: T,
-    pub wanted: T,
+    pub expected: T,
+    pub new: T,
 }
 
 /// One edit of the list of host names. Each is valid on any list.
@@ -637,22 +641,22 @@ pub enum HostEdit {
     /// After it the name is listed. A new name goes to the end.
     Add(HostName),
     /// After it the name is not listed.
-    TakeOut(HostName),
+    Remove(HostName),
     /// After it `from` is not listed and `to` is, at the place of `from`
     /// where that is free. Where the two are one name, nothing changes.
     Rename { from: HostName, to: HostName },
 }
 
-/// A change of the host names: the list that the caller read, and the edits
-/// in the order they apply.
+/// A change of the host names: the list that the caller expects the file
+/// to hold, and the edits in the order they apply.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostsChange {
-    pub read: HostNames,
+    pub expected: HostNames,
     pub edits: Vec<HostEdit>,
 }
 
 /// The keys that a caller changes. A key that is `None` is not changed. A
-/// wanted `None` takes `bind` or `public_url` out of the file.
+/// new value of `None` removes `bind` or `public_url` from the file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Change {
     pub bind: Option<KeyChange<Option<BindAddress>>>,
@@ -660,12 +664,13 @@ pub struct Change {
     pub hosts: Option<HostsChange>,
 }
 
-/// The refusal of a change: the keys whose value in the file differs from
-/// the value that the caller read, and the settings of the file.
+/// The conflict of a change: the keys whose value in the file differs from
+/// the value that the caller expected, and the current settings of the
+/// file.
 #[derive(Debug, PartialEq, Eq)]
-pub struct ChangedMeanwhile {
+pub struct Conflict {
     pub keys: Vec<Key>,
-    pub in_file: Settings,
+    pub current: Settings,
 }
 
 /// What a change did. Each case carries the settings of the file.
@@ -674,52 +679,54 @@ pub enum ChangeOutcome {
     Written(Settings),
     /// The change asked for what the file already holds.
     Unchanged(Settings),
-    Refused(ChangedMeanwhile),
+    Conflict(Conflict),
 }
 
 /// What a change does to the text of a file.
 #[derive(Debug, PartialEq, Eq)]
 enum TextChange {
-    To { text: String, settings: Settings },
+    Changed { text: String, settings: Settings },
     Unchanged(Settings),
-    Refused(ChangedMeanwhile),
+    Conflict(Conflict),
 }
 
 /// Why the new text of a change could not be worked out.
 #[derive(Debug, PartialEq, Eq)]
 enum ChangeFault {
-    InFile(Mistake),
+    InFile(ParseError),
     /// The text that the change made does not read as settings.
     InChangedText {
         text: String,
-        mistake: Mistake,
+        error: ParseError,
     },
 }
 
-/// Returns each key that `c` names whose value in `in_file` differs from
-/// the value that the caller read.
-fn keys_changed_meanwhile(c: &Change, in_file: &Settings) -> Vec<Key> {
+/// Finds each key that `c` names whose value in `in_file` differs from the
+/// value that the caller expected.
+fn find_conflicting_keys(c: &Change, in_file: &Settings) -> Vec<Key> {
     // Typed values are compared, so other quotes in the file, or capitals
     // in a host name, are no change.
-    let changed_meanwhile = [
+    let conflict = [
         (
             Key::Bind,
-            c.bind.as_ref().is_some_and(|k| k.read != in_file.bind),
+            c.bind.as_ref().is_some_and(|k| k.expected != in_file.bind),
         ),
         (
             Key::PublicUrl,
             c.public_url
                 .as_ref()
-                .is_some_and(|k| k.read != in_file.public_url),
+                .is_some_and(|k| k.expected != in_file.public_url),
         ),
         (
             Key::Hosts,
-            c.hosts.as_ref().is_some_and(|h| h.read != in_file.hosts),
+            c.hosts
+                .as_ref()
+                .is_some_and(|h| h.expected != in_file.hosts),
         ),
     ];
-    changed_meanwhile
+    conflict
         .into_iter()
-        .filter_map(|(k, changed_meanwhile)| changed_meanwhile.then_some(k))
+        .filter_map(|(k, conflicts)| conflicts.then_some(k))
         .collect()
 }
 
@@ -743,12 +750,12 @@ fn apply_host_edit(s: &Sequence, e: &HostEdit) {
                 s.push(n.as_str());
             }
         }
-        HostEdit::TakeOut(n) => {
+        HostEdit::Remove(n) => {
             if let Some(i) = position_of(s, n) {
                 s.remove(i);
             }
         }
-        // A take-out followed by an add would move the entry to the end
+        // A remove followed by an add would move the entry to the end
         // without its comment.
         HostEdit::Rename { from, to } if from == to => {}
         HostEdit::Rename { from, to } => {
@@ -757,7 +764,7 @@ fn apply_host_edit(s: &Sequence, e: &HostEdit) {
             if let (Some(i), None) = (position_of(s, from), position_of(s, to)) {
                 s.set(i, to.as_str());
             } else {
-                apply_host_edit(s, &HostEdit::TakeOut(from.clone()));
+                apply_host_edit(s, &HostEdit::Remove(from.clone()));
                 apply_host_edit(s, &HostEdit::Add(to.clone()));
             }
         }
@@ -768,7 +775,7 @@ fn apply_host_edit(s: &Sequence, e: &HostEdit) {
 fn adds_a_name(e: &HostEdit) -> bool {
     match e {
         HostEdit::Add(_) => true,
-        HostEdit::TakeOut(_) => false,
+        HostEdit::Remove(_) => false,
         HostEdit::Rename { from, to } => from != to,
     }
 }
@@ -801,8 +808,8 @@ fn apply_host_edits(server: &Mapping, edits: &[HostEdit]) {
 
 /// Says whether change `c` puts a value into the file.
 fn sets_a_key(c: &Change) -> bool {
-    c.bind.as_ref().is_some_and(|k| k.wanted.is_some())
-        || c.public_url.as_ref().is_some_and(|k| k.wanted.is_some())
+    c.bind.as_ref().is_some_and(|k| k.new.is_some())
+        || c.public_url.as_ref().is_some_and(|k| k.new.is_some())
         || c.hosts
             .as_ref()
             .is_some_and(|h| h.edits.iter().any(adds_a_name))
@@ -823,10 +830,10 @@ fn make_section(f: &YamlFile) -> Option<Mapping> {
         .map(|root| root.entry(SERVER_SECTION).or_insert_mapping())
 }
 
-/// Sets key `k` of the `server` section to `wanted`, or takes the key out
-/// for `None`.
-fn set_or_take_out(server: &Mapping, k: Key, wanted: Option<String>) {
-    match wanted {
+/// Sets key `k` of the `server` section to `new`, or removes the key for
+/// `None`.
+fn set_or_remove(server: &Mapping, k: Key, new: Option<String>) {
+    match new {
         Some(value) => server.set(k.name(), value),
         // The file names only what the user set, so a default is never
         // written.
@@ -845,11 +852,10 @@ fn apply_key_change<T: PartialEq>(
     in_file: Option<&T>,
     as_text: impl Fn(&T) -> String,
 ) {
-    // A key that already reads as the wanted value keeps the user's
-    // spelling of it, such as quotes, and a key without a value keeps its
-    // line.
-    if let Some(c) = change.filter(|c| c.wanted.as_ref() != in_file) {
-        set_or_take_out(server, k, c.wanted.as_ref().map(as_text));
+    // A key that already reads as the new value keeps the user's spelling
+    // of it, such as quotes, and a key without a value keeps its line.
+    if let Some(c) = change.filter(|c| c.new.as_ref() != in_file) {
+        set_or_remove(server, k, c.new.as_ref().map(as_text));
     }
 }
 
@@ -885,12 +891,12 @@ fn apply_change(f: &YamlFile, c: &Change, in_file: &Settings) {
 }
 
 /// Works out what change `c` does to the text of a settings file. Fails
-/// with `InFile` where `text` has a mistake, and with `InChangedText`.
+/// with `InFile` where `text` has a parse error, and with `InChangedText`.
 fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
-    // 1. We read the text's settings, so that a file with a mistake is
+    // 1. We read the text's settings, so that a file with a parse error is
     //    refused before anything changes.
-    // 2. We refuse where a key that the change names differs from the value
-    //    that the caller read (ADR-7).
+    // 2. We report a conflict where a key that the change names differs
+    //    from the value that the caller expected (ADR-7).
     // 3. We apply the change to the tree and write the tree as text.
     // 4. We read the new text back. The YAML crate is young, and a text
     //    that does not read would stop the server at its next start. No
@@ -900,10 +906,13 @@ fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
     let f = parse_strict_yaml(text).map_err(ChangeFault::InFile)?;
     let in_file = parse_settings(text, &f).map_err(ChangeFault::InFile)?;
 
-    // 2. refuse where a key changed meanwhile
-    let keys = keys_changed_meanwhile(c, &in_file);
+    // 2. report a conflict
+    let keys = find_conflicting_keys(c, &in_file);
     if !keys.is_empty() {
-        return Ok(TextChange::Refused(ChangedMeanwhile { keys, in_file }));
+        return Ok(TextChange::Conflict(Conflict {
+            keys,
+            current: in_file,
+        }));
     }
 
     // 3. change the tree
@@ -915,21 +924,21 @@ fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
 
     // 4. read the result back
     match settings_of_text(&new_text) {
-        Ok(settings) => Ok(TextChange::To {
+        Ok(settings) => Ok(TextChange::Changed {
             text: new_text,
             settings,
         }),
-        Err(mistake) => Err(ChangeFault::InChangedText {
+        Err(error) => Err(ChangeFault::InChangedText {
             text: new_text,
-            mistake,
+            error,
         }),
     }
 }
 
 /// Changes the keys that `c` names in the settings file at `file` and
 /// keeps the file's comments. Makes the file where it is missing. Returns
-/// `Refused` or `Unchanged` where it wrote nothing. Fails with `Mistake`,
-/// `ChangedTextRefused`, `PathUnresolved` or `Folders`.
+/// `Conflict` or `Unchanged` where it wrote nothing. Fails with `Parse`,
+/// `RoundTripFailed`, `PathUnresolved` or `Folders`.
 pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, SettingsError> {
     // 1. We resolve a link first, so that the lock, the read and the write
     //    name the file that it points to. The write replaces a file by a
@@ -940,37 +949,37 @@ pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, Setting
     // 4. We replace the file, which gives the lock back. Returning without
     //    a write gives it back too.
 
-    let mistake_in = |mistake| SettingsError::Mistake {
+    let parse_error_in = |error| SettingsError::Parse {
         file: file.to_path_buf(),
-        mistake,
+        error,
     };
 
     // 1. resolve a link
-    let place = resolve_link(file)?;
+    let place = canonicalize_existing_prefix(file)?;
 
     // 2. lock and read
     let locked = folders::lock_for_edit(&place).map_err(SettingsError::Folders)?;
-    let text = text_of(locked.bytes()).map_err(mistake_in)?;
+    let text = text_of(locked.bytes()).map_err(parse_error_in)?;
 
     // 3. work out the new text
     let change = changed_text(text, c).map_err(|fault| match fault {
-        ChangeFault::InFile(mistake) => mistake_in(mistake),
-        ChangeFault::InChangedText { text, mistake } => SettingsError::ChangedTextRefused {
+        ChangeFault::InFile(error) => parse_error_in(error),
+        ChangeFault::InChangedText { text, error } => SettingsError::RoundTripFailed {
             file: file.to_path_buf(),
             text,
-            mistake,
+            error,
         },
     })?;
 
     // 4. replace the file
     match change {
-        TextChange::To { text, settings } => {
+        TextChange::Changed { text, settings } => {
             locked
                 .replace(text.as_bytes())
                 .map_err(SettingsError::Folders)?;
             Ok(ChangeOutcome::Written(settings))
         }
         TextChange::Unchanged(settings) => Ok(ChangeOutcome::Unchanged(settings)),
-        TextChange::Refused(refusal) => Ok(ChangeOutcome::Refused(refusal)),
+        TextChange::Conflict(conflict) => Ok(ChangeOutcome::Conflict(conflict)),
     }
 }

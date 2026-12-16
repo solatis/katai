@@ -287,7 +287,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
             Failed::Settings,
             |f| fs::write(f.settings_file(), BIND_ANY_PORT).unwrap(),
         ),
-        // The settings are read before the lock is taken, so a mistake in
+        // The settings are read before the lock is taken, so a parse error in
         // them shows also while another server runs.
         (
             "a misspelled key while the lock is held",
