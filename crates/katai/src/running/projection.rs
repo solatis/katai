@@ -21,26 +21,27 @@ pub enum ProjectionStart<L: Folds> {
 
 /// Reads the log of `p` after its offset and folds the new lines into
 /// `s`, and returns the projection and the state, moved past the lines, or
-/// as they were beside the error of the read. The files that the lines
-/// name and that are gone are dropped: the server wrote each file before
-/// its line, so only a hand that deleted one makes it go, and the next
-/// start reports it.
+/// as they were beside the error of the read.
 fn fold<L: Folds>(p: Projection<L>, s: L::State) -> (Projection<L>, L::State, Option<LogError>) {
     let (s, caught_up) = catch_up(s, &p);
     match caught_up {
+        // The files that the lines name and that are gone are dropped. The
+        // server wrote each file before its line, so only a hand that
+        // deleted one makes it go, and the next start reports it.
         Ok((moved, _)) => (moved, s, None),
         Err(e) => (p, s, Some(e)),
     }
 }
 
-/// The projection task of one log: begins as `start` says; then each time
-/// the synced offset moves, reads the log to its end, folds the new lines
-/// into the state and publishes the offset; answers each query of its
-/// mailbox with `Folds::answer`. Ends once every sender of the synced offset
-/// is gone, it read after the last publish, and its mailbox is closed and
-/// empty; or where the writer dropped the handover because its load failed.
-/// A read after the last publish that failed stays the last, so the state
-/// may then end short of the last synced offset, which the next start reads.
+/// Runs the projection task of one log. It begins as `start` says. Each time
+/// the synced offset moves, it reads the log to its end, folds the new
+/// lines into the state and publishes the offset. It answers each query of
+/// its mailbox with `Folds::answer`. It ends once every sender of the synced
+/// offset is gone, it read after the last publish, and its mailbox is
+/// closed and empty. It also ends where the writer dropped the handover,
+/// because its load failed. A read after the last publish that failed
+/// stays the last, so the state may then end short of the last synced
+/// offset, which the next start reads.
 pub async fn run_projection<L: Folds>(
     start: ProjectionStart<L>,
     ends: ProjectionEnds<L>,
