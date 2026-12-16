@@ -602,7 +602,7 @@ take`. Rejected by the owner: "an agent can never take over a thread
   Rejected by the owner with his pick of "Open takes the thread": two
   sessions that cross on one run would pass the thread back and forth
   with each step.
-- A fourth state, `confirmed`, for a reply after whose delivery the session
+- A fifth state, `confirmed`, for a reply after whose delivery the session
   ran a command, with the button that queues a reply again only where it
   was missing. Rejected after Codex's attack: in Codex such a command can
   come from the turn that ran before the model read the reply, so the
@@ -753,9 +753,7 @@ take`. Rejected by the owner: "an agent can never take over a thread
 - Codex calls a conversation a thread. In this record "the thread of
   Codex" is that, and "a thread" alone is katai's.
 - Nothing proves an id. Whatever reaches the server can call as any
-  session. It can also name the program that the server then runs as that
-  session's Codex, because the server takes the program, the interpreter
-  and the home folder from the session's commands and checks none of them
+  session, and no request names the program that the server runs
   ([0015](0015-whoever-reaches-the-server-is-trusted.md)).
 - A report of a delivery that is lost, and not only one that finds no server,
   delivers the reply a second time. A command of the report that is killed
