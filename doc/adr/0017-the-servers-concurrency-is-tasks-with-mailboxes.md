@@ -96,10 +96,9 @@ log's state (owner, 2026-12-16: "Yes, this design").
   where a claim left none, and hands the projection its state. A load that
   cannot read the log damages the thread, as at the start.
 - **After a failed write or sync, the writer truncates the log to the
-  synced offset**, in the same blocking call. A truncation that fails is
-  owed, and the writer tries it at its next message. A truncation that is
-  still owed at the stop is tried once more, and a warning names it where
-  it fails.
+  synced offset**, in the same blocking call. Where the truncation fails,
+  the writer tries it again at its next message, and once more at the
+  stop, where a warning names it if it still fails.
 - **At the stop, the server closes every mailbox** and waits for every
   task, and only then gives back the lock of
   [0007](0007-one-server-per-user-is-started-by-the-user.md).
