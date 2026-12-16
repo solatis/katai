@@ -20,11 +20,11 @@ please follow my directions" (owner, 2026-12-08).
 ## Decision
 
 This iteration has no authentication (owner, 2026-12-08). Whoever can
-reach the server under a name that it knows reads every thread, can reply
+reach the server at an address that it knows reads every thread, can reply
 as the owner, and can call every route, also the ones that the command
 `katai` uses.
 
-- **The server answers only under the names that it is set up with**
+- **The server answers only at the addresses that it is set up with**
   (owner, 2026-12-08). Without that check a page of another site, open
   in a browser on the server's machine, could post a reply to the
   loopback address, and a reply becomes the next prompt of a session that
@@ -45,11 +45,11 @@ as the owner, and can call every route, also the ones that the command
     addresses is refused, with one line that names the settings
     `server.hosts` and `server.public_url`. The line is what the user
     reads, so the tests hold it to one line that names both settings.
-  - A request of a browser with side effects, which is every method but
-    GET, HEAD and OPTIONS, that carries an `Origin` must
-    come from one of the same addresses, or it is refused. A request
-    without an `Origin` passes, and a command sends none (owner,
-    2026-12-15).
+  - A request with side effects uses any method but GET, HEAD and
+    OPTIONS. Where a browser's request with side effects carries an
+    `Origin`, the `Origin` must be one of the same addresses, or the server
+    refuses it. A request without an `Origin` passes, and a command sends
+    none (owner, 2026-12-15).
   - So a page of another site can post nothing to the server, and a site
     that points a name of its own at the server's address can read
     nothing from it.
@@ -75,9 +75,6 @@ one, and no more than this:
 
 ## Rejected alternatives
 
-- No check of the name of a request at all, which this record held
-  until a review of the design. Rejected by the owner, for the reason in
-  the decision.
 - A login of katai's own in this iteration. Rejected by the owner.
 - A token on the routes of the command, which a page never needs. Rejected
   by the owner: it is authentication, and this iteration has none.
@@ -96,10 +93,18 @@ one, and no more than this:
   pass.
 - A signature on a result, so that a session cannot forge an approval.
   Rejected: the session runs as the user and could read any key.
+- A check of the host alone, without its port. Rejected by the owner
+  (2026-12-15): a page of another program on a loopback name and another
+  port would pass.
+- A check of `Origin` against the request's own `Host`. Rejected by the
+  owner (2026-12-15): one set of addresses serves both checks.
+- 421 Misdirected Request for a refused request. Rejected by the owner
+  (2026-12-15): no client of katai retries on another connection, and
+  browsers show it as an error of the connection.
 
 ## Consequences
 
-- **Whoever reaches the server under a known name can run commands as the
+- **Whoever reaches the server at a known address can run commands as the
   user.** That is
   more than a forged answer. A reply starts a turn of a session and is read
   there
@@ -127,7 +132,10 @@ one, and no more than this:
   replaces the `Host`, the `Host` that it sends has to name one of katai's
   addresses, such as the loopback name with katai's port. A `Host` without
   a port names its host on port 80 and on port 443, because the server
-  cannot tell which scheme a proxy in front of it serves.
+  cannot tell which scheme a proxy in front of it serves. Behind either
+  proxy, a request with side effects from katai's page passes where the
+  page's `Origin` is the address of `public_url`, or where the proxy
+  drops the `Origin`.
 - A page of katai that sets the referrer policy `no-referrer` would make
   the browser send `Origin: null` with its own requests with side effects,
   which the server refuses. katai serves no page yet. That was read in
