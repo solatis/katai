@@ -89,7 +89,7 @@ impl Serving {
     pub(crate) fn stop_cleanly(self) {
         let ended = self.stop(Ok(()));
         assert!(ended.warnings.is_empty(), "{:?}", ended.warnings);
-        ended.outcome.unwrap();
+        ended.result.unwrap();
     }
 }
 
@@ -100,7 +100,7 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     //
     // 1. We start a server and read its record, which names the address
     //    that the listener bound. The settings name port 0, so an address
-    //    with port 0 shows that the record or the printed address took the
+    //    with port 0 shows that the record or the advertised URL took the
     //    settings and not the listener.
     // 2. We put half a line at the end of the root log, as a crash would,
     //    and start a second server on the same home. It fails with
@@ -124,7 +124,7 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     assert_eq!(record["process_id"], process::id());
     assert_eq!(record["address"], bound.to_string());
     assert_eq!(record["version"], env!("CARGO_PKG_VERSION"));
-    assert_eq!(first.printed_address, format!("http://{bound}"));
+    assert_eq!(first.advertised_url, format!("http://{bound}"));
     assert!(first.warnings.is_empty(), "{:?}", first.warnings);
 
     // 2. refuse a second start
@@ -153,7 +153,7 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     let ended = serving.stop(Err(refused));
     assert!(ended.warnings.is_empty(), "{:?}", ended.warnings);
     assert!(
-        matches!(&ended.outcome, Err(RunError::Stop(e)) if e.kind() == io::ErrorKind::Unsupported),
+        matches!(&ended.result, Err(RunError::Stop(e)) if e.kind() == io::ErrorKind::Unsupported),
         "{ended:?}"
     );
 
@@ -165,7 +165,7 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     )
     .unwrap();
     let last = start(&f).unwrap();
-    assert_eq!(last.printed_address, url);
+    assert_eq!(last.advertised_url, url);
 }
 
 #[test]
@@ -410,7 +410,7 @@ enum Outcome {
     Panicked(Vec<String>, bool),
 }
 
-/// Says what the outcome `o` of the end of a run is.
+/// Says which outcome the result `o` of a run is.
 fn outcome_kind(o: Result<(), RunError>) -> Outcome {
     match o {
         Ok(()) => Outcome::Stopped,
@@ -453,7 +453,7 @@ proptest::proptest! {
             (true, true) => Outcome::StopFailed,
             (false, failed) => Outcome::Panicked(texts, failed),
         };
-        proptest::prop_assert_eq!(outcome_kind(ended.outcome), expected);
+        proptest::prop_assert_eq!(outcome_kind(ended.result), expected);
     }
 }
 

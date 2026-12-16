@@ -58,10 +58,10 @@ pub(crate) struct HelloRequest {
     pub(crate) version: String,
 }
 
-/// What the greeting answers: the text of the path of the data folder that
-/// the server serves, and its katai version.
+/// The response to the greeting: the text of the path of the data folder
+/// that the server serves, and its katai version.
 #[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct HelloAnswer {
+pub(crate) struct HelloResponse {
     pub(crate) data_folder: String,
     pub(crate) version: String,
 }
@@ -71,10 +71,10 @@ pub(crate) struct HelloAnswer {
 async fn hello(
     State(l): State<Arc<RunningLogs>>,
     Json(_): Json<HelloRequest>,
-) -> Json<HelloAnswer> {
+) -> Json<HelloResponse> {
     // The request is parsed so that a body without the command's version
     // is refused, and no answer depends on the version yet.
-    Json(HelloAnswer {
+    Json(HelloResponse {
         // serde writes no path that is not UTF-8 as JSON, so the answer
         // carries the path's text. A command makes the text of its own path
         // the same way before it compares the two.
@@ -209,9 +209,9 @@ fn is_unsafe_method(m: &Method) -> bool {
 #[derive(Debug, PartialEq, Eq)]
 enum HostRejection {
     NoHost,
-    UnknownHost(String),
+    DisallowedHost(String),
     /// `None` for an `Origin` that is no text.
-    UnknownOrigin(Option<String>),
+    DisallowedOrigin(Option<String>),
 }
 
 impl fmt::Display for HostRejection {
@@ -225,15 +225,15 @@ impl fmt::Display for HostRejection {
                 f,
                 "the request names no address of katai in its Host; katai answers only at the names of {hosts} and the address of {public_url}"
             ),
-            Self::UnknownHost(h) => write!(
+            Self::DisallowedHost(h) => write!(
                 f,
                 "katai does not answer at {h}; add its name to {hosts} or its address to {public_url} in the settings"
             ),
-            Self::UnknownOrigin(Some(o)) => write!(
+            Self::DisallowedOrigin(Some(o)) => write!(
                 f,
                 "katai takes no request that changes something from {o}; add its name to {hosts} or its address to {public_url} in the settings"
             ),
-            Self::UnknownOrigin(None) => write!(
+            Self::DisallowedOrigin(None) => write!(
                 f,
                 "katai takes no request that changes something from an Origin that is no text; it takes one only from the names of {hosts} and the address of {public_url}"
             ),
@@ -260,7 +260,7 @@ fn check_request(
         .ok_or(HostRejection::NoHost)?;
     match parse_host_header(text) {
         Some((h, p)) if a.allows(&h, p) => {}
-        _ => return Err(HostRejection::UnknownHost(text.to_owned())),
+        _ => return Err(HostRejection::DisallowedHost(text.to_owned())),
     }
     // A request with a safe method passes without a check of its
     // `Origin`, and so does one with an unsafe method that carries none,
@@ -272,10 +272,10 @@ fn check_request(
     // passes and such a header must not count as missing.
     let text = origin
         .to_str()
-        .map_err(|_| HostRejection::UnknownOrigin(None))?;
+        .map_err(|_| HostRejection::DisallowedOrigin(None))?;
     match parse_origin_header(text) {
         Some((h, p)) if a.allows(&h, Some(p)) => Ok(()),
-        _ => Err(HostRejection::UnknownOrigin(Some(text.to_owned()))),
+        _ => Err(HostRejection::DisallowedOrigin(Some(text.to_owned()))),
     }
 }
 
@@ -413,9 +413,10 @@ fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<Strin
         .collect()
 }
 
-/// Returns the address that the user opens: `public_url` where the
-/// settings set it, and else `http://` and the address the listener bound.
-fn printed_address(s: &Settings, bound: SocketAddr) -> String {
+/// Returns the URL that the server advertises for the user to open:
+/// `public_url` where the settings set it, and else `http://` and the
+/// address the listener bound.
+fn advertised_url(s: &Settings, bound: SocketAddr) -> String {
     match &s.public_url {
         Some(u) => u.as_str().to_owned(),
         None => format!("http://{bound}"),
@@ -439,7 +440,7 @@ pub struct Started {
     /// that an edit of the settings file changes them only at the next
     /// start (ADR-7).
     hosts: AllowedHosts,
-    pub printed_address: String,
+    pub advertised_url: String,
     pub warnings: Vec<String>,
 }
 
@@ -511,7 +512,7 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
         loaded,
         data_folder: data_folder.clone(),
         hosts,
-        printed_address: printed_address(&s, bound),
+        advertised_url: advertised_url(&s, bound),
     })
 }
 
@@ -566,11 +567,11 @@ impl Error for RunError {
 }
 
 /// What a run ended with: a warning for each thing that the tasks of the
-/// logs left for the user, and the outcome of the stop.
+/// logs left for the user, and the result of the stop.
 #[derive(Debug)]
 pub struct RunOutcome {
     pub warnings: Vec<String>,
-    pub outcome: Result<(), RunError>,
+    pub result: Result<(), RunError>,
 }
 
 /// Returns the warning of `w`, in the words of the start's warnings where
@@ -593,9 +594,9 @@ fn task_warning(w: &LogWarning) -> String {
 
 /// Returns the outcome of a run. Each `LogWarning` that the tasks left in
 /// `task_warnings` gives a warning, in the words of the start's warnings.
-/// Where the tasks panicked, `panics` holds their texts, and the outcome is
+/// Where the tasks panicked, `panics` holds their texts, and the result is
 /// `Task` with every panic, and with `stopped` beside them where the serve
-/// or the stop failed. Otherwise the outcome is `stopped`.
+/// or the stop failed. Otherwise the result is `stopped`.
 fn outcome_of(
     task_warnings: Vec<TaskWarnings>,
     panics: Vec<Panicked>,
@@ -607,7 +608,7 @@ fn outcome_of(
         .map(|w| task_warning(&w))
         .collect();
     let mut panics = panics.into_iter();
-    let outcome = match panics.next() {
+    let result = match panics.next() {
         None => stopped,
         Some(first) => Err(RunError::Task {
             first,
@@ -615,7 +616,7 @@ fn outcome_of(
             stop: stopped.err().map(Box::new),
         }),
     };
-    RunOutcome { warnings, outcome }
+    RunOutcome { warnings, result }
 }
 
 /// Serves the started server until `stop` resolves or a task of a log
@@ -666,7 +667,7 @@ pub async fn run(
         Err(e) => {
             return RunOutcome {
                 warnings: Vec::new(),
-                outcome: Err(RunError::Listener(e)),
+                result: Err(RunError::Listener(e)),
             };
         }
     };

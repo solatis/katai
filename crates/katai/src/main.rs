@@ -183,14 +183,14 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     // 2. start and print
     let s = start(&f)?;
     print_warnings(&s.warnings);
-    write_out(&format!("{}\n", s.printed_address))?;
+    write_out(&format!("{}\n", s.advertised_url))?;
 
     // 3. run until Ctrl-C or a panic
     let ended = Runtime::new()
         .map_err(RunError::Runtime)?
         .block_on(run(s, tokio::signal::ctrl_c()));
     print_warnings(&ended.warnings);
-    ended.outcome?;
+    ended.result?;
     Ok(())
 }
 

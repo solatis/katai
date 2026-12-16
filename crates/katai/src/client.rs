@@ -16,7 +16,7 @@ use crate::folders::{
     same_path_text, server_record_place,
 };
 use crate::log::KATAI_VERSION;
-use crate::server::{API_V1_PREFIX, HELLO_ROUTE, HelloAnswer, HelloRequest, ServerRecord};
+use crate::server::{API_V1_PREFIX, HELLO_ROUTE, HelloRequest, HelloResponse, ServerRecord};
 use crate::settings::{SettingsError, read_settings};
 
 #[cfg(test)]
@@ -147,7 +147,7 @@ impl Error for ClientError {
 /// and its response.
 pub struct DiscoveredServer {
     pub address: SocketAddr,
-    pub response: HelloAnswer,
+    pub response: HelloResponse,
 }
 
 /// Returns the address that a command asks for the address `a`: the
@@ -180,7 +180,7 @@ fn hello_client(t: Duration) -> Result<Client, ClientError> {
 /// form of the data folder that it names, the status 404, or no valid
 /// response.
 enum HelloOutcome {
-    Response(HelloAnswer, PathBuf),
+    Response(HelloResponse, PathBuf),
     NotServed,
     NoValidResponse,
 }
@@ -200,7 +200,7 @@ fn send_hello(c: &Client, address: SocketAddr) -> HelloOutcome {
     }
     let response = sent
         .and_then(Response::error_for_status)
-        .and_then(Response::json::<HelloAnswer>);
+        .and_then(Response::json::<HelloResponse>);
     match response {
         Ok(r) => {
             // The response's data folder is resolved here, where the command
