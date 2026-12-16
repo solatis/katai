@@ -60,10 +60,10 @@ pub enum FoldersError {
         source: io::Error,
     },
     /// A folder was made, and the folder that holds it could not be
-    /// flushed after it, so the new folder stays and may not survive a
+    /// synced after it, so the new folder stays and may not survive a
     /// crash. Where the new folder is a thread's, a later call of
     /// `claim_thread_folder` skips its number.
-    FolderNotFlushed {
+    FolderNotSynced {
         path: PathBuf,
         source: io::Error,
     },
@@ -121,9 +121,9 @@ impl fmt::Display for FoldersError {
             Self::FolderNotMade { path, source } => {
                 write!(f, "cannot make the folder {}: {source}", path.display())
             }
-            Self::FolderNotFlushed { path, source } => write!(
+            Self::FolderNotSynced { path, source } => write!(
                 f,
-                "made the folder {} and cannot flush its parent folder: {source}",
+                "made the folder {} and cannot sync its parent folder: {source}",
                 path.display()
             ),
             Self::NoThreadNumberLeft { threads } => {
@@ -148,7 +148,7 @@ impl Error for FoldersError {
             Self::CurrentFolderUnreadable { source, .. }
             | Self::CheckoutUnreadable { source, .. }
             | Self::FolderNotMade { source, .. }
-            | Self::FolderNotFlushed { source, .. }
+            | Self::FolderNotSynced { source, .. }
             | Self::Write { source, .. }
             | Self::LockNotTaken { source, .. }
             | Self::Unreadable { source, .. } => Some(source),
@@ -245,7 +245,7 @@ pub struct SystemFolders {
     /// `$XDG_CONFIG_HOME` on Linux, `~/Library/Preferences` on macOS and
     /// `%APPDATA%` on Windows. It lies outside the data folder, which
     /// sessions may write (ADR-12), unless the two XDG folders of Linux are
-    /// one, which `katai_folders` refuses.
+    /// one, which `katai_paths` refuses.
     pub settings_folder: PathBuf,
 }
 
@@ -262,15 +262,15 @@ pub fn find_system_folders() -> Option<SystemFolders> {
 
 /// katai's data folder and its settings file, which lies outside the data
 /// folder.
-/// Only `katai_folders` builds one, and `data_folder()` and
+/// Only `katai_paths` builds one, and `data_folder()` and
 /// `settings_file()` read it.
 #[derive(Debug)]
-pub struct KataiFolders {
+pub struct KataiPaths {
     data_folder: PathBuf,
     settings_file: PathBuf,
 }
 
-impl KataiFolders {
+impl KataiPaths {
     pub fn data_folder(&self) -> &PathBuf {
         &self.data_folder
     }
@@ -285,10 +285,10 @@ impl KataiFolders {
 /// system's folders and the system named none, and with
 /// `SettingsInsideData` where the settings file's path, as given, lies
 /// inside the data folder.
-pub fn katai_folders(
+pub fn katai_paths(
     o: &Overrides,
     system: Option<&SystemFolders>,
-) -> Result<KataiFolders, FoldersError> {
+) -> Result<KataiPaths, FoldersError> {
     // Only a path that needs the system's folders fails where the system
     // named none, so a home alone works without them.
     let system = || system.ok_or(FoldersError::NoUserHomeFolder);
@@ -320,7 +320,7 @@ pub fn katai_folders(
             data_folder,
         });
     }
-    Ok(KataiFolders {
+    Ok(KataiPaths {
         data_folder,
         settings_file,
     })
@@ -478,7 +478,7 @@ pub fn canonical_or_given(p: &Path) -> PathBuf {
 /// compares a folder's path without case on every system, also where the
 /// system tells two cases apart, so that a path typed in another case is
 /// no mistake and katai behaves the same on every system.
-pub fn same_path_text(a: &Path, b: &Path) -> bool {
+pub fn paths_eq_ignore_case(a: &Path, b: &Path) -> bool {
     a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
 }
 
@@ -571,12 +571,12 @@ pub fn list_threads(data_folder: &Path) -> Result<Vec<ThreadKey>, FoldersError> 
     Ok(threads)
 }
 
-/// Flushes a folder's entries to the disk, so that a file renamed into it,
-/// or a folder made in it, survives a crash. Windows has no such flush in
+/// Syncs a folder's entries to the disk, so that a file renamed into it,
+/// or a folder made in it, survives a crash. Windows has no such sync in
 /// the standard library, and NTFS logs a rename and a new folder by itself,
 /// so only Linux and macOS call it.
 #[cfg(unix)]
-pub fn flush_folder(f: &Path) -> io::Result<()> {
+pub fn sync_folder(f: &Path) -> io::Result<()> {
     fs::File::open(f)?.sync_all()
 }
 
@@ -588,11 +588,11 @@ fn not_made(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
     }
 }
 
-/// Wraps a system error of the flush after `path` was made as
-/// `FoldersError::FolderNotFlushed`.
+/// Wraps a system error of the sync after `path` was made as
+/// `FoldersError::FolderNotSynced`.
 #[cfg(unix)]
-fn not_flushed(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
-    move |source| FoldersError::FolderNotFlushed {
+fn not_synced(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
+    move |source| FoldersError::FolderNotSynced {
         path: path.to_path_buf(),
         source,
     }
@@ -600,17 +600,17 @@ fn not_flushed(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 
 /// Makes `folder` with each parent that is missing, so that the folders
 /// that this call makes survive a crash once it returns. A folder that is
-/// already there is not flushed again, also where an earlier call made it
-/// and was killed before its flush. Fails with `FolderNotMade` where a
-/// folder cannot be made, and on Linux and macOS with `FolderNotFlushed`
-/// where the folder that holds a new one cannot be flushed.
+/// already there is not synced again, also where an earlier call made it
+/// and was killed before its sync. Fails with `FolderNotMade` where a
+/// folder cannot be made, and on Linux and macOS with `FolderNotSynced`
+/// where the folder that holds a new one cannot be synced.
 pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
-    // A folder survives a crash once the folder that holds it is flushed.
+    // A folder survives a crash once the folder that holds it is synced.
     //
     // 1. We list the folders that are missing, from `folder` up to the
     //    first parent that exists.
     // 2. We make them all.
-    // 3. On Linux and macOS we flush the parent of each folder that we
+    // 3. On Linux and macOS we sync the parent of each folder that we
     //    made. Windows logs a new folder by itself.
 
     // 1. list the missing folders
@@ -627,10 +627,10 @@ pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
     // 2. make them
     fs::create_dir_all(folder).map_err(not_made(folder))?;
 
-    // 3. flush each parent
+    // 3. sync each parent
     #[cfg(unix)]
     for m in missing {
-        flush_folder(folder_of(m)).map_err(not_flushed(m))?;
+        sync_folder(folder_of(m)).map_err(not_synced(m))?;
     }
     Ok(())
 }
@@ -645,8 +645,8 @@ pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
 /// Fails with `FolderNotMade` where `threads` or the thread's folder
 /// cannot be made, other than because the folder exists. Fails with
 /// `NoThreadNumberLeft` where every number from `from` on is taken. Fails
-/// with `FolderNotFlushed` where a folder that holds a new one cannot be
-/// flushed after it.
+/// with `FolderNotSynced` where a folder that holds a new one cannot be
+/// synced after it.
 pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), FoldersError> {
     // The first thread of a repository finds no `threads/` and no folder
     // of the repository. The thread's first event rests on both, so they
@@ -660,7 +660,7 @@ pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), 
                 // An event that names the thread is written after this, and
                 // the folder must survive a crash with it.
                 #[cfg(unix)]
-                flush_folder(threads).map_err(not_flushed(&folder))?;
+                sync_folder(threads).map_err(not_synced(&folder))?;
                 return Ok((n, folder));
             }
             // A folder that exists means its number is taken. `create_dir`
@@ -705,9 +705,9 @@ fn write_error(place: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
 /// leaves no temporary file, where the temporary file cannot be written or
 /// the rename fails, as on Windows when another program holds the file
 /// open. Also
-/// fails with `Write` where the folder cannot be flushed after the rename,
+/// fails with `Write` where the folder cannot be synced after the rename,
 /// and then the new bytes lie at `place` but may not survive a crash.
-pub fn write_whole(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
+pub fn write_atomic(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
     // We write the bytes into a temporary file beside the place and rename
     // it onto the place (ADR-5).
     //
@@ -717,7 +717,7 @@ pub fn write_whole(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
     //    that a crash after the rename cannot leave the file empty on a
     //    filesystem that delays writes, such as ext4.
     // 3. We rename the temporary file onto the place.
-    // 4. On Linux and macOS we flush the folder, so that the rename itself
+    // 4. On Linux and macOS we sync the folder, so that the rename itself
     //    survives a crash before an event names the file.
 
     // 1. create beside the place
@@ -732,16 +732,16 @@ pub fn write_whole(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
     // removed.
     t.persist(place).map_err(|e| write_error(place)(e.error))?;
 
-    // 4. flush the folder
+    // 4. sync the folder
     #[cfg(unix)]
-    flush_folder(folder_of(place)).map_err(write_error(place))?;
+    sync_folder(folder_of(place)).map_err(write_error(place))?;
     Ok(())
 }
 
 /// Reads the file at `place` from the byte `offset` to its end, or returns
 /// `None` where no file is there. Fails with `Unreadable`.
 pub fn read_from(place: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersError> {
-    // A read takes no lock. `write_whole` replaces a file by a rename, so a
+    // A read takes no lock. `write_atomic` replaces a file by a rename, so a
     // reader sees the old file or the new one (ADR-5). A log grows at its
     // end, and its reader stops before a line without its line feed. In the
     // server the log's writer task truncates only the bytes past the offset
@@ -806,7 +806,7 @@ fn lock_not_taken(lock_file: &Path) -> impl FnOnce(io::Error) -> FoldersError + 
 
 /// Makes the folder of `place` and opens the lock file beside it, and
 /// returns the lock file's path and its open handle, which holds no lock
-/// yet. Fails with `FolderNotMade`, `FolderNotFlushed` or `LockNotTaken`.
+/// yet. Fails with `FolderNotMade`, `FolderNotSynced` or `LockNotTaken`.
 fn open_lock_file(place: &Path) -> Result<(PathBuf, File), FoldersError> {
     // The lock file lies in the folder of the place, which may not exist
     // yet, as on a first start. The folder must survive a crash, because
@@ -830,8 +830,8 @@ fn open_lock_file(place: &Path) -> Result<(PathBuf, File), FoldersError> {
 
 /// Takes the lock of the file at `place` where no other process holds it,
 /// and returns `None` where one does. It does not wait and reads nothing.
-/// Fails with `FolderNotMade`, `FolderNotFlushed` or `LockNotTaken`.
-pub fn lock_without_wait(place: &Path) -> Result<Option<HeldLock>, FoldersError> {
+/// Fails with `FolderNotMade`, `FolderNotSynced` or `LockNotTaken`.
+pub fn try_lock(place: &Path) -> Result<Option<HeldLock>, FoldersError> {
     let (lock_file, f) = open_lock_file(place)?;
     match f.try_lock() {
         Ok(()) => Ok(Some(HeldLock { _file: f })),
@@ -847,7 +847,7 @@ pub fn lock_without_wait(place: &Path) -> Result<Option<HeldLock>, FoldersError>
 /// caller decides on the returned bytes and then replaces the file or
 /// drops the value. `place` must hold no link, because the write would
 /// replace the link by a file. Fails with `FolderNotMade`,
-/// `FolderNotFlushed`, `LockNotTaken` or `Unreadable`.
+/// `FolderNotSynced`, `LockNotTaken` or `Unreadable`.
 pub fn lock_for_edit(place: &Path) -> Result<LockedFile, FoldersError> {
     // We take the lock and read the file under it.
     //
@@ -880,7 +880,7 @@ impl LockedFile {
     /// Replaces the file with `bytes` and gives the lock back. Fails with
     /// `Write`.
     pub fn replace(self, bytes: &[u8]) -> Result<(), FoldersError> {
-        let written = write_whole(&self.place, bytes);
+        let written = write_atomic(&self.place, bytes);
         // The lock is given back only after the rename, so the next holder
         // of the lock reads the new file.
         drop(self.lock);

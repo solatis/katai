@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::event::tests::{copy_fixture, thread_of_feed};
-use crate::folders::{GivenPaths, katai_folders, read_overrides, root_log_place, thread_log_place};
+use crate::folders::{GivenPaths, katai_paths, read_overrides, root_log_place, thread_log_place};
 use crate::settings::settings_of_text;
 use crate::settings::tests::{drawn_host_name, drawn_hosts, drawn_socket_addr};
 use proptest::prelude::*;
@@ -21,15 +21,15 @@ use tokio::runtime::Runtime;
 pub(crate) const BIND_ANY_PORT: &str = "server:\n  bind: 127.0.0.1:0\n";
 
 /// Makes a home in a temporary folder whose settings file holds
-/// `settings`, and returns the folder and katai's folders below it, as
+/// `settings`, and returns the folder and katai's paths below it, as
 /// `main` finds them for `--home`.
-pub(crate) fn a_home(settings: &str) -> (TempDir, KataiFolders) {
+pub(crate) fn a_home(settings: &str) -> (TempDir, KataiPaths) {
     let tmp = TempDir::new().unwrap();
     let given = GivenPaths {
         home: Some(tmp.path().to_path_buf()),
         settings_file: None,
     };
-    let f = katai_folders(&read_overrides(given).unwrap(), None).unwrap();
+    let f = katai_paths(&read_overrides(given).unwrap(), None).unwrap();
     fs::write(f.settings_file(), settings).unwrap();
     (tmp, f)
 }
@@ -263,11 +263,11 @@ fn failed(e: &StartError) -> Failed {
 /// Puts into a home what a row of the table of failed starts says lies
 /// there, and returns what has to live while the start runs, such as a
 /// lock or a listener of the test.
-type Prepare = fn(&KataiFolders) -> Option<Box<dyn Any>>;
+type Prepare = fn(&KataiPaths) -> Option<Box<dyn Any>>;
 
 /// Repairs what `Prepare` put into a home, after what it returned is
 /// dropped.
-type Repair = fn(&KataiFolders);
+type Repair = fn(&KataiPaths);
 
 /// A settings file with a key that the settings do not know.
 const MISSPELLED_KEY: &str = "server:\n  bnd: 127.0.0.1:0\n";
@@ -293,7 +293,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
             "a misspelled key while the lock is held",
             |f| {
                 fs::write(f.settings_file(), MISSPELLED_KEY).unwrap();
-                let held = lock_without_wait(&server_record_place(f.data_folder())).unwrap();
+                let held = try_lock(&server_record_place(f.data_folder())).unwrap();
                 Some(Box::new(held.unwrap()))
             },
             Failed::Settings,

@@ -18,13 +18,13 @@ use std::thread;
 const TEST_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// Writes settings into the home of `f` that bind `address`.
-fn bind_to(f: &KataiFolders, address: SocketAddr) {
+fn bind_to(f: &KataiPaths, address: SocketAddr) {
     fs::write(f.settings_file(), format!("server:\n  bind: {address}\n")).unwrap();
 }
 
 /// Returns the address that the record of the server in the data folder of
 /// `f` names.
-fn recorded_address(f: &KataiFolders) -> SocketAddr {
+fn recorded_address(f: &KataiPaths) -> SocketAddr {
     let record: serde_json::Value =
         serde_json::from_slice(&fs::read(server_record_place(f.data_folder())).unwrap()).unwrap();
     record["address"].as_str().unwrap().parse().unwrap()
@@ -32,7 +32,7 @@ fn recorded_address(f: &KataiFolders) -> SocketAddr {
 
 /// Writes a record into the data folder of `f` that names `address` and
 /// `version`, as a server writes it.
-fn write_record(f: &KataiFolders, address: SocketAddr, version: &str) {
+fn write_record(f: &KataiPaths, address: SocketAddr, version: &str) {
     fs::create_dir_all(f.data_folder()).unwrap();
     let record = serde_json::json!({
         "process_id": std::process::id(),
@@ -48,14 +48,14 @@ fn write_record(f: &KataiFolders, address: SocketAddr, version: &str) {
 
 /// Takes the lock of the data folder of `f`, as a server does, and returns
 /// it to be kept while the command runs.
-fn hold_lock(f: &KataiFolders) -> Box<dyn Any> {
-    let held = lock_without_wait(&server_record_place(f.data_folder())).unwrap();
+fn hold_lock(f: &KataiPaths) -> Box<dyn Any> {
+    let held = try_lock(&server_record_place(f.data_folder())).unwrap();
     Box::new(held.unwrap())
 }
 
 /// Starts a server on the home of `f` and serves it, and returns it with
 /// the address that it bound.
-fn serve_on(f: &KataiFolders) -> (Serving, SocketAddr) {
+fn serve_on(f: &KataiPaths) -> (Serving, SocketAddr) {
     let s = start(f).unwrap();
     let bound = recorded_address(f);
     (serve_in_background(s), bound)
@@ -64,7 +64,7 @@ fn serve_on(f: &KataiFolders) -> (Serving, SocketAddr) {
 /// Returns the address that the settings of the home of `f` bind. For a
 /// home of `BIND_ANY_PORT` it is `127.0.0.1:0`, which the command asks as
 /// it is, and where no connection succeeds.
-fn settings_address(f: &KataiFolders) -> SocketAddr {
+fn settings_address(f: &KataiPaths) -> SocketAddr {
     read_settings(f.settings_file()).unwrap().bind_or_default()
 }
 
@@ -118,7 +118,7 @@ fn not_found_listener() -> (SocketAddr, thread::JoinHandle<()>) {
 }
 
 /// A check that a row runs on its home after the command returned.
-type After = Box<dyn FnOnce(&KataiFolders)>;
+type After = Box<dyn FnOnce(&KataiPaths)>;
 
 /// What a row prepared: the outcome it expects, the folders that the
 /// command runs on where they are not the row's home, the servers that it
@@ -126,7 +126,7 @@ type After = Box<dyn FnOnce(&KataiFolders)>;
 /// after the command.
 struct Prepared {
     expected: Outcome,
-    folders: Option<KataiFolders>,
+    folders: Option<KataiPaths>,
     servers: Vec<Serving>,
     kept: Vec<Box<dyn Any>>,
     after: Option<After>,
@@ -146,7 +146,7 @@ impl Prepared {
 
 /// Puts into a home what a row says lies there, and returns what the row
 /// prepared.
-type Prepare = fn(&KataiFolders) -> Prepared;
+type Prepare = fn(&KataiPaths) -> Prepared;
 
 /// Returns the outcome that `discover_server` gave as a value of `Outcome`.
 fn outcome_of(r: &Result<DiscoveredServer, ClientError>) -> Option<Outcome> {
@@ -274,10 +274,10 @@ fn rows_at_the_settings() -> Vec<Row> {
 }
 
 /// Makes a link to the home of `f` in a temporary folder, and returns that
-/// folder and katai's folders found through the link.
+/// folder and katai's paths found through the link.
 #[cfg(unix)]
-fn folders_through_link(f: &KataiFolders) -> (tempfile::TempDir, KataiFolders) {
-    use crate::folders::{GivenPaths, katai_folders, read_overrides};
+fn folders_through_link(f: &KataiPaths) -> (tempfile::TempDir, KataiPaths) {
+    use crate::folders::{GivenPaths, katai_paths, read_overrides};
     let links = tempfile::TempDir::new().unwrap();
     let link = links.path().join("home");
     std::os::unix::fs::symlink(f.settings_file().parent().unwrap(), &link).unwrap();
@@ -287,7 +287,7 @@ fn folders_through_link(f: &KataiFolders) -> (tempfile::TempDir, KataiFolders) {
     };
     // `None` stands for the system's folders, which a given home does not
     // need.
-    let through_link = katai_folders(&read_overrides(given).unwrap(), None).unwrap();
+    let through_link = katai_paths(&read_overrides(given).unwrap(), None).unwrap();
     (links, through_link)
 }
 
@@ -401,7 +401,7 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
             Prepared {
                 // The command gave back the lock that it took for its test.
                 after: Some(Box::new(|f| {
-                    let lock = lock_without_wait(&server_record_place(f.data_folder()));
+                    let lock = try_lock(&server_record_place(f.data_folder()));
                     assert!(lock.unwrap().is_some());
                 })),
                 ..Prepared::expecting(Outcome::NoServer(settings_address(f)))
@@ -466,7 +466,7 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
                 // The listener has accepted no connection after the
                 // command, which shows that a free lock keeps the command
                 // from asking the record's address.
-                let after = move |_: &KataiFolders| {
+                let after = move |_: &KataiPaths| {
                     silent.set_nonblocking(true).unwrap();
                     let accepted = silent.accept();
                     assert!(

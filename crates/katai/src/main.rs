@@ -78,7 +78,7 @@ use tokio::runtime::Runtime;
 
 use crate::client::{API_PREFIX, DiscoveredServer, HELLO_TIMEOUT, discover_server};
 use crate::folders::{
-    FoldersError, GivenPaths, KataiFolders, find_system_folders, katai_folders, read_overrides,
+    FoldersError, GivenPaths, KataiPaths, find_system_folders, katai_paths, read_overrides,
 };
 use crate::server::{RunError, run, start};
 
@@ -111,11 +111,11 @@ enum Command {
     Status,
 }
 
-/// Finds katai's folders from the folders that `given` names, the
+/// Finds katai's paths from the folders that `given` names, the
 /// variables `KATAI_HOME` and `KATAI_CONFIG` and the system. Fails where a
 /// given path cannot be made absolute or the system names no folder.
-fn find_folders(given: GivenPaths) -> Result<KataiFolders, FoldersError> {
-    katai_folders(&read_overrides(given)?, find_system_folders().as_ref())
+fn find_folders(given: GivenPaths) -> Result<KataiPaths, FoldersError> {
+    katai_paths(&read_overrides(given)?, find_system_folders().as_ref())
 }
 
 /// Writes `text` to standard output. Fails where the write fails, as where
@@ -164,7 +164,7 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     // We find the folders, start the server and then run it on a runtime
     // until Ctrl-C.
     //
-    // 1. We find katai's folders.
+    // 1. We find katai's paths.
     // 2. We start the server, and print a line for each warning of the
     //    start on stderr and its address on stdout. The address comes
     //    after `start` wrote `server.json`, so the record already exists

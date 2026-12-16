@@ -26,8 +26,8 @@ use crate::event::{
     RootLog, Sha256Hex, ThreadKind, ThreadLog,
 };
 #[cfg(unix)]
-use crate::folders::flush_folder;
-use crate::folders::{FoldersError, ResolvedPath, folder_of, make_folder, read_from, write_whole};
+use crate::folders::sync_folder;
+use crate::folders::{FoldersError, ResolvedPath, folder_of, make_folder, read_from, write_atomic};
 
 #[cfg(test)]
 mod tests;
@@ -51,7 +51,7 @@ pub enum LogError {
         source: LineError,
     },
     /// The log's file could not be opened or made, or a log without an
-    /// event could not be synced or its folder flushed.
+    /// event or its folder could not be synced.
     NotOpened { place: PathBuf, source: io::Error },
     /// The log's file could not be truncated at the offset.
     NotTruncated { place: PathBuf, source: io::Error },
@@ -315,8 +315,8 @@ fn truncate_file(place: &Path, length: u64) -> Result<(), LogError> {
 }
 
 /// Opens the log at `place` to append, and makes it where it is not
-/// there. A log that `holds_no_event` is synced and its folder flushed,
-/// so that the log survives a crash before its first event. Fails with
+/// there. A log that `holds_no_event` is synced with its folder, so that
+/// the log survives a crash before its first event. Fails with
 /// `NotOpened`.
 fn open_to_append(place: &Path, holds_no_event: bool) -> Result<File, LogError> {
     let not_opened = |source| LogError::NotOpened {
@@ -328,17 +328,17 @@ fn open_to_append(place: &Path, holds_no_event: bool) -> Result<File, LogError> 
         .create(true)
         .open(place)
         .map_err(not_opened)?;
-    // A log without an event is flushed with its folder at every open, and
+    // A log without an event is synced with its folder at every open, and
     // not only where this call made it, because a server that was killed
-    // right after it made the file never flushed the folder. A log with an
-    // event had its folder flushed by the open before that event.
+    // right after it made the file never synced the folder. A log with an
+    // event had its folder synced by the open before that event.
     if holds_no_event {
         file.sync_all().map_err(not_opened)?;
         // On Linux and macOS a new file survives a crash once its folder
-        // is flushed, and on Windows the file system keeps a new file
-        // without such a flush.
+        // is synced, and on Windows the file system keeps a new file
+        // without such a sync.
         #[cfg(unix)]
-        flush_folder(folder_of(place)).map_err(not_opened)?;
+        sync_folder(folder_of(place)).map_err(not_opened)?;
     }
     Ok(file)
 }
@@ -420,7 +420,7 @@ pub fn open_log<L: Log>(
 /// file's path.
 fn write_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
     let place = f.path.below(folder);
-    // `write_whole` makes its temporary file in the folder of the file's
+    // `write_atomic` makes its temporary file in the folder of the file's
     // path, so `make_folder` makes that folder first.
     make_folder(folder_of(&place)).map_err(LogError::Folders)?;
     // A file is refused where a file already exists at its path, so that
@@ -434,7 +434,7 @@ fn write_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
     if place.symlink_metadata().is_ok() {
         return Err(LogError::FileExists { path: place });
     }
-    write_whole(&place, &f.bytes).map_err(LogError::Folders)?;
+    write_atomic(&place, &f.bytes).map_err(LogError::Folders)?;
     // The size and the SHA-256 are taken from the bytes that were written,
     // so the event names the file as the caller gave it.
     Ok(FileRef {

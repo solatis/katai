@@ -25,8 +25,8 @@ use tokio::sync::oneshot;
 use url::{Host, Url};
 
 use crate::folders::{
-    FoldersError, HeldLock, KataiFolders, ThreadKey, folder_of, lock_without_wait,
-    server_record_place, thread_folder, write_whole,
+    FoldersError, HeldLock, KataiPaths, ThreadKey, folder_of, server_record_place, thread_folder,
+    try_lock, write_atomic,
 };
 use crate::log::{KATAI_VERSION, LogError};
 use crate::running::messages::{LogWarning, Panicked, TaskWarnings, join_all_tasks};
@@ -444,14 +444,14 @@ pub struct Started {
     pub warnings: Vec<String>,
 }
 
-/// Starts the server on the folders `f`: reads the settings, takes the
+/// Starts the server on the paths `f`: reads the settings, takes the
 /// data folder's lock, reads every log, binds the listener and writes the
 /// record. Fails with `AlreadyRunning` where another server holds the
 /// lock, and with `Settings`, `Folders`, `State` or `Bind` where a step
-/// fails. A failed start writes no record, except where the flush of the
+/// fails. A failed start writes no record, except where the sync of the
 /// data folder after the record's rename fails, which leaves the new
 /// record in place.
-pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
+pub fn start(f: &KataiPaths) -> Result<Started, StartError> {
     // The start reads and checks everything before it listens, so that a
     // server that answers has its lock, its state and its allowed hosts.
     //
@@ -477,7 +477,7 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     let data_folder = f.data_folder();
     let record_place = server_record_place(data_folder);
     // `None` means that another process holds the lock.
-    let lock = lock_without_wait(&record_place)
+    let lock = try_lock(&record_place)
         .map_err(StartError::Folders)?
         .ok_or_else(|| StartError::AlreadyRunning {
             data_folder: data_folder.clone(),
@@ -504,7 +504,7 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     // `serde_json` encodes a number, a socket address and a text without
     // failing, so the encoding cannot fail.
     let bytes = serde_json::to_vec(&record).expect("a server record encodes as JSON");
-    write_whole(&record_place, &bytes).map_err(StartError::Folders)?;
+    write_atomic(&record_place, &bytes).map_err(StartError::Folders)?;
     Ok(Started {
         lock,
         listener,

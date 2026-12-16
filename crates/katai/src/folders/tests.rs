@@ -21,7 +21,7 @@ const FIRST_FIVE_DIGITS: u32 = 10_000;
 /// of a repository's threads start, or from `FIRST_FIVE_DIGITS`.
 const NUMBERS_BESIDE_A_BOUND: u32 = 40;
 
-/// What a row of a table expects of `katai_folders`.
+/// What a row of a table expects of `katai_paths`.
 enum Expected {
     Folders(&'static str, &'static str),
     NoUserHomeFolder,
@@ -35,7 +35,7 @@ fn system(data: &str, settings: &str) -> SystemFolders {
     }
 }
 
-fn assert_katai_folders(name: &str, got: Result<KataiFolders, FoldersError>, expected: &Expected) {
+fn assert_katai_paths(name: &str, got: Result<KataiPaths, FoldersError>, expected: &Expected) {
     match (got, expected) {
         (Ok(f), Expected::Folders(data, settings)) => {
             assert_eq!(f.data_folder(), &PathBuf::from(data), "{name}");
@@ -62,7 +62,7 @@ fn given(home: Option<&str>, settings_file: Option<&str>) -> GivenPaths {
 }
 
 #[test]
-fn katai_folders_place_data_and_settings_by_home_config_and_system() {
+fn katai_paths_place_data_and_settings_by_home_config_and_system() {
     let sys = || Some(system("/sys/data", "/sys/prefs"));
     let rows = [
         (
@@ -127,7 +127,7 @@ fn katai_folders_place_data_and_settings_by_home_config_and_system() {
         ),
     ];
     for (name, o, s, expected) in rows {
-        assert_katai_folders(name, katai_folders(&o, s.as_ref()), &expected);
+        assert_katai_paths(name, katai_paths(&o, s.as_ref()), &expected);
     }
 }
 
@@ -304,7 +304,7 @@ proptest::proptest! {
                 (true, false) => c.to_ascii_uppercase(),
             })
             .collect();
-        proptest::prop_assert!(same_path_text(Path::new(&p), Path::new(&flipped)));
+        proptest::prop_assert!(paths_eq_ignore_case(Path::new(&p), Path::new(&flipped)));
     }
 
     #[test]
@@ -323,7 +323,7 @@ proptest::proptest! {
         let other = char::from(b'a' + (letter as u8 - b'a' + shift) % 26);
         let a = format!("{before}{letter}{after}");
         let b = format!("{before}{}{after}", other.to_ascii_uppercase());
-        proptest::prop_assert!(!same_path_text(Path::new(&a), Path::new(&b)));
+        proptest::prop_assert!(!paths_eq_ignore_case(Path::new(&a), Path::new(&b)));
     }
 }
 
@@ -502,13 +502,13 @@ fn make_folder_fails_below_a_plain_file_on_disk() {
 
 #[cfg(unix)]
 #[test]
-fn write_whole_replaces_a_link_by_a_file_on_disk() {
+fn write_atomic_replaces_a_link_by_a_file_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
     let target = tmp.path().join("target.json");
     fs::write(&target, b"old").unwrap();
     let place = tmp.path().join("summary.json");
     std::os::unix::fs::symlink(&target, &place).unwrap();
-    write_whole(&place, b"new").unwrap();
+    write_atomic(&place, b"new").unwrap();
     assert!(!fs::symlink_metadata(&place).unwrap().is_symlink());
     assert_eq!(fs::read(&place).unwrap(), b"new");
     // The file that the link named keeps its bytes.
@@ -516,11 +516,11 @@ fn write_whole_replaces_a_link_by_a_file_on_disk() {
 }
 
 #[test]
-fn write_whole_replaces_the_file_on_disk() {
+fn write_atomic_replaces_the_file_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
     let place = tmp.path().join("summary.json");
     fs::write(&place, b"old").unwrap();
-    write_whole(&place, b"new").unwrap();
+    write_atomic(&place, b"new").unwrap();
     assert_eq!(fs::read(&place).unwrap(), b"new");
     // No temporary file stays beside the place.
     assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
@@ -528,7 +528,7 @@ fn write_whole_replaces_the_file_on_disk() {
 
 #[cfg(windows)]
 #[test]
-fn write_whole_fails_cleanly_when_the_place_is_held_on_disk() {
+fn write_atomic_fails_cleanly_when_the_place_is_held_on_disk() {
     use std::os::windows::fs::OpenOptionsExt;
     let tmp = tempfile::tempdir().unwrap();
     let place = tmp.path().join("summary.json");
@@ -542,7 +542,7 @@ fn write_whole_fails_cleanly_when_the_place_is_held_on_disk() {
         .open(&place)
         .unwrap();
     assert!(matches!(
-        write_whole(&place, b"new"),
+        write_atomic(&place, b"new"),
         Err(FoldersError::Write { .. })
     ));
     drop(held);
@@ -633,19 +633,19 @@ fn a_second_lock_for_edit_waits_and_reads_what_the_first_wrote() {
 }
 
 #[test]
-fn lock_without_wait_makes_its_folder_refuses_while_held_and_takes_after_drop() {
+fn try_lock_makes_its_folder_refuses_while_held_and_takes_after_drop() {
     // The three moments of one lock, held, given back and taken again,
     // form one scenario.
     let tmp = tempfile::tempdir().unwrap();
     let folder = tmp.path().join("data");
     let place = folder.join("server.json");
 
-    let first = lock_without_wait(&place).unwrap();
+    let first = try_lock(&place).unwrap();
     assert!(first.is_some());
     assert!(folder.is_dir());
 
-    assert!(lock_without_wait(&place).unwrap().is_none());
+    assert!(try_lock(&place).unwrap().is_none());
 
     drop(first);
-    assert!(lock_without_wait(&place).unwrap().is_some());
+    assert!(try_lock(&place).unwrap().is_some());
 }

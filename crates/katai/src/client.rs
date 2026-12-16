@@ -12,8 +12,8 @@ use reqwest::StatusCode;
 use reqwest::blocking::{Client, Response};
 
 use crate::folders::{
-    FoldersError, KataiFolders, canonical_or_given, lock_file_of, lock_without_wait, read_from,
-    same_path_text, server_record_place,
+    FoldersError, KataiPaths, canonical_or_given, lock_file_of, paths_eq_ignore_case, read_from,
+    server_record_place, try_lock,
 };
 use crate::log::KATAI_VERSION;
 use crate::server::{API_V1_PREFIX, HELLO_ROUTE, HelloRequest, HelloResponse, ServerRecord};
@@ -248,11 +248,11 @@ fn lock_is_held(data_folder: &Path) -> Result<bool, ClientError> {
     if !lock_file_of(&record_place).exists() {
         return Ok(false);
     }
-    // `lock_without_wait` takes the place of the record and locks the lock
+    // `try_lock` takes the place of the record and locks the lock
     // file beside it. `None` means that another process holds the lock.
     // `Some` holds the lock that this call took, which is given back when
     // the value drops at the end of the statement.
-    Ok(lock_without_wait(&record_place)
+    Ok(try_lock(&record_place)
         .map_err(ClientError::Folders)?
         .is_none())
 }
@@ -274,7 +274,7 @@ fn classify_hello(h: HelloOutcome, address: SocketAddr, ours: &Path) -> AddressS
     match h {
         // katai counts two paths that differ only in case as one folder,
         // on every system.
-        HelloOutcome::Response(response, d) if same_path_text(&d, ours) => {
+        HelloOutcome::Response(response, d) if paths_eq_ignore_case(&d, ours) => {
             AddressStatus::Ours(DiscoveredServer { address, response })
         }
         HelloOutcome::Response(response, _) => AddressStatus::WrongDataFolder(response.data_folder),
@@ -363,7 +363,7 @@ fn server_or_reason(
 /// Fails with the error that `server_or_reason` gives, with `Settings`,
 /// `Folders` or `NoClient` where a step cannot run, and with
 /// `RecordUnreadable` where the record is there and is no record.
-pub fn discover_server(f: &KataiFolders, t: Duration) -> Result<DiscoveredServer, ClientError> {
+pub fn discover_server(f: &KataiPaths, t: Duration) -> Result<DiscoveredServer, ClientError> {
     // We ask the address of the settings first, and the address of the
     // record only where a process holds the data folder's lock.
     // `server_or_reason` decides from what we learned (ADR-7).
