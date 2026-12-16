@@ -76,17 +76,19 @@ started:
 - In Codex a command in the sandbox reached a server on the loopback
   address, in the one profile of the sandbox that was run, with its network
   access on.
-- In Codex a shell command has its main session's id in
-  `CODEX_SESSION_ID`, also in a subagent (run with Codex 0.173.0 on
-  2026-12-15, after the runs above).
 - In Codex `codex queue --thread <id> --message <text>`, run by a program
   outside, starts a turn in an idle interactive session within 30 seconds.
 
+A later run on 2026-12-15, with the installed Codex 0.173.0, found that a
+shell command of Codex has its main session's id in `CODEX_SESSION_ID`,
+also in a subagent.
+
 Each run is one case. What was not run is named where a record rests on
 it: a reply that arrives while a turn runs in Codex, a session that was
-interrupted, closed or resumed, a session that `codex exec` started, the
-whole loop of the plugin's module, a reply of many kilobytes, and a
-handover ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+interrupted or closed, a reply into a session that was resumed or that
+`codex exec` started, the whole loop of the plugin's module, a reply of
+many kilobytes, and a handover
+([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 The milestone on reaching the agents runs each.
 
 The handover in Claude Code is the plugin
