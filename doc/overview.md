@@ -141,8 +141,9 @@ katai has no login in this version. Whoever reaches the server can read
 everything, reply as the owner and call as a session. A reply becomes the
 next prompt of a session that runs commands, so whoever reaches the server
 can run commands as the user. The server answers only at the addresses
-that it is set up with, a host and a port each, so a page of another site
-that is open in the owner's browser can send it nothing. Without settings
+that it is set up with, a host and a port each, and it refuses a request
+with side effects from another site, so a page of another site that is
+open in the owner's browser can change nothing there. Without settings
 those are the names of the loopback address on the port that the server
 bound. To read and reply
 from a phone, the owner makes the server reachable in a way of their own
@@ -158,7 +159,8 @@ so that the links that katai prints work there and katai answers at that
 address. A further name, such as a name of the machine on the private
 network, goes into the setting `hosts`, and katai answers under it on its
 own port. A proxy or a tunnel on another port or under another name works
-through `public_url` alone. The settings lie in one file, and a page of
+through `public_url` where it passes the browser's `Host` on, and through
+the loopback name with katai's port where it replaces the `Host`. The settings lie in one file, and a page of
 the web changes them too. Whatever stands in front
 of the server has to pass a stream of events without buffering it.
 
