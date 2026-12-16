@@ -120,8 +120,9 @@ impl PublicUrl {
 /// Parses `text` as a public URL, or returns `None` where it is none, as
 /// for `ftp://x.example` or `http://./`.
 pub fn parse_public_url(text: &str) -> Option<PublicUrl> {
-    // `Mistake::WrongValue` says what the key takes, so this parse and the
-    // two parses below drop the reason of a failure.
+    // `Mistake::WrongValue` says what the key takes, so this parse drops the
+    // reason of a failure, as `parse_host_name` and `parse_bind_address`
+    // do.
     let url = Url::parse(text)
         .ok()
         // The crate also accepts `ftp://x.example` and `mailto:a@b.c`.
