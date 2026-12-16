@@ -45,8 +45,8 @@ pub type Repositories = BTreeMap<String, Repository>;
 /// A log whose events fold into a state of its own, which only its
 /// projection holds and which a query reads.
 pub trait Folds: Log + Clone + Send + Sync + 'static {
-    /// The state of the log's events, empty before the first.
-    type State: Default + fmt::Debug + Send + 'static;
+    /// The state of the log's events.
+    type State: fmt::Debug + Send + 'static;
     /// A question that the projection answers on the state.
     type Query: Send + 'static;
     /// The answer to a query: a copy of only what it asks.

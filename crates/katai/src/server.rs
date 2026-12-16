@@ -163,10 +163,7 @@ fn missing_warning(m: &MissingFileOf) -> String {
 
 /// Returns the warning of the thread `t`, damaged by the error `e`.
 fn damaged_warning(t: &ThreadKey, e: &LogError) -> String {
-    format!(
-        "thread {} of {} is damaged and takes no command: {e}",
-        t.number, t.repository
-    )
+    format!("{t} is damaged and takes no command: {e}")
 }
 
 /// Returns one line for each thing that the read of the logs `l` in
@@ -314,14 +311,11 @@ impl fmt::Display for RunError {
             Self::Stop(e) => write!(f, "cannot wait for the signal to stop: {e}"),
             Self::Task { first, rest, stop } => {
                 // One line per panic, and the line of a failed stop last.
-                write!(f, "a task of the logs panicked: {first}")?;
-                for p in rest {
-                    write!(f, "\na task of the logs panicked: {p}")?;
-                }
-                match stop {
-                    Some(e) => write!(f, "\n{e}"),
-                    None => Ok(()),
-                }
+                let lines = std::iter::once(first)
+                    .chain(rest)
+                    .map(|p| format!("a task of the logs panicked: {p}"))
+                    .chain(stop.iter().map(ToString::to_string));
+                write!(f, "{}", lines.collect::<Vec<_>>().join("\n"))
             }
         }
     }

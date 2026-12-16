@@ -217,6 +217,22 @@ fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<Loaded<ThreadLog
     }
 }
 
+/// Returns the handles of the thread `t` in `l` where its tasks run, and
+/// `None` where it has none. Fails with `ThreadDamaged` where the start
+/// found it damaged.
+fn handles_of(
+    l: &LogsAndTasks,
+    t: &ThreadKey,
+) -> Result<Option<RunningLog<ThreadLog>>, AppendError> {
+    match l.threads.get(t) {
+        None => Ok(None),
+        Some(StandingOrDamaged::Standing(r)) => Ok(Some(r.clone())),
+        Some(StandingOrDamaged::Damaged(_)) => {
+            Err(AppendError::ThreadDamaged { thread: t.clone() })
+        }
+    }
+}
+
 /// Sends the write `w` to the writer of `l`, and returns its event once the
 /// projection's folded offset reached the end of the event.
 async fn append<L: Folds>(l: RunningLog<L>, w: Write<L>) -> Result<Recorded, AppendError> {
@@ -290,14 +306,7 @@ impl RunningLogs {
     /// after the close.
     fn lookup(&self, t: &ThreadKey) -> Result<Option<RunningLog<ThreadLog>>, AppendError> {
         let locked = self.locked();
-        let l = locked.as_ref().ok_or(AppendError::Stopped)?;
-        match l.threads.get(t) {
-            None => Ok(None),
-            Some(StandingOrDamaged::Standing(r)) => Ok(Some(r.clone())),
-            Some(StandingOrDamaged::Damaged(_)) => {
-                Err(AppendError::ThreadDamaged { thread: t.clone() })
-            }
-        }
+        handles_of(locked.as_ref().ok_or(AppendError::Stopped)?, t)
     }
 
     /// Starts the two tasks of the thread `t` through `start_log_tasks`
@@ -309,12 +318,8 @@ impl RunningLogs {
     fn start_thread_once(&self, t: &ThreadKey) -> Result<RunningLog<ThreadLog>, AppendError> {
         let mut locked = self.locked();
         let l = locked.as_mut().ok_or(AppendError::Stopped)?;
-        match l.threads.get(t) {
-            Some(StandingOrDamaged::Standing(r)) => return Ok(r.clone()),
-            Some(StandingOrDamaged::Damaged(_)) => {
-                return Err(AppendError::ThreadDamaged { thread: t.clone() });
-            }
-            None => {}
+        if let Some(r) = handles_of(l, t)? {
+            return Ok(r);
         }
         let (data_folder, key) = (self.data_folder.clone(), t.clone());
         let load: Load<ThreadLog> = Box::new(move || load_new_thread(&data_folder, &key));

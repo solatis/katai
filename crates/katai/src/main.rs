@@ -1,8 +1,9 @@
 // Temporary: some modules below have functions that no command calls yet,
 // such as those that append an event, change a settings key, claim a
 // thread, resolve a checkout or read the calling session. Each such module carries a pair of attributes that allows its
-// dead code. The appends of the running logs, and the checked write, carry
-// such a pair of their own in `src/running.rs` and `src/running/shared.rs`.
+// dead code. The appends of the running logs, the handle of a projection's
+// mailbox, which a route that asks a query will read, and the checked write
+// carry such a pair of their own in `src/running.rs` and `src/running/shared.rs`.
 // Once the commands call the rest of a module or item, its `expect`
 // finds no dead code and warns, clippy's `-D warnings` fails the build,
 // and the pair goes.
@@ -127,6 +128,13 @@ fn write_out(text: &str) -> io::Result<()> {
     out.flush()
 }
 
+/// Prints each of `warnings` as one line `warning: <text>` on stderr.
+fn print_warnings(warnings: &[String]) {
+    for w in warnings {
+        eprintln!("warning: {w}");
+    }
+}
+
 /// Returns the lines that `katai status` prints for the server `r`: its
 /// address, its katai version, `API_PREFIX`, the prefix of the API version
 /// that this command speaks, and its data folder, one per line.
@@ -174,18 +182,14 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
 
     // 2. start and print
     let s = start(&f)?;
-    for w in &s.warnings {
-        eprintln!("warning: {w}");
-    }
+    print_warnings(&s.warnings);
     write_out(&format!("{}\n", s.printed_address))?;
 
     // 3. run until Ctrl-C or a panic
     let ended = Runtime::new()
         .map_err(RunError::Runtime)?
         .block_on(run(s, tokio::signal::ctrl_c()));
-    for w in &ended.warnings {
-        eprintln!("warning: {w}");
-    }
+    print_warnings(&ended.warnings);
     ended.outcome?;
     Ok(())
 }

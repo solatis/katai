@@ -418,6 +418,12 @@ pub struct ThreadKey {
     pub number: u32,
 }
 
+impl fmt::Display for ThreadKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "thread {} of {}", self.number, self.repository)
+    }
+}
+
 /// The name of the folder of all repositories in the data folder (ADR-5).
 const REPOSITORIES_FOLDER: &str = "repos";
 /// The name of the folder of all threads in a repository's folder (ADR-5).

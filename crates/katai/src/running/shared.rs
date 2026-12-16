@@ -54,21 +54,15 @@ impl fmt::Display for AppendError {
         match self {
             Self::Append(e) => write!(f, "{e}"),
             Self::Read(e) => write!(f, "cannot read the log after the append: {e}"),
-            Self::ThreadDamaged { thread } => write!(
-                f,
-                "thread {} of {} is damaged and takes no event",
-                thread.number, thread.repository
-            ),
-            Self::Unclaimed { thread } => write!(
-                f,
-                "thread {} of {} has no folder, because no claim made it",
-                thread.number, thread.repository
-            ),
-            Self::ThreadFolder { thread, source } => write!(
-                f,
-                "cannot look for the folder of thread {} of {}: {source}",
-                thread.number, thread.repository
-            ),
+            Self::ThreadDamaged { thread } => {
+                write!(f, "{thread} is damaged and takes no event")
+            }
+            Self::Unclaimed { thread } => {
+                write!(f, "{thread} has no folder, because no claim made it")
+            }
+            Self::ThreadFolder { thread, source } => {
+                write!(f, "cannot look for the folder of {thread}: {source}")
+            }
             Self::Stopped => write!(f, "the server stopped"),
         }
     }
@@ -88,7 +82,7 @@ impl Error for AppendError {
 /// What a projection publishes: the offset that it folded to, and the
 /// failure of its last read, where it failed. It holds no state. A new
 /// thread's projection publishes offset 0 until its writer's load.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Folded {
     pub offset: u64,
     pub failed: Option<Arc<LogError>>,

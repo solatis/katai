@@ -14,11 +14,6 @@ use crate::folders::ThreadKey;
 use crate::log::{LogError, OpenLog, open_log};
 use crate::state::{CutLog, Folds, LoadedLog, MissingFileOf, Projection};
 
-/// The load of a new thread's log, which the writer runs at its first
-/// message: the log loaded and open, with what it cut and found missing, or
-/// the error that damaged it, with what it found missing.
-pub type Load<L> = Box<dyn FnOnce() -> Result<Loaded<L>, Damage> + Send>;
-
 /// What a load of a new thread gave: the log, and what to report.
 pub struct Loaded<L: Folds> {
     pub log: LoadedLog<L>,
@@ -32,6 +27,11 @@ pub struct Damage {
     pub error: LogError,
     pub missing: Vec<MissingFileOf>,
 }
+
+/// The load of a new thread's log, which the writer runs at its first
+/// message: the log loaded and open, with what it cut and found missing, or
+/// the error that damaged it, with what it found missing.
+pub type Load<L> = Box<dyn FnOnce() -> Result<Loaded<L>, Damage> + Send>;
 
 /// The file of a writer: open, not loaded yet with its load and the
 /// handover to its projection, owed a cut after a cut that failed, or
