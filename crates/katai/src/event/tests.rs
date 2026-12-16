@@ -33,10 +33,10 @@ pub(crate) enum AnyLog {
 }
 
 /// Reads a line of whichever log `log` is.
-fn read_line(bytes: &[u8], log: &AnyLog) -> Result<Recorded, LineError> {
+fn read_line(bytes: &[u8], log: &AnyLog) -> Result<RecordedEvent, LineError> {
     match log {
-        AnyLog::Root(l) => Recorded::from_line(bytes, l),
-        AnyLog::Thread(l) => Recorded::from_line(bytes, l),
+        AnyLog::Root(l) => RecordedEvent::from_line(bytes, l),
+        AnyLog::Thread(l) => RecordedEvent::from_line(bytes, l),
     }
 }
 
@@ -136,12 +136,12 @@ fn a_meta(thread: Option<ThreadKey>) -> impl Strategy<Value = Meta> {
         prop::option::of(a_cause()),
         "[0-9.]{1,8}",
     )
-        .prop_map(move |(agent, folder, cause, katai)| Meta {
+        .prop_map(move |(agent, folder, cause, katai_version)| Meta {
             thread: thread.clone(),
             agent,
             folder,
             cause,
-            katai,
+            katai_version,
         })
 }
 
@@ -184,7 +184,7 @@ pub(crate) fn drawn_event() -> impl Strategy<Value = Event> {
 pub(crate) fn a_recorded<L: Log, E: Strategy<Value = Event>>(
     log: &L,
     event: E,
-) -> impl Strategy<Value = Recorded> + use<L, E> {
+) -> impl Strategy<Value = RecordedEvent> + use<L, E> {
     let most_files = match L::WHICH {
         WhichLog::Root => 0,
         WhichLog::Thread => MAX_FILES,
@@ -195,7 +195,7 @@ pub(crate) fn a_recorded<L: Log, E: Strategy<Value = Event>>(
         prop::collection::vec(a_file_ref(), 0..=most_files),
         event,
     )
-        .prop_map(|(at, meta, files, event)| Recorded {
+        .prop_map(|(at, meta, files, event)| RecordedEvent {
             id: EventId::at(at),
             at,
             meta,
@@ -206,7 +206,7 @@ pub(crate) fn a_recorded<L: Log, E: Strategy<Value = Event>>(
 
 /// Draws a log, the root log or the log of a drawn thread, and
 /// one recorded event of it.
-fn a_log_and_one_recorded() -> impl Strategy<Value = (AnyLog, Recorded)> {
+fn a_log_and_one_recorded() -> impl Strategy<Value = (AnyLog, RecordedEvent)> {
     prop_oneof![
         a_recorded(&RootLog, drawn_root_event()).prop_map(|r| (AnyLog::Root(RootLog), r)),
         a_thread_key().prop_flat_map(|t| {
@@ -237,8 +237,8 @@ const THIRD_ID: &str = "0193a1e0-7b1e-7000-8000-000000000003";
 
 /// Builds a thread started of thread 41 of `feed-518cce` with the id `i`
 /// and the cause `cause`.
-fn a_thread_started(i: &str, cause: Option<Cause>) -> Recorded {
-    Recorded {
+fn a_thread_started(i: &str, cause: Option<Cause>) -> RecordedEvent {
+    RecordedEvent {
         id: id(i),
         at: "2026-12-08T10:41:07Z".parse().unwrap(),
         meta: Meta {
@@ -249,7 +249,7 @@ fn a_thread_started(i: &str, cause: Option<Cause>) -> Recorded {
             agent: None,
             folder: None,
             cause,
-            katai: "0.0.0".to_owned(),
+            katai_version: "0.0.0".to_owned(),
         },
         files: Vec::new(),
         event: Event::ThreadStarted(ThreadStarted {}),
@@ -317,9 +317,9 @@ fn every_kind_of_the_list_is_drawn() {
 #[derive(Debug, PartialEq)]
 enum Case {
     NotAnEvent,
-    ThreadOfOtherLog,
+    WrongThread,
     UnknownKind,
-    KindOfOtherLog,
+    KindInWrongLog,
     NewerVersion,
     VersionBelowFirst,
     FilesInRootLog,
@@ -329,9 +329,9 @@ enum Case {
 fn case_of(e: &LineError) -> Case {
     match e {
         LineError::NotAnEvent { .. } => Case::NotAnEvent,
-        LineError::ThreadOfOtherLog { .. } => Case::ThreadOfOtherLog,
+        LineError::WrongThread { .. } => Case::WrongThread,
         LineError::UnknownKind { .. } => Case::UnknownKind,
-        LineError::KindOfOtherLog { .. } => Case::KindOfOtherLog,
+        LineError::KindInWrongLog { .. } => Case::KindInWrongLog,
         LineError::NewerVersion { .. } => Case::NewerVersion,
         LineError::VersionBelowFirst { .. } => Case::VersionBelowFirst,
         LineError::FilesInRootLog => Case::FilesInRootLog,
@@ -340,11 +340,11 @@ fn case_of(e: &LineError) -> Case {
 }
 
 /// A repository seen, as a line of the root log.
-const ROOT_LINE: &str = r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","kind":"repository_seen","v":1,"meta":{"katai":"0.0.0"},"data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}}"#;
+const ROOT_LINE: &str = r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","kind":"repository_seen","v":1,"meta":{"katai_version":"0.0.0"},"data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}}"#;
 
 /// A thread started with every part that a line can have, as a line of the
 /// log of thread 41 of `feed-518cce`.
-const THREAD_LINE: &str = r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","kind":"thread_started","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"32a20500","effort":"medium"},"cause":{"causation":"0193a1e0-7b1d-7000-8000-000000000002","correlation":"0193a1e0-7b1e-7000-8000-000000000003"},"katai":"0.0.0"},"files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"data":{}}"#;
+const THREAD_LINE: &str = r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","kind":"thread_started","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"32a20500","effort":"medium"},"cause":{"causation":"0193a1e0-7b1d-7000-8000-000000000002","correlation":"0193a1e0-7b1e-7000-8000-000000000003"},"katai_version":"0.0.0"},"files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"data":{}}"#;
 
 /// Replaces `from`, which `line` holds, by `to`.
 fn changed(line: &str, from: &str, to: &str) -> String {
@@ -384,7 +384,7 @@ fn lines_whose_form_is_wrong() -> Vec<UnreadableLine> {
         (
             "no meta",
             root(),
-            changed(ROOT_LINE, r#""meta":{"katai":"0.0.0"},"#, ""),
+            changed(ROOT_LINE, r#""meta":{"katai_version":"0.0.0"},"#, ""),
             Case::NotAnEvent,
         ),
         (
@@ -398,8 +398,8 @@ fn lines_whose_form_is_wrong() -> Vec<UnreadableLine> {
             root(),
             changed(
                 ROOT_LINE,
-                r#""katai":"0.0.0""#,
-                r#""katai":"0.0.0","host":"a""#,
+                r#""katai_version":"0.0.0""#,
+                r#""katai_version":"0.0.0","host":"a""#,
             ),
             Case::NotAnEvent,
         ),
@@ -473,7 +473,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
             "a line of thread 41 in the log of thread 42",
             thread(42),
             THREAD_LINE.to_owned(),
-            Case::ThreadOfOtherLog,
+            Case::WrongThread,
         ),
         (
             "a line that names a thread in the root log",
@@ -483,7 +483,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
                 r#""meta":{"#,
                 r#""meta":{"thread":{"repository":"feed-518cce","number":41},"#,
             ),
-            Case::ThreadOfOtherLog,
+            Case::WrongThread,
         ),
         (
             "a line that names no thread in a thread's log",
@@ -493,7 +493,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
                 r#""thread":{"repository":"feed-518cce","number":41},"#,
                 "",
             ),
-            Case::ThreadOfOtherLog,
+            Case::WrongThread,
         ),
         (
             "files in a line of the root log",
@@ -512,10 +512,10 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
             root(),
             changed(
                 ROOT_LINE,
-                r#""kind":"repository_seen","v":1,"meta":{"katai":"0.0.0"},"data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}"#,
-                r#""kind":"thread_started","v":1,"meta":{"katai":"0.0.0"},"data":{}"#,
+                r#""kind":"repository_seen","v":1,"meta":{"katai_version":"0.0.0"},"data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}"#,
+                r#""kind":"thread_started","v":1,"meta":{"katai_version":"0.0.0"},"data":{}"#,
             ),
-            Case::KindOfOtherLog,
+            Case::KindInWrongLog,
         ),
         (
             "a repository seen in a thread's log",
@@ -525,7 +525,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
                 r#""kind":"thread_started""#,
                 r#""kind":"repository_seen""#,
             ),
-            Case::KindOfOtherLog,
+            Case::KindInWrongLog,
         ),
     ]
 }
@@ -684,7 +684,7 @@ fn an_event_id_before_1970_has_the_time_of_1970() {
 
 #[test]
 fn a_line_is_written_with_the_names_that_the_record_shows() {
-    let r = Recorded {
+    let r = RecordedEvent {
         id: id(FIRST_ID),
         at: "2026-12-08T10:41:07Z".parse().unwrap(),
         meta: Meta {
@@ -708,7 +708,7 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
                 causation: id(SECOND_ID),
                 correlation: id(THIRD_ID),
             }),
-            katai: "0.0.0".to_owned(),
+            katai_version: "0.0.0".to_owned(),
         },
         files: vec![FileRef {
             path: FilePath::try_from("messages/a.md".to_owned()).unwrap(),
@@ -726,7 +726,7 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
         r#""agent":{"name":"claude-code","session":"32a20500","version":"2.1.345","model":"a-model","effort":"xhigh"},"#,
         r#""folder":"/Users/a/feed","#,
         r#""cause":{"causation":"0193a1e0-7b1d-7000-8000-000000000002","correlation":"0193a1e0-7b1e-7000-8000-000000000003"},"#,
-        r#""katai":"0.0.0"},"#,
+        r#""katai_version":"0.0.0"},"#,
         r#""files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"#,
         r#""data":{}}"#,
         "\n",

@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 
 use crate::event::{
-    Agent, Cause, EventId, FilePath, FileRef, Kind, LineError, Log, Meta, Recorded, RootKind,
+    Agent, Cause, EventId, FilePath, FileRef, Kind, LineError, Log, Meta, RecordedEvent, RootKind,
     RootLog, Sha256Hex, ThreadKind, ThreadLog,
 };
 #[cfg(unix)]
@@ -177,7 +177,7 @@ pub struct MissingFile {
 /// names and that is gone.
 #[derive(Debug)]
 pub struct ReadLines {
-    pub recorded: Vec<Recorded>,
+    pub events: Vec<RecordedEvent>,
     /// The offset in bytes from the start of the file, after the line feed
     /// of the last whole line that was read, or the offset that the read
     /// started at where it read none.
@@ -223,18 +223,18 @@ fn split_at_last_line_feed(bytes: &[u8]) -> (&[u8], &[u8]) {
 
 /// Reads each whole line of the log `log` as an event. Fails with the
 /// number of the first line that cannot be read, counted from 1, and why.
-fn read_lines<L: Log>(whole: &[u8], log: &L) -> Result<Vec<Recorded>, (usize, LineError)> {
+fn read_lines<L: Log>(whole: &[u8], log: &L) -> Result<Vec<RecordedEvent>, (usize, LineError)> {
     // An empty line between two events is a line that cannot be read, as
     // any other text that is no event.
     whole
         .split_inclusive(|b| *b == b'\n')
         .enumerate()
-        .map(|(i, line)| Recorded::from_line(line, log).map_err(|e| (i + 1, e)))
+        .map(|(i, line)| RecordedEvent::from_line(line, log).map_err(|e| (i + 1, e)))
         .collect()
 }
 
 /// Lists each file that an event names and that is not below `folder`.
-fn missing_files(folder: &Path, events: &[Recorded]) -> Vec<MissingFile> {
+fn missing_files(folder: &Path, events: &[RecordedEvent]) -> Vec<MissingFile> {
     events
         .iter()
         .flat_map(|r| r.files.iter().map(move |f| (r.id, &f.path)))
@@ -280,18 +280,18 @@ pub fn read_after<L: Log>(
     let (whole, _) = split_at_last_line_feed(bytes);
     // `read_lines` counts the lines from 1 within `whole`, and the lines
     // before the offset come before them.
-    let recorded = read_lines(whole, log).map_err(|(line, source)| LogError::UnreadableLine {
+    let events = read_lines(whole, log).map_err(|(line, source)| LogError::UnreadableLine {
         place: place.to_path_buf(),
         line: lines_before + line,
         source,
     })?;
 
     // 3. name the missing files
-    let missing = missing_files(folder_of(place), &recorded);
+    let missing = missing_files(folder_of(place), &events);
     Ok(ReadLines {
         offset: offset + whole.len() as u64,
-        line_count: lines_before + recorded.len(),
-        recorded,
+        line_count: lines_before + events.len(),
+        events,
         missing,
     })
 }
@@ -460,7 +460,7 @@ fn meta_of<L: Log>(log: &L, o: Origin) -> Meta {
         agent: o.agent,
         folder: o.folder,
         cause: o.cause,
-        katai: KATAI_VERSION.to_owned(),
+        katai_version: KATAI_VERSION.to_owned(),
     }
 }
 
@@ -492,7 +492,7 @@ impl<L: Log> OpenLog<L> {
         k: K,
         o: Origin,
         files: Vec<EventFile>,
-    ) -> Result<(Self, Recorded), LogError> {
+    ) -> Result<(Self, RecordedEvent), LogError> {
         // An event is on the disk before the caller learns of it, and its
         // files are there before the event (ADR-5).
         //
@@ -518,7 +518,7 @@ impl<L: Log> OpenLog<L> {
 
         // 2. make the id and fill in `meta`
         let at = o.at;
-        let r = Recorded {
+        let r = RecordedEvent {
             id: EventId::at(at),
             at,
             meta: meta_of(&self.log, o),
@@ -548,7 +548,7 @@ impl OpenLog<RootLog> {
     /// Records an event of the root log, as `append_event`
     /// does. Such an event names no file, because files lie in a thread's
     /// folder. The compiler refuses a kind of a thread's log here.
-    pub fn append(self, k: impl RootKind, o: Origin) -> Result<(Self, Recorded), LogError> {
+    pub fn append(self, k: impl RootKind, o: Origin) -> Result<(Self, RecordedEvent), LogError> {
         self.append_event(k, o, Vec::new())
     }
 }
@@ -561,7 +561,7 @@ impl OpenLog<ThreadLog> {
         k: impl ThreadKind,
         o: Origin,
         files: Vec<EventFile>,
-    ) -> Result<(Self, Recorded), LogError> {
+    ) -> Result<(Self, RecordedEvent), LogError> {
         self.append_event(k, o, files)
     }
 }

@@ -157,7 +157,7 @@ pub struct Meta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<Cause>,
     /// The version of the katai that wrote the line.
-    pub katai: String,
+    pub katai_version: String,
 }
 
 /// Why a text is no path of an event's file.
@@ -335,7 +335,7 @@ impl Log for ThreadLog {
 /// that a part of the program adds gets its type in the file below
 /// `event/` that holds the kinds about its subject, such as
 /// `repository.rs`, with the frozen types of its older versions beside it,
-/// and a case here, in `Event::from_data` and in `Recorded::to_line`.
+/// and a case here, in `Event::from_data` and in `RecordedEvent::to_line`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     RepositorySeen(RepositorySeen),
@@ -372,7 +372,7 @@ impl KindVersion for NoPreviousVersion {
 /// of a log carries in `kind`, and the log that it belongs in (ADR-5). A
 /// kind is written as a JSON object, under `data`, in its newest version.
 /// A command makes a kind with its data, and the log turns it into a
-/// `Recorded` event.
+/// `RecordedEvent` event.
 pub trait Kind: KindVersion + Serialize + Into<Event> {
     const NAME: &'static str;
     type Log: Log;
@@ -399,14 +399,14 @@ pub enum LineError {
     },
     /// The line names another thread than the log's, or a thread in the
     /// root log, or none in a thread's log.
-    ThreadOfOtherLog {
-        named: Option<ThreadKey>,
+    WrongThread {
+        found: Option<ThreadKey>,
     },
     UnknownKind {
         kind: String,
     },
     /// The kind belongs in the other log.
-    KindOfOtherLog {
+    KindInWrongLog {
         kind: &'static str,
     },
     /// The line names a version of its kind that is higher than the one
@@ -437,16 +437,16 @@ impl fmt::Display for LineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotAnEvent { source } => write!(f, "the line is no event: {source}"),
-            Self::ThreadOfOtherLog { named: Some(t) } => write!(
+            Self::WrongThread { found: Some(t) } => write!(
                 f,
                 "the line names thread {} of {}, which is not the thread of this log",
                 t.number, t.repository
             ),
-            Self::ThreadOfOtherLog { named: None } => {
+            Self::WrongThread { found: None } => {
                 write!(f, "the line names no thread, and it lies in a thread's log")
             }
             Self::UnknownKind { kind } => write!(f, "katai does not know the kind `{kind}`"),
-            Self::KindOfOtherLog { kind } => {
+            Self::KindInWrongLog { kind } => {
                 write!(f, "an event of the kind `{kind}` belongs in the other log")
             }
             Self::NewerVersion { kind, version } => write!(
@@ -474,9 +474,9 @@ impl Error for LineError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::NotAnEvent { source } | Self::NotTheKindsData { source, .. } => Some(source),
-            Self::ThreadOfOtherLog { .. }
+            Self::WrongThread { .. }
             | Self::UnknownKind { .. }
-            | Self::KindOfOtherLog { .. }
+            | Self::KindInWrongLog { .. }
             | Self::NewerVersion { .. }
             | Self::VersionBelowFirst { .. }
             | Self::FilesInRootLog => None,
@@ -522,7 +522,7 @@ pub(crate) fn read_newest<V: KindVersion>(
 
 /// Reads the data of the kind `K` at the version `v`, from a line of one
 /// of the two logs, as the newest version of `K`. Fails with
-/// `KindOfOtherLog` where `K` belongs in the other log, and as
+/// `KindInWrongLog` where `K` belongs in the other log, and as
 /// `read_newest` does.
 fn read_kind<K: Kind>(
     which: WhichLog,
@@ -532,7 +532,7 @@ fn read_kind<K: Kind>(
     // The read refuses a kind of the other log, so the code that applies an
     // event to the state meets no such kind.
     if K::Log::WHICH != which {
-        return Err(LineError::KindOfOtherLog { kind: K::NAME });
+        return Err(LineError::KindInWrongLog { kind: K::NAME });
     }
     read_newest::<K>(K::NAME, v, data).map(Into::into)
 }
@@ -566,7 +566,7 @@ impl Event {
 /// written, which is its id, what `meta` holds, and the size and the
 /// digest of each of its files (ADR-5).
 #[derive(Clone, Debug, PartialEq)]
-pub struct Recorded {
+pub struct RecordedEvent {
     pub id: EventId,
     /// When it happened, as the caller's clock said. Inside a log the
     /// order of the events is the order of the lines, whatever their times
@@ -580,7 +580,7 @@ pub struct Recorded {
 
 impl Cause {
     /// Returns the cause of an event that follows `earlier`.
-    pub fn after(earlier: &Recorded) -> Self {
+    pub fn after(earlier: &RecordedEvent) -> Self {
         Self {
             causation: earlier.id,
             // An event that itself has a cause passes the first event of its
@@ -631,7 +631,7 @@ struct LineIn {
 }
 
 /// Writes `r` with the data of its kind `k` as one line.
-fn line_of<K: Kind>(r: &Recorded, k: &K) -> Result<Vec<u8>, serde_json::Error> {
+fn line_of<K: Kind>(r: &RecordedEvent, k: &K) -> Result<Vec<u8>, serde_json::Error> {
     let mut line = serde_json::to_vec(&LineOut {
         id: r.id,
         at: r.at,
@@ -648,7 +648,7 @@ fn line_of<K: Kind>(r: &Recorded, k: &K) -> Result<Vec<u8>, serde_json::Error> {
     Ok(line)
 }
 
-impl Recorded {
+impl RecordedEvent {
     /// Writes the event as one line of a log: one JSON object and a line
     /// feed, on every system (ADR-5). Fails where a value of the event
     /// cannot be written as JSON. No kind of `Event` holds such a value.
@@ -670,8 +670,8 @@ impl Recorded {
         // none. So a log that was copied into the folder of another thread
         // is refused.
         if l.meta.thread.as_ref() != log.thread() {
-            return Err(LineError::ThreadOfOtherLog {
-                named: l.meta.thread,
+            return Err(LineError::WrongThread {
+                found: l.meta.thread,
             });
         }
         // The folder of the root log is the whole data folder,

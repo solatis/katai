@@ -18,7 +18,7 @@ use std::thread;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
-use crate::event::Recorded;
+use crate::event::RecordedEvent;
 use crate::folders::ThreadKey;
 use crate::log::{LogError, OpenLog};
 use crate::state::{Folds, LogTruncation, MissingFileInLog};
@@ -117,12 +117,13 @@ pub struct QueryMessage<L: Folds> {
 /// The write of an open log: the log's own append, which the caller built
 /// from the event's kind.
 pub type WriteFn<L> =
-    Box<dyn FnOnce(OpenLog<L>) -> Result<(OpenLog<L>, Recorded), LogError> + Send>;
+    Box<dyn FnOnce(OpenLog<L>) -> Result<(OpenLog<L>, RecordedEvent), LogError> + Send>;
 
 /// The write of a checked event: the log's own append, built from the
 /// answer to the check's query.
 pub type CheckedWriteFn<L> = Box<
-    dyn FnOnce(<L as Folds>::Answer, OpenLog<L>) -> Result<(OpenLog<L>, Recorded), LogError> + Send,
+    dyn FnOnce(<L as Folds>::Answer, OpenLog<L>) -> Result<(OpenLog<L>, RecordedEvent), LogError>
+        + Send,
 >;
 
 /// The write of one event, and where it is checked, the query whose answer
@@ -148,7 +149,7 @@ pub enum Write<L: Folds> {
 /// to its end, so a half-done write never meets the next one.
 pub struct AppendMessage<L: Folds> {
     pub write: Write<L>,
-    pub reply: oneshot::Sender<Result<(Recorded, u64), AppendError>>,
+    pub reply: oneshot::Sender<Result<(RecordedEvent, u64), AppendError>>,
 }
 
 /// What a task of the logs leaves for the user. A new thread's load leaves

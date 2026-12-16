@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
-use crate::event::{Recorded, RootKind, RootLog, ThreadKind, ThreadLog};
+use crate::event::{RecordedEvent, RootKind, RootLog, ThreadKind, ThreadLog};
 use crate::folders::{ThreadKey, thread_folder, thread_log_place};
 use crate::log::{EventFile, OpenLog, Origin};
 use crate::state::{
@@ -235,7 +235,7 @@ fn handles_of(
 
 /// Sends the write `w` to the writer of `l`, and returns its event once the
 /// projection's folded offset reached the end of the event.
-async fn append<L: Folds>(l: LogHandle<L>, w: Write<L>) -> Result<Recorded, AppendError> {
+async fn append<L: Folds>(l: LogHandle<L>, w: Write<L>) -> Result<RecordedEvent, AppendError> {
     // We hand the write to the writer and answer only once the projection
     // folded the event, so the event reaches the state from the disk first
     // (ADR-5).
@@ -397,7 +397,7 @@ impl RunningLogs {
         &self,
         k: impl RootKind + Send + 'static,
         o: Origin,
-    ) -> Result<Recorded, AppendError> {
+    ) -> Result<RecordedEvent, AppendError> {
         let write = Write::Unchecked(Box::new(move |open: OpenLog<RootLog>| open.append(k, o)));
         append(self.root()?, write).await
     }
@@ -416,7 +416,7 @@ impl RunningLogs {
         k: impl ThreadKind + Send + 'static,
         o: Origin,
         files: Vec<EventFile>,
-    ) -> Result<Recorded, AppendError> {
+    ) -> Result<RecordedEvent, AppendError> {
         let l = self.find_or_start_thread(t).await?;
         let write = Write::Unchecked(Box::new(move |open: OpenLog<ThreadLog>| {
             open.append(k, o, files)

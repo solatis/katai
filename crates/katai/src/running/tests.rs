@@ -77,7 +77,7 @@ fn line_count(place: &Path) -> usize {
 }
 
 /// Returns the repository `name` as the latest of `events` names it.
-fn latest_seen(events: &[Recorded], name: &str) -> Option<Repository> {
+fn latest_seen(events: &[RecordedEvent], name: &str) -> Option<Repository> {
     events.iter().rev().find_map(|r| match &r.event {
         Event::RepositorySeen(s) if s.repository == name => Some(Repository {
             checkout: s.checkout.clone(),
@@ -93,7 +93,7 @@ fn check_root(
     rt: &Runtime,
     queries: &mpsc::UnboundedSender<QueryMessage<RootLog>>,
     names: &[String],
-    events: &[Recorded],
+    events: &[RecordedEvent],
 ) -> Result<(), TestCaseError> {
     for n in names {
         let answer = rt
@@ -109,7 +109,7 @@ fn check_root(
 fn check_threads(
     rt: &Runtime,
     logs: &RunningLogs,
-    streams: &[(ThreadKey, Vec<Recorded>)],
+    streams: &[(ThreadKey, Vec<RecordedEvent>)],
 ) -> Result<(), TestCaseError> {
     for (t, stream) in streams {
         if let Some(first) = stream.first() {
@@ -161,7 +161,7 @@ proptest! {
         // both included, so a log with no event on the disk and a log
         // with no event to append are drawn too.
         let mut splits = splits.iter().cycle();
-        let mut split = |mut first: Vec<Recorded>| {
+        let mut split = |mut first: Vec<RecordedEvent>| {
             let at = splits.next().unwrap().index(first.len() + 1);
             let second = first.split_off(at);
             (first, second)
@@ -273,7 +273,7 @@ proptest! {
         // learns, are none of the first events.
         let (again, _) = load_logs(&data).unwrap();
         prop_assert_eq!(&again.root.state, &repositories_of(&repositories));
-        let known: Vec<Vec<Recorded>> = streams.into_iter().map(|(_, s)| s).collect();
+        let known: Vec<Vec<RecordedEvent>> = streams.into_iter().map(|(_, s)| s).collect();
         prop_assert_eq!(started_ids(&again), threads_of(&known));
     }
 }
@@ -620,7 +620,7 @@ enum Refused {
 
 /// Says what case the refused append `r` failed with.
 #[cfg(unix)]
-fn refused(r: &Result<Recorded, AppendError>) -> Option<Refused> {
+fn refused(r: &Result<RecordedEvent, AppendError>) -> Option<Refused> {
     match r {
         Err(AppendError::ThreadDamaged { .. }) => Some(Refused::ThreadDamaged),
         Err(AppendError::Unclaimed { .. }) => Some(Refused::Unclaimed),
@@ -866,7 +866,11 @@ fn two_first_events_load_a_log_that_is_already_there_once_on_disk() {
     assert_eq!(lines[0], there.to_line().unwrap().as_slice());
     let written: BTreeSet<_> = lines[1..]
         .iter()
-        .map(|l| Recorded::from_line(l, &ThreadLog(t.clone())).unwrap().id)
+        .map(|l| {
+            RecordedEvent::from_line(l, &ThreadLog(t.clone()))
+                .unwrap()
+                .id
+        })
         .collect();
     assert_eq!(written, appended);
     let answer = rt

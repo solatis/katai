@@ -38,7 +38,7 @@ pub(crate) const HALF_A_LINE: &[u8] = b"{\"id\":\"01a2553e-29b8";
 
 /// Draws a repository seen of the repository `name`, as a recorded event of
 /// the root log.
-fn a_repository_seen_of(name: String) -> impl Strategy<Value = Recorded> {
+fn a_repository_seen_of(name: String) -> impl Strategy<Value = RecordedEvent> {
     a_recorded(&RootLog, drawn_root_event()).prop_map(move |mut r| {
         // `drawn_root_event` draws the repository's name too, and the
         // events of one stream have to name one repository.
@@ -52,7 +52,7 @@ fn a_repository_seen_of(name: String) -> impl Strategy<Value = Recorded> {
 
 /// Draws the events of a few repositories, one stream per repository in
 /// the order of its events.
-pub(crate) fn drawn_repository_streams() -> impl Strategy<Value = Vec<Vec<Recorded>>> {
+pub(crate) fn drawn_repository_streams() -> impl Strategy<Value = Vec<Vec<RecordedEvent>>> {
     prop::collection::btree_set("[a-z]{1,6}-[0-9a-f]{6}", 0..=MAX_REPOSITORIES).prop_flat_map(
         |names| {
             names
@@ -65,7 +65,7 @@ pub(crate) fn drawn_repository_streams() -> impl Strategy<Value = Vec<Vec<Record
 
 /// Draws a thread started of the thread `t` that names no file, so that a
 /// start finds no file missing.
-fn a_thread_started_of(t: ThreadKey) -> impl Strategy<Value = Recorded> {
+fn a_thread_started_of(t: ThreadKey) -> impl Strategy<Value = RecordedEvent> {
     a_recorded(&ThreadLog(t), drawn_thread_event()).prop_map(|mut r| {
         r.files.clear();
         r
@@ -77,7 +77,7 @@ fn a_thread_started_of(t: ThreadKey) -> impl Strategy<Value = Recorded> {
 /// `most_started` in all.
 pub(crate) fn drawn_thread_streams(
     most_started: usize,
-) -> impl Strategy<Value = Vec<Vec<Recorded>>> {
+) -> impl Strategy<Value = Vec<Vec<RecordedEvent>>> {
     prop::collection::btree_set(a_thread_key(), 0..=MAX_THREADS).prop_flat_map(move |keys| {
         keys.into_iter()
             .map(|k| prop::collection::vec(a_thread_started_of(k), 1..=most_started))
@@ -87,8 +87,9 @@ pub(crate) fn drawn_thread_streams(
 
 /// Merges the streams into one list. The picks say which stream gives the
 /// next event, so the order of the events inside each stream stays.
-pub(crate) fn interleaved(streams: Vec<Vec<Recorded>>, picks: &[Index]) -> Vec<Recorded> {
-    let mut streams: Vec<VecDeque<Recorded>> = streams.into_iter().map(VecDeque::from).collect();
+pub(crate) fn interleaved(streams: Vec<Vec<RecordedEvent>>, picks: &[Index]) -> Vec<RecordedEvent> {
+    let mut streams: Vec<VecDeque<RecordedEvent>> =
+        streams.into_iter().map(VecDeque::from).collect();
     let mut picks = picks.iter().cycle();
     let mut merged = Vec::new();
     while !streams.is_empty() {
@@ -104,7 +105,7 @@ pub(crate) fn interleaved(streams: Vec<Vec<Recorded>>, picks: &[Index]) -> Vec<R
 
 /// Returns the repositories that the root log's state holds after the
 /// streams of events: the last event of each stream counts.
-pub(crate) fn repositories_of(streams: &[Vec<Recorded>]) -> Repositories {
+pub(crate) fn repositories_of(streams: &[Vec<RecordedEvent>]) -> Repositories {
     streams
         .iter()
         .filter_map(|stream| match &stream.last()?.event {
@@ -122,7 +123,7 @@ pub(crate) fn repositories_of(streams: &[Vec<Recorded>]) -> Repositories {
 
 /// Returns the threads that the streams of events start, each with the id
 /// of the first event of its stream.
-pub(crate) fn threads_of(streams: &[Vec<Recorded>]) -> BTreeMap<ThreadKey, Option<EventId>> {
+pub(crate) fn threads_of(streams: &[Vec<RecordedEvent>]) -> BTreeMap<ThreadKey, Option<EventId>> {
     streams
         .iter()
         .filter_map(|stream| {
@@ -187,7 +188,7 @@ proptest! {
 
 /// Writes the lines of `events` and then `end` into the log at `place`,
 /// and makes the folder of the log first.
-pub(crate) fn write_log(place: &Path, events: &[Recorded], end: &[u8]) {
+pub(crate) fn write_log(place: &Path, events: &[RecordedEvent], end: &[u8]) {
     let lines: Vec<Vec<u8>> = events.iter().map(|r| r.to_line().unwrap()).collect();
     fs::create_dir_all(place.parent().unwrap()).unwrap();
     fs::write(place, [lines.concat().as_slice(), end].concat()).unwrap();
@@ -248,7 +249,7 @@ proptest! {
         // flags are used again from their start where they run out.
         let mut unfinished = unfinished.iter().cycle().map(|u| if *u { HALF_A_LINE } else { b"" });
         let mut with_unfinished_end = BTreeSet::new();
-        let mut write = |place: PathBuf, events: &[Recorded]| {
+        let mut write = |place: PathBuf, events: &[RecordedEvent]| {
             // The list of flags holds one at least, so it always gives a
             // next one.
             let end = unfinished.next().unwrap_or_default();
@@ -286,9 +287,9 @@ proptest! {
 }
 
 /// Builds a thread started of the thread `t` that names `files`.
-pub(crate) fn a_thread_started(t: &ThreadKey, files: Vec<FileRef>) -> Recorded {
+pub(crate) fn a_thread_started(t: &ThreadKey, files: Vec<FileRef>) -> RecordedEvent {
     let at = "2026-12-08T10:41:07Z".parse().unwrap();
-    Recorded {
+    RecordedEvent {
         id: EventId::at(at),
         at,
         meta: Meta {
@@ -296,7 +297,7 @@ pub(crate) fn a_thread_started(t: &ThreadKey, files: Vec<FileRef>) -> Recorded {
             agent: None,
             folder: None,
             cause: None,
-            katai: "0.0.0".to_owned(),
+            katai_version: "0.0.0".to_owned(),
         },
         files,
         event: Event::ThreadStarted(ThreadStarted {}),
@@ -312,7 +313,7 @@ pub(crate) fn a_changed_line(t: &ThreadKey, from: &str, to: &str) -> Vec<u8> {
 }
 
 /// Returns what the caller of an append knew of the recorded event `r`.
-pub(crate) fn origin_of(r: &Recorded) -> Origin {
+pub(crate) fn origin_of(r: &RecordedEvent) -> Origin {
     Origin {
         at: r.at,
         agent: r.meta.agent.clone(),

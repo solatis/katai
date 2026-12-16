@@ -16,7 +16,7 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::event::{Event, EventId, LineError, Log, Recorded, RootLog, ThreadLog};
+use crate::event::{Event, EventId, LineError, Log, RecordedEvent, RootLog, ThreadLog};
 use crate::folders::{
     CheckoutPath, FoldersError, ThreadKey, claim_thread_folder, list_threads, make_folder,
     root_log_place, thread_log_place, threads_folder,
@@ -58,7 +58,7 @@ pub trait Folds: Log + Clone + Send + Sync + 'static {
     /// writes no file and sends nothing. In the program only `catch_up`
     /// calls it, so that every event reaches the state from its log on the
     /// disk (ADR-5).
-    fn apply(s: Self::State, e: &Recorded) -> Self::State;
+    fn apply(s: Self::State, e: &RecordedEvent) -> Self::State;
 
     /// Answers `q` on `s` with a copy of only what it asks.
     fn answer(s: &Self::State, q: &Self::Query) -> Self::Answer;
@@ -83,7 +83,7 @@ impl Folds for RootLog {
     type Query = RootQuery;
     type Answer = Option<Repository>;
 
-    fn apply(mut s: Repositories, e: &Recorded) -> Repositories {
+    fn apply(mut s: Repositories, e: &RecordedEvent) -> Repositories {
         match &e.event {
             // A repository that is seen again replaces what the state held
             // of it, so its latest path and remote count.
@@ -117,7 +117,7 @@ impl Folds for ThreadLog {
     type Query = ThreadQuery;
     type Answer = Option<Thread>;
 
-    fn apply(s: Option<Thread>, e: &Recorded) -> Option<Thread> {
+    fn apply(s: Option<Thread>, e: &RecordedEvent) -> Option<Thread> {
         match &e.event {
             // Only the first event that starts the thread counts. A second
             // one changes nothing, so the id that a thread holds never
@@ -267,7 +267,7 @@ pub fn catch_up<L: Folds>(s: L::State, c: &LogCursor<L>) -> (L::State, CatchUpRe
     // cursor stays where it was.
     match read_after(&c.place, &c.log, c.offset, c.line_count) {
         Ok(read) => {
-            let s = read.recorded.iter().fold(s, L::apply);
+            let s = read.events.iter().fold(s, L::apply);
             let moved = LogCursor {
                 place: c.place.clone(),
                 log: c.log.clone(),

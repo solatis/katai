@@ -9,7 +9,7 @@ use super::messages::{
     AppendError, AppendMessage, LogWarning, ProjectionStatus, TaskWarnings, Write, WriteFn,
     WriterChannels, query, run_blocking,
 };
-use crate::event::Recorded;
+use crate::event::RecordedEvent;
 use crate::folders::ThreadKey;
 use crate::log::{LogError, OpenLog, open_log};
 use crate::state::{Folds, LogCursor, LogLoad, LogLoadError};
@@ -187,7 +187,7 @@ fn write_or_truncate<L: Folds>(
     place: &Path,
     log: L,
     synced: u64,
-) -> Result<(OpenLog<L>, Recorded), Failed<L, LogError>> {
+) -> Result<(OpenLog<L>, RecordedEvent), Failed<L, LogError>> {
     write(open).map_err(|e| match open_log(place, log, synced) {
         Ok((open, _)) => Box::new((WriterLog::Open(open), e)),
         // The writer replies with the write's error, and its next message

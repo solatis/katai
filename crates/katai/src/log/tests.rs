@@ -28,7 +28,9 @@ const MAX_FILE_BYTES: usize = 16;
 
 /// Draws a log, the root log or the log of a drawn thread, and
 /// a list of recorded events of that log.
-fn a_log_and_its_recorded(count: Range<usize>) -> impl Strategy<Value = (AnyLog, Vec<Recorded>)> {
+fn a_log_and_its_recorded(
+    count: Range<usize>,
+) -> impl Strategy<Value = (AnyLog, Vec<RecordedEvent>)> {
     let of_a_thread = count.clone();
     prop_oneof![
         prop::collection::vec(a_recorded(&RootLog, drawn_root_event()), count)
@@ -65,11 +67,11 @@ fn read_and_open<L: Log>(
 fn open_any(
     data_folder: &Path,
     log: &AnyLog,
-) -> Result<(Vec<Recorded>, Option<Truncation>), LogError> {
+) -> Result<(Vec<RecordedEvent>, Option<Truncation>), LogError> {
     let place = place_of(data_folder, log);
     match log {
-        AnyLog::Root(l) => read_and_open(&place, l.clone()).map(|(r, _, t)| (r.recorded, t)),
-        AnyLog::Thread(l) => read_and_open(&place, l.clone()).map(|(r, _, t)| (r.recorded, t)),
+        AnyLog::Root(l) => read_and_open(&place, l.clone()).map(|(r, _, t)| (r.events, t)),
+        AnyLog::Thread(l) => read_and_open(&place, l.clone()).map(|(r, _, t)| (r.events, t)),
     }
 }
 
@@ -177,7 +179,7 @@ proptest! {
         fs::create_dir_all(folder_of(&place)).unwrap();
         fs::write(&place, lines[..at].concat()).unwrap();
         let first = read_any(&place, &log, 0, 0).unwrap();
-        prop_assert_eq!(&first.recorded[..], &recorded[..at]);
+        prop_assert_eq!(&first.events[..], &recorded[..at]);
         prop_assert_eq!(first.line_count, at);
 
         // 2. append the second part
@@ -194,7 +196,7 @@ proptest! {
         match bad {
             None => {
                 let second = second.unwrap();
-                prop_assert_eq!(&second.recorded[..], &recorded[at..]);
+                prop_assert_eq!(&second.events[..], &recorded[at..]);
                 prop_assert_eq!(second.line_count, recorded.len());
                 prop_assert_eq!(second.offset, fs::metadata(&place).unwrap().len());
             }
@@ -236,11 +238,11 @@ fn read_after_names_a_file_that_is_gone_on_disk() {
     let place = thread_log_place(tmp.path(), &t);
     copy_fixture("missing-file.jsonl", &place);
     let r = read_after(&place, &ThreadLog(t), 0, 0).unwrap();
-    assert_eq!(r.recorded.len(), 1);
+    assert_eq!(r.events.len(), 1);
     assert_eq!(
         r.missing,
         [MissingFile {
-            event_id: r.recorded[0].id,
+            event_id: r.events[0].id,
             path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         }]
     );
@@ -307,7 +309,7 @@ fn a_read_and_open_takes_each_curated_log_on_disk() {
         let after = fs::read(&place).unwrap();
         match (opened, expected) {
             (Ok((read, _, truncation)), Expected::Events { events, truncated }) => {
-                assert_eq!(read.recorded.len(), events, "{name}");
+                assert_eq!(read.events.len(), events, "{name}");
                 // What stays in the file are the lines of the events: one
                 // piece per event when the file is split after each line
                 // feed, and no byte after the last line feed. The
@@ -384,7 +386,7 @@ fn meta_expected(thread: Option<&ThreadKey>, d: &DrawnOrigin) -> Meta {
         agent,
         folder,
         cause,
-        katai: env!("CARGO_PKG_VERSION").to_owned(),
+        katai_version: env!("CARGO_PKG_VERSION").to_owned(),
     }
 }
 
@@ -530,8 +532,8 @@ proptest! {
 
         // 3. read both logs back
         let ((root, _, root_truncation), (thread, _, thread_truncation)) = open_both(&data, &t);
-        prop_assert_eq!(root.recorded, in_root);
-        prop_assert_eq!(thread.recorded, in_thread);
+        prop_assert_eq!(root.events, in_root);
+        prop_assert_eq!(thread.events, in_thread);
         prop_assert_eq!((root_truncation, thread_truncation), (None, None));
         prop_assert_eq!((root.missing, thread.missing), (Vec::new(), Vec::new()));
         for (path, bytes) in on_disk {
@@ -681,7 +683,7 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
         let (read, _, truncation) =
             read_and_open(&thread_log_place(tmp.path(), &t), ThreadLog(t.clone())).unwrap();
         assert_eq!(
-            (read.recorded.len(), truncation),
+            (read.events.len(), truncation),
             (events_before, None),
             "{name}"
         );
