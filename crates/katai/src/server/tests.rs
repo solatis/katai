@@ -758,7 +758,7 @@ const ORIGIN_ROWS: [(Home, &str, &str, &str, &str, bool); 17] = [
         "https://katai.example.com:8443",
         false,
     ),
-    // A request without side effects passes without a check of its
+    // A request with a safe method passes without a check of its
     // `Origin`, and the route answers it.
     (
         Home::A,
@@ -854,7 +854,7 @@ fn header_bytes(h: HeaderOf, port: u16) -> Vec<u8> {
 }
 
 /// Returns the raw HTTP request of the row `r` for a server on `port`. A
-/// method with side effects carries the body of a greeting.
+/// request with an unsafe method carries the body of a greeting.
 fn raw_request(r: &AddressRow, port: u16) -> Vec<u8> {
     let version = if r.host.is_some() {
         "HTTP/1.1"
@@ -862,10 +862,10 @@ fn raw_request(r: &AddressRow, port: u16) -> Vec<u8> {
         "HTTP/1.0"
     };
     let method = Method::from_bytes(r.method.as_bytes()).unwrap();
-    // A request with side effects carries the body of a greeting, so that a
-    // row that passes gets the greeting's own answer and no refusal of its
-    // body.
-    let body: &[u8] = if has_side_effects(&method) {
+    // A request with an unsafe method carries the body of a greeting, so
+    // that a row that passes gets the greeting's own answer and no refusal
+    // of its body.
+    let body: &[u8] = if is_unsafe_method(&method) {
         br#"{"version":"0.0.0"}"#
     } else {
         b""
@@ -986,7 +986,7 @@ proptest! {
         // brackets, such as `[::]:5282`, as a list.
         let text = format!("server:\n  bind: \"{bound}\"\n{public_url}{hosts_key}");
         let s = settings_of_text(&text).unwrap();
-        let addresses = katai_addresses(&s, bound);
+        let allowed = allowed_hosts(&s, bound);
 
         // The names on the bound port go through `parse_host_name`, the one
         // home of a name's form, so that an IPv4-mapped address such as
@@ -994,19 +994,19 @@ proptest! {
         let names = ["localhost".to_owned(), "127.0.0.1".to_owned(), "[::1]".to_owned(), ip_text(bound.ip())]
             .into_iter()
             .chain(hosts.iter().map(|h| h.name.clone()));
-        let on_bound_port = names.map(|n| KataiAddress { host: parse_host_name(&n).unwrap(), port: bound.port() });
+        let on_bound_port = names.map(|n| AllowedHost { host: parse_host_name(&n).unwrap(), port: bound.port() });
         // The port of the public URL is the drawn one, or the default port
         // of the drawn scheme.
-        let public = public_host.map(|h| KataiAddress {
+        let public = public_host.map(|h| AllowedHost {
             host: parse_host_name(&h).unwrap(),
             port: public_port.unwrap_or(if https { 443 } else { 80 }),
         });
-        let expected: Vec<KataiAddress> = on_bound_port.chain(public).collect();
-        for a in &addresses.0 {
+        let expected: Vec<AllowedHost> = on_bound_port.chain(public).collect();
+        for a in &allowed.0 {
             prop_assert!(expected.contains(a), "{a:?} is not expected");
         }
         for e in &expected {
-            prop_assert!(addresses.0.contains(e), "{e:?} is missing");
+            prop_assert!(allowed.0.contains(e), "{e:?} is missing");
         }
     }
 }
