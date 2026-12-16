@@ -72,8 +72,8 @@ the issues that build them.
   deleted, because the YAML crate is young and a settings file that does
   not read would stop the server (owner, 2026-12-11).
 - Code may land before its caller where an issue of the same milestone
-  brings that caller. A "Temporary:" note and dead-code attributes in
-  `src/main.rs` mark it as waiting. This departs from rule 14 of
+  brings that caller. A "Temporary:" note in `src/main.rs` and dead-code
+  attributes on its module or on the item itself mark it as waiting. This departs from rule 14 of
   `code.md` of the standards, code that nothing reaches is deleted
   (owner, 2026-12-15).
 
