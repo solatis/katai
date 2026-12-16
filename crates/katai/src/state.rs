@@ -3,8 +3,7 @@
 //! root log folds into the repositories, and a thread's log into its
 //! thread, and no log reads the state of another (ADR-5). `catch_up` reads
 //! the lines after the cursor's offset and applies each event through its
-//! log's
-//! `Folds::apply`, and `Folds::answer` answers a query on the state with a
+//! log's `Folds::apply`, and `Folds::answer` answers a query on the state with a
 //! copy of only what it asks. The server's start is one call of
 //! `load_logs`, which catches each log up from its first line and opens it
 //! for writes. `load_thread` does this for one thread, at the start and at
@@ -325,8 +324,8 @@ pub struct MissingFileInLog {
     pub file: MissingFile,
 }
 
-/// Attaches the log at `path` to the truncation `t` of its open, where
-/// there is one.
+/// Pairs the truncation `t` that the open of the log at `path` made with
+/// that path, where there is one.
 fn attach_log_path(path: &Path, t: Option<Truncation>) -> Option<LogTruncation> {
     t.map(|truncation| LogTruncation {
         path: path.to_path_buf(),
@@ -505,10 +504,10 @@ fn with_thread(
         // An unknown kind, a version below the first, or a log that cannot
         // be read, truncated or opened. ADR-5 stops a start only for a newer
         // version of a kind, so that the user runs the newer katai, which
-        // reads the thread. The files that a read found missing are still
-        // reported.
+        // reads the thread.
         ThreadLoad::Failed(LogLoadError { error, missing }) => {
             l.threads.insert(t, ThreadStatus::Damaged(error));
+            // The files that a read found missing are still reported.
             (None, missing)
         }
         // A log whose events start no thread, as one that was truncated to
@@ -538,8 +537,8 @@ fn with_thread(
 /// thread's log, each caught up and open for writes, with the report of
 /// what the start found. A thread whose log cannot be read is damaged, and
 /// the others are read. A call writes only the data folder and a first,
-/// empty root log where they are missing, and the truncation of each
-/// unfinished end, so a second call on the same files writes nothing.
+/// empty root log where they are missing, and truncates each unfinished
+/// end, so a second call on the same files writes nothing.
 ///
 /// Fails with `RootLog` where the root log cannot be read or opened for
 /// writes, or the data folder that holds it cannot be made. Fails with
