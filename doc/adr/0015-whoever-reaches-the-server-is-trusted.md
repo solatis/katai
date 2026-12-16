@@ -24,17 +24,19 @@ reach the server at an address that it knows reads every thread, can reply
 as the owner, and can call every route, also the ones that the command
 `katai` uses.
 
-- **The server answers only at the addresses that it is set up with**
-  (owner, 2026-12-08). Without that check a page of another site, open
-  in a browser on the server's machine, could post a reply to the
-  loopback address, and a reply becomes the next prompt of a session that
-  runs commands. Asked about it, the owner answered that the server
+- **The server allows only the hosts that it is set up with**
+  (owner, 2026-12-08). Without that check two attacks reach it. In a
+  cross-site request forgery (CSRF), a page of another site, open in a
+  browser on the server's machine, posts a reply to the loopback address,
+  and a reply becomes the next prompt of a session that runs commands. In
+  DNS rebinding, a site points a name of its own at the server's address,
+  and its page then reads the server as its own origin. Asked about it, the owner answered that the server
   "would expect only from the active hostname", and that "it's not a bad
   idea to enable configuring the hostname it should listen to, maybe
   allow multiple". The check needs no secret and no login, and it does
   not ask who sends a request.
-  - katai answers only at its own addresses, like virtual hosts. An
-    address is a host and a port. Each of katai's names counts on the port
+  - katai allows only its own hosts, like virtual hosts. An allowed host
+    is a host and a port. Each of katai's names counts on the port
     that it bound: `localhost`, `127.0.0.1`, `[::1]`, each name of the
     setting `hosts`, and the address of the setting `bind`, also where it
     binds every address, such as `0.0.0.0`. The host and port of the
@@ -50,9 +52,8 @@ as the owner, and can call every route, also the ones that the command
     `Origin` must be one of the same addresses, or the server
     refuses it. A request without an `Origin` passes, and a command sends
     none (owner, 2026-12-15).
-  - So a page of another site can post nothing to the server, and a site
-    that points a name of its own at the server's address can read
-    nothing from it.
+  - So the `Origin` check stops CSRF, and the `Host` check stops DNS
+    rebinding, because the rebound name is no allowed host.
 - Without settings the server listens on the loopback address, so "whoever
   can reach it" is then what runs on the user's own machine.
 - A user who binds another address, or puts something in front of the

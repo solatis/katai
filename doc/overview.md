@@ -140,10 +140,11 @@ is needed for that.
 katai has no login in this version. Whoever reaches the server can read
 everything, reply as the owner and call as a session. A reply becomes the
 next prompt of a session that runs commands, so whoever reaches the server
-can run commands as the user. The server answers only at the addresses
-that it is set up with, a host and a port each. It refuses a request with
-side effects from another site, so a page of another site that is open in
-the owner's browser can change nothing there. Without settings
+can run commands as the user. The server allows only the hosts that it
+is set up with, a host and a port each. It refuses a request with an
+unsafe method from another site, which stops cross-site request forgery
+(CSRF): a page of another site that is open in the owner's browser can
+change nothing there. Without settings
 those are the names of the loopback address on the port that the server
 bound. To read and reply
 from a phone, the owner makes the server reachable in a way of their own
