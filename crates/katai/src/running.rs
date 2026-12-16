@@ -11,7 +11,7 @@
 //! first (ADR-5). A thread's first event starts its two tasks, and its
 //! writer loads the log as the start does. The stop closes every mailbox:
 //! each writer ends after the messages before it, and each projection after
-//! it folded the last synced offset.
+//! it read past the writer's last publish.
 
 mod projection;
 pub mod shared;
