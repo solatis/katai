@@ -78,11 +78,12 @@ enum LogStart<L: Folds> {
     NotLoaded(Load<L>),
 }
 
-/// Makes the channels of the log `log` at `place` and, for a `NotLoaded`
-/// start, the handover, the oneshot through which the writer hands the
-/// projection and its state over after its load; spawns its writer and its
-/// projection into `tasks`,
-/// each with a guard that sends on `panicked`; and returns the log's
+/// Starts the two tasks of the log `log` at `place` and returns the log's
+/// handles. It makes the log's channels, and for a `NotLoaded` start the
+/// handover, the oneshot through which the writer hands the projection and
+/// its state over after its load. It spawns the writer and the projection
+/// into `tasks`, each with a guard that sends on `panicked`, and returns the
+/// log's
 /// handles. The synced offset starts at the loaded projection's offset, or
 /// at 0. The tasks run on the runtime whose context the caller runs in.
 fn start_log_tasks<L: Folds>(
@@ -256,9 +257,10 @@ async fn append<L: Folds>(l: RunningLog<L>, w: Write<L>) -> Result<Recorded, App
         asks,
         mut folded,
     } = l;
-    // The handle of the projection's mailbox goes at once. At a close, the
-    // writer's handle goes when the writer ends, and then nothing of this
-    // caller keeps the projection's mailbox open while it waits.
+    // This caller's handle of the projection's mailbox goes at once. At a
+    // close, the writer's own handle of that mailbox goes when the writer
+    // ends, and then nothing of this caller keeps the mailbox open while it
+    // waits.
     drop(asks);
     let (reply, replied) = oneshot::channel();
     appends
