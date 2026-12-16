@@ -241,7 +241,7 @@ forgotten at a restart is in the server's memory alone.
   ([0009](0009-pages-are-rendered-on-the-server.md)). Nothing changes the
   state in another way.
 - **An event is written when it is on the disk, and only then does the
-  server answer.** In this order: the log's writer checks the command
+  server answer.** The server does this in order. The log's writer checks the command
   through a query to the log's projection. Each file that the event names
   is then put on the disk, with the folder that holds it, also a log's own
   folder when the log is new. Then the writer appends the whole line with
@@ -253,7 +253,7 @@ forgotten at a restart is in the server's memory alone.
   that.
 - **Where a write or its sync fails**, the log's writer cuts the log back
   to the offset that was last synced, in the same blocking call, before it
-  answers: after a failed sync only that offset is known to be on the
+  answers, because after a failed sync only that offset is known to be on the
   disk. Where that cut fails, the writer takes no further event for the
   log until a cut at its next event succeeds, and at the stop it tries
   the cut once more and names the log in a warning where it fails. So a
@@ -261,8 +261,8 @@ forgotten at a restart is in the server's memory alone.
   call, or, where the cut failed, until the log's next event or the stop.
   A kill, a closed console or a crash in that time leaves it without a
   warning, and the next start reads that whole line as an event. A send
-  that is repeated then finds it by the mark of its form, or finds none
-  and is taken.
+  that is repeated then finds it by the mark of its form, or finds none,
+  and the server takes it as a new send.
 - **Applying an event does nothing but change the state.** It writes no
   file, answers nobody and gives nothing to an adapter. The check of a
   command, the files, the answer and the delivery stand outside it.
