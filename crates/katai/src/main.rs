@@ -2,12 +2,15 @@
 // such as the append of an event, the change of a settings key, the claim
 // of a thread, the resolve of a checkout and the read of the calling
 // session. Each such module carries a pair of attributes that allows its
-// dead code. A pair goes when the first commands call the rest of its
-// module. After that, `expect` warns, and clippy's `-D warnings` fails the
-// build.
+// dead code. Once the commands call the rest of a module, its `expect`
+// finds no dead code and warns, clippy's `-D warnings` fails the build,
+// and the pair goes.
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "no command reads its calling session yet")
+    expect(
+        dead_code,
+        reason = "only the read of the calling session asks the adapters, and no command calls it yet"
+    )
 )]
 // In the test build the tests may call every item of a module, so an
 // `expect` there could find no dead code and fail. The test build allows
