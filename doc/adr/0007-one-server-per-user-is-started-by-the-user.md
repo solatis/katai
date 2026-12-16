@@ -170,9 +170,10 @@ One server per user serves every repository, unit and session of that user
   settings and greets the server at `/api/v1/agent/hello`, the greeting of
   its API version. Where an address binds every address of the machine,
   the command asks the loopback one. Where no server of its data folder
-  answers there and the lock is held, a server runs at another address,
-  as after a change of `bind` that holds from the next start. The command
-  then asks the address that the server's record names. The response names the data
+  answers there and the data folder's lock is held, a server runs at
+  another address, as after a change of `bind` that holds from the next
+  start. The command then asks the address that the server's record,
+  `server.json`, names. The response names the data
   folder and the version of the server, so a command knows that the
   listener is this user's katai, and no other program on that port.
 - **What the server holds in memory.** The state, which it builds from the
