@@ -32,7 +32,7 @@ session:
 
 | Way                                                | Claude Code                                                                                             | Codex                                                                                                                             |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| A shell command                                    | `CLAUDE_CODE_SESSION_ID` in its environment, new after `/clear` (run)                                   | `CODEX_THREAD_ID` in its environment (run)                                                                                        |
+| A shell command                                    | `CLAUDE_CODE_SESSION_ID` in its environment, new after `/clear` (run)                                   | `CODEX_SESSION_ID` in its environment, the main session's id also in a subagent (run, Codex 0.173.0, 2026-12-15)                  |
 | An MCP server that the agent starts                | the session id of the moment the server started, which stays after `/clear` (read in the documentation) | no id in its environment where nothing is set, and the id in a field of each call that no document describes (read in its source) |
 | A tool that a plugin's code registers in the agent | the current session id (run)                                                                            | not possible: a plugin of Codex holds skills and hooks, and no code that registers a tool (read)                                  |
 

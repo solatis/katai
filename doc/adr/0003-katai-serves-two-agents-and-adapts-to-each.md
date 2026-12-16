@@ -73,9 +73,12 @@ started:
   a fresh session declined to act on its text.
 - In Claude Code a plugin's folder in the user's skills folder is loaded in
   a session that was started with no option, and its code runs.
-- In Codex a shell command has its session's id in `CODEX_THREAD_ID`, and a
-  command in the sandbox reached a server on the loopback address, in the
-  one profile of the sandbox that was run, with its network access on.
+- In Codex a command in the sandbox reached a server on the loopback
+  address, in the one profile of the sandbox that was run, with its network
+  access on.
+- In Codex a shell command has its main session's id in
+  `CODEX_SESSION_ID`, also in a subagent (run with Codex 0.173.0 on
+  2026-12-15, after the runs above).
 - In Codex `codex queue --thread <id> --message <text>`, run by a program
   outside, starts a turn in an idle interactive session within 30 seconds.
 

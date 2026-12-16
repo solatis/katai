@@ -268,8 +268,8 @@ conversation. The table says where each fact comes from.
 
 | Fact                                | Claude Code                                                                                | Codex                                                 |
 | ----------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
-| The id, at a command                | `CLAUDE_CODE_SESSION_ID`                                                                   | `CODEX_THREAD_ID`                                     |
-| Where a command has both ids        | the agent whose process is the nearer parent of the command                                | the same                                              |
+| The id, at a command                | `CLAUDE_CODE_SESSION_ID`                                                                   | `CODEX_SESSION_ID`                                    |
+| Where a command has both ids        | the command is refused: it cannot tell which session calls                                 | the same                                              |
 | The start and the end               | the plugin's module tells the server                                                       | the first command; the end is not known               |
 | The successor after a clear         | the module names the id before and after                                                   | not known                                             |
 | Idle and reachable                  | the module asks for what is due                                                            | assumed while the thread exists                       |

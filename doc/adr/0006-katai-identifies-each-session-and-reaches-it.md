@@ -40,9 +40,9 @@ Codex 0.174.0 on 2026-12-08
 | Question                              | Claude Code                                                                                                     | Codex                                                                                                         |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | What a session is                     | one conversation, with an id that is also the name of its session file (read)                                   | one thread, with an id                                                                                        |
-| How a command learns the id           | `CLAUDE_CODE_SESSION_ID` (run)                                                                                  | `CODEX_THREAD_ID` (run)                                                                                       |
-| What a clear does                     | a new id in the same process, which a plugin's code sees at once (run)                                          | a new thread id (read)                                                                                        |
-| What keeps the id                     | a compaction and a resume (read)                                                                                | a compaction and a resume (read)                                                                              |
+| How a command learns the id           | `CLAUDE_CODE_SESSION_ID` (run)                                                                                  | `CODEX_SESSION_ID`, which a subagent keeps from its main session (run, Codex 0.173.0, 2026-12-15)             |
+| What a clear does                     | a new id in the same process, which a plugin's code sees at once (run)                                          | a new `CODEX_SESSION_ID` after `/new` (run, Codex 0.173.0, 2026-12-15)                                        |
+| What keeps the id                     | a compaction and a resume (read)                                                                                | `codex exec resume <id>` (run, Codex 0.173.0, 2026-12-15); a compaction (read)                                |
 | How a program outside starts a turn   | a plugin's code that submits a prompt (run); a hook that waits in the background and exits with code 2 (run)    | `codex queue --thread <id> --message <text>`, which started a turn in an idle session within 30 seconds (run) |
 | What the model does with what arrives | it acts on a plugin's prompt, also in a fresh session (run). It declined a hook's text in a fresh session (run) | it acts on a queued text, which the terminal shows as a prompt (run)                                          |
 | How the text is handed over           | as the prompt that the plugin's code submits (run)                                                              | as an argument of the command, and in no other way (read in the command's help)                               |
@@ -78,13 +78,20 @@ reports a session from its start to its end. The command never asks the
 model for an id
 ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 
+- **A subagent's command carries the id of its main session.** A Claude
+  Code subagent's shell has the main session's `CLAUDE_CODE_SESSION_ID`. A
+  Codex subagent has a thread of its own in `CODEX_THREAD_ID` and keeps the
+  main session's `CODEX_SESSION_ID`, which is the main session's thread.
+  The environments of a subagent and its main session differ in nothing
+  else (run, Claude Code 2.1.347 and Codex 0.173.0, 2026-12-15). So a
+  subagent counts as its main session, and what it posts is posted by that
+  session (owner, 2026-12-15).
 - **Where the environment names a session of both agents**, one agent runs
-  inside the other, and each wrote its own variable. The command walks up
-  its parent processes and takes the agent whose process it meets first.
-  Where it meets neither, it exits 2 and says that it cannot tell which
-  session calls. That walk was not run.
-- **A subagent's command carries the id of its session.** What a subagent
-  posts is posted by the session that started it (read).
+  inside the other, and each wrote its own variable (run, Claude Code
+  2.1.347 and Codex 0.173.0, 2026-12-15). The command cannot tell which
+  session calls, so it exits 2 and says so (owner, 2026-12-15).
+- **Where the environment names a session of one agent**, the command
+  takes that session (owner, 2026-12-15).
 
 A session has one of four states, which the view of a thread shows:
 
@@ -638,8 +645,21 @@ take`. Rejected by the owner: "an agent can never take over a thread
   every turn.
 - A reply that goes to every session that posted into its thread.
   Rejected by the owner: a thread is bound to a single session.
+- A walk up the command's parent processes that takes the agent whose
+  process it meets first, or a marker that a session sets for its
+  commands, where both agents' variables are set. Rejected by the owner:
+  "No process walk, no marker, no `sysinfo`" (owner, 2026-12-15). A
+  session of one agent that runs inside the other gives up the commands
+  that need their session.
 
 ## Consequences
+
+- A command trusts the variable of one agent. A terminal opened in a tmux
+  server that an agent's shell command started inherits that session's
+  variable, and a command typed there reads as that session. The owner
+  leaves this case unhandled: "we trust the session variables. in general,
+  unless it's about security, we assume well behaving users / agents that
+  don't do anything weird" (owner, 2026-12-15).
 
 - katai holds one file of JavaScript that runs inside Claude Code. It is
   plain JavaScript without a build, a few dozen lines, and no test of CI
