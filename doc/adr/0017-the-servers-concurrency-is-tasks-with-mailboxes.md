@@ -170,6 +170,7 @@ that a request reads after its write shows the write. Each query lands with the 
   again and warns where it fails. A kill, a closed console or a crash in that time leaves the
   line without a warning, and the next start reads it.
 - What a new thread's load truncates, finds missing or finds damaged is
-  reported at the stop.
+  reported at the stop, because each task keeps its warnings and returns
+  them when it ends.
 - The start still reads the logs one after another. A start that takes
   long brings back a start that folds the logs in parallel.
