@@ -158,9 +158,10 @@ In each, the setting `public_url` names the address that the phone uses,
 so that the links that katai prints work there and katai answers at that
 address. A further name, such as a name of the machine on the private
 network, goes into the setting `hosts`, and katai answers under it on its
-own port. A proxy or a tunnel on another port or under another name works
-through `public_url` where it passes the browser's `Host` on, and through
-the loopback name with katai's port where it replaces the `Host`. The settings lie in one file, and a page of
+own port. A proxy or a tunnel on another port or under another name that
+passes the browser's `Host` on works through `public_url`. One that
+replaces the `Host` has to send one of katai's addresses with its port,
+such as the loopback name with katai's port, or a name of `hosts`. The settings lie in one file, and a page of
 the web changes them too. Whatever stands in front
 of the server has to pass a stream of events without buffering it.
 
