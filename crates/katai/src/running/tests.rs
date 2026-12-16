@@ -309,8 +309,8 @@ fn a_check_reaches_the_write_with_the_state_before_it_on_disk() {
 }
 
 /// Appends to the thread `t` of `logs` an event whose file goes to a path
-/// where a file already lies, the path `n` of `event_file_at_existing_path`,
-/// and checks that the append fails there with `FileExists`, before its
+/// where a file already lies, `messages/taken-<n>.md`, which
+/// `event_file_at_existing_path` puts there, and checks that the append fails there with `FileExists`, before its
 /// line. Each call takes its own `n`, so that no step depends on a file
 /// that an earlier step left.
 #[cfg(unix)]
