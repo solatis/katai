@@ -240,8 +240,9 @@ impl fmt::Display for AddressRefusal {
 }
 
 /// Decides whether a request with method `m`, the `Host` header `host` and
-/// the `Origin` header `origin` comes to and from the addresses `a`.
-/// Returns the refusal where it does not.
+/// the `Origin` header `origin` passes: its `Host` is one of the addresses
+/// `a`, and where it has side effects and carries an `Origin`, that
+/// `Origin` is one of them too. Returns the refusal where it does not pass.
 fn check_request(
     a: &KataiAddresses,
     m: &Method,
@@ -275,8 +276,9 @@ fn check_request(
     }
 }
 
-/// Passes a request on to `next` where it comes to and from the addresses
-/// `a`, and else answers 403 with the one line of its refusal (ADR-15).
+/// Passes a request on to `next` where `check_request` passes it on the
+/// addresses `a`, and else answers 403 with the one line of its refusal
+/// (ADR-15).
 async fn refuse_outside_addresses(
     State(a): State<Arc<KataiAddresses>>,
     r: Request,
@@ -299,8 +301,8 @@ async fn refuse_outside_addresses(
 
 /// Returns the router of the server, which mounts each version of the API
 /// under its prefix, whose routes serve the running logs `l`, and which
-/// refuses every request that does not come to and from the addresses `a`,
-/// also one to a route that does not exist (ADR-15). A server keeps each
+/// refuses every request that `check_request` refuses on the addresses
+/// `a`, also one to a route that does not exist (ADR-15). A server keeps each
 /// version that it ever served (ADR-7).
 fn router(l: Arc<RunningLogs>, a: KataiAddresses) -> Router {
     Router::new()
