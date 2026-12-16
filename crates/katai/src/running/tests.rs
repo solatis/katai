@@ -255,10 +255,10 @@ proptest! {
         prop_assert!(matches!(after, Err(AppendError::Stopped)), "{after:?}");
 
         // 6. read again and compare
-        // A dropped append that was a thread's last event is no first
-        // event, so the streams that hold the returned ids give the ids
-        // that the threads hold. Each thread has one event at least, on the
-        // disk or awaited in step 2, so each stands.
+        // A thread holds the id of its first event. Each thread's first
+        // event lies on the disk or was awaited in step 2, so `streams`
+        // holds its id, and the dropped appends, whose ids the test never
+        // learns, are none of the first events.
         let (again, _) = load_logs(&data).unwrap();
         prop_assert_eq!(&again.root.state, &repositories_of(&repositories));
         let known: Vec<Vec<Recorded>> = streams.into_iter().map(|(_, s)| s).collect();
