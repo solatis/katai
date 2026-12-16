@@ -36,8 +36,9 @@ fn raw(d: &Drawn) -> Option<OsString> {
     }
 }
 
-/// Pairs each adapter with the value that `values` gives the variable of
-/// its literal name. Panics where an adapter's variable is not in `values`.
+/// Pairs each adapter with the value in `values` whose variable name equals
+/// the adapter's session variable. Panics where no name in `values` equals
+/// it, so an adapter that returns another variable fails the test.
 fn given(values: &[(&str, Option<OsString>)]) -> Vec<(&'static dyn Adapter, Option<OsString>)> {
     ADAPTERS
         .into_iter()
@@ -51,8 +52,9 @@ fn given(values: &[(&str, Option<OsString>)]) -> Vec<(&'static dyn Adapter, Opti
         .collect()
 }
 
-/// The session of the agent named `name` with the id `id`, which carries
-/// nothing else.
+/// Builds the expected session of the agent named `name` with the id `id`,
+/// with no version, model or effort. The test writes it out, so that the
+/// expected value does not come from `session_of`, which the test checks.
 fn session(name: &str, id: &str) -> Agent {
     Agent {
         name: name.to_owned(),
@@ -67,13 +69,16 @@ proptest! {
     #[test]
     fn the_variables_set_name_the_calling_session(kinds in (any_kind(), any_kind())) {
         let drawn = [kinds.0, kinds.1];
+        // Each row of `AGENTS` gets the drawn kind at its place, as the raw
+        // value of its variable.
         let values: Vec<(&str, Option<OsString>)> = AGENTS
             .iter()
             .zip(&drawn)
             .map(|((variable, _), d)| (*variable, raw(d)))
             .collect();
-        // The expected sessions are the rows whose drawn kind is an id, so
-        // the test holds no copy of the rule on empty values.
+        // The rows whose drawn kind is an id expect a session. The test reads
+        // that from the kind, and does not check the raw value for an empty
+        // text as `calling_session` does.
         let ids: Vec<(&str, &str)> = AGENTS
             .iter()
             .zip(&drawn)
@@ -82,6 +87,8 @@ proptest! {
                 Drawn::Unset | Drawn::Empty => None,
             })
             .collect();
+        // The number of ids decides the result: none gives no session, one
+        // gives its session, and two are refused.
         match (ids.as_slice(), calling_session(given(&values))) {
             ([], Ok(None)) => {}
             ([(name, id)], Ok(Some(got))) => prop_assert_eq!(got, session(name, id)),
