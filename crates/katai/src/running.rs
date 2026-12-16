@@ -13,8 +13,8 @@
 //! mailbox. Each writer then ends after the messages before the close, and
 //! each projection once it has read past the writer's last publish.
 
+pub mod messages;
 mod projection;
-pub mod shared;
 mod writer;
 
 use std::collections::BTreeMap;
@@ -28,15 +28,15 @@ use crate::event::{Recorded, RootKind, RootLog, ThreadKind, ThreadLog};
 use crate::folders::{ThreadKey, thread_folder, thread_log_place};
 use crate::log::{EventFile, OpenLog, Origin};
 use crate::state::{
-    Folds, FoundThread, LoadedLog, LoadedLogs, Projection, StandingOrDamaged, load_thread,
+    Folds, FoundThread, LoadedLog, LoadedLogs, Projection, ThreadStatus, load_thread,
     open_caught_up,
 };
-use projection::{ProjectionStart, run_projection};
-use shared::{
-    Append, AppendError, Ask, Folded, PanicNotice, ProjectionEnds, TaskEnd, Write, WriterEnds,
-    run_blocking,
+use messages::{
+    Append, AppendError, PanicGuard, ProjectionChannels, QueryMessage, TaskWarnings, Watermark,
+    Write, WriterChannels, run_blocking,
 };
-use writer::{Damage, Load, Loaded, WriterFile, run_writer};
+use projection::{ProjectionStart, run_projection};
+use writer::{LoadError, Loaded, Loader, WriterLog, run_writer};
 
 #[cfg(test)]
 mod tests;
@@ -47,16 +47,16 @@ mod tests;
 #[derive(Clone)]
 struct RunningLog<L: Folds> {
     appends: mpsc::UnboundedSender<Append<L>>,
-    asks: mpsc::UnboundedSender<Ask<L>>,
-    folded: watch::Receiver<Folded>,
+    queries: mpsc::UnboundedSender<QueryMessage<L>>,
+    folded: watch::Receiver<Watermark>,
 }
 
 /// The handles of the root log and of every thread, and every task, which
 /// `close` takes out together.
 struct LogsAndTasks {
     root: RunningLog<RootLog>,
-    threads: BTreeMap<ThreadKey, StandingOrDamaged<RunningLog<ThreadLog>>>,
-    tasks: JoinSet<TaskEnd>,
+    threads: BTreeMap<ThreadKey, ThreadStatus<RunningLog<ThreadLog>>>,
+    tasks: JoinSet<TaskWarnings>,
 }
 
 /// Every log of the running server.
@@ -69,11 +69,11 @@ pub struct RunningLogs {
 }
 
 /// How a log's tasks begin: with the log as the start loaded it, or with
-/// the load of a new thread's log, which its writer runs at its first
+/// the loader of a new thread's log, which its writer runs at its first
 /// message.
 enum LogStart<L: Folds> {
     Loaded(LoadedLog<L>),
-    NotLoaded(Load<L>),
+    NotLoaded(Loader<L>),
 }
 
 /// Starts the two tasks of the log `log` at `place` and returns the log's
@@ -87,14 +87,14 @@ fn start_log_tasks<L: Folds>(
     place: PathBuf,
     log: L,
     start: LogStart<L>,
-    tasks: &mut JoinSet<TaskEnd>,
+    tasks: &mut JoinSet<TaskWarnings>,
     panicked: &mpsc::UnboundedSender<()>,
 ) -> RunningLog<L> {
     let (file, projection_start, offset) = match start {
         LogStart::Loaded(l) => {
             let offset = l.projection.offset();
             (
-                WriterFile::Open(l.open),
+                WriterLog::Open(l.open),
                 ProjectionStart::Loaded {
                     projection: l.projection,
                     state: l.state,
@@ -108,43 +108,43 @@ fn start_log_tasks<L: Folds>(
         LogStart::NotLoaded(load) => {
             let (handover, received) = oneshot::channel();
             (
-                WriterFile::NotLoaded { load, handover },
+                WriterLog::Unloaded { load, handover },
                 ProjectionStart::AwaitLoad(received),
                 0,
             )
         }
     };
     let (appends, appends_received) = mpsc::unbounded_channel();
-    let (asks, asks_received) = mpsc::unbounded_channel();
+    let (queries, queries_received) = mpsc::unbounded_channel();
     let (synced, synced_followed) = watch::channel(offset);
-    let (folded, folded_followed) = watch::channel(Folded {
+    let (folded, folded_followed) = watch::channel(Watermark {
         offset,
-        failed: None,
+        error: None,
     });
     tasks.spawn(run_writer(
         place,
         log,
         file,
-        WriterEnds {
+        WriterChannels {
             appends: appends_received,
             synced,
             folded: folded_followed.clone(),
-            asks: asks.clone(),
-            notice: PanicNotice(panicked.clone()),
+            queries: queries.clone(),
+            guard: PanicGuard(panicked.clone()),
         },
     ));
     tasks.spawn(run_projection(
         projection_start,
-        ProjectionEnds {
+        ProjectionChannels {
             synced: synced_followed,
-            asks: asks_received,
+            queries: queries_received,
             folded,
-            notice: PanicNotice(panicked.clone()),
+            guard: PanicGuard(panicked.clone()),
         },
     ));
     RunningLog {
         appends,
-        asks,
+        queries,
         folded: folded_followed,
     }
 }
@@ -169,14 +169,14 @@ pub fn start_running(
     let mut threads = BTreeMap::new();
     for (t, s) in l.threads {
         let running = match s {
-            StandingOrDamaged::Standing(log) => StandingOrDamaged::Standing(start_log_tasks(
+            ThreadStatus::Ok(log) => ThreadStatus::Ok(start_log_tasks(
                 log.open.place().to_path_buf(),
                 ThreadLog(t.clone()),
                 LogStart::Loaded(log),
                 &mut tasks,
                 &panicked,
             )),
-            StandingOrDamaged::Damaged(e) => StandingOrDamaged::Damaged(e),
+            ThreadStatus::Damaged(e) => ThreadStatus::Damaged(e),
         };
         threads.insert(t, running);
     }
@@ -195,7 +195,7 @@ pub fn start_running(
 /// Loads the log of the new thread `t` in `data_folder` through
 /// `load_thread`, and opens a fresh projection's log where the folder holds
 /// none, as after a claim.
-fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<Loaded<ThreadLog>, Damage> {
+fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<Loaded<ThreadLog>, LoadError> {
     match load_thread(data_folder, t) {
         // A log that is not there has nothing to cut, and the open makes it.
         // Its state is `None`, because no event of it started the thread
@@ -209,12 +209,12 @@ fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<Loaded<ThreadLog
             cut: None,
             missing: Vec::new(),
         })
-        .map_err(|error| Damage {
+        .map_err(|error| LoadError {
             error,
             missing: Vec::new(),
         }),
         FoundThread::Loaded { log, cut, missing } => Ok(Loaded { log, cut, missing }),
-        FoundThread::Failed { error, missing } => Err(Damage { error, missing }),
+        FoundThread::Failed { error, missing } => Err(LoadError { error, missing }),
     }
 }
 
@@ -227,10 +227,8 @@ fn handles_of(
 ) -> Result<Option<RunningLog<ThreadLog>>, AppendError> {
     match l.threads.get(t) {
         None => Ok(None),
-        Some(StandingOrDamaged::Standing(r)) => Ok(Some(r.clone())),
-        Some(StandingOrDamaged::Damaged(_)) => {
-            Err(AppendError::ThreadDamaged { thread: t.clone() })
-        }
+        Some(ThreadStatus::Ok(r)) => Ok(Some(r.clone())),
+        Some(ThreadStatus::Damaged(_)) => Err(AppendError::ThreadDamaged { thread: t.clone() }),
     }
 }
 
@@ -245,20 +243,20 @@ async fn append<L: Folds>(l: RunningLog<L>, w: Write<L>) -> Result<Recorded, App
     //    means that the server stopped. The writer runs the message to its
     //    end also where this caller leaves.
     // 2. We wait for the writer's reply, the event and the offset after it.
-    // 3. We wait until the projection's folded offset covers that offset,
+    // 3. We wait until the projection's watermark reached that offset,
     //    and take a failure of its read that stands.
 
     // 1. send the write
     let RunningLog {
         appends,
-        asks,
+        queries,
         mut folded,
     } = l;
     // This caller's handle of the projection's mailbox goes at once. At a
     // close, the writer's own handle of that mailbox goes when the writer
     // ends, and then nothing of this caller keeps the mailbox open while it
     // waits.
-    drop(asks);
+    drop(queries);
     let (reply, replied) = oneshot::channel();
     appends
         .send(Append { write: w, reply })
@@ -272,12 +270,12 @@ async fn append<L: Folds>(l: RunningLog<L>, w: Write<L>) -> Result<Recorded, App
 
     // 3. wait for the projection
     let reached = folded
-        .wait_for(|f| f.covers(end))
+        .wait_for(|f| f.reached(end))
         .await
         .map_err(|_| AppendError::Stopped)?;
     // A failure that stands beside an offset past the event came from a
     // later read, and the event was folded before it.
-    match &reached.failed {
+    match &reached.error {
         Some(e) if reached.offset < end => Err(AppendError::Read(e.clone())),
         _ => Ok(recorded),
     }
@@ -332,7 +330,7 @@ impl RunningLogs {
             return Ok(r);
         }
         let (data_folder, key) = (self.data_folder.clone(), t.clone());
-        let load: Load<ThreadLog> = Box::new(move || load_new_thread(&data_folder, &key));
+        let load: Loader<ThreadLog> = Box::new(move || load_new_thread(&data_folder, &key));
         let r = start_log_tasks(
             thread_log_place(&self.data_folder, t),
             ThreadLog(t.clone()),
@@ -342,8 +340,7 @@ impl RunningLogs {
         );
         // The entry stays where the load fails later. The writer then
         // refuses every event of the thread with `ThreadDamaged`.
-        l.threads
-            .insert(t.clone(), StandingOrDamaged::Standing(r.clone()));
+        l.threads.insert(t.clone(), ThreadStatus::Ok(r.clone()));
         Ok(r)
     }
 
@@ -429,7 +426,7 @@ impl RunningLogs {
     /// Takes every handle out of the running logs and returns the set of
     /// every task. Each writer's mailbox closes once no append holds it, and
     /// a projection's mailbox once its writer ended too.
-    pub fn close(&self) -> JoinSet<TaskEnd> {
+    pub fn close(&self) -> JoinSet<TaskWarnings> {
         self.locked().take().map_or_else(JoinSet::new, |l| l.tasks)
     }
 }

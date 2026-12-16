@@ -23,11 +23,11 @@ use crate::folders::{
     server_record_place, thread_folder, write_whole,
 };
 use crate::log::{KATAI_VERSION, LogError};
-use crate::running::shared::{LogWarning, Panicked, TaskEnd, join_every};
+use crate::running::messages::{LogWarning, Panicked, TaskWarnings, join_all_tasks};
 use crate::running::{RunningLogs, start_running};
 use crate::settings::{Settings, SettingsError, read_settings};
 use crate::state::{
-    CutLog, LoadedLogs, MissingFileOf, StandingOrDamaged, StartReport, StateError, load_logs,
+    CutLog, LoadedLogs, MissingFileOf, StartReport, StateError, ThreadStatus, load_logs,
 };
 
 #[cfg(test)]
@@ -175,8 +175,8 @@ fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<Strin
     let cuts = r.cuts.iter().map(cut_warning);
     let missing = r.missing.iter().map(missing_warning);
     let damaged = l.threads.iter().filter_map(|(t, s)| match s {
-        StandingOrDamaged::Damaged(e) => Some(damaged_warning(t, e)),
-        StandingOrDamaged::Standing(_) => None,
+        ThreadStatus::Damaged(e) => Some(damaged_warning(t, e)),
+        ThreadStatus::Ok(_) => None,
     });
     let without_thread = r.folders_without_thread.iter().map(|t| {
         format!(
@@ -333,7 +333,7 @@ impl Error for RunError {
 /// What a run ended with: a warning for each thing that the tasks of the
 /// logs left for the user, and the outcome of the stop.
 #[derive(Debug)]
-pub struct Ended {
+pub struct RunOutcome {
     pub warnings: Vec<String>,
     pub outcome: Result<(), RunError>,
 }
@@ -342,10 +342,10 @@ pub struct Ended {
 /// the start has one of its kind.
 fn task_warning(w: &LogWarning) -> String {
     match w {
-        LogWarning::CutAtLoad(c) => cut_warning(c),
+        LogWarning::TruncatedAtLoad(c) => cut_warning(c),
         LogWarning::MissingAtLoad(m) => missing_warning(m),
         LogWarning::DamagedAtLoad { thread, error } => damaged_warning(thread, error),
-        LogWarning::CutFailed {
+        LogWarning::TruncateFailed {
             place,
             synced,
             error,
@@ -356,13 +356,17 @@ fn task_warning(w: &LogWarning) -> String {
     }
 }
 
-/// Returns the end of a run. Each `LogWarning` that the tasks left in
-/// `ends` gives a warning, in the words of the start's warnings. Where the
-/// tasks panicked, `panics` holds their texts, and the outcome is `Task`
-/// with every panic, and with `stopped` beside them where the serve or the
-/// stop failed. Otherwise the outcome is `stopped`.
-fn ended_of(ends: Vec<TaskEnd>, panics: Vec<Panicked>, stopped: Result<(), RunError>) -> Ended {
-    let warnings = ends
+/// Returns the outcome of a run. Each `LogWarning` that the tasks left in
+/// `task_warnings` gives a warning, in the words of the start's warnings.
+/// Where the tasks panicked, `panics` holds their texts, and the outcome is
+/// `Task` with every panic, and with `stopped` beside them where the serve
+/// or the stop failed. Otherwise the outcome is `stopped`.
+fn outcome_of(
+    task_warnings: Vec<TaskWarnings>,
+    panics: Vec<Panicked>,
+    stopped: Result<(), RunError>,
+) -> RunOutcome {
+    let warnings = task_warnings
         .into_iter()
         .flat_map(|e| e.0)
         .map(|w| task_warning(&w))
@@ -376,7 +380,7 @@ fn ended_of(ends: Vec<TaskEnd>, panics: Vec<Panicked>, stopped: Result<(), RunEr
             stop: stopped.err().map(Box::new),
         }),
     };
-    Ended { warnings, outcome }
+    RunOutcome { warnings, outcome }
 }
 
 /// Serves the started server until `stop` resolves or a task of a log
@@ -385,7 +389,10 @@ fn ended_of(ends: Vec<TaskEnd>, panics: Vec<Panicked>, stopped: Result<(), RunEr
 /// nothing. Returns the warnings of the tasks beside the outcome, which is
 /// `Listener` where the listener cannot be handed to the runtime, `Task`
 /// where a task panicked, and `Stop` where `stop` resolves to an error.
-pub async fn run(s: Started, stop: impl Future<Output = io::Result<()>> + Send + 'static) -> Ended {
+pub async fn run(
+    s: Started,
+    stop: impl Future<Output = io::Result<()>> + Send + 'static,
+) -> RunOutcome {
     // We start the tasks of the logs, serve until `stop` resolves or a task
     // of a log panics, and let a new server in only once every task ended
     // and so closed its log.
@@ -403,7 +410,7 @@ pub async fn run(s: Started, stop: impl Future<Output = io::Result<()>> + Send +
     //    then give the data folder's lock back (ADR-7). After the serve, a
     //    connection's task may still hold a copy of the router's state, and
     //    an append that it makes then gets `Stopped`.
-    // 5. We return the end of the run, with the warnings that the tasks
+    // 5. We return the outcome of the run, with the warnings that the tasks
     //    left and every panic.
 
     let Started {
@@ -421,7 +428,7 @@ pub async fn run(s: Started, stop: impl Future<Output = io::Result<()>> + Send +
     let listener = match handed {
         Ok(l) => l,
         Err(e) => {
-            return Ended {
+            return RunOutcome {
                 warnings: Vec::new(),
                 outcome: Err(RunError::Listener(e)),
             };
@@ -453,10 +460,10 @@ pub async fn run(s: Started, stop: impl Future<Output = io::Result<()>> + Send +
         .await;
 
     // 4. close the mailboxes, join the tasks, then unlock
-    let (ends, panics) = join_every(logs.close()).await;
+    let (task_warnings, panics) = join_all_tasks(logs.close()).await;
     drop(lock);
 
-    // 5. return the end of the run
+    // 5. return the outcome of the run
     // A stop by a panic sends no outcome, and it counts as a stop without
     // error. A failed serve would drop the outcome of `stop`, but the serve
     // returns no error on tokio's listener, as the note above the serve
@@ -464,5 +471,5 @@ pub async fn run(s: Started, stop: impl Future<Output = io::Result<()>> + Send +
     let stopped = served
         .map_err(RunError::Listener)
         .and_then(|()| stopped.try_recv().unwrap_or(Ok(())).map_err(RunError::Stop));
-    ended_of(ends, panics, stopped)
+    outcome_of(task_warnings, panics, stopped)
 }

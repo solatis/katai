@@ -139,7 +139,7 @@ impl Folds for ThreadLog {
 }
 
 /// Returns the number that the next thread of `repository` asks for: one
-/// more than the highest of the `known` threads, the standing ones and the
+/// more than the highest of the `known` threads, the usable ones and the
 /// damaged ones, and 1 for a repository without a thread.
 pub fn next_thread_number<'a>(
     known: impl IntoIterator<Item = &'a ThreadKey>,
@@ -344,16 +344,16 @@ fn missing_at(place: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileOf> {
         .collect()
 }
 
-/// A thread as the start or the running server holds it: standing, with
-/// what it holds, or damaged, with the error that damaged it. A damaged
-/// thread takes no command (ADR-5). At the start a standing thread holds
-/// its loaded log, whose events started it. While the server runs, a
-/// standing thread holds the handles of its log's tasks. Its log may then
+/// The status of a thread as the start or the running server holds it:
+/// usable, with what it holds, or damaged, with the error that damaged it.
+/// A damaged thread takes no command (ADR-5). At the start a usable thread
+/// holds its loaded log, whose events started it. While the server runs, a
+/// usable thread holds the handles of its log's tasks. Its log may then
 /// hold no event that starts it, as after a claim or a first event that
 /// failed.
 #[derive(Debug)]
-pub enum StandingOrDamaged<T> {
-    Standing(T),
+pub enum ThreadStatus<T> {
+    Ok(T),
     /// The error names the file, and for a line that cannot be read, the
     /// line and why.
     Damaged(LogError),
@@ -366,7 +366,7 @@ pub struct LoadedLogs {
     /// Each thread that was started, or whose log cannot be read. A
     /// thread's folder whose log holds no thread started is no thread
     /// here.
-    pub threads: BTreeMap<ThreadKey, StandingOrDamaged<LoadedLog<ThreadLog>>>,
+    pub threads: BTreeMap<ThreadKey, ThreadStatus<LoadedLog<ThreadLog>>>,
 }
 
 /// What a start found that the user should know: each end that it cut,
@@ -492,7 +492,7 @@ fn with_thread(
         // the user runs the newer katai, which reads the thread. The files
         // that a read found missing are still reported.
         FoundThread::Failed { error, missing } => {
-            l.threads.insert(t, StandingOrDamaged::Damaged(error));
+            l.threads.insert(t, ThreadStatus::Damaged(error));
             (None, missing)
         }
         // A log whose events start no thread, as one that was cut back to
@@ -500,7 +500,7 @@ fn with_thread(
         // its folder.
         FoundThread::Loaded { log, cut, missing } => {
             if log.state.is_some() {
-                l.threads.insert(t, StandingOrDamaged::Standing(log));
+                l.threads.insert(t, ThreadStatus::Ok(log));
             } else {
                 r.folders_without_thread.push(t);
             }

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use tokio::sync::oneshot;
 
-use super::shared::{Folded, ProjectionEnds, TaskEnd, run_blocking};
+use super::messages::{ProjectionChannels, TaskWarnings, Watermark, run_blocking};
 use crate::log::LogError;
 use crate::state::{Folds, Projection, catch_up};
 
@@ -44,14 +44,14 @@ fn fold<L: Folds>(p: Projection<L>, s: L::State) -> (Projection<L>, L::State, Op
 /// offset, which the next start reads.
 pub async fn run_projection<L: Folds>(
     start: ProjectionStart<L>,
-    ends: ProjectionEnds<L>,
-) -> TaskEnd {
-    let ProjectionEnds {
+    channels: ProjectionChannels<L>,
+) -> TaskWarnings {
+    let ProjectionChannels {
         mut synced,
-        mut asks,
+        mut queries,
         folded,
-        notice: _notice,
-    } = ends;
+        guard: _guard,
+    } = channels;
     // A new thread's writer loads the log and hands the projection and its
     // state over, so one function loads a thread's log at the start and at
     // run time. Until then the projection publishes offset 0, and its
@@ -66,20 +66,20 @@ pub async fn run_projection<L: Folds>(
                 synced.borrow_and_update();
                 loaded
             }
-            Err(_) => return TaskEnd::default(),
+            Err(_) => return TaskWarnings::default(),
         },
     };
     // For a handed-over projection this publish tells the writer that the
     // projection holds the load, and the writer writes only after it. For a
     // loaded start it repeats the value that the channel began with.
-    folded.send_replace(Folded {
+    folded.send_replace(Watermark {
         offset: projection.offset(),
-        failed: None,
+        error: None,
     });
-    let (mut following, mut asking) = (true, true);
+    let (mut following, mut answering) = (true, true);
     // A fold and a query never run at once, because the task owns the state
     // alone.
-    while following || asking {
+    while following || answering {
         tokio::select! {
             changed = synced.changed(), if following => {
                 // `changed` fails only once the writer is gone and the last
@@ -96,24 +96,24 @@ pub async fn run_projection<L: Folds>(
                 // The projection and the state move into the blocking call
                 // and come back, so the read and the fold hold no worker and
                 // the state is never copied.
-                let (p, s, failed) = run_blocking(move || fold(projection, state)).await;
+                let (p, s, error) = run_blocking(move || fold(projection, state)).await;
                 (projection, state) = (p, s);
                 // A failed read leaves the projection and the state as they
                 // were, and the failure is published.
-                folded.send_replace(Folded {
+                folded.send_replace(Watermark {
                     offset: projection.offset(),
-                    failed: failed.map(Arc::new),
+                    error: error.map(Arc::new),
                 });
             }
-            ask = asks.recv(), if asking => match ask {
+            received = queries.recv(), if answering => match received {
                 // The answer copies out only what the query asks. A reply
                 // whose asker left is dropped.
-                Some(a) => {
-                    a.reply.send(L::answer(&state, &a.query)).ok();
+                Some(m) => {
+                    m.reply.send(L::answer(&state, &m.query)).ok();
                 }
-                None => asking = false,
+                None => answering = false,
             },
         }
     }
-    TaskEnd::default()
+    TaskWarnings::default()
 }

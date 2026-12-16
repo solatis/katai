@@ -21,9 +21,9 @@ use crate::state::tests::{
     write_log,
 };
 use crate::state::{Repository, RootQuery, ThreadQuery, claim_thread, load_logs};
+use messages::{LogWarning, Panicked, join_all_tasks, query};
 use proptest::prelude::*;
 use proptest::sample::Index;
-use shared::{LogWarning, Panicked, ask, join_every};
 use std::collections::BTreeSet;
 use std::fs;
 #[cfg(unix)]
@@ -56,9 +56,12 @@ fn seen(name: &str) -> RepositorySeen {
 }
 
 /// Returns the mailbox of the projection of the running thread `t`.
-fn thread_asks(logs: &RunningLogs, t: &ThreadKey) -> mpsc::UnboundedSender<Ask<ThreadLog>> {
+fn thread_queries(
+    logs: &RunningLogs,
+    t: &ThreadKey,
+) -> mpsc::UnboundedSender<QueryMessage<ThreadLog>> {
     match logs.lookup(t) {
-        Ok(Some(r)) => r.asks,
+        Ok(Some(r)) => r.queries,
         _ => panic!("thread {t:?} runs no tasks"),
     }
 }
@@ -84,17 +87,17 @@ fn latest_seen(events: &[Recorded], name: &str) -> Option<Repository> {
     })
 }
 
-/// Checks that the projection of the root log, whose mailbox is `asks`,
+/// Checks that the projection of the root log, whose mailbox is `queries`,
 /// answers each repository of `names` as the latest of `events` names it.
 fn check_root(
     rt: &Runtime,
-    asks: &mpsc::UnboundedSender<Ask<RootLog>>,
+    queries: &mpsc::UnboundedSender<QueryMessage<RootLog>>,
     names: &[String],
     events: &[Recorded],
 ) -> Result<(), TestCaseError> {
     for n in names {
         let answer = rt
-            .block_on(ask(asks, RootQuery::Repository(n.clone())))
+            .block_on(query(queries, RootQuery::Repository(n.clone())))
             .unwrap();
         prop_assert_eq!(answer, latest_seen(events, n));
     }
@@ -111,7 +114,7 @@ fn check_threads(
     for (t, stream) in streams {
         if let Some(first) = stream.first() {
             let answer = rt
-                .block_on(ask(&thread_asks(logs, t), ThreadQuery::Started))
+                .block_on(query(&thread_queries(logs, t), ThreadQuery::Started))
                 .unwrap();
             prop_assert_eq!(answer.map(|s| s.started), Some(first.id));
         }
@@ -137,11 +140,11 @@ proptest! {
         // and the part that is appended through the running logs.
         //
         // 1. It writes the first part of each log, starts the running logs
-        //    on them, and asks every projection of a log on the disk.
+        //    on them, and queries every projection of a log on the disk.
         // 2. It appends and awaits every event of the appended part but the
         //    last of each log, and also the first one of each thread whose
         //    log holds none yet, so that every thread's tasks run.
-        // 3. It asks every projection again.
+        // 3. It queries every projection again.
         // 4. It sends the last event of each log that has one left, polls
         //    each append once so that its message is sent, drops it, and
         //    closes at once.
@@ -150,7 +153,7 @@ proptest! {
         //    messages of the dropped appends, which waited in the mailboxes
         //    at the close, landed too.
 
-        // 1. start on the first part and ask
+        // 1. start on the first part and query
         let tmp = TempDir::new().unwrap();
         let data = tmp.path().join("data");
         // The list of indexes holds one at least, so it always gives a
@@ -178,8 +181,8 @@ proptest! {
         let rt = Runtime::new().unwrap();
         let (logs, _panicked) = started(&rt, &data);
         let names: Vec<String> = repositories_of(&repositories).into_keys().collect();
-        let root_asks = logs.root().unwrap().asks;
-        check_root(&rt, &root_asks, &names, &on_disk)?;
+        let root_queries = logs.root().unwrap().queries;
+        check_root(&rt, &root_queries, &names, &on_disk)?;
         let on_disk_streams: Vec<_> =
             thread_parts.iter().map(|(t, first, _)| (t.clone(), first.clone())).collect();
         check_threads(&rt, &logs, &on_disk_streams)?;
@@ -220,8 +223,8 @@ proptest! {
             streams.push((t, stream));
         }
 
-        // 3. ask every projection again
-        check_root(&rt, &root_asks, &names, &root_events)?;
+        // 3. query every projection again
+        check_root(&rt, &root_queries, &names, &root_events)?;
         check_threads(&rt, &logs, &streams)?;
 
         // 4. send the last, drop and close
@@ -251,15 +254,15 @@ proptest! {
         });
         // A projection ends only once every handle of its mailbox is gone,
         // the test's own included.
-        drop(root_asks);
+        drop(root_queries);
         let tasks = logs.close();
 
         // 5. join and append after the close
-        let (ends, panics) = rt.block_on(join_every(tasks));
+        let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
         prop_assert!(panics.is_empty(), "{panics:?}");
-        // No load cut or damaged anything, and no cut is owed, so no task
-        // leaves a warning.
-        prop_assert!(ends.iter().all(|e| e.0.is_empty()), "{ends:?}");
+        // No load cut or damaged anything, and no truncation is pending, so
+        // no task leaves a warning.
+        prop_assert!(warnings.iter().all(|e| e.0.is_empty()), "{warnings:?}");
         let after = rt.block_on(logs.append_root(seen("after"), an_origin()));
         prop_assert!(matches!(after, Err(AppendError::Stopped)), "{after:?}");
 
@@ -301,7 +304,7 @@ fn a_check_reaches_the_write_with_the_state_before_it_on_disk() {
         remote: a.remote,
     };
     assert_eq!(*answered.lock().unwrap(), Some(Some(expected)));
-    rt.block_on(join_every(logs.close()));
+    rt.block_on(join_all_tasks(logs.close()));
     assert_eq!(line_count(&root_log_place(tmp.path())), 2);
 }
 
@@ -378,7 +381,7 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
     //    be read, and makes an append fail on a taken place, so the cut
     //    fails.
     // 5. It appends again while the log may only be read, and the append
-    //    fails at the cut that the failed append of step 4 left owed.
+    //    fails at the cut that the failed append of step 4 left pending.
     // 6. It gives the log its rights back, appends, and checks that the new
     //    line follows the line of step 3.
     // 7. It leaves bytes again and makes the cut fail, closes, and checks
@@ -412,7 +415,7 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
         [after_first, second.to_line().unwrap()].concat()
     );
     let answer = rt
-        .block_on(ask(&thread_asks(&logs, &t), ThreadQuery::Started))
+        .block_on(query(&thread_queries(&logs, &t), ThreadQuery::Started))
         .unwrap();
     // The writer cut the whole line of step 2 before the projection could
     // read it, so the thread holds the id of step 1.
@@ -457,13 +460,13 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
     append_bytes(&place, HALF_A_LINE);
     read_only(&place);
     fail_on_a_taken_place(&rt, &logs, data, &t, 3);
-    let (ends, panics) = rt.block_on(join_every(logs.close()));
+    let (warnings, panics) = rt.block_on(join_all_tasks(logs.close()));
     assert!(panics.is_empty(), "{panics:?}");
-    let cuts_failed: Vec<_> = ends
+    let cuts_failed: Vec<_> = warnings
         .iter()
         .flat_map(|e| &e.0)
         .filter_map(|w| match w {
-            LogWarning::CutFailed { place, synced, .. } => Some((place.clone(), *synced)),
+            LogWarning::TruncateFailed { place, synced, .. } => Some((place.clone(), *synced)),
             _ => None,
         })
         .collect();
@@ -483,7 +486,7 @@ fn a_failed_cut_names_the_offset_that_a_load_reached_on_disk() {
     //    start, and the first event of thread 2 loads that log and fails
     //    before its line, so the cut after it finds nothing to cut.
     // 3. For each log, it leaves half a line, lets the log only be read,
-    //    and makes an append fail, so the cut fails and stays owed.
+    //    and makes an append fail, so the cut fails and stays pending.
     // 4. It closes, and checks that the stop names each log at the offset
     //    that its load reached.
 
@@ -536,13 +539,13 @@ fn a_failed_cut_names_the_offset_that_a_load_reached_on_disk() {
     }
 
     // 4. close and read the offsets
-    let (ends, panics) = rt.block_on(join_every(logs.close()));
+    let (warnings, panics) = rt.block_on(join_all_tasks(logs.close()));
     assert!(panics.is_empty(), "{panics:?}");
-    let mut cuts_failed: Vec<_> = ends
+    let mut cuts_failed: Vec<_> = warnings
         .iter()
         .flat_map(|e| &e.0)
         .filter_map(|w| match w {
-            LogWarning::CutFailed { place, synced, .. } => Some((place.clone(), *synced)),
+            LogWarning::TruncateFailed { place, synced, .. } => Some((place.clone(), *synced)),
             _ => None,
         })
         .collect();
@@ -564,9 +567,9 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     let (logs, _panicked) = started(&rt, &data);
     rt.block_on(logs.append_root(seen("a"), an_origin()))
         .unwrap();
-    let root_asks = logs.root().unwrap().asks;
+    let root_queries = logs.root().unwrap().queries;
     let answer = |name: &str| {
-        rt.block_on(ask(&root_asks, RootQuery::Repository(name.to_owned())))
+        rt.block_on(query(&root_queries, RootQuery::Repository(name.to_owned())))
             .unwrap()
     };
     let mut ran = false;
@@ -620,23 +623,23 @@ fn refused(r: &Result<Recorded, AppendError>) -> Option<Refused> {
 /// A warning that the tasks of the logs leave, without what it carries.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Warned {
-    CutAtLoad,
+    TruncatedAtLoad,
     MissingAtLoad,
     DamagedAtLoad,
-    CutFailed,
+    TruncateFailed,
 }
 
-/// Returns the kind of each warning of `ends`, sorted, because the tasks
+/// Returns the kind of each warning of `warnings`, sorted, because the tasks
 /// end in an order that the scheduler decides.
-fn warned(ends: &[TaskEnd]) -> Vec<Warned> {
-    let mut kinds: Vec<_> = ends
+fn warned(warnings: &[TaskWarnings]) -> Vec<Warned> {
+    let mut kinds: Vec<_> = warnings
         .iter()
         .flat_map(|e| &e.0)
         .map(|w| match w {
-            LogWarning::CutAtLoad(_) => Warned::CutAtLoad,
+            LogWarning::TruncatedAtLoad(_) => Warned::TruncatedAtLoad,
             LogWarning::MissingAtLoad(_) => Warned::MissingAtLoad,
             LogWarning::DamagedAtLoad { .. } => Warned::DamagedAtLoad,
-            LogWarning::CutFailed { .. } => Warned::CutFailed,
+            LogWarning::TruncateFailed { .. } => Warned::TruncateFailed,
         })
         .collect();
     kinds.sort();
@@ -754,7 +757,8 @@ fn refused_rows() -> Vec<RefusedRow> {
         },
         // The read finds the gone file, and the cut of the half line fails
         // after it. A cut that fails at a load damages the thread, and
-        // `CutFailed` names only a cut that a writer still owes at the stop.
+        // `TruncateFailed` names only a truncation that a writer still has
+        // pending at the stop.
         RefusedRow {
             name: "a first event whose log cannot be cut",
             before: nothing,
@@ -819,9 +823,9 @@ fn each_refused_append_fails_with_its_case_on_disk() {
         assert_eq!(fs::read(&place).ok(), bytes, "{name}");
         let tasks = logs.close();
         assert_eq!(tasks.len(), row.tasks, "{name}");
-        let (ends, panics) = rt.block_on(join_every(tasks));
+        let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
         assert!(panics.is_empty(), "{name}: {panics:?}");
-        assert_eq!(warned(&ends), row.warnings, "{name}");
+        assert_eq!(warned(&warnings), row.warnings, "{name}");
     }
 }
 
@@ -857,17 +861,17 @@ fn two_first_events_load_a_log_that_is_already_there_once_on_disk() {
         .collect();
     assert_eq!(written, appended);
     let answer = rt
-        .block_on(ask(&thread_asks(&logs, &t), ThreadQuery::Started))
+        .block_on(query(&thread_queries(&logs, &t), ThreadQuery::Started))
         .unwrap();
     assert_eq!(answer.map(|s| s.started), Some(there.id));
     let tasks = logs.close();
     // The root log's two tasks and the thread's two.
     assert_eq!(tasks.len(), 4);
-    let (ends, panics) = rt.block_on(join_every(tasks));
+    let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
     assert!(panics.is_empty(), "{panics:?}");
     assert_eq!(
-        warned(&ends),
-        vec![Warned::CutAtLoad, Warned::MissingAtLoad]
+        warned(&warnings),
+        vec![Warned::TruncatedAtLoad, Warned::MissingAtLoad]
     );
 }
 
@@ -883,7 +887,7 @@ fn a_task_that_panics_sends_its_notice_and_its_text_on_disk() {
     // The writer's panic drops the message with its reply.
     assert!(matches!(failed, Err(AppendError::Stopped)), "{failed:?}");
     assert_eq!(rt.block_on(panicked.recv()), Some(()));
-    let (_, panics) = rt.block_on(join_every(logs.close()));
+    let (_, panics) = rt.block_on(join_all_tasks(logs.close()));
     let texts: Vec<_> = panics.into_iter().map(|Panicked(p)| p).collect();
     assert_eq!(texts, vec!["the test's write panics".to_owned()]);
 }

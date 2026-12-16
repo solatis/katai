@@ -36,7 +36,7 @@ pub(crate) struct Serving {
     // runtime drops last and waits for its blocking tasks, which can then
     // finish, so the test does not hang.
     send_stop: std::sync::mpsc::Sender<io::Result<()>>,
-    served: tokio::task::JoinHandle<Ended>,
+    served: tokio::task::JoinHandle<RunOutcome>,
     runtime: Runtime,
 }
 
@@ -68,7 +68,7 @@ pub(crate) fn serve_in_background(s: Started) -> Serving {
 impl Serving {
     /// Stops the server with the outcome `o` that the stop future gives,
     /// and returns what `run` returned.
-    pub(crate) fn stop(self, o: io::Result<()>) -> Ended {
+    pub(crate) fn stop(self, o: io::Result<()>) -> RunOutcome {
         let Self {
             send_stop,
             served,
@@ -341,13 +341,13 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
     }
 }
 
-/// The place of the log that the warnings of `an_end_of_every_kind` name.
+/// The place of the log that the warnings of `warnings_of_every_kind` name.
 const WARNED_LOG: &str = "/data/repos/feed-518cce/threads/00001/events.jsonl";
 
-/// Returns a task's end that holds one warning of each kind, and the words
+/// Returns the warnings of a task, one of each kind, and the words
 /// that the start's warnings give the first three, in their order. The
 /// fourth, of a cut that failed at the stop, has no warning of the start.
-fn an_end_of_every_kind() -> (TaskEnd, Vec<String>) {
+fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
     use crate::event::EventId;
     use crate::event::FilePath;
     use crate::log::{Cut, MissingFile};
@@ -378,20 +378,20 @@ fn an_end_of_every_kind() -> (TaskEnd, Vec<String>) {
         missing_warning(&missing),
         damaged_warning(&t, &refused()),
     ];
-    let end = TaskEnd(vec![
-        LogWarning::CutAtLoad(cut),
+    let warnings = TaskWarnings(vec![
+        LogWarning::TruncatedAtLoad(cut),
         LogWarning::MissingAtLoad(missing),
         LogWarning::DamagedAtLoad {
             thread: t,
             error: refused(),
         },
-        LogWarning::CutFailed {
+        LogWarning::TruncateFailed {
             place: place.clone(),
             synced: 42,
             error: refused(),
         },
     ]);
-    (end, words)
+    (warnings, words)
 }
 
 /// What the end of a run says of its outcome, without what it carries.
@@ -404,7 +404,7 @@ enum Outcome {
 }
 
 /// Says what the outcome `o` of the end of a run is.
-fn outcome_of(o: Result<(), RunError>) -> Outcome {
+fn outcome_kind(o: Result<(), RunError>) -> Outcome {
     match o {
         Ok(()) => Outcome::Stopped,
         Err(RunError::Stop(_)) => Outcome::StopFailed,
@@ -423,16 +423,16 @@ proptest::proptest! {
         stop_failed in proptest::bool::ANY,
         end_count in 0usize..3,
     ) {
-        let (ends, words): (Vec<_>, Vec<_>) = (0..end_count).map(|_| an_end_of_every_kind()).unzip();
+        let (task_warnings, words): (Vec<_>, Vec<_>) = (0..end_count).map(|_| warnings_of_every_kind()).unzip();
         let stopped = if stop_failed {
             Err(RunError::Stop(io::Error::other("the stop failed")))
         } else {
             Ok(())
         };
         let panics = texts.iter().cloned().map(Panicked).collect();
-        let ended = ended_of(ends, panics, stopped);
+        let ended = outcome_of(task_warnings, panics, stopped);
 
-        // Each end gives its four warnings in order: the first three in the
+        // Each task gives its four warnings in order: the first three in the
         // start's words, and the fourth names the log and the synced offset.
         proptest::prop_assert_eq!(ended.warnings.len(), 4 * end_count);
         for (given, words) in ended.warnings.chunks(4).zip(&words) {
@@ -446,6 +446,6 @@ proptest::proptest! {
             (true, true) => Outcome::StopFailed,
             (false, failed) => Outcome::Panicked(texts, failed),
         };
-        proptest::prop_assert_eq!(outcome_of(ended.outcome), expected);
+        proptest::prop_assert_eq!(outcome_kind(ended.outcome), expected);
     }
 }

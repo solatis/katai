@@ -140,10 +140,8 @@ pub(crate) fn started_ids(l: &LoadedLogs) -> BTreeMap<ThreadKey, Option<EventId>
     l.threads
         .iter()
         .map(|(key, t)| match t {
-            StandingOrDamaged::Standing(log) => {
-                (key.clone(), log.state.as_ref().map(|t| t.started))
-            }
-            StandingOrDamaged::Damaged(_) => (key.clone(), None),
+            ThreadStatus::Ok(log) => (key.clone(), log.state.as_ref().map(|t| t.started)),
+            ThreadStatus::Damaged(_) => (key.clone(), None),
         })
         .collect()
 }
@@ -453,11 +451,11 @@ fn thread_rows() -> Vec<ThreadRow> {
 /// Says what the loaded logs `l` of a start hold of the thread `t`.
 fn stands(l: &LoadedLogs, t: &ThreadKey) -> Stands {
     match l.threads.get(t) {
-        Some(StandingOrDamaged::Standing(_)) => Stands::Standing,
-        Some(StandingOrDamaged::Damaged(LogError::UnreadableLine { line, .. })) => {
+        Some(ThreadStatus::Ok(_)) => Stands::Standing,
+        Some(ThreadStatus::Damaged(LogError::UnreadableLine { line, .. })) => {
             Stands::DamagedAtLine(*line)
         }
-        Some(StandingOrDamaged::Damaged(_)) => Stands::Damaged,
+        Some(ThreadStatus::Damaged(_)) => Stands::Damaged,
         None => Stands::Absent,
     }
 }
