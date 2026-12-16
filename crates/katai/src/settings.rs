@@ -33,13 +33,6 @@ fn with_section(section: &str, name: &str) -> String {
     format!("{section}.{name}")
 }
 
-/// When a change of a key holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TakesEffect {
-    AtOnce,
-    AtNextStart,
-}
-
 /// A key of the settings file that the program knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
@@ -63,16 +56,6 @@ impl Key {
     /// Returns the key's name with its section in front, as `server.bind`.
     fn name_with_section(self) -> String {
         with_section(SERVER_SECTION, self.name())
-    }
-
-    /// Says when a change of the key holds (ADR-7).
-    pub fn takes_effect(self) -> TakesEffect {
-        match self {
-            // The server binds once, at its start, and a new address can
-            // cut off the device that changed it.
-            Self::Bind => TakesEffect::AtNextStart,
-            Self::PublicUrl | Self::Hosts => TakesEffect::AtOnce,
-        }
     }
 }
 
