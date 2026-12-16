@@ -64,9 +64,9 @@ pub enum ClientError {
     },
     /// Another process holds the lock of `data_folder`, which the command
     /// tried to take and give back at once, and no server that serves this
-    /// command's API version and data folder answered at `asked`. `asked` is the address that the
-    /// record names, or the address of the settings where there is no
-    /// record.
+    /// command's API version and data folder answered at `asked`. `asked`
+    /// is the address that the record names, or the address of the
+    /// settings where there is no record.
     ServerSilent {
         data_folder: PathBuf,
         asked: SocketAddr,
@@ -250,10 +250,9 @@ fn lock_is_held(data_folder: &Path) -> Result<bool, ClientError> {
     if !lock_file_of(&record_path).exists() {
         return Ok(false);
     }
-    // `try_lock` takes the path of the record and locks the lock
-    // file beside it. `None` means that another process holds the lock.
-    // `Some` holds the lock that this call took, which is given back when
-    // the value drops at the end of the statement.
+    // `try_lock` locks the lock file beside the record. `None` means that
+    // another process holds the lock, and `Some` holds this call's lock,
+    // which is given back when the value drops at the end of the statement.
     Ok(try_lock(&record_path)
         .map_err(ClientError::Folders)?
         .is_none())
