@@ -386,6 +386,8 @@ fn meta_expected(thread: Option<&ThreadKey>, d: &DrawnOrigin) -> Meta {
         agent,
         folder,
         cause,
+        // The version comes from Cargo, so the test does not take the
+        // expected value from the constant that the log writes.
         katai_version: env!("CARGO_PKG_VERSION").to_owned(),
     }
 }
@@ -546,6 +548,8 @@ proptest! {
 /// folder and opens the thread's log, which is not there yet, for writes.
 fn a_thread_log() -> (TempDir, ThreadKey, OpenLog<ThreadLog>) {
     let (tmp, t) = a_claimed_thread();
+    // The log is not there, so it opens at offset 0 and nothing is
+    // truncated, and the test keeps only the open log.
     let log = open_log(&thread_log_path(tmp.path(), &t), ThreadLog(t.clone()), 0)
         .unwrap()
         .0;
