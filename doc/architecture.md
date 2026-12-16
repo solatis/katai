@@ -113,7 +113,9 @@ The files below `<data>` are laid out the same on each system.
 - **The state** is in the server's memory. Each log of events has a
   projection, which reads the log's events from its file into the state,
   from the first line at the start and from where it stopped after each
-  append. There is one log per thread, which lies in the folder of the
+  append. While the server runs, a projection task owns each log's state,
+  and a writer task writes the log
+  ([0017](adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). There is one log per thread, which lies in the folder of the
   thread or the unit beside its documents. There is no database
   ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - **The steps** are a table per stage with the texts of the stage
