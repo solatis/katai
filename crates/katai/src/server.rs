@@ -431,7 +431,7 @@ pub struct Started {
     /// The addresses that katai answers at, which it built at its start, so
     /// that an edit of the settings file changes them only at the next
     /// start (ADR-7).
-    own_addresses: KataiAddresses,
+    addresses: KataiAddresses,
     pub printed_address: String,
     pub warnings: Vec<String>,
 }
@@ -484,7 +484,7 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     let bound = listener.local_addr().map_err(bind_error)?;
 
     // 5. build the addresses
-    let own_addresses = katai_addresses(&s, bound);
+    let addresses = katai_addresses(&s, bound);
 
     // 6. write the record
     let record = ServerRecord {
@@ -502,7 +502,7 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
         warnings: warnings_of(data_folder, &loaded, &report),
         loaded,
         data_folder: data_folder.clone(),
-        own_addresses,
+        addresses,
         printed_address: printed_address(&s, bound),
     })
 }
@@ -645,7 +645,7 @@ pub async fn run(
         listener,
         loaded,
         data_folder,
-        own_addresses,
+        addresses,
         ..
     } = s;
 
@@ -683,7 +683,7 @@ pub async fn run(
     // On tokio's listener, axum's serve tries a failed accept again and
     // returns no error. Its signature still names one, which `Listener`
     // carries.
-    let served = axum::serve(listener, router(Arc::clone(&logs), own_addresses))
+    let served = axum::serve(listener, router(Arc::clone(&logs), addresses))
         .with_graceful_shutdown(shutdown)
         .await;
 
