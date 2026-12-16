@@ -118,9 +118,11 @@ one, and no more than this:
   of the settings
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
 - A name of `hosts` serves on the port that katai bound. A proxy in front
-  of katai on another port or under another host name works only through
-  `public_url`, whose host and port are the address that the browser
-  opens.
+  of katai on another port or under another host name that passes the
+  browser's `Host` on works only through `public_url`, whose host and port
+  are the address that the browser opens. A proxy that replaces the `Host`
+  has to send the loopback name with katai's port, because a name without
+  a port counts on port 80 or 443 alone.
 - A page of katai that sets the referrer policy `no-referrer` makes the
   browser send `Origin: null` with its own requests with side effects,
   which the server refuses. That was read in the Fetch standard and not
