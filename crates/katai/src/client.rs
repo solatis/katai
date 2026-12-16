@@ -104,8 +104,8 @@ impl fmt::Display for ClientError {
             ),
             Self::ServerSilent { data_folder, asked } => write!(
                 f,
-                "the lock of the data folder {} is held and no server of this katai answers \
-                 at {asked}; a server may still be starting, or another command held the lock \
+                "the lock of the data folder {} is held and no server of this katai and data \
+                 folder answers at {asked}; a server may still be starting, or another command held the lock \
                  for a moment; run the command again",
                 data_folder.display()
             ),
