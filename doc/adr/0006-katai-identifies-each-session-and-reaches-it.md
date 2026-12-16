@@ -322,9 +322,9 @@ environment (run). The module does three things:
 2. Where a text came and the session is still idle, it submits the text
    as a prompt, and runs `katai session ack` with that first line and
    the id of the conversation that it submitted to. Where Claude Code
-   drops the prompt, which the outside tool's source says it does after
-   the owner stopped the session until he types again, it runs
-   `katai session nack`. Where the session is no longer idle when the
+   drops the prompt, it runs `katai session nack`. The outside tool's
+   source shows that Claude Code drops a prompt after the owner stopped
+   the session, until the owner types again. Where the session is no longer idle when the
    text comes, it submits nothing and reports nothing, and the reply is
    queued again after its minute. A text that the owner sent now reaches
    the module only while the session is idle, and the module then submits
@@ -392,7 +392,8 @@ start and before it answers any request of an adapter.
 
 - A delivery that is applied from a file is written as an event like
   any report of a delivery, before the server queues again what was leased for
-  more than a minute.
+  more than a minute, so that a reply that the agent already took is not
+  queued and delivered a second time.
 - A change is a fact: the id before, the id after and its time. It is
   one event of the root log
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
@@ -757,9 +758,10 @@ take`. Rejected by the owner: "an agent can never take over a thread
 - Nothing proves an id. Whatever reaches the server can call as any
   session, and no request names the program that the server runs
   ([0015](0015-whoever-reaches-the-server-is-trusted.md)).
-- A report of a delivery that is lost, and not only one that finds no server,
-  delivers the reply a second time. A command of the report that is killed
-  writes no file.
+- A report of a delivery that is lost delivers the reply a second time.
+  A report that finds no server is kept in a file, so a report is lost
+  only where its command is killed before it reaches a server or writes
+  its file.
 - A session that opens a stage of a unit takes the unit's thread, also
   from a session that still works on that unit. The view of the unit
   names the session that holds the thread and the session that called the
