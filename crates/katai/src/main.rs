@@ -146,7 +146,8 @@ fn status_lines(r: &DiscoveredServer) -> String {
 }
 
 /// Runs `katai status` with the folders that `given` names: finds and
-/// greets the server, waiting `HELLO_TIMEOUT` for each response, and prints
+/// greets the server at the address of the settings and, where needed, at
+/// the address of its record, waiting `HELLO_TIMEOUT` for each response, and prints
 /// its lines. Fails where the folders cannot be found or the server cannot
 /// be reached.
 fn status(given: GivenPaths) -> Result<(), Box<dyn Error>> {
