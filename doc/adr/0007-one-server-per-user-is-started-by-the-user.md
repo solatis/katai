@@ -103,9 +103,9 @@ One server per user serves every repository, unit and session of that user
   more familiar with YAML and all my
   applications use that" (owner, 2026-12-08).
 
-  The server answers only under the names that it is set up with: the
-  loopback names, the address of `bind`, the host of `public_url` and
-  each name of `hosts`
+  The server answers only at its own addresses, a host and a port each:
+  the loopback names, the address of `bind` and each name of `hosts` on
+  the port that it bound, and the host and port of `public_url`
   ([0015](0015-whoever-reaches-the-server-is-trusted.md)). katai prescribes no proxy and no tunnel. A proxy in front of the loopback
   port, a bind to an address of a private network, and a tunnel are each
   the user's own setup, and the overview names what each needs.
@@ -150,8 +150,9 @@ One server per user serves every repository, unit and session of that user
   - A list in the settings holds each entry once, and a name twice in
     `hosts` is a mistake. This is revisited when a list needs an entry
     twice (owner, 2026-12-11).
-  - The host of `public_url` counts as a name by itself, and listing it
-    in `hosts` as well is no mistake (owner, 2026-12-11).
+  - The host of `public_url` is an address of katai on the port of
+    `public_url`. Listing it in `hosts` as well is no mistake, and makes
+    katai answer under that host on its own port too (owner, 2026-12-11).
   - Where the settings file is a symbolic link, as into a folder of
     dotfiles, the read and the write use the file that the link points
     to, and the link stays (owner, 2026-12-11).

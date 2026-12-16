@@ -7,16 +7,22 @@ use std::error::Error;
 use std::fmt;
 use std::future::Future;
 use std::io;
-use std::net::{SocketAddr, TcpListener};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process;
+use std::str::FromStr;
 use std::sync::Arc;
 
-use axum::extract::State;
+use axum::extract::{Request, State};
+use axum::http::uri::Authority;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::middleware::{Next, from_fn_with_state};
+use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
+use url::Host;
 
 use crate::folders::{
     FoldersError, HeldLock, KataiFolders, ThreadKey, folder_of, lock_without_wait,
@@ -25,7 +31,7 @@ use crate::folders::{
 use crate::log::{KATAI_VERSION, LogError};
 use crate::running::messages::{LogWarning, Panicked, TaskWarnings, join_all_tasks};
 use crate::running::{RunningLogs, start_running};
-use crate::settings::{Settings, SettingsError, read_settings};
+use crate::settings::{HostName, Key, Settings, SettingsError, parse_host_name, read_settings};
 use crate::state::{
     CutLog, LoadedLogs, MissingFileOf, StartReport, StateError, ThreadStatus, load_logs,
 };
@@ -88,11 +94,162 @@ fn v1_routes() -> Router<Arc<RunningLogs>> {
     Router::new().route(HELLO_ROUTE, post(hello))
 }
 
+/// One address that katai answers at: a host in the form of `HostName`
+/// and a port.
+#[derive(Debug, PartialEq, Eq)]
+struct KataiAddress {
+    host: HostName,
+    port: u16,
+}
+
+/// The addresses that katai answers at, which `start` builds once from
+/// the settings and the bound address (ADR-15).
+#[derive(Debug)]
+struct KataiAddresses(Vec<KataiAddress>);
+
+/// Returns the name of the address `ip` as a `Host` header carries it, an
+/// IPv6 address in brackets.
+fn host_name_of_ip(ip: IpAddr) -> HostName {
+    let text = match ip {
+        IpAddr::V4(a) => Host::<String>::Ipv4(a),
+        IpAddr::V6(a) => Host::Ipv6(a),
+    }
+    .to_string();
+    // The text of an IP address, with brackets around IPv6, always parses
+    // as a host.
+    parse_host_name(&text).expect("an IP address is a host name")
+}
+
+/// Returns the addresses that katai answers at with the settings `s` after
+/// it bound `bound`: `localhost`, `127.0.0.1`, `[::1]`, the bound IP and
+/// each name of `hosts`, each on the bound port, and the host and port of
+/// `public_url` (ADR-15).
+fn katai_addresses(s: &Settings, bound: SocketAddr) -> KataiAddresses {
+    // The text is a host name in lower case, so the parse cannot fail.
+    let localhost = parse_host_name("localhost").expect("`localhost` is a host name");
+    // The loopback addresses are those of the standard library, which the
+    // client asks too. An unspecified bound address such as `0.0.0.0` is a
+    // name too, because the server prints it where no `public_url` is set,
+    // and a client that opens it sends it as its `Host`.
+    let ips = [
+        IpAddr::from(Ipv4Addr::LOCALHOST),
+        IpAddr::from(Ipv6Addr::LOCALHOST),
+        bound.ip(),
+    ]
+    .map(host_name_of_ip);
+    let on_bound_port = std::iter::once(localhost)
+        .chain(ips)
+        .chain(s.hosts.as_slice().iter().cloned())
+        .map(|host| KataiAddress {
+            host,
+            port: bound.port(),
+        });
+    // The parse of the settings already brought the host of `public_url`
+    // into the form of `HostName` and took its port, so
+    // `katai.example.com.` and `katai.example.com` are one address.
+    let public = s.public_url.as_ref().map(|u| KataiAddress {
+        host: u.host().clone(),
+        port: u.port(),
+    });
+    KataiAddresses(on_bound_port.chain(public).collect())
+}
+
+impl KataiAddresses {
+    /// Says whether the host `h` on the port `p` is an address of katai,
+    /// where `p` is `None` for a `Host` that names no port.
+    fn answers_at(&self, h: &HostName, p: Option<u16>) -> bool {
+        let at = |port| self.0.iter().any(|a| a.host == *h && a.port == port);
+        match p {
+            Some(port) => at(port),
+            // A client leaves out the default port, and the server cannot
+            // tell which scheme a proxy in front of it serves, so the host
+            // counts on port 80 and on port 443.
+            None => at(80) || at(443),
+        }
+    }
+}
+
+/// Parses the authority `text` of a `Host` header into its host and its
+/// port, as `katai.lan` and 8443 for `KATAI.lan:8443`, or returns `None`
+/// where the text names no host.
+fn parse_host_header(text: &str) -> Option<(HostName, Option<u16>)> {
+    let a = Authority::from_str(text).ok()?;
+    // The http crate gives the host without the port and with the brackets
+    // of an IPv6 address, so `parse_host_name` reads `[::1]`.
+    Some((parse_host_name(a.host())?, a.port_u16()))
+}
+
+/// Why katai refused a request for the address it came to or from, with
+/// the text of the header that it refused where it has one. Its text is
+/// the one line of the refusal, which names the settings `server.hosts`
+/// and `server.public_url` (ADR-15).
+#[derive(Debug, PartialEq, Eq)]
+enum AddressRefusal {
+    NoHost,
+    UnknownHost(String),
+}
+
+impl fmt::Display for AddressRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (hosts, public_url) = (
+            Key::Hosts.name_with_section(),
+            Key::PublicUrl.name_with_section(),
+        );
+        match self {
+            Self::NoHost => write!(
+                f,
+                "the request names no address of katai in its Host; katai answers only at the names of {hosts} and the address of {public_url}"
+            ),
+            Self::UnknownHost(h) => write!(
+                f,
+                "katai does not answer at {h}; add its name to {hosts} or its address to {public_url} in the settings"
+            ),
+        }
+    }
+}
+
+/// Decides whether a request with the `Host` header `host` comes to the
+/// addresses `a`. Returns the refusal where it does not.
+fn check_request(a: &KataiAddresses, host: Option<&HeaderValue>) -> Result<(), AddressRefusal> {
+    // A `Host` that is missing or no text names no address, so it is
+    // refused as `NoHost`, which carries no value, because no well-behaved
+    // client sends such a `Host` and only the refusal matters.
+    let text = host
+        .and_then(|h| h.to_str().ok())
+        .ok_or(AddressRefusal::NoHost)?;
+    match parse_host_header(text) {
+        Some((h, p)) if a.answers_at(&h, p) => Ok(()),
+        _ => Err(AddressRefusal::UnknownHost(text.to_owned())),
+    }
+}
+
+/// Passes a request on to `next` where it comes to the addresses `a`, and
+/// else answers 403 with the one line of its refusal (ADR-15).
+async fn refuse_outside_addresses(
+    State(a): State<Arc<KataiAddresses>>,
+    r: Request,
+    next: Next,
+) -> Response {
+    match check_request(&a, r.headers().get(header::HOST)) {
+        Ok(()) => next.run(r).await,
+        // 403 says that the request reached the server and is refused for
+        // what it carries.
+        Err(refusal) => (StatusCode::FORBIDDEN, format!("{refusal}\n")).into_response(),
+    }
+}
+
 /// Returns the router of the server, which mounts each version of the API
-/// under its prefix, and whose routes serve the running logs `l`. A server
-/// keeps each version that it ever served (ADR-7).
-fn router(l: Arc<RunningLogs>) -> Router {
-    Router::new().nest(API_V1_PREFIX, v1_routes()).with_state(l)
+/// under its prefix, whose routes serve the running logs `l`, and which
+/// refuses every request that does not come to the addresses `a`, also one
+/// to a route that does not exist (ADR-15). A server keeps each version
+/// that it ever served (ADR-7).
+fn router(l: Arc<RunningLogs>, a: KataiAddresses) -> Router {
+    Router::new()
+        .nest(API_V1_PREFIX, v1_routes())
+        .with_state(l)
+        // axum's layer on a router wraps its fallback too, so a request to a
+        // missing route at an unknown address gets 403 and no 404.
+        .layer(from_fn_with_state(Arc::new(a), refuse_outside_addresses))
 }
 
 /// What failed at the start of the server.
@@ -212,6 +369,10 @@ pub struct Started {
     /// The data folder that the server serves, where the running logs
     /// place a new thread's log and which the greeting names.
     data_folder: PathBuf,
+    /// The addresses that katai answers at, which it built at its start, so
+    /// that an edit of the settings file changes them only at the next
+    /// start (ADR-7).
+    own_addresses: KataiAddresses,
     pub printed_address: String,
     pub warnings: Vec<String>,
 }
@@ -225,7 +386,7 @@ pub struct Started {
 /// record in place.
 pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     // The start reads and checks everything before it listens, so that a
-    // server that answers has its lock and its state.
+    // server that answers has its lock, its state and its addresses.
     //
     // 1. We read the settings first, so that a settings file with a
     //    mistake is reported whether or not a server runs.
@@ -235,7 +396,10 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     // 3. We read every log of the data folder, which gives the loaded logs
     //    and what the read found.
     // 4. We bind the listener on the address of the settings.
-    // 5. We write the record with the address that the listener bound,
+    // 5. We build the addresses that katai answers at from the settings and
+    //    the bound port. The server keeps them until it stops, so an edit of
+    //    the settings file holds from the next start (ADR-7).
+    // 6. We write the record with the address that the listener bound,
     //    which differs from the settings where they name port 0.
 
     // 1. read the settings
@@ -260,7 +424,10 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     let listener = TcpListener::bind(address).map_err(bind_error)?;
     let bound = listener.local_addr().map_err(bind_error)?;
 
-    // 5. write the record
+    // 5. build the addresses
+    let own_addresses = katai_addresses(&s, bound);
+
+    // 6. write the record
     let record = ServerRecord {
         process_id: process::id(),
         address: bound,
@@ -276,6 +443,7 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
         warnings: warnings_of(data_folder, &loaded, &report),
         loaded,
         data_folder: data_folder.clone(),
+        own_addresses,
         printed_address: printed_address(&s, bound),
     })
 }
@@ -418,6 +586,7 @@ pub async fn run(
         listener,
         loaded,
         data_folder,
+        own_addresses,
         ..
     } = s;
 
@@ -455,7 +624,7 @@ pub async fn run(
     // On tokio's listener, axum's serve tries a failed accept again and
     // returns no error. Its signature still names one, which `Listener`
     // carries.
-    let served = axum::serve(listener, router(Arc::clone(&logs)))
+    let served = axum::serve(listener, router(Arc::clone(&logs), own_addresses))
         .with_graceful_shutdown(shutdown)
         .await;
 

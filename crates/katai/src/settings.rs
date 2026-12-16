@@ -19,7 +19,7 @@ use yaml_edit::{
 use crate::folders::{self, FoldersError};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// The address that the server binds where the file names none (ADR-7).
 const DEFAULT_BIND: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 5282);
@@ -54,30 +54,9 @@ impl Key {
     }
 
     /// Returns the key's name with its section in front, as `server.bind`.
-    fn name_with_section(self) -> String {
+    pub(crate) fn name_with_section(self) -> String {
         with_section(SERVER_SECTION, self.name())
     }
-}
-
-/// The address that links are printed with: an `http` or `https` URL.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PublicUrl(Url);
-
-impl PublicUrl {
-    pub fn as_str(&self) -> &str {
-        self.0.as_str()
-    }
-}
-
-/// Parses `text` as a public URL, or returns `None` where it is none.
-pub fn parse_public_url(text: &str) -> Option<PublicUrl> {
-    // The reason of a failed parse is dropped here and in the two parses
-    // below, because `Mistake::WrongValue` says what the key takes.
-    Url::parse(text)
-        .ok()
-        // The crate also accepts `ftp://x.example` and `mailto:a@b.c`.
-        .filter(|u| PUBLIC_URL_SCHEMES.contains(&u.scheme()))
-        .map(PublicUrl)
 }
 
 /// A name of `hosts`: a host name, an IPv4 address or an IPv6 address in
@@ -101,6 +80,55 @@ pub fn parse_host_name(text: &str) -> Option<HostName> {
     // `katai.lan`. A text that is only a dot names no host.
     let name = name.strip_suffix('.').unwrap_or(&name);
     (!name.is_empty()).then(|| HostName(name.to_owned()))
+}
+
+/// Returns the address of the URL `u`: its host in the form of `HostName`
+/// and its port, or the default port of its scheme, as `katai.lan` and 443
+/// for `https://KATAI.lan/`. Returns `None` where its host names no host,
+/// as for `http://./`, or its scheme has no known default port.
+pub(crate) fn address_of_url(u: &Url) -> Option<(HostName, u16)> {
+    // The crate takes `.` as a domain, which `parse_host_name` refuses,
+    // because it names no host.
+    Some((parse_host_name(u.host_str()?)?, u.port_or_known_default()?))
+}
+
+/// The address that links are printed with: an `http` or `https` URL whose
+/// host is a host name, with that host in the form of `HostName` and its
+/// port, or the default port of its scheme.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicUrl {
+    url: Url,
+    host: HostName,
+    port: u16,
+}
+
+impl PublicUrl {
+    pub fn as_str(&self) -> &str {
+        self.url.as_str()
+    }
+
+    pub(crate) fn host(&self) -> &HostName {
+        &self.host
+    }
+
+    pub(crate) fn port(&self) -> u16 {
+        self.port
+    }
+}
+
+/// Parses `text` as a public URL, or returns `None` where it is none, as
+/// for `ftp://x.example` or `http://./`.
+pub fn parse_public_url(text: &str) -> Option<PublicUrl> {
+    // The reason of a failed parse is dropped here and in the two parses
+    // below, because `Mistake::WrongValue` says what the key takes.
+    let url = Url::parse(text)
+        .ok()
+        // The crate also accepts `ftp://x.example` and `mailto:a@b.c`.
+        .filter(|u| PUBLIC_URL_SCHEMES.contains(&u.scheme()))?;
+    // A URL without an address is refused here, so the server never meets
+    // one.
+    let (host, port) = address_of_url(&url)?;
+    Some(PublicUrl { url, host, port })
 }
 
 /// The address that the server binds: an IPv4 or IPv6 address with a port.

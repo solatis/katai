@@ -1,12 +1,18 @@
-//! The tests of the server. Each runs on a temporary home with real files
-//! and a real socket on the loopback address.
+//! The tests of the server. A test of the start or the run runs on a
+//! temporary home with real files and a real socket on the loopback
+//! address. A test of the addresses or of the parse of a `Host` runs on
+//! values.
 
 use super::*;
 use crate::event::tests::{copy_fixture, thread_of_feed};
 use crate::folders::{GivenPaths, katai_folders, read_overrides, root_log_place, thread_log_place};
+use crate::settings::settings_of_text;
+use crate::settings::tests::{drawn_host_name, drawn_hosts, drawn_socket_addr};
+use proptest::prelude::*;
 use std::any::Any;
 use std::fs;
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
+use std::net::TcpStream;
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
@@ -447,5 +453,392 @@ proptest::proptest! {
             (false, failed) => Outcome::Panicked(texts, failed),
         };
         proptest::prop_assert_eq!(outcome_kind(ended.outcome), expected);
+    }
+}
+
+/// The settings of home A of the table of the addresses: a public URL
+/// behind a proxy for TLS, and one name of `hosts`.
+const HOME_A: &str = "server:\n  bind: 127.0.0.1:0\n  public_url: https://katai.example.com\n  hosts:\n    - katai.lan\n";
+/// The settings of home B of the table of the addresses: a public URL on
+/// the default port of `http`.
+const HOME_B: &str = "server:\n  bind: 127.0.0.1:0\n  public_url: http://katai.example.net\n";
+
+/// The home that a row of the table of the addresses runs on.
+#[derive(Clone, Copy, Debug)]
+enum Home {
+    A,
+    B,
+}
+
+/// A header of a row of the table of the addresses: its text, where
+/// `<port>` stands for the port that the server bound, or a value that is
+/// no text.
+#[derive(Clone, Copy, Debug)]
+enum HeaderOf {
+    Text(&'static str),
+    NotText,
+}
+
+/// One row of the table of the addresses. A row without a `Host` sends
+/// HTTP/1.0, which may leave the header out.
+struct AddressRow {
+    name: &'static str,
+    home: Home,
+    method: &'static str,
+    path: &'static str,
+    host: Option<HeaderOf>,
+    origin: Option<HeaderOf>,
+    passes: bool,
+}
+
+/// The path of the greeting, which every row asks unless it names another.
+const GREETING: &str = "/api/v1/agent/hello";
+
+/// Returns a row on home A that sends `method` to the greeting under
+/// `host`, without an `Origin`.
+fn host_row(
+    name: &'static str,
+    method: &'static str,
+    host: &'static str,
+    passes: bool,
+) -> AddressRow {
+    AddressRow {
+        name,
+        home: Home::A,
+        method,
+        path: GREETING,
+        host: Some(HeaderOf::Text(host)),
+        origin: None,
+        passes,
+    }
+}
+
+/// The rows of the table of the addresses that differ only in their home,
+/// their method, their `Host` and their outcome: the home, the name, the
+/// method, the `Host`, and whether the row passes.
+const HOST_ROWS: [(Home, &str, &str, &str, bool); 17] = [
+    // A proxy on port 80 passes the host of `public_url` on without a port.
+    (
+        Home::B,
+        "B, the host of public_url without a port",
+        "POST",
+        "katai.example.net",
+        true,
+    ),
+    (
+        Home::B,
+        "B, the host of public_url on port 80",
+        "POST",
+        "katai.example.net:80",
+        true,
+    ),
+    (
+        Home::B,
+        "B, the host of public_url on a port it does not name",
+        "POST",
+        "katai.example.net:443",
+        false,
+    ),
+    (
+        Home::A,
+        "127.0.0.1 on the bound port",
+        "POST",
+        "127.0.0.1:<port>",
+        true,
+    ),
+    (
+        Home::A,
+        "localhost on the bound port",
+        "POST",
+        "localhost:<port>",
+        true,
+    ),
+    (
+        Home::A,
+        "the IPv6 loopback name in brackets",
+        "POST",
+        "[::1]:<port>",
+        true,
+    ),
+    (
+        Home::A,
+        "a name of hosts in upper case",
+        "POST",
+        "KATAI.LAN:<port>",
+        true,
+    ),
+    // A TLS proxy for `public_url` passes its host on without a port.
+    (
+        Home::A,
+        "the host of public_url without a port",
+        "POST",
+        "katai.example.com",
+        true,
+    ),
+    (
+        Home::A,
+        "the host of public_url on port 443",
+        "POST",
+        "katai.example.com:443",
+        true,
+    ),
+    (
+        Home::A,
+        "a name on another port",
+        "POST",
+        "localhost:1",
+        false,
+    ),
+    // A proxy that sends the name of `hosts` sends it without the bound
+    // port.
+    (
+        Home::A,
+        "a name of hosts without a port",
+        "POST",
+        "katai.lan",
+        false,
+    ),
+    (
+        Home::A,
+        "the host of public_url on another port",
+        "POST",
+        "katai.example.com:8443",
+        false,
+    ),
+    (
+        Home::A,
+        "an unknown name",
+        "POST",
+        "evil.example:<port>",
+        false,
+    ),
+    // The host after the `@` counts.
+    (
+        Home::A,
+        "a name before an @",
+        "POST",
+        "localhost@evil.example:<port>",
+        false,
+    ),
+    // A page that rebinds its name to katai's address reads nothing.
+    (
+        Home::A,
+        "GET under an unknown name",
+        "GET",
+        "evil.example:<port>",
+        false,
+    ),
+    (
+        Home::A,
+        "HEAD under an unknown name",
+        "HEAD",
+        "evil.example:<port>",
+        false,
+    ),
+    (
+        Home::A,
+        "OPTIONS under an unknown name",
+        "OPTIONS",
+        "evil.example:<port>",
+        false,
+    ),
+];
+
+/// Returns the rows of the table of the addresses.
+fn address_rows() -> Vec<AddressRow> {
+    let plain = HOST_ROWS
+        .iter()
+        .map(|&(home, name, method, host, passes)| AddressRow {
+            home,
+            ..host_row(name, method, host, passes)
+        });
+    plain
+        .chain([
+            AddressRow {
+                path: "/no/such/route",
+                ..host_row(
+                    "an unknown name on a route that does not exist",
+                    "GET",
+                    "evil.example:<port>",
+                    false,
+                )
+            },
+            AddressRow {
+                host: None,
+                ..host_row("no Host", "POST", "", false)
+            },
+            AddressRow {
+                host: Some(HeaderOf::NotText),
+                ..host_row("a Host that is no text", "POST", "", false)
+            },
+        ])
+        .collect()
+}
+
+/// Returns the bytes of the header `h` for a server on `port`.
+fn header_bytes(h: HeaderOf, port: u16) -> Vec<u8> {
+    match h {
+        HeaderOf::Text(t) => t.replace("<port>", &port.to_string()).into_bytes(),
+        HeaderOf::NotText => b"katai\x80lan".to_vec(),
+    }
+}
+
+/// Returns the raw HTTP request of the row `r` for a server on `port`. A
+/// method with side effects carries the body of a greeting.
+fn raw_request(r: &AddressRow, port: u16) -> Vec<u8> {
+    let version = if r.host.is_some() {
+        "HTTP/1.1"
+    } else {
+        "HTTP/1.0"
+    };
+    let body: &[u8] = match r.method {
+        "GET" | "HEAD" | "OPTIONS" => b"",
+        _ => br#"{"version":"0.0.0"}"#,
+    };
+    let mut bytes = format!("{} {} {version}\r\n", r.method, r.path).into_bytes();
+    for (name, value) in [("Host", r.host), ("Origin", r.origin)] {
+        if let Some(v) = value {
+            bytes.extend(format!("{name}: ").as_bytes());
+            bytes.extend(header_bytes(v, port));
+            bytes.extend(b"\r\n");
+        }
+    }
+    bytes.extend(
+        format!(
+            "Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .as_bytes(),
+    );
+    bytes.extend(body);
+    bytes
+}
+
+/// Sends the raw request `bytes` to `address` and returns the status and
+/// the body of the answer.
+fn send_raw(address: SocketAddr, bytes: &[u8]) -> (u16, String) {
+    let mut s = TcpStream::connect(address).unwrap();
+    s.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
+    s.write_all(bytes).unwrap();
+    let mut answer = Vec::new();
+    s.read_to_end(&mut answer).unwrap();
+    let text = String::from_utf8_lossy(&answer).into_owned();
+    let status = text.split(' ').nth(1).unwrap().parse().unwrap();
+    let body = text
+        .split_once("\r\n\r\n")
+        .map_or("", |(_, b)| b)
+        .to_owned();
+    (status, body)
+}
+
+#[test]
+fn katai_answers_only_at_its_addresses() {
+    // Each row sends one raw request, so that it can set any `Host` and
+    // `Origin` or leave them out, to a server of home A or home B.
+    let homes = [HOME_A, HOME_B].map(|settings| {
+        let (tmp, f) = a_home(settings);
+        let s = start(&f).unwrap();
+        let bound = s.listener.local_addr().unwrap();
+        (tmp, bound, serve_in_background(s))
+    });
+    for r in address_rows() {
+        let (_, bound, _) = &homes[match r.home {
+            Home::A => 0,
+            Home::B => 1,
+        }];
+        let (status, body) = send_raw(*bound, &raw_request(&r, bound.port()));
+        let name = r.name;
+        // A row passes where the route answers, whatever its status.
+        assert_eq!(status != 403, r.passes, "{name}: {status} {body}");
+        // The line is what the user reads, and the owner and ADR-15 make it
+        // the contract: one line that names both settings. An answer to
+        // HEAD carries no body.
+        if !r.passes && r.method != "HEAD" {
+            assert_eq!(body.lines().count(), 1, "{name}: {body}");
+            assert!(
+                body.contains("server.hosts") && body.contains("server.public_url"),
+                "{name}: {body}"
+            );
+        }
+    }
+    for (_, _, serving) in homes {
+        serving.stop_cleanly();
+    }
+}
+
+/// Writes a public URL of `host`, with `https` or `http` and the port
+/// where there is one.
+fn public_url_of(host: &str, https: bool, port: Option<u16>) -> String {
+    let scheme = if https { "https" } else { "http" };
+    let port = port.map_or_else(String::new, |p| format!(":{p}"));
+    format!("{scheme}://{host}{port}/")
+}
+
+/// Returns the name of `ip` as a `Host` carries it, `{ip}` for IPv4 and
+/// `[{ip}]` for IPv6.
+fn ip_text(ip: IpAddr) -> String {
+    match ip {
+        IpAddr::V4(a) => a.to_string(),
+        IpAddr::V6(a) => format!("[{a}]"),
+    }
+}
+
+proptest! {
+    // A test through the router cannot bind a network address or an
+    // unspecified one on every machine of CI, so this test runs on values.
+    #[test]
+    fn the_addresses_come_from_the_settings_and_the_bound_address(
+        bound in drawn_socket_addr(),
+        public_host in proptest::option::of(drawn_host_name()),
+        https in any::<bool>(),
+        public_port in proptest::option::of(any::<u16>()),
+        hosts in drawn_hosts(),
+    ) {
+        let public_url = public_host
+            .as_ref()
+            .map_or_else(String::new, |h| format!("  public_url: {}\n", public_url_of(h, https, public_port)));
+        let host_lines: String = hosts.iter().flat_map(|h| ["    - ".to_owned(), h.spelled(), "\n".to_owned()]).collect();
+        let hosts_key = if hosts.is_empty() { String::new() } else { format!("  hosts:\n{host_lines}") };
+        let text = format!("server:\n  bind: \"{bound}\"\n{public_url}{hosts_key}");
+        let s = settings_of_text(&text).unwrap();
+        let addresses = katai_addresses(&s, bound);
+
+        // The names on the bound port go through `parse_host_name`, the one
+        // home of a name's form, so that an IPv4-mapped address such as
+        // `[::ffff:1.2.3.4]` compares in the form that the crate writes.
+        let names = ["localhost".to_owned(), "127.0.0.1".to_owned(), "[::1]".to_owned(), ip_text(bound.ip())]
+            .into_iter()
+            .chain(hosts.iter().map(|h| h.name.clone()));
+        let on_bound_port = names.map(|n| KataiAddress { host: parse_host_name(&n).unwrap(), port: bound.port() });
+        // The port of the public URL is the drawn one, or the default port
+        // of the drawn scheme.
+        let public = public_host.map(|h| KataiAddress {
+            host: parse_host_name(&h).unwrap(),
+            port: public_port.unwrap_or(if https { 443 } else { 80 }),
+        });
+        let expected: Vec<KataiAddress> = on_bound_port.chain(public).collect();
+        for a in &addresses.0 {
+            prop_assert!(expected.contains(a), "{a:?} is not expected");
+        }
+        for e in &expected {
+            prop_assert!(addresses.0.contains(e), "{e:?} is missing");
+        }
+    }
+}
+
+proptest! {
+    // A test through the router would need one request per drawn name and
+    // port, so this test runs on values.
+    #[test]
+    fn a_host_header_names_its_host_in_any_case_and_its_port(
+        name in prop_oneof![drawn_host_name(), any::<IpAddr>().prop_map(ip_text)],
+        port in any::<Option<u16>>(),
+    ) {
+        let text = match port {
+            Some(p) => format!("{}:{p}", name.to_uppercase()),
+            None => name.to_uppercase(),
+        };
+        prop_assert_eq!(parse_host_header(&text), Some((parse_host_name(&name).unwrap(), port)));
     }
 }

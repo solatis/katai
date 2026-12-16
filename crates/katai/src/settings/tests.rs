@@ -51,14 +51,14 @@ impl<T: Clone> DrawnKey<T> {
 /// A host name of a drawn file. `name` is what a read must find. The file
 /// may spell it with capitals and with a dot at its end.
 #[derive(Debug, Clone)]
-struct DrawnHost {
-    name: String,
+pub(crate) struct DrawnHost {
+    pub(crate) name: String,
     capitals: bool,
     dot: bool,
 }
 
 impl DrawnHost {
-    fn spelled(&self) -> String {
+    pub(crate) fn spelled(&self) -> String {
         let name = if self.capitals {
             self.name.to_uppercase()
         } else {
@@ -201,7 +201,7 @@ fn values_of(s: &Settings) -> Values {
 /// Draws an address to bind. The two addresses that bind every address of
 /// the machine are drawn often, because a random address is almost never
 /// one of them.
-fn drawn_socket_addr() -> impl Strategy<Value = SocketAddr> {
+pub(crate) fn drawn_socket_addr() -> impl Strategy<Value = SocketAddr> {
     prop_oneof![
         8 => (any::<IpAddr>(), any::<u16>()).prop_map(|(ip, port)| SocketAddr::new(ip, port)),
         1 => Just(SocketAddr::from(([0, 0, 0, 0], 5282))),
@@ -211,7 +211,7 @@ fn drawn_socket_addr() -> impl Strategy<Value = SocketAddr> {
 
 /// Draws a host name in lower case. Its last label is a word, so that it is
 /// a name and no IPv4 address.
-fn drawn_host_name() -> impl Strategy<Value = String> {
+pub(crate) fn drawn_host_name() -> impl Strategy<Value = String> {
     "[a-z][a-z0-9]{0,7}\\.(lan|test|example)"
 }
 
@@ -246,7 +246,7 @@ fn drawn_key<T: Clone + std::fmt::Debug>(
 }
 
 /// Draws up to four hosts with distinct names.
-fn drawn_hosts() -> impl Strategy<Value = Vec<DrawnHost>> {
+pub(crate) fn drawn_hosts() -> impl Strategy<Value = Vec<DrawnHost>> {
     prop::collection::btree_map(drawn_host_name(), any::<(bool, bool)>(), 0..=4)
         .prop_map(|m| {
             m.into_iter()
@@ -308,10 +308,11 @@ proptest! {
         let Layout { mut lines, bind, public_url, hosts, .. } = file.lines();
         // Each line that holds a value, with its key, its indentation up to
         // the value and the texts that the key refuses.
-        let host_lines = hosts.iter().map(|&l| (Key::Hosts, l, "    - ", ["katai.lan:8080", "a/b", "a b"]));
+        let host_lines = hosts.iter().map(|&l| (Key::Hosts, l, "    - ", &["katai.lan:8080", "a/b", "a b"][..]));
         let targets: Vec<_> = [
-            bind.map(|l| (Key::Bind, l, "  bind: ", ["yes", "localhost:5282", "127.0.0.1"])),
-            public_url.map(|l| (Key::PublicUrl, l, "  public_url: ", ["12", "ftp://x.example", "x.example"])),
+            bind.map(|l| (Key::Bind, l, "  bind: ", &["yes", "localhost:5282", "127.0.0.1"][..])),
+            // `http://./` is a URL whose host names no host.
+            public_url.map(|l| (Key::PublicUrl, l, "  public_url: ", &["12", "ftp://x.example", "x.example", "http://./"][..])),
         ]
         .into_iter()
         .flatten()
@@ -319,7 +320,7 @@ proptest! {
         .collect();
         prop_assume!(!targets.is_empty());
         let (key, line, indent, wrongs) = *target.get(&targets);
-        let found = *wrong.get(&wrongs);
+        let found = *wrong.get(wrongs);
         lines[line - 1] = format!("{indent}{found}");
 
         let mistake = settings_of_text(&file.join(&lines)).unwrap_err();

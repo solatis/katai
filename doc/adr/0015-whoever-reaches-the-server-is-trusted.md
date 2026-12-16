@@ -33,12 +33,16 @@ as the owner, and can call every route, also the ones that the command
   idea to enable configuring the hostname it should listen to, maybe
   allow multiple". The check needs no secret and no login, and it does
   not ask who sends a request.
-  - The names are the loopback names (`localhost`, `127.0.0.1` and
-    `[::1]`), the address of the setting `bind`, the host of the setting
-    `public_url`, and each name of the setting `hosts`
+  - katai answers only at its own addresses, like virtual hosts. An
+    address is a host and a port. katai's addresses are each of its names
+    (`localhost`, `127.0.0.1`, `[::1]`, the address of the setting `bind`,
+    each name of the setting `hosts`) on the port that it bound, and the
+    host and port of the setting `public_url` (owner, 2026-12-15)
     ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
-  - A request whose `Host` names anything else is refused, with one line
-    that names the setting.
+  - A request whose `Host`, host and port together, is none of these
+    addresses is refused, with one line that names the settings
+    `server.hosts` and `server.public_url`. The line is what the user
+    reads, so the tests hold it to one line that names both settings.
   - A request of a browser that changes something is also refused where
     its `Origin` names anything else. A command sends no `Origin`.
   - So a page of another site can post nothing to the server, and a site
@@ -106,14 +110,15 @@ one, and no more than this:
   says so.
 - Another user of the same machine can reach a loopback port, and so has
   it too.
-- A setup that reaches the server under a name that no setting holds gets
-  a refusal that names the setting. The owner adds the name in the file
-  or on the page of the settings
+- A setup that reaches the server at an address that no setting holds
+  gets a refusal that names the settings `server.hosts` and
+  `server.public_url`. The owner adds the name in the file or on the page
+  of the settings
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
-- What stands in front of the server can pass the name of a request on or
-  replace it by the loopback one. Both pass the check of `Host`, and the
-  `Origin` of the browser then has to be a known name, which the host of
-  `public_url` is.
+- A name of `hosts` serves on the port that katai bound. A proxy in front
+  of katai on another port or under another host name works only through
+  `public_url`, whose host and port are the address that the browser
+  opens.
 - The check of `Origin` rests on browsers that send it with every request
   that changes something from another site. That was read and not run.
   The browser test of CI runs one such request
