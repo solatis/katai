@@ -55,15 +55,21 @@ fn thread_of<L: Folds>(log: &L) -> ThreadKey {
         .expect("only a thread's log is loaded or damaged")
 }
 
-/// Brings the file `file` of the log `log` at `place` into use: returns an
-/// open log as it is; runs the load of a `NotLoaded` log, publishes the
-/// offset reached on `synced`, hands the projection and its state over,
-/// waits on `folded` until the projection holds them, and keeps the cut and
-/// the missing files in `warnings`; cuts and opens a log that is `CutOwed`
-/// at the synced offset. Fails with `ThreadDamaged` where the log is
-/// damaged or its load failed, and keeps that load's error and missing
-/// files in `warnings`. Fails with `Append` where the cut failed. A failure
-/// comes with the file that the next message starts from.
+/// Brings the file `file` of the log `log` at `place` into use, and returns
+/// the open log.
+///
+/// - `Open`: returns the open log as it is.
+/// - `NotLoaded`: runs the load, publishes the offset that it reached on
+///   `synced`, hands the projection and its state over, waits on `folded`
+///   until the projection holds them, and keeps the cut and the missing
+///   files in `warnings`.
+/// - `CutOwed`: cuts the log at the synced offset and opens it.
+/// - `Damaged`: fails with `ThreadDamaged`.
+///
+/// Fails with `ThreadDamaged` where the load failed too, and keeps that
+/// load's error and missing files in `warnings`, and with `Append` where the
+/// cut failed. A failure comes with the file that the next message starts
+/// from.
 async fn bring_into_use<L: Folds>(
     place: &Path,
     log: &L,
@@ -111,8 +117,10 @@ async fn bring_into_use<L: Folds>(
                 handover.send((l.projection, l.state)).ok();
                 // The projection publishes once it holds what was handed
                 // over, and it publishes nothing before, so this change is
-                // that publish. Only then may the writer write, so that no
-                // fold of the projection runs while a line is written.
+                // that publish. Only then may the writer write. A fold that
+                // ran while a line is written could read the whole line
+                // before its sync failed and the writer cut it, and the
+                // state would then hold an event that the disk lost.
                 folded.changed().await.ok();
                 Ok(open)
             }
