@@ -314,7 +314,7 @@ proptest::proptest! {
         shift in 1u8..26,
         after in "[A-Za-z0-9/._-]{0,20}",
     ) {
-        // `shift` moves the letter by 1 to 25 places around the alphabet,
+        // `shift` moves the letter by 1 to 25 positions around the alphabet,
         // so that the other letter differs from it in more than case, as
         // `c` and `x`, and both texts keep their length. The other letter
         // is upper case, so that the texts also differ in case, and the

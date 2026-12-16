@@ -164,7 +164,7 @@ proptest! {
         // 1. It writes the lines of the events before a drawn index into
         //    the log's file, and reads the log from its start.
         // 2. It appends the lines of the other events, and where it drew
-        //    one, a line that is no event at a drawn place among them.
+        //    one, a line that is no event at a drawn index among them.
         // 3. It reads the log from the offset and the line count of the
         //    first read. That read gives the other events, or names the
         //    line that is no event by its line in the file.
@@ -200,7 +200,7 @@ proptest! {
                 prop_assert_eq!(second.line_count, recorded.len());
                 prop_assert_eq!(second.offset, fs::metadata(&path).unwrap().len());
             }
-            // The bad line is the line at the drawn place of the second
+            // The bad line is the line at the drawn index of the second
             // part, which counts from 0, after the lines of the first
             // part.
             Some(b) => prop_assert!(
@@ -467,7 +467,7 @@ proptest! {
         //    folder of one thread and opens that thread's log.
         // 2. It records each event through the `append` of its own log,
         //    and checks after each that the log's end is the length of its
-        //    file. At a drawn place it reads and opens both logs again, as a
+        //    file. At a drawn index it reads and opens both logs again, as a
         //    restart of the server does, and records the remaining events
         //    in the logs that it then holds.
         // 3. It reads both logs once more and compares what they hold
@@ -488,7 +488,7 @@ proptest! {
         let mut thread = read_and_open(&thread_log_path(&data, &t), ThreadLog(t.clone())).unwrap().1;
 
         // 2. record each event
-        // A place after the last event means that the logs are not opened
+        // An index after the last event means that the logs are not opened
         // again before the end.
         let reopen_at = reopen.index(drawn.len() + 1);
         let (mut in_root, mut in_thread, mut on_disk) = (Vec::new(), Vec::new(), Vec::new());

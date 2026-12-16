@@ -24,8 +24,8 @@ const MAX_REPOSITORIES: usize = 4;
 const MAX_SEEN: usize = 3;
 /// How many threads a drawn state has at most.
 pub(crate) const MAX_THREADS: usize = 6;
-/// How many places the drawn order of the events has at most. An order
-/// with fewer places than events is used again from its start.
+/// How many positions the drawn order of the events has at most. An order
+/// with fewer positions than events is used again from its start.
 pub(crate) const MAX_PICKS: usize = 32;
 /// How many cases a property on real files runs, fewer than the default
 /// of 256, because each case writes and syncs files.

@@ -561,7 +561,7 @@ impl DrawnChange {
 
     /// Returns the values that the file must name after the change: each
     /// new value, and each value of a key that the change leaves out. A
-    /// renamed host keeps its place, and an added one goes to the end.
+    /// renamed host keeps its position, and an added one goes to the end.
     fn values_after(&self, file: &DrawnFile) -> PlainSettings {
         let hosts = match &self.hosts {
             None => file.host_names(),

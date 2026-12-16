@@ -74,7 +74,7 @@ proptest! {
     #[test]
     fn the_variables_set_name_the_calling_session(kinds in (drawn_value(), drawn_value())) {
         let drawn = [kinds.0, kinds.1];
-        // Each row of `AGENTS` gets the drawn kind at its place, as the
+        // Each row of `AGENTS` gets the drawn kind at its index, as the
         // environment value of its variable.
         let values: Vec<(&str, Option<OsString>)> = AGENTS
             .iter()

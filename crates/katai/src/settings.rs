@@ -372,7 +372,7 @@ fn parse_strict_yaml(text: &str) -> Result<YamlFile, ParseError> {
         // older YAML read as a boolean.
         .filter(|v| v.severity == Severity::Error);
     // The user fixes the file from the top, so the first violation in the
-    // file is reported. One without a place counts as the first.
+    // file is reported. One without a position counts as the first.
     if let Some(v) = violations.min_by_key(|v| v.text_range.map(|r| r.start)) {
         return Err(ParseError::NotYaml {
             line_and_column: v.text_range.map(|r| {
@@ -642,7 +642,7 @@ pub enum HostEdit {
     Add(HostName),
     /// After it the name is not listed.
     Remove(HostName),
-    /// After it `from` is not listed and `to` is, at the place of `from`
+    /// After it `from` is not listed and `to` is, at the position of `from`
     /// where that is free. Where the two are one name, nothing changes.
     Rename { from: HostName, to: HostName },
 }
@@ -759,7 +759,7 @@ fn apply_host_edit(s: &Sequence, e: &HostEdit) {
         // without its comment.
         HostEdit::Rename { from, to } if from == to => {}
         HostEdit::Rename { from, to } => {
-            // Setting the entry in place keeps its place and the comment
+            // Setting the entry in place keeps its position and the comment
             // beside it.
             if let (Some(i), None) = (position_of(s, from), position_of(s, to)) {
                 s.set(i, to.as_str());
