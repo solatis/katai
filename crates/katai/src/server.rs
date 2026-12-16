@@ -622,7 +622,7 @@ fn outcome_of(
 /// Serves the started server until `stop` resolves or a task of a log
 /// panics, then closes every log, waits for its tasks and gives the lock
 /// back. A connection that cannot be accepted is tried again and ends
-/// nothing. Returns the warnings of the tasks beside the outcome, which is
+/// nothing. Returns the warnings of the tasks beside the result, which is
 /// `Listener` where the listener cannot be handed to the runtime, `Task`
 /// where a task panicked, and `Stop` where `stop` resolves to an error.
 pub async fn run(
