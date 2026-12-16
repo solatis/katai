@@ -78,7 +78,8 @@ pub enum LogError {
     /// truncation fails, the writer tries it again at its next message, and
     /// once more at the stop of the server, whose warning names the log
     /// where it still fails. A program that ends before then leaves the
-    /// line.
+    /// line, and the next start reads it as an event, although its caller
+    /// was told that the append failed.
     NotAppended {
         path: PathBuf,
         id: EventId,
@@ -387,8 +388,8 @@ pub fn open_log<L: Log>(
     //
     // 1. We truncate the file at `offset`, which drops the end without a
     //    line feed that a load stopped before, or what a failed write left
-    //    after the synced offset. The server never answered for that
-    //    event, so nothing relied on it (ADR-5).
+    //    after the synced offset. No caller got a success for that event,
+    //    so nothing relied on it (ADR-5).
     // 2. We open the file to append, and make it where it was not there.
     //    `claim_thread_folder` makes a thread's folder when the thread gets
     //    its number. The open makes no folder, so for a log whose folder
@@ -497,9 +498,9 @@ impl<L: Log> OpenLog<L> {
         //
         // 1. We write each file that the event brings below the log's
         //    folder. A crash or a failure after a file is written leaves a
-        //    file that no event names. The file stays at its path, and no
-        //    event refers to it, so a caller that tries the event again
-        //    picks another path for its file.
+        //    file that no event names. The file stays at its path, and
+        //    `FileExists` refuses that path, so a caller that tries the
+        //    event again has to choose another path for its file.
         // 2. We make the event's id from the time that the caller passed,
         //    and fill in what the line holds under `meta`.
         // 3. We append the whole line and have the system write the log to
