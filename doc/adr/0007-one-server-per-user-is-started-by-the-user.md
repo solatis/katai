@@ -128,9 +128,9 @@ One server per user serves every repository, unit and session of that user
     once, because the page gives the server the new addresses when it
     writes the file. An edit of the file in a terminal holds from the next
     start of the server, which reads the file only at its start (owner,
-    2026-12-15). Which key holds at once and which at the next start is
-    code that the page brings with it, and no code holds it before the
-    page (owner, 2026-12-15).
+    2026-12-15). The page brings the code that says which key holds at
+    once and which at the next start, and no code says it before (owner,
+    2026-12-15).
   - A change of `bind` holds from the next start of the server, and the
     page says so, because a new address can cut off the device that
     changed it.
