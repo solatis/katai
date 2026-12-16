@@ -84,8 +84,9 @@ impl Error for AppendError {
 /// What a projection publishes: the offset that it folded to, and the
 /// failure of its last read, where it failed. It holds no state. Each
 /// publish replaces the one before, so a read that succeeds clears a
-/// failure. A new thread's projection publishes offset 0 until its writer
-/// has loaded the thread's log and handed it over.
+/// failure. A new thread's projection publishes nothing until its writer
+/// has loaded the thread's log and handed it over, and until then its
+/// channel holds the offset 0 that it began with.
 #[derive(Clone, Debug)]
 pub struct Folded {
     pub offset: u64,
@@ -96,10 +97,11 @@ impl Folded {
     /// Says whether a waiter for `target` is done: the projection folded to
     /// `target`, or a failure of its read stands.
     pub fn covers(&self, target: u64) -> bool {
-        // A failure ends every wait, whatever offset the waiter wants. A
-        // failure that a waiter meets came from a read of its own event or
-        // of a later one, because the writer writes only while no failure
-        // stands.
+        // A failure ends every wait, whatever offset the waiter wants. The
+        // writer writes only while no failure stands, so a failure that a
+        // request meets came from a read of its own event or of a later one.
+        // The writer's own wait meets a failure of the read toward the
+        // synced offset, and makes the projection read again.
         self.failed.is_some() || self.offset >= target
     }
 }
