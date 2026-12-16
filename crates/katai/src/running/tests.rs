@@ -161,10 +161,10 @@ proptest! {
         // both included, so a log with no event on the disk and a log
         // with no event to append are drawn too.
         let mut splits = splits.iter().cycle();
-        let mut split = |mut first: Vec<RecordedEvent>| {
-            let at = splits.next().unwrap().index(first.len() + 1);
-            let second = first.split_off(at);
-            (first, second)
+        let mut split = |mut stream: Vec<RecordedEvent>| {
+            let at = splits.next().unwrap().index(stream.len() + 1);
+            let second = stream.split_off(at);
+            (stream, second)
         };
         let (on_disk, to_append) = split(interleaved(repositories.clone(), &picks));
         write_log(&root_log_path(&data), &on_disk, b"");
@@ -308,9 +308,11 @@ fn a_check_reaches_the_write_with_the_state_before_it_on_disk() {
     assert_eq!(line_count(&root_log_path(tmp.path())), 2);
 }
 
-/// Appends to the thread `t` of `logs` an event that brings a file to the
-/// existing path `n` of `event_file_at_existing_path`, and checks that the
-/// append fails there, before its line.
+/// Appends to the thread `t` of `logs` an event whose file goes to a path
+/// where a file already lies, the path `n` of `event_file_at_existing_path`,
+/// and checks that the append fails there with `FileExists`, before its
+/// line. Each call takes its own `n`, so that no step depends on a file
+/// that an earlier step left.
 #[cfg(unix)]
 fn fail_on_an_existing_path(rt: &Runtime, logs: &RunningLogs, data: &Path, t: &ThreadKey, n: u32) {
     let failed = rt.block_on(logs.append_thread(
@@ -484,13 +486,13 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
 #[test]
 fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     use std::os::unix::fs::PermissionsExt;
-    // The stop names the offset that each load reached, which no write of
-    // the server moved, once a truncation of each log fails.
+    // The stop of the server names the offset that each load reached, which
+    // no write of the server moved, once a truncation of each log fails.
     //
     // 1. It writes the log of thread 1 before the start, so the start loads
     //    it, and starts the running logs.
-    // 2. It writes the log of thread 2 into its claimed folder after the
-    //    start, and the first event of thread 2 loads that log and fails
+    // 2. It writes the log of thread 2 into its folder after the start, as
+    //    a claim followed by a crash leaves it, and the first event of thread 2 loads that log and fails
     //    before its line, so the truncation after it finds nothing to
     //    truncate.
     // 3. For each log, it leaves half a line, lets the log only be read,
@@ -524,6 +526,8 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
         an_origin(),
         vec![event_file_at_existing_path(data, &at_event, 1)],
     ));
+    // Only the failure matters here: it ends the first event before its
+    // line, and the test of `fail_on_an_existing_path` pins its kind.
     assert!(failed.is_err(), "{failed:?}");
 
     // 3. make the truncation of each log fail
@@ -811,7 +815,8 @@ fn each_refused_append_fails_with_its_case_on_disk() {
             continue;
         }
         let bytes = fs::read(&path).ok();
-        // The second append shows that the refusal stays, and that it
+        // The second append shows that the refusal stays. The warnings
+        // below hold one `DamagedAtLoad` at most, which shows that it
         // starts no second load.
         let refuse =
             || rt.block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()));
