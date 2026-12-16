@@ -198,11 +198,10 @@ pub fn start_running(
 fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<LogLoad<ThreadLog>, LogLoadError> {
     match load_thread(data_folder, t) {
         // A folder without a log was claimed and not yet written, so the
-        // thread's first event creates its log here. A log that is not
-        // there has nothing to truncate, and its state is `None`, because
-        // no event of it started the thread yet.
+        // thread's first event creates its log here.
         ThreadLoad::NoLog => open_caught_up(
             LogCursor::new(thread_log_path(data_folder, t), ThreadLog(t.clone())),
+            // No event of the new log started the thread yet.
             None,
         )
         .map(|(log, _)| LogLoad {
