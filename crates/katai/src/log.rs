@@ -398,8 +398,8 @@ pub fn open_log<L: Log>(
     let cut = cut_after(place, offset)?;
 
     // 2. open to append
-    // An offset of 0 means that the read found no whole line, so the log
-    // holds no event.
+    // An offset of 0 means that the log keeps no whole line, so it holds no
+    // event.
     let file = open_to_append(place, offset == 0)?;
     let open = OpenLog {
         place: place.to_path_buf(),
