@@ -492,9 +492,9 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     // 1. It writes the log of thread 1 before the start, so the start loads
     //    it, and starts the running logs.
     // 2. It writes the log of thread 2 into its folder after the start, as
-    //    a claim followed by a crash leaves it, and the first event of thread 2 loads that log and fails
-    //    before its line, so the truncation after it finds nothing to
-    //    truncate.
+    //    a claim followed by a crash leaves it. The first event of thread 2
+    //    loads that log and fails before its line, so the truncation after
+    //    it finds nothing to truncate.
     // 3. For each log, it leaves half a line, lets the log only be read,
     //    and makes an append fail, so the truncation fails and stays
     //    pending.
