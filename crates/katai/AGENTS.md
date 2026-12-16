@@ -48,8 +48,6 @@ the issues that build them.
   checkout's path and of a thread's key from `src/folders.rs`.
   `src/state.rs` holds the function that applies an event and also the
   functions that read every log from the disk and make a thread's folder.
-  `src/running.rs` holds the order of a write and of its fold, and its
-  tasks append and read through `src/log.rs`.
   This departs from rule 12 of `code.md` of the standards, a module of
   logic does not depend on a module of input and output, because the
   crate keeps each part in one file, and the dependencies point one way
