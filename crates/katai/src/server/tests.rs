@@ -35,8 +35,8 @@ pub(crate) struct Serving {
     // runtime. Where a panic drops a `Serving`, the stop future then ends.
     // The runtime waits for its blocking tasks when it drops, so it can
     // finish and the test does not hang.
-    send_stop: mpsc::Sender<io::Result<()>>,
-    served: tokio::task::JoinHandle<Result<(), RunError>>,
+    send_stop: std::sync::mpsc::Sender<io::Result<()>>,
+    served: tokio::task::JoinHandle<Ended>,
     runtime: Runtime,
 }
 
@@ -44,7 +44,7 @@ pub(crate) struct Serving {
 /// handle that stops it.
 pub(crate) fn serve_in_background(s: Started) -> Serving {
     let runtime = Runtime::new().unwrap();
-    let (send_stop, stop_sent) = mpsc::channel::<io::Result<()>>();
+    let (send_stop, stop_sent) = std::sync::mpsc::channel::<io::Result<()>>();
     // The stop waits for the test's message on a thread of its own, so
     // that it holds no worker of the runtime.
     let stop = async move {
@@ -68,7 +68,7 @@ pub(crate) fn serve_in_background(s: Started) -> Serving {
 impl Serving {
     /// Stops the server with the outcome `o` that the stop future gives,
     /// and returns what `run` returned.
-    pub(crate) fn stop(self, o: io::Result<()>) -> Result<(), RunError> {
+    pub(crate) fn stop(self, o: io::Result<()>) -> Ended {
         let Self {
             send_stop,
             served,
@@ -76,6 +76,14 @@ impl Serving {
         } = self;
         send_stop.send(o).unwrap();
         runtime.block_on(served).unwrap()
+    }
+
+    /// Stops the server as Ctrl-C does, and checks that the run ended with
+    /// no warning and no error, so that no warning of a run is dropped.
+    pub(crate) fn stop_cleanly(self) {
+        let ended = self.stop(Ok(()));
+        assert!(ended.warnings.is_empty(), "{:?}", ended.warnings);
+        ended.outcome.unwrap();
     }
 }
 
@@ -137,8 +145,9 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     // 4. stop with an error
     let refused = io::Error::from(io::ErrorKind::Unsupported);
     let ended = serving.stop(Err(refused));
+    assert!(ended.warnings.is_empty(), "{:?}", ended.warnings);
     assert!(
-        matches!(&ended, Err(RunError::Stop(e)) if e.kind() == io::ErrorKind::Unsupported),
+        matches!(&ended.outcome, Err(RunError::Stop(e)) if e.kind() == io::ErrorKind::Unsupported),
         "{ended:?}"
     );
 
@@ -172,7 +181,7 @@ fn the_greeting_refuses_a_body_without_the_version() {
     // axum refuses a JSON body without a field of its type with 422, which
     // tells the refusal apart from the 404 of a route that is not there.
     assert_eq!(answer.status(), reqwest::StatusCode::UNPROCESSABLE_ENTITY);
-    serving.stop(Ok(())).unwrap();
+    serving.stop_cleanly();
 }
 
 /// Makes the folder of `place` and copies the curated log `name` there.
@@ -329,5 +338,113 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
         drop(held);
         repair(&f);
         assert!(start(&f).is_ok(), "{name}");
+    }
+}
+
+/// Returns a task's end that holds one warning of each kind, and the words
+/// that the end of a run gives each, in their order.
+fn an_end_of_every_kind() -> (TaskEnd, Vec<String>) {
+    use crate::event::EventId;
+    use crate::event::FilePath;
+    use crate::log::{Cut, MissingFile};
+    let place = PathBuf::from("/data/repos/feed-518cce/threads/00001/events.jsonl");
+    let refused = || LogError::NotOpened {
+        place: place.clone(),
+        source: io::Error::other("refused"),
+    };
+    let cut = CutLog {
+        place: place.clone(),
+        cut: Cut {
+            offset: 10,
+            length: 3,
+        },
+    };
+    let missing = MissingFileOf {
+        place: place.clone(),
+        file: MissingFile {
+            event_id: EventId::at("2026-12-08T10:41:07Z".parse().unwrap()),
+            path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
+        },
+    };
+    let t = thread_of_feed(1);
+    let words = vec![
+        cut_warning(&cut),
+        missing_warning(&missing),
+        damaged_warning(&t, &refused()),
+        format!(
+            "the log {} still holds bytes after offset 42, which the next start reads: {}",
+            place.display(),
+            refused()
+        ),
+    ];
+    let end = TaskEnd(vec![
+        LogWarning::CutAtLoad(cut),
+        LogWarning::MissingAtLoad(missing),
+        LogWarning::DamagedAtLoad {
+            thread: t,
+            error: refused(),
+        },
+        LogWarning::CutFailed {
+            place: place.clone(),
+            synced: 42,
+            error: refused(),
+        },
+    ]);
+    (end, words)
+}
+
+/// What the end of a run says of its outcome, without what it carries.
+#[derive(Debug, PartialEq)]
+enum Outcome {
+    Stopped,
+    StopFailed,
+    /// The texts of the panics in order, and whether the stop failed too.
+    Panicked(Vec<String>, bool),
+}
+
+/// One row of the table of the ends of a run: its name, the panics of the
+/// tasks, the outcome of the stop, and what the end says.
+type EndRow = (&'static str, Vec<Panicked>, Result<(), RunError>, Outcome);
+
+#[test]
+fn the_end_of_a_run_keeps_every_warning_panic_and_failed_stop() {
+    let two = || vec![Panicked("first".to_owned()), Panicked("second".to_owned())];
+    let failed = || Err(RunError::Stop(io::Error::other("the stop failed")));
+    let both = || vec!["first".to_owned(), "second".to_owned()];
+    let rows: [EndRow; 4] = [
+        ("no panic, a stop", Vec::new(), Ok(()), Outcome::Stopped),
+        (
+            "no panic, a failed stop",
+            Vec::new(),
+            failed(),
+            Outcome::StopFailed,
+        ),
+        (
+            "two panics, a stop",
+            two(),
+            Ok(()),
+            Outcome::Panicked(both(), false),
+        ),
+        (
+            "two panics, a failed stop",
+            two(),
+            failed(),
+            Outcome::Panicked(both(), true),
+        ),
+    ];
+    for (name, panics, stopped, expected) in rows {
+        let (end, words) = an_end_of_every_kind();
+        let ended = ended_of(vec![end], panics, stopped);
+        assert_eq!(ended.warnings, words, "{name}");
+        let outcome = match ended.outcome {
+            Ok(()) => Outcome::Stopped,
+            Err(RunError::Stop(_)) => Outcome::StopFailed,
+            Err(RunError::Task { first, rest, stop }) => Outcome::Panicked(
+                std::iter::once(first).chain(rest).map(|p| p.0).collect(),
+                matches!(stop.as_deref(), Some(RunError::Stop(_))),
+            ),
+            Err(e) => panic!("{name}: {e:?}"),
+        };
+        assert_eq!(outcome, expected, "{name}");
     }
 }

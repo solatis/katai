@@ -177,6 +177,14 @@ pub struct TaskEnd(pub Vec<LogWarning>);
 #[derive(Debug)]
 pub struct Panicked(pub String);
 
+impl fmt::Display for Panicked {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl Error for Panicked {}
+
 /// A guard that each task of the logs holds: where it drops while its
 /// thread panics, it sends a notice on its channel, which wakes `run`.
 pub struct PanicNotice(pub mpsc::UnboundedSender<()>);
@@ -201,6 +209,7 @@ pub struct WriterEnds<L: Folds> {
     pub synced: watch::Sender<u64>,
     pub folded: watch::Receiver<Folded>,
     pub asks: mpsc::UnboundedSender<Ask<L>>,
+    #[expect(dead_code, reason = "the guard acts by its drop alone")]
     pub notice: PanicNotice,
 }
 

@@ -394,7 +394,7 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
         ("the record names a server that stopped", |f| {
             let (serving, _) = serve_on(f);
             // The server stops as it does after Ctrl-C.
-            serving.stop(Ok(())).unwrap();
+            serving.stop_cleanly();
             Prepared {
                 // The command gave back the lock that it took for its test.
                 after: Some(Box::new(|f| {
@@ -521,7 +521,7 @@ fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
         // Each row stops its servers here. A row that panics never gets
         // here, and its servers end their runs when the panic drops them.
         for s in p.servers {
-            s.stop(Ok(())).unwrap();
+            s.stop_cleanly();
         }
         drop(p.kept);
     }

@@ -47,6 +47,10 @@ mod tests;
 #[derive(Clone)]
 struct RunningLog<L: Folds> {
     appends: mpsc::UnboundedSender<Append<L>>,
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no route asks a projection yet")
+    )]
     asks: mpsc::UnboundedSender<Ask<L>>,
     folded: watch::Receiver<Folded>,
 }
@@ -370,6 +374,10 @@ impl RunningLogs {
     /// Records the event `k` of the root log, as `o` describes it, and
     /// returns it once the root log's projection folded it. Fails with
     /// `Append`, `Read` or `Stopped`.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no route or command appends an event yet")
+    )]
     pub async fn append_root(
         &self,
         k: impl RootKind + Send + 'static,
@@ -383,6 +391,10 @@ impl RunningLogs {
     /// brings, and returns it once the thread's projection folded it. Fails
     /// with `ThreadDamaged`, `Unclaimed`, `ThreadFolder`, `Append`, `Read` or
     /// `Stopped`.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no route or command appends an event yet")
+    )]
     pub async fn append_thread(
         &self,
         t: &ThreadKey,

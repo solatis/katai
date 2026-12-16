@@ -1,7 +1,9 @@
 // Temporary: some modules below have functions that no command calls yet,
 // such as those that append an event, change a settings key, claim a
 // thread, resolve a checkout or read the calling session. Each such module carries a pair of attributes that allows its
-// dead code. Once the commands call the rest of a module, its `expect`
+// dead code. The appends of the running logs, and the checked write, carry
+// such a pair of their own in `src/running.rs` and `src/running/shared.rs`.
+// Once the commands call the rest of a module or item, its `expect`
 // finds no dead code and warns, clippy's `-D warnings` fails the build,
 // and the pair goes.
 #[cfg_attr(
@@ -41,11 +43,6 @@ mod folders;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod log;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the server does not run its logs in tasks yet")
-)]
-#[cfg_attr(test, allow(dead_code))]
 mod running;
 mod server;
 #[cfg_attr(
@@ -104,7 +101,8 @@ struct Cli {
 /// The commands of katai.
 #[derive(Subcommand)]
 enum Command {
-    /// Runs the server in the foreground, until the user stops it.
+    /// Runs the server in the foreground, until the user stops it, or until
+    /// a task of a log panics.
     Serve,
     /// Prints the server that this katai reaches: the address where it
     /// reached it, its katai version, the API prefix that the command spoke
@@ -152,7 +150,8 @@ fn status(given: GivenPaths) -> Result<(), Box<dyn Error>> {
 
 /// Runs `katai serve` with the folders that `given` names: starts the
 /// server, prints what its start found and its address, and serves until
-/// Ctrl-C. Fails with the error of the first step that fails.
+/// Ctrl-C or until a task of a log panics, and prints what the tasks of the
+/// logs left. Fails with the error of the first step that fails.
 fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     // We find the folders, start the server and then run it on a runtime
     // until Ctrl-C.
@@ -163,10 +162,12 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     //    after `start` wrote `server.json`, so the record already exists
     //    when the user sees the line. A failed write of the address, as on
     //    a closed pipe, fails the command.
-    // 3. We serve on a runtime of tokio until Ctrl-C. Only this step
-    //    builds the runtime, so that the start does its file work without
-    //    one. A `kill` or a closed console ends the process without this
-    //    stop. The system then gives the lock back all the same.
+    // 3. We serve on a runtime of tokio until Ctrl-C or a panic of a log's
+    //    task, and print a line for each warning of the run on stderr
+    //    before its outcome. Only this step builds the runtime, so that the
+    //    start does its file work without one. A `kill` or a closed console
+    //    ends the process without this stop. The system then gives the lock
+    //    back all the same.
 
     // 1. find the folders
     let f = find_folders(given)?;
@@ -178,10 +179,14 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     }
     write_out(&format!("{}\n", s.printed_address))?;
 
-    // 3. run until Ctrl-C
-    Runtime::new()
+    // 3. run until Ctrl-C or a panic
+    let ended = Runtime::new()
         .map_err(RunError::Runtime)?
-        .block_on(run(s, tokio::signal::ctrl_c()))?;
+        .block_on(run(s, tokio::signal::ctrl_c()));
+    for w in &ended.warnings {
+        eprintln!("warning: {w}");
+    }
+    ended.outcome?;
     Ok(())
 }
 
