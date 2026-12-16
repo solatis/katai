@@ -600,7 +600,7 @@ enum Before {
 #[derive(Debug, PartialEq)]
 enum Refused {
     Folders,
-    PlaceTaken,
+    FileExists,
 }
 
 #[test]
@@ -631,19 +631,19 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
             "the log itself",
             Before::Nothing,
             vec![brings("events.jsonl")],
-            Refused::PlaceTaken,
+            Refused::FileExists,
         ),
         (
             "the file of an earlier event",
             Before::EarlierEvent("messages/a.md"),
             vec![brings("messages/a.md")],
-            Refused::PlaceTaken,
+            Refused::FileExists,
         ),
         (
             "one path twice in one event",
             Before::Nothing,
             vec![brings("messages/b.md"), brings("messages/b.md")],
-            Refused::PlaceTaken,
+            Refused::FileExists,
         ),
     ];
     for (name, before, files, expected) in rows {
@@ -672,7 +672,7 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
         // 2. append and expect the refusal
         let refused = match log.append(ThreadStarted {}, at_a_fixed_time(), files) {
             Err(LogError::Folders(_)) => Refused::Folders,
-            Err(LogError::PlaceTaken { .. }) => Refused::PlaceTaken,
+            Err(LogError::FileExists { .. }) => Refused::FileExists,
             got => panic!("{name}: got {got:?}"),
         };
         assert_eq!(refused, expected, "{name}");
@@ -714,12 +714,12 @@ fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
         at_a_fixed_time(),
         vec![brings(), brings()],
     );
-    assert!(matches!(refused, Err(LogError::PlaceTaken { .. })));
+    assert!(matches!(refused, Err(LogError::FileExists { .. })));
 
     // 2. bring the path again
     let log = read_and_open(&thread_log_place(tmp.path(), &t), ThreadLog(t))
         .unwrap()
         .1;
     let again = log.append(ThreadStarted {}, at_a_fixed_time(), vec![brings()]);
-    assert!(matches!(again, Err(LogError::PlaceTaken { .. })));
+    assert!(matches!(again, Err(LogError::FileExists { .. })));
 }

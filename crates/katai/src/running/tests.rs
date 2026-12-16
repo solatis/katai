@@ -322,7 +322,7 @@ fn fail_on_a_taken_place(rt: &Runtime, logs: &RunningLogs, data: &Path, t: &Thre
     assert!(
         matches!(
             failed,
-            Err(AppendError::Append(LogError::PlaceTaken { .. }))
+            Err(AppendError::Append(LogError::FileExists { .. }))
         ),
         "{failed:?}"
     );

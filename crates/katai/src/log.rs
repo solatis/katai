@@ -65,8 +65,8 @@ pub enum LogError {
         kind: &'static str,
         source: serde_json::Error,
     },
-    /// An event brings a file, and a file already lies at its place.
-    PlaceTaken { place: PathBuf },
+    /// An event brings a file, and a file already exists at its path.
+    FileExists { path: PathBuf },
     /// The line could not be appended or synced. The log may hold a part
     /// of it, or the whole line where only the sync failed. The log's
     /// writer then truncates the log to the offset that was last synced, in
@@ -111,10 +111,10 @@ impl fmt::Display for LogError {
                 "cannot write an event of the kind `{kind}` as a line of the log {}: {source}",
                 place.display()
             ),
-            Self::PlaceTaken { place } => write!(
+            Self::FileExists { path } => write!(
                 f,
                 "an event brings the file {}, and a file is already there",
-                place.display()
+                path.display()
             ),
             Self::NotAppended { place, source, .. } => write!(
                 f,
@@ -134,7 +134,7 @@ impl Error for LogError {
             | Self::NotTruncated { source, .. }
             | Self::NotAppended { source, .. } => Some(source),
             Self::NotEncoded { source, .. } => Some(source),
-            Self::PlaceTaken { .. } => None,
+            Self::FileExists { .. } => None,
         }
     }
 }
@@ -416,23 +416,23 @@ pub fn open_log<L: Log>(
 /// Writes the file `f` below `folder` and returns how its event names it:
 /// its path, its size and its digest. The file is synced to the disk, in
 /// a folder that `make_folder` makes where it is missing. Fails with
-/// `Folders`, and with `PlaceTaken` where a file already lies at the
-/// file's place.
+/// `Folders`, and with `FileExists` where a file already exists at the
+/// file's path.
 fn write_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
     let place = f.path.below(folder);
-    // `write_whole` makes its temporary file in the place's folder, so
-    // `make_folder` makes that folder first.
+    // `write_whole` makes its temporary file in the folder of the file's
+    // path, so `make_folder` makes that folder first.
     make_folder(folder_of(&place)).map_err(LogError::Folders)?;
-    // A file is refused where its place is taken, so that it replaces
-    // neither the log itself nor the file of an earlier event, which never
-    // changes. Only the server writes a thread's folder, so nothing takes
-    // the place between the look and the write.
+    // A file is refused where a file already exists at its path, so that
+    // it replaces neither the log itself nor the file of an earlier event,
+    // which never changes. Only the server writes a thread's folder, so
+    // nothing creates a file at the path between the look and the write.
     // The look does not follow a link, because the write would replace a
-    // link at the place by a file.
-    // A look that fails counts as a free place, and the write then says
-    // what is wrong there.
+    // link at the path by a file.
+    // A look that fails counts as a path where no file exists, and the
+    // write then says what is wrong there.
     if place.symlink_metadata().is_ok() {
-        return Err(LogError::PlaceTaken { place });
+        return Err(LogError::FileExists { path: place });
     }
     write_whole(&place, &f.bytes).map_err(LogError::Folders)?;
     // The size and the SHA-256 are taken from the bytes that were written,
@@ -484,7 +484,7 @@ impl<L: Log> OpenLog<L> {
 
     /// Records an event of the kind `k`: writes the files that it brings,
     /// then appends its line, and returns the log and the event as it was
-    /// recorded. Fails with `Folders`, `PlaceTaken`, `NotEncoded` or
+    /// recorded. Fails with `Folders`, `FileExists`, `NotEncoded` or
     /// `NotAppended`, and the log is then gone, so the caller opens it
     /// again.
     fn append_event<K: Kind<Log = L>>(
