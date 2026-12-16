@@ -34,12 +34,12 @@ as the owner, and can call every route, also the ones that the command
   allow multiple". The check needs no secret and no login, and it does
   not ask who sends a request.
   - katai answers only at its own addresses, like virtual hosts. An
-    address is a host and a port. katai's addresses are each of its names
-    (`localhost`, `127.0.0.1`, `[::1]`, the address of the setting `bind`,
-    also where it binds every address, such as `0.0.0.0`, and each name of
-    the setting `hosts`) on the port that it bound, and the host and port
-    of the setting `public_url`, whose port is the default of its scheme
-    where it names none (owner, 2026-12-15)
+    address is a host and a port. Each of katai's names counts on the port
+    that it bound: `localhost`, `127.0.0.1`, `[::1]`, each name of the
+    setting `hosts`, and the address of the setting `bind`, also where it
+    binds every address, such as `0.0.0.0`. The host and port of the
+    setting `public_url` are an address too, and its port is the default
+    of its scheme where it names none (owner, 2026-12-15)
     ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
   - A request whose `Host`, host and port together, is none of these
     addresses is refused, with one line that names the settings
@@ -124,10 +124,10 @@ one, and no more than this:
   of katai can run on another port or under another host name. Where it
   passes the browser's `Host` on, it works only through `public_url`,
   whose host and port are the address that the browser opens. Where it
-  replaces the `Host`, it has to send one of katai's addresses with its
-  port, such as the loopback name with katai's port. A `Host` without a
-  port counts on port 80 and on port 443 alone, because the server cannot
-  tell which scheme a proxy in front of it serves.
+  replaces the `Host`, the `Host` that it sends has to name one of katai's
+  addresses, such as the loopback name with katai's port. A `Host` without
+  a port names its host on port 80 and on port 443, because the server
+  cannot tell which scheme a proxy in front of it serves.
 - A page of katai that sets the referrer policy `no-referrer` would make
   the browser send `Origin: null` with its own requests with side effects,
   which the server refuses. katai serves no page yet. That was read in
