@@ -1,13 +1,16 @@
 //! The log of events: one line per event in `events.jsonl`, the read of
 //! the whole lines after an offset, the open of a log for writes, which
-//! cuts an unfinished end after the last line that was read, and the
-//! append of an event after its files. An unfinished end is what a crash
-//! in the middle of a write leaves after the last line feed. The read names
-//! a line that it cannot read, and a file that an event names and that is
-//! gone.
+//! cuts what follows the offset it is given, and the append of an event
+//! after its files. At a load, that offset ends the last line that was
+//! read, so the open cuts an unfinished end, which a crash in the middle of
+//! a write leaves after the last line feed. After a failed write, the log's
+//! writer opens it at the offset that was last synced, so the open may cut
+//! a whole line whose sync failed. The read names a line that it cannot
+//! read, and a file that an event names and that is gone.
 //!
-//! Only the server writes a log, one server at a time (ADR-7), so neither
-//! the cut of an unfinished end nor an append takes a lock.
+//! Only the server writes a log, one server at a time (ADR-7), and in the
+//! server only the writer task of a log appends to it and cuts it, one
+//! message at a time, so neither takes a lock (ADR-17).
 
 use std::error::Error;
 use std::fmt;
@@ -49,7 +52,7 @@ pub enum LogError {
     /// The log's file could not be opened or made, or a log without an
     /// event could not be synced or its folder flushed.
     NotOpened { place: PathBuf, source: io::Error },
-    /// The end without a line feed could not be cut out of the file.
+    /// What follows the offset could not be cut out of the file.
     NotCut { place: PathBuf, source: io::Error },
     /// The event could not be written as a line. No kind of `Event`
     /// reaches this, because each is a struct of texts, numbers and
@@ -64,11 +67,11 @@ pub enum LogError {
     /// An event brings a file, and a file already lies at its place.
     PlaceTaken { place: PathBuf },
     /// The line could not be appended or synced. The log may hold a part
-    /// of it, or the whole line where only the sync failed. The next
-    /// catch-up of the log's projection reads a whole line as an event,
-    /// and the next open for writes at the projection's offset cuts a
-    /// part. So the caller learns what became of the event from that
-    /// catch-up, where it finds the event by `id` or not at all.
+    /// of it, or the whole line where only the sync failed. The log's
+    /// writer then cuts the log back to the offset that was last synced, in
+    /// the same blocking call, so the line is gone unless the cut failed,
+    /// which the log's next message or the stop of the server tries again
+    /// and the stop names, or the program ended before that (ADR-5).
     NotAppended {
         place: PathBuf,
         id: EventId,
@@ -94,7 +97,7 @@ impl fmt::Display for LogError {
             }
             Self::NotCut { place, source } => write!(
                 f,
-                "cannot cut the unfinished end out of the log {}: {source}",
+                "cannot cut what follows the last line that is kept out of the log {}: {source}",
                 place.display()
             ),
             Self::NotEncoded {
@@ -137,18 +140,22 @@ impl Error for LogError {
 /// A log that takes events. `L` is `RootLog` or `ThreadLog` and decides
 /// which kinds `append` takes. Only `open_log` makes one, and `append`
 /// gives it back only after a line that is on the disk, so a log whose
-/// write failed takes no event until it was read again up to its last
-/// whole line and opened again (ADR-5).
+/// write failed takes no event until it was opened again at the end of its
+/// last synced line, which cuts what follows (ADR-5).
 #[derive(Debug)]
 pub struct OpenLog<L> {
     place: PathBuf,
     file: File,
     /// Which log this is, with the thread that each of its lines names.
     log: L,
+    /// The offset after the last line, which is on the disk.
+    end: u64,
 }
 
-/// The end of a log that had no line feed and was cut out of the file:
-/// where it began, in bytes from the start, and how many bytes it had.
+/// What follows the offset that a log was opened at, cut out of the file:
+/// where it began, in bytes from the start, and how many bytes it had. At
+/// a load it is an end without a line feed. After a failed write it may
+/// hold a whole line.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Cut {
     pub offset: u64,
@@ -365,27 +372,27 @@ fn cut_after(place: &Path, offset: u64) -> Result<Option<Cut>, LogError> {
 }
 
 /// Opens the log `log` at `place`, whose folder exists, for writes: cuts
-/// what follows `offset`, which `read_after` returned as the offset after
-/// the last whole line of the log, and returns the log for the next event
-/// with the cut. A log that is not there is made. Fails with `NotCut` or
-/// `NotOpened`.
+/// what follows `offset`, the offset after the last whole line that a load
+/// read, or the offset that the log's writer last synced, and returns the
+/// log for the next event with the cut. A log that is not there is made.
+/// Fails with `NotCut` or `NotOpened`.
 pub fn open_log<L: Log>(
     place: &Path,
     log: L,
     offset: u64,
 ) -> Result<(OpenLog<L>, Option<Cut>), LogError> {
-    // We cut what follows the offset that the read reached, and then open
-    // the log to append.
+    // We cut what follows the offset, and then open the log to append.
     //
-    // 1. We cut what follows `offset` out of the file. That is the end
-    //    without a line feed that the read stopped before. The server never
-    //    answered for its event, so nothing relied on it (ADR-5).
+    // 1. We cut what follows `offset` out of the file: the end without a
+    //    line feed that a load stopped before, or what a failed write left
+    //    after the synced offset. The server never answered for that
+    //    event, so nothing relied on it (ADR-5).
     // 2. We open the file to append, and make it where it was not there.
     //    `claim_thread_folder` makes a thread's folder when the thread gets
     //    its number. The open makes no folder, so for a log whose folder
     //    is missing it fails with `NotOpened`.
 
-    // 1. cut after the last whole line
+    // 1. cut after the offset
     let cut = cut_after(place, offset)?;
 
     // 2. open to append
@@ -396,6 +403,7 @@ pub fn open_log<L: Log>(
         place: place.to_path_buf(),
         file,
         log,
+        end: offset,
     };
     Ok((open, cut))
 }
@@ -464,6 +472,11 @@ impl<L: Log> OpenLog<L> {
         &self.place
     }
 
+    /// Returns the offset after the log's last line, which is on the disk.
+    pub fn end(&self) -> u64 {
+        self.end
+    }
+
     /// Records an event of the kind `k`: writes the files that it brings,
     /// then appends its line, and returns the log and the event as it was
     /// recorded. Fails with `Folders`, `PlaceTaken`, `NotEncoded` or
@@ -485,8 +498,9 @@ impl<L: Log> OpenLog<L> {
         // 2. We make the event's id from the time that the caller passed,
         //    and fill in what the line holds under `meta`.
         // 3. We append the whole line and have the system write the log to
-        //    the disk. A crash in this step leaves a part of the line,
-        //    which the next open cuts.
+        //    the disk, and only then move the log's end past the line. A
+        //    crash in this step leaves a part of the line, which the next
+        //    open cuts.
         // 4. We give the log back. An earlier step that fails drops the
         //    log, so no event follows a line that may be half written.
 
@@ -518,6 +532,7 @@ impl<L: Log> OpenLog<L> {
             id: r.id,
             source,
         })?;
+        self.end += line.len() as u64;
 
         // 4. give the log back
         Ok((self, r))

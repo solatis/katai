@@ -736,8 +736,10 @@ pub fn write_whole(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
 /// `None` where no file is there. Fails with `Unreadable`.
 pub fn read_from(place: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersError> {
     // A read takes no lock. `write_whole` replaces a file by a rename, so a
-    // reader sees the old file or the new one (ADR-5). A log grows only at
-    // its end, and its reader stops before a line without its line feed.
+    // reader sees the old file or the new one (ADR-5). A log grows at its
+    // end, and its writer cuts it back only after the offset that its
+    // reader may read, and only while no read of it runs, so its reader
+    // stops before a line without its line feed and never meets a cut.
     let unreadable = |source| FoldersError::Unreadable {
         place: place.to_path_buf(),
         source,

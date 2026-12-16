@@ -458,8 +458,9 @@ proptest! {
         //
         // 1. It makes the data folder and opens the root log, claims the
         //    folder of one thread and opens that thread's log.
-        // 2. It records each event through the `append` of its own log.
-        //    At a drawn place it reads and opens both logs again, as a
+        // 2. It records each event through the `append` of its own log,
+        //    and checks after each that the log's end is the length of its
+        //    file. At a drawn place it reads and opens both logs again, as a
         //    restart of the server does, and records the remaining events
         //    in the logs that it then holds.
         // 3. It reads both logs once more and compares what they hold
@@ -497,6 +498,7 @@ proptest! {
                 Event::RepositorySeen(k) => {
                     let (log, r) = root.append(k, origin_of(origin)).unwrap();
                     root = log;
+                    prop_assert_eq!(root.end(), fs::metadata(root.place()).unwrap().len());
                     prop_assert_eq!(&r.meta, &meta_expected(None, origin));
                     in_root.push(r.clone());
                     r
@@ -505,6 +507,7 @@ proptest! {
                     let (given, expected) = given_files(i, files);
                     let (log, r) = thread.append(k, origin_of(origin), given).unwrap();
                     thread = log;
+                    prop_assert_eq!(thread.end(), fs::metadata(thread.place()).unwrap().len());
                     prop_assert_eq!(&r.meta, &meta_expected(Some(&t), origin));
                     // The digest has a test of its own, on bytes whose
                     // SHA-256 is published.
