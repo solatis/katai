@@ -706,7 +706,7 @@ enum ChangeFault {
 fn find_conflicting_keys(c: &Change, in_file: &Settings) -> Vec<Key> {
     // Typed values are compared, so other quotes in the file, or capitals
     // in a host name, are no change.
-    let conflict = [
+    let differs_by_key = [
         (
             Key::Bind,
             c.bind.as_ref().is_some_and(|k| k.expected != in_file.bind),
@@ -724,9 +724,9 @@ fn find_conflicting_keys(c: &Change, in_file: &Settings) -> Vec<Key> {
                 .is_some_and(|h| h.expected != in_file.hosts),
         ),
     ];
-    conflict
+    differs_by_key
         .into_iter()
-        .filter_map(|(k, conflicts)| conflicts.then_some(k))
+        .filter_map(|(k, differs)| differs.then_some(k))
         .collect()
 }
 

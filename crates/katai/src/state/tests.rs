@@ -686,10 +686,10 @@ fn claim_thread_takes_the_number_after_the_highest_known_on_disk() {
 /// A folder whose rights are taken until this value is dropped, so that
 /// the temporary folder can be removed also after a failed check.
 #[cfg(unix)]
-struct WithoutRights<'a>(&'a Path);
+struct PermissionsGuard<'a>(&'a Path);
 
 #[cfg(unix)]
-impl Drop for WithoutRights<'_> {
+impl Drop for PermissionsGuard<'_> {
     fn drop(&mut self) {
         use std::os::unix::fs::PermissionsExt;
         // A folder whose rights cannot be given back fails the removal of
@@ -698,14 +698,14 @@ impl Drop for WithoutRights<'_> {
     }
 }
 
-/// Takes every right from `folder`, runs `check`, and gives the rights
-/// back. It runs no check for a user whom the rights do not stop, as
-/// root in a container.
+/// Takes every permission from `folder`, runs `check`, and gives the
+/// permissions back. It runs no check for a user whom the permissions do
+/// not stop, as root in a container.
 #[cfg(unix)]
-pub(crate) fn without_rights(folder: &Path, check: impl FnOnce()) {
+pub(crate) fn without_permissions(folder: &Path, check: impl FnOnce()) {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(folder, fs::Permissions::from_mode(0o000)).unwrap();
-    let _rights = WithoutRights(folder);
+    let _rights = PermissionsGuard(folder);
     if fs::read_dir(folder).is_err() {
         check();
     }
@@ -729,7 +729,7 @@ fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
     let threads = thread_folder(data, &t1).parent().unwrap().to_path_buf();
 
     // A thread's folder: that thread is damaged, and the other is loaded.
-    without_rights(&thread_folder(data, &t1), || {
+    without_permissions(&thread_folder(data, &t1), || {
         let (l, _) = load_logs(data).unwrap();
         assert_eq!(classify_thread(&l, &t1), ThreadOutcome::Damaged);
         assert_eq!(classify_thread(&l, &t2), ThreadOutcome::Ok);
@@ -737,7 +737,7 @@ fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
     // The folder of a repository's threads, and the folder of all
     // repositories: the threads behind it cannot be listed.
     for folder in [threads, data.join("repos")] {
-        without_rights(&folder, || {
+        without_permissions(&folder, || {
             assert!(matches!(load_logs(data), Err(StateError::Folders(_))));
         });
     }

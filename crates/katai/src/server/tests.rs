@@ -247,7 +247,7 @@ enum StartErrorKind {
     Bind,
 }
 
-fn failed(e: &StartError) -> StartErrorKind {
+fn classify_start_error(e: &StartError) -> StartErrorKind {
     match e {
         StartError::Settings(_) => StartErrorKind::Settings,
         StartError::Folders(_) => StartErrorKind::Folders,
@@ -336,7 +336,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
         let e = start(&f)
             .err()
             .unwrap_or_else(|| panic!("{name}: the start succeeded"));
-        assert_eq!(failed(&e), expected, "{name}: {e}");
+        assert_eq!(classify_start_error(&e), expected, "{name}: {e}");
         assert!(!record.is_file(), "{name}");
         drop(held);
         repair(&f);

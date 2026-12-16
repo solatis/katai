@@ -569,7 +569,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     // log, so that each new read of the projection fails. Only the rights
     // make a read fail on demand. The writer keeps its file open, so its
     // writes still go through.
-    use crate::state::tests::without_rights;
+    use crate::state::tests::without_permissions;
     let tmp = TempDir::new().unwrap();
     let data = tmp.path().join("data");
     let rt = Runtime::new().unwrap();
@@ -582,7 +582,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
             .unwrap()
     };
     let mut ran = false;
-    without_rights(&data, || {
+    without_permissions(&data, || {
         ran = true;
         let failed = rt.block_on(logs.append_root(seen("b"), an_origin()));
         assert!(matches!(failed, Err(AppendError::Read(_))), "{failed:?}");
@@ -640,7 +640,7 @@ enum LogWarningKind {
 
 /// Returns the kind of each warning of `warnings`, sorted, because the tasks
 /// end in an order that the scheduler decides.
-fn warned(warnings: &[TaskWarnings]) -> Vec<LogWarningKind> {
+fn classify_warnings(warnings: &[TaskWarnings]) -> Vec<LogWarningKind> {
     let mut kinds: Vec<_> = warnings
         .iter()
         .flat_map(|e| &e.0)
@@ -687,7 +687,7 @@ struct AppendErrorRow {
     after: Prepare,
     /// The folder whose rights the appends run without, where one is
     /// named.
-    without_rights_of: Option<fn(&Path, &ThreadKey) -> PathBuf>,
+    without_permissions_of: Option<fn(&Path, &ThreadKey) -> PathBuf>,
     /// Whether the row makes the log read-only. A user whom the rights do
     /// not stop can still write it, and the row is then skipped.
     read_only: bool,
@@ -712,7 +712,7 @@ fn append_error_rows() -> Vec<AppendErrorRow> {
                 copy_fixture("unknown-kind.jsonl", &thread_log_path(data, t));
             },
             after: nothing,
-            without_rights_of: None,
+            without_permissions_of: None,
             read_only: false,
             expected: AppendErrorKind::ThreadDamaged,
             tasks: 2,
@@ -722,7 +722,7 @@ fn append_error_rows() -> Vec<AppendErrorRow> {
             name: "a key that no claim made",
             before: nothing,
             after: nothing,
-            without_rights_of: None,
+            without_permissions_of: None,
             read_only: false,
             expected: AppendErrorKind::Unclaimed,
             tasks: 2,
@@ -732,7 +732,7 @@ fn append_error_rows() -> Vec<AppendErrorRow> {
             name: "a thread in a repository folder without rights",
             before: |data, t| fs::create_dir_all(thread_folder(data, t)).unwrap(),
             after: nothing,
-            without_rights_of: Some(|data, t| threads_folder(data, &t.repository)),
+            without_permissions_of: Some(|data, t| threads_folder(data, &t.repository)),
             read_only: false,
             expected: AppendErrorKind::ThreadFolder,
             tasks: 2,
@@ -745,7 +745,7 @@ fn append_error_rows() -> Vec<AppendErrorRow> {
                 let line = a_changed_line(t, "thread_started", "no_such_kind");
                 claimed_with_log(data, t, &line);
             },
-            without_rights_of: None,
+            without_permissions_of: None,
             read_only: false,
             expected: AppendErrorKind::ThreadDamaged,
             tasks: 4,
@@ -758,7 +758,7 @@ fn append_error_rows() -> Vec<AppendErrorRow> {
                 let line = a_changed_line(t, r#""v":1"#, r#""v":2"#);
                 claimed_with_log(data, t, &line);
             },
-            without_rights_of: None,
+            without_permissions_of: None,
             read_only: false,
             expected: AppendErrorKind::ThreadDamaged,
             tasks: 4,
@@ -782,7 +782,7 @@ fn append_error_rows() -> Vec<AppendErrorRow> {
                 );
                 fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
             },
-            without_rights_of: None,
+            without_permissions_of: None,
             read_only: true,
             expected: AppendErrorKind::ThreadDamaged,
             tasks: 4,
@@ -794,7 +794,7 @@ fn append_error_rows() -> Vec<AppendErrorRow> {
 #[cfg(unix)]
 #[test]
 fn each_refused_append_fails_with_its_case_on_disk() {
-    use crate::state::tests::without_rights;
+    use crate::state::tests::without_permissions;
     for row in append_error_rows() {
         let name = row.name;
         let tmp = TempDir::new().unwrap();
@@ -815,11 +815,11 @@ fn each_refused_append_fails_with_its_case_on_disk() {
         // starts no second load.
         let refuse =
             || rt.block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()));
-        let both = match row.without_rights_of {
+        let both = match row.without_permissions_of {
             None => Some((refuse(), refuse())),
             Some(folder) => {
                 let mut both = None;
-                without_rights(&folder(data, &t), || both = Some((refuse(), refuse())));
+                without_permissions(&folder(data, &t), || both = Some((refuse(), refuse())));
                 both
             }
         };
@@ -842,7 +842,7 @@ fn each_refused_append_fails_with_its_case_on_disk() {
         assert_eq!(tasks.len(), row.tasks, "{name}");
         let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
         assert!(panics.is_empty(), "{name}: {panics:?}");
-        assert_eq!(warned(&warnings), row.warnings, "{name}");
+        assert_eq!(classify_warnings(&warnings), row.warnings, "{name}");
     }
 }
 
@@ -891,7 +891,7 @@ fn two_first_events_load_a_log_that_is_already_there_once_on_disk() {
     let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
     assert!(panics.is_empty(), "{panics:?}");
     assert_eq!(
-        warned(&warnings),
+        classify_warnings(&warnings),
         vec![
             LogWarningKind::TruncatedAtLoad,
             LogWarningKind::MissingAtLoad

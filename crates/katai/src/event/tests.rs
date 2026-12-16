@@ -326,7 +326,7 @@ enum LineErrorKind {
     NotTheKindsData,
 }
 
-fn case_of(e: &LineError) -> LineErrorKind {
+fn classify_line_error(e: &LineError) -> LineErrorKind {
     match e {
         LineError::NotAnEvent { .. } => LineErrorKind::NotAnEvent,
         LineError::WrongThread { .. } => LineErrorKind::WrongThread,
@@ -587,7 +587,7 @@ fn from_line_names_why_a_line_cannot_be_read() {
     for (name, log, line, expected) in rows {
         let got = read_line(line.as_bytes(), &log);
         assert_eq!(
-            got.as_ref().map_err(case_of).err(),
+            got.as_ref().map_err(classify_line_error).err(),
             Some(expected),
             "{name}: {got:?}"
         );
