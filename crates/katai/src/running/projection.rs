@@ -37,8 +37,10 @@ fn fold<L: Folds>(p: Projection<L>, s: L::State) -> (Projection<L>, L::State, Op
 /// the synced offset moves, reads the log to its end, folds the new lines
 /// into the state and publishes the offset; answers each query of its
 /// mailbox with `Folds::answer`. Ends once every sender of the synced offset
-/// is gone, it folded the last offset, and its mailbox is closed and empty;
-/// or where the writer dropped the handover because its load failed.
+/// is gone, it read after the last publish, and its mailbox is closed and
+/// empty; or where the writer dropped the handover because its load failed.
+/// A read after the last publish that failed stays the last, so the state
+/// may then end short of the last synced offset, which the next start reads.
 pub async fn run_projection<L: Folds>(
     start: ProjectionStart<L>,
     ends: ProjectionEnds<L>,
