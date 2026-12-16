@@ -32,8 +32,8 @@ use crate::state::{
     open_caught_up,
 };
 use messages::{
-    Append, AppendError, PanicGuard, ProjectionChannels, QueryMessage, TaskWarnings, Watermark,
-    Write, WriterChannels, run_blocking,
+    Append, AppendError, PanicGuard, ProjectionChannels, ProjectionStatus, QueryMessage,
+    TaskWarnings, Write, WriterChannels, run_blocking,
 };
 use projection::{ProjectionStart, run_projection};
 use writer::{LoadError, Loaded, Loader, WriterLog, run_writer};
@@ -48,7 +48,7 @@ mod tests;
 struct RunningLog<L: Folds> {
     appends: mpsc::UnboundedSender<Append<L>>,
     queries: mpsc::UnboundedSender<QueryMessage<L>>,
-    folded: watch::Receiver<Watermark>,
+    folded: watch::Receiver<ProjectionStatus>,
 }
 
 /// The handles of the root log and of every thread, and every task, which
@@ -117,7 +117,7 @@ fn start_log_tasks<L: Folds>(
     let (appends, appends_received) = mpsc::unbounded_channel();
     let (queries, queries_received) = mpsc::unbounded_channel();
     let (synced, synced_followed) = watch::channel(offset);
-    let (folded, folded_followed) = watch::channel(Watermark {
+    let (folded, folded_followed) = watch::channel(ProjectionStatus {
         offset,
         error: None,
     });
@@ -251,8 +251,8 @@ async fn append<L: Folds>(l: RunningLog<L>, w: Write<L>) -> Result<Recorded, App
     //    means that the server stopped. The writer runs the message to its
     //    end also where this caller leaves.
     // 2. We wait for the writer's reply, the event and the offset after it.
-    // 3. We wait until the projection's watermark reached that offset,
-    //    and take a failure of its read that stands.
+    // 3. We wait until the projection's status reached that offset, and
+    //    take a failure of its read that stands.
 
     // 1. send the write
     let RunningLog {

@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use tokio::sync::{oneshot, watch};
 
 use super::messages::{
-    Append, AppendError, LogWarning, TaskWarnings, Watermark, Write, WriteOpen, WriterChannels,
-    query, run_blocking,
+    Append, AppendError, LogWarning, ProjectionStatus, TaskWarnings, Write, WriteOpen,
+    WriterChannels, query, run_blocking,
 };
 use crate::event::Recorded;
 use crate::folders::ThreadKey;
@@ -84,7 +84,7 @@ async fn ensure_open<L: Folds>(
     log: &L,
     file: WriterLog<L>,
     synced: &watch::Sender<u64>,
-    folded: &mut watch::Receiver<Watermark>,
+    folded: &mut watch::Receiver<ProjectionStatus>,
     warnings: &mut Vec<LogWarning>,
 ) -> Result<OpenLog<L>, Failed<L, AppendError>> {
     match file {
@@ -156,14 +156,14 @@ async fn ensure_open<L: Folds>(
     }
 }
 
-/// Waits until the projection's watermark reached the synced offset.
+/// Waits until the projection's status reached the synced offset.
 /// Where a failure stands, publishes the synced offset again, which makes
 /// the projection read once more, and waits for its next publish. Fails
 /// with `Read` where the read fails again, and with `Stopped` where the
 /// projection is gone.
 async fn wait_for_projection(
     synced: &watch::Sender<u64>,
-    folded: &mut watch::Receiver<Watermark>,
+    folded: &mut watch::Receiver<ProjectionStatus>,
 ) -> Result<(), AppendError> {
     let target = *synced.borrow();
     let reached = folded

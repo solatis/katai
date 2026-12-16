@@ -1,6 +1,6 @@
 //! The messages between the running logs and both tasks of each log, and
 //! what else they share: the errors of an append, the messages to a writer
-//! and to a projection, the watermark that a projection publishes, the
+//! and to a projection, the status that a projection publishes, the
 //! channels of each task, the warnings that a task ends with, the guard
 //! that reports a panic, the run of a blocking call, and the join of the
 //! tasks. It uses neither task nor the running logs, so the dependencies
@@ -83,27 +83,27 @@ impl Error for AppendError {
     }
 }
 
-/// What a projection publishes: the offset that it folded to, and the
-/// failure of its last read, where it failed. It holds no state. Each
-/// publish replaces the one before, so a read that succeeds clears a
-/// failure. A new thread's projection publishes nothing until its writer
-/// has loaded the thread's log and handed it over, and until then its
-/// channel holds the offset 0 that it began with.
+/// What a projection publishes after each read: the offset that it folded
+/// the log to, and the error of its last read, where it failed. It holds no
+/// state. Each publish replaces the one before, so a read that succeeds
+/// clears the error. A new thread's projection publishes nothing until its
+/// writer has loaded the thread's log and handed it over, and its channel
+/// holds offset 0 until then.
 #[derive(Clone, Debug)]
-pub struct Watermark {
+pub struct ProjectionStatus {
     pub offset: u64,
     pub error: Option<Arc<LogError>>,
 }
 
-impl Watermark {
+impl ProjectionStatus {
     /// Says whether a waiter for `target` is done: the projection folded to
-    /// `target`, or a failure of its read stands.
+    /// `target`, or an error of its read is present.
     pub fn reached(&self, target: u64) -> bool {
-        // A failure ends every wait, whatever offset the waiter wants. The
-        // writer writes only while no failure stands, so a failure that a
+        // An error ends every wait, whatever offset the waiter wants. The
+        // writer writes only while no error is present, so an error that a
         // request meets came from a read of its own event or of a later one.
-        // The writer's own wait meets a failure of the read toward the
-        // synced offset, and makes the projection read again.
+        // The writer's own wait meets an error of the read toward the synced
+        // offset, and makes the projection read again.
         self.error.is_some() || self.offset >= target
     }
 }
@@ -208,11 +208,11 @@ impl Drop for PanicGuard {
 }
 
 /// The channels of a writer: its mailbox, the synced offset it publishes,
-/// the projection's watermark and mailbox, and its guard.
+/// the projection's status and mailbox, and its guard.
 pub struct WriterChannels<L: Folds> {
     pub appends: mpsc::UnboundedReceiver<Append<L>>,
     pub synced: watch::Sender<u64>,
-    pub folded: watch::Receiver<Watermark>,
+    pub folded: watch::Receiver<ProjectionStatus>,
     pub queries: mpsc::UnboundedSender<QueryMessage<L>>,
     #[expect(
         dead_code,
@@ -222,11 +222,11 @@ pub struct WriterChannels<L: Folds> {
 }
 
 /// The channels of a projection: the synced offset it follows, its
-/// mailbox, the watermark it publishes, and its guard.
+/// mailbox, the status it publishes, and its guard.
 pub struct ProjectionChannels<L: Folds> {
     pub synced: watch::Receiver<u64>,
     pub queries: mpsc::UnboundedReceiver<QueryMessage<L>>,
-    pub folded: watch::Sender<Watermark>,
+    pub folded: watch::Sender<ProjectionStatus>,
     pub guard: PanicGuard,
 }
 

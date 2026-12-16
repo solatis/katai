@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use tokio::sync::oneshot;
 
-use super::messages::{ProjectionChannels, TaskWarnings, Watermark, run_blocking};
+use super::messages::{ProjectionChannels, ProjectionStatus, TaskWarnings, run_blocking};
 use crate::log::LogError;
 use crate::state::{Folds, Projection, catch_up};
 
@@ -72,7 +72,7 @@ pub async fn run_projection<L: Folds>(
     // For a handed-over projection this publish tells the writer that the
     // projection holds the load, and the writer writes only after it. For a
     // loaded start it repeats the value that the channel began with.
-    folded.send_replace(Watermark {
+    folded.send_replace(ProjectionStatus {
         offset: projection.offset(),
         error: None,
     });
@@ -100,7 +100,7 @@ pub async fn run_projection<L: Folds>(
                 (projection, state) = (p, s);
                 // A failed read leaves the projection and the state as they
                 // were, and the failure is published.
-                folded.send_replace(Watermark {
+                folded.send_replace(ProjectionStatus {
                     offset: projection.offset(),
                     error: error.map(Arc::new),
                 });
