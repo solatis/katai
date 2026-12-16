@@ -205,7 +205,6 @@ fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<LogLoad<ThreadLo
             LogCursor::new(thread_log_path(data_folder, t), ThreadLog(t.clone())),
             None,
         )
-        // A log that the open creates holds nothing to truncate.
         .map(|(log, _)| LogLoad {
             log,
             truncation: None,
