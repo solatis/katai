@@ -30,7 +30,9 @@ pub struct Damage {
 
 /// The load of a new thread's log, which the writer runs at its first
 /// message: the log loaded and open, with what it cut and found missing, or
-/// the error that damaged it, with what it found missing.
+/// the error that damaged it, with what it found missing. The load comes
+/// boxed from the running logs, so the writer stays generic over its log
+/// and needs no data folder and no key.
 pub type Load<L> = Box<dyn FnOnce() -> Result<Loaded<L>, Damage> + Send>;
 
 /// The file of a writer: open, not loaded yet with its load and the
@@ -161,9 +163,10 @@ async fn wait_for_projection(
     // The projection reads only when the synced offset is published, so
     // the publish of the same offset is the one way to make it try again.
     // One more read tells a failure that passed from one that stands, and
-    // the caller learns of a standing one at once. `wait_for` marked the
-    // failure as seen, so `changed` waits for the publish of that read.
+    // the caller learns of a standing one at once.
     synced.send_replace(target);
+    // `wait_for` marked the failure as seen, so `changed` waits for the
+    // publish of that read.
     folded.changed().await.map_err(|_| AppendError::Stopped)?;
     // A read with no failure went to the end of the file, which is the
     // synced offset, so it reached `target`.
@@ -220,7 +223,9 @@ async fn serve_append<L: Folds>(
     // 4. We write and sync in one blocking call, and where that fails, cut
     //    the log back to the synced offset in the same call, before any
     //    reply. After a failed sync only that offset is known to be on the
-    //    disk. A failure replies `Append`.
+    //    disk. A failure replies `Append`, which already tells the caller,
+    //    so what the cut removed goes unreported, and a write that succeeds
+    //    replies its event alone.
     // 5. We publish the new end, so that the projection reads the line,
     //    and reply.
 
@@ -272,10 +277,10 @@ async fn serve_append<L: Folds>(
     WriterFile::Open(open)
 }
 
-/// The writer task of one log at `place`: handles the messages of its
-/// mailbox one at a time until it is closed and empty; where a cut is still
-/// owed then, tries it once more; then drops its file and its ends, and
-/// ends with the warnings it keeps.
+/// Runs the writer task of one log at `place`. It handles the messages of
+/// its mailbox one at a time until the mailbox is closed and empty. Where a
+/// cut is still owed then, it tries the cut once more. It then drops its
+/// file and its ends, and ends with the warnings it keeps.
 pub async fn run_writer<L: Folds>(
     place: PathBuf,
     log: L,
