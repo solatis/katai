@@ -74,6 +74,11 @@ the issues that build them.
   attributes on its module or on the item itself mark it as waiting. This departs from rule 14 of
   `code.md` of the standards, code that nothing reaches is deleted
   (owner, 2026-12-15).
+- A refused `Host` or `Origin` whose bytes are no text carries no value in
+  its refusal. This departs from rule 6 of `code.md` of the standards, an
+  error carries the value that caused it, because katai assumes
+  well-behaved clients where nothing of security depends on the value
+  (owner, 2026-12-15).
 
 Run its tests with `cargo test -p katai --locked`, which runs the
 end-to-end tests too. `cargo test -p katai --locked --bins` runs only the
