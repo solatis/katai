@@ -297,7 +297,8 @@ forgotten at a restart is in the server's memory alone.
   session holds each thread, and what is on its way to a session.
 - **What is in memory alone:** whether a session lives right now, a reply
   that was leased to an adapter and not yet reported, that a session whose
-  agent refused a reply shows a turn again
+  agent refused a reply has run a command again, which lets the reply be
+  leased to it again
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), the open
   streams of pages and the waiting requests. After a restart every session
   is `unknown`, every leased reply is queued, and a refused reply waits again
