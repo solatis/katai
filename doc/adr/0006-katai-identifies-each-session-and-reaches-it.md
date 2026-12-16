@@ -34,7 +34,8 @@ twice it woke no session. A cleared session found an earlier answer by
 reading that tool for its latest message.
 
 What each agent offers was read and then run. A cell marked "(read)" was
-only read. A cell that names a run of its own was run then, and every
+only read. A cell that names its own run was run with the version and on the date
+that it names, and every
 other cell marked "(run)" was run with Claude Code 2.1.334 and Codex
 0.174.0 on 2026-12-08
 ([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)):
@@ -647,14 +648,12 @@ take`. Rejected by the owner: "an agent can never take over a thread
   every turn.
 - A reply that goes to every session that posted into its thread.
   Rejected by the owner: a thread is bound to a single session.
-- Two ways to pick one session where a command has both agents'
+- Two ways could pick one session where a command has both agents'
   variables. The command could walk up its parent processes and take the
   agent whose process it meets first, or each session could set a marker
   for its own commands. Rejected by the owner: "No process walk, no
   marker, no `sysinfo`" (owner, 2026-12-15). `sysinfo` is the Rust crate
-  that the walk would have used to read the parent processes. So a session of one agent
-  that runs inside the other cannot run the commands of katai that need
-  to know which session calls them.
+  that the walk would have used to read the parent processes.
 
 ## Consequences
 
@@ -664,7 +663,9 @@ take`. Rejected by the owner: "an agent can never take over a thread
   leaves this case unhandled: "we trust the session variables. in general,
   unless it's about security, we assume well behaving users / agents that
   don't do anything weird" (owner, 2026-12-15).
-
+- A session of one agent that runs inside the other cannot run the
+  commands of katai that need to know which session calls them, because
+  such a command is refused where both agents' variables are set.
 - katai holds one file of JavaScript that runs inside Claude Code. It is
   plain JavaScript without a build, a few dozen lines, and no test of CI
   runs it ([0013](0013-ci-builds-tests-and-releases-the-binary.md)).
