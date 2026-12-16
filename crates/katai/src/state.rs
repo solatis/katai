@@ -321,7 +321,7 @@ pub struct LogTruncation {
 /// first event found gone.
 #[derive(Debug)]
 pub struct MissingFileInLog {
-    pub path: PathBuf,
+    pub log_path: PathBuf,
     pub file: MissingFile,
 }
 
@@ -339,7 +339,7 @@ fn missing_at(path: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
     missing
         .into_iter()
         .map(|file| MissingFileInLog {
-            path: path.to_path_buf(),
+            log_path: path.to_path_buf(),
             file,
         })
         .collect()

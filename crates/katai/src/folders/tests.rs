@@ -23,7 +23,7 @@ const NUMBERS_BESIDE_A_BOUND: u32 = 40;
 
 /// What a row of a table expects of `katai_paths`.
 enum Expected {
-    Folders(&'static str, &'static str),
+    Paths(&'static str, &'static str),
     NoUserHomeFolder,
     SettingsInsideData,
 }
@@ -37,7 +37,7 @@ fn system(data: &str, settings: &str) -> SystemFolders {
 
 fn assert_katai_paths(name: &str, got: Result<KataiPaths, FoldersError>, expected: &Expected) {
     match (got, expected) {
-        (Ok(f), Expected::Folders(data, settings)) => {
+        (Ok(f), Expected::Paths(data, settings)) => {
             assert_eq!(f.data_folder(), &PathBuf::from(data), "{name}");
             assert_eq!(f.settings_file(), &PathBuf::from(settings), "{name}");
         }
@@ -69,37 +69,37 @@ fn katai_paths_resolve_data_and_settings_by_home_config_and_system() {
             "system folders only",
             overrides(None, None),
             sys(),
-            Expected::Folders("/sys/data/katai", "/sys/prefs/katai/config.yaml"),
+            Expected::Paths("/sys/data/katai", "/sys/prefs/katai/config.yaml"),
         ),
         (
             "home only",
             overrides(Some("/h"), None),
             sys(),
-            Expected::Folders("/h/data", "/h/config.yaml"),
+            Expected::Paths("/h/data", "/h/config.yaml"),
         ),
         (
             "config only",
             overrides(None, Some("/c/k.yaml")),
             sys(),
-            Expected::Folders("/sys/data/katai", "/c/k.yaml"),
+            Expected::Paths("/sys/data/katai", "/c/k.yaml"),
         ),
         (
             "home and config",
             overrides(Some("/h"), Some("/c/k.yaml")),
             sys(),
-            Expected::Folders("/h/data", "/c/k.yaml"),
+            Expected::Paths("/h/data", "/c/k.yaml"),
         ),
         (
             "home only without system folders",
             overrides(Some("/h"), None),
             None,
-            Expected::Folders("/h/data", "/h/config.yaml"),
+            Expected::Paths("/h/data", "/h/config.yaml"),
         ),
         (
             "home and config without system folders",
             overrides(Some("/h"), Some("/c/k.yaml")),
             None,
-            Expected::Folders("/h/data", "/c/k.yaml"),
+            Expected::Paths("/h/data", "/c/k.yaml"),
         ),
         (
             "config only without system folders",

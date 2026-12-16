@@ -308,8 +308,8 @@ pub async fn run_writer<L: Folds>(
     // failure is kept for the warnings of the stop.
     if let WriterLog::TruncatePending = file {
         let synced = *channels.synced.borrow();
-        let (at, l) = (path.clone(), log.clone());
-        if let Err(error) = run_blocking(move || open_log(&at, l, synced)).await {
+        let (p, l) = (path.clone(), log.clone());
+        if let Err(error) = run_blocking(move || open_log(&p, l, synced)).await {
             warnings.push(LogWarning::TruncateFailed {
                 path,
                 synced,

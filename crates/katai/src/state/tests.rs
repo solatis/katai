@@ -469,7 +469,7 @@ fn classify_thread(l: &LoadedLogs, t: &ThreadKey) -> ThreadOutcome {
 fn reports(r: &StartReport, t: &ThreadKey, path: &Path) -> Reports {
     Reports {
         truncated: r.truncations.iter().any(|c| c.path == path),
-        missing: r.missing.iter().any(|m| m.path == path),
+        missing: r.missing.iter().any(|m| m.log_path == path),
         without_thread: r.folders_without_thread.contains(t),
     }
 }

@@ -370,7 +370,7 @@ fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
         },
     };
     let missing = MissingFileInLog {
-        path: path.clone(),
+        log_path: path.clone(),
         file: MissingFile {
             event_id: EventId::at("2026-12-08T10:41:07Z".parse().unwrap()),
             path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
