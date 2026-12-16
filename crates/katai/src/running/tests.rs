@@ -116,9 +116,9 @@ proptest! {
     #[test]
     fn appends_land_in_their_logs_state_and_a_close_handles_every_message_on_disk(
         repositories in drawn_repository_streams(),
-        // Each thread's log has up to two threads started, so that a
-        // second one, which changes nothing, can land on the disk or come
-        // with an append.
+        // Each thread's log has up to two threads started. The fold keeps
+        // the first, so the second changes nothing, and it lands on the
+        // disk before the start or through an append, as the split draws.
         threads in drawn_thread_streams(2),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
         // One index for the root log and one for each thread, at most.
@@ -137,8 +137,9 @@ proptest! {
         //    each append once so that its message is sent, drops it, and
         //    closes at once.
         // 5. It joins every task, and an append after the close fails.
-        // 6. It reads the logs again from the disk, so the dropped and the
-        //    waiting messages landed too.
+        // 6. It reads the logs again from the disk, which shows that the
+        //    messages of the dropped appends, which waited in the mailboxes
+        //    at the close, landed too.
 
         // 1. start on the first part and ask
         let tmp = TempDir::new().unwrap();
@@ -158,6 +159,7 @@ proptest! {
         let thread_parts: Vec<_> = threads
             .into_iter()
             .map(|stream| {
+                // A drawn thread stream holds one event at least.
                 let t = stream[0].meta.thread.clone().unwrap();
                 let (first, second) = split(stream);
                 write_log(&thread_log_place(&data, &t), &first, b"");
@@ -181,6 +183,9 @@ proptest! {
                 unreachable!("the root log holds only repositories seen")
             };
             rt.block_on(logs.append_root(k, origin_of(r))).unwrap();
+            // The root log's answers depend on what each event says of its
+            // repository and not on its id, so the drawn event stands for
+            // the appended one.
             root_events.push(r.clone());
         }
         let mut streams = Vec::new();
@@ -243,6 +248,8 @@ proptest! {
         // 5. join and append after the close
         let (ends, panics) = rt.block_on(join_every(tasks));
         prop_assert!(panics.is_empty(), "{panics:?}");
+        // No load cut or damaged anything, and no cut is owed, so no task
+        // leaves a warning.
         prop_assert!(ends.iter().all(|e| e.0.is_empty()), "{ends:?}");
         let after = rt.block_on(logs.append_root(seen("after"), an_origin()));
         prop_assert!(matches!(after, Err(AppendError::Stopped)), "{after:?}");
@@ -250,7 +257,8 @@ proptest! {
         // 6. read again and compare
         // A dropped append that was a thread's last event is no first
         // event, so the streams that hold the returned ids give the ids
-        // that the threads hold.
+        // that the threads hold. Each thread has one event at least, on the
+        // disk or awaited in step 2, so each stands.
         let (again, _) = load_logs(&data).unwrap();
         prop_assert_eq!(&again.root.state, &repositories_of(&repositories));
         let known: Vec<Vec<Recorded>> = streams.into_iter().map(|(_, s)| s).collect();
@@ -288,6 +296,31 @@ fn a_check_reaches_the_write_with_the_state_before_it_on_disk() {
     assert_eq!(line_count(&root_log_place(tmp.path())), 2);
 }
 
+/// Appends to the thread `t` of `logs` an event that brings a file to the
+/// taken place `n` of `a_taken_place`, and checks that the append fails
+/// there, before its line.
+fn fail_on_a_taken_place(rt: &Runtime, logs: &RunningLogs, data: &Path, t: &ThreadKey, n: u32) {
+    let failed = rt.block_on(logs.append_thread(
+        t,
+        ThreadStarted {},
+        an_origin(),
+        vec![a_taken_place(data, t, n)],
+    ));
+    assert!(
+        matches!(
+            failed,
+            Err(AppendError::Append(LogError::PlaceTaken { .. }))
+        ),
+        "{failed:?}"
+    );
+}
+
+/// Claims the first thread of the repository `feed-518cce` in `data`,
+/// where no thread is known yet.
+fn claim_first(data: &Path) -> ThreadKey {
+    claim_thread(data, &Vec::new(), "feed-518cce").unwrap()
+}
+
 /// Appends `bytes` to the file at `place`, as a failed write leaves them.
 fn append_bytes(place: &Path, bytes: &[u8]) {
     fs::OpenOptions::new()
@@ -317,8 +350,10 @@ fn a_taken_place(data: &Path, t: &ThreadKey, n: u32) -> EventFile {
 fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_on_disk() {
     use std::os::unix::fs::PermissionsExt;
     // The test cannot make the disk fail, so the bytes that it writes after
-    // the synced offset stand for what a failed write leaves (ADR-5), and
-    // the rights of the log make the cut fail, as in the start's test.
+    // the synced offset, the end of the last line that the writer synced,
+    // stand for what a failed write leaves (ADR-5). The rights of the log
+    // make the cut fail, as in the start's test
+    // `a_log_that_cannot_be_cut_damages_its_thread_and_reports_its_missing_files_on_disk`.
     //
     // 1. It claims a thread and appends a thread started, which makes the
     //    thread's log and loads it.
@@ -331,7 +366,7 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
     //    be read, and makes an append fail on a taken place, so the cut
     //    fails.
     // 5. It appends again while the log may only be read, and the append
-    //    fails at the owed cut.
+    //    fails at the cut that the failed append of step 4 left owed.
     // 6. It gives the log its rights back, appends, and checks that the new
     //    line follows the line of step 3.
     // 7. It leaves bytes again and makes the cut fail, closes, and checks
@@ -342,7 +377,7 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
     let data = tmp.path();
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
-    let t = claim_thread(data, &Vec::new(), "feed-518cce").unwrap();
+    let t = claim_first(data);
     let place = thread_log_place(data, &t);
     let first = rt
         .block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()))
@@ -352,19 +387,7 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
     // 2. leave bytes, fail and check the cut
     let whole_line = a_thread_started(&t, Vec::new()).to_line().unwrap();
     append_bytes(&place, &[whole_line.as_slice(), HALF_A_LINE].concat());
-    let failed = rt.block_on(logs.append_thread(
-        &t,
-        ThreadStarted {},
-        an_origin(),
-        vec![a_taken_place(data, &t, 1)],
-    ));
-    assert!(
-        matches!(
-            failed,
-            Err(AppendError::Append(LogError::PlaceTaken { .. }))
-        ),
-        "{failed:?}"
-    );
+    fail_on_a_taken_place(&rt, &logs, data, &t, 1);
     assert_eq!(fs::read(&place).unwrap(), after_first);
 
     // 3. append and compare
@@ -379,6 +402,8 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
     let answer = rt
         .block_on(ask(&thread_asks(&logs, &t), ThreadQuery::Started))
         .unwrap();
+    // The writer cut the whole line of step 2 before the projection could
+    // read it, so the thread holds the id of step 1.
     assert_eq!(answer.map(|s| s.started), Some(first.id));
 
     // 4. make the cut fail
@@ -392,19 +417,7 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
     if fs::OpenOptions::new().write(true).open(&place).is_ok() {
         return;
     }
-    let failed = rt.block_on(logs.append_thread(
-        &t,
-        ThreadStarted {},
-        an_origin(),
-        vec![a_taken_place(data, &t, 2)],
-    ));
-    assert!(
-        matches!(
-            failed,
-            Err(AppendError::Append(LogError::PlaceTaken { .. }))
-        ),
-        "{failed:?}"
-    );
+    fail_on_a_taken_place(&rt, &logs, data, &t, 2);
 
     // 5. append while the cut still fails
     let still = rt.block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()));
@@ -431,13 +444,7 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
     // 7. fail again, close and read the end
     append_bytes(&place, HALF_A_LINE);
     read_only(&place);
-    let failed = rt.block_on(logs.append_thread(
-        &t,
-        ThreadStarted {},
-        an_origin(),
-        vec![a_taken_place(data, &t, 3)],
-    ));
-    assert!(failed.is_err(), "{failed:?}");
+    fail_on_a_taken_place(&rt, &logs, data, &t, 3);
     let (ends, panics) = rt.block_on(join_every(logs.close()));
     assert!(panics.is_empty(), "{panics:?}");
     let cuts_failed: Vec<_> = ends
@@ -521,9 +528,10 @@ fn a_failed_cut_names_the_offset_that_a_load_reached_on_disk() {
 #[cfg(unix)]
 #[test]
 fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
-    // The writer's file stays open, so a write goes on while every new read
-    // of the projection fails, and only the rights of the data folder,
-    // which holds the root log, make a read fail on demand.
+    // The test takes the rights of the data folder, which holds the root
+    // log, so that each new read of the projection fails. Only the rights
+    // make a read fail on demand. The writer keeps its file open, so its
+    // writes still go through.
     use crate::state::tests::without_rights;
     let tmp = TempDir::new().unwrap();
     let data = tmp.path().join("data");
@@ -544,8 +552,9 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
         // The projection keeps the event that it folded before the read
         // failed.
         assert!(answer("a").is_some() && answer("b").is_none());
-        // The writer's wait meets the failure, makes the projection read
-        // again, and writes nothing where that read fails too.
+        // Before its write, the writer waits for the projection, meets the
+        // failure, makes the projection read again, and writes nothing
+        // where that read fails too.
         let again = rt.block_on(logs.append_root(seen("c"), an_origin()));
         assert!(matches!(again, Err(AppendError::Read(_))), "{again:?}");
     });
@@ -558,6 +567,8 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
         .unwrap();
     assert!(answer("a").is_some() && answer("b").is_some() && answer("d").is_some());
     assert!(answer("c").is_none());
+    // The append of `b` failed with `Read`, and its line is on the disk
+    // all the same: only its fold failed.
     assert_eq!(line_count(&root_log_place(&data)), 3);
 }
 
@@ -590,7 +601,8 @@ enum Warned {
     CutFailed,
 }
 
-/// Returns the kind of each warning of `ends`, in order.
+/// Returns the kind of each warning of `ends`, sorted, because the tasks
+/// end in an order that the scheduler decides.
 fn warned(ends: &[TaskEnd]) -> Vec<Warned> {
     let mut kinds: Vec<_> = ends
         .iter()
@@ -639,9 +651,12 @@ struct RefusedRow {
     /// The folder whose rights the appends run without, where one is
     /// named.
     without_rights_of: Option<fn(&Path, &ThreadKey) -> PathBuf>,
-    /// Where the log may only be read, which only some users cannot write.
+    /// Whether the row makes the log read-only. A user whom the rights do
+    /// not stop can still write it, and the row is then skipped.
     read_only: bool,
     expected: Refused,
+    /// How many tasks the close joins: the root log's two, and two more
+    /// where the row's first event started the thread's tasks.
     tasks: usize,
     warnings: Vec<Warned>,
 }
@@ -651,6 +666,8 @@ struct RefusedRow {
 fn refused_rows() -> Vec<RefusedRow> {
     let nothing: Prepare = |_, _| {};
     vec![
+        // The start found the thread damaged, so no tasks start for it, and
+        // the start's own warning named it.
         RefusedRow {
             name: "a thread that the start found damaged",
             before: |data, t| {
@@ -711,7 +728,8 @@ fn refused_rows() -> Vec<RefusedRow> {
             warnings: vec![Warned::DamagedAtLoad],
         },
         // The read finds the gone file, and the cut of the half line fails
-        // after it.
+        // after it. A cut that fails at a load damages the thread, and
+        // `CutFailed` names only a cut that a writer still owes at the stop.
         RefusedRow {
             name: "a first event whose log cannot be cut",
             before: nothing,
@@ -755,6 +773,8 @@ fn each_refused_append_fails_with_its_case_on_disk() {
             continue;
         }
         let bytes = fs::read(&place).ok();
+        // The second append shows that the refusal stays, and that it
+        // starts no second load.
         let refuse =
             || rt.block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()));
         let both = match row.without_rights_of {
@@ -782,15 +802,16 @@ fn each_refused_append_fails_with_its_case_on_disk() {
 
 #[test]
 fn two_first_events_load_a_log_that_is_already_there_once_on_disk() {
-    // A claimed folder holds a log that the start did not keep: a line that
-    // names a gone file, and half a line. Which of the two appends sends
+    // A claimed folder holds a log that the test writes after the start,
+    // so the start did not load it: a line that names a gone file, and half
+    // a line. Which of the two appends sends
     // first depends on the scheduler, so the test checks the set of the two
     // ids.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
-    let t = claim_thread(data, &Vec::new(), "feed-518cce").unwrap();
+    let t = claim_first(data);
     let place = thread_log_place(data, &t);
     let there = a_thread_started(&t, vec![a_gone_file()]);
     write_log(&place, std::slice::from_ref(&there), HALF_A_LINE);
