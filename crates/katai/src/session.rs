@@ -64,8 +64,9 @@ fn calling_session(
             // trusts the agents and the user to set ids as the agents write
             // them.
             let id = v?.into_string().ok()?;
-            // An empty value counts as not set, because a shell unsets a
-            // variable for one command by `VAR= cmd`.
+            // An empty value counts as not set, because a user clears a
+            // variable for one command with `VAR= cmd`, which leaves it set
+            // and empty.
             (!id.is_empty()).then_some((a, id))
         })
         .collect();
