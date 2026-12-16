@@ -26,8 +26,9 @@ use crate::state::{CutLog, Folds, MissingFileOf};
 /// read.
 #[derive(Debug)]
 pub enum AppendError {
-    /// The write, the sync, the open or the cut failed. The writer cut the
-    /// log back to the synced offset, or cuts it at its next message.
+    /// The write, the sync, the open or the cut failed. After a failed
+    /// write, the writer cut the log back to the synced offset in the same
+    /// call. Where that cut failed, the writer cuts at its next message.
     Append(LogError),
     /// The projection could not read the running log. The next append
     /// makes it try again.
@@ -36,8 +37,9 @@ pub enum AppendError {
     /// at its first event, so the thread takes no event while the server
     /// runs. The error is in the warnings of the start or of the stop.
     ThreadDamaged { thread: ThreadKey },
-    /// No claim made the thread's folder yet. An append after a claim
-    /// finds it.
+    /// No claim made the thread's folder yet. The claim of a thread's
+    /// number, `claim_thread`, makes its folder, and an append after it
+    /// finds the folder.
     Unclaimed { thread: ThreadKey },
     /// The look for the thread's folder failed. The next append looks
     /// again.
@@ -80,8 +82,10 @@ impl Error for AppendError {
 }
 
 /// What a projection publishes: the offset that it folded to, and the
-/// failure of its last read, where it failed. It holds no state. A new
-/// thread's projection publishes offset 0 until its writer's load.
+/// failure of its last read, where it failed. It holds no state. Each
+/// publish replaces the one before, so a read that succeeds clears a
+/// failure. A new thread's projection publishes offset 0 until its writer
+/// has loaded the thread's log and handed it over.
 #[derive(Clone, Debug)]
 pub struct Folded {
     pub offset: u64,
@@ -92,10 +96,10 @@ impl Folded {
     /// Says whether a waiter for `target` is done: the projection folded to
     /// `target`, or a failure of its read stands.
     pub fn covers(&self, target: u64) -> bool {
-        // A failure ends every wait, whatever offset the waiter wants. The
-        // writer writes only once the projection covers the synced offset
-        // with no failure standing, so a waiter for an event meets only a
-        // failure of a read toward that event or past it.
+        // A failure ends every wait, whatever offset the waiter wants. A
+        // failure that a waiter meets came from a read of its own event or
+        // of a later one, because the writer writes only while no failure
+        // stands.
         self.failed.is_some() || self.offset >= target
     }
 }
@@ -143,10 +147,12 @@ pub struct Append<L: Folds> {
     pub reply: oneshot::Sender<Result<(Recorded, u64), AppendError>>,
 }
 
-/// What a task of the logs leaves for the user: what a new thread's load
-/// cut, found missing or found damaged, and a cut owed at the stop that
-/// failed once more, so the next start reads the line after `synced` in the
-/// log at `place`.
+/// What a task of the logs leaves for the user. A new thread's load leaves
+/// what it cut, each file it found missing, and the error that damaged the
+/// thread. A writer leaves `CutFailed` where a failed write left bytes
+/// after `synced` in the log at `place`, and the cut of those bytes failed
+/// at the writer's last message and again at the stop, so the next start
+/// reads them.
 #[derive(Debug)]
 pub enum LogWarning {
     CutAtLoad(CutLog),
@@ -180,7 +186,8 @@ impl fmt::Display for Panicked {
 impl Error for Panicked {}
 
 /// A guard that each task of the logs holds: where it drops while its
-/// thread panics, it sends a notice on its channel, which wakes `run`.
+/// thread panics, it sends a notice on its channel. The server's `run`
+/// waits for that notice, and stops the server when it comes.
 pub struct PanicNotice(pub mpsc::UnboundedSender<()>);
 
 impl Drop for PanicNotice {
@@ -203,7 +210,10 @@ pub struct WriterEnds<L: Folds> {
     pub synced: watch::Sender<u64>,
     pub folded: watch::Receiver<Folded>,
     pub asks: mpsc::UnboundedSender<Ask<L>>,
-    #[expect(dead_code, reason = "the guard acts by its drop alone")]
+    #[expect(
+        dead_code,
+        reason = "the guard acts by its drop alone; the projection binds its own guard by name, and the writer keeps its guard in its ends"
+    )]
     pub notice: PanicNotice,
 }
 
