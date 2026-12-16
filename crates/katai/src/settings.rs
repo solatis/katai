@@ -85,7 +85,8 @@ pub fn parse_host_name(text: &str) -> Option<HostName> {
 /// Returns the address of the URL `u`: its host in the form of `HostName`
 /// and its port, or the default port of its scheme, as `katai.lan` and 443
 /// for `https://KATAI.lan/`. Returns `None` where its host names no host,
-/// as for `http://./`, or its scheme has no known default port.
+/// as for `http://./`, or where it names no port and its scheme has no
+/// known default port.
 pub(crate) fn address_of_url(u: &Url) -> Option<(HostName, u16)> {
     // The crate takes `.` as a domain, which `parse_host_name` refuses,
     // because it names no host.
@@ -93,7 +94,7 @@ pub(crate) fn address_of_url(u: &Url) -> Option<(HostName, u16)> {
 }
 
 /// The address that links are printed with: an `http` or `https` URL whose
-/// host is a host name, with that host in the form of `HostName` and its
+/// host is a host name or an IP address, with that host in the form of `HostName` and its
 /// port, or the default port of its scheme.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicUrl {
@@ -119,8 +120,8 @@ impl PublicUrl {
 /// Parses `text` as a public URL, or returns `None` where it is none, as
 /// for `ftp://x.example` or `http://./`.
 pub fn parse_public_url(text: &str) -> Option<PublicUrl> {
-    // The reason of a failed parse is dropped here and in the two parses
-    // below, because `Mistake::WrongValue` says what the key takes.
+    // `Mistake::WrongValue` says what the key takes, so this parse and the
+    // two parses below drop the reason of a failure.
     let url = Url::parse(text)
         .ok()
         // The crate also accepts `ftp://x.example` and `mailto:a@b.c`.
