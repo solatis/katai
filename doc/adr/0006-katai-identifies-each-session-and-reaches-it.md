@@ -33,8 +33,10 @@ In the first katai a reply reached a session through the outside tool, and
 twice it woke no session. A cleared session found an earlier answer by
 reading that tool for its latest message.
 
-What each agent offers was read and then run. A cell that names no run of
-its own was run with Claude Code 2.1.334 and Codex 0.174.0 on 2026-12-08
+What each agent offers was read and then run. A cell marked "(read)" was
+only read. A cell that names a run of its own was run then, and every
+other cell marked "(run)" was run with Claude Code 2.1.334 and Codex
+0.174.0 on 2026-12-08
 ([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)):
 
 | Question                              | Claude Code                                                                                                     | Codex                                                                                                         |
@@ -649,7 +651,8 @@ take`. Rejected by the owner: "an agent can never take over a thread
   variables. The command could walk up its parent processes and take the
   agent whose process it meets first, or each session could set a marker
   for its own commands. Rejected by the owner: "No process walk, no
-  marker, no `sysinfo`" (owner, 2026-12-15). So a session of one agent
+  marker, no `sysinfo`" (owner, 2026-12-15). `sysinfo` is the Rust crate
+  that the walk would have used to read the parent processes. So a session of one agent
   that runs inside the other cannot run the commands of katai that need
   to know which session calls them.
 
