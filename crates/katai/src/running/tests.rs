@@ -462,11 +462,20 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
 #[test]
 fn a_failed_cut_names_the_offset_that_a_load_reached_on_disk() {
     use std::os::unix::fs::PermissionsExt;
-    // The log of thread 1 holds a line before the start, so the start loads
-    // it. The log of thread 2 is written into its claimed folder after the
-    // start, so its first event loads it. For each, an append fails while
-    // the log may only be read, so its cut fails, and the stop names the
-    // offset that the load reached, which no write of the server moved.
+    // The stop names the offset that each load reached, which no write of
+    // the server moved, once a cut of each log fails.
+    //
+    // 1. It writes the log of thread 1 before the start, so the start loads
+    //    it, and starts the running logs.
+    // 2. It writes the log of thread 2 into its claimed folder after the
+    //    start, and the first event of thread 2 loads that log and fails
+    //    before its line, so the cut after it finds nothing to cut.
+    // 3. For each log, it leaves half a line, lets the log only be read,
+    //    and makes an append fail, so the cut fails and stays owed.
+    // 4. It closes, and checks that the stop names each log at the offset
+    //    that its load reached.
+
+    // 1. load thread 1 at the start
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let (at_start, at_event) = (thread_of_feed(1), thread_of_feed(2));
@@ -478,13 +487,13 @@ fn a_failed_cut_names_the_offset_that_a_load_reached_on_disk() {
     );
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
+
+    // 2. load thread 2 at its first event
     write_log(
         &thread_log_place(data, &at_event),
         &[line_of(&at_event)],
         b"",
     );
-    // The first event of thread 2 loads its log and fails before its line,
-    // and the cut after it finds nothing to cut.
     let failed = rt.block_on(logs.append_thread(
         &at_event,
         ThreadStarted {},
@@ -492,6 +501,8 @@ fn a_failed_cut_names_the_offset_that_a_load_reached_on_disk() {
         vec![a_taken_place(data, &at_event, 1)],
     ));
     assert!(failed.is_err(), "{failed:?}");
+
+    // 3. make the cut of each log fail
     let mut expected = Vec::new();
     for t in [&at_start, &at_event] {
         let place = thread_log_place(data, t);
@@ -511,6 +522,8 @@ fn a_failed_cut_names_the_offset_that_a_load_reached_on_disk() {
         ));
         assert!(failed.is_err(), "{failed:?}");
     }
+
+    // 4. close and read the offsets
     let (ends, panics) = rt.block_on(join_every(logs.close()));
     assert!(panics.is_empty(), "{panics:?}");
     let mut cuts_failed: Vec<_> = ends
