@@ -61,10 +61,9 @@ fn calling_session(
     let mut set: Vec<(&dyn Adapter, String)> = variables
         .into_iter()
         .filter_map(|(a, v)| {
-            // A value that is not UTF-8 counts as not set, and is not
-            // refused as an error. The agents write their ids in ASCII, so
-            // only a variable that someone set by hand holds such a value,
-            // and katai trusts the session variables.
+            // Only a variable set by hand holds a value that is not UTF-8,
+            // because the agents write their ids in ASCII. katai trusts the
+            // session variables and does not refuse such a value.
             let id = v?.into_string().ok()?;
             // An empty value counts as not set, because a user clears a
             // variable for one command with `VAR= cmd`, which leaves it set
@@ -80,6 +79,7 @@ fn calling_session(
             agents: set.iter().map(|(a, _)| a.name()).collect(),
         });
     }
+    // The guard above leaves at most one entry, which `pop` takes.
     Ok(set.pop().map(|(a, id)| session_of(a, id)))
 }
 
