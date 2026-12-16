@@ -312,7 +312,9 @@ pub(crate) fn a_changed_line(t: &ThreadKey, from: &str, to: &str) -> Vec<u8> {
     line.replace(from, to).into_bytes()
 }
 
-/// Returns what the caller of an append knew of the recorded event `r`.
+/// Returns what the caller of an append knew of the recorded event `r`:
+/// all of it but its id, its thread, its files and katai's version, which
+/// the log adds.
 pub(crate) fn origin_of(r: &RecordedEvent) -> Origin {
     Origin {
         at: r.at,
@@ -339,7 +341,8 @@ enum ThreadOutcome {
     Ok,
     /// Damaged by the line with this number that cannot be read.
     DamagedAtLine(usize),
-    /// Damaged by a log that cannot be opened.
+    /// Damaged by another error, such as a log that cannot be read or
+    /// opened.
     Damaged,
     /// Not in the state.
     Absent,
@@ -481,8 +484,9 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
     // 1. The test makes each thread's folder with what its row says.
     // 2. It starts and compares each thread with its row.
     // 3. It starts again. The second start truncates nothing, because the
-    //    first one did, and finds each thread as the first did. The log of
-    //    a damaged thread holds the bytes that it held.
+    //    first one truncated each end of a readable log, and the log of a
+    //    damaged thread still holds the bytes that it held. It finds each
+    //    thread as the first did.
 
     // 1. make the folders
     let tmp = TempDir::new().unwrap();
@@ -538,6 +542,7 @@ enum StateErrorCase {
     RootLog(Option<usize>),
     /// A newer version in the log of this thread.
     NewerVersion(ThreadKey),
+    /// The folders of the threads could not be listed.
     Folders,
 }
 
@@ -692,8 +697,10 @@ struct PermissionsGuard<'a>(&'a Path);
 impl Drop for PermissionsGuard<'_> {
     fn drop(&mut self) {
         use std::os::unix::fs::PermissionsExt;
-        // A folder whose rights cannot be given back fails the removal of
-        // the temporary folder, which says so.
+        // The guard gives back 0o755, the mode of a folder that a test
+        // made, so that the temporary folder can be removed. A folder whose
+        // permissions cannot be given back fails that removal, which says
+        // so.
         let _ = fs::set_permissions(self.0, fs::Permissions::from_mode(0o755));
     }
 }
@@ -768,6 +775,8 @@ fn a_log_that_cannot_be_truncated_damages_its_thread_and_reports_its_missing_fil
     }
     let (l, r) = load_logs(data).unwrap();
     assert_eq!(classify_thread(&l, &t), ThreadOutcome::Damaged);
+    // A start reports only a truncation that succeeded, so the failed one
+    // shows as the damage alone.
     let expected = Reports {
         missing: true,
         ..Reports::default()
