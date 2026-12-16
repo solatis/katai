@@ -1,16 +1,17 @@
-//! Where everything stands, built from the logs alone. The state is a
-//! projection of the events: each log has a `Projection`, and `catch_up`
-//! reads the lines after its offset and applies each event through
-//! `apply`, which takes the state and one recorded event and returns the
-//! state. The server's start is one call of `load_state`, which catches
-//! each projection up from the first line of its log. A thread stands, as
-//! `ThreadState::Standing`, once its log holds the event that starts it,
-//! and the state keeps the id of that event.
+//! Where everything stands, built from the logs alone. Each log has a
+//! `Projection` and a state of its own: the root log folds into the
+//! repositories, and a thread's log into its thread, and no log reads the
+//! state of another (ADR-5). `catch_up` reads the lines after the
+//! projection's offset and applies each event through its log's
+//! `Folds::apply`, and `Folds::answer` answers a query on the state with a
+//! copy of only what it asks. The server's start is one call of
+//! `load_logs`, which catches each log up from its first line and opens it
+//! for writes. `load_thread` does this for one thread, at the start and at
+//! a thread's first event in a running server.
 
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
-use std::mem;
 use std::path::{Path, PathBuf};
 
 use crate::event::{Event, EventId, LineError, Log, Recorded, RootLog, ThreadLog};
@@ -37,71 +38,113 @@ pub struct Thread {
     pub started: EventId,
 }
 
-/// A thread in the state. A damaged thread takes no command, and the
-/// others are served (ADR-5).
+/// The repositories that the root log names, by the name of each
+/// repository's folder.
+pub type Repositories = BTreeMap<String, Repository>;
+
+/// A log whose events fold into a state of its own, which only its
+/// projection holds and which a query reads.
+pub trait Folds: Log + Clone + Send + Sync + 'static {
+    /// The state of the log's events, empty before the first.
+    type State: Default + fmt::Debug + Send + 'static;
+    /// A question that the projection answers on the state.
+    type Query: Send + 'static;
+    /// The answer to a query: a copy of only what it asks.
+    type Answer: Send + 'static;
+
+    /// Applies one recorded event of the log to `s` and returns it. It
+    /// writes no file and sends nothing. In the program only `catch_up`
+    /// calls it, so that every event reaches the state from its log on the
+    /// disk (ADR-5).
+    fn apply(s: Self::State, e: &Recorded) -> Self::State;
+
+    /// Answers `q` on `s` with a copy of only what it asks.
+    fn answer(s: &Self::State, q: &Self::Query) -> Self::Answer;
+}
+
+/// What a check before a write of the root log asks.
 #[derive(Debug)]
-pub enum ThreadState {
-    Standing(Thread),
-    /// The thread's log could not be read. The error names the file, and
-    /// for a line that cannot be read, the line and why.
-    Damaged(LogError),
+pub enum RootQuery {
+    /// The repository of this folder's name, as the latest event names it.
+    Repository(String),
 }
 
-/// Where everything stands, built from the logs alone (ADR-5).
-#[derive(Debug, Default)]
-pub struct State {
-    /// Each repository that was seen, by the name of its folder.
-    pub repositories: BTreeMap<String, Repository>,
-    /// Each thread that was started, or whose log cannot be read. A
-    /// thread's folder whose log holds no thread started is no thread
-    /// here.
-    pub threads: BTreeMap<ThreadKey, ThreadState>,
+/// What a check before a write of a thread's log asks.
+#[derive(Debug)]
+pub enum ThreadQuery {
+    /// The thread, where an event started it.
+    Started,
 }
 
-/// Applies one recorded event to the state and returns the state. It
-/// writes no file and sends nothing to a session or a page. In the program
-/// only `catch_up` calls it, so that every event reaches the state from its
-/// log on the disk (ADR-5).
-fn apply(mut s: State, e: &Recorded) -> State {
-    // The thread of an event is the one that its line names under `meta`,
-    // and an event of the root log names none.
-    match (&e.meta.thread, &e.event) {
-        // Only the first event that starts a thread counts. A second one in
-        // the same log changes nothing, so the id that a thread holds never
-        // changes.
-        (Some(t), Event::ThreadStarted(_)) => {
-            s.threads
-                .entry(t.clone())
-                .or_insert(ThreadState::Standing(Thread { started: e.id }));
+impl Folds for RootLog {
+    type State = Repositories;
+    type Query = RootQuery;
+    type Answer = Option<Repository>;
+
+    fn apply(mut s: Repositories, e: &Recorded) -> Repositories {
+        match &e.event {
+            // A repository that is seen again replaces what the state held
+            // of it, so its latest path and remote count.
+            Event::RepositorySeen(r) => {
+                s.insert(
+                    r.repository.clone(),
+                    Repository {
+                        checkout: r.checkout.clone(),
+                        remote: r.remote.clone(),
+                    },
+                );
+            }
+            // An event of a thread's kind cannot come here, because the read
+            // of the root log refuses such a line and the compiler refuses
+            // such a write. The case leaves the state as it is, so that a
+            // new kind does not compile until it has a case.
+            Event::ThreadStarted(_) => {}
         }
-        // A repository that is seen again replaces what the state held of
-        // it, so its latest path and remote count.
-        (None, Event::RepositorySeen(r)) => {
-            s.repositories.insert(
-                r.repository.clone(),
-                Repository {
-                    checkout: r.checkout.clone(),
-                    remote: r.remote.clone(),
-                },
-            );
-        }
-        // An event of a thread's kind that names no thread cannot come
-        // here, and neither can an event of the other log's kind that names
-        // one, because the read of a log refuses such a line and the
-        // compiler refuses such a write. The case names each such pair and
-        // leaves the state as it is, so that a new kind does not compile
-        // until it has a case.
-        (None, Event::ThreadStarted(_)) | (Some(_), Event::RepositorySeen(_)) => {}
+        s
     }
-    s
+
+    fn answer(s: &Repositories, q: &RootQuery) -> Option<Repository> {
+        match q {
+            RootQuery::Repository(name) => s.get(name).cloned(),
+        }
+    }
+}
+
+impl Folds for ThreadLog {
+    type State = Option<Thread>;
+    type Query = ThreadQuery;
+    type Answer = Option<Thread>;
+
+    fn apply(s: Option<Thread>, e: &Recorded) -> Option<Thread> {
+        match &e.event {
+            // Only the first event that starts the thread counts. A second
+            // one changes nothing, so the id that a thread holds never
+            // changes.
+            Event::ThreadStarted(_) => s.or(Some(Thread { started: e.id })),
+            // An event of the root log's kind cannot come here, because the
+            // read of a thread's log refuses such a line and the compiler
+            // refuses such a write. The case leaves the state as it is, so
+            // that a new kind does not compile until it has a case.
+            Event::RepositorySeen(_) => s,
+        }
+    }
+
+    fn answer(s: &Option<Thread>, q: &ThreadQuery) -> Option<Thread> {
+        match q {
+            ThreadQuery::Started => s.clone(),
+        }
+    }
 }
 
 /// Returns the number that the next thread of `repository` asks for: one
-/// more than the highest that the state knows, standing or damaged, and 1
+/// more than the highest of the `known` threads, standing or damaged, and 1
 /// for a repository without a thread.
-pub fn next_thread_number(s: &State, repository: &str) -> u32 {
-    s.threads
-        .keys()
+pub fn next_thread_number<'a>(
+    known: impl IntoIterator<Item = &'a ThreadKey>,
+    repository: &str,
+) -> u32 {
+    known
+        .into_iter()
         .filter(|t| t.repository == repository)
         .map(|t| t.number)
         .max()
@@ -150,19 +193,20 @@ impl Error for StateError {
 }
 
 /// Takes the number of a new thread of `repository` by making its folder,
-/// and returns the thread's key, whose folder `thread_folder` names. A
-/// folder that is already there keeps its number. That holds also for a
-/// folder that the state does not know, which a claim leaves when the
-/// program ends before the thread's first event. Fails with `Folders`, as
-/// `claim_thread_folder` does.
-pub fn claim_thread(
+/// and returns the thread's key, whose folder `thread_folder` names. The
+/// number starts after the highest of the `known` threads. A folder that is
+/// already there keeps its number. That holds also for a folder that no
+/// known thread names, which a claim leaves when the program ends before
+/// the thread's first event. Fails with `Folders`, as `claim_thread_folder`
+/// does.
+pub fn claim_thread<'a>(
     data_folder: &Path,
-    s: &State,
+    known: impl IntoIterator<Item = &'a ThreadKey>,
     repository: &str,
 ) -> Result<ThreadKey, StateError> {
     let (number, _) = claim_thread_folder(
         &threads_folder(data_folder, repository),
-        next_thread_number(s, repository),
+        next_thread_number(known, repository),
     )
     .map_err(StateError::Folders)?;
     Ok(ThreadKey {
@@ -172,7 +216,7 @@ pub fn claim_thread(
 }
 
 /// The projection of one log: where the log lies, which log it is, and how
-/// far it has applied the log to the state.
+/// far it has applied the log to its state.
 #[derive(Debug)]
 pub struct Projection<L> {
     place: PathBuf,
@@ -188,13 +232,18 @@ pub struct Projection<L> {
 impl<L> Projection<L> {
     /// Returns the projection of the log `log` at `place` that has applied
     /// none of its lines yet.
-    fn new(place: PathBuf, log: L) -> Self {
+    pub(crate) fn new(place: PathBuf, log: L) -> Self {
         Self {
             place,
             log,
             offset: 0,
             line_count: 0,
         }
+    }
+
+    /// Returns the offset after the last line that the projection applied.
+    pub(crate) fn offset(&self) -> u64 {
+        self.offset
     }
 }
 
@@ -206,15 +255,15 @@ pub type CaughtUp<L> = Result<(Projection<L>, Vec<MissingFile>), LogError>;
 /// Reads the lines of the log of `p` after its offset and applies each
 /// event to `s`, and returns the state with the projection moved past the
 /// lines and each file that an event of the lines names and that is gone.
-/// It is the one way an event reaches the state. Where the read fails, it
+/// It is the one way an event reaches a state. Where the read fails, it
 /// returns `s` unchanged beside the error.
-pub fn catch_up<L: Log + Clone>(s: State, p: &Projection<L>) -> (State, CaughtUp<L>) {
+pub fn catch_up<L: Folds>(s: L::State, p: &Projection<L>) -> (L::State, CaughtUp<L>) {
     // The events are applied only once the whole read succeeded, so a log
     // with a line that cannot be read changes nothing in the state, and its
     // projection stays where it was.
     match read_after(&p.place, &p.log, p.offset, p.line_count) {
         Ok(read) => {
-            let s = read.recorded.iter().fold(s, apply);
+            let s = read.recorded.iter().fold(s, L::apply);
             let moved = Projection {
                 place: p.place.clone(),
                 log: p.log.clone(),
@@ -227,179 +276,250 @@ pub fn catch_up<L: Log + Clone>(s: State, p: &Projection<L>) -> (State, CaughtUp
     }
 }
 
-/// A log that is open for writes, with the projection that follows it.
-/// Only `follow` makes one, so the two name the same log.
+/// A log as a load leaves it: its projection, the state that the
+/// projection built, and the log open for writes at the projection's
+/// offset.
 #[derive(Debug)]
-pub struct FollowedLog<L> {
-    projection: Projection<L>,
-    log: OpenLog<L>,
+pub struct LoadedLog<L: Folds> {
+    pub projection: Projection<L>,
+    pub state: L::State,
+    pub open: OpenLog<L>,
 }
 
 /// Opens the log of the projection `p` for writes at the offset that `p`
-/// reached, and returns the two together with the cut. Fails as
-/// `open_log` does.
-fn follow<L: Log + Clone>(p: Projection<L>) -> Result<(FollowedLog<L>, Option<Cut>), LogError> {
-    let (log, cut) = open_log(&p.place, p.log.clone(), p.offset)?;
-    Ok((FollowedLog { projection: p, log }, cut))
+/// reached, and returns it with `p` and its state `s`, and with the cut.
+/// Fails as `open_log` does.
+pub(crate) fn open_caught_up<L: Folds>(
+    p: Projection<L>,
+    s: L::State,
+) -> Result<(LoadedLog<L>, Option<Cut>), LogError> {
+    let (open, cut) = open_log(&p.place, p.log.clone(), p.offset)?;
+    Ok((
+        LoadedLog {
+            projection: p,
+            state: s,
+            open,
+        },
+        cut,
+    ))
 }
 
-/// An end without a line feed that a start cut out of a log.
+/// An end without a line feed that the open of a log cut out of it, at a
+/// start or at a thread's first event in a running server.
 #[derive(Debug)]
 pub struct CutLog {
     pub place: PathBuf,
     pub cut: Cut,
 }
 
-/// A file that an event of a log names and that is gone.
+/// A file that an event of a log names and that a start or a thread's
+/// first event found gone.
 #[derive(Debug)]
 pub struct MissingFileOf {
     pub place: PathBuf,
     pub file: MissingFile,
 }
 
-/// What `load_state` gives at the server's start: the state, each log with
-/// its projection, and what the start has to say about what it found,
-/// which its caller prints as warnings. Each log stays open for writes,
-/// and its projection keeps its offset, so that the next event of a log is
-/// read from where the last one ended.
+/// Returns the cut `cut` of the log at `place`, where there is one.
+fn cut_at(place: &Path, cut: Option<Cut>) -> Option<CutLog> {
+    cut.map(|cut| CutLog {
+        place: place.to_path_buf(),
+        cut,
+    })
+}
+
+/// Returns each file of `missing` as a file of the log at `place`.
+fn missing_at(place: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileOf> {
+    missing
+        .into_iter()
+        .map(|file| MissingFileOf {
+            place: place.to_path_buf(),
+            file,
+        })
+        .collect()
+}
+
+/// A thread as the start or the running server holds it: standing, with
+/// what it holds, or damaged, with the error that damaged it. A damaged
+/// thread takes no command (ADR-5). While the server runs, a standing
+/// thread holds the handles of its log, whose events may start no thread
+/// yet, as after a claim or a first event that failed.
 #[derive(Debug)]
-pub struct LoadedState {
-    pub state: State,
-    pub root: FollowedLog<RootLog>,
-    /// The log of each thread that stands. A damaged thread has none, so
-    /// it takes no event.
-    pub threads: BTreeMap<ThreadKey, FollowedLog<ThreadLog>>,
+pub enum StandingOrDamaged<T> {
+    Standing(T),
+    /// The error names the file, and for a line that cannot be read, the
+    /// line and why.
+    Damaged(LogError),
+}
+
+/// Every log as the start leaves it. `run` hands each to its tasks, so the
+/// report of the start stays apart, in `StartReport`.
+#[derive(Debug)]
+pub struct LoadedLogs {
+    pub root: LoadedLog<RootLog>,
+    /// Each thread that was started, or whose log cannot be read. A
+    /// thread's folder whose log holds no thread started is no thread
+    /// here.
+    pub threads: BTreeMap<ThreadKey, StandingOrDamaged<LoadedLog<ThreadLog>>>,
+}
+
+/// What a start found that the user should know: each end that it cut,
+/// each file that an event names and that is gone, and each thread's
+/// folder that holds no started thread. Only the start's warnings read it,
+/// once, and it is wrong after the first append, so it stays apart from
+/// the logs that the server runs on.
+#[derive(Debug, Default)]
+pub struct StartReport {
     pub cuts: Vec<CutLog>,
     pub missing: Vec<MissingFileOf>,
-    /// Each thread's folder that holds no started thread: it has no log,
-    /// or a log without a thread started, as after a crash at its first
-    /// event.
+    /// Each thread's folder that has no log, or a log without a thread
+    /// started, as after a crash at its first event.
     pub folders_without_thread: Vec<ThreadKey>,
 }
 
-/// What the look into one thread's folder found.
+/// What `load_thread` found in a thread's folder.
 #[derive(Debug)]
-enum ThreadLogRead {
-    /// The folder holds no log.
+pub enum FoundThread {
+    /// The folder holds no log, as after a claim.
     NoLog,
-    /// The projection of the log, which has read none of its lines yet.
-    Present(Projection<ThreadLog>),
+    /// The log, caught up and open, with the cut of its open and its
+    /// missing files. Its state is `None` where its lines start no thread.
+    Loaded {
+        log: LoadedLog<ThreadLog>,
+        cut: Option<CutLog>,
+        missing: Vec<MissingFileOf>,
+    },
+    /// The read, the cut or the open failed, with the missing files of a
+    /// read that succeeded.
+    Failed {
+        error: LogError,
+        missing: Vec<MissingFileOf>,
+    },
 }
 
-/// Looks whether the log of the thread `t` is there. It makes no log, so a
-/// folder that was claimed before a crash stays as it is.
-fn read_thread_log(data_folder: &Path, t: &ThreadKey) -> ThreadLogRead {
-    let place = thread_log_place(data_folder, t);
-    match place.try_exists() {
-        Ok(false) => ThreadLogRead::NoLog,
-        // A place that the disk refuses to look at counts as a log that is
-        // there, and the read of its lines then fails and says why.
-        Ok(true) | Err(_) => ThreadLogRead::Present(Projection::new(place, ThreadLog(t.clone()))),
-    }
-}
-
-/// Adds what the open of the log at `place` cut and what the read of it
-/// found missing to what the start reports.
-fn report_log(l: &mut LoadedState, place: &Path, cut: Option<Cut>, missing: Vec<MissingFile>) {
-    l.cuts.extend(cut.map(|cut| CutLog {
-        place: place.to_path_buf(),
-        cut,
-    }));
-    l.missing
-        .extend(missing.into_iter().map(|file| MissingFileOf {
-            place: place.to_path_buf(),
-            file,
-        }));
-}
-
-/// Takes what the read of the thread `t` found into what the start has
-/// built so far. Fails with `NewerVersion`.
-fn with_thread(
-    mut l: LoadedState,
-    t: ThreadKey,
-    read: ThreadLogRead,
-) -> Result<LoadedState, StateError> {
-    // We read the thread's log into the state and only then open it for
+/// Looks for the log of the thread `t` in `data_folder`, catches it up from
+/// its first line and opens it at its end. The start and the load of a new
+/// thread in a running server call it, so both load a thread's log one way.
+/// It makes no log, so a folder that was claimed before a crash stays as it
+/// is.
+pub fn load_thread(data_folder: &Path, t: &ThreadKey) -> FoundThread {
+    // We read the thread's log into its state and only then open it for
     // writes, so that the cut of an unfinished end drops only what the
     // projection did not apply.
     //
-    // 1. We catch the log's projection up. A folder without a log holds no
-    //    thread yet, and the start reports it.
-    // 2. We sort the outcome of the read. A newer version ends the start,
-    //    and any other failure damages this thread alone.
-    // 3. We open the log for writes at the projection's offset, report its
-    //    cut and its missing files, and keep it open where its thread
-    //    stands.
+    // 1. We look whether the log is there.
+    // 2. We catch a projection of the log up from its first line.
+    // 3. We open the log for writes at the projection's offset.
 
-    // 1. catch the projection up
-    let unread = match read {
-        ThreadLogRead::NoLog => {
-            l.folders_without_thread.push(t);
-            return Ok(l);
-        }
-        ThreadLogRead::Present(p) => p,
-    };
-    let place = unread.place.clone();
-    let (state, caught_up) = catch_up(mem::take(&mut l.state), &unread);
-    l.state = state;
+    // 1. look for the log
+    let place = thread_log_place(data_folder, t);
+    // A place that the disk refuses to look at counts as a log that is
+    // there, and the read of its lines then fails and says why.
+    if let Ok(false) = place.try_exists() {
+        return FoundThread::NoLog;
+    }
 
-    // 2. sort the outcome of the read
+    // 2. catch the projection up
+    let unread = Projection::new(place.clone(), ThreadLog(t.clone()));
+    let (state, caught_up) = catch_up(None, &unread);
     let (moved, missing) = match caught_up {
         Ok(read) => read,
+        Err(error) => {
+            return FoundThread::Failed {
+                error,
+                missing: Vec::new(),
+            };
+        }
+    };
+    let missing = missing_at(&place, missing);
+
+    // 3. open for writes
+    match open_caught_up(moved, state) {
+        Ok((log, cut)) => FoundThread::Loaded {
+            log,
+            cut: cut_at(&place, cut),
+            missing,
+        },
+        Err(error) => FoundThread::Failed { error, missing },
+    }
+}
+
+/// Takes what the load of the thread `t` found into what the start of
+/// `data_folder` has built so far, the logs `l` and the report `r`. Fails
+/// with `NewerVersion`.
+fn with_thread(
+    data_folder: &Path,
+    (mut l, mut r): (LoadedLogs, StartReport),
+    t: ThreadKey,
+) -> Result<(LoadedLogs, StartReport), StateError> {
+    // We load the thread's log and sort what the load found by the start's
+    // rule: which thread stands, which is damaged, which stops the start,
+    // and what the start reports.
+    //
+    // 1. We load the log through `load_thread`, which catches it up and
+    //    opens it.
+    // 2. We sort the outcome. A newer version ends the start, any other
+    //    failure damages this thread alone, and a folder whose log starts
+    //    no thread is reported.
+    // 3. We report the cut and the missing files of the log.
+
+    // 1. load the log
+    let found = load_thread(data_folder, &t);
+
+    // 2. sort the outcome
+    let (cut, missing) = match found {
+        FoundThread::NoLog => {
+            r.folders_without_thread.push(t);
+            return Ok((l, r));
+        }
         // This program would show the thread of a newer katai wrong.
-        Err(
-            source @ LogError::UnreadableLine {
-                source: LineError::NewerVersion { .. },
-                ..
-            },
-        ) => return Err(StateError::NewerVersion { thread: t, source }),
-        // An unknown kind and a version below the first damage the thread
-        // as well. ADR-5 stops a start only for a newer version of a kind,
-        // and says why there.
-        Err(e) => {
-            l.state.threads.insert(t, ThreadState::Damaged(e));
-            return Ok(l);
+        FoundThread::Failed {
+            error:
+                source @ LogError::UnreadableLine {
+                    source: LineError::NewerVersion { .. },
+                    ..
+                },
+            ..
+        } => return Err(StateError::NewerVersion { thread: t, source }),
+        // An unknown kind, a version below the first, and a log that cannot
+        // be cut or opened damage the thread as well. ADR-5 stops a start
+        // only for a newer version of a kind, and says why there. The files
+        // that a read found missing are still reported.
+        FoundThread::Failed { error, missing } => {
+            l.threads.insert(t, StandingOrDamaged::Damaged(error));
+            (None, missing)
+        }
+        // A log whose events start no thread, as one that was cut back to
+        // nothing, is closed, and the start reports its folder.
+        FoundThread::Loaded { log, cut, missing } => {
+            if log.state.is_some() {
+                l.threads.insert(t, StandingOrDamaged::Standing(log));
+            } else {
+                r.folders_without_thread.push(t);
+            }
+            (cut, missing)
         }
     };
 
-    // 3. open for writes and keep where the thread stands
-    match follow(moved) {
-        // A log that cannot be cut or opened damages its thread, which then
-        // takes no event. The files that its read found missing are still
-        // reported.
-        Err(e) => {
-            report_log(&mut l, &place, None, missing);
-            l.state.threads.insert(t, ThreadState::Damaged(e));
-        }
-        Ok((followed, cut)) => {
-            report_log(&mut l, &place, cut, missing);
-            // The log stays open where its thread now stands. A log whose
-            // events start no thread, as one that was cut back to nothing,
-            // is closed, and the start reports its folder.
-            if matches!(l.state.threads.get(&t), Some(ThreadState::Standing(_))) {
-                l.threads.insert(t, followed);
-            } else {
-                l.folders_without_thread.push(t);
-            }
-        }
-    }
-    Ok(l)
+    // 3. report the cut and the missing files
+    r.cuts.extend(cut);
+    r.missing.extend(missing);
+    Ok((l, r))
 }
 
-/// Builds the state from every log of the data folder, and returns it with
-/// the root log and the log of each thread that stands, each open for
-/// writes with its projection. A thread whose log cannot be read is damaged
-/// in the state, and the others are read. A call writes only the data
-/// folder and a first, empty root log where they are missing, and the cut
-/// of each unfinished end, so a second call on the same files writes
-/// nothing.
+/// Loads every log of the data folder, and returns the root log and each
+/// thread's log, each caught up and open for writes, with the report of
+/// what the start found. A thread whose log cannot be read is damaged, and
+/// the others are read. A call writes only the data folder and a first,
+/// empty root log where they are missing, and the cut of each unfinished
+/// end, so a second call on the same files writes nothing.
 ///
 /// Fails with `RootLog` where the root log cannot be read or opened for
 /// writes. Fails with `NewerVersion` where a thread's log has a line that
 /// cannot be read, and the first such line names a version of its kind
 /// that only a newer katai knows. Fails with `Folders` where the threads
 /// cannot be listed.
-pub fn load_state(data_folder: &Path) -> Result<LoadedState, StateError> {
+pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateError> {
     // We catch the projection of each log up from its first line, and only
     // then open the log for writes, so that the cut of an unfinished end
     // drops only what no projection applied.
@@ -410,38 +530,36 @@ pub fn load_state(data_folder: &Path) -> Result<LoadedState, StateError> {
     //    cuts an unfinished end. The first start of a user finds no data
     //    folder, so we make it first, and the log is the first file in it.
     // 3. We list the folders of the threads.
-    // 4. We catch each thread's projection up, and open its log for writes
-    //    where its thread stands. No log refers to an event of another, so
-    //    the order of the threads changes nothing.
+    // 4. We load each thread's log through `with_thread`. No log refers to
+    //    an event of another, so the order of the threads changes nothing.
 
     // 1. the root log's projection
     let root_log_error = |source| StateError::RootLog { source };
+    let place = root_log_place(data_folder);
     let (state, caught_up) = catch_up(
-        State::default(),
-        &Projection::new(root_log_place(data_folder), RootLog),
+        Repositories::new(),
+        &Projection::new(place.clone(), RootLog),
     );
     let (projection, missing) = caught_up.map_err(root_log_error)?;
 
     // 2. open the root log for writes
     make_folder(data_folder).map_err(|e| root_log_error(LogError::Folders(e)))?;
-    let (root, cut) = follow(projection).map_err(root_log_error)?;
-    let root_place = root.log.place().to_path_buf();
-    let mut loaded = LoadedState {
-        state,
-        root,
-        threads: BTreeMap::new(),
-        cuts: Vec::new(),
-        missing: Vec::new(),
+    let (root, cut) = open_caught_up(projection, state).map_err(root_log_error)?;
+    let report = StartReport {
+        cuts: cut_at(&place, cut).into_iter().collect(),
+        missing: missing_at(&place, missing),
         folders_without_thread: Vec::new(),
     };
-    report_log(&mut loaded, &root_place, cut, missing);
+    let loaded = LoadedLogs {
+        root,
+        threads: BTreeMap::new(),
+    };
 
     // 3. list the threads
     let threads = list_threads(data_folder).map_err(StateError::Folders)?;
 
-    // 4. each thread's projection and log
-    threads.into_iter().try_fold(loaded, |l, t| {
-        let read = read_thread_log(data_folder, &t);
-        with_thread(l, t, read)
-    })
+    // 4. load each thread's log
+    threads
+        .into_iter()
+        .try_fold((loaded, report), |l, t| with_thread(data_folder, l, t))
 }

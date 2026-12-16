@@ -1,5 +1,5 @@
-//! The tests of the state. A test of `apply` runs on values. A test of a
-//! start, which is a call of `load_state`, runs on real files in a
+//! The tests of the state. A test of the fold of a log runs on values. A
+//! test of a start, which is a call of `load_logs`, runs on real files in a
 //! temporary data folder.
 
 use super::*;
@@ -13,7 +13,6 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 use std::collections::{BTreeSet, VecDeque};
 use std::fs;
-use std::io;
 use std::time::SystemTime;
 use tempfile::TempDir;
 
@@ -101,9 +100,9 @@ fn interleaved(streams: Vec<Vec<Recorded>>, picks: &[Index]) -> Vec<Recorded> {
     merged
 }
 
-/// Returns the repositories that the state holds after the streams of
-/// events: the last event of each stream counts.
-fn repositories_of(streams: &[Vec<Recorded>]) -> BTreeMap<String, Repository> {
+/// Returns the repositories that the root log's state holds after the
+/// streams of events: the last event of each stream counts.
+fn repositories_of(streams: &[Vec<Recorded>]) -> Repositories {
     streams
         .iter()
         .filter_map(|stream| match &stream.last()?.event {
@@ -131,36 +130,52 @@ fn threads_of(streams: &[Vec<Recorded>]) -> BTreeMap<ThreadKey, Option<EventId>>
         .collect()
 }
 
-/// Returns, for each thread of the state, the id of the event that
-/// started it, or `None` for a damaged thread, whose error has no
+/// Returns, for each thread of the loaded logs `l`, the id of the event
+/// that started it, or `None` for a damaged thread, whose error has no
 /// equality.
-fn started_ids(s: &State) -> BTreeMap<ThreadKey, Option<EventId>> {
-    s.threads
+fn started_ids(l: &LoadedLogs) -> BTreeMap<ThreadKey, Option<EventId>> {
+    l.threads
         .iter()
         .map(|(key, t)| match t {
-            ThreadState::Standing(t) => (key.clone(), Some(t.started)),
-            ThreadState::Damaged(_) => (key.clone(), None),
+            StandingOrDamaged::Standing(log) => {
+                (key.clone(), log.state.as_ref().map(|t| t.started))
+            }
+            StandingOrDamaged::Damaged(_) => (key.clone(), None),
         })
         .collect()
 }
 
 proptest! {
     #[test]
-    fn apply_holds_what_the_events_say(
+    fn each_log_folds_its_events_and_answers_its_queries(
         repositories in drawn_repository_streams(),
         threads in drawn_thread_streams(2),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
     ) {
-        // The test knows the state from the streams that it drew, before
-        // it merges them into one list of events.
+        // The test knows each log's state from the streams that it drew.
+        // The root log's events come in a drawn order, and each thread's
+        // events fold into a state of their own.
         let expected_repositories = repositories_of(&repositories);
         let expected_threads = threads_of(&threads);
 
-        let streams = repositories.into_iter().chain(threads).collect();
-        let s = interleaved(streams, &picks).iter().fold(State::default(), apply);
+        let root = interleaved(repositories, &picks)
+            .iter()
+            .fold(Repositories::new(), RootLog::apply);
+        for (name, r) in &expected_repositories {
+            let answer = RootLog::answer(&root, &RootQuery::Repository(name.clone()));
+            prop_assert_eq!(answer.as_ref(), Some(r));
+        }
+        // A drawn name ends in six hex digits, so no repository has this
+        // one.
+        let unknown = RootLog::answer(&root, &RootQuery::Repository("unknown".to_owned()));
+        prop_assert_eq!(unknown, None);
 
-        prop_assert_eq!(&s.repositories, &expected_repositories);
-        prop_assert_eq!(started_ids(&s), expected_threads);
+        for stream in &threads {
+            let t = stream[0].meta.thread.clone().unwrap();
+            let state = stream.iter().fold(None, ThreadLog::apply);
+            let answer = ThreadLog::answer(&state, &ThreadQuery::Started);
+            prop_assert_eq!(answer.map(|t| t.started), expected_threads[&t]);
+        }
     }
 }
 
@@ -190,9 +205,9 @@ fn snapshot(folder: &Path) -> BTreeMap<PathBuf, (Option<Vec<u8>>, SystemTime)> {
     found
 }
 
-/// Returns the places of the logs that a start cut.
-fn cut_places(l: &LoadedState) -> BTreeSet<PathBuf> {
-    l.cuts.iter().map(|c| c.place.clone()).collect()
+/// Returns the places of the logs that a start cut, from its report `r`.
+fn cut_places(r: &StartReport) -> BTreeSet<PathBuf> {
+    r.cuts.iter().map(|c| c.place.clone()).collect()
 }
 
 proptest! {
@@ -201,7 +216,7 @@ proptest! {
     #[test]
     fn a_start_builds_the_state_of_the_logs_and_a_second_start_writes_nothing_on_disk(
         repositories in drawn_repository_streams(),
-        // One thread started per thread, because the test of `apply` pins
+        // One thread started per thread, because the test of the fold pins
         // what a second one does.
         threads in drawn_thread_streams(1),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
@@ -241,19 +256,20 @@ proptest! {
         }
 
         // 2. start and compare
-        let first = load_state(&data).unwrap();
-        prop_assert_eq!(&first.state.repositories, &repositories_of(&repositories));
-        prop_assert_eq!(started_ids(&first.state), threads_of(&threads));
-        prop_assert!(first.threads.keys().eq(first.state.threads.keys()));
-        prop_assert_eq!(cut_places(&first), with_unfinished_end);
-        prop_assert!(first.missing.is_empty() && first.folders_without_thread.is_empty());
+        let (first, first_report) = load_logs(&data).unwrap();
+        prop_assert_eq!(&first.root.state, &repositories_of(&repositories));
+        prop_assert_eq!(started_ids(&first), threads_of(&threads));
+        prop_assert_eq!(cut_places(&first_report), with_unfinished_end);
+        prop_assert!(
+            first_report.missing.is_empty() && first_report.folders_without_thread.is_empty()
+        );
 
         // 3. start again
         let after_first = snapshot(&data);
-        let second = load_state(&data).unwrap();
-        prop_assert_eq!(&second.state.repositories, &first.state.repositories);
-        prop_assert_eq!(started_ids(&second.state), started_ids(&first.state));
-        prop_assert!(second.cuts.is_empty());
+        let (second, second_report) = load_logs(&data).unwrap();
+        prop_assert_eq!(&second.root.state, &first.root.state);
+        prop_assert_eq!(started_ids(&second), started_ids(&first));
+        prop_assert!(second_report.cuts.is_empty());
         prop_assert_eq!(snapshot(&data), after_first);
     }
 }
@@ -294,17 +310,17 @@ fn origin_of(r: &Recorded) -> Origin {
     }
 }
 
-/// Catches `projection` up on `s` after an append to `log`, the log that
-/// it follows, and returns the two together with the state.
-fn caught_up<L: Log + Clone>(
-    projection: &Projection<L>,
-    log: OpenLog<L>,
-    s: State,
-) -> (FollowedLog<L>, State) {
-    let (s, read) = catch_up(s, projection);
+/// Catches `projection` up on its state `s` after an append to `open`, the
+/// log that it follows, and returns the three together.
+fn caught_up<L: Folds>(projection: &Projection<L>, s: L::State, open: OpenLog<L>) -> LoadedLog<L> {
+    let (state, read) = catch_up(s, projection);
     // The drawn events name no file, so no file is missing.
     let (projection, _) = read.unwrap();
-    (FollowedLog { projection, log }, s)
+    LoadedLog {
+        projection,
+        state,
+        open,
+    }
 }
 
 proptest! {
@@ -334,11 +350,8 @@ proptest! {
         // 3. It records each event of the second parts through the
         //    `append` of its log, and catches that log's projection up
         //    after each.
-        // 4. It compares the state with what it drew. An event that an
-        //    append recorded has the id that the append returned.
-        // 5. It writes a line of a newer version into the log of a thread
-        //    of its own, and the catch-up of that log fails and leaves the
-        //    state as it was.
+        // 4. It compares each log's state with what it drew. An event that
+        //    an append recorded has the id that the append returned.
 
         // 1. split and write the first parts
         let tmp = TempDir::new().unwrap();
@@ -366,61 +379,43 @@ proptest! {
             .collect();
 
         // 2. start
-        let loaded = load_state(&data).unwrap();
-        let (mut s, mut root, mut followed) = (loaded.state, loaded.root, loaded.threads);
+        let (loaded, _) = load_logs(&data).unwrap();
+        let (mut root, mut standing) = (loaded.root, loaded.threads);
 
         // 3. append and catch up
         for r in &to_append {
             let Event::RepositorySeen(k) = r.event.clone() else {
                 unreachable!("the root log holds only repositories seen")
             };
-            let (log, _) = root.log.append(k, origin_of(r)).unwrap();
-            (root, s) = caught_up(&root.projection, log, s);
+            let (open, _) = root.open.append(k, origin_of(r)).unwrap();
+            root = caught_up(&root.projection, root.state, open);
         }
         let mut streams = Vec::new();
+        let mut started = BTreeMap::new();
         for (t, mut stream, second) in thread_parts {
             let place = thread_log_place(&data, &t);
-            let mut f = match followed.remove(&t) {
-                Some(f) => f,
-                None => follow(Projection::new(place, ThreadLog(t.clone()))).unwrap().0,
+            let mut l = match standing.remove(&t) {
+                Some(StandingOrDamaged::Standing(l)) => l,
+                Some(StandingOrDamaged::Damaged(e)) => panic!("the drawn log of {t:?} is damaged: {e}"),
+                None => open_caught_up(Projection::new(place, ThreadLog(t.clone())), None).unwrap().0,
             };
             for r in &second {
                 let Event::ThreadStarted(k) = r.event.clone() else {
                     unreachable!("a thread's log holds only threads started")
                 };
-                let (log, recorded) = f.log.append(k, origin_of(r), Vec::new()).unwrap();
-                (f, s) = caught_up(&f.projection, log, s);
+                let (open, recorded) = l.open.append(k, origin_of(r), Vec::new()).unwrap();
+                l = caught_up(&l.projection, l.state, open);
                 stream.push(recorded);
             }
+            started.insert(t, l.state.map(|s| s.started));
             streams.push(stream);
         }
 
         // 4. compare
         // An append keeps what a repository seen says of its repository,
         // so the drawn streams give the repositories.
-        prop_assert_eq!(&s.repositories, &repositories_of(&repositories));
-        prop_assert_eq!(started_ids(&s), threads_of(&streams));
-
-        // 5. fail to read a newer version
-        // No drawn repository has the name `newer-katai`, because a drawn
-        // name ends in six hex digits.
-        let t = ThreadKey {
-            repository: "newer-katai".to_owned(),
-            number: 1,
-        };
-        let place = thread_log_place(&data, &t);
-        write_log(&place, &[], &a_changed_line(&t, r#""v":1"#, r#""v":2"#));
-        let (repositories_before, threads_before) = (s.repositories.clone(), started_ids(&s));
-        let (s, read) = catch_up(s, &Projection::new(place, ThreadLog(t)));
-        prop_assert!(
-            matches!(
-                read,
-                Err(LogError::UnreadableLine { source: LineError::NewerVersion { .. }, .. })
-            ),
-            "{read:?}"
-        );
-        prop_assert_eq!(&s.repositories, &repositories_before);
-        prop_assert_eq!(started_ids(&s), threads_before);
+        prop_assert_eq!(&root.state, &repositories_of(&repositories));
+        prop_assert_eq!(started, threads_of(&streams));
     }
 }
 
@@ -553,24 +548,25 @@ fn thread_rows() -> Vec<ThreadRow> {
     ]
 }
 
-/// Says what the state of a start holds of the thread `t`.
-fn stands(l: &LoadedState, t: &ThreadKey) -> Stands {
-    match l.state.threads.get(t) {
-        Some(ThreadState::Standing(_)) => Stands::Standing,
-        Some(ThreadState::Damaged(LogError::UnreadableLine { line, .. })) => {
+/// Says what the loaded logs `l` of a start hold of the thread `t`.
+fn stands(l: &LoadedLogs, t: &ThreadKey) -> Stands {
+    match l.threads.get(t) {
+        Some(StandingOrDamaged::Standing(_)) => Stands::Standing,
+        Some(StandingOrDamaged::Damaged(LogError::UnreadableLine { line, .. })) => {
             Stands::DamagedAtLine(*line)
         }
-        Some(ThreadState::Damaged(_)) => Stands::Damaged,
+        Some(StandingOrDamaged::Damaged(_)) => Stands::Damaged,
         None => Stands::Absent,
     }
 }
 
-/// Says what a start reports of the thread `t`, whose log lies at `place`.
-fn reports(l: &LoadedState, t: &ThreadKey, place: &Path) -> Reports {
+/// Says what the report `r` of a start says of the thread `t`, whose log
+/// lies at `place`.
+fn reports(r: &StartReport, t: &ThreadKey, place: &Path) -> Reports {
     Reports {
-        cut: l.cuts.iter().any(|c| c.place == place),
-        missing: l.missing.iter().any(|m| m.place == place),
-        without_thread: l.folders_without_thread.contains(t),
+        cut: r.cuts.iter().any(|c| c.place == place),
+        missing: r.missing.iter().any(|m| m.place == place),
+        without_thread: r.folders_without_thread.contains(t),
     }
 }
 
@@ -599,29 +595,19 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
     }
 
     // 2. start and compare
-    let first = load_state(data).unwrap();
+    let (first, first_report) = load_logs(data).unwrap();
     for (name, t, _, expected, reported) in &rows {
         let place = thread_log_place(data, t);
         assert_eq!(&stands(&first, t), expected, "{name}");
-        assert_eq!(&reports(&first, t, &place), reported, "{name}");
-        assert_eq!(
-            first.threads.contains_key(t),
-            *expected == Stands::Standing,
-            "{name}"
-        );
+        assert_eq!(&reports(&first_report, t, &place), reported, "{name}");
     }
 
     // 3. start again
-    let second = load_state(data).unwrap();
-    assert!(second.cuts.is_empty());
+    let (second, second_report) = load_logs(data).unwrap();
+    assert!(second_report.cuts.is_empty());
     for (name, t, holds, expected, reported) in &rows {
         let place = thread_log_place(data, t);
         assert_eq!(&stands(&second, t), expected, "{name}");
-        assert_eq!(
-            second.threads.contains_key(t),
-            *expected == Stands::Standing,
-            "{name}"
-        );
         // The second start reports what the row says of the first, but
         // for the cut.
         let again = Reports {
@@ -629,7 +615,7 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
             missing: reported.missing,
             without_thread: reported.without_thread,
         };
-        assert_eq!(reports(&second, t, &place), again, "{name}");
+        assert_eq!(reports(&second_report, t, &place), again, "{name}");
         match (holds, expected) {
             (Holds::Log(bytes), Stands::DamagedAtLine(_)) => {
                 assert_eq!(&fs::read(&place).unwrap(), bytes, "{name}");
@@ -697,14 +683,14 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
     for (name, prepare, expected) in rows {
         let tmp = TempDir::new().unwrap();
         prepare(tmp.path(), &fixture);
-        let stopped = match load_state(tmp.path()) {
+        let stopped = match load_logs(tmp.path()) {
             Err(StateError::RootLog {
                 source: LogError::UnreadableLine { line, .. },
             }) => Stopped::RootLog(Some(line)),
             Err(StateError::RootLog { .. }) => Stopped::RootLog(None),
             Err(StateError::NewerVersion { thread, .. }) => Stopped::NewerVersion(thread),
             Err(StateError::Folders(_)) => Stopped::Folders,
-            Ok(l) => panic!("{name}: the start gave {:?}", l.state),
+            Ok((l, _)) => panic!("{name}: the start gave {:?}", l.root.state),
         };
         assert_eq!(stopped, expected, "{name}");
     }
@@ -715,25 +701,21 @@ fn a_first_start_makes_the_root_log_on_disk() {
     let tmp = TempDir::new().unwrap();
     // The data folder is not there, as at the first start of a user.
     let data = tmp.path().join("data");
-    let l = load_state(&data).unwrap();
+    let (l, r) = load_logs(&data).unwrap();
     assert_eq!(fs::read(root_log_place(&data)).unwrap(), b"");
-    assert!(l.state.repositories.is_empty() && l.state.threads.is_empty());
-    assert!(l.threads.is_empty() && l.cuts.is_empty());
-    assert!(l.missing.is_empty() && l.folders_without_thread.is_empty());
+    assert!(l.root.state.is_empty() && l.threads.is_empty() && r.cuts.is_empty());
+    assert!(r.missing.is_empty() && r.folders_without_thread.is_empty());
 }
 
-/// Returns `s` with the threads `numbers` of `repository` standing in it.
-fn with_standing(mut s: State, repository: &str, numbers: impl IntoIterator<Item = u32>) -> State {
-    let started = EventId::at("2026-12-08T10:41:07Z".parse().unwrap());
-    for number in numbers {
-        let t = ThreadKey {
+/// Returns the keys of the threads `numbers` of `repository`.
+fn keys_of(repository: &str, numbers: impl IntoIterator<Item = u32>) -> Vec<ThreadKey> {
+    numbers
+        .into_iter()
+        .map(|number| ThreadKey {
             repository: repository.to_owned(),
             number,
-        };
-        s.threads
-            .insert(t, ThreadState::Standing(Thread { started }));
-    }
-    s
+        })
+        .collect()
 }
 
 /// Draws the highest thread number of a repository and some numbers below
@@ -754,51 +736,45 @@ proptest! {
         (highest, lower) in drawn_number_and_numbers_below(),
         others in prop::collection::btree_set(1..MAX_THREAD_NUMBER, 0..=MAX_THREADS),
     ) {
-        let s = with_standing(State::default(), "feed-518cce", lower.into_iter().chain([highest]));
+        let mut known = keys_of("feed-518cce", lower.into_iter().chain([highest]));
         // The threads of another repository change nothing.
-        let s = with_standing(s, "shop-0a1b2c", others);
-        prop_assert_eq!(next_thread_number(&s, "feed-518cce"), highest + 1);
+        known.extend(keys_of("shop-0a1b2c", others));
+        prop_assert_eq!(next_thread_number(&known, "feed-518cce"), highest + 1);
     }
 }
 
 #[test]
 fn next_thread_number_at_its_boundaries() {
-    let damaged = |number| {
-        let mut s = State::default();
-        let e = LogError::NotOpened {
-            place: PathBuf::from("events.jsonl"),
-            source: io::Error::other("refused"),
-        };
-        s.threads
-            .insert(thread_of_feed(number), ThreadState::Damaged(e));
-        s
-    };
     let rows = [
-        ("no thread", State::default(), 1),
-        ("a damaged thread 4 counts", damaged(4), 5),
+        ("no thread", Vec::new(), 1),
+        ("a thread 4", keys_of("feed-518cce", [4]), 5),
         // No number follows the highest one, so the next number stays at
         // it, and the claim of its folder then fails.
         (
             "the highest number there is",
-            with_standing(State::default(), "feed-518cce", [u32::MAX]),
+            keys_of("feed-518cce", [u32::MAX]),
             u32::MAX,
         ),
     ];
-    for (name, s, expected) in rows {
-        assert_eq!(next_thread_number(&s, "feed-518cce"), expected, "{name}");
+    for (name, known, expected) in rows {
+        assert_eq!(
+            next_thread_number(&known, "feed-518cce"),
+            expected,
+            "{name}"
+        );
     }
 }
 
 #[test]
 fn claim_thread_takes_the_number_after_the_highest_known_on_disk() {
     let tmp = TempDir::new().unwrap();
-    // The state knows threads 1 and 2, and the disk holds no folder of
-    // them, so a claim that started at 1 would return thread 1.
-    let s = with_standing(State::default(), "feed-518cce", [1, 2]);
+    // Threads 1 and 2 are known, and the disk holds no folder of them, so
+    // a claim that started at 1 would return thread 1.
+    let known = keys_of("feed-518cce", [1, 2]);
     // The disk holds the folder of thread 3, which a claim made before a
     // crash, and that folder keeps its number.
     fs::create_dir_all(thread_folder(tmp.path(), &thread_of_feed(3))).unwrap();
-    let t = claim_thread(tmp.path(), &s, "feed-518cce").unwrap();
+    let t = claim_thread(tmp.path(), &known, "feed-518cce").unwrap();
     assert_eq!(t, thread_of_feed(4));
     assert!(thread_folder(tmp.path(), &t).is_dir());
 }
@@ -850,7 +826,7 @@ fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
 
     // A thread's folder: that thread is damaged, and the other stands.
     without_rights(&thread_folder(data, &t1), || {
-        let l = load_state(data).unwrap();
+        let (l, _) = load_logs(data).unwrap();
         assert_eq!(stands(&l, &t1), Stands::Damaged);
         assert_eq!(stands(&l, &t2), Stands::Standing);
     });
@@ -858,7 +834,7 @@ fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
     // repositories: the threads behind it cannot be listed.
     for folder in [threads, data.join("repos")] {
         without_rights(&folder, || {
-            assert!(matches!(load_state(data), Err(StateError::Folders(_))));
+            assert!(matches!(load_logs(data), Err(StateError::Folders(_))));
         });
     }
 }
@@ -886,12 +862,11 @@ fn a_log_that_cannot_be_cut_damages_its_thread_and_reports_its_missing_files_on_
     if fs::OpenOptions::new().write(true).open(&place).is_ok() {
         return;
     }
-    let l = load_state(data).unwrap();
+    let (l, r) = load_logs(data).unwrap();
     assert_eq!(stands(&l, &t), Stands::Damaged);
     let expected = Reports {
         missing: true,
         ..Reports::default()
     };
-    assert_eq!(reports(&l, &t, &place), expected);
-    assert!(!l.threads.contains_key(&t));
+    assert_eq!(reports(&r, &t, &place), expected);
 }

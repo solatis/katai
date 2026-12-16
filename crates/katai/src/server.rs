@@ -18,12 +18,14 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::folders::{
-    FoldersError, HeldLock, KataiFolders, folder_of, lock_without_wait, server_record_place,
-    thread_folder, write_whole,
+    FoldersError, HeldLock, KataiFolders, ThreadKey, folder_of, lock_without_wait,
+    server_record_place, thread_folder, write_whole,
 };
-use crate::log::KATAI_VERSION;
+use crate::log::{KATAI_VERSION, LogError};
 use crate::settings::{Settings, SettingsError, read_settings};
-use crate::state::{LoadedState, StateError, ThreadState, load_state};
+use crate::state::{
+    CutLog, LoadedLogs, MissingFileOf, StandingOrDamaged, StartReport, StateError, load_logs,
+};
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -133,35 +135,47 @@ impl Error for StartError {
     }
 }
 
-/// Returns one line for each thing that the read of the logs in
-/// `data_folder` found and that the user should know: each log end that it
-/// cut, each file that an event names and that is gone, each damaged
-/// thread and each thread folder that holds no thread.
-fn warnings_of(data_folder: &Path, l: &LoadedState) -> Vec<String> {
-    let cuts = l.cuts.iter().map(|c| {
-        format!(
-            "cut {} bytes without a line feed from the end of {}",
-            c.cut.length,
-            c.place.display()
-        )
-    });
+/// Returns the warning of the cut `c`.
+fn cut_warning(c: &CutLog) -> String {
+    format!(
+        "cut {} bytes without a line feed from the end of {}",
+        c.cut.length,
+        c.place.display()
+    )
+}
+
+/// Returns the warning of the missing file `m`.
+fn missing_warning(m: &MissingFileOf) -> String {
     // The path of a file is relative to the folder of the log that names
     // it.
-    let missing = l.missing.iter().map(|m| {
-        format!(
-            "the file {}, which an event of {} names, is gone",
-            m.file.path.below(folder_of(&m.place)).display(),
-            m.place.display()
-        )
+    format!(
+        "the file {}, which an event of {} names, is gone",
+        m.file.path.below(folder_of(&m.place)).display(),
+        m.place.display()
+    )
+}
+
+/// Returns the warning of the thread `t`, damaged by the error `e`.
+fn damaged_warning(t: &ThreadKey, e: &LogError) -> String {
+    format!(
+        "thread {} of {} is damaged and takes no command: {e}",
+        t.number, t.repository
+    )
+}
+
+/// Returns one line for each thing that the read of the logs `l` in
+/// `data_folder` found and that the user should know, from its report `r`
+/// and its damaged threads: each log end that it cut, each file that an
+/// event names and that is gone, each damaged thread and each thread
+/// folder that holds no thread.
+fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<String> {
+    let cuts = r.cuts.iter().map(cut_warning);
+    let missing = r.missing.iter().map(missing_warning);
+    let damaged = l.threads.iter().filter_map(|(t, s)| match s {
+        StandingOrDamaged::Damaged(e) => Some(damaged_warning(t, e)),
+        StandingOrDamaged::Standing(_) => None,
     });
-    let damaged = l.state.threads.iter().filter_map(|(t, s)| match s {
-        ThreadState::Damaged(e) => Some(format!(
-            "thread {} of {} is damaged and takes no command: {e}",
-            t.number, t.repository
-        )),
-        ThreadState::Standing(_) => None,
-    });
-    let without_thread = l.folders_without_thread.iter().map(|t| {
+    let without_thread = r.folders_without_thread.iter().map(|t| {
         format!(
             "the folder {} holds no thread",
             thread_folder(data_folder, t).display()
@@ -189,8 +203,9 @@ pub struct Started {
     /// starts while this one runs.
     lock: HeldLock,
     listener: TcpListener,
-    /// The state that the server holds in its memory (ADR-7).
-    loaded: LoadedState,
+    /// Every log as the start loaded it, which the server holds in its
+    /// memory (ADR-7).
+    loaded: LoadedLogs,
     /// The data folder that the server serves, which the greeting names.
     data_folder: PathBuf,
     pub printed_address: String,
@@ -213,7 +228,8 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     // 2. We take the lock of the data folder without waiting, and stop
     //    where another server holds it. It comes before the read of the
     //    logs, so that two servers never cut the same log (ADR-7).
-    // 3. We read every log of the data folder into the state.
+    // 3. We read every log of the data folder, which gives the loaded logs
+    //    and what the read found.
     // 4. We bind the listener on the address of the settings.
     // 5. We write the record with the address that the listener bound,
     //    which differs from the settings where they name port 0.
@@ -232,7 +248,7 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
         })?;
 
     // 3. read the logs
-    let loaded = load_state(data_folder).map_err(StartError::State)?;
+    let (loaded, report) = load_logs(data_folder).map_err(StartError::State)?;
 
     // 4. bind
     let address = s.bind_or_default();
@@ -253,7 +269,7 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     Ok(Started {
         lock,
         listener,
-        warnings: warnings_of(data_folder, &loaded),
+        warnings: warnings_of(data_folder, &loaded, &report),
         loaded,
         data_folder: data_folder.clone(),
         printed_address: printed_address(&s, bound),
