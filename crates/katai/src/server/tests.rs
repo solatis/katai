@@ -242,7 +242,7 @@ fn start_gives_one_warning_per_finding_of_the_logs() {
 
 /// The case that a start fails with, without what it carries.
 #[derive(Debug, PartialEq)]
-enum Failed {
+enum StartErrorKind {
     Settings,
     Folders,
     AlreadyRunning,
@@ -250,13 +250,13 @@ enum Failed {
     Bind,
 }
 
-fn failed(e: &StartError) -> Failed {
+fn failed(e: &StartError) -> StartErrorKind {
     match e {
-        StartError::Settings(_) => Failed::Settings,
-        StartError::Folders(_) => Failed::Folders,
-        StartError::AlreadyRunning { .. } => Failed::AlreadyRunning,
-        StartError::State(_) => Failed::State,
-        StartError::Bind { .. } => Failed::Bind,
+        StartError::Settings(_) => StartErrorKind::Settings,
+        StartError::Folders(_) => StartErrorKind::Folders,
+        StartError::AlreadyRunning { .. } => StartErrorKind::AlreadyRunning,
+        StartError::State(_) => StartErrorKind::State,
+        StartError::Bind { .. } => StartErrorKind::Bind,
     }
 }
 
@@ -277,14 +277,14 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
     // Each row prepares a home of its own, starts and compares the
     // failure. It then repairs the home and starts again. That start
     // succeeds, which shows that the failed start gave its lock back.
-    let rows: [(&str, Prepare, Failed, Repair); 5] = [
+    let rows: [(&str, Prepare, StartErrorKind, Repair); 5] = [
         (
             "a misspelled key",
             |f| {
                 fs::write(f.settings_file(), MISSPELLED_KEY).unwrap();
                 None
             },
-            Failed::Settings,
+            StartErrorKind::Settings,
             |f| fs::write(f.settings_file(), BIND_ANY_PORT).unwrap(),
         ),
         // The settings are read before the lock is taken, so a parse error in
@@ -296,7 +296,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
                 let held = try_lock(&server_record_place(f.data_folder())).unwrap();
                 Some(Box::new(held.unwrap()))
             },
-            Failed::Settings,
+            StartErrorKind::Settings,
             |f| fs::write(f.settings_file(), BIND_ANY_PORT).unwrap(),
         ),
         // The second line of `unreadable-line.jsonl` is no event.
@@ -306,7 +306,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
                 put_fixture("unreadable-line.jsonl", &root_log_place(f.data_folder()));
                 None
             },
-            Failed::State,
+            StartErrorKind::State,
             |f| fs::remove_file(root_log_place(f.data_folder())).unwrap(),
         ),
         (
@@ -317,7 +317,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
                 fs::write(f.settings_file(), format!("server:\n  bind: {address}\n")).unwrap();
                 Some(Box::new(busy))
             },
-            Failed::Bind,
+            StartErrorKind::Bind,
             |f| fs::write(f.settings_file(), BIND_ANY_PORT).unwrap(),
         ),
         // The record is written by a rename onto its place, which fails
@@ -328,7 +328,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
                 fs::create_dir_all(server_record_place(f.data_folder())).unwrap();
                 None
             },
-            Failed::Folders,
+            StartErrorKind::Folders,
             |f| fs::remove_dir(server_record_place(f.data_folder())).unwrap(),
         ),
     ];

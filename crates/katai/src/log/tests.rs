@@ -598,7 +598,7 @@ enum Before {
 
 /// The case that an append fails with, without what it carries.
 #[derive(Debug, PartialEq)]
-enum Refused {
+enum LogErrorKind {
     Folders,
     FileExists,
 }
@@ -625,25 +625,25 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
             "a folder that cannot be made",
             Before::PlainFile("messages"),
             vec![brings("messages/a.md")],
-            Refused::Folders,
+            LogErrorKind::Folders,
         ),
         (
             "the log itself",
             Before::Nothing,
             vec![brings("events.jsonl")],
-            Refused::FileExists,
+            LogErrorKind::FileExists,
         ),
         (
             "the file of an earlier event",
             Before::EarlierEvent("messages/a.md"),
             vec![brings("messages/a.md")],
-            Refused::FileExists,
+            LogErrorKind::FileExists,
         ),
         (
             "one path twice in one event",
             Before::Nothing,
             vec![brings("messages/b.md"), brings("messages/b.md")],
-            Refused::FileExists,
+            LogErrorKind::FileExists,
         ),
     ];
     for (name, before, files, expected) in rows {
@@ -671,8 +671,8 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
 
         // 2. append and expect the refusal
         let refused = match log.append(ThreadStarted {}, at_a_fixed_time(), files) {
-            Err(LogError::Folders(_)) => Refused::Folders,
-            Err(LogError::FileExists { .. }) => Refused::FileExists,
+            Err(LogError::Folders(_)) => LogErrorKind::Folders,
+            Err(LogError::FileExists { .. }) => LogErrorKind::FileExists,
             got => panic!("{name}: got {got:?}"),
         };
         assert_eq!(refused, expected, "{name}");

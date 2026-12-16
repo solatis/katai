@@ -54,7 +54,7 @@ fn overrides(home: Option<&str>, settings_file: Option<&str>) -> Overrides {
     }
 }
 
-fn given(home: Option<&str>, settings_file: Option<&str>) -> GivenPaths {
+fn given_paths(home: Option<&str>, settings_file: Option<&str>) -> GivenPaths {
     GivenPaths {
         home: home.map(PathBuf::from),
         settings_file: settings_file.map(PathBuf::from),
@@ -136,60 +136,60 @@ fn combine_prefers_each_option_over_its_variable_and_home_over_katai_config() {
     let rows = [
         (
             "options only",
-            given(Some("/oh"), Some("/oc")),
-            given(None, None),
-            given(Some("/oh"), Some("/oc")),
+            given_paths(Some("/oh"), Some("/oc")),
+            given_paths(None, None),
+            given_paths(Some("/oh"), Some("/oc")),
         ),
         (
             "variables only",
-            given(None, None),
-            given(Some("/vh"), Some("/vc")),
-            given(Some("/vh"), Some("/vc")),
+            given_paths(None, None),
+            given_paths(Some("/vh"), Some("/vc")),
+            given_paths(Some("/vh"), Some("/vc")),
         ),
         (
             "--home with KATAI_HOME",
-            given(Some("/oh"), None),
-            given(Some("/vh"), None),
-            given(Some("/oh"), None),
+            given_paths(Some("/oh"), None),
+            given_paths(Some("/vh"), None),
+            given_paths(Some("/oh"), None),
         ),
         (
             "--config with KATAI_CONFIG",
-            given(None, Some("/oc")),
-            given(None, Some("/vc")),
-            given(None, Some("/oc")),
+            given_paths(None, Some("/oc")),
+            given_paths(None, Some("/vc")),
+            given_paths(None, Some("/oc")),
         ),
         // The user's shell exports KATAI_CONFIG, and a build from a
         // clone must not read that file.
         (
             "--home with KATAI_CONFIG",
-            given(Some("/oh"), None),
-            given(None, Some("/vc")),
-            given(Some("/oh"), None),
+            given_paths(Some("/oh"), None),
+            given_paths(None, Some("/vc")),
+            given_paths(Some("/oh"), None),
         ),
         (
             "--config with KATAI_HOME",
-            given(None, Some("/oc")),
-            given(Some("/vh"), None),
-            given(Some("/vh"), Some("/oc")),
+            given_paths(None, Some("/oc")),
+            given_paths(Some("/vh"), None),
+            given_paths(Some("/vh"), Some("/oc")),
         ),
         (
             "KATAI_HOME with KATAI_CONFIG",
-            given(None, None),
-            given(Some("/vh"), Some("/vc")),
-            given(Some("/vh"), Some("/vc")),
+            given_paths(None, None),
+            given_paths(Some("/vh"), Some("/vc")),
+            given_paths(Some("/vh"), Some("/vc")),
         ),
         (
             "an empty variable",
-            given(None, None),
-            given(Some(""), Some("")),
-            given(None, None),
+            given_paths(None, None),
+            given_paths(Some(""), Some("")),
+            given_paths(None, None),
         ),
         // An empty `--home` is unset, so it lets `KATAI_CONFIG` count.
         (
             "an empty option",
-            given(Some(""), Some("")),
-            given(Some("/vh"), Some("/vc")),
-            given(Some("/vh"), Some("/vc")),
+            given_paths(Some(""), Some("")),
+            given_paths(Some("/vh"), Some("/vc")),
+            given_paths(Some("/vh"), Some("/vc")),
         ),
     ];
     for (name, options, variables, expected) in rows {

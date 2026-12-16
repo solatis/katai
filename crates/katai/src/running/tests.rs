@@ -309,15 +309,15 @@ fn a_check_reaches_the_write_with_the_state_before_it_on_disk() {
 }
 
 /// Appends to the thread `t` of `logs` an event that brings a file to the
-/// taken place `n` of `a_taken_place`, and checks that the append fails
-/// there, before its line.
+/// existing path `n` of `event_file_at_existing_path`, and checks that the
+/// append fails there, before its line.
 #[cfg(unix)]
-fn fail_on_a_taken_place(rt: &Runtime, logs: &RunningLogs, data: &Path, t: &ThreadKey, n: u32) {
+fn fail_on_an_existing_path(rt: &Runtime, logs: &RunningLogs, data: &Path, t: &ThreadKey, n: u32) {
     let failed = rt.block_on(logs.append_thread(
         t,
         ThreadStarted {},
         an_origin(),
-        vec![a_taken_place(data, t, n)],
+        vec![event_file_at_existing_path(data, t, n)],
     ));
     assert!(
         matches!(
@@ -346,16 +346,16 @@ fn append_bytes(place: &Path, bytes: &[u8]) {
 }
 
 /// Puts a file at `messages/taken-<n>.md` of the folder of the thread `t`
-/// in `data`, and returns a file that an event brings to that place, so
+/// in `data`, and returns a file that an event brings to that path, so
 /// that the event's write fails before its line.
 #[cfg(unix)]
-fn a_taken_place(data: &Path, t: &ThreadKey, n: u32) -> EventFile {
-    let path = format!("messages/taken-{n}.md");
-    let place = thread_folder(data, t).join(&path);
-    fs::create_dir_all(place.parent().unwrap()).unwrap();
-    fs::write(&place, b"taken").unwrap();
+fn event_file_at_existing_path(data: &Path, t: &ThreadKey, n: u32) -> EventFile {
+    let relative_path = format!("messages/taken-{n}.md");
+    let disk_path = thread_folder(data, t).join(&relative_path);
+    fs::create_dir_all(disk_path.parent().unwrap()).unwrap();
+    fs::write(&disk_path, b"taken").unwrap();
     EventFile {
-        path: FilePath::try_from(path).unwrap(),
+        path: FilePath::try_from(relative_path).unwrap(),
         bytes: b"new".to_vec(),
     }
 }
@@ -373,12 +373,12 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     // 1. It claims a thread and appends a thread started, which makes the
     //    thread's log and loads it.
     // 2. It writes a whole line and half a line after the synced offset,
-    //    makes an append fail on a taken place, and checks that the log
+    //    makes an append fail on an existing path, and checks that the log
     //    holds only the line of step 1 again.
     // 3. It appends, and checks that the new line follows the line of
     //    step 1 and that the thread holds the id of step 1.
     // 4. It writes half a line after the synced offset, lets the log only
-    //    be read, and makes an append fail on a taken place, so the
+    //    be read, and makes an append fail on an existing path, so the
     //    truncation fails.
     // 5. It appends again while the log may only be read, and the append
     //    fails at the truncation that the failed append of step 4 left
@@ -403,7 +403,7 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     // 2. leave bytes, fail and check the truncation
     let whole_line = a_thread_started(&t, Vec::new()).to_line().unwrap();
     append_bytes(&place, &[whole_line.as_slice(), HALF_A_LINE].concat());
-    fail_on_a_taken_place(&rt, &logs, data, &t, 1);
+    fail_on_an_existing_path(&rt, &logs, data, &t, 1);
     assert_eq!(fs::read(&place).unwrap(), after_first);
 
     // 3. append and compare
@@ -433,7 +433,7 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     if fs::OpenOptions::new().write(true).open(&place).is_ok() {
         return;
     }
-    fail_on_a_taken_place(&rt, &logs, data, &t, 2);
+    fail_on_an_existing_path(&rt, &logs, data, &t, 2);
 
     // 5. append while the truncation still fails
     let still = rt.block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()));
@@ -463,7 +463,7 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     // 7. fail again, close and read the end
     append_bytes(&place, HALF_A_LINE);
     read_only(&place);
-    fail_on_a_taken_place(&rt, &logs, data, &t, 3);
+    fail_on_an_existing_path(&rt, &logs, data, &t, 3);
     let (warnings, panics) = rt.block_on(join_all_tasks(logs.close()));
     assert!(panics.is_empty(), "{panics:?}");
     let truncations_failed: Vec<_> = warnings
@@ -522,7 +522,7 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
         &at_event,
         ThreadStarted {},
         an_origin(),
-        vec![a_taken_place(data, &at_event, 1)],
+        vec![event_file_at_existing_path(data, &at_event, 1)],
     ));
     assert!(failed.is_err(), "{failed:?}");
 
@@ -542,7 +542,7 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
             t,
             ThreadStarted {},
             an_origin(),
-            vec![a_taken_place(data, t, 2)],
+            vec![event_file_at_existing_path(data, t, 2)],
         ));
         assert!(failed.is_err(), "{failed:?}");
     }
@@ -612,26 +612,26 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
 /// What a refused append fails with, without what it carries.
 #[cfg(unix)]
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Refused {
+enum AppendErrorKind {
     ThreadDamaged,
     Unclaimed,
     ThreadFolder,
 }
 
-/// Says what case the refused append `r` failed with.
+/// Classifies the error that the refused append `r` failed with.
 #[cfg(unix)]
-fn refused(r: &Result<RecordedEvent, AppendError>) -> Option<Refused> {
+fn classify_append_error(r: &Result<RecordedEvent, AppendError>) -> Option<AppendErrorKind> {
     match r {
-        Err(AppendError::ThreadDamaged { .. }) => Some(Refused::ThreadDamaged),
-        Err(AppendError::Unclaimed { .. }) => Some(Refused::Unclaimed),
-        Err(AppendError::ThreadFolder { .. }) => Some(Refused::ThreadFolder),
+        Err(AppendError::ThreadDamaged { .. }) => Some(AppendErrorKind::ThreadDamaged),
+        Err(AppendError::Unclaimed { .. }) => Some(AppendErrorKind::Unclaimed),
+        Err(AppendError::ThreadFolder { .. }) => Some(AppendErrorKind::ThreadFolder),
         _ => None,
     }
 }
 
 /// A warning that the tasks of the logs leave, without what it carries.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Warned {
+enum LogWarningKind {
     TruncatedAtLoad,
     MissingAtLoad,
     DamagedAtLoad,
@@ -640,15 +640,15 @@ enum Warned {
 
 /// Returns the kind of each warning of `warnings`, sorted, because the tasks
 /// end in an order that the scheduler decides.
-fn warned(warnings: &[TaskWarnings]) -> Vec<Warned> {
+fn warned(warnings: &[TaskWarnings]) -> Vec<LogWarningKind> {
     let mut kinds: Vec<_> = warnings
         .iter()
         .flat_map(|e| &e.0)
         .map(|w| match w {
-            LogWarning::TruncatedAtLoad(_) => Warned::TruncatedAtLoad,
-            LogWarning::MissingAtLoad(_) => Warned::MissingAtLoad,
-            LogWarning::DamagedAtLoad { .. } => Warned::DamagedAtLoad,
-            LogWarning::TruncateFailed { .. } => Warned::TruncateFailed,
+            LogWarning::TruncatedAtLoad(_) => LogWarningKind::TruncatedAtLoad,
+            LogWarning::MissingAtLoad(_) => LogWarningKind::MissingAtLoad,
+            LogWarning::DamagedAtLoad { .. } => LogWarningKind::DamagedAtLoad,
+            LogWarning::TruncateFailed { .. } => LogWarningKind::TruncateFailed,
         })
         .collect();
     kinds.sort();
@@ -679,7 +679,7 @@ fn claimed_with_log(data: &Path, t: &ThreadKey, bytes: &[u8]) {
 
 /// One row of the table of refused appends.
 #[cfg(unix)]
-struct RefusedRow {
+struct AppendErrorRow {
     name: &'static str,
     /// What lies in the data folder before the start.
     before: Prepare,
@@ -691,21 +691,21 @@ struct RefusedRow {
     /// Whether the row makes the log read-only. A user whom the rights do
     /// not stop can still write it, and the row is then skipped.
     read_only: bool,
-    expected: Refused,
+    expected: AppendErrorKind,
     /// How many tasks the close joins: the root log's two, and two more
     /// where the row's first event started the thread's tasks.
     tasks: usize,
-    warnings: Vec<Warned>,
+    warnings: Vec<LogWarningKind>,
 }
 
 /// Returns the rows of the table of refused appends.
 #[cfg(unix)]
-fn refused_rows() -> Vec<RefusedRow> {
+fn append_error_rows() -> Vec<AppendErrorRow> {
     let nothing: Prepare = |_, _| {};
     vec![
         // The start found the thread damaged, so no tasks start for it, and
         // the start's own warning named it.
-        RefusedRow {
+        AppendErrorRow {
             name: "a thread that the start found damaged",
             before: |data, t| {
                 fs::create_dir_all(thread_folder(data, t)).unwrap();
@@ -714,31 +714,31 @@ fn refused_rows() -> Vec<RefusedRow> {
             after: nothing,
             without_rights_of: None,
             read_only: false,
-            expected: Refused::ThreadDamaged,
+            expected: AppendErrorKind::ThreadDamaged,
             tasks: 2,
             warnings: Vec::new(),
         },
-        RefusedRow {
+        AppendErrorRow {
             name: "a key that no claim made",
             before: nothing,
             after: nothing,
             without_rights_of: None,
             read_only: false,
-            expected: Refused::Unclaimed,
+            expected: AppendErrorKind::Unclaimed,
             tasks: 2,
             warnings: Vec::new(),
         },
-        RefusedRow {
+        AppendErrorRow {
             name: "a thread in a repository folder without rights",
             before: |data, t| fs::create_dir_all(thread_folder(data, t)).unwrap(),
             after: nothing,
             without_rights_of: Some(|data, t| threads_folder(data, &t.repository)),
             read_only: false,
-            expected: Refused::ThreadFolder,
+            expected: AppendErrorKind::ThreadFolder,
             tasks: 2,
             warnings: Vec::new(),
         },
-        RefusedRow {
+        AppendErrorRow {
             name: "a first event whose log holds a line of an unknown kind",
             before: nothing,
             after: |data, t| {
@@ -747,11 +747,11 @@ fn refused_rows() -> Vec<RefusedRow> {
             },
             without_rights_of: None,
             read_only: false,
-            expected: Refused::ThreadDamaged,
+            expected: AppendErrorKind::ThreadDamaged,
             tasks: 4,
-            warnings: vec![Warned::DamagedAtLoad],
+            warnings: vec![LogWarningKind::DamagedAtLoad],
         },
-        RefusedRow {
+        AppendErrorRow {
             name: "a first event whose log holds a line of a newer version",
             before: nothing,
             after: |data, t| {
@@ -760,15 +760,15 @@ fn refused_rows() -> Vec<RefusedRow> {
             },
             without_rights_of: None,
             read_only: false,
-            expected: Refused::ThreadDamaged,
+            expected: AppendErrorKind::ThreadDamaged,
             tasks: 4,
-            warnings: vec![Warned::DamagedAtLoad],
+            warnings: vec![LogWarningKind::DamagedAtLoad],
         },
         // The read finds the gone file, and the truncation of the half line
         // fails after it. A truncation that fails at a load damages the
         // thread, and `TruncateFailed` names only a truncation that a writer
         // still has pending at the stop.
-        RefusedRow {
+        AppendErrorRow {
             name: "a first event whose log cannot be truncated",
             before: nothing,
             after: |data, t| {
@@ -784,9 +784,9 @@ fn refused_rows() -> Vec<RefusedRow> {
             },
             without_rights_of: None,
             read_only: true,
-            expected: Refused::ThreadDamaged,
+            expected: AppendErrorKind::ThreadDamaged,
             tasks: 4,
-            warnings: vec![Warned::MissingAtLoad, Warned::DamagedAtLoad],
+            warnings: vec![LogWarningKind::MissingAtLoad, LogWarningKind::DamagedAtLoad],
         },
     ]
 }
@@ -795,7 +795,7 @@ fn refused_rows() -> Vec<RefusedRow> {
 #[test]
 fn each_refused_append_fails_with_its_case_on_disk() {
     use crate::state::tests::without_rights;
-    for row in refused_rows() {
+    for row in append_error_rows() {
         let name = row.name;
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
@@ -827,8 +827,16 @@ fn each_refused_append_fails_with_its_case_on_disk() {
         let Some((first, second)) = both else {
             continue;
         };
-        assert_eq!(refused(&first), Some(row.expected), "{name}: {first:?}");
-        assert_eq!(refused(&second), Some(row.expected), "{name}: {second:?}");
+        assert_eq!(
+            classify_append_error(&first),
+            Some(row.expected),
+            "{name}: {first:?}"
+        );
+        assert_eq!(
+            classify_append_error(&second),
+            Some(row.expected),
+            "{name}: {second:?}"
+        );
         assert_eq!(fs::read(&place).ok(), bytes, "{name}");
         let tasks = logs.close();
         assert_eq!(tasks.len(), row.tasks, "{name}");
@@ -884,7 +892,10 @@ fn two_first_events_load_a_log_that_is_already_there_once_on_disk() {
     assert!(panics.is_empty(), "{panics:?}");
     assert_eq!(
         warned(&warnings),
-        vec![Warned::TruncatedAtLoad, Warned::MissingAtLoad]
+        vec![
+            LogWarningKind::TruncatedAtLoad,
+            LogWarningKind::MissingAtLoad
+        ]
     );
 }
 

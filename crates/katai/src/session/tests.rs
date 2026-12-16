@@ -20,7 +20,7 @@ enum DrawnValue {
     Id(String),
 }
 
-fn any_kind() -> impl Strategy<Value = DrawnValue> {
+fn drawn_value() -> impl Strategy<Value = DrawnValue> {
     prop_oneof![
         Just(DrawnValue::Unset),
         Just(DrawnValue::Empty),
@@ -72,7 +72,7 @@ fn expected_session(name: &str, id: &str) -> Agent {
 
 proptest! {
     #[test]
-    fn the_variables_set_name_the_calling_session(kinds in (any_kind(), any_kind())) {
+    fn the_variables_set_name_the_calling_session(kinds in (drawn_value(), drawn_value())) {
         let drawn = [kinds.0, kinds.1];
         // Each row of `AGENTS` gets the drawn kind at its place, as the
         // environment value of its variable.

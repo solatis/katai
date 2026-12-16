@@ -533,7 +533,7 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
 
 /// The case that a start fails with, without what it carries.
 #[derive(Debug, PartialEq)]
-enum Stopped {
+enum StateErrorCase {
     /// The root log, at this line where a line stopped it.
     RootLog(Option<usize>),
     /// A newer version in the log of this thread.
@@ -553,18 +553,18 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
         .join("fixtures")
         .join("logs")
         .join("unreadable-line.jsonl");
-    let rows: [(&str, Prepare, Stopped); 4] = [
+    let rows: [(&str, Prepare, StateErrorCase); 4] = [
         (
             "the root log holds a line that cannot be read",
             |data, fixture| {
                 fs::copy(fixture, root_log_place(data)).unwrap();
             },
-            Stopped::RootLog(Some(2)),
+            StateErrorCase::RootLog(Some(2)),
         ),
         (
             "the root log is a folder",
             |data, _| fs::create_dir(root_log_place(data)).unwrap(),
-            Stopped::RootLog(None),
+            StateErrorCase::RootLog(None),
         ),
         (
             "thread 1 holds a thread started in version 2",
@@ -574,14 +574,14 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
                 let line = a_changed_line(&t, r#""v":1"#, r#""v":2"#);
                 fs::write(thread_log_place(data, &t), line).unwrap();
             },
-            Stopped::NewerVersion(thread_of_feed(1)),
+            StateErrorCase::NewerVersion(thread_of_feed(1)),
         ),
         // `repos` is where the folders of the repositories lie, so a file
         // of that name cannot be listed.
         (
             "`repos` is a file",
             |data, _| fs::write(data.join("repos"), b"").unwrap(),
-            Stopped::Folders,
+            StateErrorCase::Folders,
         ),
     ];
     for (name, prepare, expected) in rows {
@@ -590,10 +590,10 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
         let stopped = match load_logs(tmp.path()) {
             Err(StateError::RootLog {
                 source: LogError::UnreadableLine { line, .. },
-            }) => Stopped::RootLog(Some(line)),
-            Err(StateError::RootLog { .. }) => Stopped::RootLog(None),
-            Err(StateError::NewerVersion { thread, .. }) => Stopped::NewerVersion(thread),
-            Err(StateError::Folders(_)) => Stopped::Folders,
+            }) => StateErrorCase::RootLog(Some(line)),
+            Err(StateError::RootLog { .. }) => StateErrorCase::RootLog(None),
+            Err(StateError::NewerVersion { thread, .. }) => StateErrorCase::NewerVersion(thread),
+            Err(StateError::Folders(_)) => StateErrorCase::Folders,
             Ok((l, _)) => panic!("{name}: the start gave {:?}", l.root.state),
         };
         assert_eq!(stopped, expected, "{name}");

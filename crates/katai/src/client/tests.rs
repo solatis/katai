@@ -18,7 +18,7 @@ use std::thread;
 const TEST_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// Writes settings into the home of `f` that bind `address`.
-fn bind_to(f: &KataiPaths, address: SocketAddr) {
+fn write_bind_setting(f: &KataiPaths, address: SocketAddr) {
     fs::write(f.settings_file(), format!("server:\n  bind: {address}\n")).unwrap();
 }
 
@@ -209,7 +209,7 @@ fn rows_at_the_settings() -> Vec<Row> {
     vec![
         ("the settings name the running server", |f| {
             let (serving, bound) = serve_on(f);
-            bind_to(f, bound);
+            write_bind_setting(f, bound);
             Prepared {
                 servers: vec![serving],
                 ..Prepared::expecting(Outcome::Discovered(bound))
@@ -219,7 +219,7 @@ fn rows_at_the_settings() -> Vec<Row> {
             "the settings bind every address at the server's port",
             |f| {
                 let (serving, bound) = serve_on(f);
-                bind_to(
+                write_bind_setting(
                     f,
                     SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), bound.port()),
                 );
@@ -238,7 +238,7 @@ fn rows_at_the_settings() -> Vec<Row> {
         ("the settings name the server of another home", |f| {
             let (other_tmp, other) = a_home(BIND_ANY_PORT);
             let (serving, bound) = serve_on(&other);
-            bind_to(f, bound);
+            write_bind_setting(f, bound);
             let other_data_folder = other.data_folder().to_string_lossy().into_owned();
             Prepared {
                 servers: vec![serving],
@@ -251,7 +251,7 @@ fn rows_at_the_settings() -> Vec<Row> {
         ("the settings name a listener that never answers", |f| {
             let silent = TcpListener::bind("127.0.0.1:0").unwrap();
             let address = silent.local_addr().unwrap();
-            bind_to(f, address);
+            write_bind_setting(f, address);
             Prepared {
                 kept: vec![Box::new(silent)],
                 ..Prepared::expecting(Outcome::NoServer(address))
@@ -263,7 +263,7 @@ fn rows_at_the_settings() -> Vec<Row> {
             "the settings name a server that does not serve this API version",
             |f| {
                 let (address, answers) = not_found_listener();
-                bind_to(f, address);
+                write_bind_setting(f, address);
                 Prepared {
                     kept: vec![Box::new(answers)],
                     ..Prepared::expecting(Outcome::UnsupportedApiVersion(address, None))
@@ -298,7 +298,7 @@ fn rows_through_links() -> Vec<Row> {
     vec![
         ("the home is given through a link", |f| {
             let (serving, bound) = serve_on(f);
-            bind_to(f, bound);
+            write_bind_setting(f, bound);
             let (links, through_link) = folders_through_link(f);
             Prepared {
                 folders: Some(through_link),
@@ -313,7 +313,7 @@ fn rows_through_links() -> Vec<Row> {
         ("the server's home is given through a link", |f| {
             let (links, through_link) = folders_through_link(f);
             let (serving, bound) = serve_on(&through_link);
-            bind_to(f, bound);
+            write_bind_setting(f, bound);
             Prepared {
                 servers: vec![serving],
                 kept: vec![Box::new(links)],
@@ -342,7 +342,7 @@ fn rows_of_the_order_of_the_cases() -> Vec<Row> {
                 let held = hold_lock(f);
                 let (other_tmp, other) = a_home(BIND_ANY_PORT);
                 let (serving, bound) = serve_on(&other);
-                bind_to(f, bound);
+                write_bind_setting(f, bound);
                 Prepared {
                     servers: vec![serving],
                     kept: vec![held, Box::new(other_tmp)],
@@ -357,7 +357,7 @@ fn rows_of_the_order_of_the_cases() -> Vec<Row> {
             |f| {
                 let held = hold_lock(f);
                 let (address, answers) = not_found_listener();
-                bind_to(f, address);
+                write_bind_setting(f, address);
                 Prepared {
                     kept: vec![held, Box::new(answers)],
                     ..Prepared::expecting(Outcome::UnsupportedApiVersion(address, None))

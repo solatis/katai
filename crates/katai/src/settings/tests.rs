@@ -184,9 +184,9 @@ impl DrawnFile {
 
 /// The three values of settings in the types of a drawn file: an address, a
 /// URL's text and the host names.
-type Values = (Option<SocketAddr>, Option<String>, Vec<String>);
+type PlainSettings = (Option<SocketAddr>, Option<String>, Vec<String>);
 
-fn values_of(s: &Settings) -> Values {
+fn plain_settings_of(s: &Settings) -> PlainSettings {
     (
         s.bind.map(BindAddress::socket_addr),
         s.public_url.as_ref().map(|u| u.as_str().to_owned()),
@@ -291,7 +291,7 @@ proptest! {
         let s = settings_of_text(&text).unwrap();
 
         let expected = (file.bind.named(), file.public_url.named(), file.host_names());
-        prop_assert_eq!(values_of(&s), expected);
+        prop_assert_eq!(plain_settings_of(&s), expected);
         // A file that names no address binds the default of ADR-7.
         let default = SocketAddr::from(([127, 0, 0, 1], 5282));
         prop_assert_eq!(s.bind_or_default(), file.bind.named().unwrap_or(default));
@@ -562,7 +562,7 @@ impl DrawnChange {
     /// Returns the values that the file must name after the change: each
     /// new value, and each value of a key that the change leaves out. A
     /// renamed host keeps its place, and an added one goes to the end.
-    fn values_after(&self, file: &DrawnFile) -> Values {
+    fn values_after(&self, file: &DrawnFile) -> PlainSettings {
         let hosts = match &self.hosts {
             None => file.host_names(),
             Some((roles, added)) => {
@@ -678,7 +678,7 @@ proptest! {
             // The change holds the values that the text names.
             TextChange::Conflict(conflict) => panic!("conflict: {conflict:?}"),
         };
-        prop_assert_eq!(values_of(&settings), drawn.values_after(&file));
+        prop_assert_eq!(plain_settings_of(&settings), drawn.values_after(&file));
         prop_assert_eq!(settings_of_text(&new_text).unwrap(), settings);
     }
 
@@ -960,7 +960,7 @@ fn two_writers_of_different_keys_lose_no_change() {
         });
     });
 
-    let (bind, _, listed) = values_of(&read_settings(&file).unwrap());
+    let (bind, _, listed) = plain_settings_of(&read_settings(&file).unwrap());
     assert_eq!(bind, Some(SocketAddr::from(([127, 0, 0, 1], 6019))));
     assert_eq!(listed, hosts);
 }

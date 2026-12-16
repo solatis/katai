@@ -288,12 +288,12 @@ fn a_cause_names_the_earlier_event_and_the_first_of_its_chain() {
 }
 
 /// How many kinds the list of events has. A kind that is added without a
-/// higher count fails the test, because its place lies outside the row.
+/// higher count fails the test, because its index lies outside the row.
 const KINDS: usize = 2;
 
-/// Gives each kind its place in a row of `KINDS` flags. The match has no
-/// catch-all, so a new kind does not compile until it has a place.
-fn place_of(e: &Event) -> usize {
+/// Gives each kind its index in a row of `KINDS` flags. The match has no
+/// catch-all, so a new kind does not compile until it has an index.
+fn kind_index(e: &Event) -> usize {
     match e {
         Event::RepositorySeen(_) => 0,
         Event::ThreadStarted(_) => 1,
@@ -308,14 +308,14 @@ fn every_kind_of_the_list_is_drawn() {
     let mut drawn = [false; KINDS];
     for _ in 0..DRAWS_FOR_EVERY_KIND {
         let e = drawn_event().new_tree(&mut runner).unwrap().current();
-        drawn[place_of(&e)] = true;
+        drawn[kind_index(&e)] = true;
     }
     assert_eq!(drawn, [true; KINDS]);
 }
 
 /// The case of a `LineError`, without what it carries.
 #[derive(Debug, PartialEq)]
-enum Case {
+enum LineErrorKind {
     NotAnEvent,
     WrongThread,
     UnknownKind,
@@ -326,16 +326,16 @@ enum Case {
     NotTheKindsData,
 }
 
-fn case_of(e: &LineError) -> Case {
+fn case_of(e: &LineError) -> LineErrorKind {
     match e {
-        LineError::NotAnEvent { .. } => Case::NotAnEvent,
-        LineError::WrongThread { .. } => Case::WrongThread,
-        LineError::UnknownKind { .. } => Case::UnknownKind,
-        LineError::KindInWrongLog { .. } => Case::KindInWrongLog,
-        LineError::NewerVersion { .. } => Case::NewerVersion,
-        LineError::VersionBelowFirst { .. } => Case::VersionBelowFirst,
-        LineError::FilesInRootLog => Case::FilesInRootLog,
-        LineError::NotTheKindsData { .. } => Case::NotTheKindsData,
+        LineError::NotAnEvent { .. } => LineErrorKind::NotAnEvent,
+        LineError::WrongThread { .. } => LineErrorKind::WrongThread,
+        LineError::UnknownKind { .. } => LineErrorKind::UnknownKind,
+        LineError::KindInWrongLog { .. } => LineErrorKind::KindInWrongLog,
+        LineError::NewerVersion { .. } => LineErrorKind::NewerVersion,
+        LineError::VersionBelowFirst { .. } => LineErrorKind::VersionBelowFirst,
+        LineError::FilesInRootLog => LineErrorKind::FilesInRootLog,
+        LineError::NotTheKindsData { .. } => LineErrorKind::NotTheKindsData,
     }
 }
 
@@ -366,11 +366,16 @@ fn thread(number: u32) -> AnyLog {
 
 /// A row of the table of lines that cannot be read: its name, the log that
 /// the line is read in, the line, and the case that the read fails with.
-type UnreadableLine = (&'static str, AnyLog, String, Case);
+type UnreadableLine = (&'static str, AnyLog, String, LineErrorKind);
 
 fn lines_whose_form_is_wrong() -> Vec<UnreadableLine> {
     vec![
-        ("no json", root(), "not json".to_owned(), Case::NotAnEvent),
+        (
+            "no json",
+            root(),
+            "not json".to_owned(),
+            LineErrorKind::NotAnEvent,
+        ),
         (
             "no id",
             root(),
@@ -379,19 +384,19 @@ fn lines_whose_form_is_wrong() -> Vec<UnreadableLine> {
                 r#""id":"0193a1e0-7b1c-7000-8000-000000000001","#,
                 "",
             ),
-            Case::NotAnEvent,
+            LineErrorKind::NotAnEvent,
         ),
         (
             "no meta",
             root(),
             changed(ROOT_LINE, r#""meta":{"katai_version":"0.0.0"},"#, ""),
-            Case::NotAnEvent,
+            LineErrorKind::NotAnEvent,
         ),
         (
             "a field at the top of a line that no line has",
             root(),
             changed(ROOT_LINE, r#""v":1,"#, r#""v":1,"seq":4811,"#),
-            Case::NotAnEvent,
+            LineErrorKind::NotAnEvent,
         ),
         (
             "a field of meta that it does not have",
@@ -401,7 +406,7 @@ fn lines_whose_form_is_wrong() -> Vec<UnreadableLine> {
                 r#""katai_version":"0.0.0""#,
                 r#""katai_version":"0.0.0","host":"a""#,
             ),
-            Case::NotAnEvent,
+            LineErrorKind::NotAnEvent,
         ),
         (
             "a field of agent that it does not have",
@@ -411,7 +416,7 @@ fn lines_whose_form_is_wrong() -> Vec<UnreadableLine> {
                 r#""effort":"medium""#,
                 r#""effort":"medium","pid":7"#,
             ),
-            Case::NotAnEvent,
+            LineErrorKind::NotAnEvent,
         ),
         (
             "a cause with one of its two ids",
@@ -421,19 +426,19 @@ fn lines_whose_form_is_wrong() -> Vec<UnreadableLine> {
                 r#","correlation":"0193a1e0-7b1e-7000-8000-000000000003""#,
                 "",
             ),
-            Case::NotAnEvent,
+            LineErrorKind::NotAnEvent,
         ),
         (
             "a field of the thread that it does not have",
             thread(41),
             changed(THREAD_LINE, r#""number":41"#, r#""number":41,"title":"a""#),
-            Case::NotAnEvent,
+            LineErrorKind::NotAnEvent,
         ),
         (
             "a field of a file that it does not have",
             thread(41),
             changed(THREAD_LINE, r#""size":3"#, r#""size":3,"mode":420"#),
-            Case::NotAnEvent,
+            LineErrorKind::NotAnEvent,
         ),
     ]
 }
@@ -444,25 +449,25 @@ fn lines_with_a_wrong_value() -> Vec<UnreadableLine> {
             "an id that is no UUID version 7",
             root(),
             changed(ROOT_LINE, "7b1c-7000", "7b1c-4000"),
-            Case::NotAnEvent,
+            LineErrorKind::NotAnEvent,
         ),
         (
             "an effort outside the scale",
             thread(41),
             changed(THREAD_LINE, r#""effort":"medium""#, r#""effort":"extreme""#),
-            Case::NotAnEvent,
+            LineErrorKind::NotAnEvent,
         ),
         (
             "a file's path with ..",
             thread(41),
             changed(THREAD_LINE, "messages/a.md", "../a.md"),
-            Case::NotAnEvent,
+            LineErrorKind::NotAnEvent,
         ),
         (
             "a digest in upper case",
             thread(41),
             changed(THREAD_LINE, "ba7816bf", "BA7816BF"),
-            Case::NotAnEvent,
+            LineErrorKind::NotAnEvent,
         ),
     ]
 }
@@ -473,7 +478,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
             "a line of thread 41 in the log of thread 42",
             thread(42),
             THREAD_LINE.to_owned(),
-            Case::WrongThread,
+            LineErrorKind::WrongThread,
         ),
         (
             "a line that names a thread in the root log",
@@ -483,7 +488,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
                 r#""meta":{"#,
                 r#""meta":{"thread":{"repository":"feed-518cce","number":41},"#,
             ),
-            Case::WrongThread,
+            LineErrorKind::WrongThread,
         ),
         (
             "a line that names no thread in a thread's log",
@@ -493,7 +498,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
                 r#""thread":{"repository":"feed-518cce","number":41},"#,
                 "",
             ),
-            Case::WrongThread,
+            LineErrorKind::WrongThread,
         ),
         (
             "files in a line of the root log",
@@ -503,7 +508,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
                 r#""data":{"#,
                 r#""files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"data":{"#,
             ),
-            Case::FilesInRootLog,
+            LineErrorKind::FilesInRootLog,
         ),
         // The data changes with the kind, so that the kind's log is the
         // only thing that is wrong with the line.
@@ -515,7 +520,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
                 r#""kind":"repository_seen","v":1,"meta":{"katai_version":"0.0.0"},"data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}"#,
                 r#""kind":"thread_started","v":1,"meta":{"katai_version":"0.0.0"},"data":{}"#,
             ),
-            Case::KindInWrongLog,
+            LineErrorKind::KindInWrongLog,
         ),
         (
             "a repository seen in a thread's log",
@@ -525,7 +530,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
                 r#""kind":"thread_started""#,
                 r#""kind":"repository_seen""#,
             ),
-            Case::KindInWrongLog,
+            LineErrorKind::KindInWrongLog,
         ),
     ]
 }
@@ -536,31 +541,31 @@ fn lines_whose_kind_does_not_read() -> Vec<UnreadableLine> {
             "a kind outside the list",
             root(),
             changed(ROOT_LINE, "repository_seen", "no_such_kind"),
-            Case::UnknownKind,
+            LineErrorKind::UnknownKind,
         ),
         (
             "version 2 of a kind at version 1",
             root(),
             changed(ROOT_LINE, r#""v":1"#, r#""v":2"#),
-            Case::NewerVersion,
+            LineErrorKind::NewerVersion,
         ),
         (
             "version 0 of a kind at version 1",
             root(),
             changed(ROOT_LINE, r#""v":1"#, r#""v":0"#),
-            Case::VersionBelowFirst,
+            LineErrorKind::VersionBelowFirst,
         ),
         (
             "a field the kind does not have",
             thread(41),
             changed(THREAD_LINE, r#""data":{}"#, r#""data":{"number":41}"#),
-            Case::NotTheKindsData,
+            LineErrorKind::NotTheKindsData,
         ),
         (
             "a field of the kind missing",
             root(),
             changed(ROOT_LINE, r#","checkout":"/Users/a/feed""#, ""),
-            Case::NotTheKindsData,
+            LineErrorKind::NotTheKindsData,
         ),
     ]
 }
