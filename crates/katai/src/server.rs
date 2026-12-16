@@ -130,12 +130,13 @@ fn katai_addresses(s: &Settings, bound: SocketAddr) -> KataiAddresses {
     // The text is a host name in lower case, so the parse cannot fail.
     let localhost = parse_host_name("localhost").expect("`localhost` is a host name");
     // The loopback addresses are those of the standard library, which the
-    // client asks too. An unspecified bound address such as `0.0.0.0` is a
-    // name too, because the server prints it where no `public_url` is set,
-    // and a client that opens it sends it as its `Host`.
+    // client asks too.
     let ips = [
         IpAddr::from(Ipv4Addr::LOCALHOST),
         IpAddr::from(Ipv6Addr::LOCALHOST),
+        // An unspecified bound address such as `0.0.0.0` is a name too,
+        // because the server prints it where no `public_url` is set, and a
+        // client that opens it sends it as its `Host`.
         bound.ip(),
     ]
     .map(host_name_of_ip);
@@ -249,9 +250,9 @@ fn check_request(
     host: Option<&HeaderValue>,
     origin: Option<&HeaderValue>,
 ) -> Result<(), AddressRefusal> {
-    // A `Host` that is missing or no text names no address, so it is
-    // refused as `NoHost`, which carries no value, because no well-behaved
-    // client sends such a `Host` and only the refusal matters.
+    // A missing `Host`, or one that is no text, names no address and is
+    // refused as `NoHost`. The refusal carries no value, because no
+    // well-behaved client sends such a `Host`.
     let text = host
         .and_then(|h| h.to_str().ok())
         .ok_or(AddressRefusal::NoHost)?;
