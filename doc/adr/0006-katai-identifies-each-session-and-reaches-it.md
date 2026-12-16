@@ -98,7 +98,8 @@ model for an id
 
 A session has one of four states, which the view of a thread shows:
 
-- `busy`: a turn runs, which the module said at its last call, or a
+- `busy`: a turn runs, which the adapter's module in Claude Code (below)
+  said at its last call, or a
   command of the session arrived within the last minute.
 - `idle`: no turn runs and a reply can reach the session. In Claude Code
   the module's last call is younger than a minute and named no turn. In
@@ -140,7 +141,8 @@ Then run: katai step plan open --unit 41
   commands covers both
   ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)),
   and the session reads no file outside its own folders.
-- The text is put together when it is leased to an adapter, and not when
+- The text is put together when it is leased to an adapter, that is, given
+  to one request of the adapter for at most a minute (below), and not when
   the reply is queued, so its last line fits where the unit stands then.
 - **In the thread of a unit the text ends with one line, the command that
   resumes the unit**: `katai step <stage> open --unit <number>`. The stage is the one that the
