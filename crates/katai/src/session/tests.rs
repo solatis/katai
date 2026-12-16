@@ -14,35 +14,37 @@ const AGENTS: [(&str, &str); 2] = [
 
 /// What a drawn variable holds.
 #[derive(Clone, Debug)]
-enum Drawn {
+enum DrawnValue {
     Unset,
     Empty,
     Id(String),
 }
 
-fn any_kind() -> impl Strategy<Value = Drawn> {
+fn any_kind() -> impl Strategy<Value = DrawnValue> {
     prop_oneof![
-        Just(Drawn::Unset),
-        Just(Drawn::Empty),
+        Just(DrawnValue::Unset),
+        Just(DrawnValue::Empty),
         // An id has the characters of the agents' ids, such as `01a278fa-`,
         // and at least one of them, so it never equals the empty value. 40
         // leaves room for a UUID of 36.
-        "[0-9a-f-]{1,40}".prop_map(Drawn::Id),
+        "[0-9a-f-]{1,40}".prop_map(DrawnValue::Id),
     ]
 }
 
-fn raw(d: &Drawn) -> Option<OsString> {
+fn env_value_of(d: &DrawnValue) -> Option<OsString> {
     match d {
-        Drawn::Unset => None,
-        Drawn::Empty => Some(OsString::new()),
-        Drawn::Id(id) => Some(OsString::from(id)),
+        DrawnValue::Unset => None,
+        DrawnValue::Empty => Some(OsString::new()),
+        DrawnValue::Id(id) => Some(OsString::from(id)),
     }
 }
 
 /// Pairs each adapter with the value in `values` whose variable name equals
 /// the adapter's session variable. Panics where no name in `values` equals
 /// it, so an adapter that returns another variable fails the test.
-fn given(values: &[(&str, Option<OsString>)]) -> Vec<(&'static dyn Adapter, Option<OsString>)> {
+fn adapters_with_values(
+    values: &[(&str, Option<OsString>)],
+) -> Vec<(&'static dyn Adapter, Option<OsString>)> {
     ADAPTERS
         .into_iter()
         .map(|a| {
@@ -58,7 +60,7 @@ fn given(values: &[(&str, Option<OsString>)]) -> Vec<(&'static dyn Adapter, Opti
 /// Builds the expected session of the agent named `name` with the id `id`,
 /// with no version, model or effort. The test writes it out, so that the
 /// expected value does not come from `session_of`, which the test checks.
-fn session(name: &str, id: &str) -> Agent {
+fn expected_session(name: &str, id: &str) -> Agent {
     Agent {
         name: name.to_owned(),
         session: id.to_owned(),
@@ -72,32 +74,32 @@ proptest! {
     #[test]
     fn the_variables_set_name_the_calling_session(kinds in (any_kind(), any_kind())) {
         let drawn = [kinds.0, kinds.1];
-        // Each row of `AGENTS` gets the drawn kind at its place, as the raw
-        // value of its variable.
+        // Each row of `AGENTS` gets the drawn kind at its place, as the
+        // environment value of its variable.
         let values: Vec<(&str, Option<OsString>)> = AGENTS
             .iter()
             .zip(&drawn)
-            .map(|((variable, _), d)| (*variable, raw(d)))
+            .map(|((variable, _), d)| (*variable, env_value_of(d)))
             .collect();
         // The rows whose drawn kind is an id expect a session. The test reads
-        // that from the kind, and does not check the raw value for an empty
-        // text as `calling_session` does.
+        // that from the kind, and does not check the environment value for an
+        // empty text as `calling_session` does.
         let ids: Vec<(&str, &str)> = AGENTS
             .iter()
             .zip(&drawn)
             .filter_map(|((_, name), d)| match d {
-                Drawn::Id(id) => Some((*name, id.as_str())),
-                Drawn::Unset | Drawn::Empty => None,
+                DrawnValue::Id(id) => Some((*name, id.as_str())),
+                DrawnValue::Unset | DrawnValue::Empty => None,
             })
             .collect();
         // The number of ids decides the result: none gives no session, one
         // gives its session, and two are refused.
-        match (ids.as_slice(), calling_session(given(&values))) {
+        match (ids.as_slice(), calling_session(adapters_with_values(&values))) {
             ([], Ok(None)) => {}
-            ([(name, id)], Ok(Some(got))) => prop_assert_eq!(got, session(name, id)),
+            ([(name, id)], Ok(Some(got))) => prop_assert_eq!(got, expected_session(name, id)),
             // Both rows hold an id, and the refusal names the agents in the
             // order of `ADAPTERS`.
-            ([_, _], Err(SessionError::SeveralAgents { agents })) => {
+            ([_, _], Err(SessionError::AmbiguousSession { agents })) => {
                 prop_assert_eq!(agents, vec!["claude-code", "codex"]);
             }
             (ids, got) => prop_assert!(false, "the ids {ids:?} gave {got:?}"),
@@ -121,14 +123,14 @@ fn not_utf8() -> OsString {
 
 #[test]
 fn a_value_that_is_not_utf8_names_no_session() {
-    let alone = calling_session(given(&[
+    let alone = calling_session(adapters_with_values(&[
         ("CLAUDE_CODE_SESSION_ID", Some(not_utf8())),
         ("CODEX_SESSION_ID", None),
     ]));
     assert!(matches!(alone, Ok(None)), "{alone:?}");
-    let beside = calling_session(given(&[
+    let beside = calling_session(adapters_with_values(&[
         ("CLAUDE_CODE_SESSION_ID", Some(not_utf8())),
         ("CODEX_SESSION_ID", Some(OsString::from("01a278fa"))),
     ]));
-    assert_eq!(beside.unwrap(), Some(session("codex", "01a278fa")));
+    assert_eq!(beside.unwrap(), Some(expected_session("codex", "01a278fa")));
 }

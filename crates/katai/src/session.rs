@@ -21,13 +21,13 @@ pub enum SessionError {
     /// The variables of the agents named `agents` are all set, so one agent
     /// runs inside another, and the command cannot tell which session calls
     /// (ADR-6).
-    SeveralAgents { agents: Vec<&'static str> },
+    AmbiguousSession { agents: Vec<&'static str> },
 }
 
 impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::SeveralAgents { agents } => write!(
+            Self::AmbiguousSession { agents } => write!(
                 f,
                 "cannot tell which session calls: the session variables of {} are all set",
                 agents.join(" and ")
@@ -54,7 +54,7 @@ fn session_of(a: &dyn Adapter, id: String) -> Agent {
 /// Decides which session calls a command from `variables`, each adapter with
 /// the raw value of its variable. A value that is empty or not UTF-8 counts
 /// as not set. Returns no session where none is set and the session of the
-/// one that is set. Fails with `SeveralAgents` where more than one is set.
+/// one that is set. Fails with `AmbiguousSession` where more than one is set.
 fn calling_session(
     variables: Vec<(&'static dyn Adapter, Option<OsString>)>,
 ) -> Result<Option<Agent>, SessionError> {
@@ -75,7 +75,7 @@ fn calling_session(
     // each set its own variable. The command cannot tell which of the two
     // runs it, so it is refused.
     if set.len() > 1 {
-        return Err(SessionError::SeveralAgents {
+        return Err(SessionError::AmbiguousSession {
             agents: set.iter().map(|(a, _)| a.name()).collect(),
         });
     }
