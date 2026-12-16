@@ -22,7 +22,7 @@ use crate::folders::{
 use crate::log::{Cut, LogError, MissingFile, OpenLog, open_log, read_after};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// A repository as its latest event names it.
 #[derive(Clone, Debug, PartialEq)]

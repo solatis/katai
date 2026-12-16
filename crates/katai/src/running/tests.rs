@@ -1,0 +1,776 @@
+//! The tests of the running logs. Each runs on real files in a temporary
+//! data folder, with a runtime of its own, whose context the test enters
+//! before it starts the running logs.
+
+use super::*;
+use crate::event::tests::{copy_fixture, thread_of_feed};
+use crate::event::{Event, FilePath, FileRef, RepositorySeen, Sha256Hex, ThreadStarted};
+use crate::folders::{root_log_place, threads_folder};
+use crate::log::LogError;
+use crate::state::tests::{
+    CASES_ON_DISK, HALF_A_LINE, MAX_PICKS, MAX_THREADS, a_changed_line, a_thread_started,
+    drawn_repository_streams, drawn_thread_streams, interleaved, origin_of, repositories_of,
+    started_ids, threads_of, write_log,
+};
+use crate::state::{Repository, RootQuery, ThreadQuery, claim_thread, load_logs};
+use proptest::prelude::*;
+use proptest::sample::Index;
+use shared::{LogWarning, Panicked, ask, join_every};
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::Write as _;
+use tempfile::TempDir;
+use tokio::runtime::Runtime;
+
+/// Loads the logs of `data` and starts the running logs on them, in the
+/// context of `rt`, which spawns their tasks.
+fn started(rt: &Runtime, data: &Path) -> (Arc<RunningLogs>, mpsc::UnboundedReceiver<()>) {
+    let (loaded, _) = load_logs(data).unwrap();
+    let _entered = rt.enter();
+    start_running(loaded, data.to_path_buf())
+}
+
+/// Returns what the caller of an append knows of an event in these tests:
+/// a fixed time, and no session, folder or cause.
+fn an_origin() -> Origin {
+    Origin {
+        at: "2026-12-08T10:41:07Z".parse().unwrap(),
+        agent: None,
+        folder: None,
+        cause: None,
+    }
+}
+
+/// Returns a repository seen of the repository `name`.
+fn seen(name: &str) -> RepositorySeen {
+    serde_json::from_value(serde_json::json!({ "repository": name, "checkout": "/src/a" })).unwrap()
+}
+
+/// Returns the mailbox of the projection of the running thread `t`.
+fn thread_asks(logs: &RunningLogs, t: &ThreadKey) -> mpsc::UnboundedSender<Ask<ThreadLog>> {
+    match logs.lookup(t) {
+        Ok(Some(r)) => r.asks,
+        _ => panic!("thread {t:?} runs no tasks"),
+    }
+}
+
+/// Returns how many lines the log at `place` holds, each with its line
+/// feed.
+fn line_count(place: &Path) -> usize {
+    fs::read(place)
+        .unwrap()
+        .split_inclusive(|b| *b == b'\n')
+        .filter(|l| l.ends_with(b"\n"))
+        .count()
+}
+
+/// Returns the repository `name` as the latest of `events` names it.
+fn latest_seen(events: &[Recorded], name: &str) -> Option<Repository> {
+    events.iter().rev().find_map(|r| match &r.event {
+        Event::RepositorySeen(s) if s.repository == name => Some(Repository {
+            checkout: s.checkout.clone(),
+            remote: s.remote.clone(),
+        }),
+        _ => None,
+    })
+}
+
+/// Checks that the projection of the root log, whose mailbox is `asks`,
+/// answers each repository of `names` as the latest of `events` names it.
+fn check_root(
+    rt: &Runtime,
+    asks: &mpsc::UnboundedSender<Ask<RootLog>>,
+    names: &[String],
+    events: &[Recorded],
+) -> Result<(), TestCaseError> {
+    for n in names {
+        let answer = rt
+            .block_on(ask(asks, RootQuery::Repository(n.clone())))
+            .unwrap();
+        prop_assert_eq!(answer, latest_seen(events, n));
+    }
+    Ok(())
+}
+
+/// Checks that the projection of each thread of `streams` answers the id of
+/// the stream's first event.
+fn check_threads(
+    rt: &Runtime,
+    logs: &RunningLogs,
+    streams: &[(ThreadKey, Vec<Recorded>)],
+) -> Result<(), TestCaseError> {
+    for (t, stream) in streams {
+        if let Some(first) = stream.first() {
+            let answer = rt
+                .block_on(ask(&thread_asks(logs, t), ThreadQuery::Started))
+                .unwrap();
+            prop_assert_eq!(answer.map(|s| s.started), Some(first.id));
+        }
+    }
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn appends_land_in_their_logs_state_and_a_close_handles_every_message_on_disk(
+        repositories in drawn_repository_streams(),
+        // Each thread's log has up to two threads started, so that a
+        // second one, which changes nothing, can land on the disk or come
+        // with an append.
+        threads in drawn_thread_streams(2),
+        picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
+        // One index for the root log and one for each thread, at most.
+        splits in prop::collection::vec(any::<Index>(), 1..=MAX_THREADS + 1),
+    ) {
+        // The drawn events of each log are split into the part on the disk
+        // and the part that is appended through the running logs.
+        //
+        // 1. It writes the first part of each log, starts the running logs
+        //    on them, and asks every projection of a log on the disk.
+        // 2. It appends and awaits every event of the appended part but the
+        //    last of each log, and also the first one of each thread whose
+        //    log holds none yet, so that every thread's tasks run.
+        // 3. It asks every projection again.
+        // 4. It sends the last event of each log that has one left, polls
+        //    each append once so that its message is sent, drops it, and
+        //    closes at once.
+        // 5. It joins every task, and an append after the close fails.
+        // 6. It reads the logs again from the disk, so the dropped and the
+        //    waiting messages landed too.
+
+        // 1. start on the first part and ask
+        let tmp = TempDir::new().unwrap();
+        let data = tmp.path().join("data");
+        // The list of indexes holds one at least, so it always gives a
+        // next one. Each index is any from 0 to the count of the events,
+        // both included, so a log with no event on the disk and a log
+        // with no event to append are drawn too.
+        let mut splits = splits.iter().cycle();
+        let mut split = |mut first: Vec<Recorded>| {
+            let at = splits.next().unwrap().index(first.len() + 1);
+            let second = first.split_off(at);
+            (first, second)
+        };
+        let (on_disk, to_append) = split(interleaved(repositories.clone(), &picks));
+        write_log(&root_log_place(&data), &on_disk, b"");
+        let thread_parts: Vec<_> = threads
+            .into_iter()
+            .map(|stream| {
+                let t = stream[0].meta.thread.clone().unwrap();
+                let (first, second) = split(stream);
+                write_log(&thread_log_place(&data, &t), &first, b"");
+                (t, first, second)
+            })
+            .collect();
+        let rt = Runtime::new().unwrap();
+        let (logs, _panicked) = started(&rt, &data);
+        let names: Vec<String> = repositories_of(&repositories).into_keys().collect();
+        let root_asks = logs.root().unwrap().asks;
+        check_root(&rt, &root_asks, &names, &on_disk)?;
+        let on_disk_streams: Vec<_> =
+            thread_parts.iter().map(|(t, first, _)| (t.clone(), first.clone())).collect();
+        check_threads(&rt, &logs, &on_disk_streams)?;
+
+        // 2. append and await
+        let mut root_events = on_disk;
+        let (root_awaited, root_last) = to_append.split_at(to_append.len().saturating_sub(1));
+        for r in root_awaited {
+            let Event::RepositorySeen(k) = r.event.clone() else {
+                unreachable!("the root log holds only repositories seen")
+            };
+            rt.block_on(logs.append_root(k, origin_of(r))).unwrap();
+            root_events.push(r.clone());
+        }
+        let mut streams = Vec::new();
+        let mut last_of_threads = Vec::new();
+        for (t, mut stream, second) in thread_parts {
+            // The first event of a thread whose log holds none starts its
+            // tasks, so it is awaited also where it is the last.
+            let awaited = if stream.is_empty() && second.len() == 1 {
+                1
+            } else {
+                second.len().saturating_sub(1)
+            };
+            for r in &second[..awaited] {
+                let Event::ThreadStarted(k) = r.event.clone() else {
+                    unreachable!("a thread's log holds only threads started")
+                };
+                let recorded = rt
+                    .block_on(logs.append_thread(&t, k, origin_of(r), Vec::new()))
+                    .unwrap();
+                stream.push(recorded);
+            }
+            last_of_threads.extend(second.get(awaited).map(|r| (t.clone(), r.clone())));
+            streams.push((t, stream));
+        }
+
+        // 3. ask every projection again
+        check_root(&rt, &root_asks, &names, &root_events)?;
+        check_threads(&rt, &logs, &streams)?;
+
+        // 4. send the last, drop and close
+        // The append's first poll sends its message and then waits for the
+        // reply, so the ready branch wins and drops the append.
+        rt.block_on(async {
+            for r in root_last {
+                let Event::RepositorySeen(k) = r.event.clone() else {
+                    unreachable!("the root log holds only repositories seen")
+                };
+                tokio::select! {
+                    biased;
+                    _ = logs.append_root(k, origin_of(r)) => {}
+                    () = std::future::ready(()) => {}
+                }
+            }
+            for (t, r) in &last_of_threads {
+                let Event::ThreadStarted(k) = r.event.clone() else {
+                    unreachable!("a thread's log holds only threads started")
+                };
+                tokio::select! {
+                    biased;
+                    _ = logs.append_thread(t, k, origin_of(r), Vec::new()) => {}
+                    () = std::future::ready(()) => {}
+                }
+            }
+        });
+        // A projection ends only once every handle of its mailbox is gone,
+        // the test's own included.
+        drop(root_asks);
+        let tasks = logs.close();
+
+        // 5. join and append after the close
+        let (ends, panics) = rt.block_on(join_every(tasks));
+        prop_assert!(panics.is_empty(), "{panics:?}");
+        prop_assert!(ends.iter().all(|e| e.0.is_empty()), "{ends:?}");
+        let after = rt.block_on(logs.append_root(seen("after"), an_origin()));
+        prop_assert!(matches!(after, Err(AppendError::Stopped)), "{after:?}");
+
+        // 6. read again and compare
+        // A dropped append that was a thread's last event is no first
+        // event, so the streams that hold the returned ids give the ids
+        // that the threads hold.
+        let (again, _) = load_logs(&data).unwrap();
+        prop_assert_eq!(&again.root.state, &repositories_of(&repositories));
+        let known: Vec<Vec<Recorded>> = streams.into_iter().map(|(_, s)| s).collect();
+        prop_assert_eq!(started_ids(&again), threads_of(&known));
+    }
+}
+
+#[test]
+fn a_check_reaches_the_write_with_the_state_before_it_on_disk() {
+    // The test appends a repository seen of `a` and awaits it, then sends a
+    // checked write that asks for `a`, and checks that its write got that
+    // repository and that its event landed.
+    let tmp = TempDir::new().unwrap();
+    let rt = Runtime::new().unwrap();
+    let (logs, _panicked) = started(&rt, tmp.path());
+    rt.block_on(logs.append_root(seen("a"), an_origin()))
+        .unwrap();
+    let answered = Arc::new(Mutex::new(None));
+    let recorder = Arc::clone(&answered);
+    let write = Write::Checked {
+        query: RootQuery::Repository("a".to_owned()),
+        write: Box::new(move |answer, open: OpenLog<RootLog>| {
+            *recorder.lock().unwrap() = Some(answer);
+            open.append(seen("a"), an_origin())
+        }),
+    };
+    rt.block_on(append(logs.root().unwrap(), write)).unwrap();
+    let a = seen("a");
+    let expected = Repository {
+        checkout: a.checkout,
+        remote: a.remote,
+    };
+    assert_eq!(*answered.lock().unwrap(), Some(Some(expected)));
+    rt.block_on(join_every(logs.close()));
+    assert_eq!(line_count(&root_log_place(tmp.path())), 2);
+}
+
+/// Appends `bytes` to the file at `place`, as a failed write leaves them.
+fn append_bytes(place: &Path, bytes: &[u8]) {
+    fs::OpenOptions::new()
+        .append(true)
+        .open(place)
+        .unwrap()
+        .write_all(bytes)
+        .unwrap();
+}
+
+/// Puts a file at `messages/taken-<n>.md` of the folder of the thread `t`
+/// in `data`, and returns a file that an event brings to that place, so
+/// that the event's write fails before its line.
+fn a_taken_place(data: &Path, t: &ThreadKey, n: u32) -> EventFile {
+    let path = format!("messages/taken-{n}.md");
+    let place = thread_folder(data, t).join(&path);
+    fs::create_dir_all(place.parent().unwrap()).unwrap();
+    fs::write(&place, b"taken").unwrap();
+    EventFile {
+        path: FilePath::try_from(path).unwrap(),
+        bytes: b"new".to_vec(),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_on_disk() {
+    use std::os::unix::fs::PermissionsExt;
+    // The test cannot make the disk fail, so the bytes that it writes after
+    // the synced offset stand for what a failed write leaves (ADR-5), and
+    // the rights of the log make the cut fail, as in the start's test.
+    //
+    // 1. It claims a thread and appends a thread started, which makes the
+    //    thread's log and loads it.
+    // 2. It writes a whole line and half a line after the synced offset,
+    //    makes an append fail on a taken place, and checks that the log
+    //    holds only the line of step 1 again.
+    // 3. It appends, and checks that the new line follows the line of
+    //    step 1 and that the thread holds the id of step 1.
+    // 4. It writes half a line after the synced offset, lets the log only
+    //    be read, and makes an append fail on a taken place, so the cut
+    //    fails.
+    // 5. It appends again while the log may only be read, and the append
+    //    fails at the owed cut.
+    // 6. It gives the log its rights back, appends, and checks that the new
+    //    line follows the line of step 3.
+    // 7. It leaves bytes again and makes the cut fail, closes, and checks
+    //    that the writer names the log and the synced offset.
+
+    // 1. append and load the log
+    let tmp = TempDir::new().unwrap();
+    let data = tmp.path();
+    let rt = Runtime::new().unwrap();
+    let (logs, _panicked) = started(&rt, data);
+    let t = claim_thread(data, &Vec::new(), "feed-518cce").unwrap();
+    let place = thread_log_place(data, &t);
+    let first = rt
+        .block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()))
+        .unwrap();
+    let after_first = fs::read(&place).unwrap();
+
+    // 2. leave bytes, fail and check the cut
+    let whole_line = a_thread_started(&t, Vec::new()).to_line().unwrap();
+    append_bytes(&place, &[whole_line.as_slice(), HALF_A_LINE].concat());
+    let failed = rt.block_on(logs.append_thread(
+        &t,
+        ThreadStarted {},
+        an_origin(),
+        vec![a_taken_place(data, &t, 1)],
+    ));
+    assert!(
+        matches!(
+            failed,
+            Err(AppendError::Append(LogError::PlaceTaken { .. }))
+        ),
+        "{failed:?}"
+    );
+    assert_eq!(fs::read(&place).unwrap(), after_first);
+
+    // 3. append and compare
+    let second = rt
+        .block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()))
+        .unwrap();
+    let after_second = fs::read(&place).unwrap();
+    assert_eq!(
+        after_second,
+        [after_first, second.to_line().unwrap()].concat()
+    );
+    let answer = rt
+        .block_on(ask(&thread_asks(&logs, &t), ThreadQuery::Started))
+        .unwrap();
+    assert_eq!(answer.map(|s| s.started), Some(first.id));
+
+    // 4. make the cut fail
+    let read_only = |place: &Path| {
+        fs::set_permissions(place, fs::Permissions::from_mode(0o444)).unwrap();
+    };
+    append_bytes(&place, HALF_A_LINE);
+    read_only(&place);
+    // A user whom the rights do not stop, as root in a container, can cut
+    // the log, and the test has nothing to show.
+    if fs::OpenOptions::new().write(true).open(&place).is_ok() {
+        return;
+    }
+    let failed = rt.block_on(logs.append_thread(
+        &t,
+        ThreadStarted {},
+        an_origin(),
+        vec![a_taken_place(data, &t, 2)],
+    ));
+    assert!(
+        matches!(
+            failed,
+            Err(AppendError::Append(LogError::PlaceTaken { .. }))
+        ),
+        "{failed:?}"
+    );
+
+    // 5. append while the cut still fails
+    let still = rt.block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()));
+    assert!(
+        matches!(still, Err(AppendError::Append(LogError::NotCut { .. }))),
+        "{still:?}"
+    );
+    assert_eq!(
+        fs::read(&place).unwrap(),
+        [after_second.as_slice(), HALF_A_LINE].concat()
+    );
+
+    // 6. give the rights back and append
+    fs::set_permissions(&place, fs::Permissions::from_mode(0o644)).unwrap();
+    let third = rt
+        .block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()))
+        .unwrap();
+    let after_third = fs::read(&place).unwrap();
+    assert_eq!(
+        after_third,
+        [after_second, third.to_line().unwrap()].concat()
+    );
+
+    // 7. fail again, close and read the end
+    append_bytes(&place, HALF_A_LINE);
+    read_only(&place);
+    let failed = rt.block_on(logs.append_thread(
+        &t,
+        ThreadStarted {},
+        an_origin(),
+        vec![a_taken_place(data, &t, 3)],
+    ));
+    assert!(failed.is_err(), "{failed:?}");
+    let (ends, panics) = rt.block_on(join_every(logs.close()));
+    assert!(panics.is_empty(), "{panics:?}");
+    let cuts_failed: Vec<_> = ends
+        .iter()
+        .flat_map(|e| &e.0)
+        .filter_map(|w| match w {
+            LogWarning::CutFailed { place, synced, .. } => Some((place.clone(), *synced)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(cuts_failed, vec![(place.clone(), after_third.len() as u64)]);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
+    // The writer's file stays open, so a write goes on while every new read
+    // of the projection fails, and only the rights of the data folder,
+    // which holds the root log, make a read fail on demand.
+    use crate::state::tests::without_rights;
+    let tmp = TempDir::new().unwrap();
+    let data = tmp.path().join("data");
+    let rt = Runtime::new().unwrap();
+    let (logs, _panicked) = started(&rt, &data);
+    rt.block_on(logs.append_root(seen("a"), an_origin()))
+        .unwrap();
+    let root_asks = logs.root().unwrap().asks;
+    let answer = |name: &str| {
+        rt.block_on(ask(&root_asks, RootQuery::Repository(name.to_owned())))
+            .unwrap()
+    };
+    let mut ran = false;
+    without_rights(&data, || {
+        ran = true;
+        let failed = rt.block_on(logs.append_root(seen("b"), an_origin()));
+        assert!(matches!(failed, Err(AppendError::Read(_))), "{failed:?}");
+        // The projection keeps the event that it folded before the read
+        // failed.
+        assert!(answer("a").is_some() && answer("b").is_none());
+        // The writer's wait meets the failure, makes the projection read
+        // again, and writes nothing where that read fails too.
+        let again = rt.block_on(logs.append_root(seen("c"), an_origin()));
+        assert!(matches!(again, Err(AppendError::Read(_))), "{again:?}");
+    });
+    // A user whom the rights do not stop, as root in a container, reads the
+    // log, and the test has nothing to show.
+    if !ran {
+        return;
+    }
+    rt.block_on(logs.append_root(seen("d"), an_origin()))
+        .unwrap();
+    assert!(answer("a").is_some() && answer("b").is_some() && answer("d").is_some());
+    assert!(answer("c").is_none());
+    assert_eq!(line_count(&root_log_place(&data)), 3);
+}
+
+/// What a refused append fails with, without what it carries.
+#[cfg(unix)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Refused {
+    ThreadDamaged,
+    Unclaimed,
+    ThreadFolder,
+}
+
+/// Says what case the refused append `r` failed with.
+#[cfg(unix)]
+fn refused(r: &Result<Recorded, AppendError>) -> Option<Refused> {
+    match r {
+        Err(AppendError::ThreadDamaged { .. }) => Some(Refused::ThreadDamaged),
+        Err(AppendError::Unclaimed { .. }) => Some(Refused::Unclaimed),
+        Err(AppendError::ThreadFolder { .. }) => Some(Refused::ThreadFolder),
+        _ => None,
+    }
+}
+
+/// A warning that the tasks of the logs leave, without what it carries.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Warned {
+    CutAtLoad,
+    MissingAtLoad,
+    DamagedAtLoad,
+    CutFailed,
+}
+
+/// Returns the kind of each warning of `ends`, in order.
+fn warned(ends: &[TaskEnd]) -> Vec<Warned> {
+    let mut kinds: Vec<_> = ends
+        .iter()
+        .flat_map(|e| &e.0)
+        .map(|w| match w {
+            LogWarning::CutAtLoad(_) => Warned::CutAtLoad,
+            LogWarning::MissingAtLoad(_) => Warned::MissingAtLoad,
+            LogWarning::DamagedAtLoad { .. } => Warned::DamagedAtLoad,
+            LogWarning::CutFailed { .. } => Warned::CutFailed,
+        })
+        .collect();
+    kinds.sort();
+    kinds
+}
+
+/// A file that an event names and that is not there.
+fn a_gone_file() -> FileRef {
+    FileRef {
+        path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
+        size: 3,
+        sha256: Sha256Hex::of(b"abc"),
+    }
+}
+
+/// Puts into a data folder what a row of the table of refused appends
+/// says lies there for the thread it names.
+#[cfg(unix)]
+type Prepare = fn(&Path, &ThreadKey);
+
+/// Claims the folder of the thread `t` in `data` and writes `bytes` as its
+/// log.
+#[cfg(unix)]
+fn claimed_with_log(data: &Path, t: &ThreadKey, bytes: &[u8]) {
+    fs::create_dir_all(thread_folder(data, t)).unwrap();
+    fs::write(thread_log_place(data, t), bytes).unwrap();
+}
+
+/// One row of the table of refused appends.
+#[cfg(unix)]
+struct RefusedRow {
+    name: &'static str,
+    /// What lies in the data folder before the start.
+    before: Prepare,
+    /// What the row writes into the data folder after the start.
+    after: Prepare,
+    /// The folder whose rights the appends run without, where one is
+    /// named.
+    without_rights_of: Option<fn(&Path, &ThreadKey) -> PathBuf>,
+    /// Where the log may only be read, which only some users cannot write.
+    read_only: bool,
+    expected: Refused,
+    tasks: usize,
+    warnings: Vec<Warned>,
+}
+
+/// Returns the rows of the table of refused appends.
+#[cfg(unix)]
+fn refused_rows() -> Vec<RefusedRow> {
+    let nothing: Prepare = |_, _| {};
+    vec![
+        RefusedRow {
+            name: "a thread that the start found damaged",
+            before: |data, t| {
+                fs::create_dir_all(thread_folder(data, t)).unwrap();
+                copy_fixture("unknown-kind.jsonl", &thread_log_place(data, t));
+            },
+            after: nothing,
+            without_rights_of: None,
+            read_only: false,
+            expected: Refused::ThreadDamaged,
+            tasks: 2,
+            warnings: Vec::new(),
+        },
+        RefusedRow {
+            name: "a key that no claim made",
+            before: nothing,
+            after: nothing,
+            without_rights_of: None,
+            read_only: false,
+            expected: Refused::Unclaimed,
+            tasks: 2,
+            warnings: Vec::new(),
+        },
+        RefusedRow {
+            name: "a thread in a repository folder without rights",
+            before: |data, t| fs::create_dir_all(thread_folder(data, t)).unwrap(),
+            after: nothing,
+            without_rights_of: Some(|data, t| threads_folder(data, &t.repository)),
+            read_only: false,
+            expected: Refused::ThreadFolder,
+            tasks: 2,
+            warnings: Vec::new(),
+        },
+        RefusedRow {
+            name: "a first event whose log holds a line of an unknown kind",
+            before: nothing,
+            after: |data, t| {
+                let line = a_changed_line(t, "thread_started", "no_such_kind");
+                claimed_with_log(data, t, &line);
+            },
+            without_rights_of: None,
+            read_only: false,
+            expected: Refused::ThreadDamaged,
+            tasks: 4,
+            warnings: vec![Warned::DamagedAtLoad],
+        },
+        RefusedRow {
+            name: "a first event whose log holds a line of a newer version",
+            before: nothing,
+            after: |data, t| {
+                let line = a_changed_line(t, r#""v":1"#, r#""v":2"#);
+                claimed_with_log(data, t, &line);
+            },
+            without_rights_of: None,
+            read_only: false,
+            expected: Refused::ThreadDamaged,
+            tasks: 4,
+            warnings: vec![Warned::DamagedAtLoad],
+        },
+        // The read finds the gone file, and the cut of the half line fails
+        // after it.
+        RefusedRow {
+            name: "a first event whose log cannot be cut",
+            before: nothing,
+            after: |data, t| {
+                use std::os::unix::fs::PermissionsExt;
+                fs::create_dir_all(thread_folder(data, t)).unwrap();
+                let place = thread_log_place(data, t);
+                write_log(
+                    &place,
+                    &[a_thread_started(t, vec![a_gone_file()])],
+                    HALF_A_LINE,
+                );
+                fs::set_permissions(&place, fs::Permissions::from_mode(0o444)).unwrap();
+            },
+            without_rights_of: None,
+            read_only: true,
+            expected: Refused::ThreadDamaged,
+            tasks: 4,
+            warnings: vec![Warned::MissingAtLoad, Warned::DamagedAtLoad],
+        },
+    ]
+}
+
+#[cfg(unix)]
+#[test]
+fn each_refused_append_fails_with_its_case_on_disk() {
+    use crate::state::tests::without_rights;
+    for row in refused_rows() {
+        let name = row.name;
+        let tmp = TempDir::new().unwrap();
+        let data = tmp.path();
+        let t = thread_of_feed(1);
+        let place = thread_log_place(data, &t);
+        (row.before)(data, &t);
+        let rt = Runtime::new().unwrap();
+        let (logs, _panicked) = started(&rt, data);
+        (row.after)(data, &t);
+        // A user whom the rights do not stop, as root in a container, can
+        // cut the log, and the row has nothing to show.
+        if row.read_only && fs::OpenOptions::new().write(true).open(&place).is_ok() {
+            continue;
+        }
+        let bytes = fs::read(&place).ok();
+        let refuse =
+            || rt.block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()));
+        let both = match row.without_rights_of {
+            None => Some((refuse(), refuse())),
+            Some(folder) => {
+                let mut both = None;
+                without_rights(&folder(data, &t), || both = Some((refuse(), refuse())));
+                both
+            }
+        };
+        // A user whom the rights do not stop has nothing to show either.
+        let Some((first, second)) = both else {
+            continue;
+        };
+        assert_eq!(refused(&first), Some(row.expected), "{name}: {first:?}");
+        assert_eq!(refused(&second), Some(row.expected), "{name}: {second:?}");
+        assert_eq!(fs::read(&place).ok(), bytes, "{name}");
+        let tasks = logs.close();
+        assert_eq!(tasks.len(), row.tasks, "{name}");
+        let (ends, panics) = rt.block_on(join_every(tasks));
+        assert!(panics.is_empty(), "{name}: {panics:?}");
+        assert_eq!(warned(&ends), row.warnings, "{name}");
+    }
+}
+
+#[test]
+fn two_first_events_load_a_log_that_is_already_there_once_on_disk() {
+    // A claimed folder holds a log that the start did not keep: a line that
+    // names a gone file, and half a line. Which of the two appends sends
+    // first depends on the scheduler, so the test checks the set of the two
+    // ids.
+    let tmp = TempDir::new().unwrap();
+    let data = tmp.path();
+    let rt = Runtime::new().unwrap();
+    let (logs, _panicked) = started(&rt, data);
+    let t = claim_thread(data, &Vec::new(), "feed-518cce").unwrap();
+    let place = thread_log_place(data, &t);
+    let there = a_thread_started(&t, vec![a_gone_file()]);
+    write_log(&place, std::slice::from_ref(&there), HALF_A_LINE);
+    let (one, two) = rt.block_on(async {
+        tokio::join!(
+            logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()),
+            logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new())
+        )
+    });
+    let appended: BTreeSet<_> = [one.unwrap().id, two.unwrap().id].into();
+    let bytes = fs::read(&place).unwrap();
+    let lines: Vec<&[u8]> = bytes.split_inclusive(|b| *b == b'\n').collect();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0], there.to_line().unwrap().as_slice());
+    let written: BTreeSet<_> = lines[1..]
+        .iter()
+        .map(|l| Recorded::from_line(l, &ThreadLog(t.clone())).unwrap().id)
+        .collect();
+    assert_eq!(written, appended);
+    let answer = rt
+        .block_on(ask(&thread_asks(&logs, &t), ThreadQuery::Started))
+        .unwrap();
+    assert_eq!(answer.map(|s| s.started), Some(there.id));
+    let tasks = logs.close();
+    // The root log's two tasks and the thread's two.
+    assert_eq!(tasks.len(), 4);
+    let (ends, panics) = rt.block_on(join_every(tasks));
+    assert!(panics.is_empty(), "{panics:?}");
+    assert_eq!(
+        warned(&ends),
+        vec![Warned::CutAtLoad, Warned::MissingAtLoad]
+    );
+}
+
+#[test]
+fn a_task_that_panics_sends_its_notice_and_its_text_on_disk() {
+    // No write of the program panics without a defect, so the test's write
+    // panics in place of the log's append.
+    let tmp = TempDir::new().unwrap();
+    let rt = Runtime::new().unwrap();
+    let (logs, mut panicked) = started(&rt, tmp.path());
+    let write: Write<RootLog> = Write::Unchecked(Box::new(|_| panic!("the test's write panics")));
+    let failed = rt.block_on(append(logs.root().unwrap(), write));
+    // The writer's panic drops the message with its reply.
+    assert!(matches!(failed, Err(AppendError::Stopped)), "{failed:?}");
+    assert_eq!(rt.block_on(panicked.recv()), Some(()));
+    let (_, panics) = rt.block_on(join_every(logs.close()));
+    let texts: Vec<_> = panics.into_iter().map(|Panicked(p)| p).collect();
+    assert_eq!(texts, vec!["the test's write panics".to_owned()]);
+}

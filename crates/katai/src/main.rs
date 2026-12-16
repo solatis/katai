@@ -41,6 +41,12 @@ mod folders;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod log;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the server does not run its logs in tasks yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod running;
 mod server;
 #[cfg_attr(
     not(test),

@@ -1,0 +1,269 @@
+//! What the running logs and both tasks of each log share: the errors of
+//! an append, the messages to a writer and to a projection, what a
+//! projection publishes, the ends of each task's channels, how a task
+//! ends, the guard that reports a panic, the run of a blocking call, and the
+//! join of the tasks. It uses neither task nor the running logs, so the
+//! dependencies point one way (ADR-17).
+
+use std::any::Any;
+use std::error::Error;
+use std::fmt;
+use std::io;
+use std::panic;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::thread;
+
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio::task::JoinSet;
+
+use crate::event::Recorded;
+use crate::folders::ThreadKey;
+use crate::log::{LogError, OpenLog};
+use crate::state::{CutLog, Folds, MissingFileOf};
+
+/// An append that did not happen or whose event the projection could not
+/// read.
+#[derive(Debug)]
+pub enum AppendError {
+    /// The write, the sync, the open or the cut failed. The writer cut the
+    /// log back to the synced offset, or cuts it at its next message.
+    Append(LogError),
+    /// The projection could not read the running log. The next append
+    /// makes it try again.
+    Read(Arc<LogError>),
+    /// The thread's log could not be read, cut or opened at the start or
+    /// at its first event, so the thread takes no event while the server
+    /// runs. The error is in the warnings of the start or of the stop.
+    ThreadDamaged { thread: ThreadKey },
+    /// No claim made the thread's folder yet. An append after a claim
+    /// finds it.
+    Unclaimed { thread: ThreadKey },
+    /// The look for the thread's folder failed. The next append looks
+    /// again.
+    ThreadFolder {
+        thread: ThreadKey,
+        source: io::Error,
+    },
+    /// The server stopped before the append.
+    Stopped,
+}
+
+impl fmt::Display for AppendError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Append(e) => write!(f, "{e}"),
+            Self::Read(e) => write!(f, "cannot read the log after the append: {e}"),
+            Self::ThreadDamaged { thread } => write!(
+                f,
+                "thread {} of {} is damaged and takes no event",
+                thread.number, thread.repository
+            ),
+            Self::Unclaimed { thread } => write!(
+                f,
+                "thread {} of {} has no folder, because no claim made it",
+                thread.number, thread.repository
+            ),
+            Self::ThreadFolder { thread, source } => write!(
+                f,
+                "cannot look for the folder of thread {} of {}: {source}",
+                thread.number, thread.repository
+            ),
+            Self::Stopped => write!(f, "the server stopped"),
+        }
+    }
+}
+
+impl Error for AppendError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::Append(e) => Some(e),
+            Self::Read(e) => Some(e.as_ref()),
+            Self::ThreadFolder { source, .. } => Some(source),
+            Self::ThreadDamaged { .. } | Self::Unclaimed { .. } | Self::Stopped => None,
+        }
+    }
+}
+
+/// What a projection publishes: the offset that it folded to, and the
+/// failure of its last read, where it failed. It holds no state. A new
+/// thread's projection publishes offset 0 until its writer's load.
+#[derive(Clone, Debug, Default)]
+pub struct Folded {
+    pub offset: u64,
+    pub failed: Option<Arc<LogError>>,
+}
+
+impl Folded {
+    /// Says whether a waiter for `target` is done: the projection folded to
+    /// `target`, or a failure of its read stands.
+    pub fn covers(&self, target: u64) -> bool {
+        // A failure ends every wait, whatever offset the waiter wants. The
+        // writer writes only once the projection covers the synced offset
+        // with no failure standing, so a waiter for an event meets only a
+        // failure of a read toward that event or past it.
+        self.failed.is_some() || self.offset >= target
+    }
+}
+
+/// A query to a projection and the oneshot of its answer.
+pub struct Ask<L: Folds> {
+    pub query: L::Query,
+    pub reply: oneshot::Sender<L::Answer>,
+}
+
+/// The write of an open log: the log's own append, which the caller built
+/// from the event's kind.
+pub type WriteOpen<L> =
+    Box<dyn FnOnce(OpenLog<L>) -> Result<(OpenLog<L>, Recorded), LogError> + Send>;
+
+/// The write of a checked event: the log's own append, built from the
+/// answer to the check's query.
+pub type WriteChecked<L> = Box<
+    dyn FnOnce(<L as Folds>::Answer, OpenLog<L>) -> Result<(OpenLog<L>, Recorded), LogError> + Send,
+>;
+
+/// The write of one event, and where it is checked, the query whose answer
+/// it gets. The writer asks the query once the projection has folded what
+/// is synced, so the check reads the state that the write follows (ADR-5).
+pub enum Write<L: Folds> {
+    Unchecked(WriteOpen<L>),
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "no append of the server is checked yet; the commands that check build it"
+        )
+    )]
+    Checked {
+        query: L::Query,
+        write: WriteChecked<L>,
+    },
+}
+
+/// A message to a writer: the write, and the oneshot of its reply, the
+/// event and the offset after it. A message whose caller left still runs
+/// to its end, so a half-done write never meets the next one.
+pub struct Append<L: Folds> {
+    pub write: Write<L>,
+    pub reply: oneshot::Sender<Result<(Recorded, u64), AppendError>>,
+}
+
+/// What a task of the logs leaves for the user: what a new thread's load
+/// cut, found missing or found damaged, and a cut owed at the stop that
+/// failed once more, so the next start reads the line after `synced` in the
+/// log at `place`.
+#[derive(Debug)]
+pub enum LogWarning {
+    CutAtLoad(CutLog),
+    MissingAtLoad(MissingFileOf),
+    DamagedAtLoad {
+        thread: ThreadKey,
+        error: LogError,
+    },
+    CutFailed {
+        place: PathBuf,
+        synced: u64,
+        error: LogError,
+    },
+}
+
+/// How a task of the logs ended: with the warnings it leaves.
+#[derive(Debug, Default)]
+pub struct TaskEnd(pub Vec<LogWarning>);
+
+/// A task of the running logs panicked. It holds the panic's text, or a
+/// fixed text where the panic carried none.
+#[derive(Debug)]
+pub struct Panicked(pub String);
+
+/// A guard that each task of the logs holds: where it drops while its
+/// thread panics, it sends a notice on its channel, which wakes `run`.
+pub struct PanicNotice(pub mpsc::UnboundedSender<()>);
+
+impl Drop for PanicNotice {
+    fn drop(&mut self) {
+        // tokio drops a task's future while the panic of its poll unwinds,
+        // on the thread that polls it, so only a panic sends.
+        if thread::panicking() {
+            // A closed channel means that `run` no longer waits for a
+            // notice, and the join of the close reads the panic from the
+            // task's join error.
+            self.0.send(()).ok();
+        }
+    }
+}
+
+/// The ends of a writer's channels: its mailbox, the synced offset it
+/// publishes, the projection's folded offset and mailbox, and its guard.
+pub struct WriterEnds<L: Folds> {
+    pub appends: mpsc::UnboundedReceiver<Append<L>>,
+    pub synced: watch::Sender<u64>,
+    pub folded: watch::Receiver<Folded>,
+    pub asks: mpsc::UnboundedSender<Ask<L>>,
+    pub notice: PanicNotice,
+}
+
+/// The ends of a projection's channels: the synced offset it follows, its
+/// mailbox, the folded offset it publishes, and its guard.
+pub struct ProjectionEnds<L: Folds> {
+    pub synced: watch::Receiver<u64>,
+    pub asks: mpsc::UnboundedReceiver<Ask<L>>,
+    pub folded: watch::Sender<Folded>,
+    pub notice: PanicNotice,
+}
+
+/// Runs `f` on a blocking thread of tokio and returns its result, with the
+/// panic of `f` resumed in the caller.
+pub async fn run_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    // `spawn_blocking` reaches the runtime of the task that awaits it, a
+    // process-wide service that changes no result, so no handle is passed.
+    match tokio::task::spawn_blocking(f).await {
+        Ok(t) => t,
+        // Only a panic or a cancel gives a join error, and a cancel comes
+        // only from a shutdown of the runtime, which also drops the task
+        // that awaits this call. So `into_panic` meets a panic alone.
+        Err(e) => panic::resume_unwind(e.into_panic()),
+    }
+}
+
+/// Sends `q` to the projection whose mailbox is `asks` and returns its
+/// answer. Fails with `Stopped` where the projection is gone.
+pub async fn ask<L: Folds>(
+    asks: &mpsc::UnboundedSender<Ask<L>>,
+    q: L::Query,
+) -> Result<L::Answer, AppendError> {
+    let (reply, answer) = oneshot::channel();
+    asks.send(Ask { query: q, reply })
+        .map_err(|_| AppendError::Stopped)?;
+    answer.await.map_err(|_| AppendError::Stopped)
+}
+
+/// Returns the text that the panic `p` carries, or a fixed text where it
+/// carries none.
+fn panic_text(p: &(dyn Any + Send)) -> String {
+    // `panic!` with a literal carries a `&str`, and with a format a
+    // `String`.
+    p.downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| p.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "a panic that carries no text".to_owned())
+}
+
+/// Joins every task of `tasks` and returns every task's end and every
+/// panic's text.
+pub async fn join_every(mut tasks: JoinSet<TaskEnd>) -> (Vec<TaskEnd>, Vec<Panicked>) {
+    let (mut ends, mut panics) = (Vec::new(), Vec::new());
+    // `JoinSet::join_all` panics where a task panicked, so each task is
+    // joined on its own and its panic kept.
+    while let Some(joined) = tasks.join_next().await {
+        match joined {
+            Ok(end) => ends.push(end),
+            Err(e) if e.is_panic() => panics.push(Panicked(panic_text(&*e.into_panic()))),
+            // A cancel comes only from a shutdown of the runtime, which
+            // also drops this call.
+            Err(_) => {}
+        }
+    }
+    (ends, panics)
+}

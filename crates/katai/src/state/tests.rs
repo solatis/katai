@@ -23,18 +23,18 @@ const MAX_REPOSITORIES: usize = 4;
 /// counts.
 const MAX_SEEN: usize = 3;
 /// How many threads a drawn state has at most.
-const MAX_THREADS: usize = 6;
+pub(crate) const MAX_THREADS: usize = 6;
 /// How many places the drawn order of the events has at most. An order
 /// with fewer places than events is used again from its start.
-const MAX_PICKS: usize = 32;
+pub(crate) const MAX_PICKS: usize = 32;
 /// How many cases a property on real files runs, fewer than the default
 /// of 256, because each case writes and syncs files.
-const CASES_ON_DISK: u32 = 32;
+pub(crate) const CASES_ON_DISK: u32 = 32;
 /// A drawn thread number stays below this, which leaves room for the next
 /// number.
 const MAX_THREAD_NUMBER: u32 = 1_000_000;
 /// The start of a line that a crash cut off.
-const HALF_A_LINE: &[u8] = b"{\"id\":\"01a2553e-29b8";
+pub(crate) const HALF_A_LINE: &[u8] = b"{\"id\":\"01a2553e-29b8";
 
 /// Draws a repository seen of the repository `name`, as a recorded event of
 /// the root log.
@@ -52,7 +52,7 @@ fn a_repository_seen_of(name: String) -> impl Strategy<Value = Recorded> {
 
 /// Draws the events of a few repositories, one stream per repository in
 /// the order of its events.
-fn drawn_repository_streams() -> impl Strategy<Value = Vec<Vec<Recorded>>> {
+pub(crate) fn drawn_repository_streams() -> impl Strategy<Value = Vec<Vec<Recorded>>> {
     prop::collection::btree_set("[a-z]{1,6}-[0-9a-f]{6}", 0..=MAX_REPOSITORIES).prop_flat_map(
         |names| {
             names
@@ -75,7 +75,9 @@ fn a_thread_started_of(t: ThreadKey) -> impl Strategy<Value = Recorded> {
 /// Draws the events of a few threads, one stream per thread: a thread
 /// started, and for some threads more of them after it, up to
 /// `most_started` in all.
-fn drawn_thread_streams(most_started: usize) -> impl Strategy<Value = Vec<Vec<Recorded>>> {
+pub(crate) fn drawn_thread_streams(
+    most_started: usize,
+) -> impl Strategy<Value = Vec<Vec<Recorded>>> {
     prop::collection::btree_set(a_thread_key(), 0..=MAX_THREADS).prop_flat_map(move |keys| {
         keys.into_iter()
             .map(|k| prop::collection::vec(a_thread_started_of(k), 1..=most_started))
@@ -85,7 +87,7 @@ fn drawn_thread_streams(most_started: usize) -> impl Strategy<Value = Vec<Vec<Re
 
 /// Merges the streams into one list. The picks say which stream gives the
 /// next event, so the order of the events inside each stream stays.
-fn interleaved(streams: Vec<Vec<Recorded>>, picks: &[Index]) -> Vec<Recorded> {
+pub(crate) fn interleaved(streams: Vec<Vec<Recorded>>, picks: &[Index]) -> Vec<Recorded> {
     let mut streams: Vec<VecDeque<Recorded>> = streams.into_iter().map(VecDeque::from).collect();
     let mut picks = picks.iter().cycle();
     let mut merged = Vec::new();
@@ -102,7 +104,7 @@ fn interleaved(streams: Vec<Vec<Recorded>>, picks: &[Index]) -> Vec<Recorded> {
 
 /// Returns the repositories that the root log's state holds after the
 /// streams of events: the last event of each stream counts.
-fn repositories_of(streams: &[Vec<Recorded>]) -> Repositories {
+pub(crate) fn repositories_of(streams: &[Vec<Recorded>]) -> Repositories {
     streams
         .iter()
         .filter_map(|stream| match &stream.last()?.event {
@@ -120,7 +122,7 @@ fn repositories_of(streams: &[Vec<Recorded>]) -> Repositories {
 
 /// Returns the threads that stand after the streams of events, each with
 /// the id of the first event of its stream.
-fn threads_of(streams: &[Vec<Recorded>]) -> BTreeMap<ThreadKey, Option<EventId>> {
+pub(crate) fn threads_of(streams: &[Vec<Recorded>]) -> BTreeMap<ThreadKey, Option<EventId>> {
     streams
         .iter()
         .filter_map(|stream| {
@@ -133,7 +135,7 @@ fn threads_of(streams: &[Vec<Recorded>]) -> BTreeMap<ThreadKey, Option<EventId>>
 /// Returns, for each thread of the loaded logs `l`, the id of the event
 /// that started it, or `None` for a damaged thread, whose error has no
 /// equality.
-fn started_ids(l: &LoadedLogs) -> BTreeMap<ThreadKey, Option<EventId>> {
+pub(crate) fn started_ids(l: &LoadedLogs) -> BTreeMap<ThreadKey, Option<EventId>> {
     l.threads
         .iter()
         .map(|(key, t)| match t {
@@ -181,7 +183,7 @@ proptest! {
 
 /// Writes the lines of `events` and then `end` into the log at `place`,
 /// and makes the folder of the log first.
-fn write_log(place: &Path, events: &[Recorded], end: &[u8]) {
+pub(crate) fn write_log(place: &Path, events: &[Recorded], end: &[u8]) {
     let lines: Vec<Vec<u8>> = events.iter().map(|r| r.to_line().unwrap()).collect();
     fs::create_dir_all(place.parent().unwrap()).unwrap();
     fs::write(place, [lines.concat().as_slice(), end].concat()).unwrap();
@@ -275,7 +277,7 @@ proptest! {
 }
 
 /// Builds a thread started of the thread `t` that names `files`.
-fn a_thread_started(t: &ThreadKey, files: Vec<FileRef>) -> Recorded {
+pub(crate) fn a_thread_started(t: &ThreadKey, files: Vec<FileRef>) -> Recorded {
     let at = "2026-12-08T10:41:07Z".parse().unwrap();
     Recorded {
         id: EventId::at(at),
@@ -294,128 +296,19 @@ fn a_thread_started(t: &ThreadKey, files: Vec<FileRef>) -> Recorded {
 
 /// Returns the line of a thread started of `t` with `from` replaced by
 /// `to`, as a line that another katai or a person wrote.
-fn a_changed_line(t: &ThreadKey, from: &str, to: &str) -> Vec<u8> {
+pub(crate) fn a_changed_line(t: &ThreadKey, from: &str, to: &str) -> Vec<u8> {
     let line = String::from_utf8(a_thread_started(t, Vec::new()).to_line().unwrap()).unwrap();
     assert!(line.contains(from), "the line holds no `{from}`");
     line.replace(from, to).into_bytes()
 }
 
 /// Returns what the caller of an append knew of the recorded event `r`.
-fn origin_of(r: &Recorded) -> Origin {
+pub(crate) fn origin_of(r: &Recorded) -> Origin {
     Origin {
         at: r.at,
         agent: r.meta.agent.clone(),
         folder: r.meta.folder.clone(),
         cause: r.meta.cause,
-    }
-}
-
-/// Catches `projection` up on its state `s` after an append to `open`, the
-/// log that it follows, and returns the three together.
-fn caught_up<L: Folds>(projection: &Projection<L>, s: L::State, open: OpenLog<L>) -> LoadedLog<L> {
-    let (state, read) = catch_up(s, projection);
-    // The drawn events name no file, so no file is missing.
-    let (projection, _) = read.unwrap();
-    LoadedLog {
-        projection,
-        state,
-        open,
-    }
-}
-
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
-
-    #[test]
-    fn a_catch_up_after_an_append_holds_every_drawn_event_on_disk(
-        repositories in drawn_repository_streams(),
-        // Each thread's log has up to two threads started, so that a
-        // second one, which changes nothing, can land on the disk or come
-        // with an append.
-        threads in drawn_thread_streams(2),
-        picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
-        // One index for the root log and one for each thread, at most.
-        splits in prop::collection::vec(any::<Index>(), 1..=MAX_THREADS + 1),
-    ) {
-        // The test writes a first part of the drawn events into the logs of
-        // a data folder, starts, and records the rest through the logs that
-        // the start opened, as the server does after its start.
-        //
-        // 1. It splits the events of the root log, in a drawn order, and
-        //    the events of each thread at a drawn index, and writes the
-        //    first part of each into its log.
-        // 2. It starts. A thread whose log holds no event yet does not
-        //    stand, so the start keeps no log of it, and the test opens
-        //    that log for writes with a projection at its first line.
-        // 3. It records each event of the second parts through the
-        //    `append` of its log, and catches that log's projection up
-        //    after each.
-        // 4. It compares each log's state with what it drew. An event that
-        //    an append recorded has the id that the append returned.
-
-        // 1. split and write the first parts
-        let tmp = TempDir::new().unwrap();
-        let data = tmp.path().join("data");
-        // The list of indexes holds one at least, so it always gives a
-        // next one. Each index is any from 0 to the count of the events,
-        // both included, so a log with no event on the disk and a log
-        // with no event to append are drawn too.
-        let mut splits = splits.iter().cycle();
-        let mut split = |mut first: Vec<Recorded>| {
-            let at = splits.next().unwrap().index(first.len() + 1);
-            let second = first.split_off(at);
-            (first, second)
-        };
-        let (on_disk, to_append) = split(interleaved(repositories.clone(), &picks));
-        write_log(&root_log_place(&data), &on_disk, b"");
-        let thread_parts: Vec<_> = threads
-            .into_iter()
-            .map(|stream| {
-                let t = stream[0].meta.thread.clone().unwrap();
-                let (first, second) = split(stream);
-                write_log(&thread_log_place(&data, &t), &first, b"");
-                (t, first, second)
-            })
-            .collect();
-
-        // 2. start
-        let (loaded, _) = load_logs(&data).unwrap();
-        let (mut root, mut standing) = (loaded.root, loaded.threads);
-
-        // 3. append and catch up
-        for r in &to_append {
-            let Event::RepositorySeen(k) = r.event.clone() else {
-                unreachable!("the root log holds only repositories seen")
-            };
-            let (open, _) = root.open.append(k, origin_of(r)).unwrap();
-            root = caught_up(&root.projection, root.state, open);
-        }
-        let mut streams = Vec::new();
-        let mut started = BTreeMap::new();
-        for (t, mut stream, second) in thread_parts {
-            let place = thread_log_place(&data, &t);
-            let mut l = match standing.remove(&t) {
-                Some(StandingOrDamaged::Standing(l)) => l,
-                Some(StandingOrDamaged::Damaged(e)) => panic!("the drawn log of {t:?} is damaged: {e}"),
-                None => open_caught_up(Projection::new(place, ThreadLog(t.clone())), None).unwrap().0,
-            };
-            for r in &second {
-                let Event::ThreadStarted(k) = r.event.clone() else {
-                    unreachable!("a thread's log holds only threads started")
-                };
-                let (open, recorded) = l.open.append(k, origin_of(r), Vec::new()).unwrap();
-                l = caught_up(&l.projection, l.state, open);
-                stream.push(recorded);
-            }
-            started.insert(t, l.state.map(|s| s.started));
-            streams.push(stream);
-        }
-
-        // 4. compare
-        // An append keeps what a repository seen says of its repository,
-        // so the drawn streams give the repositories.
-        prop_assert_eq!(&root.state, &repositories_of(&repositories));
-        prop_assert_eq!(started, threads_of(&streams));
     }
 }
 
@@ -798,7 +691,7 @@ impl Drop for WithoutRights<'_> {
 /// back. It runs no check for a user whom the rights do not stop, as
 /// root in a container.
 #[cfg(unix)]
-fn without_rights(folder: &Path, check: impl FnOnce()) {
+pub(crate) fn without_rights(folder: &Path, check: impl FnOnce()) {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(folder, fs::Permissions::from_mode(0o000)).unwrap();
     let _rights = WithoutRights(folder);
