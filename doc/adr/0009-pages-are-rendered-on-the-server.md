@@ -64,7 +64,7 @@ page.
   is an event of a log
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
   or a change of what is in memory alone, such as a session that stops
-  waiting and a reply that was given to an adapter.
+  being idle and a reply that was leased to an adapter.
   - A stream is in order, so a newer HTML never arrives before an older
     one, and nothing has to be compared.
   - A first load, a dropped stream and a restart of the server take one
@@ -97,7 +97,7 @@ page.
   phone a comment goes on a whole part, by a button at the part. A comment
   on selected words or lines assumes a larger screen (owner, 2026-12-08).
 - **A stage picks a layout.** A layout is the way a document is drawn: a
-  template and its styles, in the program. The head of a document names
+  template and its styles, in the program. The front matter of a document names
   its layout, and a document that names none is drawn in the plain one, in
   the order in which it was written. A layout decides the order and the look of the parts, such as cards for
   the proposals of a plan, a walk with its code beside the prose for "How

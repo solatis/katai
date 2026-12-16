@@ -147,7 +147,7 @@ Every command names a thing first and what is done to it second (owner,
 | `katai step <stage> <step> --unit <unit> [--<fact> <value>]...`       | a session in a stage | Records how the last step ended and what the session reported, prints the step                                                                |
 | `katai status`                                                        | anyone               | Prints the server that it reached, with its address, katai version, API version and data folder, and where each unit of the repository stands |
 | `katai models set <agent> <role>=<model>`                             | a session            | Records the model of a subagent's role, which the seed asks for once                                                                          |
-| `katai session next`, `now`, `handed`, `refused`, `changed`           | an adapter           | Asks for what is due for a session, and tells the server what became of it and of the session                                                 |
+| `katai session next`, `now`, `ack`, `nack`, `changed`                 | an adapter           | Asks for what is due for a session, and tells the server what became of it and of the session                                                 |
 | `katai state set ...`                                                 | the owner            | Sets the state of a unit or an issue that is wrong, in a terminal                                                                             |
 | `katai install <agent>...`, `katai uninstall <agent>...`              | the user             | Writes or removes what katai needs in an agent                                                                                                |
 | `katai serve`                                                         | the user             | Runs the server in the foreground, until the user stops it                                                                                    |
@@ -249,12 +249,12 @@ that waits for it
    writes the reply's text as a file of its own into the folder of the
    thread, and at its start it writes the file of each reply that has
    none.
-7. The adapter hands a short text to the session that holds the thread,
+7. The adapter delivers a short text to the session that holds the thread,
    as a prompt, which starts a turn. The text names the reply with its
    id and the id of the message that it answers, then the command
    that prints it, `katai message view <message>`, and in the thread of a
    unit the command that resumes the unit where it stands then,
-   `katai step <stage> open --unit <unit>`. The hand is an event.
+   `katai step <stage> open --unit <unit>`. The delivery is an event.
 8. The session runs the command, which prints the reply as Markdown and
    then tells the server, and the server writes the event that the reply
    was read. The session goes on from the reply, and its next step or
@@ -298,18 +298,18 @@ The owner can assign it to another session of its repository on the web,
 no session touches a thread of another repository, and the binding
 follows a session over a clear. No command that views and no other step
 of a stage moves it. A reply on its way belongs to the thread and goes to the
-session that holds the thread when it is handed. What is pushed is a
+session that holds the thread when it is delivered. What is pushed is a
 short text that names the reply and the command that prints it, and the
-reply itself is at most 128,000 bytes. A reply is queued, then given to
-one request of the adapter, then handed, and then read when a command of
+reply itself is at most 128,000 bytes. A reply is queued, then leased to
+one request of the adapter, then delivered, and then read when a command of
 the session that holds the thread printed it. The replies of one thread
-are handed in the order in which they were sent. The server gives a
-reply again where no report of its hand reached it within a minute, so a
+are delivered in the order in which they were sent. The server leases a
+reply again where no report of its delivery reached it within a minute, so a
 pushed text can arrive twice and names the reply's id in its first
 line. A step `open` binds the unit's thread to the session that calls and
 prints the replies that wait, which is their read. The list of what waits
-names a reply as not delivered until it is handed and as not read until
-it is read, and every reply that was handed or read can be queued again
+names a reply as not delivered until the agent takes it and as not read until
+it is read, and every reply that was delivered or read can be queued again
 by the owner.
 
 ## The server and the web view
@@ -326,17 +326,17 @@ it is set up with, and it refuses a browser's request that changes
 something and comes from a page of another name
 ([0015](adr/0015-whoever-reaches-the-server-is-trusted.md)).
 
-| Route                                                                                                                                                                         | What it serves                                                                            |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `/`                                                                                                                                                                           | The list of what waits for the owner, and of the units in flight                          |
-| `/threads/<id>`                                                                                                                                                               | A thread: its messages and replies, and where it is a unit's, the unit                    |
-| `/messages/<id>`                                                                                                                                                              | One message in its layout, with the form of its reply                                     |
-| `POST /messages/<id>/draft`, `/reply`, `POST /threads/<id>/draft`, `/reply`                                                                                                   | The draft of a reply and the reply, to a message and of the owner's own words in a thread |
-| `POST /threads/<id>/archive`, `/restore`                                                                                                                                      | The owner's archiving of a thread that he gave up, and taking it back                     |
-| `POST /threads/<id>/assign`, `POST /replies/<id>/queue`                                                                                                                       | The owner's assignment of a thread to another session, and his queueing of a reply again  |
-| `/settings`, `POST /settings`                                                                                                                                                 | The settings of the server, and a change of them                                          |
-| `/events`                                                                                                                                                                     | The stream of a page, on which the server sends the HTML of each region that changed      |
-| `/api/v1/agent/hello`, `/api/v1/agent/step`, `/api/v1/agent/messages`, `/api/v1/agent/threads`, `/api/v1/agent/sessions/<agent>/<id>/next`, `/handed`, `/refused`, `/changed` | The command, for a session and for an adapter                                             |
+| Route                                                                                                                                                                   | What it serves                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `/`                                                                                                                                                                     | The list of what waits for the owner, and of the units in flight                          |
+| `/threads/<id>`                                                                                                                                                         | A thread: its messages and replies, and where it is a unit's, the unit                    |
+| `/messages/<id>`                                                                                                                                                        | One message in its layout, with the form of its reply                                     |
+| `POST /messages/<id>/draft`, `/reply`, `POST /threads/<id>/draft`, `/reply`                                                                                             | The draft of a reply and the reply, to a message and of the owner's own words in a thread |
+| `POST /threads/<id>/archive`, `/restore`                                                                                                                                | The owner's archiving of a thread that he gave up, and taking it back                     |
+| `POST /threads/<id>/assign`, `POST /replies/<id>/queue`                                                                                                                 | The owner's assignment of a thread to another session, and his queueing of a reply again  |
+| `/settings`, `POST /settings`                                                                                                                                           | The settings of the server, and a change of them                                          |
+| `/events`                                                                                                                                                               | The stream of a page, on which the server sends the HTML of each region that changed      |
+| `/api/v1/agent/hello`, `/api/v1/agent/step`, `/api/v1/agent/messages`, `/api/v1/agent/threads`, `/api/v1/agent/sessions/<agent>/<id>/next`, `/ack`, `/nack`, `/changed` | The command, for a session and for an adapter                                             |
 
 Everything on the web is HTML from a template. A part that shows state
 names the address of its own HTML. Three scripts in plain JavaScript follow
@@ -344,7 +344,7 @@ the stream, save a draft and turn a selection into a comment. A message is
 an HTML form, and it can be read and answered without a script. The stream
 never replaces the form of an open message.
 
-A layout is a template with its styles, in the program. The head of a
+A layout is a template with its styles, in the program. The front matter of a
 document names it. It decides the order and the look of the parts of a
 document, and it cannot change what a part is or what the reply holds.
 
@@ -354,7 +354,7 @@ A session writes Markdown. A typed part is a marked block. A heading opens
 a section, and a section whose heading names a kind is an item that the
 owner answers. A fenced block whose first word is `katai-code`,
 `katai-diff` or `katai-figure` is an embed, which the program fills. A line
-of the head names the decisions that the message asks for.
+of the front matter names the decisions that the message asks for.
 [0008](adr/0008-a-document-is-markdown-with-marked-parts.md) holds the form
 with an example.
 

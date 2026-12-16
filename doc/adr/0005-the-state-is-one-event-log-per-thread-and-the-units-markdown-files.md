@@ -78,12 +78,12 @@ startup) that applies events by reading and another that applies events
 What happened is an event, and the events are the truth. A text is a
 Markdown file. There is no database.
 
-| What                                                                                                                         | Who reads it                             | Home                                                                           |
-| ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
-| A text that a session or a reader wrote: the seed report, a plan, "How it works", a message for the owner, a reader's answer | a model or a person, as text             | a Markdown file in the folder of the unit or of the thread                     |
-| What happened: a step, a post, a reply with what the owner picked, a reply that was handed or read, a state that was reached | the program, and a model or a person too | one line of the log of its thread, `events.jsonl` in the folder of that thread |
-| What the owner replied and remarked, as he would read it back                                                                | a model or a person, as text             | a Markdown file beside the message, which the program writes from the event    |
-| Where everything stands now                                                                                                  | the program alone                        | the server's memory, which is built from the logs                              |
+| What                                                                                                                            | Who reads it                             | Home                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
+| A text that a session or a reader wrote: the seed report, a plan, "How it works", a message for the owner, a reader's answer    | a model or a person, as text             | a Markdown file in the folder of the unit or of the thread                     |
+| What happened: a step, a post, a reply with what the owner picked, a reply that was delivered or read, a state that was reached | the program, and a model or a person too | one line of the log of its thread, `events.jsonl` in the folder of that thread |
+| What the owner replied and remarked, as he would read it back                                                                   | a model or a person, as text             | a Markdown file beside the message, which the program writes from the event    |
+| Where everything stands now                                                                                                     | the program alone                        | the server's memory, which is built from the logs                              |
 
 One rule says where a thing goes. A fact of the workflow is an event in
 the log of what it belongs to. What someone wrote is a file at a path.
@@ -111,7 +111,7 @@ forgotten at a restart is in the server's memory alone.
   ```
   {"id":"01a2553e-29b8-7...","at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e...","version":"2.1.345","effort":"medium"},"folder":"/Users/a/feed","katai_version":"0.1.0"},"files":[{"path":"messages/m-01a2553e-2010-7...-plan-review.md","size":2140,"sha256":"9f2c..."}],"data":{"run":"01a2553b-1c40-7...","message":"01a2553e-2010-7...","review":"01a2553e-1a90-7...","title":"The cursor of the feed"}}
   {"id":"01a25549-5a80-7...","at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"katai_version":"0.1.0"},"files":[{"path":"messages/r-01a25549-5698-7....md","size":412,"sha256":"1b7e..."}],"data":{"reply":"01a25549-5698-7...","message":"01a2553e-2010-7...","decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}]}}
-  {"id":"01a25549-5e68-7...","at":"2026-12-08T10:53:21Z","kind":"reply_handed","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
+  {"id":"01a25549-5e68-7...","at":"2026-12-08T10:53:21Z","kind":"reply_delivered","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
   {"id":"01a25549-6a20-7...","at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
   ```
 
@@ -157,13 +157,13 @@ forgotten at a restart is in the server's memory alone.
 - **An event has a kind from a closed list and a type in Rust.** The issue
   that builds each part makes the list exact. What it holds:
 
-  | In the log of             | Events                                                                                                                                                                                                                                                                                                                                                             |
-  | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | a thread                  | the thread was made; it got its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the mark of its form, each answer, each comment and its anchors with their places |
-  | a thread, for delivery    | a reply or the notice of an assignment was handed, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear, or let go by its session for another thread                   |
-  | a thread that is a unit's | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                  |
-  | a thread that is a unit's | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                  |
-  | the root log              | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                            |
+  | In the log of             | Events                                                                                                                                                                                                                                                                                                                                                                        |
+  | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | a thread                  | the thread was made; it got its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the idempotency key of its form, each answer, each comment and its anchors with their places |
+  | a thread, for delivery    | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear, or let go by its session for another thread                           |
+  | a thread that is a unit's | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                             |
+  | a thread that is a unit's | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                             |
+  | the root log              | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                       |
 
   The first two kinds that the program has are `repository_seen` and
   `thread_started` (owner,
@@ -250,7 +250,7 @@ forgotten at a restart is in the server's memory alone.
   system write the log to the disk, and publishes how far the log is
   synced. Then the projection of the log reads the line and applies the
   event, and the server answers. So "sent" on the owner's page means that
-  the reply is on the disk. A reply is given to an adapter only after
+  the reply is on the disk. A reply is leased to an adapter only after
   that.
 - **Where a write or its sync fails**, the log's writer truncates the log
   to the offset that was last synced, in the same blocking call, before it
@@ -263,10 +263,10 @@ forgotten at a restart is in the server's memory alone.
   or the stop.
   A kill, a closed console or a crash in that time leaves it without a
   warning, and the next start reads that whole line as an event. A send
-  that is repeated then finds it by the mark of its form, or finds none,
+  that is repeated then finds it by the idempotency key of its form, or finds none,
   and the server takes it as a new send.
 - **Applying an event does nothing but change the state.** It writes no
-  file, answers nobody and gives nothing to an adapter. The check of a
+  file, answers nobody and leases nothing to an adapter. The check of a
   command, the files, the answer and the delivery stand outside it.
 - **The state is a projection of the logs.** Each log has a cursor,
   which knows how far its state has read the log. A read takes the whole
@@ -291,17 +291,17 @@ forgotten at a restart is in the server's memory alone.
   it reads and checks each log, builds the state, writes the events that
   a cleared session still owes and applies the files of the adapters
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), and
-  only then gives a reply to an adapter. A second start on the same files
+  only then leases a reply to an adapter. A second start on the same files
   writes no new event.
 - **What the state holds** is where each unit and issue stands, the runs,
   the threads with their messages and replies and what is open, which
   session holds each thread, and what is on its way to a session.
 - **What is in memory alone:** whether a session lives right now, a reply
-  that was given to an adapter and not yet reported, that a session whose
+  that was leased to an adapter and not yet reported, that a session whose
   agent refused a reply shows a turn again
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), the open
   streams of pages and the waiting requests. After a restart every session
-  is quiet, every given reply is queued, and a refused reply waits again
+  is `unknown`, every leased reply is queued, and a refused reply waits again
   for its session.
 - **The end of a log that has no line feed**, because the server ended
   while it wrote, is truncated off the file at the next start, and the server
@@ -314,7 +314,7 @@ forgotten at a restart is in the server's memory alone.
   left.
 - **A read is never an event.** A page that is opened, a command that
   views, and the save of a draft write no line. Where the print of a
-  command hands a reply, the hand is an event, as every hand is, and the
+  command delivers a reply, the delivery is an event, as every delivery is, and the
   view is none.
 - **A log is never written again.** An event stays as it was written,
   with the version of its kind. The owner picked "Never rewritten": "We'll need to add proper versioning, and old events
@@ -325,25 +325,26 @@ forgotten at a restart is in the server's memory alone.
   the first one, version 1 of a kind may change without a new version,
   and a log of an earlier build need not read in a later one (owner,
   2026-12-11).
-  - **Where the server reads an event, an adapter turns an older version
-    into the newest one.** Each older version of a kind is a type of its
+  - **Where the server reads an event, an upcaster turns an older version
+    into the newest one.** The upcaster is what the owner called a
+    versioning adapter. Each older version of a kind is a type of its
     own, frozen as it was written, and one conversion turns each version
-    into the next (owner, 2026-12-14). The adapter runs them one after
+    into the next (owner, 2026-12-14). The upcaster runs them one after
     another, so an event that is three versions old is read as well. A
     chain that skips a version does not build. Everything above that
     reads only the newest version: the function that applies an event,
     the state and the pages.
-  - The adapter runs at every start, because the server reads every log.
+  - The upcaster runs at every start, because the server reads every log.
     So the code for an old version is run for as long as a log holds such
     an event. The change that gives a kind a new version brings a test
     that reads a log of each of its versions. The test of the
-    adapter itself uses a kind with three versions that exists only in
+    upcaster itself uses a kind with three versions that exists only in
     the tests and is no case of the closed list of kinds. It reads a log
-    of that kind line by line and calls the adapter directly, which the
+    of that kind line by line and calls the upcaster directly, which the
     read of every kind of the list calls too (owner, 2026-12-14).
   - A release that renames a step leaves the old name in the logs. The
     trail of a run of last year shows the step as it was called then,
-    and the adapter gives a run that still stands at that step the step
+    and the upcaster gives a run that still stands at that step the step
     that follows it now.
   - A server that reads a version newer than it knows does not start, and
     names the file and the line. A step back to an older katai works for
@@ -414,14 +415,14 @@ forgotten at a restart is in the server's memory alone.
 - **A draft of the owner's reply is a file of its own**, in `drafts/` of
   the thread's folder, named by what it answers: a message, or the thread
   itself for words that he writes unasked. It is written whole at each
-  save with its revision and the mark of its form. It is no event. The
+  save with its revision and the idempotency key of its form. It is no event. The
   server removes it after the event of the reply, and at its start it
-  removes each draft whose mark a sent reply holds. A draft is never
+  removes each draft whose idempotency key a sent reply holds. A draft is never
   moved: the form of a message that has no draft shows the draft of the
   nearest message before it in its chain of revisions that has one, with
   each pick and each comment carried through every revision in between
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The form
-  keeps the mark of that draft, so the send removes both.
+  keeps the idempotency key of that draft, so the send removes both.
 - **A file that the program writes is written whole or not at all.** It
   writes a file beside its target path and renames it, so no reader meets half
   a reply. A log is the one file that it appends to. A file that is read,
@@ -617,7 +618,7 @@ forgotten at a restart is in the server's memory alone.
   back to the older katai would lose every reply since.
 - A function that applies events which itself knows the events of an
   earlier version. Rejected: in the earlier program such cases stayed in
-  the fold and nothing ran them. The adapter stands below the fold and
+  the fold and nothing ran them. The upcaster stands below the fold and
   runs at every start.
 - Conversions that rewrite the JSON object of a line's data, with a type
   only for the newest version. Rejected by the owner (2026-12-14), who

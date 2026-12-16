@@ -68,7 +68,7 @@ owner can do on it (owner, 2026-12-08).
 
 ### The document
 
-A document's head names it. Its headings make sections. A typed part is a
+A document's front matter names it. Its headings make sections. A typed part is a
 marked block, as the owner decided: a block of the document that carries a
 mark which the program reads. Two kinds of block are marked, a section on
 its heading and a fenced block on its first line. Everything else is plain
@@ -105,10 +105,10 @@ is.
 ```
 ````
 
-- **The head** is lines of `key: value` between two lines of three hyphens.
+- **The front matter** is lines of `key: value` between two lines of three hyphens.
   `katai` is the version of the form, and `title` is what the owner sees in
   a list. The line `decisions` asks the owner for one of the decisions it
-  names, such as `decisions: approve, changes`, which the web offers as
+  names, such as `decisions: approve, request_changes`, which the web offers as
   "Looks good" and "Needs changes". A document without that line asks for
   no decision. The line `layout` names how the message is drawn
   ([0009](0009-pages-are-rendered-on-the-server.md)).
@@ -257,7 +257,7 @@ is.
   same conversation going on
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - A reply on its way belongs to the thread and goes to whichever session
-  holds the thread when it is handed. The thread's view names each
+  holds the thread when it is delivered. The thread's view names each
   session that held it, with when and by what: a post, the open of a
   stage, the owner's assignment or a clear, and when a session let go of
   it for another thread.
@@ -332,9 +332,9 @@ the commit or the checkout is gone
   draft is saved with each change, and a save names the draft it was based
   on. The server refuses a save that is based on an older draft and answers
   with the newer one, which the web offers to load. So a second tab cannot
-  write over a newer one. A form carries a mark of its own, which the
+  write over a newer one. A form carries an idempotency key, which the
   event of the reply and the draft keep, and the server takes a reply
-  once for one mark, also after a restart. So a send that the browser
+  once for one idempotency key, also after a restart. So a send that the browser
   repeats after a lost answer is one reply.
 - **A reply may leave an item open.** The message then stays open with that
   item, and a later reply to it can answer it. The owner can also skip an
@@ -380,17 +380,17 @@ the commit or the checkout is gone
 
   ```
   reply      01a25549-5698-7c3a-9d41-5e0b6f2a8c17, to message 01a2553e-2010-7b22-8f03-2d9c41a7e650 in the thread of unit 41, sent at 2026-12-08T14:31Z
-  decision   approve | changes        (where the document names decisions)
+  decision   approve | request_changes        (where the document names decisions)
   answers    cursor-form: picked ["The last item's id"], note "..."
              another-item: skipped       (an item that the reply does not name stays as it was)
              lessons: picked []          ("none of these" on an item with pick=several)
-  comments   { words, anchors: [ { section, quote?, before, after } |
-                                 { embed, side, path, commit, lines, quote? } ] }
+  comments   { words, anchors: [ { section, exact?, prefix, suffix } |
+                                 { embed, side, path, commit, lines, exact? } ] }
   words      "..."
   ```
 
   In a diff the path and the commit of an anchor are those of its side,
-  the base or the head. An anchor without a quote is a comment on the
+  the base or the head. An anchor without an `exact` is a comment on the
   whole part.
 
 - The program acts on the typed reply. A step that follows an approval is
@@ -489,7 +489,7 @@ The owner picked it: "A comment stays on the revision that you read"
   held it until the same audit. Rejected by the owner (2026-12-09): the
   step already knows which review it asks for, and a number says it
   without a naming rule.
-- A kind per document, `questions` or `review`, named in its head, with
+- A kind per document, `questions` or `review`, named in its front matter, with
   what each kind may hold. Rejected by the owner, who asked for one general
   thing that holds any mix of content.
 - An item that is answered once and then closed, with a later reply that

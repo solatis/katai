@@ -73,9 +73,9 @@ The web has these in its first version:
   conversation: each message that still asks something in full with the
   form of its reply, and the others as one line each, with each question
   and what he picked. Each message names the agent and the session that
-  posted it, and each reply shows whether it is queued, given, handed or
+  posted it, and each reply shows whether it is queued, leased, delivered or
   read, by which session, and when that session next called a step or
-  posted. Every reply that was handed or read has a button that queues
+  posted. Every reply that was delivered or read has a button that queues
   it again. A reply that waits until its session's work is done says
   so, and has a button "Send now" where the session's agent can take a
   text into a turn that runs

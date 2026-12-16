@@ -61,7 +61,7 @@ Codex itself then attacked the design, with its source and its
 documentation at hand (2026-12-08). Three of its cases shaped this record.
 A command of a turn that already ran says nothing about a reply that Codex
 stored during that turn. Each run of `codex queue` makes a new id for what
-it stores, so Codex cannot tell a second hand of one reply from a new
+it stores, so Codex cannot tell a second delivery of one reply from a new
 reply. And a shell that one agent started inside the other has the ids of
 both in its environment.
 
@@ -98,12 +98,12 @@ model for an id
 
 A session has one of four states, which the view of a thread shows:
 
-- `working`: a turn runs, which the module said at its last call, or a
+- `busy`: a turn runs, which the module said at its last call, or a
   command of the session arrived within the last minute.
-- `waiting`: the session is idle and a reply can reach it. In Claude Code
+- `idle`: no turn runs and a reply can reach the session. In Claude Code
   the module's last call is younger than a minute and named no turn. In
-  Codex nothing says it, so a session of Codex is never `waiting`.
-- `quiet`: the program cannot tell. Every session is quiet a minute after
+  Codex nothing says it, so a session of Codex is never `idle`.
+- `unknown`: the program cannot tell. Every session is `unknown` a minute after
   the last thing that the program saw of it, and after a restart of the
   server.
 - `ended`: the module said so. A session that calls again lives again.
@@ -140,11 +140,11 @@ Then run: katai step plan open --unit 41
   commands covers both
   ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)),
   and the session reads no file outside its own folders.
-- The text is put together when it is given to an adapter, and not when
+- The text is put together when it is leased to an adapter, and not when
   the reply is queued, so its last line fits where the unit stands then.
 - **In the thread of a unit the text ends with one line, the command that
   resumes the unit**: `katai step <stage> open --unit <number>`. The stage is the one that the
-  unit is in when the text is given, also where the reply answers a
+  unit is in when the text is leased, also where the reply answers a
   message of an earlier stage or is the owner's own words. A unit with no
   run in flight gets no such line. The command prints the step that the
   run is at, and it prints the stage's frame first where the program
@@ -181,38 +181,38 @@ Then run: katai step plan open --unit 41
   and the command that prints it, `katai thread view`. The line goes
   before the replies of the thread that are queued. It is delivered as a
   reply is: the event of the assignment queues it, its first line names
-  the id of that event, and its hand is an event. A post that moves a
+  the id of that event, and its delivery is an event. A post that moves a
   thread needs no such line.
 - **A reply on its way belongs to its thread, and names no session until
-  it is handed.** It has one of four states:
+  it is delivered.** It has one of four states:
   - `queued`: no agent has it. It goes to whichever session holds the
     thread when an adapter asks, and it waits where no session holds the
     thread, because its session took another one
     ([0008](0008-a-document-is-markdown-with-marked-parts.md)). A reply is queued by the event that sent
     it.
-  - `given`: the server gave it to one request of an adapter, which has
+  - `leased`: the server leased it to one request of an adapter, which has
     not said yet what became of it. This state is in the server's memory
     alone and is no event. Each time is an attempt with an id that no
     attempt had before, also not before a restart.
     After a minute without word the reply is queued again, and after a
-    restart of the server every given reply is queued. What an adapter
+    restart of the server every leased reply is queued. What an adapter
     reports names the request to deliver and the attempt. A request to
     deliver is the event that made the reply due: the send, or each time
     that the owner queued it again. A report that an earlier attempt was
-    handed is still written as an event, also for an attempt from before
+    delivered is still written as an event, also for an attempt from before
     a restart, because the agent took the reply then. It completes the
     request that it belongs to and no other, so a late report of an old
-    hand does not swallow a reply that the owner has queued again since.
+    delivery does not swallow a reply that the owner has queued again since.
     A refusal of an earlier attempt changes nothing.
-  - `handed`: the agent took the pushed text, and the event names the
+  - `delivered`: the agent took the pushed text, and the event names the
     session that took it, which the adapter's report names. In Claude
     Code the module submitted the prompt, or the plugin's hook gave the
     text to a running turn, and in Codex `codex queue` stored it.
-    A reply that was handed is not handed again by itself.
+    A reply that was delivered is not delivered again by itself.
   - `read`: a command of the session that holds the thread printed the
     reply, and the event names that session (below). It completes the
-    request to deliver. A reply that was read is given to no adapter any
-    more, also where it was never handed. A reply that was handed and
+    request to deliver. A reply that was read is leased to no adapter any
+    more, also where it was never delivered. A reply that was delivered and
     not read still waits: where the thread moves, a view of the session
     that holds it then prints it as new.
 - **A reply waits until the session's work is done, unless the owner
@@ -221,12 +221,12 @@ Then run: katai step plan open --unit 41
   doing other work, and we wouldn't want to disrupt that process (too
   much). The user has an additional button to override, 'send now',
   after it has submitted its reply" (owner, 2026-12-09).
-  - The server gives a pushed text to an adapter only for a session that
+  - The server leases a pushed text to an adapter only for a session that
     is idle, and the web says that the reply waits for the session's
     work.
   - A reply that waits this way has a button "Send now", where the
     session's adapter can put a text into a turn that runs. The server
-    then gives the text at the adapter's next request, marked as sent
+    then leases the text to the adapter's next request, marked as sent
     now, without waiting for the turn's end, and the adapter puts it into
     the running turn.
   - Claude Code's module tells the server whether a turn runs, and the
@@ -246,46 +246,46 @@ Then run: katai step plan open --unit 41
   - Codex takes a text only for after its turn: `codex queue` stores it,
     and Codex starts it when the turn has ended. So a session of Codex
     shows no such button. The server does not know whether a turn runs
-    there, and a reply reads as handed from the moment it is stored.
-- **The replies of one thread are handed in the order in which the owner
-  sent them.** The server gives the next one only when the one before it
-  is handed.
+    there, and a reply reads as delivered from the moment it is stored.
+- **The replies of one thread are delivered in the order in which the owner
+  sent them.** The server leases the next one only when the one before it
+  is delivered.
 - **A thread that moves takes its queued replies along, and no reply that
-  is given or handed.** The binding changes at once, by a post and by the
-  owner's assignment alike. A reply that is given at that moment is not
-  called back. Where its adapter then reports it handed, the event names the
+  is leased or delivered.** The binding changes at once, by a post and by the
+  owner's assignment alike. A reply that is leased at that moment is not
+  called back. Where its adapter then reports it delivered, the event names the
   earlier holder, and the web shows that.
 - **A reply can arrive twice, and none is lost.** The owner set the rule
   for every such choice: "when needing to decide on delivery consistency
   algorithms, prefer 'at least once' over 'at most once'" (owner,
-  2026-12-08). The server gives a reply again where no
-  report of its hand reached it within the minute, and the agent can have
+  2026-12-08). The server leases a reply again where no
+  report of its delivery reached it within the minute, and the agent can have
   taken the reply all the same: the server ended before the report was
   written, the command of the report failed, or `codex queue` stored the
   text and did not end in time. The program cannot tell these from a
-  reply that the agent never took, and Codex cannot tell the second hand
+  reply that the agent never took, and Codex cannot tell the second delivery
   from a new text. A report that finds no server is kept in a file and
   applied when a server runs again (below), so a server that ends and
-  starts by itself hands nothing twice. The first line names the reply's
+  starts by itself delivers nothing twice. The first line names the reply's
   id, so the session sees that it is the same reply, and the command
   that the text names prints nothing as new the second time.
-- **The web shows when a reply was handed and when it was read**, and the
+- **The web shows when a reply was delivered and when it was read**, and the
   time of the first step or post of that session after the read. Each is
   an event. A read says that the session ran the command which printed
   the reply, so the reply's text was in a turn of the model. It does not
   say that the model acted on it, which the step or the post after it
   shows.
 - **A reply that the agent refused** is queued, and an event keeps the time
-  of the refusal and the session. It is not given to that session again by
+  of the refusal and the session. It is not leased for that session again by
   itself until a command that the session itself ran arrives, which shows
   that a turn runs there again, or until the owner queues it again, or
   until the thread moves. That a turn runs again is in the server's
   memory alone. After a restart the reply waits for the next such command
   once more, and it is not lost.
 - The list of what waits names a reply as not delivered while it is
-  queued or given, as not read while it is handed, and a refused one as
+  queued or leased, as not read while it is delivered, and a refused one as
   refused. The thread's view shows the state of each reply with its
-  times. Every reply that was handed or read has a button that queues it
+  times. Every reply that was delivered or read has a button that queues it
   again, for the session that holds the thread then, whatever the session
   did since.
 
@@ -318,11 +318,11 @@ environment (run). The module does three things:
    the pause while a server runs. A server that does not answer, or one
    that answers at once, costs one process in 16 seconds.
 2. Where a text came and the session is still idle, it submits the text
-   as a prompt, and runs `katai session handed` with that first line and
+   as a prompt, and runs `katai session ack` with that first line and
    the id of the conversation that it submitted to. Where Claude Code
    drops the prompt, which the outside tool's source says it does after
    the owner stopped the session until he types again, it runs
-   `katai session refused`. Where the session is no longer idle when the
+   `katai session nack`. Where the session is no longer idle when the
    text comes, it submits nothing and reports nothing, and the reply is
    queued again after its minute. A text that the owner sent now reaches
    the module only while the session is idle, and the module then submits
@@ -342,7 +342,7 @@ the event that Claude Code passes on the command's standard input (run),
 and asks the server for a text that the owner sent now to that session.
 The server answers at once and holds no such request. Where a text comes,
 the command prints it as the hook's added context, which the model reads
-in the running turn. It then reports the hand as `katai session handed`
+in the running turn. It then reports the delivery as `katai session ack`
 does, with an id that it gives the report. Where no server takes the
 report, it writes it into a file, as the module's commands do (below).
 Where no text comes, or no server answers, it prints nothing and ends with
@@ -351,12 +351,12 @@ a tool call, and its text reached the running turn (run, Claude Code
 2.1.334, 2026-12-10). That the plugin's own hooks file declares the hook
 was read.
 
-The server keeps what the plugin does not. It gives one reply to one
+The server keeps what the plugin does not. It leases one reply to one
 request: a second process on the same session gets nothing while the reply
-is `given`. A request of the hook shows the server that a turn runs,
+is `leased`. A request of the hook shows the server that a turn runs,
 because Claude Code runs the hook only after a tool call, and a tool
 call runs only in a turn (run, Claude Code 2.1.334, 2026-12-10). The
-server gives a text that the owner sent now to that request, and to the
+server leases a text that the owner sent now to that request, and to the
 module's request once the module reports the session idle.
 
 Where the command fails, or no server takes its request, the command
@@ -368,8 +368,8 @@ request, with 404
 error of katai becomes a prompt.
 
 Two things that the plugin tells must not be lost, because it tells each
-once and keeps no state of katai: that a reply was handed, and that the
-session changed. Where no server takes `katai session handed`,
+once and keeps no state of katai: that a reply was delivered, and that the
+session changed. Where no server takes `katai session ack`,
 `katai session changed` or the report of `katai session now`, the command
 writes what it tells into a file of the data folder. The server applies those files and removes each, at its
 start and before it answers any request of an adapter.
@@ -388,8 +388,8 @@ start and before it answers any request of an adapter.
 - The command writes a file beside its target path and renames it, so the
   server never reads half a file.
 
-- A hand that is applied from a file is written as an event like
-  any report of a hand, before the server queues again what was given for
+- A delivery that is applied from a file is written as an event like
+  any report of a delivery, before the server queues again what was leased for
   more than a minute.
 - A change is a fact: the id before, the id after and its time. It is
   one event of the root log
@@ -421,7 +421,7 @@ no reply is pushed in that case until the restart.
 **Codex.** The server runs `codex queue --thread=<id> --message=<text>`,
 with the pushed text as the message. Codex stores it and starts a turn when the
 session is idle. The server ends a `codex queue` that has not ended after
-a minute, and the reply is then queued again like any that was given
+a minute, and the reply is then queued again like any that was leased
 without word. The server runs the `codex` that it finds on its own `PATH`, which is the
 one of the terminal that the user started `katai serve` in, with the home
 folder of Codex that this environment gives: "Just require codex to be in
@@ -483,16 +483,16 @@ replies in full, each with the path of its file.
 
 - **Cleared.** In Claude Code the module tells the program that the new id
   follows the old one, and the thread of the old one goes to the new one. A
-  reply that is given at that moment is submitted by the same module to
+  reply that is leased at that moment is submitted by the same module to
   the conversation that it has then, and its report names that one. In
-  Codex the program does not learn of the clear (read). A reply is handed
+  Codex the program does not learn of the clear (read). A reply is delivered
   to the thread of Codex that was left, and it waits there. The session
   that follows holds katai's thread from its next post, or from its next
   `open` of a stage.
 - **Closed.** In Claude Code a reply for an ended session stays queued. A
   session that is resumed keeps its id and gets it (read). In Codex the
   program does not learn that a session was closed, so the reply is
-  handed, which there means stored, and Codex brings it when the thread is
+  delivered, which there means stored, and Codex brings it when the thread is
   resumed (read).
 - **A change that the module could not tell.** Claude Code gives a module
   little time at the session's end, and a process that is killed tells
@@ -514,12 +514,12 @@ replies in full, each with the path of its file.
   replaces the conversation in its process, which is a clear, so every
   thread of the earlier conversation follows, also one of other work.
 - **A session of Codex in a long turn.** The server runs `codex queue` as
-  soon as a reply is due, so the reply is handed while the turn still
+  soon as a reply is due, so the reply is delivered while the turn still
   runs, and Codex holds it (read). Where the thread passes to another
   session in that time, the session of Codex still acts on the reply when
   its turn ends. katai cannot take a text back from Codex.
-- **A reply that was handed to a session that never acted.** It stays
-  handed, and the owner can queue it again for the session that holds the
+- **A reply that was delivered to a session that never acted.** It stays
+  delivered, and the owner can queue it again for the session that holds the
   thread.
 
 ## Rejected alternatives
@@ -602,21 +602,21 @@ take`. Rejected by the owner: "an agent can never take over a thread
   Rejected by the owner with his pick of "Open takes the thread": two
   sessions that cross on one run would pass the thread back and forth
   with each step.
-- A fourth state, `confirmed`, for a reply after whose hand the session
+- A fourth state, `confirmed`, for a reply after whose delivery the session
   ran a command, with the button that queues a reply again only where it
   was missing. Rejected after Codex's attack: in Codex such a command can
   come from the turn that ran before the model read the reply, so the
   state would claim what the program does not know, and take the button
   away where it is needed.
-- An assignment that waits while a reply of the thread is given. Rejected
+- An assignment that waits while a reply of the thread is leased. Rejected
   after the same attack: a waiting assignment is a state of its own that
   has to survive a restart, and a reply that an agent already holds can be
   called back in neither agent.
-- A hand that happens exactly once. Rejected: the program would need the
+- A delivery that happens exactly once. Rejected: the program would need the
   agent to say whether it holds a text, and neither agent does.
-- A view that marks a reply as handed before it prints it, which this
+- A view that marks a reply as delivered before it prints it, which this
   record had. Rejected with the owner's rule of at least once: a command
-  that is killed in between would leave a reply that reads as handed and
+  that is killed in between would leave a reply that reads as delivered and
   was never seen.
 - A server that runs the Codex which each session's command names: its
   program, the interpreter where a package runner started it, and its
@@ -643,7 +643,7 @@ take`. Rejected by the owner: "an agent can never take over a thread
   keep it, and the agent's id is already in every command's environment.
 - A claim on disk that lets a reply be delivered once and never again, as
   the outside tool has it. Rejected: its stuck deliveries need the person.
-- A reply that is handed again and again until a command arrives.
+- A reply that is delivered again and again until a command arrives.
   Rejected: a session that does not act on it would be woken at the end of
   every turn.
 - A reply that goes to every session that posted into its thread.
@@ -711,8 +711,8 @@ take`. Rejected by the owner: "an agent can never take over a thread
   started Codex, so its session found the stand-in only in a folder on
   the profile's `PATH` (run, Codex 0.173.0, 2026-12-10).
 - A reply costs the session one command more than a pushed text would,
-  and a reply that was handed is not yet in the model's turn. The web
-  shows that as handed and not read.
+  and a reply that was delivered is not yet in the model's turn. The web
+  shows that as delivered and not read.
 - For the owner's own words in a thread the pushed text names
   `katai thread view`, which prints the whole thread with the new reply
   marked. A view that prints only what is new comes with a thread whose
@@ -725,15 +725,15 @@ take`. Rejected by the owner: "an agent can never take over a thread
   would tell the program of the new thread, come with a unit where that
   cost a reply. They need the user's trust in the agent, again after each
   change of a hook (read).
-- A reply that was handed to a thread of Codex is stored by Codex, and
+- A reply that was delivered to a thread of Codex is stored by Codex, and
   katai cannot take it back. Where the owner assigns katai's thread to
   another session and queues the reply again, a later resume of the old
   thread of Codex brings the reply there too. Its first line names the
   reply and the message, and the state shows which session holds the
   thread.
-- A reply that is handed tells the owner that the agent took it, and not
-  that the model acted on it. A turn that fails after the hand leaves the
-  reply handed, and the thread's view shows that no step and no post followed.
+- A reply that is delivered tells the owner that the agent took it, and not
+  that the model acted on it. A turn that fails after the delivery leaves the
+  reply delivered, and the thread's view shows that no step and no post followed.
 - The `codex` on the server's `PATH` can be another version than the one
   that started a session, and another copy. `codex queue` of a copy of
   Codex 0.174.0 reached an idle session that the installed Codex 0.173.0
@@ -757,8 +757,8 @@ take`. Rejected by the owner: "an agent can never take over a thread
   session's Codex, because the server takes the program, the interpreter
   and the home folder from the session's commands and checks none of them
   ([0015](0015-whoever-reaches-the-server-is-trusted.md)).
-- A report of a hand that is lost, and not only one that finds no server,
-  hands the reply a second time. A command of the report that is killed
+- A report of a delivery that is lost, and not only one that finds no server,
+  delivers the reply a second time. A command of the report that is killed
   writes no file.
 - A session that opens a stage of a unit takes the unit's thread, also
   from a session that still works on that unit. The view of the unit
