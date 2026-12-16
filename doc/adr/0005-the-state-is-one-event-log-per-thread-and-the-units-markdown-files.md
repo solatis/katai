@@ -121,9 +121,8 @@ forgotten at a restart is in the server's memory alone.
   one did, with the agent's name and the session's id, and where they are
   known the agent's version, its model and its reasoning effort. It
   names the folder that the session worked in, where one is known, and
-  the version of katai that wrote it (owner, 2026-12-11). Every
-  line names katai's version, under the key `katai_version` (owner,
-  2026-12-16). A line that names an agent always names
+  the version of katai that wrote it, under the key `katai_version`
+  (owner, 2026-12-11 and 2026-12-16). A line that names an agent always names
   the agent's name and the session's id, and the rest may be absent.
   - An event that names no model or effort says nothing new of them, and the
     state takes them from the last event of that session that named them.
@@ -691,11 +690,12 @@ forgotten at a restart is in the server's memory alone.
   owner (2026-12-14): two paths lead into the state.
 - The key `katai` for katai's version under `meta`, with the field
   `katai_version` in the program mapped onto it. Rejected by the owner
-  (2026-12-16): one name with no mapping. Logs written before that day
-  name the old key and no longer read, which no user meets yet.
+  (2026-12-16): one name with no mapping.
 
 ## Consequences
 
+- A log that names the key `katai` under `meta` does not read, which no
+  user meets yet.
 - The folder of a unit holds its whole history: its documents, each
   version of them, the owner's replies as text, and the log of what
   happened. A person, a session and the postmortem read it with any tool.
