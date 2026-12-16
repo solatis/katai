@@ -35,7 +35,8 @@ pub const HELLO_TIMEOUT: Duration = Duration::from_secs(3);
 #[derive(Debug)]
 pub enum ClientError {
     Settings(SettingsError),
-    /// The record could not be read, or the lock could not be taken.
+    /// The server's record, `server.json`, could not be read, or the data
+    /// folder's lock could not be taken.
     Folders(FoldersError),
     /// The record at `path` is there and is no record.
     RecordUnreadable {
@@ -61,8 +62,8 @@ pub enum ClientError {
         other_data_folder: String,
     },
     /// Another process holds the lock of `data_folder`, which the command
-    /// tried to take and give back at once, and no server of this katai and
-    /// data folder answered at `asked`. `asked` is the address that the
+    /// tried to take and give back at once, and no server that serves this
+    /// command's API version and data folder answered at `asked`. `asked` is the address that the
     /// record names, or the address of the settings where there is no
     /// record.
     ServerSilent {
@@ -176,9 +177,9 @@ fn hello_client(t: Duration) -> Result<Client, ClientError> {
         .map_err(ClientError::NoClient)
 }
 
-/// What came of the greeting at one address: a response with the canonical
-/// form of the data folder that it names, the status 404, or no valid
-/// response.
+/// What came of the greeting at one address: a response with the data
+/// folder that it names, in its canonical form where that can be resolved,
+/// the status 404, or no valid response.
 enum HelloOutcome {
     Response(HelloResponse, PathBuf),
     NotServed,
