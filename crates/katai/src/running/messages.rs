@@ -85,7 +85,7 @@ impl Error for AppendError {
 
 /// What a projection publishes after each read: the offset that it folded
 /// the log to, and the error of its last read, where it failed. It holds no
-/// state. Each publish replaces the one before, so a read that succeeds
+/// part of the log's state. Each publish replaces the one before, so a read that succeeds
 /// clears the error. A new thread's projection publishes nothing until its
 /// writer has loaded the thread's log and handed it over, and its channel
 /// holds offset 0 until then.
