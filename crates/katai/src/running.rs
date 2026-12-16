@@ -197,16 +197,16 @@ pub fn start_running(
 /// none, as after a claim.
 fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<Loaded<ThreadLog>, LoadError> {
     match load_thread(data_folder, t) {
-        // A log that is not there has nothing to cut, and the open makes it.
-        // Its state is `None`, because no event of it started the thread
-        // yet.
+        // A log that is not there has nothing to truncate, and the open
+        // makes it. Its state is `None`, because no event of it started the
+        // thread yet.
         FoundThread::NoLog => open_caught_up(
             Projection::new(thread_log_place(data_folder, t), ThreadLog(t.clone())),
             None,
         )
         .map(|(log, _)| Loaded {
             log,
-            cut: None,
+            truncation: None,
             missing: Vec::new(),
         })
         .map_err(|error| LoadError {
@@ -219,7 +219,7 @@ fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<Loaded<ThreadLog
             missing,
         } => Ok(Loaded {
             log,
-            cut: truncation,
+            truncation,
             missing,
         }),
         FoundThread::Failed { error, missing } => Err(LoadError { error, missing }),
@@ -361,7 +361,7 @@ impl RunningLogs {
     ) -> Result<RunningLog<ThreadLog>, AppendError> {
         // We start a thread's tasks only where a claim made its folder, and
         // only once. Its writer loads the log, so two requests cannot both
-        // load it and cut each other's line.
+        // load it and truncate each other's line.
         //
         // 1. We look the thread up under the lock. A damaged thread fails,
         //    and a running one is returned.

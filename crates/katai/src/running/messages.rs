@@ -27,14 +27,15 @@ use crate::state::{Folds, LogTruncation, MissingFileOf};
 /// read.
 #[derive(Debug)]
 pub enum AppendError {
-    /// The write, the sync, the open or the cut failed. After a failed
-    /// write, the writer cut the log back to the synced offset in the same
-    /// call. Where that cut failed, the writer cuts at its next message.
+    /// The write, the sync, the open or the truncation failed. After a
+    /// failed write, the writer truncated the log to the synced offset in
+    /// the same call. Where that truncation failed, the writer truncates at
+    /// its next message.
     Append(LogError),
     /// The projection could not read the running log. The next append
     /// makes it try again.
     Read(Arc<LogError>),
-    /// The thread's log could not be read, cut or opened at the start or
+    /// The thread's log could not be read, truncated or opened at the start or
     /// at its first event, so the thread takes no event while the server
     /// runs. The error is in the warnings of the start or of the stop.
     ThreadDamaged { thread: ThreadKey },

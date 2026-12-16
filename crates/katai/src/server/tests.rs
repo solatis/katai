@@ -352,7 +352,8 @@ const WARNED_LOG: &str = "/data/repos/feed-518cce/threads/00001/events.jsonl";
 
 /// Returns the warnings of a task, one of each kind, and the words
 /// that the start's warnings give the first three, in their order. The
-/// fourth, of a cut that failed at the stop, has no warning of the start.
+/// fourth, of a truncation that failed at the stop, has no warning of the
+/// start.
 fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
     use crate::event::EventId;
     use crate::event::FilePath;
@@ -380,7 +381,7 @@ fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
     };
     let t = thread_of_feed(1);
     let words = vec![
-        cut_warning(&truncation),
+        format_truncation_warning(&truncation),
         missing_warning(&missing),
         damaged_warning(&t, &refused()),
     ];

@@ -91,8 +91,8 @@ pub async fn run_projection<L: Folds>(
                 }
                 // The read goes to the end of the file, because the file
                 // ends at the synced offset while this fold runs. The writer
-                // writes again only once this fold is done, and it cuts what
-                // a failed write left before it publishes.
+                // writes again only once this fold is done, and it truncates
+                // what a failed write left before it publishes.
                 // The projection and the state move into the blocking call
                 // and come back, so the read and the fold hold no worker and
                 // the state is never copied.

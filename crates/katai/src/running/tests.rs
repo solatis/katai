@@ -260,8 +260,8 @@ proptest! {
         // 5. join and append after the close
         let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
         prop_assert!(panics.is_empty(), "{panics:?}");
-        // No load cut or damaged anything, and no truncation is pending, so
-        // no task leaves a warning.
+        // No load truncated or damaged anything, and no truncation is
+        // pending, so no task leaves a warning.
         prop_assert!(warnings.iter().all(|e| e.0.is_empty()), "{warnings:?}");
         let after = rt.block_on(logs.append_root(seen("after"), an_origin()));
         prop_assert!(matches!(after, Err(AppendError::Stopped)), "{after:?}");
@@ -362,12 +362,12 @@ fn a_taken_place(data: &Path, t: &ThreadKey, n: u32) -> EventFile {
 
 #[cfg(unix)]
 #[test]
-fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_on_disk() {
+fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and_named_on_disk() {
     use std::os::unix::fs::PermissionsExt;
     // The test cannot make the disk fail, so the bytes that it writes after
     // the synced offset, the end of the last line that the writer synced,
     // stand for what a failed write leaves (ADR-5). The rights of the log
-    // make the cut fail, as in the start's test
+    // make the truncation fail, as in the start's test
     // `a_log_that_cannot_be_truncated_damages_its_thread_and_reports_its_missing_files_on_disk`.
     //
     // 1. It claims a thread and appends a thread started, which makes the
@@ -378,14 +378,15 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
     // 3. It appends, and checks that the new line follows the line of
     //    step 1 and that the thread holds the id of step 1.
     // 4. It writes half a line after the synced offset, lets the log only
-    //    be read, and makes an append fail on a taken place, so the cut
-    //    fails.
+    //    be read, and makes an append fail on a taken place, so the
+    //    truncation fails.
     // 5. It appends again while the log may only be read, and the append
-    //    fails at the cut that the failed append of step 4 left pending.
+    //    fails at the truncation that the failed append of step 4 left
+    //    pending.
     // 6. It gives the log its rights back, appends, and checks that the new
     //    line follows the line of step 3.
-    // 7. It leaves bytes again and makes the cut fail, closes, and checks
-    //    that the writer names the log and the synced offset.
+    // 7. It leaves bytes again and makes the truncation fail, closes, and
+    //    checks that the writer names the log and the synced offset.
 
     // 1. append and load the log
     let tmp = TempDir::new().unwrap();
@@ -399,7 +400,7 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
         .unwrap();
     let after_first = fs::read(&place).unwrap();
 
-    // 2. leave bytes, fail and check the cut
+    // 2. leave bytes, fail and check the truncation
     let whole_line = a_thread_started(&t, Vec::new()).to_line().unwrap();
     append_bytes(&place, &[whole_line.as_slice(), HALF_A_LINE].concat());
     fail_on_a_taken_place(&rt, &logs, data, &t, 1);
@@ -417,24 +418,24 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
     let answer = rt
         .block_on(query(&thread_queries(&logs, &t), ThreadQuery::Started))
         .unwrap();
-    // The writer cut the whole line of step 2 before the projection could
-    // read it, so the thread holds the id of step 1.
+    // The writer truncated the whole line of step 2 before the projection
+    // could read it, so the thread holds the id of step 1.
     assert_eq!(answer.map(|s| s.started), Some(first.id));
 
-    // 4. make the cut fail
+    // 4. make the truncation fail
     let read_only = |place: &Path| {
         fs::set_permissions(place, fs::Permissions::from_mode(0o444)).unwrap();
     };
     append_bytes(&place, HALF_A_LINE);
     read_only(&place);
-    // A user whom the rights do not stop, as root in a container, can cut
-    // the log, and the test has nothing to show.
+    // A user whom the rights do not stop, as root in a container, can
+    // truncate the log, and the test has nothing to show.
     if fs::OpenOptions::new().write(true).open(&place).is_ok() {
         return;
     }
     fail_on_a_taken_place(&rt, &logs, data, &t, 2);
 
-    // 5. append while the cut still fails
+    // 5. append while the truncation still fails
     let still = rt.block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()));
     assert!(
         matches!(
@@ -465,7 +466,7 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
     fail_on_a_taken_place(&rt, &logs, data, &t, 3);
     let (warnings, panics) = rt.block_on(join_all_tasks(logs.close()));
     assert!(panics.is_empty(), "{panics:?}");
-    let cuts_failed: Vec<_> = warnings
+    let truncations_failed: Vec<_> = warnings
         .iter()
         .flat_map(|e| &e.0)
         .filter_map(|w| match w {
@@ -473,23 +474,28 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
             _ => None,
         })
         .collect();
-    assert_eq!(cuts_failed, vec![(place.clone(), after_third.len() as u64)]);
+    assert_eq!(
+        truncations_failed,
+        vec![(place.clone(), after_third.len() as u64)]
+    );
 }
 
 #[cfg(unix)]
 #[test]
-fn a_failed_cut_names_the_offset_that_a_load_reached_on_disk() {
+fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     use std::os::unix::fs::PermissionsExt;
     // The stop names the offset that each load reached, which no write of
-    // the server moved, once a cut of each log fails.
+    // the server moved, once a truncation of each log fails.
     //
     // 1. It writes the log of thread 1 before the start, so the start loads
     //    it, and starts the running logs.
     // 2. It writes the log of thread 2 into its claimed folder after the
     //    start, and the first event of thread 2 loads that log and fails
-    //    before its line, so the cut after it finds nothing to cut.
+    //    before its line, so the truncation after it finds nothing to
+    //    truncate.
     // 3. For each log, it leaves half a line, lets the log only be read,
-    //    and makes an append fail, so the cut fails and stays pending.
+    //    and makes an append fail, so the truncation fails and stays
+    //    pending.
     // 4. It closes, and checks that the stop names each log at the offset
     //    that its load reached.
 
@@ -520,7 +526,7 @@ fn a_failed_cut_names_the_offset_that_a_load_reached_on_disk() {
     ));
     assert!(failed.is_err(), "{failed:?}");
 
-    // 3. make the cut of each log fail
+    // 3. make the truncation of each log fail
     let mut expected = Vec::new();
     for t in [&at_start, &at_event] {
         let place = thread_log_place(data, t);
@@ -528,7 +534,7 @@ fn a_failed_cut_names_the_offset_that_a_load_reached_on_disk() {
         append_bytes(&place, HALF_A_LINE);
         fs::set_permissions(&place, fs::Permissions::from_mode(0o444)).unwrap();
         // A user whom the rights do not stop, as root in a container, can
-        // cut the log, and the test has nothing to show.
+        // truncate the log, and the test has nothing to show.
         if fs::OpenOptions::new().write(true).open(&place).is_ok() {
             return;
         }
@@ -544,7 +550,7 @@ fn a_failed_cut_names_the_offset_that_a_load_reached_on_disk() {
     // 4. close and read the offsets
     let (warnings, panics) = rt.block_on(join_all_tasks(logs.close()));
     assert!(panics.is_empty(), "{panics:?}");
-    let mut cuts_failed: Vec<_> = warnings
+    let mut truncations_failed: Vec<_> = warnings
         .iter()
         .flat_map(|e| &e.0)
         .filter_map(|w| match w {
@@ -552,8 +558,8 @@ fn a_failed_cut_names_the_offset_that_a_load_reached_on_disk() {
             _ => None,
         })
         .collect();
-    cuts_failed.sort();
-    assert_eq!(cuts_failed, expected);
+    truncations_failed.sort();
+    assert_eq!(truncations_failed, expected);
 }
 
 #[cfg(unix)]
@@ -758,12 +764,12 @@ fn refused_rows() -> Vec<RefusedRow> {
             tasks: 4,
             warnings: vec![Warned::DamagedAtLoad],
         },
-        // The read finds the gone file, and the cut of the half line fails
-        // after it. A cut that fails at a load damages the thread, and
-        // `TruncateFailed` names only a truncation that a writer still has
-        // pending at the stop.
+        // The read finds the gone file, and the truncation of the half line
+        // fails after it. A truncation that fails at a load damages the
+        // thread, and `TruncateFailed` names only a truncation that a writer
+        // still has pending at the stop.
         RefusedRow {
-            name: "a first event whose log cannot be cut",
+            name: "a first event whose log cannot be truncated",
             before: nothing,
             after: |data, t| {
                 use std::os::unix::fs::PermissionsExt;
@@ -800,7 +806,7 @@ fn each_refused_append_fails_with_its_case_on_disk() {
         let (logs, _panicked) = started(&rt, data);
         (row.after)(data, &t);
         // A user whom the rights do not stop, as root in a container, can
-        // cut the log, and the row has nothing to show.
+        // truncate the log, and the row has nothing to show.
         if row.read_only && fs::OpenOptions::new().write(true).open(&place).is_ok() {
             continue;
         }

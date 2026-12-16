@@ -363,12 +363,12 @@ impl Error for StartError {
     }
 }
 
-/// Returns the warning of the cut `c`.
-fn cut_warning(c: &LogTruncation) -> String {
+/// Formats the warning of the truncation `t`.
+fn format_truncation_warning(t: &LogTruncation) -> String {
     format!(
-        "cut {} bytes without a line feed from the end of {}",
-        c.truncation.length,
-        c.place.display()
+        "truncated {} bytes without a line feed from the end of {}",
+        t.truncation.length,
+        t.place.display()
     )
 }
 
@@ -390,11 +390,11 @@ fn damaged_warning(t: &ThreadKey, e: &LogError) -> String {
 
 /// Returns one line for each thing that the read of the logs `l` in
 /// `data_folder` found and that the user should know, from its report `r`
-/// and its damaged threads: each log end that it cut, each file that an
-/// event names and that is gone, each damaged thread and each thread
+/// and its damaged threads: each log end that it truncated, each file that
+/// an event names and that is gone, each damaged thread and each thread
 /// folder that holds no thread.
 fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<String> {
-    let truncations = r.truncations.iter().map(cut_warning);
+    let truncations = r.truncations.iter().map(format_truncation_warning);
     let missing = r.missing.iter().map(missing_warning);
     let damaged = l.threads.iter().filter_map(|(t, s)| match s {
         ThreadStatus::Damaged(e) => Some(damaged_warning(t, e)),
@@ -458,7 +458,7 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     //    mistake is reported whether or not a server runs.
     // 2. We take the lock of the data folder without waiting, and stop
     //    where another server holds it. It comes before the read of the
-    //    logs, so that two servers never cut the same log (ADR-7).
+    //    logs, so that two servers never truncate the same log (ADR-7).
     // 3. We read every log of the data folder, which gives the loaded logs
     //    and what the read found.
     // 4. We bind the listener on the address of the settings.
@@ -577,7 +577,7 @@ pub struct RunOutcome {
 /// the start has one of its kind.
 fn task_warning(w: &LogWarning) -> String {
     match w {
-        LogWarning::TruncatedAtLoad(c) => cut_warning(c),
+        LogWarning::TruncatedAtLoad(t) => format_truncation_warning(t),
         LogWarning::MissingAtLoad(m) => missing_warning(m),
         LogWarning::DamagedAtLoad { thread, error } => damaged_warning(thread, error),
         LogWarning::TruncateFailed {
@@ -585,7 +585,7 @@ fn task_warning(w: &LogWarning) -> String {
             synced,
             error,
         } => format!(
-            "the log {} holds bytes that a failed write left after offset {synced}, the end of its last synced line, and the next start reads them as a line or cuts them: {error}",
+            "the log {} holds bytes that a failed write left after offset {synced}, the end of its last synced line, and the next start reads them as a line or truncates them: {error}",
             place.display()
         ),
     }

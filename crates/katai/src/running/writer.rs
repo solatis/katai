@@ -17,21 +17,21 @@ use crate::state::{Folds, LoadedLog, LogTruncation, MissingFileOf, Projection};
 /// What a load of a new thread gave: the log, and what to report.
 pub struct Loaded<L: Folds> {
     pub log: LoadedLog<L>,
-    pub cut: Option<LogTruncation>,
+    pub truncation: Option<LogTruncation>,
     pub missing: Vec<MissingFileOf>,
 }
 
-/// A load that could not read, cut or open the log: the error, and the
-/// missing files of a read that succeeded.
+/// A load that could not read, truncate or open the log: the error, and
+/// the missing files of a read that succeeded.
 pub struct LoadError {
     pub error: LogError,
     pub missing: Vec<MissingFileOf>,
 }
 
 /// The loader of a new thread's log, which the writer runs at its first
-/// message: it gives the log loaded and open, with what it cut and found
-/// missing, or the error that damaged it, with what it found missing. The
-/// loader comes boxed from the running logs, so the writer stays generic
+/// message: it gives the log loaded and open, with what it truncated and
+/// found missing, or the error that damaged it, with what it found missing.
+/// The loader comes boxed from the running logs, so the writer stays generic
 /// over its log and needs no data folder and no key.
 pub type Loader<L> = Box<dyn FnOnce() -> Result<Loaded<L>, LoadError> + Send>;
 
@@ -69,8 +69,8 @@ type Failed<L, E> = Box<(WriterLog<L>, E)>;
 /// - `Open`: returns the open log as it is.
 /// - `Unloaded`: runs the loader, publishes the offset that it reached on
 ///   `synced`, hands the projection and its state over, waits on `folded`
-///   until the projection holds them, and keeps the cut and the missing
-///   files in `warnings`.
+///   until the projection holds them, and keeps the truncation and the
+///   missing files in `warnings`.
 /// - `TruncatePending`: truncates the log at the synced offset and opens
 ///   it.
 /// - `Damaged`: fails with `ThreadDamaged`.
@@ -97,8 +97,9 @@ async fn ensure_open<L: Folds>(
         ))),
         WriterLog::TruncatePending => {
             let (place, log, at) = (place.to_path_buf(), log.clone(), *synced.borrow());
-            // What the cut removes is what a failed write left, which that
-            // write's reply already reported, so the cut goes unreported.
+            // What the truncation removes is what a failed write left, which
+            // that write's reply already reported, so the truncation goes
+            // unreported.
             match run_blocking(move || open_log(&place, log, at)).await {
                 Ok((open, _)) => Ok(open),
                 Err(e) => Err(Box::new((
@@ -110,10 +111,10 @@ async fn ensure_open<L: Folds>(
         WriterLog::Unloaded { load, handover } => match run_blocking(load).await {
             Ok(Loaded {
                 log: l,
-                cut,
+                truncation,
                 missing,
             }) => {
-                warnings.extend(cut.map(LogWarning::TruncatedAtLoad));
+                warnings.extend(truncation.map(LogWarning::TruncatedAtLoad));
                 warnings.extend(missing.into_iter().map(LogWarning::MissingAtLoad));
                 let open = l.open;
                 // The offset that the load reached is published before the
@@ -131,12 +132,12 @@ async fn ensure_open<L: Folds>(
                 // over, and it publishes nothing before, so this change is
                 // that publish. Only then may the writer write. A fold that
                 // ran while a line is written could read the whole line
-                // before its sync failed and the writer cut it, and the
-                // state would then hold an event that the disk lost.
+                // before its sync failed and the writer truncated it, and
+                // the state would then hold an event that the disk lost.
                 folded.changed().await.ok();
                 Ok(open)
             }
-            // A load that cannot read, cut or open the log damages the
+            // A load that cannot read, truncate or open the log damages the
             // thread, as the start does (ADR-5). The dropped handover ends
             // the projection.
             Err(LoadError { error, missing }) => {
@@ -190,10 +191,11 @@ async fn wait_for_projection(
 }
 
 /// Runs `write` on the open log `open` of `log` at `place`. Where the write
-/// fails, cuts the log back to `synced`, the offset that was last synced,
+/// fails, truncates the log to `synced`, the offset that was last synced,
 /// and returns the writer's log for the next message with the write's
-/// error: the log open again, or `TruncatePending` where the cut failed too.
-fn write_or_cut_back<L: Folds>(
+/// error: the log open again, or `TruncatePending` where the truncation
+/// failed too.
+fn write_or_truncate<L: Folds>(
     write: WriteOpen<L>,
     open: OpenLog<L>,
     place: &Path,
@@ -203,7 +205,7 @@ fn write_or_cut_back<L: Folds>(
     write(open).map_err(|e| match open_log(place, log, synced) {
         Ok((open, _)) => Box::new((WriterLog::Open(open), e)),
         // The writer replies with the write's error, and its next message
-        // tries the cut again and reports where it fails.
+        // tries the truncation again and reports where it fails.
         Err(_) => Box::new((WriterLog::TruncatePending, e)),
     })
 }
@@ -233,12 +235,12 @@ async fn serve_append<L: Folds>(
     // 3. We make the write of the open log: an unchecked write as it is, a
     //    checked one from the answer to its query. A projection that is
     //    gone replies `Stopped`, and the message writes nothing.
-    // 4. We write and sync in one blocking call, and where that fails, cut
-    //    the log back to the synced offset in the same call, before any
+    // 4. We write and sync in one blocking call, and where that fails,
+    //    truncate the log to the synced offset in the same call, before any
     //    reply. After a failed sync only that offset is known to be on the
     //    disk. A failure replies `Append`, which already tells the caller,
-    //    so what the cut removed goes unreported, and a write that succeeds
-    //    replies its event alone.
+    //    so what the truncation removed goes unreported, and a write that
+    //    succeeds replies its event alone.
     // 5. We publish the new end, so that the projection reads the line,
     //    and reply.
 
@@ -279,11 +281,11 @@ async fn serve_append<L: Folds>(
         },
     };
 
-    // 4. write and sync, or cut back
+    // 4. write and sync, or truncate
     // The open log's end is the synced offset, because the writer
     // publishes each end that it reaches.
     let (place, log, synced) = (place.to_path_buf(), log.clone(), open.end());
-    let written = run_blocking(move || write_or_cut_back(write, open, &place, log, synced)).await;
+    let written = run_blocking(move || write_or_truncate(write, open, &place, log, synced)).await;
     let (open, recorded) = match written {
         Ok(done) => done,
         Err(failed) => {
