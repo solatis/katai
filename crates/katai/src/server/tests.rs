@@ -644,6 +644,153 @@ const HOST_ROWS: [(Home, &str, &str, &str, bool); 17] = [
     ),
 ];
 
+/// The rows of the table of the addresses that check the `Origin`: the
+/// home, the name, the method, the `Host`, the `Origin`, and whether the row
+/// passes.
+const ORIGIN_ROWS: [(Home, &str, &str, &str, &str, bool); 17] = [
+    (
+        Home::B,
+        "B, an Origin of public_url",
+        "POST",
+        "katai.example.net",
+        "http://katai.example.net",
+        true,
+    ),
+    (
+        Home::B,
+        "B, an Origin of public_url on the default port of https",
+        "POST",
+        "katai.example.net",
+        "https://katai.example.net",
+        false,
+    ),
+    (
+        Home::A,
+        "an Origin of another site",
+        "POST",
+        "127.0.0.1:<port>",
+        "http://evil.example",
+        false,
+    ),
+    (
+        Home::A,
+        "PUT from another site",
+        "PUT",
+        "127.0.0.1:<port>",
+        "http://evil.example",
+        false,
+    ),
+    (
+        Home::A,
+        "DELETE from another site",
+        "DELETE",
+        "127.0.0.1:<port>",
+        "http://evil.example",
+        false,
+    ),
+    (
+        Home::A,
+        "PATCH from another site",
+        "PATCH",
+        "127.0.0.1:<port>",
+        "http://evil.example",
+        false,
+    ),
+    (
+        Home::A,
+        "the Origin null",
+        "POST",
+        "127.0.0.1:<port>",
+        "null",
+        false,
+    ),
+    // katai's own page under the address that it printed.
+    (
+        Home::A,
+        "an Origin of the bound address",
+        "POST",
+        "127.0.0.1:<port>",
+        "http://127.0.0.1:<port>",
+        true,
+    ),
+    (
+        Home::A,
+        "an Origin of another address of katai than the Host",
+        "POST",
+        "127.0.0.1:<port>",
+        "http://localhost:<port>",
+        true,
+    ),
+    (
+        Home::A,
+        "an Origin of a name of hosts",
+        "POST",
+        "127.0.0.1:<port>",
+        "http://katai.lan:<port>",
+        true,
+    ),
+    // A page of another program on the same host.
+    (
+        Home::A,
+        "an Origin of the same host on another port",
+        "POST",
+        "127.0.0.1:<port>",
+        "http://127.0.0.1:1",
+        false,
+    ),
+    // A proxy that replaces the `Host` passes the browser's `Origin` on.
+    (
+        Home::A,
+        "an Origin of public_url behind a proxy",
+        "POST",
+        "127.0.0.1:<port>",
+        "https://katai.example.com",
+        true,
+    ),
+    (
+        Home::A,
+        "an Origin of the host of public_url on another port",
+        "POST",
+        "127.0.0.1:<port>",
+        "https://katai.example.com:8443",
+        false,
+    ),
+    // A request without side effects passes without a check of its
+    // `Origin`, and the route answers it.
+    (
+        Home::A,
+        "GET from another site",
+        "GET",
+        "127.0.0.1:<port>",
+        "http://evil.example",
+        true,
+    ),
+    (
+        Home::A,
+        "HEAD from another site",
+        "HEAD",
+        "127.0.0.1:<port>",
+        "http://evil.example",
+        true,
+    ),
+    (
+        Home::A,
+        "OPTIONS from another site",
+        "OPTIONS",
+        "127.0.0.1:<port>",
+        "http://evil.example",
+        true,
+    ),
+    (
+        Home::A,
+        "POST without an Origin",
+        "POST",
+        "127.0.0.1:<port>",
+        "",
+        true,
+    ),
+];
+
 /// Returns the rows of the table of the addresses.
 fn address_rows() -> Vec<AddressRow> {
     let plain = HOST_ROWS
@@ -652,8 +799,26 @@ fn address_rows() -> Vec<AddressRow> {
             home,
             ..host_row(name, method, host, passes)
         });
+    // An empty `Origin` in the table stands for none.
+    let with_origin = ORIGIN_ROWS
+        .iter()
+        .map(|&(home, name, method, host, origin, passes)| AddressRow {
+            home,
+            origin: (!origin.is_empty()).then_some(HeaderOf::Text(origin)),
+            ..host_row(name, method, host, passes)
+        });
     plain
+        .chain(with_origin)
         .chain([
+            AddressRow {
+                origin: Some(HeaderOf::NotText),
+                ..host_row(
+                    "an Origin that is no text",
+                    "POST",
+                    "127.0.0.1:<port>",
+                    false,
+                )
+            },
             AddressRow {
                 path: "/no/such/route",
                 ..host_row(

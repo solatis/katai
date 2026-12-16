@@ -43,8 +43,10 @@ as the owner, and can call every route, also the ones that the command
     addresses is refused, with one line that names the settings
     `server.hosts` and `server.public_url`. The line is what the user
     reads, so the tests hold it to one line that names both settings.
-  - A request of a browser that changes something is also refused where
-    its `Origin` names anything else. A command sends no `Origin`.
+  - A request of a browser with side effects that carries an `Origin` must
+    come from one of the same addresses, or it is refused. A request
+    without an `Origin` passes, and a command sends none (owner,
+    2026-12-15).
   - So a page of another site can post nothing to the server, and a site
     that points a name of its own at the server's address can read
     nothing from it.
@@ -119,6 +121,10 @@ one, and no more than this:
   of katai on another port or under another host name works only through
   `public_url`, whose host and port are the address that the browser
   opens.
+- A page of katai that sets the referrer policy `no-referrer` makes the
+  browser send `Origin: null` with its own requests with side effects,
+  which the server refuses. That was read in the Fetch standard and not
+  run.
 - The check of `Origin` rests on browsers that send it with every request
   that changes something from another site. That was read and not run.
   The browser test of CI runs one such request

@@ -15,14 +15,14 @@ use std::sync::Arc;
 
 use axum::extract::{Request, State};
 use axum::http::uri::Authority;
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
-use url::Host;
+use url::{Host, Url};
 
 use crate::folders::{
     FoldersError, HeldLock, KataiFolders, ThreadKey, folder_of, lock_without_wait,
@@ -31,7 +31,9 @@ use crate::folders::{
 use crate::log::{KATAI_VERSION, LogError};
 use crate::running::messages::{LogWarning, Panicked, TaskWarnings, join_all_tasks};
 use crate::running::{RunningLogs, start_running};
-use crate::settings::{HostName, Key, Settings, SettingsError, parse_host_name, read_settings};
+use crate::settings::{
+    HostName, Key, Settings, SettingsError, address_of_url, parse_host_name, read_settings,
+};
 use crate::state::{
     CutLog, LoadedLogs, MissingFileOf, StartReport, StateError, ThreadStatus, load_logs,
 };
@@ -179,6 +181,25 @@ fn parse_host_header(text: &str) -> Option<(HostName, Option<u16>)> {
     Some((parse_host_name(a.host())?, a.port_u16()))
 }
 
+/// Parses the `Origin` header `text` into its host and its port, the
+/// default port of its scheme where it names none, as `katai.lan` and 443
+/// for `https://katai.lan`, or returns `None` where the text is no URL with
+/// a host.
+fn parse_origin_header(text: &str) -> Option<(HostName, u16)> {
+    // `null`, which a browser sends from a sandboxed frame, a local file or
+    // a page whose referrer policy is `no-referrer`, is no URL, so it names
+    // no address and is refused.
+    address_of_url(&Url::parse(text).ok()?)
+}
+
+/// Says whether a request with method `m` has side effects, which is
+/// every method but GET, HEAD and OPTIONS (ADR-15).
+fn has_side_effects(m: &Method) -> bool {
+    // A browser sends OPTIONS to ask before a request from another site,
+    // and it carries no side effect of its own.
+    ![Method::GET, Method::HEAD, Method::OPTIONS].contains(m)
+}
+
 /// Why katai refused a request for the address it came to or from, with
 /// the text of the header that it refused where it has one. Its text is
 /// the one line of the refusal, which names the settings `server.hosts`
@@ -187,6 +208,8 @@ fn parse_host_header(text: &str) -> Option<(HostName, Option<u16>)> {
 enum AddressRefusal {
     NoHost,
     UnknownHost(String),
+    /// `None` for an `Origin` that is no text.
+    UnknownOrigin(Option<String>),
 }
 
 impl fmt::Display for AddressRefusal {
@@ -204,13 +227,27 @@ impl fmt::Display for AddressRefusal {
                 f,
                 "katai does not answer at {h}; add its name to {hosts} or its address to {public_url} in the settings"
             ),
+            Self::UnknownOrigin(Some(o)) => write!(
+                f,
+                "katai takes no request that changes something from {o}; add its name to {hosts} or its address to {public_url} in the settings"
+            ),
+            Self::UnknownOrigin(None) => write!(
+                f,
+                "katai takes no request that changes something from an Origin that is no text; it takes one only from the names of {hosts} and the address of {public_url}"
+            ),
         }
     }
 }
 
-/// Decides whether a request with the `Host` header `host` comes to the
-/// addresses `a`. Returns the refusal where it does not.
-fn check_request(a: &KataiAddresses, host: Option<&HeaderValue>) -> Result<(), AddressRefusal> {
+/// Decides whether a request with method `m`, the `Host` header `host` and
+/// the `Origin` header `origin` comes to and from the addresses `a`.
+/// Returns the refusal where it does not.
+fn check_request(
+    a: &KataiAddresses,
+    m: &Method,
+    host: Option<&HeaderValue>,
+    origin: Option<&HeaderValue>,
+) -> Result<(), AddressRefusal> {
     // A `Host` that is missing or no text names no address, so it is
     // refused as `NoHost`, which carries no value, because no well-behaved
     // client sends such a `Host` and only the refusal matters.
@@ -218,19 +255,41 @@ fn check_request(a: &KataiAddresses, host: Option<&HeaderValue>) -> Result<(), A
         .and_then(|h| h.to_str().ok())
         .ok_or(AddressRefusal::NoHost)?;
     match parse_host_header(text) {
-        Some((h, p)) if a.answers_at(&h, p) => Ok(()),
-        _ => Err(AddressRefusal::UnknownHost(text.to_owned())),
+        Some((h, p)) if a.answers_at(&h, p) => {}
+        _ => return Err(AddressRefusal::UnknownHost(text.to_owned())),
+    }
+    // A request without side effects passes without a check of its
+    // `Origin`, and so does a request with side effects that carries none,
+    // because a command sends none (ADR-15).
+    let Some(origin) = origin.filter(|_| has_side_effects(m)) else {
+        return Ok(());
+    };
+    // An `Origin` that is no text is refused, because a missing `Origin`
+    // passes and such a header must not count as missing.
+    let text = origin
+        .to_str()
+        .map_err(|_| AddressRefusal::UnknownOrigin(None))?;
+    match parse_origin_header(text) {
+        Some((h, p)) if a.answers_at(&h, Some(p)) => Ok(()),
+        _ => Err(AddressRefusal::UnknownOrigin(Some(text.to_owned()))),
     }
 }
 
-/// Passes a request on to `next` where it comes to the addresses `a`, and
-/// else answers 403 with the one line of its refusal (ADR-15).
+/// Passes a request on to `next` where it comes to and from the addresses
+/// `a`, and else answers 403 with the one line of its refusal (ADR-15).
 async fn refuse_outside_addresses(
     State(a): State<Arc<KataiAddresses>>,
     r: Request,
     next: Next,
 ) -> Response {
-    match check_request(&a, r.headers().get(header::HOST)) {
+    let headers = r.headers();
+    let checked = check_request(
+        &a,
+        r.method(),
+        headers.get(header::HOST),
+        headers.get(header::ORIGIN),
+    );
+    match checked {
         Ok(()) => next.run(r).await,
         // 403 says that the request reached the server and is refused for
         // what it carries.
@@ -240,9 +299,9 @@ async fn refuse_outside_addresses(
 
 /// Returns the router of the server, which mounts each version of the API
 /// under its prefix, whose routes serve the running logs `l`, and which
-/// refuses every request that does not come to the addresses `a`, also one
-/// to a route that does not exist (ADR-15). A server keeps each version
-/// that it ever served (ADR-7).
+/// refuses every request that does not come to and from the addresses `a`,
+/// also one to a route that does not exist (ADR-15). A server keeps each
+/// version that it ever served (ADR-7).
 fn router(l: Arc<RunningLogs>, a: KataiAddresses) -> Router {
     Router::new()
         .nest(API_V1_PREFIX, v1_routes())
