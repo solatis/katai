@@ -134,7 +134,8 @@ pub(crate) fn threads_of(streams: &[Vec<Recorded>]) -> BTreeMap<ThreadKey, Optio
 
 /// Returns, for each thread of the loaded logs `l`, the id of the event
 /// that started it, or `None` for a damaged thread, whose error has no
-/// equality.
+/// equality. A thread that a start loaded stands only where an event
+/// started it, so `None` names a damaged thread alone.
 pub(crate) fn started_ids(l: &LoadedLogs) -> BTreeMap<ThreadKey, Option<EventId>> {
     l.threads
         .iter()
@@ -176,6 +177,9 @@ proptest! {
             let t = stream[0].meta.thread.clone().unwrap();
             let state = stream.iter().fold(None, ThreadLog::apply);
             let answer = ThreadLog::answer(&state, &ThreadQuery::Started);
+            // A stream may hold two threads started, and `threads_of` takes
+            // the first one's id, so the check also shows that the second
+            // leaves the id as it was.
             prop_assert_eq!(answer.map(|t| t.started), expected_threads[&t]);
         }
     }
@@ -262,6 +266,8 @@ proptest! {
         prop_assert_eq!(&first.root.state, &repositories_of(&repositories));
         prop_assert_eq!(started_ids(&first), threads_of(&threads));
         prop_assert_eq!(cut_places(&first_report), with_unfinished_end);
+        // `a_thread_started_of` draws events that name no file, so no file
+        // is missing.
         prop_assert!(
             first_report.missing.is_empty() && first_report.folders_without_thread.is_empty()
         );
