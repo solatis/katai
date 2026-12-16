@@ -160,8 +160,9 @@ address. A further name, such as a name of the machine on the private
 network, goes into the setting `hosts`, and katai answers under it on its
 own port. A proxy or a tunnel on another port or under another name that
 passes the browser's `Host` on works through `public_url`. One that
-replaces the `Host` has to send one of katai's addresses with its port,
-such as the loopback name with katai's port, or a name of `hosts`. The settings lie in one file, and a page of
+replaces the `Host` has to send a `Host` that names one of katai's
+addresses, such as the loopback name with katai's port. A `Host` without a
+port names its host on port 80 and on port 443. The settings lie in one file, and a page of
 the web changes them too. Whatever stands in front
 of the server has to pass a stream of events without buffering it.
 
