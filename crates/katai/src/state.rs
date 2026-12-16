@@ -386,8 +386,8 @@ pub struct StartReport {
 
 /// A log that a load caught up and opened, with what the load reports: the
 /// truncation of an end without a line feed, and the files that its events
-/// name and that are gone. The writer of a new thread's log and the start
-/// both get it, so a log loads one way.
+/// name and that are gone. `load_thread` gives it to the start and to the
+/// writer of a new thread's log, so a thread's log loads one way.
 #[derive(Debug)]
 pub struct LogLoad<L: Folds> {
     pub log: LoadedLog<L>,
