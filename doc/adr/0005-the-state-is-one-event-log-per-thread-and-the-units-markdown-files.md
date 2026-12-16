@@ -422,7 +422,8 @@ forgotten at a restart is in the server's memory alone.
   nearest message before it in its chain of revisions that has one, with
   each pick and each comment carried through every revision in between
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The form
-  keeps the idempotency key of that draft, so the send removes both.
+  carries the idempotency key of that draft, so the send removes that
+  draft as well as its own.
 - **A file that the program writes is written whole or not at all.** It
   writes a file beside its target path and renames it, so no reader meets half
   a reply. A log is the one file that it appends to. A file that is read,
