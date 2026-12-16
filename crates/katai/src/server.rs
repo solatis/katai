@@ -96,7 +96,7 @@ fn v1_routes() -> Router<Arc<RunningLogs>> {
     Router::new().route(HELLO_ROUTE, post(hello))
 }
 
-/// One host that katai answers at: a host in the form of `HostName` and a
+/// One host that katai allows: a host in the form of `HostName` and a
 /// port.
 #[derive(Debug, PartialEq, Eq)]
 struct AllowedHost {
@@ -104,8 +104,8 @@ struct AllowedHost {
     port: u16,
 }
 
-/// The hosts that katai answers at, each with its port, which `start`
-/// builds once from the settings and the bound address (ADR-15).
+/// The hosts that katai allows, each with its port, which `start` builds
+/// once from the settings and the bound address (ADR-15).
 #[derive(Debug)]
 struct AllowedHosts(Vec<AllowedHost>);
 
@@ -122,7 +122,7 @@ fn host_name_of_ip(ip: IpAddr) -> HostName {
     parse_host_name(&text).expect("an IP address is a host name")
 }
 
-/// Returns the hosts that katai answers at, each with its port, with the
+/// Returns the hosts that katai allows, each with its port, with the
 /// settings `s` after it bound `bound`: `localhost`, `127.0.0.1`, `[::1]`,
 /// the bound IP and each name of `hosts`, each on the bound port, and the
 /// host and port of `public_url` (ADR-15).
@@ -160,7 +160,7 @@ fn allowed_hosts(s: &Settings, bound: SocketAddr) -> AllowedHosts {
 impl AllowedHosts {
     /// Says whether the host `h` on the port `p` is an allowed host,
     /// where `p` is `None` for a `Host` that names no port.
-    fn answers_at(&self, h: &HostName, p: Option<u16>) -> bool {
+    fn allows(&self, h: &HostName, p: Option<u16>) -> bool {
         let at = |port| self.0.iter().any(|a| a.host == *h && a.port == port);
         match p {
             Some(port) => at(port),
@@ -259,7 +259,7 @@ fn check_request(
         .and_then(|h| h.to_str().ok())
         .ok_or(HostRejection::NoHost)?;
     match parse_host_header(text) {
-        Some((h, p)) if a.answers_at(&h, p) => {}
+        Some((h, p)) if a.allows(&h, p) => {}
         _ => return Err(HostRejection::UnknownHost(text.to_owned())),
     }
     // A request with a safe method passes without a check of its
@@ -274,7 +274,7 @@ fn check_request(
         .to_str()
         .map_err(|_| HostRejection::UnknownOrigin(None))?;
     match parse_origin_header(text) {
-        Some((h, p)) if a.answers_at(&h, Some(p)) => Ok(()),
+        Some((h, p)) if a.allows(&h, Some(p)) => Ok(()),
         _ => Err(HostRejection::UnknownOrigin(Some(text.to_owned()))),
     }
 }
@@ -435,7 +435,7 @@ pub struct Started {
     /// The data folder that the server serves, where the running logs
     /// place a new thread's log and which the greeting names.
     data_folder: PathBuf,
-    /// The hosts that katai answers at, which it built at its start, so
+    /// The hosts that katai allows, which it built at its start, so
     /// that an edit of the settings file changes them only at the next
     /// start (ADR-7).
     hosts: AllowedHosts,
@@ -462,7 +462,7 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     // 3. We read every log of the data folder, which gives the loaded logs
     //    and what the read found.
     // 4. We bind the listener on the address of the settings.
-    // 5. We build the hosts that katai answers at from the settings and
+    // 5. We build the hosts that katai allows from the settings and
     //    the bound address, its IP and its port. The server keeps them until
     //    it stops, so an edit of the settings file holds from the next start
     //    (ADR-7).

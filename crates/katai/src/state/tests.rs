@@ -120,8 +120,8 @@ pub(crate) fn repositories_of(streams: &[Vec<Recorded>]) -> Repositories {
         .collect()
 }
 
-/// Returns the threads that stand after the streams of events, each with
-/// the id of the first event of its stream.
+/// Returns the threads that the streams of events start, each with the id
+/// of the first event of its stream.
 pub(crate) fn threads_of(streams: &[Vec<Recorded>]) -> BTreeMap<ThreadKey, Option<EventId>> {
     streams
         .iter()
@@ -134,8 +134,8 @@ pub(crate) fn threads_of(streams: &[Vec<Recorded>]) -> BTreeMap<ThreadKey, Optio
 
 /// Returns, for each thread of the loaded logs `l`, the id of the event
 /// that started it, or `None` for a damaged thread, whose error has no
-/// equality. A thread that a start loaded stands only where an event
-/// started it, so `None` names a damaged thread alone.
+/// equality. A start keeps a loaded thread only where an event started
+/// it, so `None` names a damaged thread alone.
 pub(crate) fn started_ids(l: &LoadedLogs) -> BTreeMap<ThreadKey, Option<EventId>> {
     l.threads
         .iter()
@@ -331,10 +331,11 @@ enum Holds {
     FolderForALog,
 }
 
-/// What the state holds of a thread after a start.
+/// What a start came to for one thread: the state holds it, holds it
+/// damaged, or does not hold it.
 #[derive(Debug, PartialEq)]
-enum Stands {
-    Standing,
+enum ThreadOutcome {
+    Ok,
     /// Damaged by the line with this number that cannot be read.
     DamagedAtLine(usize),
     /// Damaged by a log that cannot be opened.
@@ -353,7 +354,7 @@ struct Reports {
 
 /// One row of the table of a start: its name, the thread, what its folder
 /// holds, what the state holds of it, and what the first start reports.
-type ThreadRow = (&'static str, ThreadKey, Holds, Stands, Reports);
+type ThreadRow = (&'static str, ThreadKey, Holds, ThreadOutcome, Reports);
 
 /// Returns the rows of the table of a start, one thread each.
 fn thread_rows() -> Vec<ThreadRow> {
@@ -370,7 +371,7 @@ fn thread_rows() -> Vec<ThreadRow> {
             "a good log",
             t(1),
             Holds::Log(line(&t(1))),
-            Stands::Standing,
+            ThreadOutcome::Ok,
             nothing(),
         ),
         // A log with a line that cannot be read is left as it was found,
@@ -386,14 +387,14 @@ fn thread_rows() -> Vec<ThreadRow> {
                 ]
                 .concat(),
             ),
-            Stands::DamagedAtLine(2),
+            ThreadOutcome::DamagedAtLine(2),
             nothing(),
         ),
         (
             "a file that is gone",
             t(3),
             Holds::Log(a_thread_started(&t(3), vec![gone]).to_line().unwrap()),
-            Stands::Standing,
+            ThreadOutcome::Ok,
             Reports {
                 missing: true,
                 ..nothing()
@@ -406,14 +407,14 @@ fn thread_rows() -> Vec<ThreadRow> {
             "a version below the first",
             t(4),
             Holds::Log(a_changed_line(&t(4), r#""v":1"#, r#""v":0"#)),
-            Stands::DamagedAtLine(1),
+            ThreadOutcome::DamagedAtLine(1),
             nothing(),
         ),
         (
             "an unfinished end",
             t(5),
             Holds::Log([line(&t(5)), HALF_A_LINE.to_vec()].concat()),
-            Stands::Standing,
+            ThreadOutcome::Ok,
             Reports {
                 truncated: true,
                 ..nothing()
@@ -423,7 +424,7 @@ fn thread_rows() -> Vec<ThreadRow> {
             "no log",
             t(6),
             Holds::Nothing,
-            Stands::Absent,
+            ThreadOutcome::Absent,
             Reports {
                 without_thread: true,
                 ..nothing()
@@ -433,7 +434,7 @@ fn thread_rows() -> Vec<ThreadRow> {
             "only an unfinished end",
             t(7),
             Holds::Log(HALF_A_LINE.to_vec()),
-            Stands::Absent,
+            ThreadOutcome::Absent,
             Reports {
                 truncated: true,
                 without_thread: true,
@@ -444,21 +445,21 @@ fn thread_rows() -> Vec<ThreadRow> {
             "a log that cannot be opened",
             t(8),
             Holds::FolderForALog,
-            Stands::Damaged,
+            ThreadOutcome::Damaged,
             nothing(),
         ),
     ]
 }
 
-/// Says what the loaded logs `l` of a start hold of the thread `t`.
-fn stands(l: &LoadedLogs, t: &ThreadKey) -> Stands {
+/// Classifies what the loaded logs `l` of a start hold of the thread `t`.
+fn classify_thread(l: &LoadedLogs, t: &ThreadKey) -> ThreadOutcome {
     match l.threads.get(t) {
-        Some(ThreadStatus::Ok(_)) => Stands::Standing,
+        Some(ThreadStatus::Ok(_)) => ThreadOutcome::Ok,
         Some(ThreadStatus::Damaged(LogError::UnreadableLine { line, .. })) => {
-            Stands::DamagedAtLine(*line)
+            ThreadOutcome::DamagedAtLine(*line)
         }
-        Some(ThreadStatus::Damaged(_)) => Stands::Damaged,
-        None => Stands::Absent,
+        Some(ThreadStatus::Damaged(_)) => ThreadOutcome::Damaged,
+        None => ThreadOutcome::Absent,
     }
 }
 
@@ -500,7 +501,7 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
     let (first, first_report) = load_logs(data).unwrap();
     for (name, t, _, expected, reported) in &rows {
         let place = thread_log_place(data, t);
-        assert_eq!(&stands(&first, t), expected, "{name}");
+        assert_eq!(&classify_thread(&first, t), expected, "{name}");
         assert_eq!(&reports(&first_report, t, &place), reported, "{name}");
     }
 
@@ -509,7 +510,7 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
     assert!(second_report.truncations.is_empty());
     for (name, t, holds, expected, reported) in &rows {
         let place = thread_log_place(data, t);
-        assert_eq!(&stands(&second, t), expected, "{name}");
+        assert_eq!(&classify_thread(&second, t), expected, "{name}");
         // The second start reports what the row says of the first, but
         // for the truncation.
         let again = Reports {
@@ -519,7 +520,7 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
         };
         assert_eq!(reports(&second_report, t, &place), again, "{name}");
         match (holds, expected) {
-            (Holds::Log(bytes), Stands::DamagedAtLine(_)) => {
+            (Holds::Log(bytes), ThreadOutcome::DamagedAtLine(_)) => {
                 assert_eq!(&fs::read(&place).unwrap(), bytes, "{name}");
             }
             // A start makes no log in a folder that has none.
@@ -712,7 +713,7 @@ pub(crate) fn without_rights(folder: &Path, check: impl FnOnce()) {
 #[cfg(unix)]
 #[test]
 fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
-    // The data folder holds two threads that stand. Each check takes the
+    // The data folder holds two started threads. Each check takes the
     // rights from one folder, and the start runs without them.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
@@ -726,11 +727,11 @@ fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
     }
     let threads = thread_folder(data, &t1).parent().unwrap().to_path_buf();
 
-    // A thread's folder: that thread is damaged, and the other stands.
+    // A thread's folder: that thread is damaged, and the other is loaded.
     without_rights(&thread_folder(data, &t1), || {
         let (l, _) = load_logs(data).unwrap();
-        assert_eq!(stands(&l, &t1), Stands::Damaged);
-        assert_eq!(stands(&l, &t2), Stands::Standing);
+        assert_eq!(classify_thread(&l, &t1), ThreadOutcome::Damaged);
+        assert_eq!(classify_thread(&l, &t2), ThreadOutcome::Ok);
     });
     // The folder of a repository's threads, and the folder of all
     // repositories: the threads behind it cannot be listed.
@@ -765,7 +766,7 @@ fn a_log_that_cannot_be_truncated_damages_its_thread_and_reports_its_missing_fil
         return;
     }
     let (l, r) = load_logs(data).unwrap();
-    assert_eq!(stands(&l, &t), Stands::Damaged);
+    assert_eq!(classify_thread(&l, &t), ThreadOutcome::Damaged);
     let expected = Reports {
         missing: true,
         ..Reports::default()

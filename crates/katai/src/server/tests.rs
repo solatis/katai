@@ -1,7 +1,7 @@
 //! The tests of the server. A test of the start or the run runs on a
 //! temporary home with real files and a real socket on the loopback
-//! address. A test of the addresses or of the parse of a `Host` runs on
-//! values.
+//! address. A test of the allowed hosts or of the parse of a `Host` runs
+//! on values.
 
 use super::*;
 use crate::event::tests::{copy_fixture, thread_of_feed};
@@ -458,21 +458,21 @@ proptest::proptest! {
 }
 
 /// The settings of home A, one of the two homes that
-/// `katai_answers_only_at_its_addresses` sends its rows to: a public URL
+/// `katai_answers_only_at_its_allowed_hosts` sends its rows to: a public URL
 /// behind a proxy for TLS, and one name of `hosts`.
 const HOME_A: &str = "server:\n  bind: 127.0.0.1:0\n  public_url: https://katai.example.com\n  hosts:\n    - katai.lan\n";
-/// The settings of home B of the table of the addresses: a public URL on
+/// The settings of home B of the table of the allowed hosts: a public URL on
 /// the default port of `http`.
 const HOME_B: &str = "server:\n  bind: 127.0.0.1:0\n  public_url: http://katai.example.net\n";
 
-/// The home that a row of the table of the addresses runs on.
+/// The home that a row of the table of the allowed hosts runs on.
 #[derive(Clone, Copy, Debug)]
 enum Home {
     A,
     B,
 }
 
-/// A header of a row of the table of the addresses: its text, where
+/// A header of a row of the table of the allowed hosts: its text, where
 /// `<port>` stands for the port that the server bound, or a value that is
 /// no text, whose bytes `header_bytes` gives.
 #[derive(Clone, Copy, Debug)]
@@ -481,9 +481,9 @@ enum HeaderOf {
     NotText,
 }
 
-/// One row of the table of the addresses. A row without a `Host` sends
+/// One row of the table of the allowed hosts. A row without a `Host` sends
 /// HTTP/1.0, which may leave the header out.
-struct AddressRow {
+struct AllowedHostRow {
     name: &'static str,
     home: Home,
     method: &'static str,
@@ -502,8 +502,8 @@ fn host_row(
     method: &'static str,
     host: &'static str,
     passes: bool,
-) -> AddressRow {
-    AddressRow {
+) -> AllowedHostRow {
+    AllowedHostRow {
         name,
         home: Home::A,
         method,
@@ -514,7 +514,7 @@ fn host_row(
     }
 }
 
-/// The rows of the table of the addresses that differ only in their home,
+/// The rows of the table of the allowed hosts that differ only in their home,
 /// their method, their `Host` and their outcome: the home, the name, the
 /// method, the `Host`, and whether the row passes.
 const HOST_ROWS: [(Home, &str, &str, &str, bool); 17] = [
@@ -647,7 +647,7 @@ const HOST_ROWS: [(Home, &str, &str, &str, bool); 17] = [
     ),
 ];
 
-/// The rows of the table of the addresses that check the `Origin`: the
+/// The rows of the table of the allowed hosts that check the `Origin`: the
 /// home, the name, the method, the `Host`, the `Origin`, and whether the row
 /// passes.
 const ORIGIN_ROWS: [(Home, &str, &str, &str, &str, bool); 17] = [
@@ -795,26 +795,27 @@ const ORIGIN_ROWS: [(Home, &str, &str, &str, &str, bool); 17] = [
     ),
 ];
 
-/// Returns the rows of the table of the addresses.
-fn address_rows() -> Vec<AddressRow> {
+/// Returns the rows of the table of the allowed hosts.
+fn allowed_host_rows() -> Vec<AllowedHostRow> {
     let plain = HOST_ROWS
         .iter()
-        .map(|&(home, name, method, host, passes)| AddressRow {
+        .map(|&(home, name, method, host, passes)| AllowedHostRow {
             home,
             ..host_row(name, method, host, passes)
         });
     // An empty `Origin` in the table stands for none.
-    let with_origin = ORIGIN_ROWS
-        .iter()
-        .map(|&(home, name, method, host, origin, passes)| AddressRow {
-            home,
-            origin: (!origin.is_empty()).then_some(HeaderOf::Text(origin)),
-            ..host_row(name, method, host, passes)
-        });
+    let with_origin =
+        ORIGIN_ROWS.iter().map(
+            |&(home, name, method, host, origin, passes)| AllowedHostRow {
+                home,
+                origin: (!origin.is_empty()).then_some(HeaderOf::Text(origin)),
+                ..host_row(name, method, host, passes)
+            },
+        );
     plain
         .chain(with_origin)
         .chain([
-            AddressRow {
+            AllowedHostRow {
                 origin: Some(HeaderOf::NotText),
                 ..host_row(
                     "an Origin that is no text",
@@ -823,9 +824,9 @@ fn address_rows() -> Vec<AddressRow> {
                     false,
                 )
             },
-            // The check runs before the router's fallback, so an unknown
-            // address gets 403 and no 404.
-            AddressRow {
+            // The check runs before the router's fallback, so a host that
+            // is not allowed gets 403 and no 404.
+            AllowedHostRow {
                 path: Some("/no/such/route"),
                 ..host_row(
                     "an unknown name on a route that does not exist",
@@ -834,11 +835,11 @@ fn address_rows() -> Vec<AddressRow> {
                     false,
                 )
             },
-            AddressRow {
+            AllowedHostRow {
                 host: None,
                 ..host_row("no Host", "POST", "", false)
             },
-            AddressRow {
+            AllowedHostRow {
                 host: Some(HeaderOf::NotText),
                 ..host_row("a Host that is no text", "POST", "", false)
             },
@@ -856,7 +857,7 @@ fn header_bytes(h: HeaderOf, port: u16) -> Vec<u8> {
 
 /// Returns the raw HTTP request of the row `r` for a server on `port`. A
 /// request with an unsafe method carries the body of a greeting.
-fn raw_request(r: &AddressRow, port: u16) -> Vec<u8> {
+fn raw_request(r: &AllowedHostRow, port: u16) -> Vec<u8> {
     let version = if r.host.is_some() {
         "HTTP/1.1"
     } else {
@@ -916,7 +917,7 @@ fn send_raw(address: SocketAddr, bytes: &[u8]) -> (u16, String) {
 }
 
 #[test]
-fn katai_answers_only_at_its_addresses() {
+fn katai_answers_only_at_its_allowed_hosts() {
     // Each row sends one raw request, so that it can set any `Host` and
     // `Origin` or leave them out, to a server of home A or home B.
     let homes = [HOME_A, HOME_B].map(|settings| {
@@ -925,7 +926,7 @@ fn katai_answers_only_at_its_addresses() {
         let bound = s.listener.local_addr().unwrap();
         (tmp, bound, serve_in_background(s))
     });
-    for r in address_rows() {
+    for r in allowed_host_rows() {
         let (_, bound, _) = &homes[match r.home {
             Home::A => 0,
             Home::B => 1,
@@ -971,7 +972,7 @@ proptest! {
     // A test through the router cannot bind a network address or an
     // unspecified one on every machine of CI, so this test runs on values.
     #[test]
-    fn the_addresses_come_from_the_settings_and_the_bound_address(
+    fn the_allowed_hosts_come_from_the_settings_and_the_bound_address(
         bound in drawn_socket_addr(),
         public_host in proptest::option::of(drawn_host_name()),
         https in any::<bool>(),

@@ -33,7 +33,7 @@ pub struct Repository {
     pub remote: Option<String>,
 }
 
-/// A thread that stands.
+/// A thread whose log holds the event that started it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Thread {
     /// The id of the event that started it.
@@ -380,8 +380,8 @@ pub struct LoadedLogs {
 pub struct StartReport {
     pub truncations: Vec<LogTruncation>,
     pub missing: Vec<MissingFileOf>,
-    /// Each thread's folder that has no log, or a log without a thread
-    /// started, as after a crash at its first event.
+    /// Each thread's folder that has no log, or a log whose events start no
+    /// thread, as after a crash at its first event.
     pub folders_without_thread: Vec<ThreadKey>,
 }
 
@@ -461,8 +461,8 @@ fn with_thread(
     t: ThreadKey,
 ) -> Result<(LoadedLogs, StartReport), StateError> {
     // We load the thread's log and sort what the load found by the start's
-    // rule: which thread stands, which is damaged, which stops the start,
-    // and what the start reports.
+    // rule: which thread is started, which is damaged, which stops the
+    // start, and what the start reports.
     //
     // 1. We load the log through `load_thread`, which catches it up and
     //    opens it.

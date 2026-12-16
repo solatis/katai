@@ -303,8 +303,7 @@ pub enum WhichLog {
 pub trait Log {
     const WHICH: WhichLog;
 
-    /// Returns the thread of this log, or `None` for the log without a
-    /// thread.
+    /// Returns the thread of this log, or `None` for the root log.
     fn thread(&self) -> Option<&ThreadKey>;
 }
 
@@ -667,9 +666,9 @@ impl Recorded {
         let l: LineIn =
             serde_json::from_slice(bytes).map_err(|source| LineError::NotAnEvent { source })?;
         // A line names its own thread under `meta`. It has to be the thread
-        // of the log that holds the line, and a line of the log without a
-        // thread names none. So a log that was copied into the folder of
-        // another thread is refused.
+        // of the log that holds the line, and a line of the root log names
+        // none. So a log that was copied into the folder of another thread
+        // is refused.
         if l.meta.thread.as_ref() != log.thread() {
             return Err(LineError::ThreadOfOtherLog {
                 named: l.meta.thread,

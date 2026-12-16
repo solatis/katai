@@ -73,11 +73,11 @@ pub struct RunningLogs {
 /// message.
 enum LogStart<L: Folds> {
     Loaded(LoadedLog<L>),
-    NotLoaded(Loader<L>),
+    Unloaded(Loader<L>),
 }
 
 /// Starts the two tasks of the log `log` at `place` and returns the log's
-/// handles. It makes the log's channels, and for a `NotLoaded` start the
+/// handles. It makes the log's channels, and for an `Unloaded` start the
 /// handover, the oneshot through which the writer hands the projection and
 /// its state over after its load. It spawns the writer and the projection
 /// into `tasks`, each with a guard that sends on `panicked`. The synced
@@ -105,7 +105,7 @@ fn start_log_tasks<L: Folds>(
         // Both offsets begin at 0, which no waiter relies on, because the
         // writer publishes the offset of its load, and writes only once the
         // projection published that it holds the load.
-        LogStart::NotLoaded(load) => {
+        LogStart::Unloaded(load) => {
             let (handover, received) = oneshot::channel();
             (
                 WriterLog::Unloaded { load, handover },
@@ -342,7 +342,7 @@ impl RunningLogs {
         let r = start_log_tasks(
             thread_log_place(&self.data_folder, t),
             ThreadLog(t.clone()),
-            LogStart::NotLoaded(load),
+            LogStart::Unloaded(load),
             &mut l.tasks,
             &self.panicked,
         );
