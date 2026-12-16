@@ -341,13 +341,17 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
     }
 }
 
+/// The place of the log that the warnings of `an_end_of_every_kind` name.
+const WARNED_LOG: &str = "/data/repos/feed-518cce/threads/00001/events.jsonl";
+
 /// Returns a task's end that holds one warning of each kind, and the words
-/// that the end of a run gives each, in their order.
+/// that the start's warnings give the first three, in their order. The
+/// fourth, of a cut that failed at the stop, has no warning of the start.
 fn an_end_of_every_kind() -> (TaskEnd, Vec<String>) {
     use crate::event::EventId;
     use crate::event::FilePath;
     use crate::log::{Cut, MissingFile};
-    let place = PathBuf::from("/data/repos/feed-518cce/threads/00001/events.jsonl");
+    let place = PathBuf::from(WARNED_LOG);
     let refused = || LogError::NotOpened {
         place: place.clone(),
         source: io::Error::other("refused"),
@@ -371,11 +375,6 @@ fn an_end_of_every_kind() -> (TaskEnd, Vec<String>) {
         cut_warning(&cut),
         missing_warning(&missing),
         damaged_warning(&t, &refused()),
-        format!(
-            "the log {} still holds bytes after offset 42, which the next start reads: {}",
-            place.display(),
-            refused()
-        ),
     ];
     let end = TaskEnd(vec![
         LogWarning::CutAtLoad(cut),
@@ -402,49 +401,49 @@ enum Outcome {
     Panicked(Vec<String>, bool),
 }
 
-/// One row of the table of the ends of a run: its name, the panics of the
-/// tasks, the outcome of the stop, and what the end says.
-type EndRow = (&'static str, Vec<Panicked>, Result<(), RunError>, Outcome);
+/// Says what the outcome `o` of the end of a run is.
+fn outcome_of(o: Result<(), RunError>) -> Outcome {
+    match o {
+        Ok(()) => Outcome::Stopped,
+        Err(RunError::Stop(_)) => Outcome::StopFailed,
+        Err(RunError::Task { first, rest, stop }) => Outcome::Panicked(
+            std::iter::once(first).chain(rest).map(|p| p.0).collect(),
+            matches!(stop.as_deref(), Some(RunError::Stop(_))),
+        ),
+        Err(e) => panic!("the end of the run has no such outcome: {e:?}"),
+    }
+}
 
-#[test]
-fn the_end_of_a_run_keeps_every_warning_panic_and_failed_stop() {
-    let two = || vec![Panicked("first".to_owned()), Panicked("second".to_owned())];
-    let failed = || Err(RunError::Stop(io::Error::other("the stop failed")));
-    let both = || vec!["first".to_owned(), "second".to_owned()];
-    let rows: [EndRow; 4] = [
-        ("no panic, a stop", Vec::new(), Ok(()), Outcome::Stopped),
-        (
-            "no panic, a failed stop",
-            Vec::new(),
-            failed(),
-            Outcome::StopFailed,
-        ),
-        (
-            "two panics, a stop",
-            two(),
-            Ok(()),
-            Outcome::Panicked(both(), false),
-        ),
-        (
-            "two panics, a failed stop",
-            two(),
-            failed(),
-            Outcome::Panicked(both(), true),
-        ),
-    ];
-    for (name, panics, stopped, expected) in rows {
-        let (end, words) = an_end_of_every_kind();
-        let ended = ended_of(vec![end], panics, stopped);
-        assert_eq!(ended.warnings, words, "{name}");
-        let outcome = match ended.outcome {
-            Ok(()) => Outcome::Stopped,
-            Err(RunError::Stop(_)) => Outcome::StopFailed,
-            Err(RunError::Task { first, rest, stop }) => Outcome::Panicked(
-                std::iter::once(first).chain(rest).map(|p| p.0).collect(),
-                matches!(stop.as_deref(), Some(RunError::Stop(_))),
-            ),
-            Err(e) => panic!("{name}: {e:?}"),
+proptest::proptest! {
+    #[test]
+    fn the_end_of_a_run_keeps_every_warning_panic_and_failed_stop(
+        texts in proptest::collection::vec("[a-z]{1,8}", 0..4),
+        stop_failed in proptest::bool::ANY,
+        end_count in 0usize..3,
+    ) {
+        let (ends, words): (Vec<_>, Vec<_>) = (0..end_count).map(|_| an_end_of_every_kind()).unzip();
+        let stopped = if stop_failed {
+            Err(RunError::Stop(io::Error::other("the stop failed")))
+        } else {
+            Ok(())
         };
-        assert_eq!(outcome, expected, "{name}");
+        let panics = texts.iter().cloned().map(Panicked).collect();
+        let ended = ended_of(ends, panics, stopped);
+
+        // Each end gives its four warnings in order: the first three in the
+        // start's words, and the fourth names the log and the synced offset.
+        proptest::prop_assert_eq!(ended.warnings.len(), 4 * end_count);
+        for (given, words) in ended.warnings.chunks(4).zip(&words) {
+            proptest::prop_assert_eq!(&given[..3], words.as_slice());
+            proptest::prop_assert!(given[3].contains(WARNED_LOG) && given[3].contains("42"), "{}", given[3]);
+        }
+        // A panic makes the outcome `Task`, with a failed stop beside it, and
+        // without one the outcome is the stop's own.
+        let expected = match (texts.is_empty(), stop_failed) {
+            (true, false) => Outcome::Stopped,
+            (true, true) => Outcome::StopFailed,
+            (false, failed) => Outcome::Panicked(texts, failed),
+        };
+        proptest::prop_assert_eq!(outcome_of(ended.outcome), expected);
     }
 }
