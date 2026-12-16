@@ -123,7 +123,13 @@ One server per user serves every repository, unit and session of that user
   ([0002](0002-the-program-is-written-in-rust.md)).
   Where a key that the page changes was changed in the file meanwhile,
   as by the owner in a terminal, it writes nothing and shows both values.
-  - A change of `public_url` or of `hosts` holds at once.
+  - A change of `public_url` or of `hosts` through the page holds at
+    once, because the page gives the server the new addresses when it
+    writes the file. An edit of the file in a terminal holds from the next
+    start of the server, which reads the file only at its start (owner,
+    2026-12-15). The page brings the knowledge of when a change of each
+    key holds with its first caller, and no code holds it before (owner,
+    2026-12-15).
   - A change of `bind` holds from the next start of the server, and the
     page says so, because a new address can cut off the device that
     changed it.
@@ -225,6 +231,11 @@ One server per user serves every repository, unit and session of that user
 
 ## Rejected alternatives
 
+- A read of the settings file on each request, so that an edit in a
+  terminal holds at once. Rejected by the owner (2026-12-15): it adds a
+  read per request and a rule for a file with a mistake, and the page,
+  the only way to change the settings while the server runs, updates the
+  addresses itself.
 - A server that the first command starts in the background, which the
   owner pictured first and this record held until the audit: "For now,
   just the first command" (owner, 2026-12-08). He gave it up
