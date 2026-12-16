@@ -9,7 +9,7 @@
 //! request appends through the writer and answers once the projection
 //! folded past its event, so the event reaches the state from the disk
 //! first (ADR-5). A thread's first event starts its two tasks, and its
-//! writer loads the log as the start does. The stop closes every mailbox:
+//! writer loads the log as the server's start does. The stop closes every mailbox:
 //! each writer ends after the messages before it, and each projection after
 //! it read past the writer's last publish.
 
@@ -79,7 +79,9 @@ enum LogStart<L: Folds> {
 }
 
 /// Makes the channels of the log `log` at `place` and, for a `NotLoaded`
-/// start, the handover; spawns its writer and its projection into `tasks`,
+/// start, the handover, the oneshot through which the writer hands the
+/// projection and its state over after its load; spawns its writer and its
+/// projection into `tasks`,
 /// each with a guard that sends on `panicked`; and returns the log's
 /// handles. The synced offset starts at the loaded projection's offset, or
 /// at 0. The tasks run on the runtime whose context the caller runs in.
@@ -102,6 +104,9 @@ fn start_log_tasks<L: Folds>(
                 offset,
             )
         }
+        // Both offsets begin at 0, which no waiter relies on: the writer
+        // publishes the offset of its load, and writes only once the
+        // projection published that it holds the load.
         LogStart::NotLoaded(load) => {
             let (handover, received) = oneshot::channel();
             (
@@ -195,6 +200,8 @@ pub fn start_running(
 fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<Loaded<ThreadLog>, Damage> {
     match load_thread(data_folder, t) {
         // A log that is not there has nothing to cut, and the open makes it.
+        // Its state is `None`, because no event of it started the thread
+        // yet.
         FoundThread::NoLog => open_caught_up(
             Projection::new(thread_log_place(data_folder, t), ThreadLog(t.clone())),
             None,
@@ -237,8 +244,8 @@ async fn append<L: Folds>(l: RunningLog<L>, w: Write<L>) -> Result<Recorded, App
     // (ADR-5).
     //
     // 1. We send the write with a oneshot for its reply. A closed mailbox
-    //    means that the server stopped. The message runs to its end also
-    //    where this caller leaves.
+    //    means that the server stopped. The writer runs the message to its
+    //    end also where this caller leaves.
     // 2. We wait for the writer's reply, the event and the offset after it.
     // 3. We wait until the projection's folded offset covers that offset,
     //    and take a failure of its read that stands.
@@ -249,8 +256,9 @@ async fn append<L: Folds>(l: RunningLog<L>, w: Write<L>) -> Result<Recorded, App
         asks,
         mut folded,
     } = l;
-    // The handle of the projection's mailbox goes at once, so a close ends
-    // the projection without waiting for this caller.
+    // The handle of the projection's mailbox goes at once. At a close, the
+    // writer's handle goes when the writer ends, and then nothing of this
+    // caller keeps the projection's mailbox open while it waits.
     drop(asks);
     let (reply, replied) = oneshot::channel();
     appends
@@ -278,16 +286,17 @@ async fn append<L: Folds>(l: RunningLog<L>, w: Write<L>) -> Result<Recorded, App
 
 impl RunningLogs {
     /// Returns the data folder that the server serves. The running logs
-    /// hold it for the place of a new thread's log, so the greeting reads it
-    /// here and the router holds it once.
+    /// keep it to place a new thread's log, and the greeting reads it from
+    /// here, so the router keeps it in one place.
     pub fn data_folder(&self) -> &Path {
         &self.data_folder
     }
 
     /// Takes the lock of the handles and the tasks.
     fn locked(&self) -> MutexGuard<'_, Option<LogsAndTasks>> {
-        // No code panics while it holds the lock, so a poisoned lock holds
-        // handles that are whole.
+        // The code under the lock only reads and changes the maps and
+        // spawns tasks on the runtime that it runs on, and none of that
+        // panics, so a poisoned lock holds handles that are whole.
         self.logs.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -300,19 +309,19 @@ impl RunningLogs {
             .ok_or(AppendError::Stopped)
     }
 
-    /// Returns the handles of the thread `t` where its tasks run. Fails with
-    /// `ThreadDamaged` where the start found it damaged, and with `Stopped`
-    /// after the close.
+    /// Returns the handles of the thread `t` where its tasks run, and `None`
+    /// where no tasks run for it, whether or not a claim made its folder.
+    /// Fails with `ThreadDamaged` where the start found it damaged, and with
+    /// `Stopped` after the close.
     fn lookup(&self, t: &ThreadKey) -> Result<Option<RunningLog<ThreadLog>>, AppendError> {
         let locked = self.locked();
         handles_of(locked.as_ref().ok_or(AppendError::Stopped)?, t)
     }
 
-    /// Starts the two tasks of the thread `t` through `start_log_tasks`
-    /// under the lock, with `LogStart::NotLoaded` and a load that calls
-    /// `load_thread` and opens a fresh projection's log where it finds
-    /// `NoLog`, unless another request started them meanwhile, and returns
-    /// its handles. Fails with `ThreadDamaged` or `Stopped` as `lookup`
+    /// Starts the two tasks of the thread `t` and returns their handles,
+    /// unless another request started them meanwhile. The writer of the
+    /// tasks loads the thread's log at its first message, through
+    /// `load_new_thread`. Fails with `ThreadDamaged` or `Stopped` as `lookup`
     /// does.
     fn start_thread_once(&self, t: &ThreadKey) -> Result<RunningLog<ThreadLog>, AppendError> {
         let mut locked = self.locked();
@@ -329,13 +338,15 @@ impl RunningLogs {
             &mut l.tasks,
             &self.panicked,
         );
+        // The entry stays where the load fails later. The writer then
+        // refuses every event of the thread with `ThreadDamaged`.
         l.threads
             .insert(t.clone(), StandingOrDamaged::Standing(r.clone()));
         Ok(r)
     }
 
     /// Returns the handles of the thread `t`, and starts its two tasks
-    /// where it has none and a claim made its folder. Fails with
+    /// where it has none and the claim of its number made its folder. Fails with
     /// `ThreadDamaged`, `Unclaimed`, `ThreadFolder` or `Stopped`.
     async fn find_or_start_thread(
         &self,
@@ -413,8 +424,9 @@ impl RunningLogs {
         append(l, write).await
     }
 
-    /// Takes every handle out of the running logs, which closes every
-    /// mailbox, and returns the set of every task.
+    /// Takes every handle out of the running logs and returns the set of
+    /// every task. Each writer's mailbox closes once no append holds it, and
+    /// a projection's mailbox once its writer ended too.
     pub fn close(&self) -> JoinSet<TaskEnd> {
         self.locked().take().map_or_else(JoinSet::new, |l| l.tasks)
     }
