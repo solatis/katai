@@ -54,8 +54,7 @@ pub async fn run_projection<L: Folds>(
     } = channels;
     // A new thread's writer loads the log and hands the cursor and its state
     // over, so one function loads a thread's log at the start and at run
-    // time. Until then the projection publishes offset 0, and its mailbox
-    // keeps any query.
+    // time. Until then the mailbox keeps any query.
     let (mut cursor, mut state) = match start {
         ProjectionStart::Loaded { cursor, state } => (cursor, state),
         ProjectionStart::AwaitLoad(handover) => match handover.await {
@@ -89,13 +88,11 @@ pub async fn run_projection<L: Folds>(
                     following = false;
                     continue;
                 }
-                // The read goes to the end of the file, because the file
-                // ends at the synced offset while this fold runs. The writer
-                // writes again only once this fold is done, and it truncates
-                // what a failed write left before it publishes.
+                // The read goes to the end of the file, which ends at the
+                // synced offset while this fold runs, because the writer
+                // writes and truncates only once the fold is done.
                 // The cursor and the state move into the blocking call and
-                // come back, so the read and the fold hold no worker and the
-                // state is never copied.
+                // back, so the fold holds no worker and copies no state.
                 let (c, s, error) = run_blocking(move || fold(cursor, state)).await;
                 (cursor, state) = (c, s);
                 // A failed read leaves the cursor and the state as they
