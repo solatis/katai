@@ -60,7 +60,7 @@ And of 2026-12-16:
   context of the task that runs it.
 - **File work runs on tokio's blocking threads.** Rust has no portable
   async file I/O. A task makes one `spawn_blocking` call per unit of work,
-  such as one write with its cut after a failure, or one fold, and keeps
+  such as one write with its truncation after a failure, or one fold, and keeps
   little logic in it, so that no worker waits on the disk (owner,
   2026-12-15: "as long as we don't push too much logic into such a
   thread").
@@ -86,8 +86,8 @@ log's state (owner, 2026-12-16: "Yes, this design").
   answer in one blocking call, which writes and syncs, and then publishes
   the synced offset.
 - **The projection reads after each publish.** It folds the new lines in
-  one blocking call, and publishes the offset that it folded to, or the
-  failure of its read.
+  one blocking call, and publishes its status: the offset that it folded
+  to, and the error of its last read (owner, 2026-12-16).
 - **A request answers once the projection has folded past its event.**
   Where the projection's read fails, the request fails, and the writer
   makes the projection read once more before its next write.
@@ -95,10 +95,11 @@ log's state (owner, 2026-12-16: "Yes, this design").
   the function that the start loads a thread's log with, or makes the log
   where a claim left none, and hands the projection its state. A load that
   cannot read the log damages the thread, as at the start.
-- **After a failed write or sync, the writer cuts the log back to the
-  synced offset**, in the same blocking call. A cut that fails is owed, and
-  the writer tries it at its next message. A cut that is still owed at the
-  stop is tried once more, and a warning names it where it fails.
+- **After a failed write or sync, the writer truncates the log to the
+  synced offset**, in the same blocking call. A truncation that fails is
+  owed, and the writer tries it at its next message. A truncation that is
+  still owed at the stop is tried once more, and a warning names it where
+  it fails.
 - **At the stop, the server closes every mailbox** and waits for every
   task, and only then gives back the lock of
   [0007](0007-one-server-per-user-is-started-by-the-user.md).
@@ -144,7 +145,11 @@ that a request reads after its write shows the write. Each query lands with the 
   sync may not see the error, so the second sync may not reach the disk.
 - A request that loads a thread's log before the thread's tasks start.
   Rejected by the session that wrote the record: two requests would both
-  load the log, and the open of one would cut the event of the other.
+  load the log, and the open of one would truncate the event of the other.
+- The offset alone as what a projection publishes, with the error of its
+  read on a second channel. Rejected by the owner (2026-12-16): each waiter
+  would listen on two channels, and an offset and an error that change
+  together could arrive one after the other.
 
 ## Consequences
 
@@ -158,13 +163,13 @@ that a request reads after its write shows the write. Each query lands with the 
 - Every write to one log waits behind the one before it, and a request
   waits for the fold of its own event.
 - A mailbox has no bound, by the owner's rule that clients behave.
-- A whole line whose sync failed is cut, so its event is lost where it did
-  reach the disk. Its caller was told.
-- Where the cut after a failed write fails too, the line stays until the
-  log's next message or the stop, which tries the cut again and warns where
-  it fails. A kill, a closed console or a crash in that time leaves the
+- A whole line whose sync failed is truncated, so its event is lost where
+  it did reach the disk. Its caller was told.
+- Where the truncation after a failed write fails too, the line stays
+  until the log's next message or the stop, which tries the truncation
+  again and warns where it fails. A kill, a closed console or a crash in that time leaves the
   line without a warning, and the next start reads it.
-- What a new thread's load cuts, finds missing or finds damaged is
+- What a new thread's load truncates, finds missing or finds damaged is
   reported at the stop.
 - The start still reads the logs one after another. A start that takes
   long brings back a start that folds the logs in parallel.

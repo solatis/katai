@@ -385,7 +385,7 @@ start and before it answers any request of an adapter.
   the other within its process, and the server applies the changes of one
   process in that order, whatever the names or the times of the files
   say. Between two processes the time of the report decides.
-- The command writes a file beside its place and renames it, so the
+- The command writes a file beside its target path and renames it, so the
   server never reads half a file.
 
 - A hand that is applied from a file is written as an event like

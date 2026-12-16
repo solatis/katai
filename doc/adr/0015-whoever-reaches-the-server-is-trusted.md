@@ -45,9 +45,9 @@ as the owner, and can call every route, also the ones that the command
     addresses is refused, with one line that names the settings
     `server.hosts` and `server.public_url`. The line is what the user
     reads, so the tests hold it to one line that names both settings.
-  - A request with side effects uses any method but GET, HEAD and
-    OPTIONS. Where a browser's request with side effects carries an
-    `Origin`, the `Origin` must be one of the same addresses, or the server
+  - An unsafe method is any method but GET, HEAD and OPTIONS. Where a
+    browser's request with an unsafe method carries an `Origin`, the
+    `Origin` must be one of the same addresses, or the server
     refuses it. A request without an `Origin` passes, and a command sends
     none (owner, 2026-12-15).
   - So a page of another site can post nothing to the server, and a site
@@ -133,11 +133,11 @@ one, and no more than this:
   addresses, such as the loopback name with katai's port. A `Host` without
   a port names its host on port 80 and on port 443, because the server
   cannot tell which scheme a proxy in front of it serves. Behind either
-  proxy, a request with side effects from katai's page passes where the
+  proxy, a request with an unsafe method from katai's page passes where the
   page's `Origin` is the address of `public_url`, or where the proxy
   drops the `Origin`.
 - A page of katai that sets the referrer policy `no-referrer` would make
-  the browser send `Origin: null` with its own requests with side effects,
+  the browser send `Origin: null` with its own requests with unsafe methods,
   which the server refuses. katai serves no page yet. That was read in
   the Fetch standard and not run.
 - The check of `Origin` rests on browsers that send it with every request

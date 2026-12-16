@@ -103,7 +103,7 @@ One server per user serves every repository, unit and session of that user
   more familiar with YAML and all my
   applications use that" (owner, 2026-12-08).
 
-  The server answers only at its own addresses, a host and a port each:
+  The server allows only its own hosts, a host and a port each:
   the loopback names (`localhost`, `127.0.0.1` and `[::1]`), the address
   of `bind` and each name of `hosts` on
   the port that it bound, and the host and port of `public_url` (owner,
@@ -116,15 +116,16 @@ One server per user serves every repository, unit and session of that user
   asked for both: the settings lie in a file at one place, and "these
   things should be configurable through UI as well" (owner, 2026-12-08).
   A page of the web shows `bind`, `public_url` and `hosts` and changes
-  them. The page sends the keys that the owner changed and, for each of
-  them, the value that it showed. The server reads the file again under the
-  file's lock
+  them. A change is a compare-and-set: the page sends the keys that the
+  owner changed and, for each of them, the expected value, the one that it
+  showed. The server reads the file again under the file's lock
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
   changes those keys and keeps the rest with its comments, and writes the
-  file whole. A test pins that the comments stay
+  file atomically. A test pins that the comments stay
   ([0002](0002-the-program-is-written-in-rust.md)).
-  Where a key that the page changes was changed in the file meanwhile,
-  as by the owner in a terminal, it writes nothing and shows both values.
+  Where the value of a key in the file differs from the expected value,
+  as after an edit by the owner in a terminal, the change is a conflict:
+  the server writes nothing and the page shows both values.
   - A change of `public_url` or of `hosts` through the page holds at
     once, because the page gives the server the new addresses when it
     writes the file. An edit of the file in a terminal holds from the next
@@ -137,23 +138,23 @@ One server per user serves every repository, unit and session of that user
     own request came.
   - A file that is no YAML, or that holds a known key with a value of the
     wrong kind, is refused whole. The read fails with one line that names
-    the file and the line of the mistake and, for a key, names the key and
+    the file and the line of the parse error and, for a key, names the key and
     what was expected. The command that read the
     settings, such as the start of the server, then stops (owner,
     2026-12-11).
-  - A key that the program does not know is a mistake too, at the top of
+  - A key that the program does not know is a parse error too, at the top of
     the file and inside `server`, so that a misspelled key does not pass
     without effect (owner, 2026-12-11).
   - The file holds only the keys that the user set. A default is never
     written, so that a later default reaches every user who did not set
     the key, and a change can take a key out again (owner, 2026-12-11).
   - A list in the settings holds each entry once, and a name twice in
-    `hosts` is a mistake. This is revisited when a list needs an entry
+    `hosts` is a parse error. This is revisited when a list needs an entry
     twice (owner, 2026-12-11).
   - The host of `public_url` is an address of katai on the port of
     `public_url` (owner, 2026-12-15). Listing it in `hosts` as well is no
-    mistake (owner, 2026-12-11), and katai then also answers under that
-    host on the port that it bound.
+    mistake (owner, 2026-12-11), and katai then also allows that host on
+    the port that it bound.
   - Where the settings file is a symbolic link, as into a folder of
     dotfiles, the read and the write use the file that the link points
     to, and the link stays (owner, 2026-12-11).
@@ -171,7 +172,7 @@ One server per user serves every repository, unit and session of that user
   the command asks the loopback one. Where no server of its data folder
   answers there and the lock is held, a server runs at another address,
   as after a change of `bind` that holds from the next start. The command
-  then asks the address that the server's record names. The answer names the data
+  then asks the address that the server's record names. The response names the data
   folder and the version of the server, so a command knows that the
   listener is this user's katai, and no other program on that port.
 - **What the server holds in memory.** The state, which it builds from the
@@ -235,7 +236,7 @@ One server per user serves every repository, unit and session of that user
 
 - A read of the settings file on each request, so that an edit in a
   terminal holds at once. Rejected by the owner (2026-12-15): it adds a
-  read per request and a rule for a file with a mistake, and the page,
+  read per request and a rule for a file with a parse error, and the page,
   which is the only way to change the settings while the server runs,
   gives the server the new addresses itself.
 - A server that the first command starts in the background, which the
@@ -331,7 +332,7 @@ One server per user serves every repository, unit and session of that user
   which this record held first. The owner replaced it by the API version
   in the path of the routes: "i feel, however, that "just" using api
   versions is much more common" (owner, 2026-12-15).
-- An unversioned greeting, `/api/hello`, whose answer lists the API
+- An unversioned greeting, `/api/hello`, whose response lists the API
   versions that the server serves, which the session recommended. Rejected
   by the owner, who picked "Greeting versioned too", because "servers
   will - likely - never drop old versions, but instead provide backwards
@@ -342,7 +343,7 @@ One server per user serves every repository, unit and session of that user
   recommended. Rejected by the owner: "there's no reason for a client not
   to send the version of the command/api it thinks it's using" (owner,
   2026-12-14).
-- A command that trusts the greeting's answer alone and never tests the
+- A command that trusts the greeting's response alone and never tests the
   lock. Rejected by the owner, who picked "As the record says"
   (2026-12-14): a record stays after its server stops, and only a held
   lock says that its address may answer.

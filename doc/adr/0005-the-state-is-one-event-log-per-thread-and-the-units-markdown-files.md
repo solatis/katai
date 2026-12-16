@@ -109,10 +109,10 @@ forgotten at a restart is in the server's memory alone.
   can take the name of a field that katai adds.
 
   ```
-  {"id":"01a2553e-29b8-7...","at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e...","version":"2.1.345","effort":"medium"},"folder":"/Users/a/feed","katai":"0.1.0"},"files":[{"path":"messages/m-01a2553e-2010-7...-plan-review.md","size":2140,"sha256":"9f2c..."}],"data":{"run":"01a2553b-1c40-7...","message":"01a2553e-2010-7...","review":"01a2553e-1a90-7...","title":"The cursor of the feed"}}
-  {"id":"01a25549-5a80-7...","at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"katai":"0.1.0"},"files":[{"path":"messages/r-01a25549-5698-7....md","size":412,"sha256":"1b7e..."}],"data":{"reply":"01a25549-5698-7...","message":"01a2553e-2010-7...","decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}]}}
-  {"id":"01a25549-5e68-7...","at":"2026-12-08T10:53:21Z","kind":"reply_handed","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
-  {"id":"01a25549-6a20-7...","at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
+  {"id":"01a2553e-29b8-7...","at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e...","version":"2.1.345","effort":"medium"},"folder":"/Users/a/feed","katai_version":"0.1.0"},"files":[{"path":"messages/m-01a2553e-2010-7...-plan-review.md","size":2140,"sha256":"9f2c..."}],"data":{"run":"01a2553b-1c40-7...","message":"01a2553e-2010-7...","review":"01a2553e-1a90-7...","title":"The cursor of the feed"}}
+  {"id":"01a25549-5a80-7...","at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"katai_version":"0.1.0"},"files":[{"path":"messages/r-01a25549-5698-7....md","size":412,"sha256":"1b7e..."}],"data":{"reply":"01a25549-5698-7...","message":"01a2553e-2010-7...","decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}]}}
+  {"id":"01a25549-5e68-7...","at":"2026-12-08T10:53:21Z","kind":"reply_handed","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
+  {"id":"01a25549-6a20-7...","at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
   ```
 
 - **An event describes itself.** Under `meta`, a line of a thread's log
@@ -122,7 +122,8 @@ forgotten at a restart is in the server's memory alone.
   known the agent's version, its model and its reasoning effort. It
   names the folder that the session worked in, where one is known, and
   the version of katai that wrote it (owner, 2026-12-11). Every
-  line names katai's version. A line that names an agent always names
+  line names katai's version, under the key `katai_version` (owner,
+  2026-12-16). A line that names an agent always names
   the agent's name and the session's id, and the rest may be absent.
   - An event that names no model or effort says nothing new of them, and the
     state takes them from the last event of that session that named them.
@@ -182,8 +183,8 @@ forgotten at a restart is in the server's memory alone.
   be written in two places at once. A command writes a second event only
   where each stands by itself:
   - The first that the program sees of a session or of a repository, and a
-    change of how a session is reached, is an event of the log without a
-    thread, written before the event of the thread. A crash between the
+    change of how a session is reached, is an event of the root log,
+    written before the event of the thread. A crash between the
     two leaves a session that is known and has done nothing.
   - A reply that a command prints for the session that holds the thread
     is read by an event after the print
@@ -251,14 +252,15 @@ forgotten at a restart is in the server's memory alone.
   event, and the server answers. So "sent" on the owner's page means that
   the reply is on the disk. A reply is given to an adapter only after
   that.
-- **Where a write or its sync fails**, the log's writer cuts the log back
+- **Where a write or its sync fails**, the log's writer truncates the log
   to the offset that was last synced, in the same blocking call, before it
   answers, because after a failed sync only that offset is known to be on the
-  disk. Where that cut fails, the writer takes no further event for the
-  log until a cut at its next event succeeds, and at the stop it tries
-  the cut once more and names the log in a warning where it fails. So a
-  line of the failed write stays on the disk only for the time of that
-  call, or, where the cut failed, until the log's next event or the stop.
+  disk. Where that truncation fails, the writer takes no further event for
+  the log until a truncation at its next event succeeds, and at the stop it
+  tries the truncation once more and names the log in a warning where it
+  fails. So a line of the failed write stays on the disk only for the time
+  of that call, or, where the truncation failed, until the log's next event
+  or the stop.
   A kill, a closed console or a crash in that time leaves it without a
   warning, and the next start reads that whole line as an event. A send
   that is repeated then finds it by the mark of its form, or finds none,
@@ -266,13 +268,14 @@ forgotten at a restart is in the server's memory alone.
 - **Applying an event does nothing but change the state.** It writes no
   file, answers nobody and gives nothing to an adapter. The check of a
   command, the files, the answer and the delivery stand outside it.
-- **The state is a projection of the logs.** Each log has a projection,
-  which knows how far it has read. It reads the whole lines after that
-  point from the log's file, applies each event through the one function
-  that applies an event, and moves past them. At its start the server
-  catches each projection up from the first line of its log. It opens a
-  log for writes only once its projection has caught up, and it binds no
-  address and takes no command until every projection has caught up.
+- **The state is a projection of the logs.** Each log has a cursor,
+  which knows how far its state has read the log. A read takes the whole
+  lines after the cursor's offset from the log's file, applies each event
+  through the one function that applies an event, and moves the cursor
+  past them. At its start the server catches each log's cursor up from the
+  first line of the log. It opens a log for writes only once its cursor
+  has caught up, and it binds no address and takes no command until every
+  cursor has caught up.
   After an append the same read takes the new line, so every event
   reaches the state from its log on the disk, and the code that replays
   runs at every start and at every write (owner, 2026-12-14). A fix of
@@ -301,7 +304,7 @@ forgotten at a restart is in the server's memory alone.
   is quiet, every given reply is queued, and a refused reply waits again
   for its session.
 - **The end of a log that has no line feed**, because the server ended
-  while it wrote, is cut out of the file at the next start, and the server
+  while it wrote, is truncated off the file at the next start, and the server
   says where and how much. Any line that ends with its line feed and
   cannot be read, also the last one, makes its thread unreadable:
   the server names the file and the line, shows the thread as damaged,
@@ -420,7 +423,7 @@ forgotten at a restart is in the server's memory alone.
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The form
   keeps the mark of that draft, so the send removes both.
 - **A file that the program writes is written whole or not at all.** It
-  writes a file beside its place and renames it, so no reader meets half
+  writes a file beside its target path and renames it, so no reader meets half
   a reply. A log is the one file that it appends to. A file that is read,
   changed and written back is changed under a lock. The change takes
   the operating system's lock on a lock file beside the file, which is
@@ -684,6 +687,10 @@ forgotten at a restart is in the server's memory alone.
 - A start that reads every log once, and a write that applies its event
   to the state beside the append, which this record held. Rejected by the
   owner (2026-12-14): two paths lead into the state.
+- The key `katai` for katai's version under `meta`, with the field
+  `katai_version` in the program mapped onto it. Rejected by the owner
+  (2026-12-16): one name with no mapping. Logs written before that day
+  name the old key and no longer read, which no user meets yet.
 
 ## Consequences
 
@@ -742,7 +749,7 @@ forgotten at a restart is in the server's memory alone.
   names a file that is already there.
 - The tests of the log run on real files in a temporary folder, and
   curated logs in the repository show the named cases, such as a log that
-  was cut in the middle of a line (owner, 2026-12-11). A write or a sync
+  was truncated in the middle of a line (owner, 2026-12-11). A write or a sync
   that fails while the program runs has no test (owner, 2026-12-11).
 - **A copy of the data folder is right only where nothing wrote while it
   was made**: the server stopped and no session at work, or a snapshot of
@@ -759,7 +766,7 @@ forgotten at a restart is in the server's memory alone.
 - **On Windows** a log is the same file as on every other system: a line
   ends with a line feed alone, and a path that an event names has forward
   slashes. A rename onto a file that another program holds open fails on
-  Windows. A file that is written beside its place and renamed, such as
+  Windows. A file that is written beside its target path and renamed, such as
   the settings file, is therefore not written where the rename failed,
   and the change that wrote it fails. A log is never renamed. A test that
   holds a file open and renames onto it runs on Windows in CI.
