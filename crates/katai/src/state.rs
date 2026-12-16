@@ -7,7 +7,8 @@
 //! copy of only what it asks. The server's start is one call of
 //! `load_logs`, which catches each log up from its first line and opens it
 //! for writes. `load_thread` does this for one thread, at the start and at
-//! a thread's first event in a running server.
+//! a thread's first event in a running server, before that event is
+//! written.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -137,8 +138,8 @@ impl Folds for ThreadLog {
 }
 
 /// Returns the number that the next thread of `repository` asks for: one
-/// more than the highest of the `known` threads, standing or damaged, and 1
-/// for a repository without a thread.
+/// more than the highest of the `known` threads, the standing ones and the
+/// damaged ones, and 1 for a repository without a thread.
 pub fn next_thread_number<'a>(
     known: impl IntoIterator<Item = &'a ThreadKey>,
     repository: &str,
@@ -194,16 +195,18 @@ impl Error for StateError {
 
 /// Takes the number of a new thread of `repository` by making its folder,
 /// and returns the thread's key, whose folder `thread_folder` names. The
-/// number starts after the highest of the `known` threads. A folder that is
-/// already there keeps its number. That holds also for a folder that no
-/// known thread names, which a claim leaves when the program ends before
-/// the thread's first event. Fails with `Folders`, as `claim_thread_folder`
-/// does.
+/// number starts after the highest of the `known` threads, and the claim
+/// skips a number whose folder is already there. That holds also for a
+/// folder that no known thread names, which a claim leaves when the program
+/// ends before the thread's first event. Fails with `Folders`, as
+/// `claim_thread_folder` does.
 pub fn claim_thread<'a>(
     data_folder: &Path,
     known: impl IntoIterator<Item = &'a ThreadKey>,
     repository: &str,
 ) -> Result<ThreadKey, StateError> {
+    // The claim also returns the folder that it made, which `thread_folder`
+    // gives again from the key.
     let (number, _) = claim_thread_folder(
         &threads_folder(data_folder, repository),
         next_thread_number(known, repository),
@@ -287,8 +290,9 @@ pub struct LoadedLog<L: Folds> {
 }
 
 /// Opens the log of the projection `p` for writes at the offset that `p`
-/// reached, and returns it with `p` and its state `s`, and with the cut.
-/// Fails as `open_log` does.
+/// reached, and returns it with `p` and its state `s`, and with what the
+/// open cut after that offset, or `None` where nothing followed it. Fails
+/// as `open_log` does.
 pub(crate) fn open_caught_up<L: Folds>(
     p: Projection<L>,
     s: L::State,
@@ -341,9 +345,11 @@ fn missing_at(place: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileOf> {
 
 /// A thread as the start or the running server holds it: standing, with
 /// what it holds, or damaged, with the error that damaged it. A damaged
-/// thread takes no command (ADR-5). While the server runs, a standing
-/// thread holds the handles of its log, whose events may start no thread
-/// yet, as after a claim or a first event that failed.
+/// thread takes no command (ADR-5). At the start a standing thread holds
+/// its loaded log, whose events started it. While the server runs, a
+/// standing thread holds the handles of its log's tasks. Its log may then
+/// hold no event that starts it, as after a claim or a first event that
+/// failed.
 #[derive(Debug)]
 pub enum StandingOrDamaged<T> {
     Standing(T),
@@ -481,16 +487,18 @@ fn with_thread(
                 },
             ..
         } => return Err(StateError::NewerVersion { thread: t, source }),
-        // An unknown kind, a version below the first, and a log that cannot
-        // be cut or opened damage the thread as well. ADR-5 stops a start
-        // only for a newer version of a kind, and says why there. The files
+        // Any other failure damages this thread alone: an unknown kind, a
+        // version below the first, and a log that cannot be cut or opened.
+        // ADR-5 stops a start only for a newer version of a kind, so that
+        // the user runs the newer katai, which reads the thread. The files
         // that a read found missing are still reported.
         FoundThread::Failed { error, missing } => {
             l.threads.insert(t, StandingOrDamaged::Damaged(error));
             (None, missing)
         }
         // A log whose events start no thread, as one that was cut back to
-        // nothing, is closed, and the start reports its folder.
+        // nothing, is closed when this arm drops it, and the start reports
+        // its folder.
         FoundThread::Loaded { log, cut, missing } => {
             if log.state.is_some() {
                 l.threads.insert(t, StandingOrDamaged::Standing(log));
@@ -515,7 +523,8 @@ fn with_thread(
 /// end, so a second call on the same files writes nothing.
 ///
 /// Fails with `RootLog` where the root log cannot be read or opened for
-/// writes. Fails with `NewerVersion` where a thread's log has a line that
+/// writes, or the data folder that holds it cannot be made. Fails with
+/// `NewerVersion` where a thread's log has a line that
 /// cannot be read, and the first such line names a version of its kind
 /// that only a newer katai knows. Fails with `Folders` where the threads
 /// cannot be listed.
@@ -525,7 +534,9 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
     // drops only what no projection applied.
     //
     // 1. We catch the root log's projection up. A line that cannot be read
-    //    there ends the call, as ADR-5 rules for that log.
+    //    there ends the call, as ADR-5 rules for that log. A root log that
+    //    is not there reads as one without lines, so the read can come
+    //    before its folder is made.
     // 2. We open the root log for writes at the projection's offset, which
     //    cuts an unfinished end. The first start of a user finds no data
     //    folder, so we make it first, and the log is the first file in it.
