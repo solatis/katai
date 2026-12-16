@@ -10,10 +10,13 @@ pub trait Adapter {
     /// Returns the agent's name in an event, as `claude-code`.
     fn name(&self) -> &'static str;
 
-    /// Returns the variable that holds the id of the main session in each
-    /// shell command of the agent's sessions and of their subagents.
+    /// Returns the variable that holds the session's id in each shell
+    /// command of the agent. In a subagent's command it holds the id of the
+    /// main session, the one that the user started and that started the
+    /// subagent.
     fn session_variable(&self) -> &'static str;
 }
 
-/// Every adapter, in the order in which a command reads their variables.
+/// Every adapter. A command that finds the variables of several agents
+/// names them in this order.
 pub const ADAPTERS: [&dyn Adapter; 2] = [&claude_code::ClaudeCode, &codex::Codex];
