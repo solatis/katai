@@ -34,7 +34,7 @@ pub struct Damage {
 pub type Load<L> = Box<dyn FnOnce() -> Result<Loaded<L>, Damage> + Send>;
 
 /// The file of a writer: open, not loaded yet with its load and the
-/// handover to its projection, owed a cut after a cut that failed, or
+/// handover to its projection task, owed a cut after a cut that failed, or
 /// damaged by a load that could not read the log.
 pub enum WriterFile<L: Folds> {
     Open(OpenLog<L>),
@@ -59,11 +59,11 @@ fn thread_of<L: Folds>(log: &L) -> ThreadKey {
 /// open log as it is; runs the load of a `NotLoaded` log, publishes the
 /// offset reached on `synced`, hands the projection and its state over,
 /// waits on `folded` until the projection holds them, and keeps the cut and
-/// the missing files in `warnings`; cuts and opens a
-/// log that is `CutOwed` at the synced offset. Fails, with the file for the
-/// next message, with `ThreadDamaged` where the log is damaged or its load
-/// failed, keeping that load's error and missing files in `warnings`, and
-/// with `Append` where the cut failed.
+/// the missing files in `warnings`; cuts and opens a log that is `CutOwed`
+/// at the synced offset. Fails with `ThreadDamaged` where the log is
+/// damaged or its load failed, and keeps that load's error and missing
+/// files in `warnings`. Fails with `Append` where the cut failed. A failure
+/// comes with the file that the next message starts from.
 async fn bring_into_use<L: Folds>(
     place: &Path,
     log: &L,
@@ -103,13 +103,16 @@ async fn bring_into_use<L: Folds>(
                 // handover, so the projection reads nothing more until the
                 // next write is synced.
                 synced.send_replace(open.end());
-                // A projection that is gone fails the wait for the
-                // projection that follows with `Stopped`, so the dropped
-                // send and the failed wait need no word here.
+                // Only a panic ends the projection before the writer, and a
+                // panic stops the server. The write may then still go ahead,
+                // and its caller's wait for the projection fails with
+                // `Stopped`, so the dropped send and the failed wait need no
+                // word here.
                 handover.send((l.projection, l.state)).ok();
                 // The projection publishes once it holds what was handed
-                // over. Only then may the writer write, so that no fold of
-                // the projection runs while a line is written.
+                // over, and it publishes nothing before, so this change is
+                // that publish. Only then may the writer write, so that no
+                // fold of the projection runs while a line is written.
                 folded.changed().await.ok();
                 Ok(open)
             }
@@ -149,10 +152,13 @@ async fn wait_for_projection(
     }
     // The projection reads only when the synced offset is published, so
     // the publish of the same offset is the one way to make it try again.
-    // `wait_for` marked the failure as seen, so `changed` waits for the
-    // publish of that read.
+    // One more read tells a failure that passed from one that stands, and
+    // the caller learns of a standing one at once. `wait_for` marked the
+    // failure as seen, so `changed` waits for the publish of that read.
     synced.send_replace(target);
     folded.changed().await.map_err(|_| AppendError::Stopped)?;
+    // A read with no failure went to the end of the file, which is the
+    // synced offset, so it reached `target`.
     match &folded.borrow_and_update().failed {
         None => Ok(()),
         Some(e) => Err(AppendError::Read(e.clone())),
@@ -207,8 +213,8 @@ async fn serve_append<L: Folds>(
     //    the log back to the synced offset in the same call, before any
     //    reply. After a failed sync only that offset is known to be on the
     //    disk. A failure replies `Append`.
-    // 5. We publish the new end as synced, and reply with the event and
-    //    that end.
+    // 5. We publish the new end, so that the projection reads the line,
+    //    and reply.
 
     // 1. bring the file into use
     let open =
@@ -239,6 +245,8 @@ async fn serve_append<L: Folds>(
     };
 
     // 4. write and sync, or cut back
+    // The open log's end is the synced offset, because the writer
+    // publishes each end that it reaches.
     let (place, log, synced) = (place.to_path_buf(), log.clone(), open.end());
     let written = run_blocking(move || write_or_cut_back(write, open, &place, log, synced)).await;
     let (open, recorded) = match written {
