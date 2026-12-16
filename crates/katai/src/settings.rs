@@ -286,7 +286,8 @@ pub enum SettingsError {
     },
     /// The text that a change would write does not read as settings.
     /// Nothing was written. The error carries `text`, what katai made, as
-    /// the value that caused it, and its line leaves the text out.
+    /// the value that caused it, and its one-line message leaves the text
+    /// out.
     RoundTripFailed {
         file: PathBuf,
         text: String,
