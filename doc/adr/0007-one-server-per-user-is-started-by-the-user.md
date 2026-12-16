@@ -106,8 +106,9 @@ One server per user serves every repository, unit and session of that user
   The server answers only at its own addresses, a host and a port each:
   the loopback names (`localhost`, `127.0.0.1` and `[::1]`), the address
   of `bind` and each name of `hosts` on
-  the port that it bound, and the host and port of `public_url`
-  ([0015](0015-whoever-reaches-the-server-is-trusted.md)). katai prescribes no proxy and no tunnel. A proxy in front of the loopback
+  the port that it bound, and the host and port of `public_url` (owner,
+  2026-12-15) ([0015](0015-whoever-reaches-the-server-is-trusted.md)).
+  katai prescribes no proxy and no tunnel. A proxy in front of the loopback
   port, a bind to an address of a private network, and a tunnel are each
   the user's own setup, and the overview names what each needs.
 
@@ -128,8 +129,6 @@ One server per user serves every repository, unit and session of that user
     once, because the page gives the server the new addresses when it
     writes the file. An edit of the file in a terminal holds from the next
     start of the server, which reads the file only at its start (owner,
-    2026-12-15). The page brings the code that says which key holds at
-    once and which at the next start, and no code says it before (owner,
     2026-12-15).
   - A change of `bind` holds from the next start of the server, and the
     page says so, because a new address can cut off the device that
@@ -152,9 +151,9 @@ One server per user serves every repository, unit and session of that user
     `hosts` is a mistake. This is revisited when a list needs an entry
     twice (owner, 2026-12-11).
   - The host of `public_url` is an address of katai on the port of
-    `public_url`. Listing it in `hosts` as well is no mistake, and katai
-    then also answers under that host on the port that it bound (owner,
-    2026-12-11).
+    `public_url` (owner, 2026-12-15). Listing it in `hosts` as well is no
+    mistake (owner, 2026-12-11), and katai then also answers under that
+    host on the port that it bound.
   - Where the settings file is a symbolic link, as into a folder of
     dotfiles, the read and the write use the file that the link points
     to, and the link stays (owner, 2026-12-11).
@@ -237,9 +236,8 @@ One server per user serves every repository, unit and session of that user
 - A read of the settings file on each request, so that an edit in a
   terminal holds at once. Rejected by the owner (2026-12-15): it adds a
   read per request and a rule for a file with a mistake, and the page,
-  the only way to change the settings while the server runs, updates the
-  addresses that the server answers at itself. So an edit in a terminal
-  holds from the next start.
+  which is the only way to change the settings while the server runs,
+  gives the server the new addresses itself.
 - A server that the first command starts in the background, which the
   owner pictured first and this record held until the audit: "For now,
   just the first command" (owner, 2026-12-08). He gave it up
@@ -351,6 +349,8 @@ One server per user serves every repository, unit and session of that user
 
 ## Consequences
 
+- No code says which key holds at once and which at the next start. The
+  page brings that code with its first caller (owner, 2026-12-15).
 - On macOS katai keeps a YAML file in `~/Library/Preferences`, where Apple
   keeps the property lists of its own settings system.
 - An older katai refuses a settings file into which a newer one wrote a
