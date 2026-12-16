@@ -745,9 +745,10 @@ pub fn read_from(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersErr
     // reader sees the old file or the new one (ADR-5). A log grows at its
     // end, and its reader stops before a line without its line feed. In the
     // server each log has a writer task, which writes and truncates it, and
-    // a projection task, which reads it. The writer truncates only bytes
-    // that the projection has not read, and only once the projection has
-    // applied every synced line and runs no read. So a reader never meets a
+    // a projection task, which reads its lines and applies each to the
+    // log's state. The writer truncates only bytes that the projection has
+    // not read, and only once the projection has applied every line that
+    // the writer synced and runs no read. So a reader never meets a
     // truncation.
     let unreadable = |source| FoldersError::Unreadable {
         path: path.to_path_buf(),
