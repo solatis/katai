@@ -437,7 +437,10 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
     // 5. append while the cut still fails
     let still = rt.block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()));
     assert!(
-        matches!(still, Err(AppendError::Append(LogError::NotCut { .. }))),
+        matches!(
+            still,
+            Err(AppendError::Append(LogError::NotTruncated { .. }))
+        ),
         "{still:?}"
     );
     assert_eq!(

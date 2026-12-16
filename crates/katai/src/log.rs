@@ -1,16 +1,16 @@
 //! The log of events: one line per event in `events.jsonl`, the read of
 //! the whole lines after an offset, the open of a log for writes, which
-//! cuts what follows the offset it is given, and the append of an event
+//! truncates the log at the offset it is given, and the append of an event
 //! after its files. At a load, that offset ends the last line that was
-//! read, so the open cuts an unfinished end, which a crash in the middle of
-//! a write leaves after the last line feed. After a failed write, the
-//! log's writer task in the server opens it at the offset that was last
-//! synced, so the open may cut
-//! a whole line whose sync failed. The read names a line that it cannot
-//! read, and a file that an event names and that is gone.
+//! read, so the open truncates an unfinished end, which a crash in the
+//! middle of a write leaves after the last line feed. After a failed write,
+//! the log's writer task in the server opens it at the offset that was last
+//! synced, so the open may truncate a whole line whose sync failed. The
+//! read names a line that it cannot read, and a file that an event names
+//! and that is gone.
 //!
 //! Only the server writes a log, one server at a time (ADR-7), and in the
-//! server only the writer task of a log appends to it and cuts it, one
+//! server only the writer task of a log appends to it and truncates it, one
 //! message at a time, so neither takes a lock (ADR-17).
 
 use std::error::Error;
@@ -53,8 +53,8 @@ pub enum LogError {
     /// The log's file could not be opened or made, or a log without an
     /// event could not be synced or its folder flushed.
     NotOpened { place: PathBuf, source: io::Error },
-    /// What follows the offset could not be cut out of the file.
-    NotCut { place: PathBuf, source: io::Error },
+    /// The log's file could not be truncated at the offset.
+    NotTruncated { place: PathBuf, source: io::Error },
     /// The event could not be written as a line. No kind of `Event`
     /// reaches this, because each is a struct of texts, numbers and
     /// options, all of which JSON writes. A kind that is added with a
@@ -69,11 +69,11 @@ pub enum LogError {
     PlaceTaken { place: PathBuf },
     /// The line could not be appended or synced. The log may hold a part
     /// of it, or the whole line where only the sync failed. The log's
-    /// writer then cuts the log back to the offset that was last synced, in
-    /// the same blocking call, and the line is gone (ADR-5). Where that cut
-    /// fails, the writer tries it again at its next message and at the stop
-    /// of the server, which names the log where it fails once more. A
-    /// program that ends before then leaves the line.
+    /// writer then truncates the log to the offset that was last synced, in
+    /// the same blocking call, and the line is gone (ADR-5). Where that
+    /// truncation fails, the writer tries it again at its next message and
+    /// at the stop of the server, which names the log where it fails once
+    /// more. A program that ends before then leaves the line.
     NotAppended {
         place: PathBuf,
         id: EventId,
@@ -97,9 +97,9 @@ impl fmt::Display for LogError {
             Self::NotOpened { place, source } => {
                 write!(f, "cannot open the log {}: {source}", place.display())
             }
-            Self::NotCut { place, source } => write!(
+            Self::NotTruncated { place, source } => write!(
                 f,
-                "cannot cut what follows the last line that is kept out of the log {}: {source}",
+                "cannot truncate the log {} after its last whole line: {source}",
                 place.display()
             ),
             Self::NotEncoded {
@@ -131,7 +131,7 @@ impl Error for LogError {
             Self::Folders(e) => Some(e),
             Self::UnreadableLine { source, .. } => Some(source),
             Self::NotOpened { source, .. }
-            | Self::NotCut { source, .. }
+            | Self::NotTruncated { source, .. }
             | Self::NotAppended { source, .. } => Some(source),
             Self::NotEncoded { source, .. } => Some(source),
             Self::PlaceTaken { .. } => None,
@@ -143,7 +143,7 @@ impl Error for LogError {
 /// which kinds `append` takes. Only `open_log` makes one, and `append`
 /// gives it back only after a line that is on the disk, so a log whose
 /// write failed takes no event until it was opened again at the end of its
-/// last synced line, which cuts what follows (ADR-5).
+/// last synced line, which truncates the log there (ADR-5).
 #[derive(Debug)]
 pub struct OpenLog<L> {
     place: PathBuf,
@@ -154,12 +154,12 @@ pub struct OpenLog<L> {
     end: u64,
 }
 
-/// What follows the offset that a log was opened at, cut out of the file:
-/// where it began, in bytes from the start, and how many bytes it had. At
-/// a load it is an end without a line feed. After a failed write it may
+/// What an open truncated off the end of a log: the offset that the log
+/// now ends at, in bytes from the start, and how many bytes followed it.
+/// At a load it is an end without a line feed. After a failed write it may
 /// hold a whole line.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Cut {
+pub struct Truncation {
     pub offset: u64,
     pub length: u64,
 }
@@ -296,22 +296,22 @@ pub fn read_after<L: Log>(
     })
 }
 
-/// Shortens the log at `place` to `length` bytes and has the system write
-/// that to the disk. Fails with `NotCut`.
-fn cut_end(place: &Path, length: u64) -> Result<(), LogError> {
-    let not_cut = |source| LogError::NotCut {
+/// Truncates the log at `place` to `length` bytes and has the system write
+/// that to the disk. Fails with `NotTruncated`.
+fn truncate_file(place: &Path, length: u64) -> Result<(), LogError> {
+    let not_truncated = |source| LogError::NotTruncated {
         place: place.to_path_buf(),
         source,
     };
-    // The cut has a handle of its own, opened to write, because `set_len`
-    // needs a file that is opened for writing. The handle that the log
-    // keeps is opened only to append.
+    // The truncation has a handle of its own, opened to write, because
+    // `set_len` needs a file that is opened for writing. The handle that
+    // the log keeps is opened only to append.
     let file = OpenOptions::new()
         .write(true)
         .open(place)
-        .map_err(not_cut)?;
-    file.set_len(length).map_err(not_cut)?;
-    file.sync_all().map_err(not_cut)
+        .map_err(not_truncated)?;
+    file.set_len(length).map_err(not_truncated)?;
+    file.sync_all().map_err(not_truncated)
 }
 
 /// Opens the log at `place` to append, and makes it where it is not
@@ -343,17 +343,17 @@ fn open_to_append(place: &Path, holds_no_event: bool) -> Result<File, LogError> 
     Ok(file)
 }
 
-/// Cuts what follows `offset` out of the log at `place` and returns the
-/// cut, or `None` where nothing follows it or no file is there. Fails with
-/// `NotCut`.
-fn cut_after(place: &Path, offset: u64) -> Result<Option<Cut>, LogError> {
+/// Truncates the log at `place` at `offset` and returns the truncation, or
+/// `None` where nothing follows the offset or no file is there. Fails with
+/// `NotTruncated`.
+fn truncate_after(place: &Path, offset: u64) -> Result<Option<Truncation>, LogError> {
     let length = match fs::metadata(place) {
         Ok(m) => m.len(),
-        // A file that is not there has nothing to cut, and the open for
+        // A file that is not there has nothing to truncate, and the open for
         // writes makes it.
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(source) => {
-            return Err(LogError::NotCut {
+            return Err(LogError::NotTruncated {
                 place: place.to_path_buf(),
                 source,
             });
@@ -362,30 +362,31 @@ fn cut_after(place: &Path, offset: u64) -> Result<Option<Cut>, LogError> {
     // Where nothing follows the offset, as in a log whose last line ends
     // with its line feed, the file is not written, so a second start of the
     // server changes no file. Only a file that someone shortened after the
-    // read is shorter than the offset, and it has nothing to cut either.
+    // read is shorter than the offset, and it has nothing to truncate
+    // either.
     if length <= offset {
         return Ok(None);
     }
-    cut_end(place, offset)?;
-    Ok(Some(Cut {
+    truncate_file(place, offset)?;
+    Ok(Some(Truncation {
         offset,
         length: length - offset,
     }))
 }
 
-/// Opens the log `log` at `place`, whose folder exists, for writes: cuts
-/// what follows `offset`, the offset after the last whole line that a load
-/// read, or the offset that the log's writer last synced, and returns the
-/// log for the next event with the cut. A log that is not there is made.
-/// Fails with `NotCut` or `NotOpened`.
+/// Opens the log `log` at `place`, whose folder exists, for writes:
+/// truncates it at `offset`, the offset after the last whole line that a
+/// load read, or the offset that the log's writer last synced, and returns
+/// the log for the next event with the truncation. A log that is not there
+/// is made. Fails with `NotTruncated` or `NotOpened`.
 pub fn open_log<L: Log>(
     place: &Path,
     log: L,
     offset: u64,
-) -> Result<(OpenLog<L>, Option<Cut>), LogError> {
-    // We cut what follows the offset, and then open the log to append.
+) -> Result<(OpenLog<L>, Option<Truncation>), LogError> {
+    // We truncate the log at the offset, and then open it to append.
     //
-    // 1. We cut what follows `offset` out of the file: the end without a
+    // 1. We truncate the file at `offset`, which drops the end without a
     //    line feed that a load stopped before, or what a failed write left
     //    after the synced offset. The server never answered for that
     //    event, so nothing relied on it (ADR-5).
@@ -394,8 +395,8 @@ pub fn open_log<L: Log>(
     //    its number. The open makes no folder, so for a log whose folder
     //    is missing it fails with `NotOpened`.
 
-    // 1. cut after the offset
-    let cut = cut_after(place, offset)?;
+    // 1. truncate at the offset
+    let truncation = truncate_after(place, offset)?;
 
     // 2. open to append
     // An offset of 0 means that the log keeps no whole line, so it holds no
@@ -409,7 +410,7 @@ pub fn open_log<L: Log>(
         // shorter than the offset, and its end then lies past its length.
         end: offset,
     };
-    Ok((open, cut))
+    Ok((open, truncation))
 }
 
 /// Writes the file `f` below `folder` and returns how its event names it:
@@ -504,7 +505,7 @@ impl<L: Log> OpenLog<L> {
         // 3. We append the whole line and have the system write the log to
         //    the disk, and only then move the log's end past the line. A
         //    crash in this step leaves a part of the line, which the next
-        //    open cuts.
+        //    open truncates.
         // 4. We give the log back. An earlier step that fails drops the
         //    log, so no event follows a line that may be half written.
 

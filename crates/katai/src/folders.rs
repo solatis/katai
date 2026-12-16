@@ -744,10 +744,11 @@ pub fn read_from(place: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersEr
     // A read takes no lock. `write_whole` replaces a file by a rename, so a
     // reader sees the old file or the new one (ADR-5). A log grows at its
     // end, and its reader stops before a line without its line feed. In the
-    // server the log's writer task cuts only the bytes past the offset that
-    // its projection task may read, and only while no read of the
-    // projection runs, because the writer writes and cuts only once the
-    // projection has folded what is synced. So a reader never meets a cut.
+    // server the log's writer task truncates only the bytes past the offset
+    // that its projection task may read, and only while no read of the
+    // projection runs, because the writer writes and truncates only once
+    // the projection has folded what is synced. So a reader never meets a
+    // truncation.
     let unreadable = |source| FoldersError::Unreadable {
         place: place.to_path_buf(),
         source,

@@ -205,8 +205,8 @@ fn start_gives_one_warning_per_finding_of_the_logs() {
     // its place, and never the wording of the line.
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let data = f.data_folder();
-    // The root log was cut in the middle of its last line.
-    put_fixture("cut-mid-line.jsonl", &root_log_place(data));
+    // The root log was truncated in the middle of its last line.
+    put_fixture("truncated-mid-line.jsonl", &root_log_place(data));
     // The lines of `missing-file.jsonl` name thread 41, and a log whose
     // lines name another thread than its folder cannot be read, so it goes
     // into the folder of thread 41. It names `messages/gone.md`, which is
@@ -356,7 +356,7 @@ const WARNED_LOG: &str = "/data/repos/feed-518cce/threads/00001/events.jsonl";
 fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
     use crate::event::EventId;
     use crate::event::FilePath;
-    use crate::log::{Cut, MissingFile};
+    use crate::log::{MissingFile, Truncation};
     let place = PathBuf::from(WARNED_LOG);
     // `LogError` has no `Clone`, so each warning and each expected text
     // gets an error of its own.
@@ -366,7 +366,7 @@ fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
     };
     let cut = CutLog {
         place: place.clone(),
-        cut: Cut {
+        cut: Truncation {
             offset: 10,
             length: 3,
         },

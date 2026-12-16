@@ -54,19 +54,22 @@ fn place_of(data_folder: &Path, log: &AnyLog) -> PathBuf {
 fn read_and_open<L: Log>(
     place: &Path,
     log: L,
-) -> Result<(ReadLines, OpenLog<L>, Option<Cut>), LogError> {
+) -> Result<(ReadLines, OpenLog<L>, Option<Truncation>), LogError> {
     let read = read_after(place, &log, 0, 0)?;
-    let (open, cut) = open_log(place, log, read.offset)?;
-    Ok((read, open, cut))
+    let (open, truncation) = open_log(place, log, read.offset)?;
+    Ok((read, open, truncation))
 }
 
 /// Reads and opens whichever log `log` is, and returns its events and its
-/// cut.
-fn open_any(data_folder: &Path, log: &AnyLog) -> Result<(Vec<Recorded>, Option<Cut>), LogError> {
+/// truncation.
+fn open_any(
+    data_folder: &Path,
+    log: &AnyLog,
+) -> Result<(Vec<Recorded>, Option<Truncation>), LogError> {
     let place = place_of(data_folder, log);
     match log {
-        AnyLog::Root(l) => read_and_open(&place, l.clone()).map(|(r, _, cut)| (r.recorded, cut)),
-        AnyLog::Thread(l) => read_and_open(&place, l.clone()).map(|(r, _, cut)| (r.recorded, cut)),
+        AnyLog::Root(l) => read_and_open(&place, l.clone()).map(|(r, _, t)| (r.recorded, t)),
+        AnyLog::Thread(l) => read_and_open(&place, l.clone()).map(|(r, _, t)| (r.recorded, t)),
     }
 }
 
@@ -88,29 +91,30 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
 
     #[test]
-    fn a_log_cut_at_any_byte_gives_the_events_of_its_whole_lines_on_disk(
+    fn a_log_truncated_at_any_byte_gives_the_events_of_its_whole_lines_on_disk(
         (log, recorded) in a_log_and_its_recorded(0..MAX_EVENTS),
-        cut in any::<Index>(),
+        truncate_at in any::<Index>(),
     ) {
         // The test writes the lines of the drawn events up to a drawn byte
         // into the log's file, as a crash in the middle of a write leaves
         // it, and opens the log twice.
         //
         // 1. It works out from the drawn byte which lines are whole and
-        //    what the open has to cut.
+        //    what the open has to truncate.
         // 2. It writes the bytes up to the drawn byte into the log's file.
-        // 3. It opens the log and compares the events, the cut and the
-        //    file.
+        // 3. It opens the log and compares the events, the truncation and
+        //    the file.
         // 4. It opens the log again. The second open finds the log as the
-        //    first left it, so it reads the same events and cuts nothing.
+        //    first left it, so it reads the same events and truncates
+        //    nothing.
 
-        // 1. work out the whole lines and the cut
+        // 1. work out the whole lines and the truncation
         let lines: Vec<Vec<u8>> = recorded.iter().map(|r| r.to_line().unwrap()).collect();
         let bytes = lines.concat();
-        // The place is any byte from 0 to the length, both included, so an
-        // empty log and an uncut log are drawn too.
-        let place_of_cut = cut.index(bytes.len() + 1);
-        // A line is whole where it ends at or before the place. The test
+        // The offset is any byte from 0 to the length, both included, so
+        // an empty log and a log that ends with a whole line are drawn too.
+        let truncation_offset = truncate_at.index(bytes.len() + 1);
+        // A line is whole where it ends at or before the offset. The test
         // adds up the lengths of the lines that it wrote, and searches no
         // line feed.
         let mut end = 0;
@@ -118,31 +122,31 @@ proptest! {
             .iter()
             .take_while(|l| {
                 end += l.len();
-                end <= place_of_cut
+                end <= truncation_offset
             })
             .count();
         let whole_bytes: usize = lines[..whole_lines].iter().map(Vec::len).sum();
-        let expected_cut = (place_of_cut > whole_bytes).then(|| Cut {
+        let expected_truncation = (truncation_offset > whole_bytes).then(|| Truncation {
             offset: whole_bytes as u64,
-            length: (place_of_cut - whole_bytes) as u64,
+            length: (truncation_offset - whole_bytes) as u64,
         });
 
-        // 2. write the cut file
+        // 2. write the truncated file
         let tmp = TempDir::new().unwrap();
         let place = place_of(tmp.path(), &log);
         fs::create_dir_all(folder_of(&place)).unwrap();
-        fs::write(&place, &bytes[..place_of_cut]).unwrap();
+        fs::write(&place, &bytes[..truncation_offset]).unwrap();
 
         // 3. open and compare
-        let (events, cut) = open_any(tmp.path(), &log).unwrap();
+        let (events, truncation) = open_any(tmp.path(), &log).unwrap();
         prop_assert_eq!(&events[..], &recorded[..whole_lines]);
-        prop_assert_eq!(cut, expected_cut);
+        prop_assert_eq!(truncation, expected_truncation);
         prop_assert_eq!(fs::read(&place).unwrap(), &bytes[..whole_bytes]);
 
         // 4. open again
-        let (events_again, cut_again) = open_any(tmp.path(), &log).unwrap();
+        let (events_again, truncation_again) = open_any(tmp.path(), &log).unwrap();
         prop_assert_eq!(events_again, events);
-        prop_assert_eq!(cut_again, None);
+        prop_assert_eq!(truncation_again, None);
     }
 
     #[test]
@@ -245,9 +249,10 @@ fn read_after_names_a_file_that_is_gone_on_disk() {
 /// What a row of the table of curated logs expects of the read and the
 /// open for writes after it.
 enum Expected {
-    /// The log reads as `events` events. With `cut`, the open cuts what
-    /// follows the last of their lines, and without it the file stays.
-    Events { events: usize, cut: bool },
+    /// The log reads as `events` events. With `truncated`, the open
+    /// truncates the log after the last of their lines, and without it the
+    /// file stays.
+    Events { events: usize, truncated: bool },
     /// The line `line`, counted from 1, cannot be read, because its kind
     /// is not known or for another reason, and the file stays as it was.
     UnreadableLine { line: usize, unknown_kind: bool },
@@ -260,23 +265,23 @@ fn a_read_and_open_takes_each_curated_log_on_disk() {
             "empty.jsonl",
             Expected::Events {
                 events: 0,
-                cut: false,
+                truncated: false,
             },
         ),
         (
-            "cut-mid-line.jsonl",
+            "truncated-mid-line.jsonl",
             Expected::Events {
                 events: 2,
-                cut: true,
+                truncated: true,
             },
         ),
         // The server never answered for a line without its line feed, so
-        // the open cuts it although its JSON is whole.
+        // the open truncates it although its JSON is whole.
         (
             "whole-json-no-line-feed.jsonl",
             Expected::Events {
                 events: 2,
-                cut: true,
+                truncated: true,
             },
         ),
         (
@@ -301,12 +306,12 @@ fn a_read_and_open_takes_each_curated_log_on_disk() {
         let opened = read_and_open(&place, RootLog);
         let after = fs::read(&place).unwrap();
         match (opened, expected) {
-            (Ok((read, _, o_cut)), Expected::Events { events, cut }) => {
+            (Ok((read, _, truncation)), Expected::Events { events, truncated }) => {
                 assert_eq!(read.recorded.len(), events, "{name}");
                 // What stays in the file are the lines of the events: one
                 // piece per event when the file is split after each line
-                // feed, and no byte after the last line feed. The cut
-                // names the rest of what the file held.
+                // feed, and no byte after the last line feed. The
+                // truncation names the rest of what the file held.
                 assert!(before.starts_with(&after), "{name}");
                 assert_eq!(
                     after.split_inclusive(|b| *b == b'\n').count(),
@@ -314,12 +319,12 @@ fn a_read_and_open_takes_each_curated_log_on_disk() {
                     "{name}"
                 );
                 assert!(after.last().is_none_or(|b| *b == b'\n'), "{name}");
-                let rest = Cut {
+                let rest = Truncation {
                     offset: after.len() as u64,
                     length: (before.len() - after.len()) as u64,
                 };
-                assert_eq!(o_cut.is_some(), cut, "{name}");
-                assert!(o_cut.is_none_or(|c| c == rest), "{name}");
+                assert_eq!(truncation.is_some(), truncated, "{name}");
+                assert!(truncation.is_none_or(|t| t == rest), "{name}");
             }
             (
                 Err(LogError::UnreadableLine {
@@ -432,7 +437,7 @@ fn given_files(event: usize, files: &[DrawnFile]) -> (Vec<EventFile>, Vec<(FileP
 }
 
 /// What `read_and_open` gives for one log.
-type ReadAndOpened<L> = (ReadLines, OpenLog<L>, Option<Cut>);
+type ReadAndOpened<L> = (ReadLines, OpenLog<L>, Option<Truncation>);
 
 /// Reads and opens the root log and the log of the thread `t`.
 fn open_both(
@@ -524,10 +529,10 @@ proptest! {
         }
 
         // 3. read both logs back
-        let ((root, _, root_cut), (thread, _, thread_cut)) = open_both(&data, &t);
+        let ((root, _, root_truncation), (thread, _, thread_truncation)) = open_both(&data, &t);
         prop_assert_eq!(root.recorded, in_root);
         prop_assert_eq!(thread.recorded, in_thread);
-        prop_assert_eq!((root_cut, thread_cut), (None, None));
+        prop_assert_eq!((root_truncation, thread_truncation), (None, None));
         prop_assert_eq!((root.missing, thread.missing), (Vec::new(), Vec::new()));
         for (path, bytes) in on_disk {
             prop_assert_eq!(fs::read(path.below(&folder)).unwrap(), bytes);
@@ -673,9 +678,13 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
         // 3. compare the log and the file
         let log_after = fs::read(thread_log_place(tmp.path(), &t)).unwrap();
         assert_eq!(log_after, log_before, "{name}");
-        let (read, _, cut) =
+        let (read, _, truncation) =
             read_and_open(&thread_log_place(tmp.path(), &t), ThreadLog(t.clone())).unwrap();
-        assert_eq!((read.recorded.len(), cut), (events_before, None), "{name}");
+        assert_eq!(
+            (read.recorded.len(), truncation),
+            (events_before, None),
+            "{name}"
+        );
         if let Some(p) = kept {
             assert_eq!(fs::read(folder.join(p)).unwrap(), b"first", "{name}");
         }

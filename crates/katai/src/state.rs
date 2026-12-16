@@ -21,7 +21,7 @@ use crate::folders::{
     CheckoutPath, FoldersError, ThreadKey, claim_thread_folder, list_threads, make_folder,
     root_log_place, thread_log_place, threads_folder,
 };
-use crate::log::{Cut, LogError, MissingFile, OpenLog, open_log, read_after};
+use crate::log::{LogError, MissingFile, OpenLog, Truncation, open_log, read_after};
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -297,7 +297,7 @@ pub struct LoadedLog<L: Folds> {
 pub(crate) fn open_caught_up<L: Folds>(
     p: Projection<L>,
     s: L::State,
-) -> Result<(LoadedLog<L>, Option<Cut>), LogError> {
+) -> Result<(LoadedLog<L>, Option<Truncation>), LogError> {
     let (open, cut) = open_log(&p.place, p.log.clone(), p.offset)?;
     Ok((
         LoadedLog {
@@ -314,7 +314,7 @@ pub(crate) fn open_caught_up<L: Folds>(
 #[derive(Debug)]
 pub struct CutLog {
     pub place: PathBuf,
-    pub cut: Cut,
+    pub cut: Truncation,
 }
 
 /// A file that an event of a log names and that a start or a thread's
@@ -326,7 +326,7 @@ pub struct MissingFileOf {
 }
 
 /// Returns the cut `cut` of the log at `place`, where there is one.
-fn cut_at(place: &Path, cut: Option<Cut>) -> Option<CutLog> {
+fn cut_at(place: &Path, cut: Option<Truncation>) -> Option<CutLog> {
     cut.map(|cut| CutLog {
         place: place.to_path_buf(),
         cut,
