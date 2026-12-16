@@ -65,7 +65,8 @@ pub enum LogError {
         kind: &'static str,
         source: serde_json::Error,
     },
-    /// An event brings a file, and a file already exists at its path.
+    /// An event brings a file, and its path already holds a file, a folder
+    /// or a link.
     FileExists { path: PathBuf },
     /// The line could not be appended or synced. The log may hold a part
     /// of it, or the whole line where only the sync failed. The log's
@@ -408,21 +409,21 @@ pub fn open_log<L: Log>(
 /// Writes the file `f` below `folder` and returns how its event names it:
 /// its path, its size and its digest. The file is synced to the disk, in
 /// a folder that `make_folder` makes where it is missing. Fails with
-/// `Folders`, and with `FileExists` where a file already exists at the
-/// file's path.
+/// `Folders`, and with `FileExists` where the file's path already holds a
+/// file, a folder or a link.
 fn write_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
     let path = f.path.below(folder);
     // `write_atomic` makes its temporary file in the folder of the file's
     // path, so `make_folder` makes that folder first.
     make_folder(folder_of(&path)).map_err(LogError::Folders)?;
-    // A file is refused where a file already exists at its path, so that
-    // it replaces neither the log itself nor the file of an earlier event,
+    // A file is refused where its path already holds anything, so that it
+    // replaces neither the log itself nor the file of an earlier event,
     // which never changes. Only the server writes a thread's folder, so
-    // nothing creates a file at the path between the look and the write.
+    // nothing appears at the path between the look and the write.
     // The look does not follow a link, because the write would replace a
     // link at the path by a file.
-    // A look that fails counts as a path where no file exists, and the
-    // write then says what is wrong there.
+    // A look that fails counts as a free path, and the write then says
+    // what is wrong there.
     if path.symlink_metadata().is_ok() {
         return Err(LogError::FileExists { path });
     }
