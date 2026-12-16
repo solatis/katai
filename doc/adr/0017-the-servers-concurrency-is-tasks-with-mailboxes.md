@@ -11,7 +11,8 @@ write events and pages read the state
 [0009](0009-pages-are-rendered-on-the-server.md)), and one server holds the
 data folder's lock
 ([0007](0007-one-server-per-user-is-started-by-the-user.md)). Before this
-record, the start read the logs, and `run` only held them.
+record, the server's start read the logs, and the function that serves,
+`run`, held them until the stop and read none of them.
 
 The owner asked for a record of the concurrency model as a whole, to which
 the other records refer: "i think we should have an adr for concurrency
@@ -51,8 +52,8 @@ And of 2026-12-16:
   and no snapshot of it is published (owner, 2026-12-16).
 - **A read is a typed query to the task's mailbox.** The task answers it
   through a oneshot with a copy of only what the query asks (owner,
-  2026-12-16). A task may publish a value that is no state, such as an
-  offset, on a `watch`.
+  2026-12-16). A task may publish a value that others wait for on a
+  `watch`, such as an offset. That value is no part of the task's state.
 - **Tasks run in parallel.** axum makes each request a task, and tokio
   runs the tasks on its worker threads, one per core, so the tasks of
   different parts run in parallel. Code reaches the runtime through the
@@ -79,21 +80,25 @@ has a writer task and a projection task, and the projection task owns the
 log's state (owner, 2026-12-16: "Yes, this design").
 
 - **The writer takes append messages one at a time.** Before each write it
-  waits until the projection has folded to the synced offset, and asks the
-  projection the query of a checked write. It runs the write with the
+  waits until the projection has folded to the synced offset. Where a
+  write is checked against the state, the writer asks the projection the
+  query of that check. It runs the write with the
   answer in one blocking call, which writes and syncs, and then publishes
   the synced offset.
 - **The projection reads after each publish.** It folds the new lines in
   one blocking call, and publishes the offset that it folded to, or the
   failure of its read.
 - **A request answers once the projection has folded past its event.**
+  Where the projection's read fails, the request fails, and the writer
+  makes the projection read once more before its next write.
 - **A new thread's writer loads its log at its first message**, through
-  the start's own function, or makes the log where a claim left none, and
-  hands the projection its state. A load that cannot read the log damages
-  the thread, as at the start.
+  the function that the start loads a thread's log with, or makes the log
+  where a claim left none, and hands the projection its state. A load that
+  cannot read the log damages the thread, as at the start.
 - **After a failed write or sync, the writer cuts the log back to the
-  synced offset**, in the same blocking call. A cut that is still owed at
-  the stop is tried once more, and a warning names it where it fails.
+  synced offset**, in the same blocking call. A cut that fails is owed, and
+  the writer tries it at its next message. A cut that is still owed at the
+  stop is tried once more, and a warning names it where it fails.
 - **At the stop, the server closes every mailbox** and waits for every
   task, and only then gives back the lock of
   [0007](0007-one-server-per-user-is-started-by-the-user.md).
@@ -104,10 +109,10 @@ A thread's projection answers the queries of one thread: its summary, its
 view, one message, and what waits for delivery. The root log's projection
 answers the queries of the sessions and the repositories. An index task
 keeps every thread's summary for the lists across threads (owner,
-2026-12-16: "an index task keeps every thread's summary for the lists"). A
-projection sends its thread's new summary to the index before it releases
-the write that waits for it, so a list that a request reads after its write
-shows the write. Each query lands with the route that reads it.
+2026-12-16: "an index task keeps every thread's summary for the lists").
+After a fold, a projection sends its thread's new summary to the index
+before the request of the write learns that the fold is done. So a list
+that a request reads after its write shows the write. Each query lands with the route that reads it.
 
 ## Rejected alternatives
 
