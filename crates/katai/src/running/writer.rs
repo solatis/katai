@@ -57,6 +57,12 @@ fn thread_of<L: Folds>(log: &L) -> ThreadKey {
         .expect("only a thread's log is loaded or damaged")
 }
 
+/// A step of the writer that failed with the error `E`, with the file that
+/// the next message starts from. It is boxed, because the two together are
+/// large enough for clippy's `result_large_err` to refuse them as an error
+/// where the system's errors are large, as on Windows.
+type Failed<L, E> = Box<(WriterFile<L>, E)>;
+
 /// Brings the file `file` of the log `log` at `place` into use, and returns
 /// the open log.
 ///
@@ -79,22 +85,22 @@ async fn bring_into_use<L: Folds>(
     synced: &watch::Sender<u64>,
     folded: &mut watch::Receiver<Folded>,
     warnings: &mut Vec<LogWarning>,
-) -> Result<OpenLog<L>, (WriterFile<L>, AppendError)> {
+) -> Result<OpenLog<L>, Failed<L, AppendError>> {
     match file {
         WriterFile::Open(open) => Ok(open),
-        WriterFile::Damaged => Err((
+        WriterFile::Damaged => Err(Box::new((
             WriterFile::Damaged,
             AppendError::ThreadDamaged {
                 thread: thread_of(log),
             },
-        )),
+        ))),
         WriterFile::CutOwed => {
             let (place, log, at) = (place.to_path_buf(), log.clone(), *synced.borrow());
             // What the cut removes is what a failed write left, which that
             // write's reply already reported, so the cut goes unreported.
             match run_blocking(move || open_log(&place, log, at)).await {
                 Ok((open, _)) => Ok(open),
-                Err(e) => Err((WriterFile::CutOwed, AppendError::Append(e))),
+                Err(e) => Err(Box::new((WriterFile::CutOwed, AppendError::Append(e)))),
             }
         }
         WriterFile::NotLoaded { load, handover } => match run_blocking(load).await {
@@ -136,7 +142,10 @@ async fn bring_into_use<L: Folds>(
                     thread: thread.clone(),
                     error,
                 });
-                Err((WriterFile::Damaged, AppendError::ThreadDamaged { thread }))
+                Err(Box::new((
+                    WriterFile::Damaged,
+                    AppendError::ThreadDamaged { thread },
+                )))
             }
         },
     }
@@ -186,12 +195,12 @@ fn write_or_cut_back<L: Folds>(
     place: &Path,
     log: L,
     synced: u64,
-) -> Result<(OpenLog<L>, Recorded), (WriterFile<L>, LogError)> {
+) -> Result<(OpenLog<L>, Recorded), Failed<L, LogError>> {
     write(open).map_err(|e| match open_log(place, log, synced) {
-        Ok((open, _)) => (WriterFile::Open(open), e),
+        Ok((open, _)) => Box::new((WriterFile::Open(open), e)),
         // The writer replies with the write's error, and its next message
         // tries the cut again and reports where it fails.
-        Err(_) => (WriterFile::CutOwed, e),
+        Err(_) => Box::new((WriterFile::CutOwed, e)),
     })
 }
 
@@ -233,7 +242,8 @@ async fn serve_append<L: Folds>(
     let open =
         match bring_into_use(place, log, file, &ends.synced, &mut ends.folded, warnings).await {
             Ok(open) => open,
-            Err((file, e)) => {
+            Err(failed) => {
+                let (file, e) = *failed;
                 m.reply.send(Err(e)).ok();
                 return file;
             }
@@ -264,7 +274,8 @@ async fn serve_append<L: Folds>(
     let written = run_blocking(move || write_or_cut_back(write, open, &place, log, synced)).await;
     let (open, recorded) = match written {
         Ok(done) => done,
-        Err((file, e)) => {
+        Err(failed) => {
+            let (file, e) = *failed;
             m.reply.send(Err(AppendError::Append(e))).ok();
             return file;
         }
