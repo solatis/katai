@@ -309,11 +309,11 @@ pub fn katai_paths(
     };
     // Sessions may write the data folder. On Linux the two XDG folders can
     // be one, as `~/.x/katai/config.yaml` inside `~/.x/katai`, and
-    // `--config` can name a file inside it. The check reads no disk, so a
-    // link into the data folder passes it, as does a `..` on Linux and
-    // macOS, where `read_overrides` keeps it. Only whoever names the path
-    // can cause that, and the user starts the server that reads the
-    // settings (ADR-7).
+    // `--config` can name a file inside it. The check compares the texts of
+    // the paths and reads no disk. So it misses a link into the data
+    // folder, and on Linux and macOS a `..`, which `read_overrides` keeps.
+    // Only the user who names the path can cause that, and the user starts
+    // the server that reads the settings (ADR-7).
     if settings_file.starts_with(&data_folder) {
         return Err(FoldersError::SettingsInsideData {
             settings_file,
@@ -474,10 +474,10 @@ pub fn canonical_or_given(p: &Path) -> PathBuf {
 }
 
 /// Returns whether the texts of the paths `a` and `b` differ at most in
-/// case, so that they name one folder where both are canonical. katai
-/// compares a folder's path without case on every system, also where the
-/// system tells two cases apart, so that a path typed in another case is
-/// no mistake and katai behaves the same on every system.
+/// case. katai counts two such canonical paths as one folder on every
+/// system, also where the system tells two cases apart, so that a path
+/// typed in another case is no mistake and katai behaves the same on every
+/// system.
 pub fn paths_eq_ignore_case(a: &Path, b: &Path) -> bool {
     a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
 }
@@ -744,10 +744,10 @@ pub fn read_from(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersErr
     // A read takes no lock. `write_atomic` replaces a file by a rename, so a
     // reader sees the old file or the new one (ADR-5). A log grows at its
     // end, and its reader stops before a line without its line feed. In the
-    // server the log's writer task truncates only the bytes past the offset
-    // that its projection task may read, and only while no read of the
-    // projection runs, because the writer writes and truncates only once
-    // the projection has folded what is synced. So a reader never meets a
+    // server each log has a writer task, which writes and truncates it, and
+    // a projection task, which reads it. The writer truncates only bytes
+    // that the projection has not read, and only once the projection has
+    // applied every synced line and runs no read. So a reader never meets a
     // truncation.
     let unreadable = |source| FoldersError::Unreadable {
         path: path.to_path_buf(),
