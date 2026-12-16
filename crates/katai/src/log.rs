@@ -1,8 +1,10 @@
 //! The log of events: one line per event in `events.jsonl`, the read of
 //! the whole lines after an offset, the open of a log for writes, which
-//! truncates the log at the offset it is given, and the append of an event
-//! after its files. At a load, that offset ends the last line that was
-//! read, so the open truncates an unfinished end, which a crash in the
+//! truncates the log at the offset it is given, and the append of an event,
+//! which writes the event's files before its line. A load reads a log into
+//! its state, at a start or at a thread's first event. At a load, that
+//! offset ends the last line that was read, so the open truncates an
+//! unfinished end, which a crash in the
 //! middle of a write leaves after the last line feed. After a failed write,
 //! the log's writer task in the server opens it at the offset that was last
 //! synced, so the open may truncate a whole line whose sync failed. The
@@ -44,7 +46,8 @@ pub enum LogError {
     /// not make a folder or a file of an event.
     Folders(FoldersError),
     /// A line that ends with its line feed cannot be read. `line` counts
-    /// from 1. The file is as it was found.
+    /// from 1. The read leaves the file as it was, so that whoever repairs
+    /// it sees what the crash or the edit left.
     UnreadableLine {
         path: PathBuf,
         line: usize,
@@ -72,9 +75,10 @@ pub enum LogError {
     /// of it, or the whole line where only the sync failed. The log's
     /// writer then truncates the log to the offset that was last synced, in
     /// the same blocking call, and the line is gone (ADR-5). Where that
-    /// truncation fails, the writer tries it again at its next message and
-    /// at the stop of the server, which names the log where it fails once
-    /// more. A program that ends before then leaves the line.
+    /// truncation fails, the writer tries it again at its next message, and
+    /// once more at the stop of the server, whose warning names the log
+    /// where it still fails. A program that ends before then leaves the
+    /// line.
     NotAppended {
         path: PathBuf,
         id: EventId,
@@ -214,8 +218,9 @@ fn split_at_last_line_feed(bytes: &[u8]) -> (&[u8], &[u8]) {
     bytes.split_at(whole)
 }
 
-/// Reads each whole line of the log `log` as an event. Fails with the
-/// number of the first line that cannot be read, counted from 1, and why.
+/// Reads each whole line of the log `log` as an event, and checks each
+/// line's thread and kind against `log`. Fails with the number of the first
+/// line that cannot be read, counted from 1, and why.
 fn read_lines<L: Log>(whole: &[u8], log: &L) -> Result<Vec<RecordedEvent>, (usize, LineError)> {
     // An empty line between two events is a line that cannot be read, as
     // any other text that is no event.
@@ -367,11 +372,12 @@ fn truncate_after(path: &Path, offset: u64) -> Result<Option<Truncation>, LogErr
     }))
 }
 
-/// Opens the log `log` at `path`, whose folder exists, for writes:
-/// truncates it at `offset`, the offset after the last whole line that a
-/// load read, or the offset that the log's writer last synced, and returns
-/// the log for the next event with the truncation. A log that is not there
-/// is made. Fails with `NotTruncated` or `NotOpened`.
+/// Opens the log `log` at `path`, whose folder exists, for writes. It
+/// truncates the file at `offset`, which is the end of the last whole line
+/// that a load read, or the offset that the log's writer last synced. It
+/// returns the open log and what it truncated, where it truncated
+/// anything. A log that is not there is made. Fails with `NotTruncated` or
+/// `NotOpened`.
 pub fn open_log<L: Log>(
     path: &Path,
     log: L,
@@ -491,9 +497,9 @@ impl<L: Log> OpenLog<L> {
         //
         // 1. We write each file that the event brings below the log's
         //    folder. A crash or a failure after a file is written leaves a
-        //    file that no event names. The file stays at its path, so a
-        //    caller that tries the event again brings its file at another
-        //    path.
+        //    file that no event names. The file stays at its path, and no
+        //    event refers to it, so a caller that tries the event again
+        //    picks another path for its file.
         // 2. We make the event's id from the time that the caller passed,
         //    and fill in what the line holds under `meta`.
         // 3. We append the whole line and have the system write the log to
