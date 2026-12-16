@@ -66,8 +66,8 @@ pub(crate) struct HelloResponse {
     pub(crate) version: String,
 }
 
-/// Answers a command's greeting with the data folder of the running logs
-/// `l` that the server serves, and its katai version (ADR-7).
+/// Answers a command's greeting with the data folder that the server
+/// serves, which the running logs `l` keep, and its katai version (ADR-7).
 async fn hello(
     State(l): State<Arc<RunningLogs>>,
     Json(_): Json<HelloRequest>,
@@ -210,7 +210,8 @@ fn is_unsafe_method(m: &Method) -> bool {
 enum HostRejection {
     NoHost,
     DisallowedHost(String),
-    /// `None` for an `Origin` that is no text.
+    /// `None` for an `Origin` whose bytes are no visible ASCII text, which
+    /// `HeaderValue::to_str` refuses.
     DisallowedOrigin(Option<String>),
 }
 
@@ -476,7 +477,9 @@ pub fn start(f: &KataiPaths) -> Result<Started, StartError> {
     // 2. take the lock
     let data_folder = f.data_folder();
     let record_path = server_record_path(data_folder);
-    // `None` means that another process holds the lock.
+    // `try_lock` locks `server.json.lock`, the lock file beside the record,
+    // which the later write of the record leaves in place. `None` means
+    // that another process holds the lock.
     let lock = try_lock(&record_path)
         .map_err(StartError::Folders)?
         .ok_or_else(|| StartError::AlreadyRunning {
