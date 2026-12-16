@@ -285,7 +285,8 @@ pub enum SettingsError {
         source: io::Error,
     },
     /// The text that a change would write does not read as settings.
-    /// Nothing was written, and `text` is what katai made.
+    /// Nothing was written. The error carries `text`, what katai made, as
+    /// the value that caused it, and its line leaves the text out.
     RoundTripFailed {
         file: PathBuf,
         text: String,
@@ -618,6 +619,7 @@ pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
     // file and give the defaults.
     let path = canonicalize_existing_prefix(file)?;
     // A read takes no lock, because a write replaces the file by a rename.
+    // It reads the whole file, from its first byte.
     let bytes = folders::read_from(&path, 0).map_err(SettingsError::Folders)?;
     text_of(bytes.as_deref())
         .and_then(settings_of_text)
@@ -642,8 +644,9 @@ pub enum HostEdit {
     Add(HostName),
     /// After it the name is not listed.
     Remove(HostName),
-    /// After it `from` is not listed and `to` is, at the position of `from`
-    /// where that is free. Where the two are one name, nothing changes.
+    /// After it `from` is not listed and `to` is. Where `to` is not listed
+    /// yet, `to` takes the position of `from`, and otherwise `from` goes and
+    /// `to` stays where it is. Where the two are one name, nothing changes.
     Rename { from: HostName, to: HostName },
 }
 
@@ -709,13 +712,15 @@ fn find_conflicting_keys(c: &Change, in_file: &Settings) -> Vec<Key> {
     let differs_by_key = [
         (
             Key::Bind,
-            c.bind.as_ref().is_some_and(|k| k.expected != in_file.bind),
+            c.bind
+                .as_ref()
+                .is_some_and(|change| change.expected != in_file.bind),
         ),
         (
             Key::PublicUrl,
             c.public_url
                 .as_ref()
-                .is_some_and(|k| k.expected != in_file.public_url),
+                .is_some_and(|change| change.expected != in_file.public_url),
         ),
         (
             Key::Hosts,
@@ -891,7 +896,8 @@ fn apply_change(f: &YamlFile, c: &Change, in_file: &Settings) {
 }
 
 /// Works out what change `c` does to the text of a settings file. Fails
-/// with `InFile` where `text` has a parse error, and with `InChangedText`.
+/// with `InFile` where `text` has a parse error, and with `InChangedText`
+/// where the text that the change made does not read as settings.
 fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
     // 1. We read the text's settings, so that a file with a parse error is
     //    refused before anything changes.
@@ -949,6 +955,8 @@ pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, Setting
     // 4. We replace the file, which gives the lock back. Returning without
     //    a write gives it back too.
 
+    // The errors name the path as the caller gave it, which the user typed,
+    // and not the path that a link resolves to.
     let parse_error_in = |error| SettingsError::Parse {
         file: file.to_path_buf(),
         error,
