@@ -84,18 +84,19 @@ pub fn parse_host_name(text: &str) -> Option<HostName> {
 
 /// Returns the address of the URL `u`: its host in the form of `HostName`
 /// and its port, or the default port of its scheme, as `katai.lan` and 443
-/// for `https://KATAI.lan/`. Returns `None` where its host names no host,
-/// as for `http://./`, or where it names no port and its scheme has no
-/// known default port.
+/// for `https://KATAI.lan/`. Returns `None` where it has no host, as
+/// `mailto:a@b.c`, where its host names no host, as for `http://./`, or
+/// where it names no port and its scheme has no known default port.
 pub(crate) fn address_of_url(u: &Url) -> Option<(HostName, u16)> {
     // The crate takes `.` as a domain, which `parse_host_name` refuses,
     // because it names no host.
     Some((parse_host_name(u.host_str()?)?, u.port_or_known_default()?))
 }
 
-/// The address that links are printed with: an `http` or `https` URL whose
-/// host is a host name or an IP address, with that host in the form of `HostName` and its
-/// port, or the default port of its scheme.
+/// The address that links are printed with: an `http` or `https` URL. It
+/// keeps the URL's host, a host name or an IP address, in the form of
+/// `HostName`, and its port, or the default port of its scheme where the
+/// URL names none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicUrl {
     url: Url,
