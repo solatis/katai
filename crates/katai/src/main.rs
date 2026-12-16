@@ -114,7 +114,7 @@ enum Command {
 /// Finds katai's paths from the folders that `given` names, the
 /// variables `KATAI_HOME` and `KATAI_CONFIG` and the system. Fails where a
 /// given path cannot be made absolute or the system names no folder.
-fn find_folders(given: GivenPaths) -> Result<KataiPaths, FoldersError> {
+fn find_katai_paths(given: GivenPaths) -> Result<KataiPaths, FoldersError> {
     katai_paths(&read_overrides(given)?, find_system_folders().as_ref())
 }
 
@@ -151,7 +151,7 @@ fn status_lines(r: &DiscoveredServer) -> String {
 /// and prints its lines. Fails where the folders cannot be found or the
 /// server cannot be reached.
 fn status(given: GivenPaths) -> Result<(), Box<dyn Error>> {
-    let f = find_folders(given)?;
+    let f = find_katai_paths(given)?;
     let r = discover_server(&f, HELLO_TIMEOUT)?;
     write_out(&status_lines(&r))?;
     Ok(())
@@ -162,7 +162,7 @@ fn status(given: GivenPaths) -> Result<(), Box<dyn Error>> {
 /// Ctrl-C or until a task of a log panics, and prints what the tasks of the
 /// logs left. Fails with the error of the first step that fails.
 fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
-    // We find the folders, start the server and then run it on a runtime
+    // We find katai's paths, start the server and then run it on a runtime
     // until Ctrl-C.
     //
     // 1. We find katai's paths.
@@ -179,7 +179,7 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     //    back all the same.
 
     // 1. find katai's paths
-    let f = find_folders(given)?;
+    let f = find_katai_paths(given)?;
 
     // 2. start and print
     let s = start(&f)?;
