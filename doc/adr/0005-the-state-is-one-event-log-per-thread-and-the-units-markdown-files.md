@@ -232,26 +232,37 @@ forgotten at a restart is in the server's memory alone.
 
 ### The server
 
-- **Only the server writes a log**, and one change at a time. For each
-  command and each request of a page it checks what is asked against the
-  state in its memory, writes the event, has the projection of that log
-  read the new line into the state, and tells the open pages
+- **Only the server writes a log**, and one change at a time per log,
+  through the log's writer task
+  ([0017](0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). For
+  each command and each request of a page it checks what is asked against
+  the state in its memory, writes the event, has the projection of that
+  log read the new line into the state, and tells the open pages
   ([0009](0009-pages-are-rendered-on-the-server.md)). Nothing changes the
   state in another way.
 - **An event is written when it is on the disk, and only then does the
-  server answer.** In this order: each file that the event names is on
-  the disk, with the folder that holds it, also a log's own folder when
-  the log is new. Then the server appends the whole line with its line
-  feed, goes on where the system wrote only a part, and has the system
-  write the log to the disk. Then the projection of the log reads the
-  line and applies the event, and the server answers. So
-  "sent" on the owner's page means that the reply is on the disk. A reply
-  is given to an adapter only after that.
-- **Where a write or its sync fails**, the server takes no further event
-  for that log until its projection has read the log again from the
-  point that it had reached and the log is opened again, which cuts it
-  back to the last whole line. A send that is repeated then finds its
-  reply by the mark of its form, or finds none and is taken.
+  server answer.** In this order: the log's writer checks the command
+  through a query to the log's projection. Each file that the event names
+  is then put on the disk, with the folder that holds it, also a log's own
+  folder when the log is new. Then the writer appends the whole line with
+  its line feed, goes on where the system wrote only a part, has the
+  system write the log to the disk, and publishes how far the log is
+  synced. Then the projection of the log reads the line and applies the
+  event, and the server answers. So "sent" on the owner's page means that
+  the reply is on the disk. A reply is given to an adapter only after
+  that.
+- **Where a write or its sync fails**, the log's writer cuts the log back
+  to the offset that was last synced, in the same blocking call, before it
+  answers: after a failed sync only that offset is known to be on the
+  disk. Where that cut fails, the writer takes no further event for the
+  log until a cut at its next event succeeds, and at the stop it tries
+  the cut once more and names the log in a warning where it fails. So a
+  line of the failed write stays on the disk only for the time of that
+  call, or, where the cut failed, until the log's next event or the stop.
+  A kill, a closed console or a crash in that time leaves it without a
+  warning, and the next start reads that whole line as an event. A send
+  that is repeated then finds it by the mark of its form, or finds none
+  and is taken.
 - **Applying an event does nothing but change the state.** It writes no
   file, answers nobody and gives nothing to an adapter. The check of a
   command, the files, the answer and the delivery stand outside it.

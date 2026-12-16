@@ -1,0 +1,162 @@
+# 0017. The server's concurrency is tasks with mailboxes
+
+Date: 2026-12-16
+
+## Context
+
+The server runs on axum and tokio
+([0002](0002-the-program-is-written-in-rust.md)). While it runs, requests
+write events and pages read the state
+([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md),
+[0009](0009-pages-are-rendered-on-the-server.md)), and one server holds the
+data folder's lock
+([0007](0007-one-server-per-user-is-started-by-the-user.md)). Before this
+record, the start read the logs, and `run` only held them.
+
+The owner asked for a record of the concurrency model as a whole, to which
+the other records refer: "i think we should have an adr for concurrency
+model, and written as such, and other adrs should refer to it (and/or vice
+versa)" (owner, 2026-12-15). His words on the model, of 2026-12-15:
+
+- "easy concurrency / parallelism -- ideally each projection is folded in
+  a separate thread"
+- "i _think_ 1 log = 1 projection = 1 state, right?"
+- "blocking io should be async, ideally"
+- "one writer, one reader, and they do not (necessarily) know about each
+  other"
+- "that's acceptable, as long as we don't push too much logic into such a
+  thread then, and ideally 1 file = 1 thread"
+- "this seems a more natural fit for this async model. where appropriate /
+  applicable, i think we should use a task-based model with a mailbox, but
+  stay away from full-blown frameworks. this comes closest to
+  message-passing which i'm personally most familiar with. capture this
+  $somewhere."
+
+And of 2026-12-16:
+
+- "the RwLock would be a silly approach if we are using a Task / Actor
+  with a message box... Isn't the idea of such a system that there will be
+  no external, direct access to the internal state for such an actor?"
+- "I'm err'ing towards the clean, mailbox pattern."
+
+## Decision
+
+### The general rule
+
+- **A part of the server that owns state, or that must do one thing at a
+  time, is a tokio task.** The task owns that state and takes messages
+  from a mailbox, which is a tokio channel. Parts talk by messages, and no
+  actor framework is used (owner, 2026-12-15).
+- **Nothing outside a task reaches its state.** No lock guards a state,
+  and no snapshot of it is published (owner, 2026-12-16).
+- **A read is a typed query to the task's mailbox.** The task answers it
+  through a oneshot with a copy of only what the query asks (owner,
+  2026-12-16). A task may publish a value that is no state, such as an
+  offset, on a `watch`.
+- **Tasks run in parallel.** axum makes each request a task, and tokio
+  runs the tasks on its worker threads, one per core, so the tasks of
+  different parts run in parallel. Code reaches the runtime through the
+  context of the task that runs it.
+- **File work runs on tokio's blocking threads.** Rust has no portable
+  async file I/O. A task makes one `spawn_blocking` call per unit of work,
+  such as one write with its cut after a failure, or one fold, and keeps
+  little logic in it, so that no worker waits on the disk (owner,
+  2026-12-15: "as long as we don't push too much logic into such a
+  thread").
+- **A task stops in order.** Its owner closes its mailbox or its channel.
+  The task handles what came before the close, ends and drops what it
+  owns, and its owner waits for that end through a `JoinSet`. The closed
+  channel is the sentinel.
+- **A task that owns state and panics stops the server.** The server
+  reports every such panic from the tasks' join errors. A panic in a
+  request ends that request alone.
+
+### The logs
+
+Each log of
+[0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)
+has a writer task and a projection task, and the projection task owns the
+log's state (owner, 2026-12-16: "Yes, this design").
+
+- **The writer takes append messages one at a time.** Before each write it
+  waits until the projection has folded to the synced offset, and asks the
+  projection the query of a checked write. It runs the write with the
+  answer in one blocking call, which writes and syncs, and then publishes
+  the synced offset.
+- **The projection reads after each publish.** It folds the new lines in
+  one blocking call, and publishes the offset that it folded to, or the
+  failure of its read.
+- **A request answers once the projection has folded past its event.**
+- **A new thread's writer loads its log at its first message**, through
+  the start's own function, or makes the log where a claim left none, and
+  hands the projection its state. A load that cannot read the log damages
+  the thread, as at the start.
+- **After a failed write or sync, the writer cuts the log back to the
+  synced offset**, in the same blocking call. A cut that is still owed at
+  the stop is tried once more, and a warning names it where it fails.
+- **At the stop, the server closes every mailbox** and waits for every
+  task, and only then gives back the lock of
+  [0007](0007-one-server-per-user-is-started-by-the-user.md).
+
+### The reads
+
+A thread's projection answers the queries of one thread: its summary, its
+view, one message, and what waits for delivery. The root log's projection
+answers the queries of the sessions and the repositories. An index task
+keeps every thread's summary for the lists across threads (owner,
+2026-12-16: "an index task keeps every thread's summary for the lists"). A
+projection sends its thread's new summary to the index before it releases
+the write that waits for it, so a list that a request reads after its write
+shows the write. Each query lands with the route that reads it.
+
+## Rejected alternatives
+
+- A lock on shared state, axum's usual pattern, and an `RwLock` inside a
+  task. Rejected by the owner, 2026-12-16: "the RwLock would be a silly
+  approach if we are using a Task / Actor with a message box".
+- A published snapshot of the state that readers take. Rejected by the
+  owner, 2026-12-16: "No locks on the state, and no snapshots". A deep copy
+  of a thread's state took 149 us at 1,000 messages and 1.6 ms at 10,000
+  (this Mac, release build, 2026-12-16).
+- One writer task that owns every log, projection and state. Rejected by
+  the owner, 2026-12-15: "that seems suboptimal".
+- ractor, kameo and actix. Rejected by the owner, 2026-12-15: "stay away
+  from full-blown frameworks". Their handlers are async, so each sync would
+  need a blocking call inside them, and their types would run through the
+  domain code.
+- `tokio::fs` in async code. Each file call would take its own trip to a
+  blocking thread, and the code of the log would become async, for the
+  same blocking threads underneath.
+- Waking a projection by the kernel's notice of a changed file. Only the
+  server writes a log, so the writer knows when a line is there.
+- Publishing the offset before the sync. A page would show an event that a
+  crash can still lose, against 0005.
+- Keeping a whole line after a failed sync and syncing it again. A handle
+  opened after a failed sync may not see the error, so the second sync may
+  not reach the disk.
+- A request that loads a thread's log before the thread's tasks start. Two
+  requests would both load the log, and the open of one would cut the
+  event of the other.
+
+## Consequences
+
+- A read costs a round trip to the task: 8.5 us for an empty answer and
+  11 us with 20 messages copied out, where an `RwLock` read took 0.035 us.
+  An append with its sync takes 4.4 ms (this Mac, release build,
+  2026-12-16).
+- A query waits behind a fold that runs.
+- Each log has two tasks, and the server has one index task, for the life
+  of the server.
+- Every write to one log waits behind the one before it, and a request
+  waits for the fold of its own event.
+- A mailbox has no bound, by the owner's rule that clients behave.
+- A whole line whose sync failed is cut, so its event is lost where it did
+  reach the disk. Its caller was told.
+- Where the cut after a failed write fails too, the line stays until the
+  log's next message or the stop, which tries the cut again and warns where
+  it fails. A kill, a closed console or a crash in that time leaves the
+  line without a warning, and the next start reads it.
+- What a new thread's load cuts, finds missing or finds damaged is
+  reported at the stop.
+- The start still reads the logs one after another. A start that takes
+  long brings back a start that folds the logs in parallel.

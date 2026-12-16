@@ -172,9 +172,12 @@ One server per user serves every repository, unit and session of that user
   file of the data folder: an event in a log, or one of the files that
   the record of the state names
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
-- **It runs until the user stops it.** It does not end by itself while
-  nothing is open, because the page that shows where each unit stands has
-  to answer.
+- **It runs until the user stops it, or until a task of one of its logs
+  panics**, which stops it as Ctrl-C does and names the panic. A panic in
+  a request ends that request alone
+  ([0017](0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). It
+  does not end by itself while nothing is open, because the page that
+  shows where each unit stands has to answer.
 - **A crash, or a restart of the machine.** Nothing starts the server until
   the user does. An open page shows that it
   lost the server, and connects again when one is there. The owner loses
