@@ -214,6 +214,8 @@ fn start_gives_one_warning_per_finding_of_the_logs() {
     let (gone, without_log, unreadable) =
         (thread_of_feed(41), thread_of_feed(42), thread_of_feed(43));
     put_fixture("missing-file.jsonl", &thread_log_path(data, &gone));
+    // Thread 42's folder holds no log, as a claim and then a crash leave
+    // it, which the start reports as a folder that holds no thread.
     fs::create_dir_all(thread_folder(data, &without_log)).unwrap();
     // The lines of `unreadable-line.jsonl` belong to the root log, so
     // thread 43 cannot read them whatever its number.
@@ -290,6 +292,8 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
             "a misspelled key while the lock is held",
             |f| {
                 fs::write(f.settings_file(), MISSPELLED_KEY).unwrap();
+                // No other process holds the lock of this new home, so the
+                // test takes it.
                 let held = try_lock(&server_record_path(f.data_folder())).unwrap();
                 Some(Box::new(held.unwrap()))
             },
@@ -345,10 +349,11 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
 }
 
 /// The path of the log that the warnings of `warnings_of_every_kind` name.
+/// It is text in the warnings alone, and no check reads its form.
 const WARNED_LOG: &str = "/data/repos/feed-518cce/threads/00001/events.jsonl";
 
-/// Returns the warnings of a task, one of each kind, and the words
-/// that the start's warnings give the first three, in their order. The
+/// Returns the warnings of a task, one of each kind, and the lines that
+/// the start prints for the first three warnings, in their order. The
 /// fourth, of a truncation that failed at the stop, has no warning of the
 /// start.
 fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
@@ -425,6 +430,7 @@ proptest::proptest! {
     fn the_end_of_a_run_keeps_every_warning_panic_and_failed_stop(
         texts in proptest::collection::vec("[a-z]{1,8}", 0..4),
         stop_failed in proptest::bool::ANY,
+        // How many tasks end, each with one warning of every kind.
         end_count in 0usize..3,
     ) {
         let (task_warnings, words): (Vec<_>, Vec<_>) = (0..end_count).map(|_| warnings_of_every_kind()).unzip();
