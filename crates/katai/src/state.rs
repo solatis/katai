@@ -372,9 +372,9 @@ pub struct LoadedLogs {
 
 /// What a start found that the user should know: each end that it
 /// truncated, each file that an event names and that is gone, and each
-/// thread's folder that holds no started thread. Only the start's warnings
-/// read it, once, and it is wrong after the first append, so it stays apart
-/// from the logs that the server runs on.
+/// thread's folder that holds no started thread. Only the server's start
+/// reads it, once, to print its warnings. The first append makes it stale,
+/// so it stays apart from the logs that the server runs on.
 #[derive(Debug, Default)]
 pub struct StartReport {
     pub truncations: Vec<LogTruncation>,
@@ -503,7 +503,7 @@ fn with_thread(
             ..
         }) => return Err(StateError::NewerVersion { thread: t, source }),
         // An unknown kind, a version below the first, or a log that cannot
-        // be truncated or opened. ADR-5 stops a start only for a newer
+        // be read, truncated or opened. ADR-5 stops a start only for a newer
         // version of a kind, so that the user runs the newer katai, which
         // reads the thread. The files that a read found missing are still
         // reported.
