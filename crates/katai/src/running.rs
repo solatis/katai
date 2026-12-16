@@ -47,10 +47,6 @@ mod tests;
 #[derive(Clone)]
 struct RunningLog<L: Folds> {
     appends: mpsc::UnboundedSender<Append<L>>,
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no route asks a projection yet")
-    )]
     asks: mpsc::UnboundedSender<Ask<L>>,
     folded: watch::Receiver<Folded>,
 }
@@ -250,9 +246,12 @@ async fn append<L: Folds>(l: RunningLog<L>, w: Write<L>) -> Result<Recorded, App
     // 1. send the write
     let RunningLog {
         appends,
+        asks,
         mut folded,
-        ..
     } = l;
+    // The handle of the projection's mailbox goes at once, so a close ends
+    // the projection without waiting for this caller.
+    drop(asks);
     let (reply, replied) = oneshot::channel();
     appends
         .send(Append { write: w, reply })
