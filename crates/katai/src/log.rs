@@ -106,7 +106,7 @@ impl fmt::Display for LogError {
             ),
             Self::FileExists { path } => write!(
                 f,
-                "an event brings the file {}, and a file is already there",
+                "an event brings the file {}, and its path already holds a file, a folder or a link",
                 path.display()
             ),
             Self::NotAppended { path, source, .. } => write!(
