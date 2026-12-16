@@ -456,7 +456,8 @@ proptest::proptest! {
     }
 }
 
-/// The settings of home A of the table of the addresses: a public URL
+/// The settings of home A of the table of the addresses, the rows of
+/// `katai_answers_only_at_its_addresses`: a public URL
 /// behind a proxy for TLS, and one name of `hosts`.
 const HOME_A: &str = "server:\n  bind: 127.0.0.1:0\n  public_url: https://katai.example.com\n  hosts:\n    - katai.lan\n";
 /// The settings of home B of the table of the addresses: a public URL on
@@ -472,7 +473,7 @@ enum Home {
 
 /// A header of a row of the table of the addresses: its text, where
 /// `<port>` stands for the port that the server bound, or a value that is
-/// no text.
+/// no text, whose bytes `header_bytes` gives.
 #[derive(Clone, Copy, Debug)]
 enum HeaderOf {
     Text(&'static str),
@@ -485,7 +486,8 @@ struct AddressRow {
     name: &'static str,
     home: Home,
     method: &'static str,
-    /// The path that the row asks, or `None` for the greeting.
+    /// The path that the row asks, or `None` for the route of the greeting,
+    /// `HELLO_ROUTE`.
     path: Option<&'static str>,
     host: Option<HeaderOf>,
     origin: Option<HeaderOf>,
@@ -551,6 +553,8 @@ const HOST_ROWS: [(Home, &str, &str, &str, bool); 17] = [
         "localhost:<port>",
         true,
     ),
+    // Every loopback name counts on the bound port, whatever address the
+    // server bound.
     (
         Home::A,
         "the IPv6 loopback name in brackets",
@@ -587,8 +591,8 @@ const HOST_ROWS: [(Home, &str, &str, &str, bool); 17] = [
         "localhost:1",
         false,
     ),
-    // A proxy that sends the name of `hosts` sends it without the bound
-    // port.
+    // A name of `hosts` counts only on the bound port, so a proxy that sends
+    // it without a port is refused.
     (
         Home::A,
         "a name of hosts without a port",
@@ -817,6 +821,8 @@ fn address_rows() -> Vec<AddressRow> {
                     false,
                 )
             },
+            // The check runs before the router's fallback, so an unknown
+            // address gets 403 and no 404.
             AddressRow {
                 path: Some("/no/such/route"),
                 ..host_row(
@@ -919,8 +925,8 @@ fn katai_answers_only_at_its_addresses() {
         let name = r.name;
         // A row passes where the route answers, whatever its status.
         assert_eq!(status != 403, r.passes, "{name}: {status} {body}");
-        // The line is what the user reads, and the owner and ADR-15 make it
-        // the contract: one line that names both settings. An answer to
+        // The line of the refusal is what the user reads, and the owner and
+        // ADR-15 make it the contract: one line that names both settings. An answer to
         // HEAD carries no body.
         if !r.passes && r.method != "HEAD" {
             assert_eq!(body.lines().count(), 1, "{name}: {body}");
