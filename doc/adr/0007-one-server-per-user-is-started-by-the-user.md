@@ -104,7 +104,8 @@ One server per user serves every repository, unit and session of that user
   applications use that" (owner, 2026-12-08).
 
   The server answers only at its own addresses, a host and a port each:
-  the loopback names, the address of `bind` and each name of `hosts` on
+  the loopback names (`localhost`, `127.0.0.1` and `[::1]`), the address
+  of `bind` and each name of `hosts` on
   the port that it bound, and the host and port of `public_url`
   ([0015](0015-whoever-reaches-the-server-is-trusted.md)). katai prescribes no proxy and no tunnel. A proxy in front of the loopback
   port, a bind to an address of a private network, and a tunnel are each
@@ -127,9 +128,9 @@ One server per user serves every repository, unit and session of that user
     once, because the page gives the server the new addresses when it
     writes the file. An edit of the file in a terminal holds from the next
     start of the server, which reads the file only at its start (owner,
-    2026-12-15). The page brings the knowledge of when a change of each
-    key holds with its first caller, and no code holds it before (owner,
-    2026-12-15).
+    2026-12-15). Which key holds at once and which at the next start is
+    code that the page brings with it, and no code holds it before the
+    page (owner, 2026-12-15).
   - A change of `bind` holds from the next start of the server, and the
     page says so, because a new address can cut off the device that
     changed it.
@@ -151,8 +152,9 @@ One server per user serves every repository, unit and session of that user
     `hosts` is a mistake. This is revisited when a list needs an entry
     twice (owner, 2026-12-11).
   - The host of `public_url` is an address of katai on the port of
-    `public_url`. Listing it in `hosts` as well is no mistake, and makes
-    katai answer under that host on its own port too (owner, 2026-12-11).
+    `public_url`. Listing it in `hosts` as well is no mistake, and katai
+    then also answers under that host on the port that it bound (owner,
+    2026-12-11).
   - Where the settings file is a symbolic link, as into a folder of
     dotfiles, the read and the write use the file that the link points
     to, and the link stays (owner, 2026-12-11).
@@ -236,7 +238,8 @@ One server per user serves every repository, unit and session of that user
   terminal holds at once. Rejected by the owner (2026-12-15): it adds a
   read per request and a rule for a file with a mistake, and the page,
   the only way to change the settings while the server runs, updates the
-  addresses itself.
+  addresses that the server answers at itself. So an edit in a terminal
+  holds from the next start.
 - A server that the first command starts in the background, which the
   owner pictured first and this record held until the audit: "For now,
   just the first command" (owner, 2026-12-08). He gave it up
