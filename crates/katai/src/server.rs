@@ -299,11 +299,11 @@ async fn refuse_outside_addresses(
     }
 }
 
-/// Returns the router of the server, which mounts each version of the API
-/// under its prefix, whose routes serve the running logs `l`, and which
-/// refuses every request that `check_request` refuses on the addresses
-/// `a`, also one to a route that does not exist (ADR-15). A server keeps each
-/// version that it ever served (ADR-7).
+/// Returns the router of the server. It mounts each version of the API
+/// under its prefix, and its routes serve the running logs `l`. Before any
+/// route, it refuses each request that `check_request` refuses on the
+/// addresses `a`, also one to a route that does not exist (ADR-15). A server
+/// keeps each version that it ever served (ADR-7).
 fn router(l: Arc<RunningLogs>, a: KataiAddresses) -> Router {
     Router::new()
         .nest(API_V1_PREFIX, v1_routes())
@@ -458,8 +458,9 @@ pub fn start(f: &KataiFolders) -> Result<Started, StartError> {
     //    and what the read found.
     // 4. We bind the listener on the address of the settings.
     // 5. We build the addresses that katai answers at from the settings and
-    //    the bound port. The server keeps them until it stops, so an edit of
-    //    the settings file holds from the next start (ADR-7).
+    //    the bound address, its IP and its port. The server keeps them until
+    //    it stops, so an edit of the settings file holds from the next start
+    //    (ADR-7).
     // 6. We write the record with the address that the listener bound,
     //    which differs from the settings where they name port 0.
 
