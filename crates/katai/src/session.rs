@@ -38,8 +38,9 @@ impl fmt::Display for SessionError {
 
 impl Error for SessionError {}
 
-/// Returns the session `id` of the agent of adapter `a`. Its version, model
-/// and effort stay unknown, because a variable carries only the id.
+/// Returns the session with the id `id` in the agent that adapter `a`
+/// stands for. Its version, model and effort stay unknown, because a
+/// variable carries only the id.
 fn session_of(a: &dyn Adapter, id: String) -> Agent {
     Agent {
         name: a.name().to_owned(),
@@ -60,9 +61,10 @@ fn calling_session(
     let mut set: Vec<(&dyn Adapter, String)> = variables
         .into_iter()
         .filter_map(|(a, v)| {
-            // A value that is not UTF-8 counts as not set, because the read
-            // trusts the agents and the user to set ids as the agents write
-            // them.
+            // A value that is not UTF-8 counts as not set. The agents write
+            // their ids in ASCII, so only a variable that someone set by
+            // hand holds such a value, and the read does not guard against
+            // that.
             let id = v?.into_string().ok()?;
             // An empty value counts as not set, because a user clears a
             // variable for one command with `VAR= cmd`, which leaves it set
@@ -70,8 +72,9 @@ fn calling_session(
             (!id.is_empty()).then_some((a, id))
         })
         .collect();
-    // One agent runs inside the other, both ids are true, and the variables
-    // do not say which agent runs this command.
+    // Where both variables are set, one agent runs inside the other, and
+    // each set its own variable. The command cannot tell which of the two
+    // runs it, so it is refused.
     if set.len() > 1 {
         return Err(SessionError::SeveralAgents {
             agents: set.iter().map(|(a, _)| a.name()).collect(),
