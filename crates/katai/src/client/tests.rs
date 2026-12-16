@@ -526,6 +526,8 @@ fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
         for s in p.servers {
             s.stop_cleanly();
         }
+        // The kept values, such as a held lock or the temporary folder of a
+        // link that a server serves through, stay until its servers stop.
         drop(p.kept);
     }
 }
