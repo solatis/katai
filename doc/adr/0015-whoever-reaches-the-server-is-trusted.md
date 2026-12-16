@@ -36,14 +36,17 @@ as the owner, and can call every route, also the ones that the command
   - katai answers only at its own addresses, like virtual hosts. An
     address is a host and a port. katai's addresses are each of its names
     (`localhost`, `127.0.0.1`, `[::1]`, the address of the setting `bind`,
-    each name of the setting `hosts`) on the port that it bound, and the
-    host and port of the setting `public_url` (owner, 2026-12-15)
+    also where it binds every address, such as `0.0.0.0`, and each name of
+    the setting `hosts`) on the port that it bound, and the host and port
+    of the setting `public_url`, whose port is the default of its scheme
+    where it names none (owner, 2026-12-15)
     ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
   - A request whose `Host`, host and port together, is none of these
     addresses is refused, with one line that names the settings
     `server.hosts` and `server.public_url`. The line is what the user
     reads, so the tests hold it to one line that names both settings.
-  - A request of a browser with side effects that carries an `Origin` must
+  - A request of a browser with side effects, which is every method but
+    GET, HEAD and OPTIONS, that carries an `Origin` must
     come from one of the same addresses, or it is refused. A request
     without an `Origin` passes, and a command sends none (owner,
     2026-12-15).
@@ -112,21 +115,23 @@ one, and no more than this:
   says so.
 - Another user of the same machine can reach a loopback port, and so has
   it too.
-- A setup that reaches the server at an address that no setting holds
-  gets a refusal that names the settings `server.hosts` and
+- A setup that reaches the server at an address that is none of katai's
+  addresses gets a refusal that names the settings `server.hosts` and
   `server.public_url`. The owner adds the name in the file or on the page
   of the settings
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)).
 - A name of `hosts` serves on the port that katai bound. A proxy in front
-  of katai on another port or under another host name that passes the
-  browser's `Host` on works only through `public_url`, whose host and port
-  are the address that the browser opens. A proxy that replaces the `Host`
-  has to send the loopback name with katai's port, because a name without
-  a port counts on port 80 or 443 alone.
-- A page of katai that sets the referrer policy `no-referrer` makes the
-  browser send `Origin: null` with its own requests with side effects,
-  which the server refuses. That was read in the Fetch standard and not
-  run.
+  of katai can run on another port or under another host name. Where it
+  passes the browser's `Host` on, it works only through `public_url`,
+  whose host and port are the address that the browser opens. Where it
+  replaces the `Host`, it has to send one of katai's addresses with its
+  port, such as the loopback name with katai's port. A `Host` without a
+  port counts on port 80 and on port 443 alone, because the server cannot
+  tell which scheme a proxy in front of it serves.
+- A page of katai that sets the referrer policy `no-referrer` would make
+  the browser send `Origin: null` with its own requests with side effects,
+  which the server refuses. katai serves no page yet. That was read in
+  the Fetch standard and not run.
 - The check of `Origin` rests on browsers that send it with every request
   that changes something from another site. That was read and not run.
   The browser test of CI runs one such request
