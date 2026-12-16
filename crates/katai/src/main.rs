@@ -1,18 +1,17 @@
-// Temporary: the commands call each module of this list, and each module
-// that carries a pair of attributes below still has items that no command
-// calls: the append of an event, the change of a settings key, the claim
-// of a thread, the resolve of a checkout, the read of the calling session
-// and the adapters that it asks, and what they use. Each pair of
-// attributes is removed with the first commands that call the rest of its
-// module. Once every item of a module has a caller, `expect` warns, and
-// clippy's `-D warnings` turns the warning into a failed build.
+// Temporary: some modules below have items that no command calls yet,
+// such as the append of an event, the change of a settings key, the claim
+// of a thread, the resolve of a checkout and the read of the calling
+// session. Each such module carries a pair of attributes that allows its
+// dead code. A pair goes when the first commands call the rest of its
+// module. After that, `expect` warns, and clippy's `-D warnings` fails the
+// build.
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "no command reads its calling session yet")
 )]
-// The test build allows dead code and expects none, because there the
-// tests may call every item of a module, and an `expect` that finds no
-// dead code fails.
+// In the test build the tests may call every item of a module, so an
+// `expect` there could find no dead code and fail. The test build allows
+// dead code instead.
 #[cfg_attr(test, allow(dead_code))]
 mod adapter;
 mod client;
