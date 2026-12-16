@@ -35,8 +35,9 @@ pub const HELLO_TIMEOUT: Duration = Duration::from_secs(3);
 #[derive(Debug)]
 pub enum ClientError {
     Settings(SettingsError),
-    /// The server's record, `server.json`, could not be read, or the data
-    /// folder's lock could not be taken.
+    /// The server's record, `server.json`, could not be read, or the lock
+    /// file of the data folder could not be locked. A lock that another
+    /// process holds is no such error.
     Folders(FoldersError),
     /// The record at `path` is there and is no record.
     RecordUnreadable {
