@@ -24,6 +24,9 @@ fn any_kind() -> impl Strategy<Value = Drawn> {
     prop_oneof![
         Just(Drawn::Unset),
         Just(Drawn::Empty),
+        // An id has the characters of the agents' ids, such as `01a278fa-`,
+        // and at least one of them, so it never equals the empty value. 40
+        // leaves room for a UUID of 36.
         "[0-9a-f-]{1,40}".prop_map(Drawn::Id),
     ]
 }
@@ -105,6 +108,7 @@ proptest! {
 #[cfg(unix)]
 fn not_utf8() -> OsString {
     use std::os::unix::ffi::OsStringExt as _;
+    // 0xff is no byte of any UTF-8 text.
     OsString::from_vec(vec![0xff])
 }
 
