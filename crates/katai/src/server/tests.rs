@@ -706,7 +706,8 @@ const ORIGIN_ROWS: [(Home, &str, &str, &str, &str, bool); 17] = [
         "null",
         false,
     ),
-    // katai's own page under the address that it printed.
+    // katai's own page sends the address that the server printed as its
+    // `Origin`.
     (
         Home::A,
         "an Origin of the bound address",
@@ -731,7 +732,7 @@ const ORIGIN_ROWS: [(Home, &str, &str, &str, &str, bool); 17] = [
         "http://katai.lan:<port>",
         true,
     ),
-    // A page of another program on the same host.
+    // A page of another program on the same host is refused.
     (
         Home::A,
         "an Origin of the same host on another port",
@@ -861,6 +862,9 @@ fn raw_request(r: &AddressRow, port: u16) -> Vec<u8> {
         "HTTP/1.0"
     };
     let method = Method::from_bytes(r.method.as_bytes()).unwrap();
+    // A request with side effects carries the body of a greeting, so that a
+    // row that passes gets the greeting's own answer and no refusal of its
+    // body.
     let body: &[u8] = if has_side_effects(&method) {
         br#"{"version":"0.0.0"}"#
     } else {
@@ -877,6 +881,8 @@ fn raw_request(r: &AddressRow, port: u16) -> Vec<u8> {
             bytes.extend(b"\r\n");
         }
     }
+    // The server closes the connection after its answer, so `send_raw` can
+    // read to the end.
     bytes.extend(
         format!(
             "Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -898,6 +904,8 @@ fn send_raw(address: SocketAddr, bytes: &[u8]) -> (u16, String) {
     let mut answer = Vec::new();
     s.read_to_end(&mut answer).unwrap();
     let text = String::from_utf8_lossy(&answer).into_owned();
+    // The status line reads as `HTTP/1.1 403 Forbidden`, so its second word
+    // is the status.
     let status = text.split(' ').nth(1).unwrap().parse().unwrap();
     let body = text
         .split_once("\r\n\r\n")
@@ -925,9 +933,9 @@ fn katai_answers_only_at_its_addresses() {
         let name = r.name;
         // A row passes where the route answers, whatever its status.
         assert_eq!(status != 403, r.passes, "{name}: {status} {body}");
-        // The line of the refusal is what the user reads, and the owner and
-        // ADR-15 make it the contract: one line that names both settings. An answer to
-        // HEAD carries no body.
+        // The line of the refusal is what the user reads, and ADR-15 holds
+        // it to one line that names both settings.
+        // An answer to HEAD carries no body.
         if !r.passes && r.method != "HEAD" {
             assert_eq!(body.lines().count(), 1, "{name}: {body}");
             assert!(
@@ -974,6 +982,8 @@ proptest! {
             .map_or_else(String::new, |h| format!("  public_url: {}\n", public_url_of(h, https, public_port)));
         let host_lines: String = hosts.iter().flat_map(|h| ["    - ".to_owned(), h.spelled(), "\n".to_owned()]).collect();
         let hosts_key = if hosts.is_empty() { String::new() } else { format!("  hosts:\n{host_lines}") };
+        // The bound address is quoted, because YAML reads an IPv6 address in
+        // brackets, such as `[::]:5282`, as a list.
         let text = format!("server:\n  bind: \"{bound}\"\n{public_url}{hosts_key}");
         let s = settings_of_text(&text).unwrap();
         let addresses = katai_addresses(&s, bound);
