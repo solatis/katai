@@ -485,14 +485,12 @@ struct AddressRow {
     name: &'static str,
     home: Home,
     method: &'static str,
-    path: &'static str,
+    /// The path that the row asks, or `None` for the greeting.
+    path: Option<&'static str>,
     host: Option<HeaderOf>,
     origin: Option<HeaderOf>,
     passes: bool,
 }
-
-/// The path of the greeting, which every row asks unless it names another.
-const GREETING: &str = "/api/v1/agent/hello";
 
 /// Returns a row on home A that sends `method` to the greeting under
 /// `host`, without an `Origin`.
@@ -506,7 +504,7 @@ fn host_row(
         name,
         home: Home::A,
         method,
-        path: GREETING,
+        path: None,
         host: Some(HeaderOf::Text(host)),
         origin: None,
         passes,
@@ -820,7 +818,7 @@ fn address_rows() -> Vec<AddressRow> {
                 )
             },
             AddressRow {
-                path: "/no/such/route",
+                path: Some("/no/such/route"),
                 ..host_row(
                     "an unknown name on a route that does not exist",
                     "GET",
@@ -856,11 +854,16 @@ fn raw_request(r: &AddressRow, port: u16) -> Vec<u8> {
     } else {
         "HTTP/1.0"
     };
-    let body: &[u8] = match r.method {
-        "GET" | "HEAD" | "OPTIONS" => b"",
-        _ => br#"{"version":"0.0.0"}"#,
+    let method = Method::from_bytes(r.method.as_bytes()).unwrap();
+    let body: &[u8] = if has_side_effects(&method) {
+        br#"{"version":"0.0.0"}"#
+    } else {
+        b""
     };
-    let mut bytes = format!("{} {} {version}\r\n", r.method, r.path).into_bytes();
+    let path = r
+        .path
+        .map_or_else(|| format!("{API_V1_PREFIX}{HELLO_ROUTE}"), str::to_owned);
+    let mut bytes = format!("{} {path} {version}\r\n", r.method).into_bytes();
     for (name, value) in [("Host", r.host), ("Origin", r.origin)] {
         if let Some(v) = value {
             bytes.extend(format!("{name}: ").as_bytes());
