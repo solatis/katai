@@ -351,6 +351,8 @@ proptest! {
         let error = settings_of_text(&file.join(&lines)).unwrap_err();
 
         prop_assert!(error.to_string().contains(&key));
+        // The lines of `Layout` count from 0, and the line of an error
+        // counts from 1.
         prop_assert_eq!(error, ParseError::UnknownKey { key, line: at + 1 });
     }
 
@@ -675,7 +677,8 @@ proptest! {
         let (new_text, settings) = match outcome {
             TextChange::Changed { text, settings } => (text, settings),
             TextChange::Unchanged(settings) => (text, settings),
-            // The change holds the values that the text names.
+            // The change expects the values that the text names, so it
+            // meets no conflict.
             TextChange::Conflict(conflict) => panic!("conflict: {conflict:?}"),
         };
         prop_assert_eq!(plain_settings_of(&settings), drawn.values_after(&file));
@@ -726,8 +729,9 @@ proptest! {
         prop_assume!(read_stale.public_url != in_file.public_url);
         prop_assume!(read_stale.hosts != in_file.hosts);
         let read = |key: usize| if stale[key] { &read_stale } else { &in_file };
-        // Each key asks for the value that the caller read. The edits of
-        // `hosts` ask for what any list already holds after them.
+        // Each key's change sets the value that the caller read. The edits
+        // of `hosts` change no list: they remove a name that is not listed
+        // and rename it to itself.
         let unlisted = host("not-listed.lan");
         let c = Change {
             bind: named[0].then(|| KeyChange { expected: read(0).bind, new: read(0).bind }),
@@ -938,10 +942,10 @@ fn two_writers_of_different_keys_lose_no_change() {
                     bind: Some(KeyChange { expected, new }),
                     ..Change::default()
                 };
-                let ChangeOutcome::Written(s) = change_settings(&file, &c).unwrap() else {
+                let ChangeOutcome::Written(settings) = change_settings(&file, &c).unwrap() else {
                     panic!("port {p}: the change was not written");
                 };
-                expected = s.bind;
+                expected = settings.bind;
             }
         });
         s.spawn(|| {
@@ -952,16 +956,16 @@ fn two_writers_of_different_keys_lose_no_change() {
                     hosts: Some(HostsChange { expected, edits }),
                     ..Change::default()
                 };
-                let ChangeOutcome::Written(s) = change_settings(&file, &c).unwrap() else {
+                let ChangeOutcome::Written(settings) = change_settings(&file, &c).unwrap() else {
                     panic!("host {h}: the change was not written");
                 };
-                expected = s.hosts;
+                expected = settings.hosts;
             }
         });
     });
 
-    let (bind, _, listed) = plain_settings_of(&read_settings(&file).unwrap());
-    assert_eq!(bind, Some(SocketAddr::from(([127, 0, 0, 1], 6019))));
+    let (bound, _, listed) = plain_settings_of(&read_settings(&file).unwrap());
+    assert_eq!(bound, Some(SocketAddr::from(([127, 0, 0, 1], 6019))));
     assert_eq!(listed, hosts);
 }
 
