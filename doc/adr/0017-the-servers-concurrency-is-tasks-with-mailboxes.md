@@ -112,7 +112,7 @@ keeps every thread's summary for the lists across threads (owner,
 2026-12-16: "an index task keeps every thread's summary for the lists").
 After a fold, a projection sends its thread's new summary to the index
 before the request of the write learns that the fold is done. So a list
-that a request reads after its write shows the write. Each query lands with the route that reads it.
+that a request reads after its write shows the write. Each query lands with the route that reads it, and the index task with the first list that reads it.
 
 ## Rejected alternatives
 
