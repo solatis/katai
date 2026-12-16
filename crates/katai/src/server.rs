@@ -303,7 +303,8 @@ async fn refuse_outside_addresses(
 /// under its prefix, and its routes serve the running logs `l`. Before any
 /// route, it refuses each request that `check_request` refuses on the
 /// addresses `a`, also one to a route that does not exist (ADR-15). A server
-/// keeps each version that it ever served (ADR-7).
+/// keeps the routes of each version of the API that it ever served, each
+/// under its own prefix (ADR-7).
 fn router(l: Arc<RunningLogs>, a: KataiAddresses) -> Router {
     Router::new()
         .nest(API_V1_PREFIX, v1_routes())
