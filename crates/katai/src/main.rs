@@ -147,9 +147,9 @@ fn status_lines(r: &DiscoveredServer) -> String {
 
 /// Runs `katai status` with the folders that `given` names: finds and
 /// greets the server at the address of the settings and, where needed, at
-/// the address of its record, waiting `HELLO_TIMEOUT` for each response, and prints
-/// its lines. Fails where the folders cannot be found or the server cannot
-/// be reached.
+/// the address of its record, waiting `HELLO_TIMEOUT` for each response,
+/// and prints its lines. Fails where the folders cannot be found or the
+/// server cannot be reached.
 fn status(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     let f = find_folders(given)?;
     let r = discover_server(&f, HELLO_TIMEOUT)?;
@@ -178,7 +178,7 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     //    ends the process without this stop. The system then gives the lock
     //    back all the same.
 
-    // 1. find the folders
+    // 1. find katai's paths
     let f = find_folders(given)?;
 
     // 2. start and print
