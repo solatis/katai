@@ -1,8 +1,9 @@
 // Temporary: some modules below have functions that no command calls yet,
 // such as those that append an event, change a settings key, claim a
 // thread, resolve a checkout or read the calling session. Each such module carries a pair of attributes that allows its
-// dead code. The appends of the running logs, and the checked write, carry
-// such a pair of their own in `src/running.rs` and `src/running/shared.rs`.
+// dead code. The appends of the running logs, and the write that a check of
+// the state comes before, carry such a pair of their own in
+// `src/running.rs` and `src/running/shared.rs`.
 // Once the commands call the rest of a module or item, its `expect`
 // finds no dead code and warns, clippy's `-D warnings` fails the build,
 // and the pair goes.
