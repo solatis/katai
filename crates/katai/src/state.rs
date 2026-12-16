@@ -1,4 +1,5 @@
-//! Where everything stands, built from the logs alone. Each log has a
+//! The state says where everything stands, and the program builds it from
+//! the logs alone. Each log has a
 //! `Projection` and a state of its own: the root log folds into the
 //! repositories, and a thread's log into its thread, and no log reads the
 //! state of another (ADR-5). `catch_up` reads the lines after the
@@ -358,8 +359,7 @@ pub enum StandingOrDamaged<T> {
     Damaged(LogError),
 }
 
-/// Every log as the start leaves it. `run` hands each to its tasks, so the
-/// report of the start stays apart, in `StartReport`.
+/// Every log as the start leaves it. `run` hands each to its tasks.
 #[derive(Debug)]
 pub struct LoadedLogs {
     pub root: LoadedLog<RootLog>,
@@ -487,9 +487,8 @@ fn with_thread(
                 },
             ..
         } => return Err(StateError::NewerVersion { thread: t, source }),
-        // Any other failure damages this thread alone: an unknown kind, a
-        // version below the first, and a log that cannot be cut or opened.
-        // ADR-5 stops a start only for a newer version of a kind, so that
+        // An unknown kind, a version below the first, or a log that cannot
+        // be cut or opened. ADR-5 stops a start only for a newer version of a kind, so that
         // the user runs the newer katai, which reads the thread. The files
         // that a read found missing are still reported.
         FoundThread::Failed { error, missing } => {
