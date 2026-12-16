@@ -3,14 +3,22 @@
 //! before it starts the running logs.
 
 use super::*;
+// The tests that take the rights of a file or a folder run on Unix alone,
+// and so do the helpers and names that only they use.
+#[cfg(unix)]
 use crate::event::tests::{copy_fixture, thread_of_feed};
 use crate::event::{Event, FilePath, FileRef, RepositorySeen, Sha256Hex, ThreadStarted};
-use crate::folders::{root_log_place, threads_folder};
+use crate::folders::root_log_place;
+#[cfg(unix)]
+use crate::folders::threads_folder;
+#[cfg(unix)]
 use crate::log::LogError;
+#[cfg(unix)]
+use crate::state::tests::a_changed_line;
 use crate::state::tests::{
-    CASES_ON_DISK, HALF_A_LINE, MAX_PICKS, MAX_THREADS, a_changed_line, a_thread_started,
-    drawn_repository_streams, drawn_thread_streams, interleaved, origin_of, repositories_of,
-    started_ids, threads_of, write_log,
+    CASES_ON_DISK, HALF_A_LINE, MAX_PICKS, MAX_THREADS, a_thread_started, drawn_repository_streams,
+    drawn_thread_streams, interleaved, origin_of, repositories_of, started_ids, threads_of,
+    write_log,
 };
 use crate::state::{Repository, RootQuery, ThreadQuery, claim_thread, load_logs};
 use proptest::prelude::*;
@@ -18,6 +26,7 @@ use proptest::sample::Index;
 use shared::{LogWarning, Panicked, ask, join_every};
 use std::collections::BTreeSet;
 use std::fs;
+#[cfg(unix)]
 use std::io::Write as _;
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
@@ -299,6 +308,7 @@ fn a_check_reaches_the_write_with_the_state_before_it_on_disk() {
 /// Appends to the thread `t` of `logs` an event that brings a file to the
 /// taken place `n` of `a_taken_place`, and checks that the append fails
 /// there, before its line.
+#[cfg(unix)]
 fn fail_on_a_taken_place(rt: &Runtime, logs: &RunningLogs, data: &Path, t: &ThreadKey, n: u32) {
     let failed = rt.block_on(logs.append_thread(
         t,
@@ -322,6 +332,7 @@ fn claim_first(data: &Path) -> ThreadKey {
 }
 
 /// Appends `bytes` to the file at `place`, as a failed write leaves them.
+#[cfg(unix)]
 fn append_bytes(place: &Path, bytes: &[u8]) {
     fs::OpenOptions::new()
         .append(true)
@@ -334,6 +345,7 @@ fn append_bytes(place: &Path, bytes: &[u8]) {
 /// Puts a file at `messages/taken-<n>.md` of the folder of the thread `t`
 /// in `data`, and returns a file that an event brings to that place, so
 /// that the event's write fails before its line.
+#[cfg(unix)]
 fn a_taken_place(data: &Path, t: &ThreadKey, n: u32) -> EventFile {
     let path = format!("messages/taken-{n}.md");
     let place = thread_folder(data, t).join(&path);
