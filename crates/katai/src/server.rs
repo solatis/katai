@@ -350,17 +350,17 @@ fn task_warning(w: &LogWarning) -> String {
             synced,
             error,
         } => format!(
-            "the log {} still holds bytes after offset {synced}, which the next start reads: {error}",
+            "the log {} holds bytes that a failed write left after offset {synced}, the end of its last synced line, and the next start reads them as a line or cuts them: {error}",
             place.display()
         ),
     }
 }
 
-/// Returns the end of a run from what its tasks left, `ends`, the texts of
-/// their panics, `panics`, and the outcome of the serve and the stop,
-/// `stopped`: a warning for each `LogWarning`, in the words of the start's
-/// warnings, and `Task` with every panic and a failed stop beside them, or
-/// else `stopped`.
+/// Returns the end of a run. Each `LogWarning` that the tasks left in
+/// `ends` gives a warning, in the words of the start's warnings. Where the
+/// tasks panicked, `panics` holds their texts, and the outcome is `Task`
+/// with every panic, and with `stopped` beside them where the serve or the
+/// stop failed. Otherwise the outcome is `stopped`.
 fn ended_of(ends: Vec<TaskEnd>, panics: Vec<Panicked>, stopped: Result<(), RunError>) -> Ended {
     let warnings = ends
         .into_iter()
@@ -392,16 +392,17 @@ pub async fn run(s: Started, stop: impl Future<Output = io::Result<()>> + Send +
     //
     // 1. We hand the listener to tokio, which takes a listener of the
     //    standard library only in non-blocking mode.
-    // 2. We start the writer and the projection of each log, here and not
-    //    in `start`, because only `run` has a runtime.
+    // 2. We start the two tasks of each log: the writer, and the
+    //    projection, which owns the log's state. They start here and not in
+    //    `start`, because only `run` has a runtime.
     // 3. We serve until `stop` resolves or a task's panic notice comes,
-    //    whichever comes first. The shutdown keeps the outcome of `stop`,
-    //    so that a stop that fails, as a signal handler that could not be
-    //    set up does at once, still ends the run and is reported after it.
-    // 4. We close every mailbox and join every task, and only then give the
-    //    data folder's lock back (ADR-7). A connection's task may still hold
-    //    the running logs after the serve, and an append of it gets
-    //    `Stopped`.
+    //    whichever comes first. A stop that fails, as a signal handler that
+    //    could not be set up does at once, still ends the run, and the
+    //    shutdown keeps its error for the end of the run.
+    // 4. We close the mailboxes of the tasks and join every task, and only
+    //    then give the data folder's lock back (ADR-7). After the serve, a
+    //    connection's task may still hold a copy of the router's state, and
+    //    an append that it makes then gets `Stopped`.
     // 5. We return the end of the run, with the warnings that the tasks
     //    left and every panic.
 
@@ -457,7 +458,9 @@ pub async fn run(s: Started, stop: impl Future<Output = io::Result<()>> + Send +
 
     // 5. return the end of the run
     // A stop by a panic sends no outcome, and it counts as a stop without
-    // error.
+    // error. A failed serve would drop the outcome of `stop`, but the serve
+    // returns no error on tokio's listener, as the note above the serve
+    // says.
     let stopped = served
         .map_err(RunError::Listener)
         .and_then(|()| stopped.try_recv().unwrap_or(Ok(())).map_err(RunError::Stop));
