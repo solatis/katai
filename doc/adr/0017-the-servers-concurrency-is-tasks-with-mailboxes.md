@@ -129,19 +129,22 @@ that a request reads after its write shows the write. Each query lands with the 
   from full-blown frameworks". Their handlers are async, so each sync would
   need a blocking call inside them, and their types would run through the
   domain code.
-- `tokio::fs` in async code. Each file call would take its own trip to a
-  blocking thread, and the code of the log would become async, for the
-  same blocking threads underneath.
-- Waking a projection by the kernel's notice of a changed file. Only the
-  server writes a log, so the writer knows when a line is there.
-- Publishing the offset before the sync. A page would show an event that a
-  crash can still lose, against 0005.
-- Keeping a whole line after a failed sync and syncing it again. A handle
-  opened after a failed sync may not see the error, so the second sync may
-  not reach the disk.
-- A request that loads a thread's log before the thread's tasks start. Two
-  requests would both load the log, and the open of one would cut the
-  event of the other.
+- `tokio::fs` in async code. Rejected by the session that wrote the
+  record: each file call would take its own trip to a blocking thread, and
+  the code of the log would become async, for the same blocking threads
+  underneath.
+- Waking a projection by the kernel's notice of a changed file. Rejected
+  by the session that wrote the record: only the server writes a log, so
+  the writer knows when a line is there.
+- Publishing the offset before the sync. Rejected by the session that
+  wrote the record: a page would show an event that a crash can still
+  lose, against 0005.
+- Keeping a whole line after a failed sync and syncing it again. Rejected
+  by the session that wrote the record: a handle opened after a failed
+  sync may not see the error, so the second sync may not reach the disk.
+- A request that loads a thread's log before the thread's tasks start.
+  Rejected by the session that wrote the record: two requests would both
+  load the log, and the open of one would cut the event of the other.
 
 ## Consequences
 
