@@ -31,10 +31,10 @@ pub(crate) fn a_home(settings: &str) -> (TempDir, KataiFolders) {
 /// A server of the tests that serves on a runtime of its own until `stop`
 /// is called.
 pub(crate) struct Serving {
-    // Rust drops the fields in their order, so the sender drops before the
-    // runtime. Where a panic drops a `Serving`, the stop future then ends.
-    // The runtime waits for its blocking tasks when it drops, so it can
-    // finish and the test does not hang.
+    // The fields drop in their order. Where a panic drops a `Serving`, the
+    // sender drops first, which ends the stop future and so the run. The
+    // runtime drops last and waits for its blocking tasks, which can then
+    // finish, so the test does not hang.
     send_stop: std::sync::mpsc::Sender<io::Result<()>>,
     served: tokio::task::JoinHandle<Ended>,
     runtime: Runtime,
@@ -352,6 +352,8 @@ fn an_end_of_every_kind() -> (TaskEnd, Vec<String>) {
     use crate::event::FilePath;
     use crate::log::{Cut, MissingFile};
     let place = PathBuf::from(WARNED_LOG);
+    // `LogError` has no `Clone`, so each warning and each expected text
+    // gets an error of its own.
     let refused = || LogError::NotOpened {
         place: place.clone(),
         source: io::Error::other("refused"),
@@ -437,8 +439,8 @@ proptest::proptest! {
             proptest::prop_assert_eq!(&given[..3], words.as_slice());
             proptest::prop_assert!(given[3].contains(WARNED_LOG) && given[3].contains("42"), "{}", given[3]);
         }
-        // A panic makes the outcome `Task`, with a failed stop beside it, and
-        // without one the outcome is the stop's own.
+        // Where a task panicked, the outcome is `Task`, which also holds a
+        // failed stop. Where none panicked, the outcome is the stop's own.
         let expected = match (texts.is_empty(), stop_failed) {
             (true, false) => Outcome::Stopped,
             (true, true) => Outcome::StopFailed,
