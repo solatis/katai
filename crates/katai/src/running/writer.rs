@@ -49,8 +49,8 @@ fn thread_of<L: Folds>(log: &L) -> ThreadKey {
 /// as an error where the system's errors are large, as on Windows.
 type Failed<L, E> = Box<(WriterLog<L>, E)>;
 
-/// Ensures that the writer's log `file`, of the log `log` at `path`, is
-/// open, and returns the open log.
+/// Ensures that `file`, the writer's state of the log `log` at `path`, is
+/// an open log, and returns the open log.
 ///
 /// - `Open`: returns the open log as it is.
 /// - `Unloaded`: runs the loader, publishes the offset that it reached on
@@ -104,9 +104,9 @@ async fn ensure_open<L: Folds>(
                 warnings.extend(missing.into_iter().map(LogWarning::MissingAtLoad));
                 let open = l.open;
                 // The offset that the load reached is published before the
-                // handover, and the projection takes it as seen with the
-                // handover, so the projection reads nothing more until the
-                // next write is synced.
+                // handover. When the projection takes the handover, it marks
+                // that offset as seen (`run_projection`), so it reads nothing
+                // more until the next write is synced.
                 synced.send_replace(open.end());
                 // Only a panic ends the projection before the writer, and a
                 // panic stops the server. The write may then still go ahead,
