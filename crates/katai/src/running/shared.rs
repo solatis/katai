@@ -214,7 +214,7 @@ pub struct WriterEnds<L: Folds> {
     pub asks: mpsc::UnboundedSender<Ask<L>>,
     #[expect(
         dead_code,
-        reason = "the guard acts by its drop alone; the projection binds its own guard by name, and the writer keeps its guard in its ends"
+        reason = "the guard acts only when it drops. The projection binds its own guard by name, and the writer keeps its guard in its ends"
     )]
     pub notice: PanicNotice,
 }
