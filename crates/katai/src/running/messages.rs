@@ -103,7 +103,8 @@ impl ProjectionStatus {
         // writer writes only while no error is present, so an error that a
         // request meets came from a read of its own event or of a later one.
         // The writer's own wait meets an error of the read toward the synced
-        // offset, and makes the projection read again.
+        // offset, and `wait_for_projection` then publishes the synced offset
+        // again, which makes the projection read once more.
         self.error.is_some() || self.offset >= target
     }
 }
