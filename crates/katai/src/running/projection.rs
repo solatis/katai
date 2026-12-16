@@ -56,7 +56,13 @@ pub async fn run_projection<L: Folds>(
     let (mut projection, mut state) = match start {
         ProjectionStart::Loaded { projection, state } => (projection, state),
         ProjectionStart::AwaitLoad(handover) => match handover.await {
-            Ok(loaded) => loaded,
+            Ok(loaded) => {
+                // The writer published the offset of the load before the
+                // handover, and the handed-over projection stands at it, so
+                // that publish asks for no read.
+                synced.borrow_and_update();
+                loaded
+            }
             Err(_) => return TaskEnd::default(),
         },
     };

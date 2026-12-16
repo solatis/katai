@@ -453,6 +453,73 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
 
 #[cfg(unix)]
 #[test]
+fn a_failed_cut_names_the_offset_that_a_load_reached_on_disk() {
+    use std::os::unix::fs::PermissionsExt;
+    // The log of thread 1 holds a line before the start, so the start loads
+    // it. The log of thread 2 is written into its claimed folder after the
+    // start, so its first event loads it. For each, an append fails while
+    // the log may only be read, so its cut fails, and the stop names the
+    // offset that the load reached, which no write of the server moved.
+    let tmp = TempDir::new().unwrap();
+    let data = tmp.path();
+    let (at_start, at_event) = (thread_of_feed(1), thread_of_feed(2));
+    let line_of = |t: &ThreadKey| a_thread_started(t, Vec::new());
+    write_log(
+        &thread_log_place(data, &at_start),
+        &[line_of(&at_start)],
+        b"",
+    );
+    let rt = Runtime::new().unwrap();
+    let (logs, _panicked) = started(&rt, data);
+    write_log(
+        &thread_log_place(data, &at_event),
+        &[line_of(&at_event)],
+        b"",
+    );
+    // The first event of thread 2 loads its log and fails before its line,
+    // and the cut after it finds nothing to cut.
+    let failed = rt.block_on(logs.append_thread(
+        &at_event,
+        ThreadStarted {},
+        an_origin(),
+        vec![a_taken_place(data, &at_event, 1)],
+    ));
+    assert!(failed.is_err(), "{failed:?}");
+    let mut expected = Vec::new();
+    for t in [&at_start, &at_event] {
+        let place = thread_log_place(data, t);
+        expected.push((place.clone(), fs::metadata(&place).unwrap().len()));
+        append_bytes(&place, HALF_A_LINE);
+        fs::set_permissions(&place, fs::Permissions::from_mode(0o444)).unwrap();
+        // A user whom the rights do not stop, as root in a container, can
+        // cut the log, and the test has nothing to show.
+        if fs::OpenOptions::new().write(true).open(&place).is_ok() {
+            return;
+        }
+        let failed = rt.block_on(logs.append_thread(
+            t,
+            ThreadStarted {},
+            an_origin(),
+            vec![a_taken_place(data, t, 2)],
+        ));
+        assert!(failed.is_err(), "{failed:?}");
+    }
+    let (ends, panics) = rt.block_on(join_every(logs.close()));
+    assert!(panics.is_empty(), "{panics:?}");
+    let mut cuts_failed: Vec<_> = ends
+        .iter()
+        .flat_map(|e| &e.0)
+        .filter_map(|w| match w {
+            LogWarning::CutFailed { place, synced, .. } => Some((place.clone(), *synced)),
+            _ => None,
+        })
+        .collect();
+    cuts_failed.sort();
+    assert_eq!(cuts_failed, expected);
+}
+
+#[cfg(unix)]
+#[test]
 fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     // The writer's file stays open, so a write goes on while every new read
     // of the projection fails, and only the rights of the data folder,

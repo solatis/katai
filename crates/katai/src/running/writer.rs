@@ -56,9 +56,10 @@ fn thread_of<L: Folds>(log: &L) -> ThreadKey {
 }
 
 /// Brings the file `file` of the log `log` at `place` into use: returns an
-/// open log as it is; runs the load of a `NotLoaded` log, hands the
-/// projection and its state over, publishes the offset reached on `synced`,
-/// and keeps the cut and the missing files in `warnings`; cuts and opens a
+/// open log as it is; runs the load of a `NotLoaded` log, publishes the
+/// offset reached on `synced`, hands the projection and its state over,
+/// waits on `folded` until the projection holds them, and keeps the cut and
+/// the missing files in `warnings`; cuts and opens a
 /// log that is `CutOwed` at the synced offset. Fails, with the file for the
 /// next message, with `ThreadDamaged` where the log is damaged or its load
 /// failed, keeping that load's error and missing files in `warnings`, and
@@ -68,6 +69,7 @@ async fn bring_into_use<L: Folds>(
     log: &L,
     file: WriterFile<L>,
     synced: &watch::Sender<u64>,
+    folded: &mut watch::Receiver<Folded>,
     warnings: &mut Vec<LogWarning>,
 ) -> Result<OpenLog<L>, (WriterFile<L>, AppendError)> {
     match file {
@@ -96,10 +98,19 @@ async fn bring_into_use<L: Folds>(
                 warnings.extend(cut.map(LogWarning::CutAtLoad));
                 warnings.extend(missing.into_iter().map(LogWarning::MissingAtLoad));
                 let open = l.open;
-                // A projection that is gone fails the wait that follows with
-                // `Stopped`, so the dropped send needs no word here.
-                handover.send((l.projection, l.state)).ok();
+                // The offset that the load reached is published before the
+                // handover, and the projection takes it as seen with the
+                // handover, so the projection reads nothing more until the
+                // next write is synced.
                 synced.send_replace(open.end());
+                // A projection that is gone fails the wait for the
+                // projection that follows with `Stopped`, so the dropped
+                // send and the failed wait need no word here.
+                handover.send((l.projection, l.state)).ok();
+                // The projection publishes once it holds what was handed
+                // over. Only then may the writer write, so that no fold of
+                // the projection runs while a line is written.
+                folded.changed().await.ok();
                 Ok(open)
             }
             // A load that cannot read, cut or open the log damages the
@@ -200,13 +211,14 @@ async fn serve_append<L: Folds>(
     //    that end.
 
     // 1. bring the file into use
-    let open = match bring_into_use(place, log, file, &ends.synced, warnings).await {
-        Ok(open) => open,
-        Err((file, e)) => {
-            m.reply.send(Err(e)).ok();
-            return file;
-        }
-    };
+    let open =
+        match bring_into_use(place, log, file, &ends.synced, &mut ends.folded, warnings).await {
+            Ok(open) => open,
+            Err((file, e)) => {
+                m.reply.send(Err(e)).ok();
+                return file;
+            }
+        };
 
     // 2. wait for the projection
     if let Err(e) = wait_for_projection(&ends.synced, &mut ends.folded).await {
