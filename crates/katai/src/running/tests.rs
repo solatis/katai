@@ -368,7 +368,7 @@ fn an_append_that_fails_cuts_the_log_back_and_a_failed_cut_is_retried_and_named_
     // the synced offset, the end of the last line that the writer synced,
     // stand for what a failed write leaves (ADR-5). The rights of the log
     // make the cut fail, as in the start's test
-    // `a_log_that_cannot_be_cut_damages_its_thread_and_reports_its_missing_files_on_disk`.
+    // `a_log_that_cannot_be_truncated_damages_its_thread_and_reports_its_missing_files_on_disk`.
     //
     // 1. It claims a thread and appends a thread started, which makes the
     //    thread's log and loads it.

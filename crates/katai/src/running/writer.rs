@@ -12,12 +12,12 @@ use super::messages::{
 use crate::event::Recorded;
 use crate::folders::ThreadKey;
 use crate::log::{LogError, OpenLog, open_log};
-use crate::state::{CutLog, Folds, LoadedLog, MissingFileOf, Projection};
+use crate::state::{Folds, LoadedLog, LogTruncation, MissingFileOf, Projection};
 
 /// What a load of a new thread gave: the log, and what to report.
 pub struct Loaded<L: Folds> {
     pub log: LoadedLog<L>,
-    pub cut: Option<CutLog>,
+    pub cut: Option<LogTruncation>,
     pub missing: Vec<MissingFileOf>,
 }
 

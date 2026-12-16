@@ -35,7 +35,7 @@ use crate::settings::{
     HostName, Key, Settings, SettingsError, address_of_url, parse_host_name, read_settings,
 };
 use crate::state::{
-    CutLog, LoadedLogs, MissingFileOf, StartReport, StateError, ThreadStatus, load_logs,
+    LoadedLogs, LogTruncation, MissingFileOf, StartReport, StateError, ThreadStatus, load_logs,
 };
 
 #[cfg(test)]
@@ -364,10 +364,10 @@ impl Error for StartError {
 }
 
 /// Returns the warning of the cut `c`.
-fn cut_warning(c: &CutLog) -> String {
+fn cut_warning(c: &LogTruncation) -> String {
     format!(
         "cut {} bytes without a line feed from the end of {}",
-        c.cut.length,
+        c.truncation.length,
         c.place.display()
     )
 }
@@ -394,7 +394,7 @@ fn damaged_warning(t: &ThreadKey, e: &LogError) -> String {
 /// event names and that is gone, each damaged thread and each thread
 /// folder that holds no thread.
 fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<String> {
-    let cuts = r.cuts.iter().map(cut_warning);
+    let truncations = r.truncations.iter().map(cut_warning);
     let missing = r.missing.iter().map(missing_warning);
     let damaged = l.threads.iter().filter_map(|(t, s)| match s {
         ThreadStatus::Damaged(e) => Some(damaged_warning(t, e)),
@@ -406,7 +406,8 @@ fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<Strin
             thread_folder(data_folder, t).display()
         )
     });
-    cuts.chain(missing)
+    truncations
+        .chain(missing)
         .chain(damaged)
         .chain(without_thread)
         .collect()

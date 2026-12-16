@@ -364,9 +364,9 @@ fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
         place: place.clone(),
         source: io::Error::other("refused"),
     };
-    let cut = CutLog {
+    let truncation = LogTruncation {
         place: place.clone(),
-        cut: Truncation {
+        truncation: Truncation {
             offset: 10,
             length: 3,
         },
@@ -380,12 +380,12 @@ fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
     };
     let t = thread_of_feed(1);
     let words = vec![
-        cut_warning(&cut),
+        cut_warning(&truncation),
         missing_warning(&missing),
         damaged_warning(&t, &refused()),
     ];
     let warnings = TaskWarnings(vec![
-        LogWarning::TruncatedAtLoad(cut),
+        LogWarning::TruncatedAtLoad(truncation),
         LogWarning::MissingAtLoad(missing),
         LogWarning::DamagedAtLoad {
             thread: t,

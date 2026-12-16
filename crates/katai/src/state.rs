@@ -292,29 +292,30 @@ pub struct LoadedLog<L: Folds> {
 
 /// Opens the log of the projection `p` for writes at the offset that `p`
 /// reached, and returns it with `p` and its state `s`, and with what the
-/// open cut after that offset, or `None` where nothing followed it. Fails
-/// as `open_log` does.
+/// open truncated after that offset, or `None` where nothing followed it.
+/// Fails as `open_log` does.
 pub(crate) fn open_caught_up<L: Folds>(
     p: Projection<L>,
     s: L::State,
 ) -> Result<(LoadedLog<L>, Option<Truncation>), LogError> {
-    let (open, cut) = open_log(&p.place, p.log.clone(), p.offset)?;
+    let (open, truncation) = open_log(&p.place, p.log.clone(), p.offset)?;
     Ok((
         LoadedLog {
             projection: p,
             state: s,
             open,
         },
-        cut,
+        truncation,
     ))
 }
 
-/// An end without a line feed that the open of a log cut out of it, at a
-/// start or at a thread's first event in a running server.
+/// An end without a line feed that the open of a log truncated, at a
+/// start or at a thread's first event in a running server, with the log it
+/// was truncated off.
 #[derive(Debug)]
-pub struct CutLog {
+pub struct LogTruncation {
     pub place: PathBuf,
-    pub cut: Truncation,
+    pub truncation: Truncation,
 }
 
 /// A file that an event of a log names and that a start or a thread's
@@ -325,11 +326,12 @@ pub struct MissingFileOf {
     pub file: MissingFile,
 }
 
-/// Returns the cut `cut` of the log at `place`, where there is one.
-fn cut_at(place: &Path, cut: Option<Truncation>) -> Option<CutLog> {
-    cut.map(|cut| CutLog {
+/// Attaches the log at `place` to the truncation `t` of its open, where
+/// there is one.
+fn attach_log_path(place: &Path, t: Option<Truncation>) -> Option<LogTruncation> {
+    t.map(|truncation| LogTruncation {
         place: place.to_path_buf(),
-        cut,
+        truncation,
     })
 }
 
@@ -369,14 +371,14 @@ pub struct LoadedLogs {
     pub threads: BTreeMap<ThreadKey, ThreadStatus<LoadedLog<ThreadLog>>>,
 }
 
-/// What a start found that the user should know: each end that it cut,
-/// each file that an event names and that is gone, and each thread's
-/// folder that holds no started thread. Only the start's warnings read it,
-/// once, and it is wrong after the first append, so it stays apart from
-/// the logs that the server runs on.
+/// What a start found that the user should know: each end that it
+/// truncated, each file that an event names and that is gone, and each
+/// thread's folder that holds no started thread. Only the start's warnings
+/// read it, once, and it is wrong after the first append, so it stays apart
+/// from the logs that the server runs on.
 #[derive(Debug, Default)]
 pub struct StartReport {
-    pub cuts: Vec<CutLog>,
+    pub truncations: Vec<LogTruncation>,
     pub missing: Vec<MissingFileOf>,
     /// Each thread's folder that has no log, or a log without a thread
     /// started, as after a crash at its first event.
@@ -388,15 +390,15 @@ pub struct StartReport {
 pub enum FoundThread {
     /// The folder holds no log, as after a claim.
     NoLog,
-    /// The log, caught up and open, with the cut of its open and its
+    /// The log, caught up and open, with the truncation of its open and its
     /// missing files. Its state is `None` where its lines start no thread.
     Loaded {
         log: LoadedLog<ThreadLog>,
-        cut: Option<CutLog>,
+        truncation: Option<LogTruncation>,
         missing: Vec<MissingFileOf>,
     },
-    /// The read, the cut or the open failed, with the missing files of a
-    /// read that succeeded.
+    /// The read, the truncation or the open failed, with the missing files
+    /// of a read that succeeded.
     Failed {
         error: LogError,
         missing: Vec<MissingFileOf>,
@@ -410,8 +412,8 @@ pub enum FoundThread {
 /// is.
 pub fn load_thread(data_folder: &Path, t: &ThreadKey) -> FoundThread {
     // We read the thread's log into its state and only then open it for
-    // writes, so that the cut of an unfinished end drops only what the
-    // projection did not apply.
+    // writes, so that the truncation of an unfinished end drops only what
+    // the projection did not apply.
     //
     // 1. We look whether the log is there.
     // 2. We catch a projection of the log up from its first line.
@@ -441,9 +443,9 @@ pub fn load_thread(data_folder: &Path, t: &ThreadKey) -> FoundThread {
 
     // 3. open for writes
     match open_caught_up(moved, state) {
-        Ok((log, cut)) => FoundThread::Loaded {
+        Ok((log, truncation)) => FoundThread::Loaded {
             log,
-            cut: cut_at(&place, cut),
+            truncation: attach_log_path(&place, truncation),
             missing,
         },
         Err(error) => FoundThread::Failed { error, missing },
@@ -467,13 +469,13 @@ fn with_thread(
     // 2. We sort the outcome. A newer version ends the start, any other
     //    failure damages this thread alone, and a folder whose log starts
     //    no thread is reported.
-    // 3. We report the cut and the missing files of the log.
+    // 3. We report the truncation and the missing files of the log.
 
     // 1. load the log
     let found = load_thread(data_folder, &t);
 
     // 2. sort the outcome
-    let (cut, missing) = match found {
+    let (truncation, missing) = match found {
         FoundThread::NoLog => {
             r.folders_without_thread.push(t);
             return Ok((l, r));
@@ -488,28 +490,33 @@ fn with_thread(
             ..
         } => return Err(StateError::NewerVersion { thread: t, source }),
         // An unknown kind, a version below the first, or a log that cannot
-        // be cut or opened. ADR-5 stops a start only for a newer version of a kind, so that
-        // the user runs the newer katai, which reads the thread. The files
-        // that a read found missing are still reported.
+        // be truncated or opened. ADR-5 stops a start only for a newer
+        // version of a kind, so that the user runs the newer katai, which
+        // reads the thread. The files that a read found missing are still
+        // reported.
         FoundThread::Failed { error, missing } => {
             l.threads.insert(t, ThreadStatus::Damaged(error));
             (None, missing)
         }
-        // A log whose events start no thread, as one that was cut back to
+        // A log whose events start no thread, as one that was truncated to
         // nothing, is closed when this arm drops it, and the start reports
         // its folder.
-        FoundThread::Loaded { log, cut, missing } => {
+        FoundThread::Loaded {
+            log,
+            truncation,
+            missing,
+        } => {
             if log.state.is_some() {
                 l.threads.insert(t, ThreadStatus::Ok(log));
             } else {
                 r.folders_without_thread.push(t);
             }
-            (cut, missing)
+            (truncation, missing)
         }
     };
 
-    // 3. report the cut and the missing files
-    r.cuts.extend(cut);
+    // 3. report the truncation and the missing files
+    r.truncations.extend(truncation);
     r.missing.extend(missing);
     Ok((l, r))
 }
@@ -518,8 +525,8 @@ fn with_thread(
 /// thread's log, each caught up and open for writes, with the report of
 /// what the start found. A thread whose log cannot be read is damaged, and
 /// the others are read. A call writes only the data folder and a first,
-/// empty root log where they are missing, and the cut of each unfinished
-/// end, so a second call on the same files writes nothing.
+/// empty root log where they are missing, and the truncation of each
+/// unfinished end, so a second call on the same files writes nothing.
 ///
 /// Fails with `RootLog` where the root log cannot be read or opened for
 /// writes, or the data folder that holds it cannot be made. Fails with
@@ -529,15 +536,15 @@ fn with_thread(
 /// cannot be listed.
 pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateError> {
     // We catch the projection of each log up from its first line, and only
-    // then open the log for writes, so that the cut of an unfinished end
-    // drops only what no projection applied.
+    // then open the log for writes, so that the truncation of an unfinished
+    // end drops only what no projection applied.
     //
     // 1. We catch the root log's projection up. A line that cannot be read
     //    there ends the call, as ADR-5 rules for that log. A root log that
     //    is not there reads as one without lines, so the read can come
     //    before its folder is made.
     // 2. We open the root log for writes at the projection's offset, which
-    //    cuts an unfinished end. The first start of a user finds no data
+    //    truncates an unfinished end. The first start of a user finds no data
     //    folder, so we make it first, and the log is the first file in it.
     // 3. We list the folders of the threads.
     // 4. We load each thread's log through `with_thread`. No log refers to
@@ -554,9 +561,9 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
 
     // 2. open the root log for writes
     make_folder(data_folder).map_err(|e| root_log_error(LogError::Folders(e)))?;
-    let (root, cut) = open_caught_up(projection, state).map_err(root_log_error)?;
+    let (root, truncation) = open_caught_up(projection, state).map_err(root_log_error)?;
     let report = StartReport {
-        cuts: cut_at(&place, cut).into_iter().collect(),
+        truncations: attach_log_path(&place, truncation).into_iter().collect(),
         missing: missing_at(&place, missing),
         folders_without_thread: Vec::new(),
     };

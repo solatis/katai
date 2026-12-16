@@ -213,7 +213,15 @@ fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<Loaded<ThreadLog
             error,
             missing: Vec::new(),
         }),
-        FoundThread::Loaded { log, cut, missing } => Ok(Loaded { log, cut, missing }),
+        FoundThread::Loaded {
+            log,
+            truncation,
+            missing,
+        } => Ok(Loaded {
+            log,
+            cut: truncation,
+            missing,
+        }),
         FoundThread::Failed { error, missing } => Err(LoadError { error, missing }),
     }
 }

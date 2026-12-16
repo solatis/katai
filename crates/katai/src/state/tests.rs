@@ -33,7 +33,7 @@ pub(crate) const CASES_ON_DISK: u32 = 32;
 /// A drawn thread number stays below this, which leaves room for the next
 /// number.
 const MAX_THREAD_NUMBER: u32 = 1_000_000;
-/// The start of a line that a crash cut off.
+/// The start of a line that a crash interrupted.
 pub(crate) const HALF_A_LINE: &[u8] = b"{\"id\":\"01a2553e-29b8";
 
 /// Draws a repository seen of the repository `name`, as a recorded event of
@@ -211,9 +211,10 @@ fn snapshot(folder: &Path) -> BTreeMap<PathBuf, (Option<Vec<u8>>, SystemTime)> {
     found
 }
 
-/// Returns the places of the logs that a start cut, from its report `r`.
-fn cut_places(r: &StartReport) -> BTreeSet<PathBuf> {
-    r.cuts.iter().map(|c| c.place.clone()).collect()
+/// Returns the places of the logs that a start truncated, from its report
+/// `r`.
+fn truncated_places(r: &StartReport) -> BTreeSet<PathBuf> {
+    r.truncations.iter().map(|t| t.place.clone()).collect()
 }
 
 proptest! {
@@ -234,8 +235,9 @@ proptest! {
         // 1. It writes the root log, with the events of the
         //    repositories in a drawn order, and the log of each thread.
         // 2. It starts and compares the state with what it drew.
-        // 3. It starts again. The first start cut each unfinished end, so
-        //    the second one finds nothing to cut and changes no file.
+        // 3. It starts again. The first start truncated each unfinished
+        //    end, so the second one finds nothing to truncate and changes
+        //    no file.
 
         // 1. write the logs
         let tmp = TempDir::new().unwrap();
@@ -265,7 +267,7 @@ proptest! {
         let (first, first_report) = load_logs(&data).unwrap();
         prop_assert_eq!(&first.root.state, &repositories_of(&repositories));
         prop_assert_eq!(started_ids(&first), threads_of(&threads));
-        prop_assert_eq!(cut_places(&first_report), with_unfinished_end);
+        prop_assert_eq!(truncated_places(&first_report), with_unfinished_end);
         // `a_thread_started_of` draws events that name no file, so no file
         // is missing, and each drawn thread's log starts its thread, so
         // every folder holds one.
@@ -278,7 +280,7 @@ proptest! {
         let (second, second_report) = load_logs(&data).unwrap();
         prop_assert_eq!(&second.root.state, &first.root.state);
         prop_assert_eq!(started_ids(&second), started_ids(&first));
-        prop_assert!(second_report.cuts.is_empty());
+        prop_assert!(second_report.truncations.is_empty());
         prop_assert_eq!(snapshot(&data), after_first);
     }
 }
@@ -344,7 +346,7 @@ enum Stands {
 /// What a start reports of a thread.
 #[derive(Debug, Default, PartialEq)]
 struct Reports {
-    cut: bool,
+    truncated: bool,
     missing: bool,
     without_thread: bool,
 }
@@ -372,7 +374,7 @@ fn thread_rows() -> Vec<ThreadRow> {
             nothing(),
         ),
         // A log with a line that cannot be read is left as it was found,
-        // its unfinished end included, so the start reports no cut.
+        // its unfinished end included, so the start reports no truncation.
         (
             "an unknown kind",
             t(2),
@@ -413,7 +415,7 @@ fn thread_rows() -> Vec<ThreadRow> {
             Holds::Log([line(&t(5)), HALF_A_LINE.to_vec()].concat()),
             Stands::Standing,
             Reports {
-                cut: true,
+                truncated: true,
                 ..nothing()
             },
         ),
@@ -433,7 +435,7 @@ fn thread_rows() -> Vec<ThreadRow> {
             Holds::Log(HALF_A_LINE.to_vec()),
             Stands::Absent,
             Reports {
-                cut: true,
+                truncated: true,
                 without_thread: true,
                 ..nothing()
             },
@@ -464,7 +466,7 @@ fn stands(l: &LoadedLogs, t: &ThreadKey) -> Stands {
 /// lies at `place`.
 fn reports(r: &StartReport, t: &ThreadKey, place: &Path) -> Reports {
     Reports {
-        cut: r.cuts.iter().any(|c| c.place == place),
+        truncated: r.truncations.iter().any(|c| c.place == place),
         missing: r.missing.iter().any(|m| m.place == place),
         without_thread: r.folders_without_thread.contains(t),
     }
@@ -476,9 +478,9 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
     //
     // 1. The test makes each thread's folder with what its row says.
     // 2. It starts and compares each thread with its row.
-    // 3. It starts again. The second start cuts nothing, because the first
-    //    one cut, and finds each thread as the first did. The log of a
-    //    damaged thread holds the bytes that it held.
+    // 3. It starts again. The second start truncates nothing, because the
+    //    first one did, and finds each thread as the first did. The log of
+    //    a damaged thread holds the bytes that it held.
 
     // 1. make the folders
     let tmp = TempDir::new().unwrap();
@@ -504,14 +506,14 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
 
     // 3. start again
     let (second, second_report) = load_logs(data).unwrap();
-    assert!(second_report.cuts.is_empty());
+    assert!(second_report.truncations.is_empty());
     for (name, t, holds, expected, reported) in &rows {
         let place = thread_log_place(data, t);
         assert_eq!(&stands(&second, t), expected, "{name}");
         // The second start reports what the row says of the first, but
-        // for the cut.
+        // for the truncation.
         let again = Reports {
-            cut: false,
+            truncated: false,
             missing: reported.missing,
             without_thread: reported.without_thread,
         };
@@ -603,7 +605,7 @@ fn a_first_start_makes_the_root_log_on_disk() {
     let data = tmp.path().join("data");
     let (l, r) = load_logs(&data).unwrap();
     assert_eq!(fs::read(root_log_place(&data)).unwrap(), b"");
-    assert!(l.root.state.is_empty() && l.threads.is_empty() && r.cuts.is_empty());
+    assert!(l.root.state.is_empty() && l.threads.is_empty() && r.truncations.is_empty());
     assert!(r.missing.is_empty() && r.folders_without_thread.is_empty());
 }
 
@@ -741,11 +743,11 @@ fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
 
 #[cfg(unix)]
 #[test]
-fn a_log_that_cannot_be_cut_damages_its_thread_and_reports_its_missing_files_on_disk() {
+fn a_log_that_cannot_be_truncated_damages_its_thread_and_reports_its_missing_files_on_disk() {
     use std::os::unix::fs::PermissionsExt;
     // The log of thread 1 holds one whole line, which names a file that is
-    // gone, and half a line after it. The log may only be read, so the cut
-    // of the half line fails after the read.
+    // gone, and half a line after it. The log may only be read, so the
+    // truncation of the half line fails after the read.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let t = thread_of_feed(1);
@@ -757,8 +759,8 @@ fn a_log_that_cannot_be_cut_damages_its_thread_and_reports_its_missing_files_on_
     };
     write_log(&place, &[a_thread_started(&t, vec![gone])], HALF_A_LINE);
     fs::set_permissions(&place, fs::Permissions::from_mode(0o444)).unwrap();
-    // A user whom the rights do not stop, as root in a container, can cut
-    // the log, and the test has nothing to show.
+    // A user whom the rights do not stop, as root in a container, can
+    // truncate the log, and the test has nothing to show.
     if fs::OpenOptions::new().write(true).open(&place).is_ok() {
         return;
     }
