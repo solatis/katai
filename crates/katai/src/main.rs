@@ -76,7 +76,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use tokio::runtime::Runtime;
 
-use crate::client::{API_PREFIX, HELLO_TIMEOUT, Reached, reach_server};
+use crate::client::{API_PREFIX, DiscoveredServer, HELLO_TIMEOUT, discover_server};
 use crate::folders::{
     FoldersError, GivenPaths, KataiFolders, find_system_folders, katai_folders, read_overrides,
 };
@@ -138,20 +138,20 @@ fn print_warnings(warnings: &[String]) {
 /// Returns the lines that `katai status` prints for the server `r`: its
 /// address, its katai version, `API_PREFIX`, the prefix of the API version
 /// that this command speaks, and its data folder, one per line.
-fn status_lines(r: &Reached) -> String {
+fn status_lines(r: &DiscoveredServer) -> String {
     format!(
         "address: {}\nversion: {}\napi: {API_PREFIX}\ndata folder: {}\n",
-        r.address, r.answer.version, r.answer.data_folder
+        r.address, r.response.version, r.response.data_folder
     )
 }
 
 /// Runs `katai status` with the folders that `given` names: finds and
-/// greets the server, waiting `HELLO_TIMEOUT` for each answer, and prints
+/// greets the server, waiting `HELLO_TIMEOUT` for each response, and prints
 /// its lines. Fails where the folders cannot be found or the server cannot
 /// be reached.
 fn status(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     let f = find_folders(given)?;
-    let r = reach_server(&f, HELLO_TIMEOUT)?;
+    let r = discover_server(&f, HELLO_TIMEOUT)?;
     write_out(&status_lines(&r))?;
     Ok(())
 }

@@ -26,9 +26,9 @@ mod tests;
 /// which `katai status` also prints.
 pub const API_PREFIX: &str = API_V1_PREFIX;
 
-/// How long a command waits for each answer of a greeting. A server that
-/// answers later counts as one that does not answer (ADR-6). Three seconds
-/// cover a loaded machine and keep a refused command quick.
+/// How long a command waits for each response to a greeting. A server that
+/// responds later counts as one that does not respond (ADR-6). Three
+/// seconds cover a loaded machine and keep a refused command quick.
 pub const HELLO_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Why a command could not reach the server.
@@ -72,7 +72,7 @@ pub enum ClientError {
     /// The server at `asked` does not serve this command's API version.
     /// `server_version` is the version that the record names, where the
     /// record names `asked` (ADR-7).
-    OtherApiVersion {
+    UnsupportedApiVersion {
         asked: SocketAddr,
         server_version: Option<String>,
     },
@@ -109,7 +109,7 @@ impl fmt::Display for ClientError {
                  for a moment; run the command again",
                 data_folder.display()
             ),
-            Self::OtherApiVersion {
+            Self::UnsupportedApiVersion {
                 asked,
                 server_version,
             } => {
@@ -138,16 +138,16 @@ impl Error for ClientError {
             Self::NoServer { .. }
             | Self::WrongDataFolder { .. }
             | Self::ServerSilent { .. }
-            | Self::OtherApiVersion { .. } => None,
+            | Self::UnsupportedApiVersion { .. } => None,
         }
     }
 }
 
-/// A server that answered the greeting: the address where it answered and
-/// its answer.
-pub struct Reached {
+/// A server that responded to the greeting: the address where it responded
+/// and its response.
+pub struct DiscoveredServer {
     pub address: SocketAddr,
-    pub answer: HelloAnswer,
+    pub response: HelloAnswer,
 }
 
 /// Returns the address that a command asks for the address `a`: the
@@ -176,43 +176,43 @@ fn hello_client(t: Duration) -> Result<Client, ClientError> {
         .map_err(ClientError::NoClient)
 }
 
-/// What a command heard at one address: an answer of the greeting with the
-/// canonical form of the data folder that it names, the answer 404, or
-/// nothing that is a greeting.
-enum Heard {
-    Answer(HelloAnswer, PathBuf),
+/// What came of the greeting at one address: a response with the canonical
+/// form of the data folder that it names, the status 404, or no valid
+/// response.
+enum HelloOutcome {
+    Response(HelloAnswer, PathBuf),
     NotServed,
-    NoAnswer,
+    NoValidResponse,
 }
 
-/// Greets the server at `address` with this katai's version, and returns
-/// what it heard.
-fn ask_hello(c: &Client, address: SocketAddr) -> Heard {
+/// Sends the greeting with this katai's version to the server at
+/// `address`, and returns what came of it.
+fn send_hello(c: &Client, address: SocketAddr) -> HelloOutcome {
     let url = format!("http://{address}{API_PREFIX}{HELLO_ROUTE}");
     let request = HelloRequest {
         version: KATAI_VERSION.to_owned(),
     };
     let sent = c.post(url).json(&request).send();
     // The server there serves no greeting of this API version, which is an
-    // answer of its own.
+    // outcome of its own.
     if matches!(&sent, Ok(r) if r.status() == StatusCode::NOT_FOUND) {
-        return Heard::NotServed;
+        return HelloOutcome::NotServed;
     }
-    let answer = sent
+    let response = sent
         .and_then(Response::error_for_status)
         .and_then(Response::json::<HelloAnswer>);
-    match answer {
-        Ok(a) => {
-            // The answer's data folder is resolved here, where the command
-            // reads the disk, so that `classify_heard` only compares the
+    match response {
+        Ok(r) => {
+            // The response's data folder is resolved here, where the command
+            // reads the disk, so that `classify_hello` only compares the
             // texts of two canonical paths.
-            let d = canonical_or_given(Path::new(&a.data_folder));
-            Heard::Answer(a, d)
+            let d = canonical_or_given(Path::new(&r.data_folder));
+            HelloOutcome::Response(r, d)
         }
         // A refused connection, a timeout, another error status and a body
-        // that is no greeting all mean that no katai server answers there
-        // (ADR-6).
-        Err(_) => Heard::NoAnswer,
+        // that is no response to the greeting all mean that no katai server
+        // answers there (ADR-6).
+        Err(_) => HelloOutcome::NoValidResponse,
     }
 }
 
@@ -259,27 +259,27 @@ fn lock_is_held(data_folder: &Path) -> Result<bool, ClientError> {
 
 /// What a command learned at one address: a server of its data folder, a
 /// katai server of another data folder, a server that does not serve its
-/// API version, or no answer.
-enum AtAddress {
-    Ours(Reached),
-    /// The text of the data folder of the server that answered.
+/// API version, or no valid response.
+enum AddressStatus {
+    Ours(DiscoveredServer),
+    /// The text of the data folder of the server that responded.
     WrongDataFolder(String),
     NotServed,
-    NoAnswer,
+    NoValidResponse,
 }
 
-/// Sorts what the command heard at `address` against its canonical data
-/// folder `ours`.
-fn classify_heard(h: Heard, address: SocketAddr, ours: &Path) -> AtAddress {
+/// Classifies the outcome `h` of the greeting at `address` against the
+/// command's canonical data folder `ours`.
+fn classify_hello(h: HelloOutcome, address: SocketAddr, ours: &Path) -> AddressStatus {
     match h {
         // katai counts two paths that differ only in case as one folder,
         // on every system.
-        Heard::Answer(answer, d) if same_path_text(&d, ours) => {
-            AtAddress::Ours(Reached { address, answer })
+        HelloOutcome::Response(response, d) if same_path_text(&d, ours) => {
+            AddressStatus::Ours(DiscoveredServer { address, response })
         }
-        Heard::Answer(answer, _) => AtAddress::WrongDataFolder(answer.data_folder),
-        Heard::NotServed => AtAddress::NotServed,
-        Heard::NoAnswer => AtAddress::NoAnswer,
+        HelloOutcome::Response(response, _) => AddressStatus::WrongDataFolder(response.data_folder),
+        HelloOutcome::NotServed => AddressStatus::NotServed,
+        HelloOutcome::NoValidResponse => AddressStatus::NoValidResponse,
     }
 }
 
@@ -292,7 +292,7 @@ enum LockFound {
     NotHeld,
     /// The record's address in the form that the command asks, the version
     /// that the record names, and what answered there.
-    Held(Option<(SocketAddr, String, AtAddress)>),
+    Held(Option<(SocketAddr, String, AddressStatus)>),
 }
 
 /// Decides what a command reports. `at_settings` is what it learned at
@@ -300,11 +300,11 @@ enum LockFound {
 /// lock of `data_folder`. Returns the server of this data folder, or the
 /// error that names why there is none.
 fn server_or_reason(
-    at_settings: AtAddress,
+    at_settings: AddressStatus,
     asked: SocketAddr,
     lock: LockFound,
     data_folder: &Path,
-) -> Result<Reached, ClientError> {
+) -> Result<DiscoveredServer, ClientError> {
     // The first case that applies decides. An address that does not serve
     // this API version comes after a server of ours and before a held lock,
     // and the record's address is checked before the settings' address. A
@@ -313,13 +313,14 @@ fn server_or_reason(
     match (at_settings, lock) {
         // A server of this data folder answered at the settings' address or
         // at the record's address, and either one is the server.
-        (AtAddress::Ours(r), _) | (_, LockFound::Held(Some((_, _, AtAddress::Ours(r))))) => Ok(r),
+        (AddressStatus::Ours(r), _)
+        | (_, LockFound::Held(Some((_, _, AddressStatus::Ours(r))))) => Ok(r),
         // A server answered at the record's address, most likely an older
         // katai, as after an update while the old server still runs. The
         // server's version comes from the record, so the error's line names
         // both versions.
-        (_, LockFound::Held(Some((at_record, server_version, AtAddress::NotServed)))) => {
-            Err(ClientError::OtherApiVersion {
+        (_, LockFound::Held(Some((at_record, server_version, AddressStatus::NotServed)))) => {
+            Err(ClientError::UnsupportedApiVersion {
                 asked: at_record,
                 server_version: Some(server_version),
             })
@@ -327,7 +328,7 @@ fn server_or_reason(
         // A server answered at the settings' address, most likely an older
         // katai. Its line asks for a restart, where the line of a held lock
         // only asks to run the command again.
-        (AtAddress::NotServed, lock) => Err(ClientError::OtherApiVersion {
+        (AddressStatus::NotServed, lock) => Err(ClientError::UnsupportedApiVersion {
             asked,
             // Where the record names this same address, the line takes the
             // server's version from the record, also where the server
@@ -347,27 +348,29 @@ fn server_or_reason(
         // A katai server answers here, so the line says whose it is, where
         // the line of no server would send the user to a `katai serve` that
         // cannot bind this address (ADR-7).
-        (AtAddress::WrongDataFolder(other_data_folder), _) => Err(ClientError::WrongDataFolder {
-            asked,
-            other_data_folder,
-        }),
-        (AtAddress::NoAnswer, _) => Err(ClientError::NoServer { asked }),
+        (AddressStatus::WrongDataFolder(other_data_folder), _) => {
+            Err(ClientError::WrongDataFolder {
+                asked,
+                other_data_folder,
+            })
+        }
+        (AddressStatus::NoValidResponse, _) => Err(ClientError::NoServer { asked }),
     }
 }
 
 /// Finds the server of the data folder of `f`, greets it and returns where
-/// it answered and its answer. Waits at most `t` for each answer. Fails
-/// with the error that `server_or_reason` gives, with `Settings`, `Folders`
-/// or `NoClient` where a step cannot run, and with `RecordUnreadable` where
-/// the record is there and is no record.
-pub fn reach_server(f: &KataiFolders, t: Duration) -> Result<Reached, ClientError> {
+/// it responded and its response. Waits at most `t` for each response.
+/// Fails with the error that `server_or_reason` gives, with `Settings`,
+/// `Folders` or `NoClient` where a step cannot run, and with
+/// `RecordUnreadable` where the record is there and is no record.
+pub fn discover_server(f: &KataiFolders, t: Duration) -> Result<DiscoveredServer, ClientError> {
     // We ask the address of the settings first, and the address of the
     // record only where a process holds the data folder's lock.
     // `server_or_reason` decides from what we learned (ADR-7).
     //
     // 1. We read the settings and greet their address. The command's data
-    //    folder is resolved once, so that each answer is compared with its
-    //    canonical form.
+    //    folder is resolved once, so that each response is compared with
+    //    its canonical form.
     // 2. Where nothing of ours answered, we take the lock for a moment, and
     //    where it is held we greet the address of the record, where there
     //    is one. A record stays after its server stops, so only a held lock
@@ -382,21 +385,21 @@ pub fn reach_server(f: &KataiFolders, t: Duration) -> Result<Reached, ClientErro
     let c = hello_client(t)?;
     let ours = canonical_or_given(f.data_folder());
     let asked = address_to_ask(settings.bind_or_default());
-    let at_settings = classify_heard(ask_hello(&c, asked), asked, &ours);
+    let at_settings = classify_hello(send_hello(&c, asked), asked, &ours);
 
     // 2. test the lock and greet the record
     let lock = match at_settings {
-        AtAddress::Ours(_) => LockFound::NotHeld,
+        AddressStatus::Ours(_) => LockFound::NotHeld,
         _ if lock_is_held(f.data_folder())? => {
             LockFound::Held(read_record(f.data_folder())?.map(|r| {
                 // The server may have bound every address of the machine,
                 // and its record then names `0.0.0.0` or `[::]`.
                 let at_record = address_to_ask(r.address);
-                let heard = ask_hello(&c, at_record);
+                let outcome = send_hello(&c, at_record);
                 (
                     at_record,
                     r.version,
-                    classify_heard(heard, at_record, &ours),
+                    classify_hello(outcome, at_record, &ours),
                 )
             }))
         }

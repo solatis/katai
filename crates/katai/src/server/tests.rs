@@ -174,7 +174,7 @@ fn the_greeting_refuses_a_body_without_the_version() {
     let s = start(&f).unwrap();
     let bound = s.listener.local_addr().unwrap();
     let serving = serve_in_background(s);
-    let answer = reqwest::blocking::Client::builder()
+    let response = reqwest::blocking::Client::builder()
         // A proxy that the environment of the test machine names must not
         // carry the request to the loopback address.
         .no_proxy()
@@ -186,7 +186,7 @@ fn the_greeting_refuses_a_body_without_the_version() {
         .unwrap();
     // axum refuses a JSON body without a field of its type with 422, which
     // tells the refusal apart from the 404 of a route that is not there.
-    assert_eq!(answer.status(), reqwest::StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(response.status(), reqwest::StatusCode::UNPROCESSABLE_ENTITY);
     serving.stop_cleanly();
 }
 

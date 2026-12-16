@@ -12,9 +12,9 @@ use std::net::TcpListener;
 use std::path::PathBuf;
 use std::thread;
 
-/// How long a command of the tests waits for each answer: long enough for
-/// a server of the tests, and short, because a row with a listener that
-/// never answers waits all of it.
+/// How long a command of the tests waits for each response: long enough
+/// for a server of the tests, and short, because a row with a listener that
+/// never responds waits all of it.
 const TEST_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// Writes settings into the home of `f` that bind `address`.
@@ -68,19 +68,19 @@ fn settings_address(f: &KataiFolders) -> SocketAddr {
     read_settings(f.settings_file()).unwrap().bind_or_default()
 }
 
-/// What a row expects of `reach_server`: the address where it reaches a
-/// server of its data folder, or the case of the error with the values
+/// What a row expects of `discover_server`: the address where it discovers
+/// a server of its data folder, or the case of the error with the values
 /// that the error's one-line message names.
 #[derive(Debug, PartialEq)]
 enum Outcome {
-    Reached(SocketAddr),
+    Discovered(SocketAddr),
     NoServer(SocketAddr),
     WrongDataFolder(SocketAddr, String),
     RecordUnreadable(PathBuf),
     ServerSilent(SocketAddr, PathBuf),
     /// The address, and the server's version where the record names that
     /// address.
-    OtherApiVersion(SocketAddr, Option<String>),
+    UnsupportedApiVersion(SocketAddr, Option<String>),
 }
 
 /// Starts a listener of the test that answers one request with 404, as a
@@ -92,9 +92,9 @@ fn not_found_listener() -> (SocketAddr, thread::JoinHandle<()>) {
     let answers = thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
         let mut request = BufReader::new(&stream);
-        // The request is read whole before the answer, because a socket
+        // The request is read whole before the response, because a socket
         // that closes with unread bytes resets the connection, and the
-        // command would then see no answer.
+        // command would then see no response.
         let mut body_length = 0;
         loop {
             let mut line = String::new();
@@ -148,10 +148,10 @@ impl Prepared {
 /// prepared.
 type Prepare = fn(&KataiFolders) -> Prepared;
 
-/// Returns the outcome that `reach_server` gave as a value of `Outcome`.
-fn outcome_of(r: &Result<Reached, ClientError>) -> Option<Outcome> {
+/// Returns the outcome that `discover_server` gave as a value of `Outcome`.
+fn outcome_of(r: &Result<DiscoveredServer, ClientError>) -> Option<Outcome> {
     match r {
-        Ok(r) => Some(Outcome::Reached(r.address)),
+        Ok(r) => Some(Outcome::Discovered(r.address)),
         Err(ClientError::NoServer { asked }) => Some(Outcome::NoServer(*asked)),
         Err(ClientError::WrongDataFolder {
             asked,
@@ -163,10 +163,13 @@ fn outcome_of(r: &Result<Reached, ClientError>) -> Option<Outcome> {
         Err(ClientError::ServerSilent { data_folder, asked }) => {
             Some(Outcome::ServerSilent(*asked, data_folder.clone()))
         }
-        Err(ClientError::OtherApiVersion {
+        Err(ClientError::UnsupportedApiVersion {
             asked,
             server_version,
-        }) => Some(Outcome::OtherApiVersion(*asked, server_version.clone())),
+        }) => Some(Outcome::UnsupportedApiVersion(
+            *asked,
+            server_version.clone(),
+        )),
         // `Settings`, `Folders` and `NoClient` are failures of a step that
         // no row prepares, and a row that gets one fails.
         Err(_) => None,
@@ -176,7 +179,7 @@ fn outcome_of(r: &Result<Reached, ClientError>) -> Option<Outcome> {
 /// Returns the values that the line of the outcome `o` names.
 fn named_in_line(o: &Outcome) -> Vec<String> {
     match o {
-        Outcome::Reached(_) => Vec::new(),
+        Outcome::Discovered(_) => Vec::new(),
         Outcome::NoServer(asked) => vec![asked.to_string()],
         Outcome::WrongDataFolder(asked, other) => vec![asked.to_string(), other.clone()],
         Outcome::RecordUnreadable(place) => vec![place.display().to_string()],
@@ -185,7 +188,7 @@ fn named_in_line(o: &Outcome) -> Vec<String> {
         }
         // The line names the address, both katai versions where it knows
         // them, and `API_PREFIX`, the prefix that this command speaks.
-        Outcome::OtherApiVersion(asked, server_version) => [
+        Outcome::UnsupportedApiVersion(asked, server_version) => [
             Some(asked.to_string()),
             server_version.clone(),
             Some(KATAI_VERSION.to_owned()),
@@ -209,7 +212,7 @@ fn rows_at_the_settings() -> Vec<Row> {
             bind_to(f, bound);
             Prepared {
                 servers: vec![serving],
-                ..Prepared::expecting(Outcome::Reached(bound))
+                ..Prepared::expecting(Outcome::Discovered(bound))
             }
         }),
         (
@@ -222,7 +225,7 @@ fn rows_at_the_settings() -> Vec<Row> {
                 );
                 Prepared {
                     servers: vec![serving],
-                    ..Prepared::expecting(Outcome::Reached(bound))
+                    ..Prepared::expecting(Outcome::Discovered(bound))
                 }
             },
         ),
@@ -263,7 +266,7 @@ fn rows_at_the_settings() -> Vec<Row> {
                 bind_to(f, address);
                 Prepared {
                     kept: vec![Box::new(answers)],
-                    ..Prepared::expecting(Outcome::OtherApiVersion(address, None))
+                    ..Prepared::expecting(Outcome::UnsupportedApiVersion(address, None))
                 }
             },
         ),
@@ -301,12 +304,12 @@ fn rows_through_links() -> Vec<Row> {
                 folders: Some(through_link),
                 servers: vec![serving],
                 kept: vec![Box::new(links)],
-                ..Prepared::expecting(Outcome::Reached(bound))
+                ..Prepared::expecting(Outcome::Discovered(bound))
             }
         }),
-        // The server's answer names its data folder through the link, and
-        // the command recognizes that folder as its own only after it
-        // resolves the answer's path.
+        // The server's response names its data folder through the link,
+        // and the command recognizes that folder as its own only after it
+        // resolves the response's path.
         ("the server's home is given through a link", |f| {
             let (links, through_link) = folders_through_link(f);
             let (serving, bound) = serve_on(&through_link);
@@ -314,7 +317,7 @@ fn rows_through_links() -> Vec<Row> {
             Prepared {
                 servers: vec![serving],
                 kept: vec![Box::new(links)],
-                ..Prepared::expecting(Outcome::Reached(bound))
+                ..Prepared::expecting(Outcome::Discovered(bound))
             }
         }),
     ]
@@ -357,7 +360,7 @@ fn rows_of_the_order_of_the_cases() -> Vec<Row> {
                 bind_to(f, address);
                 Prepared {
                     kept: vec![held, Box::new(answers)],
-                    ..Prepared::expecting(Outcome::OtherApiVersion(address, None))
+                    ..Prepared::expecting(Outcome::UnsupportedApiVersion(address, None))
                 }
             },
         ),
@@ -374,7 +377,7 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
                 let (serving, bound) = serve_on(f);
                 Prepared {
                     servers: vec![serving],
-                    ..Prepared::expecting(Outcome::Reached(bound))
+                    ..Prepared::expecting(Outcome::Discovered(bound))
                 }
             },
         ),
@@ -386,7 +389,7 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
             write_record(f, every, KATAI_VERSION);
             Prepared {
                 servers: vec![serving],
-                ..Prepared::expecting(Outcome::Reached(bound))
+                ..Prepared::expecting(Outcome::Discovered(bound))
             }
         }),
         // A record stays after its server stops. The stopped server gave
@@ -436,7 +439,7 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
                 write_record(f, address, "0.0.1");
                 Prepared {
                     kept: vec![held, Box::new(answers)],
-                    ..Prepared::expecting(Outcome::OtherApiVersion(
+                    ..Prepared::expecting(Outcome::UnsupportedApiVersion(
                         address,
                         Some("0.0.1".to_owned()),
                     ))
@@ -492,7 +495,7 @@ fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
     for (name, prepare) in rows {
         let (_tmp, f) = a_home(BIND_ANY_PORT);
         let p = prepare(&f);
-        let got = reach_server(p.folders.as_ref().unwrap_or(&f), TEST_TIMEOUT);
+        let got = discover_server(p.folders.as_ref().unwrap_or(&f), TEST_TIMEOUT);
         assert_eq!(outcome_of(&got), Some(p.expected), "{name}");
         match &got {
             Ok(r) => {
@@ -500,11 +503,11 @@ fn a_command_reaches_the_server_of_its_data_folder_or_says_why_not() {
                 // data folder through the link, so the two are compared in
                 // their canonical forms.
                 assert_eq!(
-                    dunce::canonicalize(&r.answer.data_folder).unwrap(),
+                    dunce::canonicalize(&r.response.data_folder).unwrap(),
                     dunce::canonicalize(f.data_folder()).unwrap(),
                     "{name}"
                 );
-                assert_eq!(r.answer.version, KATAI_VERSION, "{name}");
+                assert_eq!(r.response.version, KATAI_VERSION, "{name}");
             }
             // The line is checked for the values that its case names, and
             // not for its other words.
