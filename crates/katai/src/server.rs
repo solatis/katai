@@ -35,7 +35,7 @@ use crate::settings::{
     HostName, Key, Settings, SettingsError, address_of_url, parse_host_name, read_settings,
 };
 use crate::state::{
-    LoadedLogs, LogTruncation, MissingFileOf, StartReport, StateError, ThreadStatus, load_logs,
+    LoadedLogs, LogTruncation, MissingFileInLog, StartReport, StateError, ThreadStatus, load_logs,
 };
 
 #[cfg(test)]
@@ -373,7 +373,7 @@ fn format_truncation_warning(t: &LogTruncation) -> String {
 }
 
 /// Returns the warning of the missing file `m`.
-fn missing_warning(m: &MissingFileOf) -> String {
+fn missing_warning(m: &MissingFileInLog) -> String {
     // The path of a file is relative to the folder of the log that names
     // it.
     format!(

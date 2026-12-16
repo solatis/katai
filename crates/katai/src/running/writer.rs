@@ -12,28 +12,14 @@ use super::messages::{
 use crate::event::Recorded;
 use crate::folders::ThreadKey;
 use crate::log::{LogError, OpenLog, open_log};
-use crate::state::{Folds, LoadedLog, LogTruncation, MissingFileOf, Projection};
-
-/// What a load of a new thread gave: the log, and what to report.
-pub struct Loaded<L: Folds> {
-    pub log: LoadedLog<L>,
-    pub truncation: Option<LogTruncation>,
-    pub missing: Vec<MissingFileOf>,
-}
-
-/// A load that could not read, truncate or open the log: the error, and
-/// the missing files of a read that succeeded.
-pub struct LoadError {
-    pub error: LogError,
-    pub missing: Vec<MissingFileOf>,
-}
+use crate::state::{Folds, LogCursor, LogLoad, LogLoadError};
 
 /// The loader of a new thread's log, which the writer runs at its first
 /// message: it gives the log loaded and open, with what it truncated and
 /// found missing, or the error that damaged it, with what it found missing.
 /// The loader comes boxed from the running logs, so the writer stays generic
 /// over its log and needs no data folder and no key.
-pub type Loader<L> = Box<dyn FnOnce() -> Result<Loaded<L>, LoadError> + Send>;
+pub type Loader<L> = Box<dyn FnOnce() -> Result<LogLoad<L>, LogLoadError> + Send>;
 
 /// The log of a writer: open, unloaded with its loader and the handover to
 /// its projection task, with a truncation pending after one that failed, or
@@ -42,7 +28,7 @@ pub enum WriterLog<L: Folds> {
     Open(OpenLog<L>),
     Unloaded {
         load: Loader<L>,
-        handover: oneshot::Sender<(Projection<L>, L::State)>,
+        handover: oneshot::Sender<(LogCursor<L>, L::State)>,
     },
     TruncatePending,
     Damaged,
@@ -68,7 +54,7 @@ type Failed<L, E> = Box<(WriterLog<L>, E)>;
 ///
 /// - `Open`: returns the open log as it is.
 /// - `Unloaded`: runs the loader, publishes the offset that it reached on
-///   `synced`, hands the projection and its state over, waits on `folded`
+///   `synced`, hands the cursor and its state over, waits on `folded`
 ///   until the projection holds them, and keeps the truncation and the
 ///   missing files in `warnings`.
 /// - `TruncatePending`: truncates the log at the synced offset and opens
@@ -109,7 +95,7 @@ async fn ensure_open<L: Folds>(
             }
         }
         WriterLog::Unloaded { load, handover } => match run_blocking(load).await {
-            Ok(Loaded {
+            Ok(LogLoad {
                 log: l,
                 truncation,
                 missing,
@@ -127,7 +113,7 @@ async fn ensure_open<L: Folds>(
                 // and its caller's wait for the projection fails with
                 // `Stopped`, so the dropped send and the failed wait need no
                 // word here.
-                handover.send((l.projection, l.state)).ok();
+                handover.send((l.cursor, l.state)).ok();
                 // The projection publishes once it holds what was handed
                 // over, and it publishes nothing before, so this change is
                 // that publish. Only then may the writer write. A fold that
@@ -140,7 +126,7 @@ async fn ensure_open<L: Folds>(
             // A load that cannot read, truncate or open the log damages the
             // thread, as the start does (ADR-5). The dropped handover ends
             // the projection.
-            Err(LoadError { error, missing }) => {
+            Err(LogLoadError { error, missing }) => {
                 let thread = thread_of(log);
                 warnings.extend(missing.into_iter().map(LogWarning::MissingAtLoad));
                 warnings.push(LogWarning::DamagedAtLoad {

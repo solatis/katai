@@ -1,9 +1,9 @@
 //! The state says where everything stands, and the program builds it from
-//! the logs alone. Each log has a
-//! `Projection` and a state of its own: the root log folds into the
-//! repositories, and a thread's log into its thread, and no log reads the
-//! state of another (ADR-5). `catch_up` reads the lines after the
-//! projection's offset and applies each event through its log's
+//! the logs alone. Each log has a `LogCursor` and a state of its own: the
+//! root log folds into the repositories, and a thread's log into its
+//! thread, and no log reads the state of another (ADR-5). `catch_up` reads
+//! the lines after the cursor's offset and applies each event through its
+//! log's
 //! `Folds::apply`, and `Folds::answer` answers a query on the state with a
 //! copy of only what it asks. The server's start is one call of
 //! `load_logs`, which catches each log up from its first line and opens it
@@ -219,10 +219,10 @@ pub fn claim_thread<'a>(
     })
 }
 
-/// The projection of one log: where the log lies, which log it is, and how
-/// far it has applied the log to its state.
+/// A reader's position in one log: where the log lies, which log it is,
+/// and how far a state has applied the log.
 #[derive(Debug)]
-pub struct Projection<L> {
+pub struct LogCursor<L> {
     place: PathBuf,
     log: L,
     /// The offset in bytes after the line feed of the last line that was
@@ -233,9 +233,9 @@ pub struct Projection<L> {
     line_count: usize,
 }
 
-impl<L> Projection<L> {
-    /// Returns the projection of the log `log` at `place` that has applied
-    /// none of its lines yet.
+impl<L> LogCursor<L> {
+    /// Returns the cursor of the log `log` at `place` that has applied none
+    /// of its lines yet.
     pub(crate) fn new(place: PathBuf, log: L) -> Self {
         Self {
             place,
@@ -245,32 +245,32 @@ impl<L> Projection<L> {
         }
     }
 
-    /// Returns the offset after the last line that the projection applied.
+    /// Returns the offset after the last line that the cursor applied.
     pub(crate) fn offset(&self) -> u64 {
         self.offset
     }
 }
 
-/// What `catch_up` gives beside the state: the projection moved past the
-/// lines that it read and each file that an event of the lines names and
-/// that is gone, or the error of the read.
-pub type CaughtUp<L> = Result<(Projection<L>, Vec<MissingFile>), LogError>;
+/// What `catch_up` gives beside the state: the cursor moved past the lines
+/// that it read and each file that an event of the lines names and that is
+/// gone, or the error of the read.
+pub type CatchUpResult<L> = Result<(LogCursor<L>, Vec<MissingFile>), LogError>;
 
-/// Reads the lines of the log of `p` after its offset and applies each
-/// event to `s`, and returns the state with the projection moved past the
-/// lines and each file that an event of the lines names and that is gone.
-/// It is the one way an event reaches a state. Where the read fails, it
-/// returns `s` unchanged beside the error.
-pub fn catch_up<L: Folds>(s: L::State, p: &Projection<L>) -> (L::State, CaughtUp<L>) {
+/// Reads the lines of the log of `c` after its offset and applies each
+/// event to `s`, and returns the state with the cursor moved past the lines
+/// and each file that an event of the lines names and that is gone. It is
+/// the one way an event reaches a state. Where the read fails, it returns
+/// `s` unchanged beside the error.
+pub fn catch_up<L: Folds>(s: L::State, c: &LogCursor<L>) -> (L::State, CatchUpResult<L>) {
     // The events are applied only once the whole read succeeded, so a log
     // with a line that cannot be read changes nothing in the state, and its
-    // projection stays where it was.
-    match read_after(&p.place, &p.log, p.offset, p.line_count) {
+    // cursor stays where it was.
+    match read_after(&c.place, &c.log, c.offset, c.line_count) {
         Ok(read) => {
             let s = read.recorded.iter().fold(s, L::apply);
-            let moved = Projection {
-                place: p.place.clone(),
-                log: p.log.clone(),
+            let moved = LogCursor {
+                place: c.place.clone(),
+                log: c.log.clone(),
                 offset: read.offset,
                 line_count: read.line_count,
             };
@@ -280,28 +280,27 @@ pub fn catch_up<L: Folds>(s: L::State, p: &Projection<L>) -> (L::State, CaughtUp
     }
 }
 
-/// A log as a load leaves it: its projection, the state that the
-/// projection built, and the log open for writes at the projection's
-/// offset.
+/// A log as a load leaves it: its cursor, the state that the cursor's
+/// reads built, and the log open for writes at the cursor's offset.
 #[derive(Debug)]
 pub struct LoadedLog<L: Folds> {
-    pub projection: Projection<L>,
+    pub cursor: LogCursor<L>,
     pub state: L::State,
     pub open: OpenLog<L>,
 }
 
-/// Opens the log of the projection `p` for writes at the offset that `p`
-/// reached, and returns it with `p` and its state `s`, and with what the
+/// Opens the log of the cursor `c` for writes at the offset that `c`
+/// reached, and returns it with `c` and its state `s`, and with what the
 /// open truncated after that offset, or `None` where nothing followed it.
 /// Fails as `open_log` does.
 pub(crate) fn open_caught_up<L: Folds>(
-    p: Projection<L>,
+    c: LogCursor<L>,
     s: L::State,
 ) -> Result<(LoadedLog<L>, Option<Truncation>), LogError> {
-    let (open, truncation) = open_log(&p.place, p.log.clone(), p.offset)?;
+    let (open, truncation) = open_log(&c.place, c.log.clone(), c.offset)?;
     Ok((
         LoadedLog {
-            projection: p,
+            cursor: c,
             state: s,
             open,
         },
@@ -321,7 +320,7 @@ pub struct LogTruncation {
 /// A file that an event of a log names and that a start or a thread's
 /// first event found gone.
 #[derive(Debug)]
-pub struct MissingFileOf {
+pub struct MissingFileInLog {
     pub place: PathBuf,
     pub file: MissingFile,
 }
@@ -336,10 +335,10 @@ fn attach_log_path(place: &Path, t: Option<Truncation>) -> Option<LogTruncation>
 }
 
 /// Returns each file of `missing` as a file of the log at `place`.
-fn missing_at(place: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileOf> {
+fn missing_at(place: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
     missing
         .into_iter()
-        .map(|file| MissingFileOf {
+        .map(|file| MissingFileInLog {
             place: place.to_path_buf(),
             file,
         })
@@ -379,30 +378,41 @@ pub struct LoadedLogs {
 #[derive(Debug, Default)]
 pub struct StartReport {
     pub truncations: Vec<LogTruncation>,
-    pub missing: Vec<MissingFileOf>,
+    pub missing: Vec<MissingFileInLog>,
     /// Each thread's folder that has no log, or a log whose events start no
     /// thread, as after a crash at its first event.
     pub folders_without_thread: Vec<ThreadKey>,
 }
 
+/// A log that a load caught up and opened, with what the load reports: the
+/// truncation of an end without a line feed, and the files that its events
+/// name and that are gone. The writer of a new thread's log and the start
+/// both get it, so a log loads one way.
+#[derive(Debug)]
+pub struct LogLoad<L: Folds> {
+    pub log: LoadedLog<L>,
+    pub truncation: Option<LogTruncation>,
+    pub missing: Vec<MissingFileInLog>,
+}
+
+/// A load that could not read, truncate or open its log: the error, and
+/// the missing files of a read that succeeded before it failed.
+#[derive(Debug)]
+pub struct LogLoadError {
+    pub error: LogError,
+    pub missing: Vec<MissingFileInLog>,
+}
+
 /// What `load_thread` found in a thread's folder.
 #[derive(Debug)]
-pub enum FoundThread {
+pub enum ThreadLoad {
     /// The folder holds no log, as after a claim.
     NoLog,
-    /// The log, caught up and open, with the truncation of its open and its
-    /// missing files. Its state is `None` where its lines start no thread.
-    Loaded {
-        log: LoadedLog<ThreadLog>,
-        truncation: Option<LogTruncation>,
-        missing: Vec<MissingFileOf>,
-    },
-    /// The read, the truncation or the open failed, with the missing files
-    /// of a read that succeeded.
-    Failed {
-        error: LogError,
-        missing: Vec<MissingFileOf>,
-    },
+    /// The log, caught up and open. Its state is `None` where its lines
+    /// start no thread.
+    Loaded(LogLoad<ThreadLog>),
+    /// The read, the truncation or the open failed.
+    Failed(LogLoadError),
 }
 
 /// Looks for the log of the thread `t` in `data_folder`, catches it up from
@@ -410,45 +420,48 @@ pub enum FoundThread {
 /// thread in a running server call it, so both load a thread's log one way.
 /// It makes no log, so a folder that was claimed before a crash stays as it
 /// is.
-pub fn load_thread(data_folder: &Path, t: &ThreadKey) -> FoundThread {
+pub fn load_thread(data_folder: &Path, t: &ThreadKey) -> ThreadLoad {
     // We read the thread's log into its state and only then open it for
     // writes, so that the truncation of an unfinished end drops only what
-    // the projection did not apply.
+    // the state did not apply.
     //
     // 1. We look whether the log is there.
-    // 2. We catch a projection of the log up from its first line.
-    // 3. We open the log for writes at the projection's offset.
+    // 2. We catch a cursor of the log up from its first line.
+    // 3. We open the log for writes at the cursor's offset.
 
     // 1. look for the log
     let place = thread_log_place(data_folder, t);
     // A place that the disk refuses to look at counts as a log that is
     // there, and the read of its lines then fails and says why.
     if let Ok(false) = place.try_exists() {
-        return FoundThread::NoLog;
+        return ThreadLoad::NoLog;
     }
 
-    // 2. catch the projection up
-    let unread = Projection::new(place.clone(), ThreadLog(t.clone()));
+    // 2. catch the cursor up
+    let unread = LogCursor::new(place.clone(), ThreadLog(t.clone()));
     let (state, caught_up) = catch_up(None, &unread);
     let (moved, missing) = match caught_up {
         Ok(read) => read,
+        // A read that fails reports no missing file, because the read did
+        // not finish.
         Err(error) => {
-            return FoundThread::Failed {
+            return ThreadLoad::Failed(LogLoadError {
                 error,
                 missing: Vec::new(),
-            };
+            });
         }
     };
     let missing = missing_at(&place, missing);
 
     // 3. open for writes
+    // A failed open still reports the missing files that the read found.
     match open_caught_up(moved, state) {
-        Ok((log, truncation)) => FoundThread::Loaded {
+        Ok((log, truncation)) => ThreadLoad::Loaded(LogLoad {
             log,
             truncation: attach_log_path(&place, truncation),
             missing,
-        },
-        Err(error) => FoundThread::Failed { error, missing },
+        }),
+        Err(error) => ThreadLoad::Failed(LogLoadError { error, missing }),
     }
 }
 
@@ -476,36 +489,36 @@ fn with_thread(
 
     // 2. sort the outcome
     let (truncation, missing) = match found {
-        FoundThread::NoLog => {
+        ThreadLoad::NoLog => {
             r.folders_without_thread.push(t);
             return Ok((l, r));
         }
         // This program would show the thread of a newer katai wrong.
-        FoundThread::Failed {
+        ThreadLoad::Failed(LogLoadError {
             error:
                 source @ LogError::UnreadableLine {
                     source: LineError::NewerVersion { .. },
                     ..
                 },
             ..
-        } => return Err(StateError::NewerVersion { thread: t, source }),
+        }) => return Err(StateError::NewerVersion { thread: t, source }),
         // An unknown kind, a version below the first, or a log that cannot
         // be truncated or opened. ADR-5 stops a start only for a newer
         // version of a kind, so that the user runs the newer katai, which
         // reads the thread. The files that a read found missing are still
         // reported.
-        FoundThread::Failed { error, missing } => {
+        ThreadLoad::Failed(LogLoadError { error, missing }) => {
             l.threads.insert(t, ThreadStatus::Damaged(error));
             (None, missing)
         }
         // A log whose events start no thread, as one that was truncated to
         // nothing, is closed when this arm drops it, and the start reports
         // its folder.
-        FoundThread::Loaded {
+        ThreadLoad::Loaded(LogLoad {
             log,
             truncation,
             missing,
-        } => {
+        }) => {
             if log.state.is_some() {
                 l.threads.insert(t, ThreadStatus::Ok(log));
             } else {
@@ -535,33 +548,31 @@ fn with_thread(
 /// that only a newer katai knows. Fails with `Folders` where the threads
 /// cannot be listed.
 pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateError> {
-    // We catch the projection of each log up from its first line, and only
-    // then open the log for writes, so that the truncation of an unfinished
-    // end drops only what no projection applied.
+    // We catch a cursor of each log up from its first line, and only then
+    // open the log for writes, so that the truncation of an unfinished end
+    // drops only what no state applied.
     //
-    // 1. We catch the root log's projection up. A line that cannot be read
-    //    there ends the call, as ADR-5 rules for that log. A root log that
-    //    is not there reads as one without lines, so the read can come
-    //    before its folder is made.
-    // 2. We open the root log for writes at the projection's offset, which
-    //    truncates an unfinished end. The first start of a user finds no data
-    //    folder, so we make it first, and the log is the first file in it.
+    // 1. We catch the root log's cursor up. A line that cannot be read there
+    //    ends the call, as ADR-5 rules for that log. A root log that is not
+    //    there reads as one without lines, so the read can come before its
+    //    folder is made.
+    // 2. We open the root log for writes at the cursor's offset, which
+    //    truncates an unfinished end. The first start of a user finds no
+    //    data folder, so we make it first, and the log is the first file in
+    //    it.
     // 3. We list the folders of the threads.
     // 4. We load each thread's log through `with_thread`. No log refers to
     //    an event of another, so the order of the threads changes nothing.
 
-    // 1. the root log's projection
+    // 1. the root log's cursor
     let root_log_error = |source| StateError::RootLog { source };
     let place = root_log_place(data_folder);
-    let (state, caught_up) = catch_up(
-        Repositories::new(),
-        &Projection::new(place.clone(), RootLog),
-    );
-    let (projection, missing) = caught_up.map_err(root_log_error)?;
+    let (state, caught_up) = catch_up(Repositories::new(), &LogCursor::new(place.clone(), RootLog));
+    let (cursor, missing) = caught_up.map_err(root_log_error)?;
 
     // 2. open the root log for writes
     make_folder(data_folder).map_err(|e| root_log_error(LogError::Folders(e)))?;
-    let (root, truncation) = open_caught_up(projection, state).map_err(root_log_error)?;
+    let (root, truncation) = open_caught_up(cursor, state).map_err(root_log_error)?;
     let report = StartReport {
         truncations: attach_log_path(&place, truncation).into_iter().collect(),
         missing: missing_at(&place, missing),

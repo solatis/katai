@@ -6,30 +6,30 @@ use tokio::sync::oneshot;
 
 use super::messages::{ProjectionChannels, ProjectionStatus, TaskWarnings, run_blocking};
 use crate::log::LogError;
-use crate::state::{Folds, Projection, catch_up};
+use crate::state::{Folds, LogCursor, catch_up};
 
-/// How a projection task begins: with the projection and the state that the
+/// How a projection task begins: with the cursor and the state that the
 /// start loaded, or waiting for the writer of a new thread to hand them
 /// over after its load.
 pub enum ProjectionStart<L: Folds> {
     Loaded {
-        projection: Projection<L>,
+        cursor: LogCursor<L>,
         state: L::State,
     },
-    AwaitLoad(oneshot::Receiver<(Projection<L>, L::State)>),
+    AwaitLoad(oneshot::Receiver<(LogCursor<L>, L::State)>),
 }
 
-/// Reads the log of `p` after its offset and folds the new lines into
-/// `s`, and returns the projection and the state, moved past the lines, or
-/// as they were beside the error of the read.
-fn fold<L: Folds>(p: Projection<L>, s: L::State) -> (Projection<L>, L::State, Option<LogError>) {
-    let (s, caught_up) = catch_up(s, &p);
+/// Reads the log of `c` after its offset and folds the new lines into
+/// `s`, and returns the cursor and the state, moved past the lines, or as
+/// they were beside the error of the read.
+fn fold<L: Folds>(c: LogCursor<L>, s: L::State) -> (LogCursor<L>, L::State, Option<LogError>) {
+    let (s, caught_up) = catch_up(s, &c);
     match caught_up {
         // The files that the lines name and that are gone are dropped. The
         // server wrote each file before its line, so only a hand that
         // deleted one makes it go, and the next start reports it.
         Ok((moved, _)) => (moved, s, None),
-        Err(e) => (p, s, Some(e)),
+        Err(e) => (c, s, Some(e)),
     }
 }
 
@@ -52,28 +52,28 @@ pub async fn run_projection<L: Folds>(
         folded,
         guard: _guard,
     } = channels;
-    // A new thread's writer loads the log and hands the projection and its
-    // state over, so one function loads a thread's log at the start and at
-    // run time. Until then the projection publishes offset 0, and its
-    // mailbox keeps any query.
-    let (mut projection, mut state) = match start {
-        ProjectionStart::Loaded { projection, state } => (projection, state),
+    // A new thread's writer loads the log and hands the cursor and its state
+    // over, so one function loads a thread's log at the start and at run
+    // time. Until then the projection publishes offset 0, and its mailbox
+    // keeps any query.
+    let (mut cursor, mut state) = match start {
+        ProjectionStart::Loaded { cursor, state } => (cursor, state),
         ProjectionStart::AwaitLoad(handover) => match handover.await {
             Ok(loaded) => {
                 // The writer published the offset of the load before the
-                // handover, and the handed-over projection stands at it, so
-                // that publish asks for no read.
+                // handover, and the handed-over cursor stands at it, so that
+                // publish asks for no read.
                 synced.borrow_and_update();
                 loaded
             }
             Err(_) => return TaskWarnings::default(),
         },
     };
-    // For a handed-over projection this publish tells the writer that the
+    // For a handed-over cursor this publish tells the writer that the
     // projection holds the load, and the writer writes only after it. For a
     // loaded start it repeats the value that the channel began with.
     folded.send_replace(ProjectionStatus {
-        offset: projection.offset(),
+        offset: cursor.offset(),
         error: None,
     });
     let (mut following, mut answering) = (true, true);
@@ -93,15 +93,15 @@ pub async fn run_projection<L: Folds>(
                 // ends at the synced offset while this fold runs. The writer
                 // writes again only once this fold is done, and it truncates
                 // what a failed write left before it publishes.
-                // The projection and the state move into the blocking call
-                // and come back, so the read and the fold hold no worker and
-                // the state is never copied.
-                let (p, s, error) = run_blocking(move || fold(projection, state)).await;
-                (projection, state) = (p, s);
-                // A failed read leaves the projection and the state as they
+                // The cursor and the state move into the blocking call and
+                // come back, so the read and the fold hold no worker and the
+                // state is never copied.
+                let (c, s, error) = run_blocking(move || fold(cursor, state)).await;
+                (cursor, state) = (c, s);
+                // A failed read leaves the cursor and the state as they
                 // were, and the failure is published.
                 folded.send_replace(ProjectionStatus {
-                    offset: projection.offset(),
+                    offset: cursor.offset(),
                     error: error.map(Arc::new),
                 });
             }

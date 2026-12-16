@@ -28,15 +28,15 @@ use crate::event::{Recorded, RootKind, RootLog, ThreadKind, ThreadLog};
 use crate::folders::{ThreadKey, thread_folder, thread_log_place};
 use crate::log::{EventFile, OpenLog, Origin};
 use crate::state::{
-    Folds, FoundThread, LoadedLog, LoadedLogs, Projection, ThreadStatus, load_thread,
-    open_caught_up,
+    Folds, LoadedLog, LoadedLogs, LogCursor, LogLoad, LogLoadError, ThreadLoad, ThreadStatus,
+    load_thread, open_caught_up,
 };
 use messages::{
     AppendError, AppendMessage, PanicGuard, ProjectionChannels, ProjectionStatus, QueryMessage,
     TaskWarnings, Write, WriterChannels, run_blocking,
 };
 use projection::{ProjectionStart, run_projection};
-use writer::{LoadError, Loaded, Loader, WriterLog, run_writer};
+use writer::{Loader, WriterLog, run_writer};
 
 #[cfg(test)]
 mod tests;
@@ -78,11 +78,11 @@ enum LogStart<L: Folds> {
 
 /// Starts the two tasks of the log `log` at `place` and returns the log's
 /// handles. It makes the log's channels, and for an `Unloaded` start the
-/// handover, the oneshot through which the writer hands the projection and
-/// its state over after its load. It spawns the writer and the projection
-/// into `tasks`, each with a guard that sends on `panicked`. The synced
-/// offset starts at the loaded projection's offset, or
-/// at 0. The tasks run on the runtime whose context the caller runs in.
+/// handover, the oneshot through which the writer hands the cursor and its
+/// state over after its load. It spawns the writer and the projection into
+/// `tasks`, each with a guard that sends on `panicked`. The synced offset
+/// starts at the loaded cursor's offset, or at 0. The tasks run on the
+/// runtime whose context the caller runs in.
 fn start_log_tasks<L: Folds>(
     place: PathBuf,
     log: L,
@@ -92,11 +92,11 @@ fn start_log_tasks<L: Folds>(
 ) -> LogHandle<L> {
     let (file, projection_start, offset) = match start {
         LogStart::Loaded(l) => {
-            let offset = l.projection.offset();
+            let offset = l.cursor.offset();
             (
                 WriterLog::Open(l.open),
                 ProjectionStart::Loaded {
-                    projection: l.projection,
+                    cursor: l.cursor,
                     state: l.state,
                 },
                 offset,
@@ -193,36 +193,29 @@ pub fn start_running(
 }
 
 /// Loads the log of the new thread `t` in `data_folder` through
-/// `load_thread`, and opens a fresh projection's log where the folder holds
+/// `load_thread`, and opens a fresh cursor's log where the folder holds
 /// none, as after a claim.
-fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<Loaded<ThreadLog>, LoadError> {
+fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<LogLoad<ThreadLog>, LogLoadError> {
     match load_thread(data_folder, t) {
-        // A log that is not there has nothing to truncate, and the open
-        // makes it. Its state is `None`, because no event of it started the
-        // thread yet.
-        FoundThread::NoLog => open_caught_up(
-            Projection::new(thread_log_place(data_folder, t), ThreadLog(t.clone())),
+        // A folder without a log was claimed and not yet written, so the
+        // thread's first event creates its log here. A log that is not
+        // there has nothing to truncate, and its state is `None`, because
+        // no event of it started the thread yet.
+        ThreadLoad::NoLog => open_caught_up(
+            LogCursor::new(thread_log_place(data_folder, t), ThreadLog(t.clone())),
             None,
         )
-        .map(|(log, _)| Loaded {
+        .map(|(log, _)| LogLoad {
             log,
             truncation: None,
             missing: Vec::new(),
         })
-        .map_err(|error| LoadError {
+        .map_err(|error| LogLoadError {
             error,
             missing: Vec::new(),
         }),
-        FoundThread::Loaded {
-            log,
-            truncation,
-            missing,
-        } => Ok(Loaded {
-            log,
-            truncation,
-            missing,
-        }),
-        FoundThread::Failed { error, missing } => Err(LoadError { error, missing }),
+        ThreadLoad::Loaded(l) => Ok(l),
+        ThreadLoad::Failed(e) => Err(e),
     }
 }
 

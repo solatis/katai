@@ -21,7 +21,7 @@ use tokio::task::JoinSet;
 use crate::event::Recorded;
 use crate::folders::ThreadKey;
 use crate::log::{LogError, OpenLog};
-use crate::state::{Folds, LogTruncation, MissingFileOf};
+use crate::state::{Folds, LogTruncation, MissingFileInLog};
 
 /// An append that did not happen or whose event the projection could not
 /// read.
@@ -160,7 +160,7 @@ pub struct AppendMessage<L: Folds> {
 #[derive(Debug)]
 pub enum LogWarning {
     TruncatedAtLoad(LogTruncation),
-    MissingAtLoad(MissingFileOf),
+    MissingAtLoad(MissingFileInLog),
     DamagedAtLoad {
         thread: ThreadKey,
         error: LogError,

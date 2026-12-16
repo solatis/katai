@@ -372,7 +372,7 @@ fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
             length: 3,
         },
     };
-    let missing = MissingFileOf {
+    let missing = MissingFileInLog {
         place: place.clone(),
         file: MissingFile {
             event_id: EventId::at("2026-12-08T10:41:07Z".parse().unwrap()),
