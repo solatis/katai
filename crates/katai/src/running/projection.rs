@@ -68,6 +68,9 @@ pub async fn run_projection<L: Folds>(
             Err(_) => return TaskEnd::default(),
         },
     };
+    // For a handed-over projection this publish tells the writer that the
+    // projection holds the load, and the writer writes only after it. For a
+    // loaded start it repeats the value that the channel began with.
     folded.send_replace(Folded {
         offset: projection.offset(),
         failed: None,
@@ -85,10 +88,10 @@ pub async fn run_projection<L: Folds>(
                     following = false;
                     continue;
                 }
-                // At each publish the file ends at the synced offset,
-                // because the writer writes again only once this fold is
-                // done, and cuts what a failed write left before it
-                // publishes. So the read goes to the end of the file.
+                // The read goes to the end of the file, because the file
+                // ends at the synced offset while this fold runs. The writer
+                // writes again only once this fold is done, and it cuts what
+                // a failed write left before it publishes.
                 // The projection and the state move into the blocking call
                 // and come back, so the read and the fold hold no worker and
                 // the state is never copied.
