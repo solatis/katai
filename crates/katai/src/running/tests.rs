@@ -8,7 +8,7 @@ use super::*;
 #[cfg(unix)]
 use crate::event::tests::{copy_fixture, thread_of_feed};
 use crate::event::{Event, FilePath, FileRef, RepositorySeen, Sha256Hex, ThreadStarted};
-use crate::folders::root_log_place;
+use crate::folders::root_log_path;
 #[cfg(unix)]
 use crate::folders::threads_folder;
 #[cfg(unix)]
@@ -66,10 +66,10 @@ fn thread_queries(
     }
 }
 
-/// Returns how many lines the log at `place` holds, each with its line
+/// Returns how many lines the log at `path` holds, each with its line
 /// feed.
-fn line_count(place: &Path) -> usize {
-    fs::read(place)
+fn line_count(path: &Path) -> usize {
+    fs::read(path)
         .unwrap()
         .split_inclusive(|b| *b == b'\n')
         .filter(|l| l.ends_with(b"\n"))
@@ -167,14 +167,14 @@ proptest! {
             (first, second)
         };
         let (on_disk, to_append) = split(interleaved(repositories.clone(), &picks));
-        write_log(&root_log_place(&data), &on_disk, b"");
+        write_log(&root_log_path(&data), &on_disk, b"");
         let thread_parts: Vec<_> = threads
             .into_iter()
             .map(|stream| {
                 // A drawn thread stream holds one event at least.
                 let t = stream[0].meta.thread.clone().unwrap();
                 let (first, second) = split(stream);
-                write_log(&thread_log_place(&data, &t), &first, b"");
+                write_log(&thread_log_path(&data, &t), &first, b"");
                 (t, first, second)
             })
             .collect();
@@ -305,7 +305,7 @@ fn a_check_reaches_the_write_with_the_state_before_it_on_disk() {
     };
     assert_eq!(*answered.lock().unwrap(), Some(Some(expected)));
     rt.block_on(join_all_tasks(logs.close()));
-    assert_eq!(line_count(&root_log_place(tmp.path())), 2);
+    assert_eq!(line_count(&root_log_path(tmp.path())), 2);
 }
 
 /// Appends to the thread `t` of `logs` an event that brings a file to the
@@ -334,12 +334,12 @@ fn claim_first(data: &Path) -> ThreadKey {
     claim_thread(data, &Vec::new(), "feed-518cce").unwrap()
 }
 
-/// Appends `bytes` to the file at `place`, as a failed write leaves them.
+/// Appends `bytes` to the file at `path`, as a failed write leaves them.
 #[cfg(unix)]
-fn append_bytes(place: &Path, bytes: &[u8]) {
+fn append_bytes(path: &Path, bytes: &[u8]) {
     fs::OpenOptions::new()
         .append(true)
-        .open(place)
+        .open(path)
         .unwrap()
         .write_all(bytes)
         .unwrap();
@@ -394,23 +394,23 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
     let t = claim_first(data);
-    let place = thread_log_place(data, &t);
+    let path = thread_log_path(data, &t);
     let first = rt
         .block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()))
         .unwrap();
-    let after_first = fs::read(&place).unwrap();
+    let after_first = fs::read(&path).unwrap();
 
     // 2. leave bytes, fail and check the truncation
     let whole_line = a_thread_started(&t, Vec::new()).to_line().unwrap();
-    append_bytes(&place, &[whole_line.as_slice(), HALF_A_LINE].concat());
+    append_bytes(&path, &[whole_line.as_slice(), HALF_A_LINE].concat());
     fail_on_an_existing_path(&rt, &logs, data, &t, 1);
-    assert_eq!(fs::read(&place).unwrap(), after_first);
+    assert_eq!(fs::read(&path).unwrap(), after_first);
 
     // 3. append and compare
     let second = rt
         .block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()))
         .unwrap();
-    let after_second = fs::read(&place).unwrap();
+    let after_second = fs::read(&path).unwrap();
     assert_eq!(
         after_second,
         [after_first, second.to_line().unwrap()].concat()
@@ -423,14 +423,14 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     assert_eq!(answer.map(|s| s.started), Some(first.id));
 
     // 4. make the truncation fail
-    let read_only = |place: &Path| {
-        fs::set_permissions(place, fs::Permissions::from_mode(0o444)).unwrap();
+    let read_only = |path: &Path| {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o444)).unwrap();
     };
-    append_bytes(&place, HALF_A_LINE);
-    read_only(&place);
+    append_bytes(&path, HALF_A_LINE);
+    read_only(&path);
     // A user whom the rights do not stop, as root in a container, can
     // truncate the log, and the test has nothing to show.
-    if fs::OpenOptions::new().write(true).open(&place).is_ok() {
+    if fs::OpenOptions::new().write(true).open(&path).is_ok() {
         return;
     }
     fail_on_an_existing_path(&rt, &logs, data, &t, 2);
@@ -445,24 +445,24 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
         "{still:?}"
     );
     assert_eq!(
-        fs::read(&place).unwrap(),
+        fs::read(&path).unwrap(),
         [after_second.as_slice(), HALF_A_LINE].concat()
     );
 
     // 6. give the rights back and append
-    fs::set_permissions(&place, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
     let third = rt
         .block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()))
         .unwrap();
-    let after_third = fs::read(&place).unwrap();
+    let after_third = fs::read(&path).unwrap();
     assert_eq!(
         after_third,
         [after_second, third.to_line().unwrap()].concat()
     );
 
     // 7. fail again, close and read the end
-    append_bytes(&place, HALF_A_LINE);
-    read_only(&place);
+    append_bytes(&path, HALF_A_LINE);
+    read_only(&path);
     fail_on_an_existing_path(&rt, &logs, data, &t, 3);
     let (warnings, panics) = rt.block_on(join_all_tasks(logs.close()));
     assert!(panics.is_empty(), "{panics:?}");
@@ -470,13 +470,13 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
         .iter()
         .flat_map(|e| &e.0)
         .filter_map(|w| match w {
-            LogWarning::TruncateFailed { place, synced, .. } => Some((place.clone(), *synced)),
+            LogWarning::TruncateFailed { path, synced, .. } => Some((path.clone(), *synced)),
             _ => None,
         })
         .collect();
     assert_eq!(
         truncations_failed,
-        vec![(place.clone(), after_third.len() as u64)]
+        vec![(path.clone(), after_third.len() as u64)]
     );
 }
 
@@ -505,7 +505,7 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     let (at_start, at_event) = (thread_of_feed(1), thread_of_feed(2));
     let line_of = |t: &ThreadKey| a_thread_started(t, Vec::new());
     write_log(
-        &thread_log_place(data, &at_start),
+        &thread_log_path(data, &at_start),
         &[line_of(&at_start)],
         b"",
     );
@@ -514,7 +514,7 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
 
     // 2. load thread 2 at its first event
     write_log(
-        &thread_log_place(data, &at_event),
+        &thread_log_path(data, &at_event),
         &[line_of(&at_event)],
         b"",
     );
@@ -529,13 +529,13 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     // 3. make the truncation of each log fail
     let mut expected = Vec::new();
     for t in [&at_start, &at_event] {
-        let place = thread_log_place(data, t);
-        expected.push((place.clone(), fs::metadata(&place).unwrap().len()));
-        append_bytes(&place, HALF_A_LINE);
-        fs::set_permissions(&place, fs::Permissions::from_mode(0o444)).unwrap();
+        let path = thread_log_path(data, t);
+        expected.push((path.clone(), fs::metadata(&path).unwrap().len()));
+        append_bytes(&path, HALF_A_LINE);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
         // A user whom the rights do not stop, as root in a container, can
         // truncate the log, and the test has nothing to show.
-        if fs::OpenOptions::new().write(true).open(&place).is_ok() {
+        if fs::OpenOptions::new().write(true).open(&path).is_ok() {
             return;
         }
         let failed = rt.block_on(logs.append_thread(
@@ -554,7 +554,7 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
         .iter()
         .flat_map(|e| &e.0)
         .filter_map(|w| match w {
-            LogWarning::TruncateFailed { place, synced, .. } => Some((place.clone(), *synced)),
+            LogWarning::TruncateFailed { path, synced, .. } => Some((path.clone(), *synced)),
             _ => None,
         })
         .collect();
@@ -606,7 +606,7 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
     assert!(answer("c").is_none());
     // The append of `b` failed with `Read`, and its line is on the disk
     // all the same: only its fold failed.
-    assert_eq!(line_count(&root_log_place(&data)), 3);
+    assert_eq!(line_count(&root_log_path(&data)), 3);
 }
 
 /// What a refused append fails with, without what it carries.
@@ -674,7 +674,7 @@ type Prepare = fn(&Path, &ThreadKey);
 #[cfg(unix)]
 fn claimed_with_log(data: &Path, t: &ThreadKey, bytes: &[u8]) {
     fs::create_dir_all(thread_folder(data, t)).unwrap();
-    fs::write(thread_log_place(data, t), bytes).unwrap();
+    fs::write(thread_log_path(data, t), bytes).unwrap();
 }
 
 /// One row of the table of refused appends.
@@ -709,7 +709,7 @@ fn append_error_rows() -> Vec<AppendErrorRow> {
             name: "a thread that the start found damaged",
             before: |data, t| {
                 fs::create_dir_all(thread_folder(data, t)).unwrap();
-                copy_fixture("unknown-kind.jsonl", &thread_log_place(data, t));
+                copy_fixture("unknown-kind.jsonl", &thread_log_path(data, t));
             },
             after: nothing,
             without_rights_of: None,
@@ -774,13 +774,13 @@ fn append_error_rows() -> Vec<AppendErrorRow> {
             after: |data, t| {
                 use std::os::unix::fs::PermissionsExt;
                 fs::create_dir_all(thread_folder(data, t)).unwrap();
-                let place = thread_log_place(data, t);
+                let path = thread_log_path(data, t);
                 write_log(
-                    &place,
+                    &path,
                     &[a_thread_started(t, vec![a_gone_file()])],
                     HALF_A_LINE,
                 );
-                fs::set_permissions(&place, fs::Permissions::from_mode(0o444)).unwrap();
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
             },
             without_rights_of: None,
             read_only: true,
@@ -800,17 +800,17 @@ fn each_refused_append_fails_with_its_case_on_disk() {
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let t = thread_of_feed(1);
-        let place = thread_log_place(data, &t);
+        let path = thread_log_path(data, &t);
         (row.before)(data, &t);
         let rt = Runtime::new().unwrap();
         let (logs, _panicked) = started(&rt, data);
         (row.after)(data, &t);
         // A user whom the rights do not stop, as root in a container, can
         // truncate the log, and the row has nothing to show.
-        if row.read_only && fs::OpenOptions::new().write(true).open(&place).is_ok() {
+        if row.read_only && fs::OpenOptions::new().write(true).open(&path).is_ok() {
             continue;
         }
-        let bytes = fs::read(&place).ok();
+        let bytes = fs::read(&path).ok();
         // The second append shows that the refusal stays, and that it
         // starts no second load.
         let refuse =
@@ -837,7 +837,7 @@ fn each_refused_append_fails_with_its_case_on_disk() {
             Some(row.expected),
             "{name}: {second:?}"
         );
-        assert_eq!(fs::read(&place).ok(), bytes, "{name}");
+        assert_eq!(fs::read(&path).ok(), bytes, "{name}");
         let tasks = logs.close();
         assert_eq!(tasks.len(), row.tasks, "{name}");
         let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
@@ -858,9 +858,9 @@ fn two_first_events_load_a_log_that_is_already_there_once_on_disk() {
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
     let t = claim_first(data);
-    let place = thread_log_place(data, &t);
+    let path = thread_log_path(data, &t);
     let there = a_thread_started(&t, vec![a_gone_file()]);
-    write_log(&place, std::slice::from_ref(&there), HALF_A_LINE);
+    write_log(&path, std::slice::from_ref(&there), HALF_A_LINE);
     let (one, two) = rt.block_on(async {
         tokio::join!(
             logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()),
@@ -868,7 +868,7 @@ fn two_first_events_load_a_log_that_is_already_there_once_on_disk() {
         )
     });
     let appended: BTreeSet<_> = [one.unwrap().id, two.unwrap().id].into();
-    let bytes = fs::read(&place).unwrap();
+    let bytes = fs::read(&path).unwrap();
     let lines: Vec<&[u8]> = bytes.split_inclusive(|b| *b == b'\n').collect();
     assert_eq!(lines.len(), 3);
     assert_eq!(lines[0], there.to_line().unwrap().as_slice());

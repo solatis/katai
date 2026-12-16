@@ -46,22 +46,22 @@ pub enum LogError {
     /// A line that ends with its line feed cannot be read. `line` counts
     /// from 1. The file is as it was found.
     UnreadableLine {
-        place: PathBuf,
+        path: PathBuf,
         line: usize,
         source: LineError,
     },
     /// The log's file could not be opened or made, or a log without an
     /// event or its folder could not be synced.
-    NotOpened { place: PathBuf, source: io::Error },
+    NotOpened { path: PathBuf, source: io::Error },
     /// The log's file could not be truncated at the offset.
-    NotTruncated { place: PathBuf, source: io::Error },
+    NotTruncated { path: PathBuf, source: io::Error },
     /// The event could not be written as a line. No kind of `Event`
     /// reaches this, because each is a struct of texts, numbers and
     /// options, all of which JSON writes. A kind that is added with a
     /// value that JSON cannot write, such as a map whose keys are no
     /// text, does.
     NotEncoded {
-        place: PathBuf,
+        path: PathBuf,
         kind: &'static str,
         source: serde_json::Error,
     },
@@ -75,7 +75,7 @@ pub enum LogError {
     /// at the stop of the server, which names the log where it fails once
     /// more. A program that ends before then leaves the line.
     NotAppended {
-        place: PathBuf,
+        path: PathBuf,
         id: EventId,
         source: io::Error,
     },
@@ -85,41 +85,33 @@ impl fmt::Display for LogError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Folders(e) => write!(f, "{e}"),
-            Self::UnreadableLine {
-                place,
-                line,
-                source,
-            } => write!(
+            Self::UnreadableLine { path, line, source } => write!(
                 f,
                 "{}, line {line}: cannot read the line as an event: {source}",
-                place.display()
+                path.display()
             ),
-            Self::NotOpened { place, source } => {
-                write!(f, "cannot open the log {}: {source}", place.display())
+            Self::NotOpened { path, source } => {
+                write!(f, "cannot open the log {}: {source}", path.display())
             }
-            Self::NotTruncated { place, source } => write!(
+            Self::NotTruncated { path, source } => write!(
                 f,
                 "cannot truncate the log {} after its last whole line: {source}",
-                place.display()
+                path.display()
             ),
-            Self::NotEncoded {
-                place,
-                kind,
-                source,
-            } => write!(
+            Self::NotEncoded { path, kind, source } => write!(
                 f,
                 "cannot write an event of the kind `{kind}` as a line of the log {}: {source}",
-                place.display()
+                path.display()
             ),
             Self::FileExists { path } => write!(
                 f,
                 "an event brings the file {}, and a file is already there",
                 path.display()
             ),
-            Self::NotAppended { place, source, .. } => write!(
+            Self::NotAppended { path, source, .. } => write!(
                 f,
                 "cannot append an event to the log {}: {source}",
-                place.display()
+                path.display()
             ),
         }
     }
@@ -146,7 +138,7 @@ impl Error for LogError {
 /// last synced line, which truncates the log there (ADR-5).
 #[derive(Debug)]
 pub struct OpenLog<L> {
-    place: PathBuf,
+    path: PathBuf,
     file: File,
     /// Which log this is, with the thread that each of its lines names.
     log: L,
@@ -249,14 +241,14 @@ fn missing_files(folder: &Path, events: &[RecordedEvent]) -> Vec<MissingFile> {
         .collect()
 }
 
-/// Reads the whole lines of the log `log` at `place` after the byte
+/// Reads the whole lines of the log `log` at `path` after the byte
 /// `offset`, which ends a whole line or is 0, where `lines_before` lines
 /// lie before it. A log that is not there has no lines. It writes nothing.
 /// Fails with `Folders` where the file cannot be read, and with
 /// `UnreadableLine`, whose line counts from the start of the file, where a
 /// whole line cannot be read.
 pub fn read_after<L: Log>(
-    place: &Path,
+    path: &Path,
     log: &L,
     offset: u64,
     lines_before: usize,
@@ -273,7 +265,7 @@ pub fn read_after<L: Log>(
     //    gone. The events stand without it.
 
     // 1. read from the offset
-    let found = read_from(place, offset).map_err(LogError::Folders)?;
+    let found = read_from(path, offset).map_err(LogError::Folders)?;
     let bytes = found.as_deref().unwrap_or_default();
 
     // 2. split and read the whole lines
@@ -281,13 +273,13 @@ pub fn read_after<L: Log>(
     // `read_lines` counts the lines from 1 within `whole`, and the lines
     // before the offset come before them.
     let events = read_lines(whole, log).map_err(|(line, source)| LogError::UnreadableLine {
-        place: place.to_path_buf(),
+        path: path.to_path_buf(),
         line: lines_before + line,
         source,
     })?;
 
     // 3. name the missing files
-    let missing = missing_files(folder_of(place), &events);
+    let missing = missing_files(folder_of(path), &events);
     Ok(ReadLines {
         offset: offset + whole.len() as u64,
         line_count: lines_before + events.len(),
@@ -296,11 +288,11 @@ pub fn read_after<L: Log>(
     })
 }
 
-/// Truncates the log at `place` to `length` bytes and has the system write
+/// Truncates the log at `path` to `length` bytes and has the system write
 /// that to the disk. Fails with `NotTruncated`.
-fn truncate_file(place: &Path, length: u64) -> Result<(), LogError> {
+fn truncate_file(path: &Path, length: u64) -> Result<(), LogError> {
     let not_truncated = |source| LogError::NotTruncated {
-        place: place.to_path_buf(),
+        path: path.to_path_buf(),
         source,
     };
     // The truncation has a handle of its own, opened to write, because
@@ -308,25 +300,25 @@ fn truncate_file(place: &Path, length: u64) -> Result<(), LogError> {
     // the log keeps is opened only to append.
     let file = OpenOptions::new()
         .write(true)
-        .open(place)
+        .open(path)
         .map_err(not_truncated)?;
     file.set_len(length).map_err(not_truncated)?;
     file.sync_all().map_err(not_truncated)
 }
 
-/// Opens the log at `place` to append, and makes it where it is not
+/// Opens the log at `path` to append, and makes it where it is not
 /// there. A log that `holds_no_event` is synced with its folder, so that
 /// the log survives a crash before its first event. Fails with
 /// `NotOpened`.
-fn open_to_append(place: &Path, holds_no_event: bool) -> Result<File, LogError> {
+fn open_to_append(path: &Path, holds_no_event: bool) -> Result<File, LogError> {
     let not_opened = |source| LogError::NotOpened {
-        place: place.to_path_buf(),
+        path: path.to_path_buf(),
         source,
     };
     let file = OpenOptions::new()
         .append(true)
         .create(true)
-        .open(place)
+        .open(path)
         .map_err(not_opened)?;
     // A log without an event is synced with its folder at every open, and
     // not only where this call made it, because a server that was killed
@@ -338,23 +330,23 @@ fn open_to_append(place: &Path, holds_no_event: bool) -> Result<File, LogError> 
         // is synced, and on Windows the file system keeps a new file
         // without such a sync.
         #[cfg(unix)]
-        sync_folder(folder_of(place)).map_err(not_opened)?;
+        sync_folder(folder_of(path)).map_err(not_opened)?;
     }
     Ok(file)
 }
 
-/// Truncates the log at `place` at `offset` and returns the truncation, or
+/// Truncates the log at `path` at `offset` and returns the truncation, or
 /// `None` where nothing follows the offset or no file is there. Fails with
 /// `NotTruncated`.
-fn truncate_after(place: &Path, offset: u64) -> Result<Option<Truncation>, LogError> {
-    let length = match fs::metadata(place) {
+fn truncate_after(path: &Path, offset: u64) -> Result<Option<Truncation>, LogError> {
+    let length = match fs::metadata(path) {
         Ok(m) => m.len(),
         // A file that is not there has nothing to truncate, and the open for
         // writes makes it.
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(source) => {
             return Err(LogError::NotTruncated {
-                place: place.to_path_buf(),
+                path: path.to_path_buf(),
                 source,
             });
         }
@@ -367,20 +359,20 @@ fn truncate_after(place: &Path, offset: u64) -> Result<Option<Truncation>, LogEr
     if length <= offset {
         return Ok(None);
     }
-    truncate_file(place, offset)?;
+    truncate_file(path, offset)?;
     Ok(Some(Truncation {
         offset,
         length: length - offset,
     }))
 }
 
-/// Opens the log `log` at `place`, whose folder exists, for writes:
+/// Opens the log `log` at `path`, whose folder exists, for writes:
 /// truncates it at `offset`, the offset after the last whole line that a
 /// load read, or the offset that the log's writer last synced, and returns
 /// the log for the next event with the truncation. A log that is not there
 /// is made. Fails with `NotTruncated` or `NotOpened`.
 pub fn open_log<L: Log>(
-    place: &Path,
+    path: &Path,
     log: L,
     offset: u64,
 ) -> Result<(OpenLog<L>, Option<Truncation>), LogError> {
@@ -396,14 +388,14 @@ pub fn open_log<L: Log>(
     //    is missing it fails with `NotOpened`.
 
     // 1. truncate at the offset
-    let truncation = truncate_after(place, offset)?;
+    let truncation = truncate_after(path, offset)?;
 
     // 2. open to append
     // An offset of 0 means that the log keeps no whole line, so it holds no
     // event.
-    let file = open_to_append(place, offset == 0)?;
+    let file = open_to_append(path, offset == 0)?;
     let open = OpenLog {
-        place: place.to_path_buf(),
+        path: path.to_path_buf(),
         file,
         log,
         // Only a file that someone shortened by hand after the read is
@@ -419,10 +411,10 @@ pub fn open_log<L: Log>(
 /// `Folders`, and with `FileExists` where a file already exists at the
 /// file's path.
 fn write_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
-    let place = f.path.below(folder);
+    let path = f.path.below(folder);
     // `write_atomic` makes its temporary file in the folder of the file's
     // path, so `make_folder` makes that folder first.
-    make_folder(folder_of(&place)).map_err(LogError::Folders)?;
+    make_folder(folder_of(&path)).map_err(LogError::Folders)?;
     // A file is refused where a file already exists at its path, so that
     // it replaces neither the log itself nor the file of an earlier event,
     // which never changes. Only the server writes a thread's folder, so
@@ -431,10 +423,10 @@ fn write_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
     // link at the path by a file.
     // A look that fails counts as a path where no file exists, and the
     // write then says what is wrong there.
-    if place.symlink_metadata().is_ok() {
-        return Err(LogError::FileExists { path: place });
+    if path.symlink_metadata().is_ok() {
+        return Err(LogError::FileExists { path });
     }
-    write_atomic(&place, &f.bytes).map_err(LogError::Folders)?;
+    write_atomic(&path, &f.bytes).map_err(LogError::Folders)?;
     // The size and the SHA-256 are taken from the bytes that were written,
     // so the event names the file as the caller gave it.
     Ok(FileRef {
@@ -468,13 +460,13 @@ impl<L: Log> OpenLog<L> {
     /// Returns the folder that holds the log, which the paths of an
     /// event's files are relative to.
     pub fn folder(&self) -> &Path {
-        folder_of(&self.place)
+        folder_of(&self.path)
     }
 
-    /// Returns the place of the log's file, by which a caller names the
+    /// Returns the path of the log's file, by which a caller names the
     /// log in a report.
-    pub fn place(&self) -> &Path {
-        &self.place
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     /// Returns the offset after the log's last line, which is on the disk.
@@ -498,8 +490,9 @@ impl<L: Log> OpenLog<L> {
         //
         // 1. We write each file that the event brings below the log's
         //    folder. A crash or a failure after a file is written leaves a
-        //    file that no event names. Its place stays taken, so a caller
-        //    that tries the event again brings its file at another path.
+        //    file that no event names. The file stays at its path, so a
+        //    caller that tries the event again brings its file at another
+        //    path.
         // 2. We make the event's id from the time that the caller passed,
         //    and fill in what the line holds under `meta`.
         // 3. We append the whole line and have the system write the log to
@@ -528,12 +521,12 @@ impl<L: Log> OpenLog<L> {
 
         // 3. append and sync
         let line = r.to_line().map_err(|source| LogError::NotEncoded {
-            place: self.place.clone(),
+            path: self.path.clone(),
             kind: K::NAME,
             source,
         })?;
         append_line(&mut self.file, &line).map_err(|source| LogError::NotAppended {
-            place: self.place.clone(),
+            path: self.path.clone(),
             id: r.id,
             source,
         })?;

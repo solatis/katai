@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use crate::event::{Event, EventId, LineError, Log, RecordedEvent, RootLog, ThreadLog};
 use crate::folders::{
     CheckoutPath, FoldersError, ThreadKey, claim_thread_folder, list_threads, make_folder,
-    root_log_place, thread_log_place, threads_folder,
+    root_log_path, thread_log_path, threads_folder,
 };
 use crate::log::{LogError, MissingFile, OpenLog, Truncation, open_log, read_after};
 
@@ -223,7 +223,7 @@ pub fn claim_thread<'a>(
 /// and how far a state has applied the log.
 #[derive(Debug)]
 pub struct LogCursor<L> {
-    place: PathBuf,
+    path: PathBuf,
     log: L,
     /// The offset in bytes after the line feed of the last line that was
     /// applied, so that a read after it starts at a whole line.
@@ -234,11 +234,11 @@ pub struct LogCursor<L> {
 }
 
 impl<L> LogCursor<L> {
-    /// Returns the cursor of the log `log` at `place` that has applied none
+    /// Returns the cursor of the log `log` at `path` that has applied none
     /// of its lines yet.
-    pub(crate) fn new(place: PathBuf, log: L) -> Self {
+    pub(crate) fn new(path: PathBuf, log: L) -> Self {
         Self {
-            place,
+            path,
             log,
             offset: 0,
             line_count: 0,
@@ -265,11 +265,11 @@ pub fn catch_up<L: Folds>(s: L::State, c: &LogCursor<L>) -> (L::State, CatchUpRe
     // The events are applied only once the whole read succeeded, so a log
     // with a line that cannot be read changes nothing in the state, and its
     // cursor stays where it was.
-    match read_after(&c.place, &c.log, c.offset, c.line_count) {
+    match read_after(&c.path, &c.log, c.offset, c.line_count) {
         Ok(read) => {
             let s = read.events.iter().fold(s, L::apply);
             let moved = LogCursor {
-                place: c.place.clone(),
+                path: c.path.clone(),
                 log: c.log.clone(),
                 offset: read.offset,
                 line_count: read.line_count,
@@ -297,7 +297,7 @@ pub(crate) fn open_caught_up<L: Folds>(
     c: LogCursor<L>,
     s: L::State,
 ) -> Result<(LoadedLog<L>, Option<Truncation>), LogError> {
-    let (open, truncation) = open_log(&c.place, c.log.clone(), c.offset)?;
+    let (open, truncation) = open_log(&c.path, c.log.clone(), c.offset)?;
     Ok((
         LoadedLog {
             cursor: c,
@@ -313,7 +313,7 @@ pub(crate) fn open_caught_up<L: Folds>(
 /// was truncated off.
 #[derive(Debug)]
 pub struct LogTruncation {
-    pub place: PathBuf,
+    pub path: PathBuf,
     pub truncation: Truncation,
 }
 
@@ -321,25 +321,25 @@ pub struct LogTruncation {
 /// first event found gone.
 #[derive(Debug)]
 pub struct MissingFileInLog {
-    pub place: PathBuf,
+    pub path: PathBuf,
     pub file: MissingFile,
 }
 
-/// Attaches the log at `place` to the truncation `t` of its open, where
+/// Attaches the log at `path` to the truncation `t` of its open, where
 /// there is one.
-fn attach_log_path(place: &Path, t: Option<Truncation>) -> Option<LogTruncation> {
+fn attach_log_path(path: &Path, t: Option<Truncation>) -> Option<LogTruncation> {
     t.map(|truncation| LogTruncation {
-        place: place.to_path_buf(),
+        path: path.to_path_buf(),
         truncation,
     })
 }
 
-/// Returns each file of `missing` as a file of the log at `place`.
-fn missing_at(place: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
+/// Returns each file of `missing` as a file of the log at `path`.
+fn missing_at(path: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
     missing
         .into_iter()
         .map(|file| MissingFileInLog {
-            place: place.to_path_buf(),
+            path: path.to_path_buf(),
             file,
         })
         .collect()
@@ -430,15 +430,15 @@ pub fn load_thread(data_folder: &Path, t: &ThreadKey) -> ThreadLoad {
     // 3. We open the log for writes at the cursor's offset.
 
     // 1. look for the log
-    let place = thread_log_place(data_folder, t);
-    // A place that the disk refuses to look at counts as a log that is
+    let path = thread_log_path(data_folder, t);
+    // A path that the disk refuses to look at counts as a log that is
     // there, and the read of its lines then fails and says why.
-    if let Ok(false) = place.try_exists() {
+    if let Ok(false) = path.try_exists() {
         return ThreadLoad::NoLog;
     }
 
     // 2. catch the cursor up
-    let unread = LogCursor::new(place.clone(), ThreadLog(t.clone()));
+    let unread = LogCursor::new(path.clone(), ThreadLog(t.clone()));
     let (state, caught_up) = catch_up(None, &unread);
     let (moved, missing) = match caught_up {
         Ok(read) => read,
@@ -451,14 +451,14 @@ pub fn load_thread(data_folder: &Path, t: &ThreadKey) -> ThreadLoad {
             });
         }
     };
-    let missing = missing_at(&place, missing);
+    let missing = missing_at(&path, missing);
 
     // 3. open for writes
     // A failed open still reports the missing files that the read found.
     match open_caught_up(moved, state) {
         Ok((log, truncation)) => ThreadLoad::Loaded(LogLoad {
             log,
-            truncation: attach_log_path(&place, truncation),
+            truncation: attach_log_path(&path, truncation),
             missing,
         }),
         Err(error) => ThreadLoad::Failed(LogLoadError { error, missing }),
@@ -566,16 +566,16 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
 
     // 1. the root log's cursor
     let root_log_error = |source| StateError::RootLog { source };
-    let place = root_log_place(data_folder);
-    let (state, caught_up) = catch_up(Repositories::new(), &LogCursor::new(place.clone(), RootLog));
+    let path = root_log_path(data_folder);
+    let (state, caught_up) = catch_up(Repositories::new(), &LogCursor::new(path.clone(), RootLog));
     let (cursor, missing) = caught_up.map_err(root_log_error)?;
 
     // 2. open the root log for writes
     make_folder(data_folder).map_err(|e| root_log_error(LogError::Folders(e)))?;
     let (root, truncation) = open_caught_up(cursor, state).map_err(root_log_error)?;
     let report = StartReport {
-        truncations: attach_log_path(&place, truncation).into_iter().collect(),
-        missing: missing_at(&place, missing),
+        truncations: attach_log_path(&path, truncation).into_iter().collect(),
+        missing: missing_at(&path, missing),
         folders_without_thread: Vec::new(),
     };
     let loaded = LoadedLogs {

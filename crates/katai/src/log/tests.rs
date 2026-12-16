@@ -7,7 +7,7 @@ use crate::event::tests::{
 };
 use crate::event::{Event, ThreadStarted};
 use crate::folders::{
-    ThreadKey, claim_thread_folder, root_log_place, thread_folder, thread_log_place, threads_folder,
+    ThreadKey, claim_thread_folder, root_log_path, thread_folder, thread_log_path, threads_folder,
 };
 use proptest::prelude::*;
 use proptest::sample::Index;
@@ -43,22 +43,22 @@ fn a_log_and_its_recorded(
     ]
 }
 
-/// Returns the place of whichever log `log` is, below `data_folder`.
-fn place_of(data_folder: &Path, log: &AnyLog) -> PathBuf {
+/// Resolves the path of whichever log `log` is, below `data_folder`.
+fn resolve_log_path(data_folder: &Path, log: &AnyLog) -> PathBuf {
     match log {
-        AnyLog::Root(_) => root_log_place(data_folder),
-        AnyLog::Thread(l) => thread_log_place(data_folder, &l.0),
+        AnyLog::Root(_) => root_log_path(data_folder),
+        AnyLog::Thread(l) => thread_log_path(data_folder, &l.0),
     }
 }
 
-/// Reads the log `log` at `place` from its first line, and then opens it
+/// Reads the log `log` at `path` from its first line, and then opens it
 /// for writes at the offset that the read reached, as a start does.
 fn read_and_open<L: Log>(
-    place: &Path,
+    path: &Path,
     log: L,
 ) -> Result<(ReadLines, OpenLog<L>, Option<Truncation>), LogError> {
-    let read = read_after(place, &log, 0, 0)?;
-    let (open, truncation) = open_log(place, log, read.offset)?;
+    let read = read_after(path, &log, 0, 0)?;
+    let (open, truncation) = open_log(path, log, read.offset)?;
     Ok((read, open, truncation))
 }
 
@@ -68,24 +68,24 @@ fn open_any(
     data_folder: &Path,
     log: &AnyLog,
 ) -> Result<(Vec<RecordedEvent>, Option<Truncation>), LogError> {
-    let place = place_of(data_folder, log);
+    let path = resolve_log_path(data_folder, log);
     match log {
-        AnyLog::Root(l) => read_and_open(&place, l.clone()).map(|(r, _, t)| (r.events, t)),
-        AnyLog::Thread(l) => read_and_open(&place, l.clone()).map(|(r, _, t)| (r.events, t)),
+        AnyLog::Root(l) => read_and_open(&path, l.clone()).map(|(r, _, t)| (r.events, t)),
+        AnyLog::Thread(l) => read_and_open(&path, l.clone()).map(|(r, _, t)| (r.events, t)),
     }
 }
 
-/// Reads whichever log `log` is at `place` after `offset`, where
+/// Reads whichever log `log` is at `path` after `offset`, where
 /// `lines_before` lines lie before it.
 fn read_any(
-    place: &Path,
+    path: &Path,
     log: &AnyLog,
     offset: u64,
     lines_before: usize,
 ) -> Result<ReadLines, LogError> {
     match log {
-        AnyLog::Root(l) => read_after(place, l, offset, lines_before),
-        AnyLog::Thread(l) => read_after(place, l, offset, lines_before),
+        AnyLog::Root(l) => read_after(path, l, offset, lines_before),
+        AnyLog::Thread(l) => read_after(path, l, offset, lines_before),
     }
 }
 
@@ -135,15 +135,15 @@ proptest! {
 
         // 2. write the truncated file
         let tmp = TempDir::new().unwrap();
-        let place = place_of(tmp.path(), &log);
-        fs::create_dir_all(folder_of(&place)).unwrap();
-        fs::write(&place, &bytes[..truncation_offset]).unwrap();
+        let path = resolve_log_path(tmp.path(), &log);
+        fs::create_dir_all(folder_of(&path)).unwrap();
+        fs::write(&path, &bytes[..truncation_offset]).unwrap();
 
         // 3. open and compare
         let (events, truncation) = open_any(tmp.path(), &log).unwrap();
         prop_assert_eq!(&events[..], &recorded[..whole_lines]);
         prop_assert_eq!(truncation, expected_truncation);
-        prop_assert_eq!(fs::read(&place).unwrap(), &bytes[..whole_bytes]);
+        prop_assert_eq!(fs::read(&path).unwrap(), &bytes[..whole_bytes]);
 
         // 4. open again
         let (events_again, truncation_again) = open_any(tmp.path(), &log).unwrap();
@@ -175,10 +175,10 @@ proptest! {
         // part with no line and a second part with no line are drawn too.
         let at = split.index(lines.len() + 1);
         let tmp = TempDir::new().unwrap();
-        let place = place_of(tmp.path(), &log);
-        fs::create_dir_all(folder_of(&place)).unwrap();
-        fs::write(&place, lines[..at].concat()).unwrap();
-        let first = read_any(&place, &log, 0, 0).unwrap();
+        let path = resolve_log_path(tmp.path(), &log);
+        fs::create_dir_all(folder_of(&path)).unwrap();
+        fs::write(&path, lines[..at].concat()).unwrap();
+        let first = read_any(&path, &log, 0, 0).unwrap();
         prop_assert_eq!(&first.events[..], &recorded[..at]);
         prop_assert_eq!(first.line_count, at);
 
@@ -188,17 +188,17 @@ proptest! {
         if let Some(b) = bad {
             second_part.insert(b, b"not json\n".to_vec());
         }
-        let mut file = OpenOptions::new().append(true).open(&place).unwrap();
+        let mut file = OpenOptions::new().append(true).open(&path).unwrap();
         file.write_all(&second_part.concat()).unwrap();
 
         // 3. read from where the first read stopped
-        let second = read_any(&place, &log, first.offset, first.line_count);
+        let second = read_any(&path, &log, first.offset, first.line_count);
         match bad {
             None => {
                 let second = second.unwrap();
                 prop_assert_eq!(&second.events[..], &recorded[at..]);
                 prop_assert_eq!(second.line_count, recorded.len());
-                prop_assert_eq!(second.offset, fs::metadata(&place).unwrap().len());
+                prop_assert_eq!(second.offset, fs::metadata(&path).unwrap().len());
             }
             // The bad line is the line at the drawn place of the second
             // part, which counts from 0, after the lines of the first
@@ -216,7 +216,7 @@ fn a_thread_log_without_its_folder_is_not_opened_on_disk() {
     let tmp = TempDir::new().unwrap();
     let t = thread_of_feed(41);
     assert!(matches!(
-        open_log(&thread_log_place(tmp.path(), &t), ThreadLog(t), 0),
+        open_log(&thread_log_path(tmp.path(), &t), ThreadLog(t), 0),
         Err(LogError::NotOpened { .. })
     ));
     // The open makes no folder for a thread that nobody claimed.
@@ -235,9 +235,9 @@ fn a_claimed_thread() -> (TempDir, ThreadKey) {
 #[test]
 fn read_after_names_a_file_that_is_gone_on_disk() {
     let (tmp, t) = a_claimed_thread();
-    let place = thread_log_place(tmp.path(), &t);
-    copy_fixture("missing-file.jsonl", &place);
-    let r = read_after(&place, &ThreadLog(t), 0, 0).unwrap();
+    let path = thread_log_path(tmp.path(), &t);
+    copy_fixture("missing-file.jsonl", &path);
+    let r = read_after(&path, &ThreadLog(t), 0, 0).unwrap();
     assert_eq!(r.events.len(), 1);
     assert_eq!(
         r.missing,
@@ -303,10 +303,10 @@ fn a_read_and_open_takes_each_curated_log_on_disk() {
     ];
     for (name, expected) in rows {
         let tmp = TempDir::new().unwrap();
-        let place = root_log_place(tmp.path());
-        let before = copy_fixture(name, &place);
-        let opened = read_and_open(&place, RootLog);
-        let after = fs::read(&place).unwrap();
+        let path = root_log_path(tmp.path());
+        let before = copy_fixture(name, &path);
+        let opened = read_and_open(&path, RootLog);
+        let after = fs::read(&path).unwrap();
         match (opened, expected) {
             (Ok((read, _, truncation)), Expected::Events { events, truncated }) => {
                 assert_eq!(read.events.len(), events, "{name}");
@@ -447,8 +447,8 @@ fn open_both(
     t: &ThreadKey,
 ) -> (ReadAndOpened<RootLog>, ReadAndOpened<ThreadLog>) {
     (
-        read_and_open(&root_log_place(data_folder), RootLog).unwrap(),
-        read_and_open(&thread_log_place(data_folder, t), ThreadLog(t.clone())).unwrap(),
+        read_and_open(&root_log_path(data_folder), RootLog).unwrap(),
+        read_and_open(&thread_log_path(data_folder, t), ThreadLog(t.clone())).unwrap(),
     )
 }
 
@@ -478,14 +478,14 @@ proptest! {
         let data = tmp.path().join("data");
         let t = thread_of_feed(1);
         make_folder(&data).unwrap();
-        let mut root = read_and_open(&root_log_place(&data), RootLog).unwrap().1;
+        let mut root = read_and_open(&root_log_path(&data), RootLog).unwrap().1;
         let claimed = claim_thread_folder(&threads_folder(&data, &t.repository), t.number).unwrap();
         // The claim made the thread's folder below `threads_folder`, and
         // the open looks for the log below `thread_folder`. The two
         // functions have to give one path, or the open finds no folder.
         let folder = thread_folder(&data, &t);
         prop_assert_eq!(claimed, (t.number, folder.clone()));
-        let mut thread = read_and_open(&thread_log_place(&data, &t), ThreadLog(t.clone())).unwrap().1;
+        let mut thread = read_and_open(&thread_log_path(&data, &t), ThreadLog(t.clone())).unwrap().1;
 
         // 2. record each event
         // A place after the last event means that the logs are not opened
@@ -505,7 +505,7 @@ proptest! {
                 Event::RepositorySeen(k) => {
                     let (log, r) = root.append(k, origin_of(origin)).unwrap();
                     root = log;
-                    prop_assert_eq!(root.end(), fs::metadata(root.place()).unwrap().len());
+                    prop_assert_eq!(root.end(), fs::metadata(root.path()).unwrap().len());
                     prop_assert_eq!(&r.meta, &meta_expected(None, origin));
                     in_root.push(r.clone());
                     r
@@ -514,7 +514,7 @@ proptest! {
                     let (given, expected) = given_files(i, files);
                     let (log, r) = thread.append(k, origin_of(origin), given).unwrap();
                     thread = log;
-                    prop_assert_eq!(thread.end(), fs::metadata(thread.place()).unwrap().len());
+                    prop_assert_eq!(thread.end(), fs::metadata(thread.path()).unwrap().len());
                     prop_assert_eq!(&r.meta, &meta_expected(Some(&t), origin));
                     // The digest has a test of its own, on bytes whose
                     // SHA-256 is published.
@@ -546,7 +546,7 @@ proptest! {
 /// folder and opens the thread's log, which is not there yet, for writes.
 fn a_thread_log() -> (TempDir, ThreadKey, OpenLog<ThreadLog>) {
     let (tmp, t) = a_claimed_thread();
-    let log = open_log(&thread_log_place(tmp.path(), &t), ThreadLog(t.clone()), 0)
+    let log = open_log(&thread_log_path(tmp.path(), &t), ThreadLog(t.clone()), 0)
         .unwrap()
         .0;
     (tmp, t, log)
@@ -667,7 +667,7 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
                 (log, 1, Some(p))
             }
         };
-        let log_before = fs::read(thread_log_place(tmp.path(), &t)).unwrap();
+        let log_before = fs::read(thread_log_path(tmp.path(), &t)).unwrap();
 
         // 2. append and expect the refusal
         let refused = match log.append(ThreadStarted {}, at_a_fixed_time(), files) {
@@ -678,10 +678,10 @@ fn an_event_whose_file_cannot_be_written_leaves_no_line_on_disk() {
         assert_eq!(refused, expected, "{name}");
 
         // 3. compare the log and the file
-        let log_after = fs::read(thread_log_place(tmp.path(), &t)).unwrap();
+        let log_after = fs::read(thread_log_path(tmp.path(), &t)).unwrap();
         assert_eq!(log_after, log_before, "{name}");
         let (read, _, truncation) =
-            read_and_open(&thread_log_place(tmp.path(), &t), ThreadLog(t.clone())).unwrap();
+            read_and_open(&thread_log_path(tmp.path(), &t), ThreadLog(t.clone())).unwrap();
         assert_eq!(
             (read.events.len(), truncation),
             (events_before, None),
@@ -717,7 +717,7 @@ fn a_file_that_a_refused_event_wrote_keeps_its_path_on_disk() {
     assert!(matches!(refused, Err(LogError::FileExists { .. })));
 
     // 2. bring the path again
-    let log = read_and_open(&thread_log_place(tmp.path(), &t), ThreadLog(t))
+    let log = read_and_open(&thread_log_path(tmp.path(), &t), ThreadLog(t))
         .unwrap()
         .1;
     let again = log.append(ThreadStarted {}, at_a_fixed_time(), vec![brings()]);

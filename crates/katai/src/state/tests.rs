@@ -186,12 +186,12 @@ proptest! {
     }
 }
 
-/// Writes the lines of `events` and then `end` into the log at `place`,
+/// Writes the lines of `events` and then `end` into the log at `path`,
 /// and makes the folder of the log first.
-pub(crate) fn write_log(place: &Path, events: &[RecordedEvent], end: &[u8]) {
+pub(crate) fn write_log(path: &Path, events: &[RecordedEvent], end: &[u8]) {
     let lines: Vec<Vec<u8>> = events.iter().map(|r| r.to_line().unwrap()).collect();
-    fs::create_dir_all(place.parent().unwrap()).unwrap();
-    fs::write(place, [lines.concat().as_slice(), end].concat()).unwrap();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, [lines.concat().as_slice(), end].concat()).unwrap();
 }
 
 /// Reads every file and folder below `folder`: the bytes of each file, and
@@ -199,23 +199,23 @@ pub(crate) fn write_log(place: &Path, events: &[RecordedEvent], end: &[u8]) {
 fn snapshot(folder: &Path) -> BTreeMap<PathBuf, (Option<Vec<u8>>, SystemTime)> {
     let mut found = BTreeMap::new();
     for entry in fs::read_dir(folder).unwrap() {
-        let place = entry.unwrap().path();
-        let changed = fs::metadata(&place).unwrap().modified().unwrap();
-        if place.is_dir() {
-            found.extend(snapshot(&place));
-            found.insert(place, (None, changed));
+        let path = entry.unwrap().path();
+        let changed = fs::metadata(&path).unwrap().modified().unwrap();
+        if path.is_dir() {
+            found.extend(snapshot(&path));
+            found.insert(path, (None, changed));
         } else {
-            let bytes = fs::read(&place).unwrap();
-            found.insert(place, (Some(bytes), changed));
+            let bytes = fs::read(&path).unwrap();
+            found.insert(path, (Some(bytes), changed));
         }
     }
     found
 }
 
-/// Returns the places of the logs that a start truncated, from its report
+/// Returns the paths of the logs that a start truncated, from its report
 /// `r`.
-fn truncated_places(r: &StartReport) -> BTreeSet<PathBuf> {
-    r.truncations.iter().map(|t| t.place.clone()).collect()
+fn truncated_paths(r: &StartReport) -> BTreeSet<PathBuf> {
+    r.truncations.iter().map(|t| t.path.clone()).collect()
 }
 
 proptest! {
@@ -249,26 +249,26 @@ proptest! {
         // flags are used again from their start where they run out.
         let mut unfinished = unfinished.iter().cycle().map(|u| if *u { HALF_A_LINE } else { b"" });
         let mut with_unfinished_end = BTreeSet::new();
-        let mut write = |place: PathBuf, events: &[RecordedEvent]| {
+        let mut write = |path: PathBuf, events: &[RecordedEvent]| {
             // The list of flags holds one at least, so it always gives a
             // next one.
             let end = unfinished.next().unwrap_or_default();
-            write_log(&place, events, end);
+            write_log(&path, events, end);
             if !end.is_empty() {
-                with_unfinished_end.insert(place);
+                with_unfinished_end.insert(path);
             }
         };
-        write(root_log_place(&data), &interleaved(repositories.clone(), &picks));
+        write(root_log_path(&data), &interleaved(repositories.clone(), &picks));
         for stream in &threads {
             let t = stream[0].meta.thread.clone().unwrap();
-            write(thread_log_place(&data, &t), stream);
+            write(thread_log_path(&data, &t), stream);
         }
 
         // 2. start and compare
         let (first, first_report) = load_logs(&data).unwrap();
         prop_assert_eq!(&first.root.state, &repositories_of(&repositories));
         prop_assert_eq!(started_ids(&first), threads_of(&threads));
-        prop_assert_eq!(truncated_places(&first_report), with_unfinished_end);
+        prop_assert_eq!(truncated_paths(&first_report), with_unfinished_end);
         // `a_thread_started_of` draws events that name no file, so no file
         // is missing, and each drawn thread's log starts its thread, so
         // every folder holds one.
@@ -465,11 +465,11 @@ fn classify_thread(l: &LoadedLogs, t: &ThreadKey) -> ThreadOutcome {
 }
 
 /// Says what the report `r` of a start says of the thread `t`, whose log
-/// lies at `place`.
-fn reports(r: &StartReport, t: &ThreadKey, place: &Path) -> Reports {
+/// lies at `path`.
+fn reports(r: &StartReport, t: &ThreadKey, path: &Path) -> Reports {
     Reports {
-        truncated: r.truncations.iter().any(|c| c.place == place),
-        missing: r.missing.iter().any(|m| m.place == place),
+        truncated: r.truncations.iter().any(|c| c.path == path),
+        missing: r.missing.iter().any(|m| m.path == path),
         without_thread: r.folders_without_thread.contains(t),
     }
 }
@@ -489,28 +489,28 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
     let data = tmp.path();
     let rows = thread_rows();
     for (_, t, holds, _, _) in &rows {
-        let place = thread_log_place(data, t);
+        let path = thread_log_path(data, t);
         fs::create_dir_all(thread_folder(data, t)).unwrap();
         match holds {
-            Holds::Log(bytes) => fs::write(&place, bytes).unwrap(),
+            Holds::Log(bytes) => fs::write(&path, bytes).unwrap(),
             Holds::Nothing => {}
-            Holds::FolderForALog => fs::create_dir(&place).unwrap(),
+            Holds::FolderForALog => fs::create_dir(&path).unwrap(),
         }
     }
 
     // 2. start and compare
     let (first, first_report) = load_logs(data).unwrap();
     for (name, t, _, expected, reported) in &rows {
-        let place = thread_log_place(data, t);
+        let path = thread_log_path(data, t);
         assert_eq!(&classify_thread(&first, t), expected, "{name}");
-        assert_eq!(&reports(&first_report, t, &place), reported, "{name}");
+        assert_eq!(&reports(&first_report, t, &path), reported, "{name}");
     }
 
     // 3. start again
     let (second, second_report) = load_logs(data).unwrap();
     assert!(second_report.truncations.is_empty());
     for (name, t, holds, expected, reported) in &rows {
-        let place = thread_log_place(data, t);
+        let path = thread_log_path(data, t);
         assert_eq!(&classify_thread(&second, t), expected, "{name}");
         // The second start reports what the row says of the first, but
         // for the truncation.
@@ -519,13 +519,13 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
             missing: reported.missing,
             without_thread: reported.without_thread,
         };
-        assert_eq!(reports(&second_report, t, &place), again, "{name}");
+        assert_eq!(reports(&second_report, t, &path), again, "{name}");
         match (holds, expected) {
             (Holds::Log(bytes), ThreadOutcome::DamagedAtLine(_)) => {
-                assert_eq!(&fs::read(&place).unwrap(), bytes, "{name}");
+                assert_eq!(&fs::read(&path).unwrap(), bytes, "{name}");
             }
             // A start makes no log in a folder that has none.
-            (Holds::Nothing, _) => assert!(!place.exists(), "{name}"),
+            (Holds::Nothing, _) => assert!(!path.exists(), "{name}"),
             _ => {}
         }
     }
@@ -542,7 +542,7 @@ enum StateErrorCase {
 }
 
 /// Puts into a data folder what a row of the table of failed starts says
-/// lies there. Its second argument is the place of
+/// lies there. Its second argument is the path of
 /// `unreadable-line.jsonl` in `fixtures/logs/`, a log whose second line
 /// is `not json`.
 type Prepare = fn(&Path, &Path);
@@ -557,13 +557,13 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
         (
             "the root log holds a line that cannot be read",
             |data, fixture| {
-                fs::copy(fixture, root_log_place(data)).unwrap();
+                fs::copy(fixture, root_log_path(data)).unwrap();
             },
             StateErrorCase::RootLog(Some(2)),
         ),
         (
             "the root log is a folder",
-            |data, _| fs::create_dir(root_log_place(data)).unwrap(),
+            |data, _| fs::create_dir(root_log_path(data)).unwrap(),
             StateErrorCase::RootLog(None),
         ),
         (
@@ -572,7 +572,7 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
                 let t = thread_of_feed(1);
                 fs::create_dir_all(thread_folder(data, &t)).unwrap();
                 let line = a_changed_line(&t, r#""v":1"#, r#""v":2"#);
-                fs::write(thread_log_place(data, &t), line).unwrap();
+                fs::write(thread_log_path(data, &t), line).unwrap();
             },
             StateErrorCase::NewerVersion(thread_of_feed(1)),
         ),
@@ -606,7 +606,7 @@ fn a_first_start_makes_the_root_log_on_disk() {
     // The data folder is not there, as at the first start of a user.
     let data = tmp.path().join("data");
     let (l, r) = load_logs(&data).unwrap();
-    assert_eq!(fs::read(root_log_place(&data)).unwrap(), b"");
+    assert_eq!(fs::read(root_log_path(&data)).unwrap(), b"");
     assert!(l.root.state.is_empty() && l.threads.is_empty() && r.truncations.is_empty());
     assert!(r.missing.is_empty() && r.folders_without_thread.is_empty());
 }
@@ -721,7 +721,7 @@ fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
     let (t1, t2) = (thread_of_feed(1), thread_of_feed(2));
     for t in [&t1, &t2] {
         write_log(
-            &thread_log_place(data, t),
+            &thread_log_path(data, t),
             &[a_thread_started(t, Vec::new())],
             b"",
         );
@@ -753,17 +753,17 @@ fn a_log_that_cannot_be_truncated_damages_its_thread_and_reports_its_missing_fil
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let t = thread_of_feed(1);
-    let place = thread_log_place(data, &t);
+    let path = thread_log_path(data, &t);
     let gone = FileRef {
         path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         size: 3,
         sha256: Sha256Hex::of(b"abc"),
     };
-    write_log(&place, &[a_thread_started(&t, vec![gone])], HALF_A_LINE);
-    fs::set_permissions(&place, fs::Permissions::from_mode(0o444)).unwrap();
+    write_log(&path, &[a_thread_started(&t, vec![gone])], HALF_A_LINE);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
     // A user whom the rights do not stop, as root in a container, can
     // truncate the log, and the test has nothing to show.
-    if fs::OpenOptions::new().write(true).open(&place).is_ok() {
+    if fs::OpenOptions::new().write(true).open(&path).is_ok() {
         return;
     }
     let (l, r) = load_logs(data).unwrap();
@@ -772,5 +772,5 @@ fn a_log_that_cannot_be_truncated_damages_its_thread_and_reports_its_missing_fil
         missing: true,
         ..Reports::default()
     };
-    assert_eq!(reports(&r, &t, &place), expected);
+    assert_eq!(reports(&r, &t, &path), expected);
 }

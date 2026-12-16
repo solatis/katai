@@ -26,7 +26,7 @@ fn write_bind_setting(f: &KataiPaths, address: SocketAddr) {
 /// `f` names.
 fn recorded_address(f: &KataiPaths) -> SocketAddr {
     let record: serde_json::Value =
-        serde_json::from_slice(&fs::read(server_record_place(f.data_folder())).unwrap()).unwrap();
+        serde_json::from_slice(&fs::read(server_record_path(f.data_folder())).unwrap()).unwrap();
     record["address"].as_str().unwrap().parse().unwrap()
 }
 
@@ -40,7 +40,7 @@ fn write_record(f: &KataiPaths, address: SocketAddr, version: &str) {
         "version": version,
     });
     fs::write(
-        server_record_place(f.data_folder()),
+        server_record_path(f.data_folder()),
         serde_json::to_vec(&record).unwrap(),
     )
     .unwrap();
@@ -49,7 +49,7 @@ fn write_record(f: &KataiPaths, address: SocketAddr, version: &str) {
 /// Takes the lock of the data folder of `f`, as a server does, and returns
 /// it to be kept while the command runs.
 fn hold_lock(f: &KataiPaths) -> Box<dyn Any> {
-    let held = try_lock(&server_record_place(f.data_folder())).unwrap();
+    let held = try_lock(&server_record_path(f.data_folder())).unwrap();
     Box::new(held.unwrap())
 }
 
@@ -157,8 +157,8 @@ fn outcome_of(r: &Result<DiscoveredServer, ClientError>) -> Option<Outcome> {
             asked,
             other_data_folder,
         }) => Some(Outcome::WrongDataFolder(*asked, other_data_folder.clone())),
-        Err(ClientError::RecordUnreadable { place, .. }) => {
-            Some(Outcome::RecordUnreadable(place.clone()))
+        Err(ClientError::RecordUnreadable { path, .. }) => {
+            Some(Outcome::RecordUnreadable(path.clone()))
         }
         Err(ClientError::ServerSilent { data_folder, asked }) => {
             Some(Outcome::ServerSilent(*asked, data_folder.clone()))
@@ -182,7 +182,7 @@ fn named_in_line(o: &Outcome) -> Vec<String> {
         Outcome::Discovered(_) => Vec::new(),
         Outcome::NoServer(asked) => vec![asked.to_string()],
         Outcome::WrongDataFolder(asked, other) => vec![asked.to_string(), other.clone()],
-        Outcome::RecordUnreadable(place) => vec![place.display().to_string()],
+        Outcome::RecordUnreadable(path) => vec![path.display().to_string()],
         Outcome::ServerSilent(asked, data_folder) => {
             vec![asked.to_string(), data_folder.display().to_string()]
         }
@@ -401,7 +401,7 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
             Prepared {
                 // The command gave back the lock that it took for its test.
                 after: Some(Box::new(|f| {
-                    let lock = try_lock(&server_record_place(f.data_folder()));
+                    let lock = try_lock(&server_record_path(f.data_folder()));
                     assert!(lock.unwrap().is_some());
                 })),
                 ..Prepared::expecting(Outcome::NoServer(settings_address(f)))
@@ -409,11 +409,11 @@ fn rows_of_the_lock_and_the_record() -> Vec<Row> {
         }),
         ("the record is no record", |f| {
             let held = hold_lock(f);
-            let place = server_record_place(f.data_folder());
-            fs::write(&place, "no record").unwrap();
+            let path = server_record_path(f.data_folder());
+            fs::write(&path, "no record").unwrap();
             Prepared {
                 kept: vec![held],
-                ..Prepared::expecting(Outcome::RecordUnreadable(place))
+                ..Prepared::expecting(Outcome::RecordUnreadable(path))
             }
         }),
         (

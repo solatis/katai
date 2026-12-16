@@ -214,13 +214,13 @@ impl From<FilePath> for String {
 }
 
 impl FilePath {
-    /// Returns the file's place below `folder`.
+    /// Returns the file's path below `folder`.
     pub fn below(&self, folder: &Path) -> PathBuf {
-        // Each part is joined on its own, so that the place has the
+        // Each part is joined on its own, so that the path has the
         // separator of the system, which on Windows is a backslash.
         self.0
             .split('/')
-            .fold(folder.to_path_buf(), |place, part| place.join(part))
+            .fold(folder.to_path_buf(), |path, part| path.join(part))
     }
 }
 

@@ -25,7 +25,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
 use crate::event::{RecordedEvent, RootKind, RootLog, ThreadKind, ThreadLog};
-use crate::folders::{ThreadKey, thread_folder, thread_log_place};
+use crate::folders::{ThreadKey, thread_folder, thread_log_path};
 use crate::log::{EventFile, OpenLog, Origin};
 use crate::state::{
     Folds, LoadedLog, LoadedLogs, LogCursor, LogLoad, LogLoadError, ThreadLoad, ThreadStatus,
@@ -76,7 +76,7 @@ enum LogStart<L: Folds> {
     Unloaded(Loader<L>),
 }
 
-/// Starts the two tasks of the log `log` at `place` and returns the log's
+/// Starts the two tasks of the log `log` at `path` and returns the log's
 /// handles. It makes the log's channels, and for an `Unloaded` start the
 /// handover, the oneshot through which the writer hands the cursor and its
 /// state over after its load. It spawns the writer and the projection into
@@ -84,7 +84,7 @@ enum LogStart<L: Folds> {
 /// starts at the loaded cursor's offset, or at 0. The tasks run on the
 /// runtime whose context the caller runs in.
 fn start_log_tasks<L: Folds>(
-    place: PathBuf,
+    path: PathBuf,
     log: L,
     start: LogStart<L>,
     tasks: &mut JoinSet<TaskWarnings>,
@@ -122,7 +122,7 @@ fn start_log_tasks<L: Folds>(
         error: None,
     });
     tasks.spawn(run_writer(
-        place,
+        path,
         log,
         file,
         WriterChannels {
@@ -158,9 +158,9 @@ pub fn start_running(
 ) -> (Arc<RunningLogs>, mpsc::UnboundedReceiver<()>) {
     let (panicked, notices) = mpsc::unbounded_channel();
     let mut tasks = JoinSet::new();
-    let root_place = l.root.open.place().to_path_buf();
+    let root_path = l.root.open.path().to_path_buf();
     let root = start_log_tasks(
-        root_place,
+        root_path,
         RootLog,
         LogStart::Loaded(l.root),
         &mut tasks,
@@ -170,7 +170,7 @@ pub fn start_running(
     for (t, s) in l.threads {
         let running = match s {
             ThreadStatus::Ok(log) => ThreadStatus::Ok(start_log_tasks(
-                log.open.place().to_path_buf(),
+                log.open.path().to_path_buf(),
                 ThreadLog(t.clone()),
                 LogStart::Loaded(log),
                 &mut tasks,
@@ -202,7 +202,7 @@ fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<LogLoad<ThreadLo
         // there has nothing to truncate, and its state is `None`, because
         // no event of it started the thread yet.
         ThreadLoad::NoLog => open_caught_up(
-            LogCursor::new(thread_log_place(data_folder, t), ThreadLog(t.clone())),
+            LogCursor::new(thread_log_path(data_folder, t), ThreadLog(t.clone())),
             None,
         )
         .map(|(log, _)| LogLoad {
@@ -284,7 +284,7 @@ async fn append<L: Folds>(l: LogHandle<L>, w: Write<L>) -> Result<RecordedEvent,
 
 impl RunningLogs {
     /// Returns the data folder that the server serves. The running logs
-    /// keep it to place a new thread's log, and the greeting reads it from
+    /// keep it to create a new thread's log, and the greeting reads it from
     /// here, so the router keeps it in one place.
     pub fn data_folder(&self) -> &Path {
         &self.data_folder
@@ -333,7 +333,7 @@ impl RunningLogs {
         let (data_folder, key) = (self.data_folder.clone(), t.clone());
         let load: Loader<ThreadLog> = Box::new(move || load_new_thread(&data_folder, &key));
         let r = start_log_tasks(
-            thread_log_place(&self.data_folder, t),
+            thread_log_path(&self.data_folder, t),
             ThreadLog(t.clone()),
             LogStart::Unloaded(load),
             &mut l.tasks,

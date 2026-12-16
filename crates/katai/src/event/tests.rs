@@ -80,15 +80,15 @@ pub(crate) fn thread_of_feed(number: u32) -> ThreadKey {
     }
 }
 
-/// Copies the curated log `name` of `fixtures/logs/` to `place`, whose
+/// Copies the curated log `name` of `fixtures/logs/` to `path`, whose
 /// folder exists, and returns its bytes.
-pub(crate) fn copy_fixture(name: &str, place: &Path) -> Vec<u8> {
+pub(crate) fn copy_fixture(name: &str, path: &Path) -> Vec<u8> {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures")
         .join("logs")
         .join(name);
     let bytes = std::fs::read(fixture).unwrap();
-    std::fs::write(place, &bytes).unwrap();
+    std::fs::write(path, &bytes).unwrap();
     bytes
 }
 
@@ -810,11 +810,11 @@ fn a_log_of_three_versions_reads_as_the_newest() {
     // The file is written by hand, as three earlier katais would have
     // written it, so it pins the bytes of each old version. A log that the
     // test wrote itself would pin only what the test's own code writes.
-    let place = Path::new(env!("CARGO_MANIFEST_DIR"))
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures")
         .join("logs")
         .join("three-versions-of-a-test-kind.jsonl");
-    let text = std::fs::read_to_string(place).unwrap();
+    let text = std::fs::read_to_string(path).unwrap();
     // `tally` is no case of the closed list of kinds, so the test reads the
     // form of each line and calls the walk itself, where the read of a line
     // of a real kind would call it.

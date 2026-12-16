@@ -25,7 +25,7 @@ use tokio::sync::oneshot;
 use url::{Host, Url};
 
 use crate::folders::{
-    FoldersError, HeldLock, KataiPaths, ThreadKey, folder_of, server_record_place, thread_folder,
+    FoldersError, HeldLock, KataiPaths, ThreadKey, folder_of, server_record_path, thread_folder,
     try_lock, write_atomic,
 };
 use crate::log::{KATAI_VERSION, LogError};
@@ -368,7 +368,7 @@ fn format_truncation_warning(t: &LogTruncation) -> String {
     format!(
         "truncated {} bytes without a line feed from the end of {}",
         t.truncation.length,
-        t.place.display()
+        t.path.display()
     )
 }
 
@@ -378,8 +378,8 @@ fn missing_warning(m: &MissingFileInLog) -> String {
     // it.
     format!(
         "the file {}, which an event of {} names, is gone",
-        m.file.path.below(folder_of(&m.place)).display(),
-        m.place.display()
+        m.file.path.below(folder_of(&m.path)).display(),
+        m.path.display()
     )
 }
 
@@ -434,7 +434,7 @@ pub struct Started {
     /// the logs (ADR-17).
     loaded: LoadedLogs,
     /// The data folder that the server serves, where the running logs
-    /// place a new thread's log and which the greeting names.
+    /// create a new thread's log and which the greeting names.
     data_folder: PathBuf,
     /// The hosts that katai allows, which it built at its start, so
     /// that an edit of the settings file changes them only at the next
@@ -475,9 +475,9 @@ pub fn start(f: &KataiPaths) -> Result<Started, StartError> {
 
     // 2. take the lock
     let data_folder = f.data_folder();
-    let record_place = server_record_place(data_folder);
+    let record_path = server_record_path(data_folder);
     // `None` means that another process holds the lock.
-    let lock = try_lock(&record_place)
+    let lock = try_lock(&record_path)
         .map_err(StartError::Folders)?
         .ok_or_else(|| StartError::AlreadyRunning {
             data_folder: data_folder.clone(),
@@ -504,7 +504,7 @@ pub fn start(f: &KataiPaths) -> Result<Started, StartError> {
     // `serde_json` encodes a number, a socket address and a text without
     // failing, so the encoding cannot fail.
     let bytes = serde_json::to_vec(&record).expect("a server record encodes as JSON");
-    write_atomic(&record_place, &bytes).map_err(StartError::Folders)?;
+    write_atomic(&record_path, &bytes).map_err(StartError::Folders)?;
     Ok(Started {
         lock,
         listener,
@@ -582,12 +582,12 @@ fn task_warning(w: &LogWarning) -> String {
         LogWarning::MissingAtLoad(m) => missing_warning(m),
         LogWarning::DamagedAtLoad { thread, error } => damaged_warning(thread, error),
         LogWarning::TruncateFailed {
-            place,
+            path,
             synced,
             error,
         } => format!(
             "the log {} holds bytes that a failed write left after offset {synced}, the end of its last synced line, and the next start reads them as a line or truncates them: {error}",
-            place.display()
+            path.display()
         ),
     }
 }

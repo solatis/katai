@@ -34,7 +34,7 @@ const DATA_FOLDER: &str = "data";
 /// component, as `/` or `C:\`, where a session can run too.
 const ROOT_NAME: &str = "root";
 
-/// What failed while katai found or wrote one of its places.
+/// What failed while katai found or wrote one of its paths.
 #[derive(Debug)]
 pub enum FoldersError {
     /// The system named no home folder and no home was given, so no system
@@ -72,7 +72,7 @@ pub enum FoldersError {
         threads: PathBuf,
     },
     Write {
-        place: PathBuf,
+        path: PathBuf,
         source: io::Error,
     },
     /// The lock file beside a file could not be opened or locked.
@@ -82,7 +82,7 @@ pub enum FoldersError {
     },
     /// A file or a folder is there and could not be read.
     Unreadable {
-        place: PathBuf,
+        path: PathBuf,
         source: io::Error,
     },
 }
@@ -129,14 +129,14 @@ impl fmt::Display for FoldersError {
             Self::NoThreadNumberLeft { threads } => {
                 write!(f, "no thread number is left in {}", threads.display())
             }
-            Self::Write { place, source } => {
-                write!(f, "cannot write {}: {source}", place.display())
+            Self::Write { path, source } => {
+                write!(f, "cannot write {}: {source}", path.display())
             }
             Self::LockNotTaken { lock_file, source } => {
                 write!(f, "cannot take the lock {}: {source}", lock_file.display())
             }
-            Self::Unreadable { place, source } => {
-                write!(f, "cannot read {}: {source}", place.display())
+            Self::Unreadable { path, source } => {
+                write!(f, "cannot read {}: {source}", path.display())
             }
         }
     }
@@ -448,18 +448,18 @@ pub fn thread_folder(data_folder: &Path, t: &ThreadKey) -> PathBuf {
 /// (ADR-5).
 const LOG_FILE: &str = "events.jsonl";
 
-/// Returns the place of the root log, `events.jsonl` in the
+/// Returns the path of the root log, `events.jsonl` in the
 /// data folder.
-pub fn root_log_place(data_folder: &Path) -> PathBuf {
+pub fn root_log_path(data_folder: &Path) -> PathBuf {
     data_folder.join(LOG_FILE)
 }
 
 /// The name of the server's record in the data folder (ADR-7).
 const SERVER_RECORD_FILE: &str = "server.json";
 
-/// Returns the place of the server's record, `server.json` in the data
+/// Returns the path of the server's record, `server.json` in the data
 /// folder.
-pub fn server_record_place(data_folder: &Path) -> PathBuf {
+pub fn server_record_path(data_folder: &Path) -> PathBuf {
     data_folder.join(SERVER_RECORD_FILE)
 }
 
@@ -482,9 +482,9 @@ pub fn paths_eq_ignore_case(a: &Path, b: &Path) -> bool {
     a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
 }
 
-/// Returns the place of the log of the thread `t`, `events.jsonl` in the
+/// Returns the path of the log of the thread `t`, `events.jsonl` in the
 /// thread's folder.
-pub fn thread_log_place(data_folder: &Path, t: &ThreadKey) -> PathBuf {
+pub fn thread_log_path(data_folder: &Path, t: &ThreadKey) -> PathBuf {
     thread_folder(data_folder, t).join(LOG_FILE)
 }
 
@@ -501,8 +501,8 @@ fn thread_number_of(name: &str) -> Option<u32> {
 /// there and cannot be listed, as a file of that name, or where an entry
 /// cannot be looked at.
 fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
-    let unreadable = |place: &Path, source| FoldersError::Unreadable {
-        place: place.to_path_buf(),
+    let unreadable = |path: &Path, source| FoldersError::Unreadable {
+        path: path.to_path_buf(),
         source,
     };
     let entries = match fs::read_dir(folder) {
@@ -516,15 +516,15 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
         // An entry counts as a folder where it is a folder or a link to
         // one. The folders code follows a link wherever it reads a path,
         // as `resolve_checkout` does, and the listing does the same.
-        let place = entry.path();
-        let is_folder = match fs::metadata(&place) {
+        let path = entry.path();
+        let is_folder = match fs::metadata(&path) {
             Ok(m) => m.is_dir(),
             // An entry that is gone, as a link that points at nothing, is
             // no folder.
             Err(e) if e.kind() == io::ErrorKind::NotFound => false,
             // The listing fails where the disk cannot say what an entry
             // is, so that no thread goes missing without a word.
-            Err(source) => return Err(unreadable(&place, source)),
+            Err(source) => return Err(unreadable(&path, source)),
         };
         // An entry whose name is not UTF-8 is passed over, because katai
         // writes no such name.
@@ -678,69 +678,69 @@ pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), 
     }
 }
 
-/// Returns the folder that holds `place`, or the current folder `.` where
-/// `place` names no folder, as for a bare file name.
-pub fn folder_of(place: &Path) -> &Path {
+/// Returns the folder that holds `path`, or the current folder `.` where
+/// `path` names no folder, as for a bare file name.
+pub fn folder_of(path: &Path) -> &Path {
     // `Path::parent` gives an empty path for a bare file name, and
     // `NamedTempFile::new_in` needs a folder.
-    match place.parent() {
+    match path.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
     }
 }
 
-/// Wraps a system error of a write of `place` as `FoldersError::Write`.
-fn write_error(place: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
+/// Wraps a system error of a write of `path` as `FoldersError::Write`.
+fn write_error(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
     move |source| FoldersError::Write {
-        place: place.to_path_buf(),
+        path: path.to_path_buf(),
         source,
     }
 }
 
-/// Replaces the file at `place` with `bytes`, so that a reader sees the old
+/// Replaces the file at `path` with `bytes`, so that a reader sees the old
 /// file or the new one and never a part, also after a crash once it
-/// returns. A link at `place` is replaced by a file, and on Linux and macOS
+/// returns. A link at `path` is replaced by a file, and on Linux and macOS
 /// the new file can be read only by its owner, as the temporary file was.
 /// Fails with `Write`, and
 /// leaves no temporary file, where the temporary file cannot be written or
 /// the rename fails, as on Windows when another program holds the file
 /// open. Also
 /// fails with `Write` where the folder cannot be synced after the rename,
-/// and then the new bytes lie at `place` but may not survive a crash.
-pub fn write_atomic(place: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
-    // We write the bytes into a temporary file beside the place and rename
-    // it onto the place (ADR-5).
+/// and then the new bytes lie at `path` but may not survive a crash.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
+    // We write the bytes into a temporary file beside the target path and
+    // rename it onto that path (ADR-5).
     //
-    // 1. We create the temporary file in the place's own folder, because a
+    // 1. We create the temporary file in the folder of the path, because a
     //    rename moves a file only within one filesystem.
     // 2. We write the bytes and flush them to the disk before the rename, so
     //    that a crash after the rename cannot leave the file empty on a
     //    filesystem that delays writes, such as ext4.
-    // 3. We rename the temporary file onto the place.
+    // 3. We rename the temporary file onto the path.
     // 4. On Linux and macOS we sync the folder, so that the rename itself
     //    survives a crash before an event names the file.
 
-    // 1. create beside the place
-    let mut t = NamedTempFile::new_in(folder_of(place)).map_err(write_error(place))?;
+    // 1. create beside the path
+    let mut t = NamedTempFile::new_in(folder_of(path)).map_err(write_error(path))?;
 
     // 2. write and flush
-    t.write_all(bytes).map_err(write_error(place))?;
-    t.as_file().sync_all().map_err(write_error(place))?;
+    t.write_all(bytes).map_err(write_error(path))?;
+    t.as_file().sync_all().map_err(write_error(path))?;
 
-    // 3. rename onto the place
+    // 3. rename onto the path
     // The error holds the temporary file, which is dropped here and so
     // removed.
-    t.persist(place).map_err(|e| write_error(place)(e.error))?;
+    t.persist(path).map_err(|e| write_error(path)(e.error))?;
 
     // 4. sync the folder
     #[cfg(unix)]
-    sync_folder(folder_of(place)).map_err(write_error(place))?;
+    sync_folder(folder_of(path)).map_err(write_error(path))?;
     Ok(())
 }
 
-/// Reads the file at `place` from the byte `offset` to its end, or returns
+/// Reads the file at `path` from the byte `offset` to its end, or returns
 /// `None` where no file is there. Fails with `Unreadable`.
-pub fn read_from(place: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersError> {
+pub fn read_from(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersError> {
     // A read takes no lock. `write_atomic` replaces a file by a rename, so a
     // reader sees the old file or the new one (ADR-5). A log grows at its
     // end, and its reader stops before a line without its line feed. In the
@@ -750,10 +750,10 @@ pub fn read_from(place: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersEr
     // the projection has folded what is synced. So a reader never meets a
     // truncation.
     let unreadable = |source| FoldersError::Unreadable {
-        place: place.to_path_buf(),
+        path: path.to_path_buf(),
         source,
     };
-    let mut f = match File::open(place) {
+    let mut f = match File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(source) => return Err(unreadable(source)),
@@ -768,7 +768,7 @@ pub fn read_from(place: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersEr
 /// `config.yaml`.
 const LOCK_SUFFIX: &str = ".lock";
 
-/// A lock that this process holds on the lock file of a place. Dropping
+/// A lock that this process holds on the lock file of a path. Dropping
 /// it gives the lock back.
 #[derive(Debug)]
 pub struct HeldLock {
@@ -781,16 +781,16 @@ pub struct HeldLock {
 /// the lock was taken. Dropping it gives the lock back and writes nothing.
 #[derive(Debug)]
 pub struct LockedFile {
-    place: PathBuf,
+    path: PathBuf,
     lock: HeldLock,
     bytes: Option<Vec<u8>>,
 }
 
-/// Returns the path of the lock file of the file at `place`.
-pub fn lock_file_of(place: &Path) -> PathBuf {
+/// Returns the path of the lock file of the file at `path`.
+pub fn lock_file_of(path: &Path) -> PathBuf {
     // The suffix follows the whole name, so `config.yaml` and `config.json`
     // in one folder have two locks.
-    let mut lock_file = place.as_os_str().to_owned();
+    let mut lock_file = path.as_os_str().to_owned();
     lock_file.push(LOCK_SUFFIX);
     PathBuf::from(lock_file)
 }
@@ -804,16 +804,16 @@ fn lock_not_taken(lock_file: &Path) -> impl FnOnce(io::Error) -> FoldersError + 
     }
 }
 
-/// Makes the folder of `place` and opens the lock file beside it, and
+/// Makes the folder of `path` and opens the lock file beside it, and
 /// returns the lock file's path and its open handle, which holds no lock
 /// yet. Fails with `FolderNotMade`, `FolderNotSynced` or `LockNotTaken`.
-fn open_lock_file(place: &Path) -> Result<(PathBuf, File), FoldersError> {
-    // The lock file lies in the folder of the place, which may not exist
+fn open_lock_file(path: &Path) -> Result<(PathBuf, File), FoldersError> {
+    // The lock file lies in the folder of the path, which may not exist
     // yet, as on a first start. The folder must survive a crash, because
     // later writes put files into it.
-    make_folder(folder_of(place))?;
-    let lock_file = lock_file_of(place);
-    // The lock is a file of its own, because the place itself is replaced
+    make_folder(folder_of(path))?;
+    let lock_file = lock_file_of(path);
+    // The lock is a file of its own, because the file at the path is replaced
     // by a rename, and a lock on the old file would not hold for the new
     // one.
     let f = OpenOptions::new()
@@ -828,11 +828,11 @@ fn open_lock_file(place: &Path) -> Result<(PathBuf, File), FoldersError> {
     Ok((lock_file, f))
 }
 
-/// Takes the lock of the file at `place` where no other process holds it,
+/// Takes the lock of the file at `path` where no other process holds it,
 /// and returns `None` where one does. It does not wait and reads nothing.
 /// Fails with `FolderNotMade`, `FolderNotSynced` or `LockNotTaken`.
-pub fn try_lock(place: &Path) -> Result<Option<HeldLock>, FoldersError> {
-    let (lock_file, f) = open_lock_file(place)?;
+pub fn try_lock(path: &Path) -> Result<Option<HeldLock>, FoldersError> {
+    let (lock_file, f) = open_lock_file(path)?;
     match f.try_lock() {
         Ok(()) => Ok(Some(HeldLock { _file: f })),
         // Another process holds the lock, which is an answer and no
@@ -842,30 +842,30 @@ pub fn try_lock(place: &Path) -> Result<Option<HeldLock>, FoldersError> {
     }
 }
 
-/// Takes the lock of the file at `place` and reads the file, to change a
+/// Takes the lock of the file at `path` and reads the file, to change a
 /// file that another process may change too. The file need not exist. The
 /// caller decides on the returned bytes and then replaces the file or
-/// drops the value. `place` must hold no link, because the write would
+/// drops the value. `path` must hold no link, because the write would
 /// replace the link by a file. Fails with `FolderNotMade`,
 /// `FolderNotSynced`, `LockNotTaken` or `Unreadable`.
-pub fn lock_for_edit(place: &Path) -> Result<LockedFile, FoldersError> {
+pub fn lock_for_edit(path: &Path) -> Result<LockedFile, FoldersError> {
     // We take the lock and read the file under it.
     //
-    // 1. We open the lock file beside the place and wait for its lock. A
-    //    thread that still holds the lock of this place would wait for
+    // 1. We open the lock file beside the path and wait for its lock. A
+    //    thread that still holds the lock of this path would wait for
     //    itself here.
-    // 2. We read the place under the lock, so that the caller decides on
+    // 2. We read the file under the lock, so that the caller decides on
     //    what the last writer left.
 
     // 1. open and lock the lock file
-    let (lock_file, f) = open_lock_file(place)?;
+    let (lock_file, f) = open_lock_file(path)?;
     f.lock().map_err(lock_not_taken(&lock_file))?;
     let lock = HeldLock { _file: f };
 
     // 2. read under the lock
-    let bytes = read_from(place, 0)?;
+    let bytes = read_from(path, 0)?;
     Ok(LockedFile {
-        place: place.to_path_buf(),
+        path: path.to_path_buf(),
         lock,
         bytes,
     })
@@ -880,7 +880,7 @@ impl LockedFile {
     /// Replaces the file with `bytes` and gives the lock back. Fails with
     /// `Write`.
     pub fn replace(self, bytes: &[u8]) -> Result<(), FoldersError> {
-        let written = write_atomic(&self.place, bytes);
+        let written = write_atomic(&self.path, bytes);
         // The lock is given back only after the rename, so the next holder
         // of the lock reads the new file.
         drop(self.lock);

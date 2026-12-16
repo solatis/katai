@@ -13,7 +13,7 @@ use reqwest::blocking::{Client, Response};
 
 use crate::folders::{
     FoldersError, KataiPaths, canonical_or_given, lock_file_of, paths_eq_ignore_case, read_from,
-    server_record_place, try_lock,
+    server_record_path, try_lock,
 };
 use crate::log::KATAI_VERSION;
 use crate::server::{API_V1_PREFIX, HELLO_ROUTE, HelloRequest, HelloResponse, ServerRecord};
@@ -37,9 +37,9 @@ pub enum ClientError {
     Settings(SettingsError),
     /// The record could not be read, or the lock could not be taken.
     Folders(FoldersError),
-    /// The record at `place` is there and is no record.
+    /// The record at `path` is there and is no record.
     RecordUnreadable {
-        place: PathBuf,
+        path: PathBuf,
         source: serde_json::Error,
     },
     /// The HTTP client could not be built.
@@ -83,10 +83,10 @@ impl fmt::Display for ClientError {
         match self {
             Self::Settings(e) => write!(f, "{e}"),
             Self::Folders(e) => write!(f, "{e}"),
-            Self::RecordUnreadable { place, source } => write!(
+            Self::RecordUnreadable { path, source } => write!(
                 f,
                 "the server's record {} cannot be read: {source}",
-                place.display()
+                path.display()
             ),
             Self::NoClient(e) => write!(f, "cannot build the HTTP client: {e}"),
             Self::NoServer { asked } => write!(
@@ -221,13 +221,13 @@ fn send_hello(c: &Client, address: SocketAddr) -> HelloOutcome {
 /// `Folders` where the file cannot be read, and with `RecordUnreadable`
 /// where it is no record.
 fn read_record(data_folder: &Path) -> Result<Option<ServerRecord>, ClientError> {
-    let place = server_record_place(data_folder);
-    let Some(bytes) = read_from(&place, FROM_THE_START).map_err(ClientError::Folders)? else {
+    let path = server_record_path(data_folder);
+    let Some(bytes) = read_from(&path, FROM_THE_START).map_err(ClientError::Folders)? else {
         return Ok(None);
     };
     serde_json::from_slice(&bytes)
         .map(Some)
-        .map_err(|source| ClientError::RecordUnreadable { place, source })
+        .map_err(|source| ClientError::RecordUnreadable { path, source })
 }
 
 /// The byte offset at the start of a file, from which `read_record` reads
@@ -239,20 +239,20 @@ const FROM_THE_START: u64 = 0;
 /// held it. Returns `false` where there is no lock file. Fails where the
 /// lock file cannot be locked.
 fn lock_is_held(data_folder: &Path) -> Result<bool, ClientError> {
-    let record_place = server_record_place(data_folder);
+    let record_path = server_record_path(data_folder);
     // Taking the lock would make the data folder and the lock file, so a
     // home where no server ever ran is not tested and stays as it was. A
     // server makes the lock file at its start, before it reads the logs of
     // the data folder, so where the file is missing no server holds the
     // lock.
-    if !lock_file_of(&record_place).exists() {
+    if !lock_file_of(&record_path).exists() {
         return Ok(false);
     }
-    // `try_lock` takes the place of the record and locks the lock
+    // `try_lock` takes the path of the record and locks the lock
     // file beside it. `None` means that another process holds the lock.
     // `Some` holds the lock that this call took, which is given back when
     // the value drops at the end of the statement.
-    Ok(try_lock(&record_place)
+    Ok(try_lock(&record_path)
         .map_err(ClientError::Folders)?
         .is_none())
 }

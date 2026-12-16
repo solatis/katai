@@ -49,7 +49,7 @@ fn thread_of<L: Folds>(log: &L) -> ThreadKey {
 /// as an error where the system's errors are large, as on Windows.
 type Failed<L, E> = Box<(WriterLog<L>, E)>;
 
-/// Ensures that the writer's log `file`, of the log `log` at `place`, is
+/// Ensures that the writer's log `file`, of the log `log` at `path`, is
 /// open, and returns the open log.
 ///
 /// - `Open`: returns the open log as it is.
@@ -66,7 +66,7 @@ type Failed<L, E> = Box<(WriterLog<L>, E)>;
 /// truncation failed. A failure comes with the writer's log that the next
 /// message starts from.
 async fn ensure_open<L: Folds>(
-    place: &Path,
+    path: &Path,
     log: &L,
     file: WriterLog<L>,
     synced: &watch::Sender<u64>,
@@ -82,11 +82,11 @@ async fn ensure_open<L: Folds>(
             },
         ))),
         WriterLog::TruncatePending => {
-            let (place, log, at) = (place.to_path_buf(), log.clone(), *synced.borrow());
+            let (path, log, at) = (path.to_path_buf(), log.clone(), *synced.borrow());
             // What the truncation removes is what a failed write left, which
             // that write's reply already reported, so the truncation goes
             // unreported.
-            match run_blocking(move || open_log(&place, log, at)).await {
+            match run_blocking(move || open_log(&path, log, at)).await {
                 Ok((open, _)) => Ok(open),
                 Err(e) => Err(Box::new((
                     WriterLog::TruncatePending,
@@ -176,7 +176,7 @@ async fn wait_for_projection(
     }
 }
 
-/// Runs `write` on the open log `open` of `log` at `place`. Where the write
+/// Runs `write` on the open log `open` of `log` at `path`. Where the write
 /// fails, truncates the log to `synced`, the offset that was last synced,
 /// and returns the writer's log for the next message with the write's
 /// error: the log open again, or `TruncatePending` where the truncation
@@ -184,11 +184,11 @@ async fn wait_for_projection(
 fn write_or_truncate<L: Folds>(
     write: WriteFn<L>,
     open: OpenLog<L>,
-    place: &Path,
+    path: &Path,
     log: L,
     synced: u64,
 ) -> Result<(OpenLog<L>, RecordedEvent), Failed<L, LogError>> {
-    write(open).map_err(|e| match open_log(place, log, synced) {
+    write(open).map_err(|e| match open_log(path, log, synced) {
         Ok((open, _)) => Box::new((WriterLog::Open(open), e)),
         // The writer replies with the write's error, and its next message
         // tries the truncation again and reports where it fails.
@@ -196,11 +196,11 @@ fn write_or_truncate<L: Folds>(
     })
 }
 
-/// Serves one append message `m` on the log `log` at `place`, whose
+/// Serves one append message `m` on the log `log` at `path`, whose
 /// writer's log is `file`, and returns the writer's log for the next
 /// message.
 async fn serve_append<L: Folds>(
-    place: &Path,
+    path: &Path,
     log: &L,
     file: WriterLog<L>,
     m: AppendMessage<L>,
@@ -232,7 +232,7 @@ async fn serve_append<L: Folds>(
 
     // 1. ensure the log is open
     let open = match ensure_open(
-        place,
+        path,
         log,
         file,
         &channels.synced,
@@ -270,8 +270,8 @@ async fn serve_append<L: Folds>(
     // 4. write and sync, or truncate
     // The open log's end is the synced offset, because the writer
     // publishes each end that it reaches.
-    let (place, log, synced) = (place.to_path_buf(), log.clone(), open.end());
-    let written = run_blocking(move || write_or_truncate(write, open, &place, log, synced)).await;
+    let (path, log, synced) = (path.to_path_buf(), log.clone(), open.end());
+    let written = run_blocking(move || write_or_truncate(write, open, &path, log, synced)).await;
     let (open, recorded) = match written {
         Ok(done) => done,
         Err(failed) => {
@@ -288,12 +288,12 @@ async fn serve_append<L: Folds>(
     WriterLog::Open(open)
 }
 
-/// Runs the writer task of one log at `place`. It handles the messages of
+/// Runs the writer task of one log at `path`. It handles the messages of
 /// its mailbox one at a time until the mailbox is closed and empty. Where a
 /// truncation is still pending then, it tries it once more. It then drops
 /// its log and its channels, and ends with the warnings it keeps.
 pub async fn run_writer<L: Folds>(
-    place: PathBuf,
+    path: PathBuf,
     log: L,
     file: WriterLog<L>,
     mut channels: WriterChannels<L>,
@@ -301,17 +301,17 @@ pub async fn run_writer<L: Folds>(
     let mut warnings = Vec::new();
     let mut file = file;
     while let Some(m) = channels.appends.recv().await {
-        file = serve_append(&place, &log, file, m, &mut channels, &mut warnings).await;
+        file = serve_append(&path, &log, file, m, &mut channels, &mut warnings).await;
     }
     // A stop must not leave a line after the synced offset without a word,
     // so a truncation that is still pending is tried once more, and a
     // failure is kept for the warnings of the stop.
     if let WriterLog::TruncatePending = file {
         let synced = *channels.synced.borrow();
-        let (at, l) = (place.clone(), log.clone());
+        let (at, l) = (path.clone(), log.clone());
         if let Err(error) = run_blocking(move || open_log(&at, l, synced)).await {
             warnings.push(LogWarning::TruncateFailed {
-                place,
+                path,
                 synced,
                 error,
             });

@@ -62,7 +62,7 @@ fn given_paths(home: Option<&str>, settings_file: Option<&str>) -> GivenPaths {
 }
 
 #[test]
-fn katai_paths_place_data_and_settings_by_home_config_and_system() {
+fn katai_paths_resolve_data_and_settings_by_home_config_and_system() {
     let sys = || Some(system("/sys/data", "/sys/prefs"));
     let rows = [
         (
@@ -506,11 +506,11 @@ fn write_atomic_replaces_a_link_by_a_file_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
     let target = tmp.path().join("target.json");
     fs::write(&target, b"old").unwrap();
-    let place = tmp.path().join("summary.json");
-    std::os::unix::fs::symlink(&target, &place).unwrap();
-    write_atomic(&place, b"new").unwrap();
-    assert!(!fs::symlink_metadata(&place).unwrap().is_symlink());
-    assert_eq!(fs::read(&place).unwrap(), b"new");
+    let path = tmp.path().join("summary.json");
+    std::os::unix::fs::symlink(&target, &path).unwrap();
+    write_atomic(&path, b"new").unwrap();
+    assert!(!fs::symlink_metadata(&path).unwrap().is_symlink());
+    assert_eq!(fs::read(&path).unwrap(), b"new");
     // The file that the link named keeps its bytes.
     assert_eq!(fs::read(&target).unwrap(), b"old");
 }
@@ -518,35 +518,35 @@ fn write_atomic_replaces_a_link_by_a_file_on_disk() {
 #[test]
 fn write_atomic_replaces_the_file_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
-    let place = tmp.path().join("summary.json");
-    fs::write(&place, b"old").unwrap();
-    write_atomic(&place, b"new").unwrap();
-    assert_eq!(fs::read(&place).unwrap(), b"new");
-    // No temporary file stays beside the place.
+    let path = tmp.path().join("summary.json");
+    fs::write(&path, b"old").unwrap();
+    write_atomic(&path, b"new").unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"new");
+    // No temporary file stays beside the path.
     assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
 }
 
 #[cfg(windows)]
 #[test]
-fn write_atomic_fails_cleanly_when_the_place_is_held_on_disk() {
+fn write_atomic_fails_cleanly_when_the_path_is_held_on_disk() {
     use std::os::windows::fs::OpenOptionsExt;
     let tmp = tempfile::tempdir().unwrap();
-    let place = tmp.path().join("summary.json");
-    fs::write(&place, b"old").unwrap();
+    let path = tmp.path().join("summary.json");
+    fs::write(&path, b"old").unwrap();
     // Opening the file with a share mode of 0 keeps every other handle
     // from deleting or replacing it while this one is open, as another
     // program on Windows can hold a file.
     let held = fs::OpenOptions::new()
         .read(true)
         .share_mode(0)
-        .open(&place)
+        .open(&path)
         .unwrap();
     assert!(matches!(
-        write_atomic(&place, b"new"),
+        write_atomic(&path, b"new"),
         Err(FoldersError::Write { .. })
     ));
     drop(held);
-    assert_eq!(fs::read(&place).unwrap(), b"old");
+    assert_eq!(fs::read(&path).unwrap(), b"old");
     assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
 }
 
@@ -555,11 +555,11 @@ fn read_from_the_start_gives_the_bytes_or_none() {
     let tmp = tempfile::tempdir().unwrap();
     let rows: [(&str, Option<&[u8]>); 2] = [("a file", Some(b"kept")), ("a missing file", None)];
     for (name, bytes) in rows {
-        let place = tmp.path().join(name);
+        let path = tmp.path().join(name);
         if let Some(b) = bytes {
-            fs::write(&place, b).unwrap();
+            fs::write(&path, b).unwrap();
         }
-        assert_eq!(read_from(&place, 0).unwrap().as_deref(), bytes, "{name}");
+        assert_eq!(read_from(&path, 0).unwrap().as_deref(), bytes, "{name}");
     }
 }
 
@@ -574,20 +574,20 @@ fn lock_file_of_gives_two_files_of_one_folder_two_locks() {
 fn lock_for_edit_reads_the_file_and_replace_writes_it() {
     let tmp = tempfile::tempdir().unwrap();
     let folder = tmp.path().join("settings");
-    let place = folder.join("config.yaml");
+    let path = folder.join("config.yaml");
 
     // The first change finds no folder and no file.
-    let locked = lock_for_edit(&place).unwrap();
+    let locked = lock_for_edit(&path).unwrap();
     assert_eq!(locked.bytes(), None);
     assert!(folder.is_dir());
     locked.replace(b"a").unwrap();
-    assert_eq!(fs::read(&place).unwrap(), b"a");
+    assert_eq!(fs::read(&path).unwrap(), b"a");
 
     // A holder that decides to write nothing drops the value.
-    let locked = lock_for_edit(&place).unwrap();
+    let locked = lock_for_edit(&path).unwrap();
     assert_eq!(locked.bytes(), Some(b"a".as_slice()));
     drop(locked);
-    assert_eq!(fs::read(&place).unwrap(), b"a");
+    assert_eq!(fs::read(&path).unwrap(), b"a");
 }
 
 #[test]
@@ -604,18 +604,18 @@ fn a_second_lock_for_edit_waits_and_reads_what_the_first_wrote() {
     // 4. The second thread's bytes arrive and are "b". Without the lock
     //    it would have read "a" during the wait of step 3.
     let tmp = tempfile::tempdir().unwrap();
-    let place = tmp.path().join("config.yaml");
-    fs::write(&place, b"a").unwrap();
+    let path = tmp.path().join("config.yaml");
+    fs::write(&path, b"a").unwrap();
 
     // 1. take the lock
-    let first = lock_for_edit(&place).unwrap();
+    let first = lock_for_edit(&path).unwrap();
 
     // 2. start the second holder
     let (sent, received) = mpsc::channel();
     let second = thread::spawn({
-        let place = place.clone();
+        let path = path.clone();
         move || {
-            let locked = lock_for_edit(&place).unwrap();
+            let locked = lock_for_edit(&path).unwrap();
             sent.send(locked.bytes().map(<[u8]>::to_vec)).unwrap();
         }
     });
@@ -638,14 +638,14 @@ fn try_lock_makes_its_folder_refuses_while_held_and_takes_after_drop() {
     // form one scenario.
     let tmp = tempfile::tempdir().unwrap();
     let folder = tmp.path().join("data");
-    let place = folder.join("server.json");
+    let path = folder.join("server.json");
 
-    let first = try_lock(&place).unwrap();
+    let first = try_lock(&path).unwrap();
     assert!(first.is_some());
     assert!(folder.is_dir());
 
-    assert!(try_lock(&place).unwrap().is_none());
+    assert!(try_lock(&path).unwrap().is_none());
 
     drop(first);
-    assert!(try_lock(&place).unwrap().is_some());
+    assert!(try_lock(&path).unwrap().is_some());
 }

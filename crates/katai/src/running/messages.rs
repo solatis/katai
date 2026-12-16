@@ -155,7 +155,7 @@ pub struct AppendMessage<L: Folds> {
 /// What a task of the logs leaves for the user. A new thread's load leaves
 /// what it truncated, each file it found missing, and the error that damaged
 /// the thread. A writer leaves `TruncateFailed` where a failed write left
-/// bytes after `synced` in the log at `place`, and the truncation of those
+/// bytes after `synced` in the log at `path`, and the truncation of those
 /// bytes failed at the writer's last message and again at the stop, so the
 /// next start reads them.
 #[derive(Debug)]
@@ -167,7 +167,7 @@ pub enum LogWarning {
         error: LogError,
     },
     TruncateFailed {
-        place: PathBuf,
+        path: PathBuf,
         synced: u64,
         error: LogError,
     },

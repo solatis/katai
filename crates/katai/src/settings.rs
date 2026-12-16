@@ -616,9 +616,9 @@ fn canonicalize_existing_prefix(file: &Path) -> Result<PathBuf, SettingsError> {
 pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
     // Without this, a link that points at nothing would read as a missing
     // file and give the defaults.
-    let place = canonicalize_existing_prefix(file)?;
+    let path = canonicalize_existing_prefix(file)?;
     // A read takes no lock, because a write replaces the file by a rename.
-    let bytes = folders::read_from(&place, 0).map_err(SettingsError::Folders)?;
+    let bytes = folders::read_from(&path, 0).map_err(SettingsError::Folders)?;
     text_of(bytes.as_deref())
         .and_then(settings_of_text)
         .map_err(|error| SettingsError::Parse {
@@ -955,10 +955,10 @@ pub fn change_settings(file: &Path, c: &Change) -> Result<ChangeOutcome, Setting
     };
 
     // 1. resolve a link
-    let place = canonicalize_existing_prefix(file)?;
+    let path = canonicalize_existing_prefix(file)?;
 
     // 2. lock and read
-    let locked = folders::lock_for_edit(&place).map_err(SettingsError::Folders)?;
+    let locked = folders::lock_for_edit(&path).map_err(SettingsError::Folders)?;
     let text = text_of(locked.bytes()).map_err(parse_error_in)?;
 
     // 3. work out the new text

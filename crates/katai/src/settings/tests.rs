@@ -1014,7 +1014,7 @@ fn a_link_that_points_at_nothing_is_refused_by_the_read_and_the_change() {
                 "{name}: got {r:?}"
             );
         }
-        // The change makes nothing at the place that the link names.
+        // The change makes nothing at the path that the link names.
         assert!(fs::symlink_metadata(&link).unwrap().is_symlink(), "{name}");
         assert!(!tmp.path().join("missing").exists(), "{name}");
     }

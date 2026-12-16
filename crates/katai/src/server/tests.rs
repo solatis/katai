@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::event::tests::{copy_fixture, thread_of_feed};
-use crate::folders::{GivenPaths, katai_paths, read_overrides, root_log_place, thread_log_place};
+use crate::folders::{GivenPaths, katai_paths, read_overrides, root_log_path, thread_log_path};
 use crate::settings::settings_of_text;
 use crate::settings::tests::{drawn_host_name, drawn_hosts, drawn_socket_addr};
 use proptest::prelude::*;
@@ -120,7 +120,7 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     let bound = first.listener.local_addr().unwrap();
     assert_ne!(bound.port(), 0);
     let record: serde_json::Value =
-        serde_json::from_slice(&fs::read(server_record_place(f.data_folder())).unwrap()).unwrap();
+        serde_json::from_slice(&fs::read(server_record_path(f.data_folder())).unwrap()).unwrap();
     assert_eq!(record["process_id"], process::id());
     assert_eq!(record["address"], bound.to_string());
     assert_eq!(record["version"], env!("CARGO_PKG_VERSION"));
@@ -130,7 +130,7 @@ fn start_holds_the_data_folder_until_the_server_stops() {
     // 2. refuse a second start
     // The first start made the root log, which holds no event, so after
     // the append it holds only the half line.
-    let root_log = root_log_place(f.data_folder());
+    let root_log = root_log_path(f.data_folder());
     let half_a_line = b"{\"id\":\"01a2553e-29b8";
     fs::OpenOptions::new()
         .append(true)
@@ -190,10 +190,10 @@ fn the_greeting_refuses_a_body_without_the_version() {
     serving.stop_cleanly();
 }
 
-/// Makes the folder of `place` and copies the curated log `name` there.
-fn put_fixture(name: &str, place: &Path) {
-    fs::create_dir_all(folder_of(place)).unwrap();
-    copy_fixture(name, place);
+/// Makes the folder of `path` and copies the curated log `name` there.
+fn put_fixture(name: &str, path: &Path) {
+    fs::create_dir_all(folder_of(path)).unwrap();
+    copy_fixture(name, path);
 }
 
 #[test]
@@ -202,35 +202,32 @@ fn start_gives_one_warning_per_finding_of_the_logs() {
     // kinds of findings is in the test of the state
     // `a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk`,
     // so this test checks only that each finding gives one line that names
-    // its place, and never the wording of the line.
+    // its path, and never the wording of the line.
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let data = f.data_folder();
     // The root log was truncated in the middle of its last line.
-    put_fixture("truncated-mid-line.jsonl", &root_log_place(data));
+    put_fixture("truncated-mid-line.jsonl", &root_log_path(data));
     // The lines of `missing-file.jsonl` name thread 41, and a log whose
     // lines name another thread than its folder cannot be read, so it goes
     // into the folder of thread 41. It names `messages/gone.md`, which is
     // not there.
     let (gone, without_log, unreadable) =
         (thread_of_feed(41), thread_of_feed(42), thread_of_feed(43));
-    put_fixture("missing-file.jsonl", &thread_log_place(data, &gone));
+    put_fixture("missing-file.jsonl", &thread_log_path(data, &gone));
     fs::create_dir_all(thread_folder(data, &without_log)).unwrap();
     // The lines of `unreadable-line.jsonl` belong to the root log, so
     // thread 43 cannot read them whatever its number.
-    put_fixture(
-        "unreadable-line.jsonl",
-        &thread_log_place(data, &unreadable),
-    );
+    put_fixture("unreadable-line.jsonl", &thread_log_path(data, &unreadable));
 
     let s = start(&f).unwrap();
-    let places = [
-        root_log_place(data),
+    let paths = [
+        root_log_path(data),
         thread_folder(data, &gone).join("messages").join("gone.md"),
         thread_folder(data, &without_log),
-        thread_log_place(data, &unreadable),
+        thread_log_path(data, &unreadable),
     ];
-    assert_eq!(s.warnings.len(), places.len(), "{:?}", s.warnings);
-    for p in places {
+    assert_eq!(s.warnings.len(), paths.len(), "{:?}", s.warnings);
+    for p in paths {
         let naming = s
             .warnings
             .iter()
@@ -293,7 +290,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
             "a misspelled key while the lock is held",
             |f| {
                 fs::write(f.settings_file(), MISSPELLED_KEY).unwrap();
-                let held = try_lock(&server_record_place(f.data_folder())).unwrap();
+                let held = try_lock(&server_record_path(f.data_folder())).unwrap();
                 Some(Box::new(held.unwrap()))
             },
             StartErrorKind::Settings,
@@ -303,11 +300,11 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
         (
             "a root log with a line that cannot be read",
             |f| {
-                put_fixture("unreadable-line.jsonl", &root_log_place(f.data_folder()));
+                put_fixture("unreadable-line.jsonl", &root_log_path(f.data_folder()));
                 None
             },
             StartErrorKind::State,
-            |f| fs::remove_file(root_log_place(f.data_folder())).unwrap(),
+            |f| fs::remove_file(root_log_path(f.data_folder())).unwrap(),
         ),
         (
             "a port that a listener of the test holds",
@@ -320,21 +317,21 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
             StartErrorKind::Bind,
             |f| fs::write(f.settings_file(), BIND_ANY_PORT).unwrap(),
         ),
-        // The record is written by a rename onto its place, which fails
+        // The record is written by a rename onto its path, which fails
         // onto a folder.
         (
             "a folder named server.json",
             |f| {
-                fs::create_dir_all(server_record_place(f.data_folder())).unwrap();
+                fs::create_dir_all(server_record_path(f.data_folder())).unwrap();
                 None
             },
             StartErrorKind::Folders,
-            |f| fs::remove_dir(server_record_place(f.data_folder())).unwrap(),
+            |f| fs::remove_dir(server_record_path(f.data_folder())).unwrap(),
         ),
     ];
     for (name, prepare, expected, repair) in rows {
         let (_tmp, f) = a_home(BIND_ANY_PORT);
-        let record = server_record_place(f.data_folder());
+        let record = server_record_path(f.data_folder());
         let held = prepare(&f);
         let e = start(&f)
             .err()
@@ -347,7 +344,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
     }
 }
 
-/// The place of the log that the warnings of `warnings_of_every_kind` name.
+/// The path of the log that the warnings of `warnings_of_every_kind` name.
 const WARNED_LOG: &str = "/data/repos/feed-518cce/threads/00001/events.jsonl";
 
 /// Returns the warnings of a task, one of each kind, and the words
@@ -358,22 +355,22 @@ fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
     use crate::event::EventId;
     use crate::event::FilePath;
     use crate::log::{MissingFile, Truncation};
-    let place = PathBuf::from(WARNED_LOG);
+    let path = PathBuf::from(WARNED_LOG);
     // `LogError` has no `Clone`, so each warning and each expected text
     // gets an error of its own.
     let refused = || LogError::NotOpened {
-        place: place.clone(),
+        path: path.clone(),
         source: io::Error::other("refused"),
     };
     let truncation = LogTruncation {
-        place: place.clone(),
+        path: path.clone(),
         truncation: Truncation {
             offset: 10,
             length: 3,
         },
     };
     let missing = MissingFileInLog {
-        place: place.clone(),
+        path: path.clone(),
         file: MissingFile {
             event_id: EventId::at("2026-12-08T10:41:07Z".parse().unwrap()),
             path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
@@ -393,7 +390,7 @@ fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
             error: refused(),
         },
         LogWarning::TruncateFailed {
-            place: place.clone(),
+            path: path.clone(),
             synced: 42,
             error: refused(),
         },
