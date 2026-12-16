@@ -3,8 +3,9 @@
 //! cuts what follows the offset it is given, and the append of an event
 //! after its files. At a load, that offset ends the last line that was
 //! read, so the open cuts an unfinished end, which a crash in the middle of
-//! a write leaves after the last line feed. After a failed write, the log's
-//! writer opens it at the offset that was last synced, so the open may cut
+//! a write leaves after the last line feed. After a failed write, the
+//! log's writer task in the server opens it at the offset that was last
+//! synced, so the open may cut
 //! a whole line whose sync failed. The read names a line that it cannot
 //! read, and a file that an event names and that is gone.
 //!
@@ -69,9 +70,10 @@ pub enum LogError {
     /// The line could not be appended or synced. The log may hold a part
     /// of it, or the whole line where only the sync failed. The log's
     /// writer then cuts the log back to the offset that was last synced, in
-    /// the same blocking call, so the line is gone unless the cut failed,
-    /// which the log's next message or the stop of the server tries again
-    /// and the stop names, or the program ended before that (ADR-5).
+    /// the same blocking call, and the line is gone (ADR-5). Where that cut
+    /// fails, the writer tries it again at its next message and at the stop
+    /// of the server, which names the log where it fails once more. A
+    /// program that ends before then leaves the line.
     NotAppended {
         place: PathBuf,
         id: EventId,
@@ -403,6 +405,8 @@ pub fn open_log<L: Log>(
         place: place.to_path_buf(),
         file,
         log,
+        // Only a file that someone shortened by hand after the read is
+        // shorter than the offset, and its end then lies past its length.
         end: offset,
     };
     Ok((open, cut))
