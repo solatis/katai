@@ -900,6 +900,9 @@ fn apply_change(f: &YamlFile, c: &Change, in_file: &Settings) {
 /// with `InFile` where `text` has a parse error, and with `InChangedText`
 /// where the text that the change made does not read as settings.
 fn changed_text(text: &str, c: &Change) -> Result<TextChange, ChangeFault> {
+    // We parse the text, report a conflict, apply the change to the tree and
+    // read the new text back.
+    //
     // 1. We read the text's settings, so that a file with a parse error is
     //    refused before anything changes.
     // 2. We report a conflict where a key that the change names differs
