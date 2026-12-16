@@ -32,7 +32,7 @@ use crate::state::{
     open_caught_up,
 };
 use messages::{
-    Append, AppendError, PanicGuard, ProjectionChannels, ProjectionStatus, QueryMessage,
+    AppendError, AppendMessage, PanicGuard, ProjectionChannels, ProjectionStatus, QueryMessage,
     TaskWarnings, Write, WriterChannels, run_blocking,
 };
 use projection::{ProjectionStart, run_projection};
@@ -42,11 +42,11 @@ use writer::{LoadError, Loaded, Loader, WriterLog, run_writer};
 mod tests;
 
 /// The handles of one log while the server runs: the writer's mailbox, the
-/// projection's mailbox and the offset the projection folded to. Every
+/// projection's mailbox and the status the projection publishes. Every
 /// clone reaches the same two tasks.
 #[derive(Clone)]
-struct RunningLog<L: Folds> {
-    appends: mpsc::UnboundedSender<Append<L>>,
+struct LogHandle<L: Folds> {
+    appends: mpsc::UnboundedSender<AppendMessage<L>>,
     queries: mpsc::UnboundedSender<QueryMessage<L>>,
     folded: watch::Receiver<ProjectionStatus>,
 }
@@ -54,8 +54,8 @@ struct RunningLog<L: Folds> {
 /// The handles of the root log and of every thread, and every task, which
 /// `close` takes out together.
 struct LogsAndTasks {
-    root: RunningLog<RootLog>,
-    threads: BTreeMap<ThreadKey, ThreadStatus<RunningLog<ThreadLog>>>,
+    root: LogHandle<RootLog>,
+    threads: BTreeMap<ThreadKey, ThreadStatus<LogHandle<ThreadLog>>>,
     tasks: JoinSet<TaskWarnings>,
 }
 
@@ -89,7 +89,7 @@ fn start_log_tasks<L: Folds>(
     start: LogStart<L>,
     tasks: &mut JoinSet<TaskWarnings>,
     panicked: &mpsc::UnboundedSender<()>,
-) -> RunningLog<L> {
+) -> LogHandle<L> {
     let (file, projection_start, offset) = match start {
         LogStart::Loaded(l) => {
             let offset = l.projection.offset();
@@ -142,7 +142,7 @@ fn start_log_tasks<L: Folds>(
             guard: PanicGuard(panicked.clone()),
         },
     ));
-    RunningLog {
+    LogHandle {
         appends,
         queries,
         folded: folded_followed,
@@ -232,7 +232,7 @@ fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<Loaded<ThreadLog
 fn handles_of(
     l: &LogsAndTasks,
     t: &ThreadKey,
-) -> Result<Option<RunningLog<ThreadLog>>, AppendError> {
+) -> Result<Option<LogHandle<ThreadLog>>, AppendError> {
     match l.threads.get(t) {
         None => Ok(None),
         Some(ThreadStatus::Ok(r)) => Ok(Some(r.clone())),
@@ -242,7 +242,7 @@ fn handles_of(
 
 /// Sends the write `w` to the writer of `l`, and returns its event once the
 /// projection's folded offset reached the end of the event.
-async fn append<L: Folds>(l: RunningLog<L>, w: Write<L>) -> Result<Recorded, AppendError> {
+async fn append<L: Folds>(l: LogHandle<L>, w: Write<L>) -> Result<Recorded, AppendError> {
     // We hand the write to the writer and answer only once the projection
     // folded the event, so the event reaches the state from the disk first
     // (ADR-5).
@@ -255,7 +255,7 @@ async fn append<L: Folds>(l: RunningLog<L>, w: Write<L>) -> Result<Recorded, App
     //    take a failure of its read that stands.
 
     // 1. send the write
-    let RunningLog {
+    let LogHandle {
         appends,
         queries,
         mut folded,
@@ -267,7 +267,7 @@ async fn append<L: Folds>(l: RunningLog<L>, w: Write<L>) -> Result<Recorded, App
     drop(queries);
     let (reply, replied) = oneshot::channel();
     appends
-        .send(Append { write: w, reply })
+        .send(AppendMessage { write: w, reply })
         .map_err(|_| AppendError::Stopped)?;
     // The handle of the mailbox goes at once, so a close that comes
     // meanwhile ends the writer after this message.
@@ -310,7 +310,7 @@ impl RunningLogs {
 
     /// Returns the handles of the root log. Fails with `Stopped` after the
     /// close.
-    fn root(&self) -> Result<RunningLog<RootLog>, AppendError> {
+    fn root(&self) -> Result<LogHandle<RootLog>, AppendError> {
         self.locked()
             .as_ref()
             .map(|l| l.root.clone())
@@ -321,7 +321,7 @@ impl RunningLogs {
     /// where no tasks run for it, whether or not a claim made its folder.
     /// Fails with `ThreadDamaged` where the start found it damaged, and with
     /// `Stopped` after the close.
-    fn lookup(&self, t: &ThreadKey) -> Result<Option<RunningLog<ThreadLog>>, AppendError> {
+    fn lookup(&self, t: &ThreadKey) -> Result<Option<LogHandle<ThreadLog>>, AppendError> {
         let locked = self.locked();
         handles_of(locked.as_ref().ok_or(AppendError::Stopped)?, t)
     }
@@ -331,7 +331,7 @@ impl RunningLogs {
     /// tasks loads the thread's log at its first message, through
     /// `load_new_thread`. Fails with `ThreadDamaged` or `Stopped` as `lookup`
     /// does.
-    fn start_thread_once(&self, t: &ThreadKey) -> Result<RunningLog<ThreadLog>, AppendError> {
+    fn start_thread_once(&self, t: &ThreadKey) -> Result<LogHandle<ThreadLog>, AppendError> {
         let mut locked = self.locked();
         let l = locked.as_mut().ok_or(AppendError::Stopped)?;
         if let Some(r) = handles_of(l, t)? {
@@ -358,7 +358,7 @@ impl RunningLogs {
     async fn find_or_start_thread(
         &self,
         t: &ThreadKey,
-    ) -> Result<RunningLog<ThreadLog>, AppendError> {
+    ) -> Result<LogHandle<ThreadLog>, AppendError> {
         // We start a thread's tasks only where a claim made its folder, and
         // only once. Its writer loads the log, so two requests cannot both
         // load it and truncate each other's line.

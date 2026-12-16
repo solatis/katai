@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use tokio::sync::{oneshot, watch};
 
 use super::messages::{
-    Append, AppendError, LogWarning, ProjectionStatus, TaskWarnings, Write, WriteOpen,
+    AppendError, AppendMessage, LogWarning, ProjectionStatus, TaskWarnings, Write, WriteFn,
     WriterChannels, query, run_blocking,
 };
 use crate::event::Recorded;
@@ -196,7 +196,7 @@ async fn wait_for_projection(
 /// error: the log open again, or `TruncatePending` where the truncation
 /// failed too.
 fn write_or_truncate<L: Folds>(
-    write: WriteOpen<L>,
+    write: WriteFn<L>,
     open: OpenLog<L>,
     place: &Path,
     log: L,
@@ -217,7 +217,7 @@ async fn serve_append<L: Folds>(
     place: &Path,
     log: &L,
     file: WriterLog<L>,
-    m: Append<L>,
+    m: AppendMessage<L>,
     channels: &mut WriterChannels<L>,
     warnings: &mut Vec<LogWarning>,
 ) -> WriterLog<L> {
@@ -270,7 +270,7 @@ async fn serve_append<L: Folds>(
     }
 
     // 3. make the write of the open log
-    let write: WriteOpen<L> = match m.write {
+    let write: WriteFn<L> = match m.write {
         Write::Unchecked(w) => w,
         Write::Checked { query: q, write } => match query(&channels.queries, q).await {
             Ok(a) => Box::new(move |o| write(a, o)),
