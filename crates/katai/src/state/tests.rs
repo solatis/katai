@@ -157,7 +157,9 @@ proptest! {
     ) {
         // The test knows each log's state from the streams that it drew.
         // The root log's events come in a drawn order, and each thread's
-        // events fold into a state of their own.
+        // events fold into a state of their own. It runs on values, so it
+        // draws proptest's full count of cases, where the drawn test of the
+        // running logs runs only `CASES_ON_DISK` cases on the disk.
         let expected_repositories = repositories_of(&repositories);
         let expected_threads = threads_of(&threads);
 
@@ -267,7 +269,8 @@ proptest! {
         prop_assert_eq!(started_ids(&first), threads_of(&threads));
         prop_assert_eq!(cut_places(&first_report), with_unfinished_end);
         // `a_thread_started_of` draws events that name no file, so no file
-        // is missing.
+        // is missing, and each drawn thread's log starts its thread, so
+        // every folder holds one.
         prop_assert!(
             first_report.missing.is_empty() && first_report.folders_without_thread.is_empty()
         );
