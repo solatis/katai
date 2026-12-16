@@ -193,8 +193,8 @@ pub fn start_running(
 }
 
 /// Loads the log of the new thread `t` in `data_folder` through
-/// `load_thread`, and opens a fresh cursor's log where the folder holds
-/// none, as after a claim.
+/// `load_thread`. Where the folder holds no log, as after a claim, it
+/// creates the log and opens it with a cursor at its start.
 fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<LogLoad<ThreadLog>, LogLoadError> {
     match load_thread(data_folder, t) {
         // A folder without a log was claimed and not yet written, so the
@@ -205,6 +205,7 @@ fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<LogLoad<ThreadLo
             LogCursor::new(thread_log_path(data_folder, t), ThreadLog(t.clone())),
             None,
         )
+        // A log that the open creates holds nothing to truncate.
         .map(|(log, _)| LogLoad {
             log,
             truncation: None,
@@ -253,10 +254,10 @@ async fn append<L: Folds>(l: LogHandle<L>, w: Write<L>) -> Result<RecordedEvent,
         queries,
         mut folded,
     } = l;
-    // This caller's handle of the projection's mailbox goes at once. At a
-    // close, the writer's own handle of that mailbox goes when the writer
-    // ends, and then nothing of this caller keeps the mailbox open while it
-    // waits.
+    // This caller drops its handle of the projection's mailbox at once, so
+    // that while it waits it does not keep the mailbox open. At a close the
+    // writer drops its own handle when it ends, and the projection can
+    // then end.
     drop(queries);
     let (reply, replied) = oneshot::channel();
     appends
@@ -284,8 +285,8 @@ async fn append<L: Folds>(l: LogHandle<L>, w: Write<L>) -> Result<RecordedEvent,
 
 impl RunningLogs {
     /// Returns the data folder that the server serves. The running logs
-    /// keep it to create a new thread's log, and the greeting reads it from
-    /// here, so the router keeps it in one place.
+    /// keep it to create a new thread's log, and the route of the greeting
+    /// reads it from here, so the server keeps it in one place.
     pub fn data_folder(&self) -> &Path {
         &self.data_folder
     }
