@@ -2,12 +2,12 @@
 //! the whole lines after an offset, the open of a log for writes, which
 //! truncates the log at the offset it is given, and the append of an event,
 //! which writes the event's files before its line. A load reads a log into
-//! its state, at a start or at a thread's first event. At a load, that
-//! offset ends the last line that was read, so the open truncates an
-//! unfinished end, which a crash in the
-//! middle of a write leaves after the last line feed. After a failed write,
-//! the log's writer task in the server opens it at the offset that was last
-//! synced, so the open may truncate a whole line whose sync failed. The
+//! its state, at a start or at a thread's first event. At a load, the
+//! offset that the open is given ends the last line that was read, so the
+//! open truncates an unfinished end, which a crash in the middle of a write
+//! leaves after the last line feed. After a failed write, the log's writer
+//! task in the server opens it at the offset that was last synced, so the
+//! open may truncate a whole line whose sync failed. The
 //! read names a line that it cannot read, and a file that an event names
 //! and that is gone.
 //!
@@ -327,10 +327,9 @@ fn open_to_append(path: &Path, holds_no_event: bool) -> Result<File, LogError> {
         .create(true)
         .open(path)
         .map_err(not_opened)?;
-    // A log without an event is synced with its folder at every open, and
-    // not only where this call made it, because a server that was killed
-    // right after it made the file never synced the folder. A log with an
-    // event had its folder synced by the open before that event.
+    // A log without an event is synced with its folder at every open,
+    // because a server killed right after it made the file never synced the
+    // folder. The open before a log's first event synced its folder.
     if holds_no_event {
         file.sync_all().map_err(not_opened)?;
         // On Linux and macOS a new file survives a crash once its folder
@@ -358,11 +357,10 @@ fn truncate_after(path: &Path, offset: u64) -> Result<Option<Truncation>, LogErr
             });
         }
     };
-    // Where nothing follows the offset, as in a log whose last line ends
-    // with its line feed, the file is not written, so a second start of the
-    // server changes no file. Only a file that someone shortened after the
-    // read is shorter than the offset, and it has nothing to truncate
-    // either.
+    // Where nothing follows the offset, the file is not written, so a
+    // second start of the server changes no file.
+    // Only a file that someone shortened after the read is shorter than
+    // the offset, and it has nothing to truncate either.
     if length <= offset {
         return Ok(None);
     }
@@ -423,10 +421,10 @@ fn write_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
     // `write_atomic` makes its temporary file in the folder of the file's
     // path, so `make_folder` makes that folder first.
     make_folder(folder_of(&path)).map_err(LogError::Folders)?;
-    // A file is refused where its path already holds anything, so that it
-    // replaces neither the log itself nor the file of an earlier event,
-    // which never changes. Only the server writes a thread's folder, so
-    // nothing appears at the path between the look and the write.
+    // A file is refused where its path holds anything, so that it replaces
+    // neither the log nor the file of an earlier event, which never changes.
+    // Only the server writes a thread's folder, so nothing appears there
+    // between the look and the write.
     // The look does not follow a link, because the write would replace a
     // link at the path by a file.
     // A look that fails counts as a free path, and the write then says
