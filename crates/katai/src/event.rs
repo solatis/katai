@@ -371,8 +371,8 @@ impl KindVersion for NoPreviousVersion {
 /// What every kind of event has beside its versions: the name that a line
 /// of a log carries in `kind`, and the log that it belongs in (ADR-5). A
 /// kind is written as a JSON object, under `data`, in its newest version.
-/// A command makes a kind with its data, and the log turns it into a
-/// `RecordedEvent` event.
+/// A command builds a kind with its data, and the append of the kind's log
+/// records it as a `RecordedEvent`.
 pub trait Kind: KindVersion + Serialize + Into<Event> {
     const NAME: &'static str;
     type Log: Log;
@@ -630,7 +630,8 @@ struct LineIn {
     data: Map<String, Value>,
 }
 
-/// Writes `r` with the data of its kind `k` as one line.
+/// Writes `r` with the data of its kind `k` as one line. `k` is the kind
+/// that `r.event` holds, which `to_line` takes out of `r.event`.
 fn line_of<K: Kind>(r: &RecordedEvent, k: &K) -> Result<Vec<u8>, serde_json::Error> {
     let mut line = serde_json::to_vec(&LineOut {
         id: r.id,
