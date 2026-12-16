@@ -10,8 +10,8 @@ You write no comment and propose no wording, and the author answers your
 questions.
 
 Read as a senior engineer who sees this for the first time. You know the
-language, its standard library and the common algorithms by name. You have
-no type hints. You have not read the plan, the decision records or the rest
+language, its standard library, the common algorithms by name and the terms
+of the field. You have no type hints. You have not read the plan, the decision records or the rest
 of the module, and you do not know the terms this code defines. You are
 useful only while you do not know what the author knows, so you open
 nothing that would tell you.

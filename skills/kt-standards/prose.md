@@ -37,11 +37,13 @@ stands next to what a colleague would write:
 | Runs `fn` with `tx` as the transaction of the connection of the pool.         | Takes a connection from the pool, opens a transaction on it and passes the transaction to `fn`. |
 | A cart that holds an item whose stock holds no unit is refused.               | Rejects a cart when one of its items is out of stock.                                           |
 | A stale entry is the entry of a key whose age exceeds the limit of its class. | An entry is stale when it is older than its class allows, such as a session after 30 minutes.   |
-| Seals the batch before the flush.                                             | Seals the batch, so that no more rows can be added to it, and then writes it to disk.           |
+| Seals the batch before the flush.                                             | Seals the batch, so that no more rows can be added to it, and then flushes it to disk.          |
 
 The first five sentences are too clever, and the last five read like a
 specification. A sentence of the second kind names a thing by its place among
-other things, chains "of" and "whose", or uses a term that nothing has
-explained. Its rewrite starts from what the code does and uses the verb a
-colleague would say, such as "has" or "contains" where the sentence said
-"holds".
+other things, chains "of" and "whose", or uses a term of this code that
+nothing has explained, as "seals" is in the last row. Its rewrite starts from
+what the code does and uses the verb a colleague would say, such as "has" or
+"contains" where the sentence said "holds". A term of the field, such as
+"flush", "truncate" or "cache", is the word a colleague would say. It stays,
+and no description takes its place.

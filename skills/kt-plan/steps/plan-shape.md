@@ -59,9 +59,13 @@ it is never dropped.
    alternative that lost, or the owner is asked about it before the review.
    Every new type, route, table, column or module the owner did not name is
    a row marked `proposal`, so no choice hides in a sketch. The row of a new
-   name says what sets the named thing apart, as `names.md` of the standards
-   asks. "Rejected, and why" names the alternative that lost and what sank
-   it, so that a later change that reopens it knows what it must answer.
+   name says what kind of thing it names and what the field calls a thing of
+   that kind, or that the field has no term for it, and then what sets the
+   named thing apart, as rule 1 of `names.md` of the standards asks. Its
+   "rejected" cell names the field's next term for the thing, where the
+   field has one. "Rejected, and why" names the alternative that lost and
+   what sank it, so that a later change that reopens it knows what it must
+   answer.
    "Cost" is what the end state lacks or must now keep, such as a
    limitation, a slower path or a rule the code must keep, and a risk of the
    path that no test pins, such as a replacement that may answer

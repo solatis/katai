@@ -7,8 +7,8 @@ file says how a standard is applied and how a repository departs from it, and
 
 A comment says what the code cannot say for itself, and it is written for the
 reader. The reader is a senior engineer who reads a diff cold. The reader
-knows the language, its standard library and the common algorithms by name.
-The reader has no type hints, has not read the plan, the decision records or
+knows the language, its standard library, the common algorithms by name and
+the terms of the field. The reader has no type hints, has not read the plan, the decision records or
 the rest of the module, and does not know the terms this code defines. A
 function can carry four kinds of comment: the doc comment above it, the
 walkthrough at the top of its body, one back-reference per step of the

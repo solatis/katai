@@ -53,8 +53,9 @@ rule that a linter can check belongs in the repository's lint and not in a
 sentence. Its rules 13 to 15 say what a change ends and on what ground a
 piece stays beside new code, as record 0013 decides.
 
-`names.md` holds what a name owes its reader: one name for a concept, a verb
-that says what the function does, and a short local name where the
+`names.md` holds what a name owes its reader: the field's term where the
+field has one and else what sets the thing apart, one name for a concept, a
+verb that says what the function does, and a short local name where the
 function's name gives the role. `code.md` also asks that a call shows what
 its arguments mean, that states which exclude one another are one type, and
 that no error is dropped without a note. `tests.md` asks that a test's name
@@ -109,6 +110,10 @@ with their sources.
   example tests for the rest. Rejected by the owner on 2026-12-13: nearly
   every behavior holds for a set of inputs, and the owner wants generative
   tests wherever one can state what holds.
+- A name that is only a description of what sets its thing apart. Rejected
+  by the owner on 2026-12-16: the audits that held names to it turned the
+  sentences of a plan into names, and a reader from the field had to
+  translate each one back into the field's term.
 - An error passed up unchanged, a function that does input or output with
   no branch, and no global at all, not even for logging. Rejected by the
   owner on 2026-12-13: each forbade ordinary code, such as wrapping an

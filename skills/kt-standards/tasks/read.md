@@ -67,10 +67,12 @@ Report also:
   another
 - a term that this code defines, used in a comment before any comment says
   what it means
+- a name that made you ask what the thing is, where you know a thing of that
+  kind under a term of the field
 
 Read a changed Markdown file as a newcomer to the repository. Report a
-sentence you had to read twice, a term used without a definition or a
-pointer to one, and a statement about the code you could not match to the
+sentence you had to read twice, a term of this repository used without a
+definition or a pointer to one, and a statement about the code you could not match to the
 code.
 
 Work through the changed functions and sections in the order in which the

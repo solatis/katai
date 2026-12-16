@@ -3,30 +3,69 @@
 Read this before you name a type, an interface, a function, a field, a module
 or a file, in code or in a plan.
 
-1. A name says what sets its thing apart from the things beside it: what it
-   holds, how its contents are arranged, or what it does. A word that fits
-   any collection or any piece of code, such as `Values`, `Items`,
-   `Elements`, `Data`, `Info`, `Manager` or `handle`, is never a name on its
-   own. These pairs show the difference:
+1. A name is the word that an engineer who knows the field would use for the
+   thing. Name a thing in this order:
+   - Say in one sentence what kind of thing it is, such as a collection, a
+     position, a state, an error, a message or an operation.
+   - Ask what the language, its libraries, the protocol or the field of the
+     program calls a thing of that kind. Where they have a term, the name is
+     that term, and a word of the program beside it says which one where the
+     program has several: `JobQueue`, `PriceCache`, `parse_date`.
+   - Where they have no term, the name says what sets its thing apart from the
+     things beside it: what it holds, how its contents are arranged, or what
+     it does, in the words of the program's own domain, as `InvoiceLines`
+     does.
 
-   | Fits anything                               | Says what sets it apart |
-   | ------------------------------------------- | ----------------------- |
-   | `Data`, for jobs that wait for a worker     | `PendingJobs`           |
-   | `Items`, for the lines of an invoice        | `InvoiceLines`          |
-   | `Values`, for samples taken at a fixed rate | `FixedRateSamples`      |
-   | `Info`, for the display settings of a user  | `DisplayPreferences`    |
-   | `Manager`, for what retries failed uploads  | `UploadRetrier`         |
-   | `handle()`, for what records a paid invoice | `recordPayment()`       |
+   A name fails in two ways. A word that fits any collection or any piece of
+   code, such as `Values`, `Items`, `Elements`, `Data`, `Info`, `Manager` or
+   `handle`, is never a name on its own. A word or a phrase taken from the
+   sentence that describes the thing is no name where the field has a term
+   for the thing, because the reader has to translate it back into that
+   term. Such a name is often a participle, a preposition, a clause or an
+   everyday word in a sense of its own, as `Looked`, `WhereToGoOn`,
+   `PaidOrShipped` and `WaitingRoom` are. The test for both failures is a
+   reader who knows the field and has not read the description: the name
+   alone tells that reader what kind of thing this is. These rows show both
+   failures:
+
+   | The thing                                       | Fits anything | Taken from the sentence | An engineer writes |
+   | ----------------------------------------------- | ------------- | ----------------------- | ------------------ |
+   | jobs that wait for a worker                     | `Data`        | `WaitingRoom`           | `JobQueue`         |
+   | prices kept so that no price is looked up twice | `Values`      | `Looked`                | `PriceCache`       |
+   | where the next page of a listing starts         | `Info`        | `WhereToGoOn`           | `PageCursor`       |
+   | whether an order is open, paid or shipped       | `State`       | `PaidOrShipped`         | `OrderStatus`      |
+   | the error of an upload that failed              | `Problem`     | `NotUploaded`           | `UploadError`      |
+   | turns the text of a date into a date            | `process()`   | `make_date_from()`      | `parse_date()`     |
+   | puts the rows in the order of their keys        | `handle()`    | `bring_into_order()`    | `sort_by_key()`    |
+   | the lines of an invoice                         | `Items`       | `BilledThings`          | `InvoiceLines`     |
+   | what retries failed uploads                     | `Manager`     | `UploadAgain`           | `UploadRetrier`    |
+
+   The last two things have no term of a wider field, so their names are
+   made from the words of the program's own domain. A word that names a kind
+   of thing every engineer knows, such as `Error`, `Queue`, `Cache`,
+   `Cursor`, `Status` or `Message`, is not a word that fits anything. It
+   ends a name whose other word says which one.
 
 2. A concept has one name in a repository. Where the tree calls a thing
    `account`, a change does not call it `user` or `customer`, in a type, a
    field, a parameter or a comment. Two names tell the reader that there
-   are two things.
+   are two things. The one name is the name that the code carries. A
+   sentence of a document or a comment that describes the thing in other
+   words gives it no second name, and no later name is made from those
+   words. A new thing gets the name that rule 1 gives it, also where a name
+   of the tree stands in its way. The change then renames what the tree has,
+   so that the names read as if both things had been there from the start:
+   where the tree has a `Parser` and the change adds a second one, they
+   become `JsonParser` and `XmlParser`. The change asks the owner before it
+   renames a name of the tree, and it gives its own thing no worse name to
+   avoid the rename.
 3. The verb of a function's name says what the function does. A function
    named `get`, `is`, `find` or `validate` changes nothing and reports. A
    function that changes state, or that returns a new value built from its
    input, is named for that, as `parse_port` and not `validate_port` for a
-   function that returns the port.
+   function that returns the port. Where the language, its libraries or the
+   field have a verb for the operation, the name uses that verb, as `sort`
+   and not `bring_into_order`, and `merge` and not `put_together`.
 4. A local name may be one letter where the function's name gives its role:
    in `(store-user u)` the reader reads "the user". Two parameters of the
    same type whose roles the function's name does not tell apart are spelled
