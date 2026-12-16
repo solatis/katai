@@ -456,8 +456,8 @@ proptest::proptest! {
     }
 }
 
-/// The settings of home A of the table of the addresses, the rows of
-/// `katai_answers_only_at_its_addresses`: a public URL
+/// The settings of home A, one of the two homes that
+/// `katai_answers_only_at_its_addresses` sends its rows to: a public URL
 /// behind a proxy for TLS, and one name of `hosts`.
 const HOME_A: &str = "server:\n  bind: 127.0.0.1:0\n  public_url: https://katai.example.com\n  hosts:\n    - katai.lan\n";
 /// The settings of home B of the table of the addresses: a public URL on
