@@ -699,11 +699,11 @@ pub struct NextOption {
     pub choices: Vec<&'static str>,
 }
 
-/// Returns one option of a command for each option that transition `t`
-/// shows: the transition's value for a `Transition` option, and the need
-/// that the transition declares for an `Agent` option. `params` are the
-/// options that the command's target accepts, and `values` is the run state
-/// that the transition's `values` returned.
+/// Returns the options of the command of transition `t`: each `Transition`
+/// option that `t` shows and has a value for, with that value, and each
+/// `Agent` option that it shows, with the need that the transition declares.
+/// `params` are the options that the command's target accepts, and `values`
+/// is the run state that the transition's `values` returned.
 /// Fails with `OptionNotAccepted` for an option that `params` lack.
 fn fill_options<S: Stage>(
     t: &StepTransition<S>,
