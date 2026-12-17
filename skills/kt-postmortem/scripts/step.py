@@ -335,7 +335,8 @@ STEPS = {
 }
 # The steps that the command of a transition names. `open` prints the others,
 # `stop`, `unit` and `candidates`, from the repository state that it reads.
-CALLED_STEPS = {out.to for s in STEPS.values() for out in s.transitions} - {"open"}
+CALLED_STEPS = {transition.to for s in STEPS.values()
+                for transition in s.transitions} - {"open"}
 # The options that `open` takes. The step `unit` leads back to `open` with
 # the unit named.
 OPEN_OPTIONS = (Option("unit", value=None, optional=True),)
@@ -407,14 +408,15 @@ def transition_lines(step, repo_state, run_state, script):
     """Return the line of each transition of a step whose option values
     function offers it, with the command of the step it leads to."""
     lines = []
-    for o in step.transitions:
-        values = o.values(repo_state, run_state)
+    for transition in step.transitions:
+        values = transition.values(repo_state, run_state)
         if values is None:
             continue
         # An option without a value shows as `<name>` for the session to
         # fill in, such as the unit that the owner names.
-        options = [opt._replace(value=values.get(opt.name)) for opt in o.options]
-        lines.append("- %s: `%s`" % (o.label, command(script, o.to, options)))
+        options = [opt._replace(value=values.get(opt.name)) for opt in transition.options]
+        lines.append("- %s: `%s`" % (transition.label,
+                                     command(script, transition.to, options)))
     return lines
 
 
@@ -431,10 +433,11 @@ def render_step(name, repo_state, run_state, texts, script):
     # merge's script, by the path that this script ran by.
     template_values = step.template_values(repo_state, {**run_state, "script": script})
     templates = step.templates(repo_state, run_state)
-    missing = [t for t in templates if t not in texts]
+    missing = [template for template in templates if template not in texts]
     if missing:
         raise StepError("no template %s in the steps folder" % ", ".join(missing))
-    body = "\n\n".join(fill(texts[t].strip("\n"), template_values) for t in templates)
+    body = "\n\n".join(fill(texts[template].strip("\n"), template_values)
+                       for template in templates)
     text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
     lines = transition_lines(step, repo_state, run_state, script)
     if lines:
@@ -555,7 +558,8 @@ def allowed_options(target):
         return {o.name for o in OPEN_OPTIONS}
     # The options are not kept per step, so a transition that carried another
     # option would let every later step take that option too.
-    return {o.name for s in STEPS.values() for out in s.transitions for o in out.options}
+    return {o.name for s in STEPS.values() for transition in s.transitions
+            for o in transition.options}
 
 
 def parse_args(argv):

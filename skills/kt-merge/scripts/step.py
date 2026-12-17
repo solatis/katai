@@ -36,8 +36,9 @@ import shlex
 import sys
 from collections import namedtuple
 
-from repo_state import (CHECKS_FOLDER, MERGED_STATUS, NOTE_PATH, PLAN_SUFFIX, STATE_FOLDER, Stop, from_json, git_out, read_fresh,
-                        repo_state_or_stop, runner, to_json)
+from repo_state import (CHECKS_FOLDER, MERGED_STATUS, NOTE_PATH, PLAN_SUFFIX, STATE_FOLDER,
+                        Stop, from_json, git_out, read_fresh, repo_state_or_stop, runner,
+                        to_json)
 # `repo_state` puts the scripts folder of kt-standards on the path.
 import unit_versions  # noqa: E402
 
@@ -1050,9 +1051,10 @@ STEPS = {
     "pulls": StepDefinition("the pull requests of this run", fixed_templates("pulls"),
                             pulls_values, (
         StepTransition("the owner named the unit", "open", (UNIT, KEEP_ISSUES),
-                       lambda s, f: {"unit": None} if spans_units(s, f) else None),
+                       lambda repo_state, run_state:
+                       {"unit": None} if spans_units(repo_state, run_state) else None),
         StepTransition("the owner picked which pull requests to merge", "open", (PICKED,),
-                       lambda s, f: {"issues": None}),
+                       lambda repo_state, run_state: {"issues": None}),
         StepTransition("the first pull request lands", "merge-style", (ISSUE,),
                        when_first("ready")),
         StepTransition("the first plan merged outside the stages", "outside", (ISSUE,),
@@ -1099,7 +1101,7 @@ STEPS = {
         StepTransition("the worktree is removed", "unit-completed", (UNIT,), same_call),
         StepTransition("git refused, because the worktree holds changes", "unit-completed",
                        (UNIT, KEPT_WORKTREE), same_call),
-    ), lambda s, f: unit_worktree(s, f) is not None),
+    ), lambda repo_state, run_state: unit_worktree(repo_state, run_state) is not None),
     # A call of this step adds its unit to the value `units_completed` of the
     # run state in `with_call_run_state`, so that the closing lines name it,
     # and the step goes on to the next completed unit, the wait or the closing
@@ -1168,17 +1170,18 @@ def transition_lines(step, repo_state, run_state, script):
     function offers, with the command of the first enabled step from the one
     it leads to on, for the issue or unit it names."""
     lines = []
-    for o in step.transitions:
-        values = o.values(repo_state, run_state)
+    for transition in step.transitions:
+        values = transition.values(repo_state, run_state)
         if values is None:
             continue
         next_run_state = {**run_state, **{k: v for k, v in values.items() if v}}
         # A transition that leads to `open` names it as it is, because `open`
         # is no step of the stage's definition and prints the first step
         # itself.
-        name = o.to if o.to == "open" else first_enabled(o.to, repo_state, next_run_state)
+        name = (transition.to if transition.to == "open"
+                else first_enabled(transition.to, repo_state, next_run_state))
         options = []
-        for opt in o.options:
+        for opt in transition.options:
             value = values.get(opt.name) or (run_state.get("issues") if opt.name == "issues"
                                              else None)
             # An optional option without a value is left out, such as the
@@ -1188,7 +1191,7 @@ def transition_lines(step, repo_state, run_state, script):
             if opt.optional and not value:
                 continue
             options.append(opt._replace(value=value, optional=opt.optional and not value))
-        lines.append("- %s: `%s`" % (o.label, command(script, name, options)))
+        lines.append("- %s: `%s`" % (transition.label, command(script, name, options)))
     return lines
 
 
@@ -1202,10 +1205,11 @@ def render_step(name, repo_state, run_state, texts, script):
     step = STEPS[name]
     template_values = step.template_values(repo_state, run_state)
     templates = step.templates(repo_state, run_state)
-    missing = [t for t in templates if t not in texts]
+    missing = [template for template in templates if template not in texts]
     if missing:
         raise StepError("no template %s in the steps folder" % ", ".join(missing))
-    body = "\n\n".join(fill(texts[t].strip("\n"), template_values) for t in templates)
+    body = "\n\n".join(fill(texts[template].strip("\n"), template_values)
+                       for template in templates)
     text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
     lines = transition_lines(step, repo_state, run_state, script)
     if lines:
@@ -1319,8 +1323,8 @@ def allowed_options(target):
     # milestone step fails.
     kept = {"kept"} if target in ("milestone", "after") else set()
     return {"unit" if target in UNIT_STEPS else "issue"} | kept | {
-        o.name for s in STEPS.values() for out in s.transitions if out.to == target
-        for o in out.options if o.name != "issues"}
+        o.name for s in STEPS.values() for transition in s.transitions
+        if transition.to == target for o in transition.options if o.name != "issues"}
 
 
 def parse_args(argv):
@@ -1338,15 +1342,15 @@ def parse_args(argv):
     allowed = allowed_options(target)
     if len(rest) % 2 or not all(w.startswith("--") for w in rest[::2]):
         raise StepError("options come as `--<option> <value>` pairs")
-    run_state = {}
+    call_run_state = {}
     for name, value in zip(rest[::2], rest[1::2]):
         if name[2:] not in allowed:
             raise StepError("the step %s takes no option %s" % (target, name))
-        run_state[name[2:].replace("-", "_")] = value
+        call_run_state[name[2:].replace("-", "_")] = value
     needed = "unit" if target in UNIT_STEPS else "issue"
-    if target != "open" and target not in RUN_STEPS and not run_state.get(needed):
+    if target != "open" and target not in RUN_STEPS and not call_run_state.get(needed):
         raise StepError("the step %s needs `--%s <slug>`" % (target, needed))
-    return target, run_state
+    return target, call_run_state
 
 
 def with_call_run_state(run_state, call_run_state, target):

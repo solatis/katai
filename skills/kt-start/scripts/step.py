@@ -666,10 +666,11 @@ def render_step(name, repo_state, run_state, texts, script):
     # script.
     template_values = step.template_values(repo_state, {**run_state, "script": script})
     templates = step.templates(repo_state, run_state)
-    missing = [t for t in templates if t not in texts]
+    missing = [template for template in templates if template not in texts]
     if missing:
         raise StepError("no template %s in the steps folder" % ", ".join(missing))
-    body = "\n\n".join(fill(texts[t].strip("\n"), template_values) for t in templates)
+    body = "\n\n".join(fill(texts[template].strip("\n"), template_values)
+                       for template in templates)
     text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
     # A last step has no "Next", because it either ends the stage's turn or
     # names the next command in its own text, as the step `handover` names

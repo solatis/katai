@@ -1045,22 +1045,22 @@ def transition_lines(step, repo_state, run_state, script):
     lines = []
     # A stop has no transition, and its RepoState is a Stop that holds no plans.
     unit = unit_of_run(repo_state, run_state) if step.transitions else None
-    for o in step.transitions:
-        issue = o.issue(repo_state, run_state)
-        if not issue or (o.to != "open" and unit is None):
+    for t in step.transitions:
+        issue = t.issue(repo_state, run_state)
+        if not issue or (t.to != "open" and unit is None):
             continue
         next_run_state = {**run_state, "issue": issue}
         # A transition that leads to `open` names it as it is, because `open`
         # is no step of the stage's definition and prints the first step
         # itself.
-        name = o.to if o.to == "open" else first_enabled(o.to, repo_state, next_run_state)
+        name = t.to if t.to == "open" else first_enabled(t.to, repo_state, next_run_state)
         # The owner's words for the issues are left out where the call
         # carried none.
-        options = [filled_option(opt, issue, run_state) for opt in o.options
+        options = [filled_option(opt, issue, run_state) for opt in t.options
                    if opt.name != "issues" or run_state.get("issues")]
-        if o.to != "open":
+        if t.to != "open":
             options.append(UNIT._replace(value=unit))
-        lines.append("- %s: `%s`" % (o.label, command(script, name, options)))
+        lines.append("- %s: `%s`" % (t.label, command(script, name, options)))
     return lines
 
 
@@ -1075,12 +1075,13 @@ def render_step(name, repo_state, run_state, texts, script):
     step = STEPS[name]
     # The step `handover` builds the merge's path from the path this script
     # ran by.
-    values = step.template_values(repo_state, {**run_state, "script": script})
+    template_values = step.template_values(repo_state, {**run_state, "script": script})
     templates = step.templates(repo_state, run_state)
-    missing = [p for p in templates if p not in texts]
+    missing = [template for template in templates if template not in texts]
     if missing:
         raise StepError("no template %s in the steps folder" % ", ".join(missing))
-    body = "\n\n".join(fill(texts[p].strip("\n"), values) for p in templates)
+    body = "\n\n".join(fill(texts[template].strip("\n"), template_values)
+                       for template in templates)
     text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
     lines = transition_lines(step, repo_state, run_state, script)
     # A step without a transition that names an issue ends the stage's turn,
