@@ -53,9 +53,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   `ci-local.md` and `ci-unknown.md`, then `ci.md`.
 - **The table of steps is Rust**, one module per stage. A stage declares
   its steps as one enum, and every step that an outcome leads to is a
-  value of that enum (owner, 2026-12-16). The command line and the log
-  carry a step's name as text, which the program turns into the step where
-  it enters. A step has a name, a title, the function that gives its parts
+  value of that enum (owner, 2026-12-16). A command line and the log name
+  a step by its text, and the program turns that text into the step where
+  the text enters the program. A step has a name, a title, the function that gives its parts
   for a situation, the values of its placeholders, and its outcomes, each
   with the step it leads to and the options of its command.
   `katai step <stage> <step>` prints a step as before: the frame above the
@@ -162,9 +162,9 @@ command. The stages on the web make those three changes later.
   typo then shows in a test and not in the build.
 - One struct of facts per step, which would prove that a step's required
   facts are present. Rejected by the owner: it needs about 60 types, and
-  the log would hold one shape of facts per step, where the server's check,
-  the events, the printed commands and the web view now handle one form for
-  every stage.
+  the log would hold one shape of facts per step. With one map, the
+  server's check of a call's options, the events, the printed commands and
+  the web view handle one form for every stage.
 
 ## Consequences
 
@@ -189,8 +189,10 @@ command. The stages on the web make those three changes later.
 - The compiler does not prove that a fact is present at a step, so each
   read of a fact handles the case of a missing one.
 - The keys of one stage must have different names, because the run keeps
-  each fact under its key's name. Nothing checks this until the events
-  that store a run's facts read them back by name.
+  each fact under its key's name. A read through a key of the wrong type
+  stops the program. Nothing checks the names yet: the events that store a
+  run's facts are still to be built, and they read the facts back by name,
+  so they bring the check.
 - A capability that the table of an adapter gets wrong prints a part to a
   session that cannot follow it. The part on the handover still tells the
   session to go on in the same session where it finds no such tool.
