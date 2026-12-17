@@ -59,9 +59,10 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   that gives its templates for a repository state, the values of its
   placeholders, and its transitions, each with the step it leads to and the
   options of its command. A transition's `values` is the one function that
-  says whether the run offers the transition and which values its command
-  passes, and it returns nothing where the run does not offer the
-  transition (owner, 2026-12-17).
+  says whether the run offers the transition and gives the values that
+  decide where its command leads and that fill the options it shows. It
+  returns nothing where the run does not offer the transition (owner,
+  2026-12-17).
   `katai step <stage> <step>` prints a step as before: the frame above the
   first step of a run, the templates, and under "Next" the command of each
   transition
@@ -70,9 +71,11 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   a Rust type, and what a session reports with an option of a command is
   checked against the type of that option. The run state is one map from
   typed keys to values. `RunState` is the one type of the run's state, of a
-  call's options once they are parsed and of the values that a transition
-  passes, and the step engine lays the last two over the run's state
-  (owner, 2026-12-17). A stage declares each key once, with its name, its
+  call's options once they are parsed and of a transition's values (owner,
+  2026-12-17). The step engine lays a transition's values
+  and the options of a call of a step over the run's state. The options of
+  a call of `open` start the state of a new run. A stage declares each key
+  once, with its name, its
   type and its scope, which is the run or the one step that the call names
   (owner, 2026-12-16). No step searches a text for a value of the run
   state.
@@ -175,10 +178,12 @@ command. The stages on the web make those three changes later.
   commands and the web view handle one form for every stage.
 - A type of its own for the options of one call and for the values that a
   transition passes, beside the run state. Rejected by the owner
-  (2026-12-17), who kept the one type as it was proposed: the three hold
-  values of the same keys in the same form, and the step engine lays one
-  over the other.
-- A guard of a transition beside its values, as a step has its guard.
+  (2026-12-17), who kept the one type as it was proposed: the run's state,
+  a call's options and a transition's values hold values of the same keys
+  in the same form, so that the step engine can lay a transition's values,
+  or the options of a call of a step, over the run's state.
+- A guard of a transition, which would say whether the run offers it,
+  beside its values, as a step has a guard that makes a run skip it.
   Rejected by the owner (2026-12-17), who kept the one function as it was
   proposed: one lookup cannot disagree with itself about whether the
   transition is offered, and a guard and a values function can.
@@ -194,6 +199,13 @@ command. The stages on the web make those three changes later.
   keeps one out of a step text.
 - The placeholders of the first katai's texts have the engine's form, so a
   text is ported without a change to them.
+- The run's state, a call's options and a transition's values have one
+  type, so a function that takes two of them, such as the one that returns
+  the run state that a call sees, tells them apart only by the names of its
+  parameters.
+- A transition has no guard of its own, so a reader who knows a step's
+  guard finds the condition of a transition only in what its `values`
+  returns.
 - The port of a stage is a table written again in Rust and texts moved.
   The first katai's tests print each step in each situation and check
   single phrases of it. The port takes over their situations, prints each
