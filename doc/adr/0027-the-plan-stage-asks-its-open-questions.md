@@ -25,7 +25,7 @@ review sat under a line that it did not illustrate.
 ## Decision
 
 - The plan stage asks its questions in a step of its own, `questions`, in
-  the step script's table, and the review is printed only after it (owner,
+  the stage's definition, and the review is printed only after it (owner,
   2026-12-06).
 - The step asks only where the planner is unsure and the choices differ in
   what the work item delivers or costs. Every other choice is a Rationale row
@@ -45,7 +45,7 @@ review sat under a line that it did not illustrate.
   it asks what the checks left for the owner. The session tells the two
   places apart by whether every work item of the unit has a plan, and one
   text, `steps/questions.md`, holds both.
-- The step's outcomes lead to `write` while a work item has no plan, to
+- The step's transitions lead to `write` while a work item has no plan, to
   `review` once every plan is checked, to `write` for an answer that changes
   the shape of a plan, to `check` for one that changes a checked plan and
   not its shape, and to `tickets` for one that adds a work item. The shape of a
@@ -95,12 +95,12 @@ review sat under a line that it did not illustrate.
   an open question is rewritten.
 - The step `rules` asking its conflicts in a round of its own: two rounds
   in a row, each of which ends the turn.
-- Two entries of the step in the table, one per place: a redirect that adds
-  a work item to a unit with plans fits neither entry's outcomes.
+- Two entries of the step in the definition, one per place: a redirect that
+  adds a work item to a unit with plans fits neither entry's transitions.
 - Holding the answers and the tickets in the conversation until the plans are
   written: a cleared session that resumes at `tickets` makes each ticket
   again.
-- `open` printing `questions` at draft plans: the review's parts would then
+- `open` printing `questions` at draft plans: the review's templates would then
   need a second way to tell a resumed run from a redirect.
 - Only the approval of the whole review settles anything: the owner's marks
   on single proposals then come back as proposals.

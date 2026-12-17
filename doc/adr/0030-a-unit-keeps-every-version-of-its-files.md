@@ -70,7 +70,7 @@ reader again.
 - Copying the whole unit folder at each step. Rejected: most steps change one
   or two files, so it keeps many copies of files that did not change.
 - Splitting the steps so that each fix of a plan or of How it works starts a
-  new step. Rejected: it changes the step tables of the plan stage and the
+  new step. Rejected: it changes the definitions of the plan stage and the
   build for the sake of the versions.
 - Treating the record as the draft. Rejected: the record holds the draft
   only where the owner picked lessons, and a draft that ended in `no draft`

@@ -85,8 +85,8 @@ quite easily determine the unit itself" (owner, 2026-12-07).
 - Every slug of a repository taken for good. Rejected: the owner wants a slug
   to come back in a later unit.
 - Numbering by the date. Rejected: two units of one day share it.
-- Numbering from the state that the seed read at its start. Rejected: a seed
-  that ran meanwhile has made that state stale.
+- Numbering from the repository state that the seed read at its start.
+  Rejected: a seed that ran meanwhile has made that repository state stale.
 - Keeping the `<unit>-` prefix inside the folder, and the record as
   `<unit>.md`. Rejected: each name repeats the folder's name.
 - `lessons.md` as the record's name. Rejected: the record states facts and

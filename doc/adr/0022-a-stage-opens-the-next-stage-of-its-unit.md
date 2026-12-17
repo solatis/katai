@@ -51,7 +51,7 @@ postmortem opens the merge, as
 - The build's step script writes `Status: reviewed` itself. The commands of
   the step `answer` that follow an approval carry `--reviewed <work-item>`, and
   the call with that option writes the status into the plan's file and into
-  the run's state before it prints. A call that shows the review of a
+  the run's repository state before it prints. A call that shows the review of a
   reviewed plan again, as after a red run, sets the status back to
   `approved`, because the owner has not approved that review yet. The
   session runs the approval's command after the commits that apply the
@@ -132,8 +132,8 @@ postmortem opens the merge, as
   plans again. Rejected: the build took only approved plans into its
   run, so after a fresh read the run held no reviewed plan. The call of the
   step `handover` then named a work item that was no work item of the run,
-  and the step script refused it. The step script holds the state, so it writes the
-  status where its table of steps decides it.
+  and the step script refused it. The step script holds the run's repository
+  state, so its step engine writes the status before it prints the step.
 
 ## Consequences
 

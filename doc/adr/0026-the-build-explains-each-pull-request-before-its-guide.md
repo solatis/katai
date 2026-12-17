@@ -86,9 +86,10 @@ implementation and how the code works", and not a list of decisions (owner,
   checkout, and the stops of `read` are those of changed code and changed
   documents, and not those of a text that follows one input through the
   code.
-- One run-wide fact for the review shown last: with one work item at its
-  guide and the next still at its CI, a redirect of the guide would show the
-  next work item's guide before its "How it works".
+- One value of the run state for the review shown last, for the whole run:
+  with one work item at its guide and the next still at its CI, a redirect
+  of the guide would show the next work item's guide before its "How it
+  works".
 - A second round of the cold read over the fixed text: record 0025 found
   that a second round reads the answers to the first and never runs out of
   stops.

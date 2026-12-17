@@ -21,8 +21,8 @@ which it uses.
 ## Decision
 
 A default of katai holds only where the repository and the owner name
-nothing else. The parts "Names" and "Branches and commits" of the seed stage,
-and the frames of the stages after it, hold each rule.
+nothing else. The templates "Names" and "Branches and commits" of the seed
+stage, and the frames of the stages after it, hold each rule.
 
 - The commit form is the one a skill the owner invoked names, else the one
   the owner's instructions name, else katai's default. History does not
@@ -31,7 +31,7 @@ and the frames of the stages after it, hold each rule.
 - A pull request's body is the first that names one of: a skill the owner
   invoked, the repository's tracked instruction files or the local note,
   the owner's own configuration, and the repository's pull-request
-  template. Else it is empty. A template is filled in from the plan
+  template. Else it is empty. Such a template is filled in from the plan
   and the change, and a checklist item is checked only where the change
   does what it says. The body of a squash commit follows the same list
   without the template.
@@ -47,7 +47,7 @@ and the frames of the stages after it, hold each rule.
   still finds no style asks the same question and writes the answer the same
   way. katai picks no style.
 - A repository that merges with merge commits has its own style file,
-  the part `land-merge-commit.md` of `kt-merge`, and `kt-github` has the
+  the template `land-merge-commit.md` of `kt-merge`, and `kt-github` has the
   command for it.
   The merge commit takes the message the repository's settings give, a
   stacked child needs no rebase, and each commit passes what a fast-forward

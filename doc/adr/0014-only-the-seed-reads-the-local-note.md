@@ -4,9 +4,10 @@ Date: 2026-11-30
 
 ## Context
 
-The local note was `<main checkout>/.claude/AGENTS.md`, and `repo_state.py`
-printed its text at the end of the report of every stage: the start, the
-plan, the build, the merge and the postmortem. Claude Code may also load
+The local note was `<main checkout>/.claude/AGENTS.md`, and one script at the
+root of the repository, which every stage ran, printed its text at the end of
+the report of every stage: the start, the plan, the build, the merge and the
+postmortem. Claude Code may also load
 `.claude/AGENTS.md` by itself, depending on the session. So every stage
 received every workflow fact of the note, although the seed is the stage
 that rests the unit on them: it reads the values the unit rests on, asks

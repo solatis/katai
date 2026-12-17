@@ -6,9 +6,9 @@ Date: 2026-12-03
 
 The merge stage ran the postmortem of a unit as the tail of its run: after the
 last pull request of a unit, its steps `candidates`, `pick`, `draft`, `record`
-and `after-unit` ran in the merge's run, with the merge's run file as their
-state. A run file is where a stage's `open` keeps the State, what it read, and
-the facts, the values that the later calls of the run add. Since
+and `after-unit` ran in the merge's run and kept their values in the merge's
+run file. A run file is where a stage keeps the repository state, which its
+`open` read, and the run state, the values that the calls of the run add. Since
 [0022](0022-a-stage-opens-the-next-stage-of-its-unit.md) each stage opens the
 next stage of its unit, through a handover where the install recorded a tool
 ([0021](0021-a-stage-hands-its-session-over-to-a-fresh-one.md)). The owner
@@ -31,11 +31,11 @@ good tradeoff."
 ## Decision
 
 The postmortem is the fourth of the five stages, the skill `kt-postmortem`,
-with its own step script, frame, state read and run file. It holds the steps
-`candidates`, `pick`, `draft`, `record`, `after` and `handover`, the task of
-its reader and the reader itself. What the record holds, and that the
-postmortem changes no rule, stay as [0001](0001-postmortem-records-lessons.md)
-says. The stages run in the order seed, plan, build, postmortem, merge.
+with its own step script, frame, read of the repository state and run file.
+It holds the steps `candidates`, `pick`, `draft`, `record`, `after` and
+`handover`, the task of its reader and the reader itself. What the record
+holds, and that the postmortem changes no rule, stay as
+[0001](0001-postmortem-records-lessons.md) says. The stages run in the order seed, plan, build, postmortem, merge.
 
 - The build opens the postmortem of a unit once every plan of the unit reads
   `Status: reviewed` and every head is green, through its step `handover`.
@@ -98,10 +98,10 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
   reviewed plans whether or not the unit's postmortem ran, and no stage holds
   back a command that the owner types. After the unit's last pull request
   the merge removes the unit's worktree, and its step `unit-completed`
-  records the unit as completed in the fact `units_completed` and goes on to
-  the next completed unit, the wait or the closing lines. The step applies
-  to every completed unit, also one without a worktree, which the step
-  `worktree` leaves out.
+  records the unit as completed in the run state, under `units_completed`,
+  and goes on to the next completed unit, the wait or the closing lines. A
+  run takes the step for every completed unit, also one without a worktree,
+  for which it skips the step `worktree`.
 - The draft is the second pass of the reader, which writes the record from
   the owner's pick. Where it answers one line, `no draft` or `no record`,
   the unit's record keeps `Status: waiting` and its candidates file keeps the
@@ -121,12 +121,12 @@ says. The stages run in the order seed, plan, build, postmortem, merge.
   remark of the owner on the unit. That record holds the unit and the
   reader's line. No step deletes a file of the unit, so the candidates,
   `asked.md` and the task files of both passes stay in the unit's folder.
-- The postmortem stage reads its own state: the checkout, origin, the
+- The postmortem stage reads its own repository state: the checkout, origin, the
   owner's login, the units folder's path with the folder of each unit, the
   status of each of its plans and the names of its files, the owner's
   open pull requests whose branch starts with `rules-`, and the handover
   tools of the install's manifest, as the stage that hands over to the
-  merge. Its `state.py` holds a copy of the other stages' reads of the
+  merge. Its `repo_state.py` holds a copy of the other stages' reads of the
   checkout, origin and login, because a stage shares no code with another
   ([0011](0011-a-stage-reads-the-rules-it-acts-on.md)).
 - `kt-start` with no argument names `kt-postmortem <unit>` for a reviewed

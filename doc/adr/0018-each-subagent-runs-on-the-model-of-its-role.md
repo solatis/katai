@@ -55,11 +55,12 @@ session passes no model.
 `skills/kt-standards/scripts/role_models.py` is the only file that defines the
 roles and the rule of which model a role takes, and every place that starts a
 subagent reads its model line through it. The three task scripts print their
-lines through one function, `dispatch_lines` of `reader_task.py`. `read_state`
-of `kt-start` puts the model lines of explore and trace into the State, so
-that `scouts_values` stays a function of the State. The user's own models live
-in one file per user, `~/.local/state/katai/models.json`, which maps an agent
-and a role to a model id or to `session` (owner, 2026-12-02, "Per user").
+lines through one function, `dispatch_lines` of `reader_task.py`.
+`read_repo_state` of `kt-start` puts the model lines of explore and trace into
+the repository state, so that `scouts_values` stays a function of the
+repository state and the run state. The user's own models live in one file
+per user, `~/.local/state/katai/models.json`, which maps an agent and a role
+to a model id or to `session` (owner, 2026-12-02, "Per user").
 `role_models.py set` is the only writer of that file, and it refuses an agent
 that no install records and a role outside the three. A user's model wins over
 a default.

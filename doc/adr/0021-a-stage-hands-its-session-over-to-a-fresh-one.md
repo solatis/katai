@@ -47,7 +47,7 @@ stage in a fresh session where the session has the handover tool (owner,
   `allowed-tools` approve nothing (owner, 2026-12-03).
 - `handover_tools.py` of kt-standards reads the recorded tools, and the step
   script of each stage that hands over prints its step `handover` with the
-  handover's part only where a tool is recorded. The session checks its own
+  handover's template only where a tool is recorded. The session checks its own
   tools: where it has the tool it hands over, and else it goes on in the same
   session. A script cannot see the session's tools, and a plugin may be
   disabled after the install, so the session's tool list decides (owner,
@@ -60,12 +60,13 @@ stage in a fresh session where the session has the handover tool (owner,
   install fits.
 - The session writes the handover itself, because the step script cannot know
   all that this session holds. The step names what the handover must hold,
-  with the values it read: for the seed, the unit, the checkout, the report's
-  path, the unit's folder, the work items of the report and the leftovers;
-  for the plan stage, the unit, the checkout, the unit's folder and the message that
-  the plan stage writes after the approval; for the build, the unit, the
-  checkout, the unit's folder and the build-stage message,
-  the build's report to the owner on each pull request of its run; for the
+  with the values that the step script has: for the seed, the unit, the
+  checkout, the report's path, the unit's folder, the work items of the
+  report and the leftovers; for the plan stage, the unit, the checkout, the
+  unit's folder and the message that the plan stage writes after the
+  approval; for the build, the unit, the checkout, the unit's folder and the
+  build-stage message, the build's report to the owner on each pull request
+  of its run; for the
   postmortem stage, the unit, the checkout, the unit's folder and the line for
   the owner that its step `after`, the step after the postmortem ends, writes
   on how the unit's postmortem ended. It suggests what may help, such as what

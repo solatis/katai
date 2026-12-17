@@ -36,7 +36,7 @@ owner's own tools.
 - That step runs alone in its turn and prints without the stage's frame.
   It writes the exclude line and the note, seeds no unit and ends with the
   command to type again.
-- The part "The values asked once" of `kt-start` is the one list of
+- The template "The values asked once" of `kt-start` is the one list of
   the values of a repository. The project seed asks each of them except
   the two that only a unit raises: who outside the repository uses its
   code, and a unit's step skill that differs from the note's. A unit's
