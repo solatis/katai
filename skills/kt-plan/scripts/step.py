@@ -524,8 +524,7 @@ def first_step(repo_state, run_state):
     # unit folder that could not be read, a unit with neither, and plans
     # that are all approved or reviewed. An approval that was cut off leaves
     # the report beside approved plans. Without the stop, `open` would go on
-    # from the report to the step `tickets`, which would make each ticket
-    # a second time.
+    # from the report and plan the unit a second time.
     if stop_reason(repo_state, run_state):
         return "stop"
     # Draft plans are tested before the seed report, because a unit with
