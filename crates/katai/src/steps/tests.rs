@@ -80,6 +80,8 @@ proptest! {
             .into_iter()
             .fold(ByIssue::default(), |m, (i, v)| m.with(i, v));
         prop_assert_eq!(ByIssue::parse(&styles.to_text()), Some(styles));
+        // A review's value is the name of a review step, which has the form
+        // of a slug.
         let reviews = reviews
             .into_iter()
             .fold(ByIssue::default(), |m, (i, v)| m.with(i, v));
@@ -101,6 +103,7 @@ proptest! {
         option in "[a-z-]{1,20}",
         value in ".*",
     ) {
+        // `parse_target` takes `open` as the entry of a run.
         prop_assume!(step_named::<TestStage>(&name).is_none() && name != "open");
         prop_assume!(!TestStage::row(TestStep::Build).params.iter().any(|p| p.key.name == option));
         prop_assert_eq!(
@@ -285,6 +288,12 @@ fn review_content(parts: Vec<&'static str>) -> Answer {
     })
 }
 
+/// Checks one row per shape of the test table. A shape is one kind of
+/// behavior that a stage's step has, such as a skipped step, an outcome
+/// that a pick leaves out or a part that a capability adds. A pick is the
+/// function of an outcome that returns the facts its command carries.
+/// `facts_at` gives the merge styles and the reviews shown last as
+/// `<issue>=<value>`, where a review's value is the name of its step.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -299,6 +308,8 @@ fn the_table_answers_each_shape() {
             vec![filled("issue", "a")],
         )
     };
+    // The outcome to `open` needs the unit that the owner named, although
+    // `open` also takes a call without one.
     let unit_option = || NextOption {
         name: "unit",
         value: OptionValue::Unfilled(Need::Required),
@@ -472,9 +483,11 @@ fn the_table_answers_each_shape() {
     }
 }
 
-// A table with one defect per step
+// A table with a defect in each step that leads somewhere
 
-/// The steps of `BrokenStage`. Its list of steps lacks `Unlisted`.
+/// The steps of `BrokenStage`. Each step whose name starts with `To` holds
+/// one defect, and the others are the steps it leads to. The list of steps
+/// lacks `Unlisted`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BrokenStep {
     ToGated,
@@ -486,8 +499,8 @@ enum BrokenStep {
     Unlisted,
 }
 
-/// A stage whose table holds one defect per step, and whose situation is
-/// the step that a run enters.
+/// A stage whose table holds a defect in each step that leads somewhere,
+/// and whose situation is the step that a run enters.
 struct BrokenStage;
 
 const WORD: Key<String> = Key::for_run("word");
@@ -498,7 +511,8 @@ const SHOWS_WORD: &[CommandOption] = &[CommandOption {
 }];
 
 /// Returns the row named `name` with one outcome to `to` that shows
-/// `shows`, or with none where `to` is `None`.
+/// `shows`, or with none where `to` is `None`. `applies` is the row's test
+/// of whether the step applies.
 fn broken_row(
     name: &'static str,
     to: Option<BrokenStep>,
@@ -534,7 +548,10 @@ fn gated_by_word(r: &Run<BrokenStage>) -> BrokenStep {
 }
 
 /// Returns the row of `ToComputed`, whose outcome carries the word `gated`
-/// to a destination computed from it.
+/// to a destination computed from it. The run holds no word, so only a
+/// destination computed from the carried facts leads to `Gated`, from
+/// which no step applies. One computed from the run's own facts would lead
+/// to `Accepting`, which applies.
 fn to_computed_row() -> StepRow<BrokenStage> {
     let mut row = broken_row("to-computed", None, &[], None);
     row.outcomes.push(Outcome {
@@ -604,6 +621,10 @@ fn table_defects_are_reported() {
         stage: "broken",
         step: "unlisted",
     };
+    // Each row is a name, the step that a run enters, the step whose content
+    // the row asks for, or `None` to ask for the entry, and the defect.
+    // `content` does not read the entry, so a row that asks for a step's
+    // content gives `ToGated` as any entry.
     let rows = [
         (
             "an entry from which no step applies",
@@ -623,8 +644,8 @@ fn table_defects_are_reported() {
             Some(BrokenStep::ToGated),
             &no_step_applies,
         ),
-        // The run holds no word, so only a destination computed from the
-        // carried word leads to `Gated`, and only its skip finds no step.
+        // This row fails where the destination is computed from the run's
+        // facts in place of the carried ones, or where its skip is left out.
         (
             "a computed destination from which no step applies",
             BrokenStep::ToGated,
@@ -668,8 +689,8 @@ fn table_defects_are_reported() {
 
 // The facts of a run from one step to the next
 
-/// Returns the facts of a call of `step` with `options`, as the run sees
-/// them after `recorded`.
+/// Parses a call of `step` with `options`, and returns the facts that the
+/// call sees in a run whose recorded facts are `recorded`.
 fn facts_of_call(
     step: TestStep,
     s: &Situation,
@@ -725,6 +746,7 @@ proptest! {
         // 2. show both reviews
         let kept = facts_of_call(TestStep::HowItWorks, &s, kept, &[("issue", later.as_str())])
             .after_step();
+        // The stage records a review step by its name.
         let how_it_works = Slug::parse("how-it-works").expect("`how-it-works` is a slug");
         prop_assert_eq!(
             kept.get(&LAST_REVIEW).and_then(|m| m.get(&later)),
