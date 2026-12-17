@@ -621,10 +621,9 @@ fn table_defects_are_reported() {
         stage: "broken",
         step: "unlisted",
     };
-    // Each row is a name, the step that a run enters, the step whose content
-    // the row asks for, or `None` to ask for the entry, and the defect.
-    // `content` does not read the entry, so a row that asks for a step's
-    // content gives `ToGated` as any entry.
+    // Each row is a name, the entry, the step whose content it asks for or
+    // `None` for the entry, and the defect. `content` reads no entry, so
+    // those rows give `ToGated` as any entry.
     let rows = [
         (
             "an entry from which no step applies",
@@ -677,8 +676,6 @@ fn table_defects_are_reported() {
             facts: &facts,
             capabilities: &none,
         };
-        // A row without a step asks for the entry, and a row with one asks
-        // for the step's content.
         let actual = match step {
             None => first_step(&r).err(),
             Some(s) => content(s, &r).err(),
@@ -722,6 +719,7 @@ proptest! {
         //    only.
         // 4. `open` keeps none of the run's facts, and with one waiting unit
         //    it derives the unit that the call does not name.
+
         // A later issue equal to the first could not show that the call
         // replaces the run's issue.
         prop_assume!(first != later);
