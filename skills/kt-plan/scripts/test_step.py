@@ -415,13 +415,17 @@ class MainTest(unittest.TestCase):
         self.repo_state = Stop(failure("boom"))
         _, out, _ = self.call("open")
         self.assertIn("%s: unknown (boom)" % FAILURE, out)
+        # The text of `steps/stop.md` quotes the label in backticks, to tell
+        # the owner which reasons mean a failed read. This form is in the
+        # stop text and not in the reason line, so it checks that the text
+        # and `FAILURE` name the same label.
         self.assertIn("`%s:" % FAILURE, out)
 
     def test_a_run_file_of_the_earlier_version_names_open(self):
         # The file holds what `open` wrote under the keys `state` and `facts`,
-        # which a run file of another version of the script holds. The same
-        # call prints its step on the file as `open` wrote it, so the exit
-        # status follows from the keys alone.
+        # which a run file of another version of the script holds. On the run
+        # file as `open` wrote it, the same call prints its step and exits 0,
+        # so the exit status 2 of this test comes from the keys alone.
         self.call("open", "--unit", "u")
         path = step.run_path(step.checkout_top(self.root), self.home)
         with open(path) as f:

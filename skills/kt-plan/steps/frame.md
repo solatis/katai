@@ -55,8 +55,8 @@ tracker items, writes plans in the unit's folder and writes down the values
 the owner answers here. It changes no tracked file, creates no branch and
 makes no commit.
 
-The repository state comes from the unit folders and GitHub, and never from
-the conversation, so the stage runs the same in a cleared session, from any
+The repository state comes from git, GitHub and katai's folders, and never
+from the conversation, so the stage runs the same in a cleared session, from any
 checkout and from a linked worktree.
 
 A chat message ("go", "ok", "yes", "proceed") opens no stage, whatever its

@@ -13,9 +13,11 @@ definition.
 `open` reads the repository state, keeps it in a run file with the run state
 and prints the first step that the repository state calls for: a stop, the
 question which unit, the review of draft plans, or the first step of the
-plans. Every later call names the step that the last one ended with and the
-unit, and prints that step. A step's text is put together from its templates,
-the files in `steps/`, and it ends with the command of each transition. A step
+plans. The run state is what a run keeps from call to call: the options that
+its calls gave, such as the unit, and the step that the last call printed.
+Every later call names the step that the last one ended with and the unit,
+and prints that step. A step's text is put together from its templates, the
+files in `steps/`, and it ends with the command of each transition. A step
 whose guard fails for this run, such as the tracker items of a repository
 without a tracker, is left out, and the command names the first enabled step
 after it.

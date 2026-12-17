@@ -2,10 +2,11 @@
 """Read the repository state of the plan stage, for the step script of `kt-plan`.
 
 The repository state is what the plan stage acts on: values from git, from
-GitHub through `gh`, and from the repository's unit folders.
-`repo_state_or_stop` returns it as a RepoState, or a Stop where the stage
-cannot run here: a folder that is no repository of its own, a bare main
-checkout, an origin on no GitHub host, or a failure of the read itself. The
+GitHub through `gh`, from the repository's unit folders and from the handover
+tools that the install's manifest records. `repo_state_or_stop` returns it as
+a RepoState, or a Stop where the stage cannot run here: a folder that is no
+repository of its own, a bare main checkout, an origin on no GitHub host, or
+a failure of the read itself. The
 read changes no file and runs no `git fetch`, because the plan stage cuts no
 branch. It keeps the text that GitHub returns, such as titles and branch
 names, as data that it never runs.
