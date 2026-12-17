@@ -43,8 +43,8 @@ pub trait FactValue: Any + Clone + fmt::Debug + Send + Sync {
     }
 }
 
-/// An enum whose values a session picks by listed words, such as a merge
-/// style named `fast-forward` or `squash`. `ALL` lists every value, and
+/// An enum whose values a session picks by listed words, such as the
+/// test stage's choice named `first` or `second`. `ALL` lists every value, and
 /// `word` names each value in a `match`. The enum of the settings file's
 /// keys, `settings::SettingsKey`, has the same form with its own `ALL` and
 /// `name`, and does not implement this trait.
@@ -110,7 +110,7 @@ pub enum Scope {
     /// reports a new value.
     Run,
     /// The fact holds only for the step that the call names, such as the
-    /// issue that a call reports as reviewed.
+    /// issue that a call reports as approved.
     Step,
 }
 
@@ -262,7 +262,7 @@ pub enum Source {
     /// The run fills the option from the facts that the outcome carries,
     /// which a function of the outcome, its pick, returns. A command whose
     /// outcome carries no value for the option leaves it out, as a command
-    /// that reports no reviewed issue.
+    /// that reports no approved issue.
     Run,
     /// The session fills the option in, and the need says whether this
     /// command requires it. For example, the outcome after a question

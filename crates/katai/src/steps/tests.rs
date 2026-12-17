@@ -5,8 +5,8 @@
 use proptest::prelude::*;
 
 use super::test_stage::{
-    ByIssue, ISSUE, ISSUES, LAST_REVIEW, MERGE_STYLE, MergeStyle, REVIEWED, STYLES, Situation,
-    Slug, TestStage, TestStep, UNIT,
+    APPROVED, ByIssue, CHOICE, CHOICES, Choice, ISSUE, ISSUES, LAST_SHOWN, Situation, Slug,
+    TestStage, TestStep, UNIT,
 };
 use super::{
     CallError, Choices, CommandOption, Destination, FactValue, Facts, Key, Need, NextCommand,
@@ -21,9 +21,9 @@ fn slug() -> impl Strategy<Value = Slug> {
     "[a-z0-9-]{1,16}".prop_map(|t| Slug::parse(&t).expect("the pattern draws a slug"))
 }
 
-/// Draws a merge style.
-fn merge_style() -> impl Strategy<Value = MergeStyle> {
-    proptest::sample::select(MergeStyle::ALL)
+/// Draws a choice.
+fn choice() -> impl Strategy<Value = Choice> {
+    proptest::sample::select(Choice::ALL)
 }
 
 /// Returns the options of a call, each a name and the text of its value.
@@ -34,14 +34,14 @@ fn call(options: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-const BUILD: Target<TestStage> = Target::Step(TestStep::Build);
+const WORK: Target<TestStage> = Target::Step(TestStep::Work);
 
 proptest! {
     #[test]
     fn option_values_round_trip(
         unit: u32,
         issues in ".*",
-        style in merge_style(),
+        choice in choice(),
         issue in slug(),
         junk in "[^0-9]{1,8}",
     ) {
@@ -53,13 +53,13 @@ proptest! {
         prop_assert_eq!(open.get(&UNIT), Some(&unit));
         prop_assert_eq!(open.get(&ISSUES), Some(&issues));
 
-        let build = parse_call(
-            BUILD,
-            &call(&[("issue", &issue.to_text()), ("merge-style", &style.to_text())]),
+        let work = parse_call(
+            WORK,
+            &call(&[("issue", &issue.to_text()), ("choice", &choice.to_text())]),
         )
         .unwrap();
-        prop_assert_eq!(build.get(&ISSUE), Some(&issue));
-        prop_assert_eq!(build.get(&MERGE_STYLE), Some(&style));
+        prop_assert_eq!(work.get(&ISSUE), Some(&issue));
+        prop_assert_eq!(work.get(&CHOICE), Some(&choice));
 
         // A text without a digit is no number.
         prop_assert_eq!(
@@ -70,22 +70,22 @@ proptest! {
 
     #[test]
     fn values_per_issue_round_trip(
-        styles in proptest::collection::vec((slug(), merge_style()), 0..5),
-        reviews in proptest::collection::vec((slug(), slug()), 0..5),
+        choices in proptest::collection::vec((slug(), choice()), 0..5),
+        shown in proptest::collection::vec((slug(), slug()), 0..5),
         issue in slug(),
-        first in merge_style(),
-        second in merge_style(),
+        first in choice(),
+        second in choice(),
     ) {
-        let styles = styles
+        let choices = choices
             .into_iter()
             .fold(ByIssue::default(), |m, (i, v)| m.with(i, v));
-        prop_assert_eq!(ByIssue::parse(&styles.to_text()), Some(styles));
-        // A review's value is the name of a review step, which has the form
-        // of a slug.
-        let reviews = reviews
+        prop_assert_eq!(ByIssue::parse(&choices.to_text()), Some(choices));
+        // The value of a step shown last is the name of a step, which has
+        // the form of a slug.
+        let shown = shown
             .into_iter()
             .fold(ByIssue::default(), |m, (i, v)| m.with(i, v));
-        prop_assert_eq!(ByIssue::parse(&reviews.to_text()), Some(reviews));
+        prop_assert_eq!(ByIssue::parse(&shown.to_text()), Some(shown));
 
         // One issue given twice is refused, as an option given twice is.
         let twice = format!(
@@ -94,7 +94,7 @@ proptest! {
             first.to_text(),
             second.to_text()
         );
-        prop_assert_eq!(ByIssue::<MergeStyle>::parse(&twice), None);
+        prop_assert_eq!(ByIssue::<Choice>::parse(&twice), None);
     }
 
     #[test]
@@ -105,14 +105,14 @@ proptest! {
     ) {
         // `parse_target` takes `open` as the entry of a run.
         prop_assume!(step_named::<TestStage>(&name).is_none() && name != "open");
-        prop_assume!(!TestStage::row(TestStep::Build).params.iter().any(|p| p.key.name == option));
+        prop_assume!(!TestStage::row(TestStep::Work).params.iter().any(|p| p.key.name == option));
         prop_assert_eq!(
             parse_target::<TestStage>(&name).unwrap_err(),
             CallError::NoStep { stage: "test", name: name.clone() }
         );
         prop_assert_eq!(
-            parse_call(BUILD, &call(&[(&option, &value)])).unwrap_err(),
-            CallError::NotTaken { step: "build", option: option.clone(), value: value.clone() }
+            parse_call(WORK, &call(&[(&option, &value)])).unwrap_err(),
+            CallError::NotTaken { step: "work", option: option.clone(), value: value.clone() }
         );
     }
 
@@ -120,24 +120,24 @@ proptest! {
     fn repeated_options_and_unknown_words_are_refused(
         (option, first, second) in prop_oneof![
             (slug(), slug()).prop_map(|(a, b)| ("issue", a.to_text(), b.to_text())),
-            (slug(), slug()).prop_map(|(a, b)| ("reviewed", a.to_text(), b.to_text())),
-            (merge_style(), merge_style())
-                .prop_map(|(a, b)| ("merge-style", a.to_text(), b.to_text())),
+            (slug(), slug()).prop_map(|(a, b)| ("approved", a.to_text(), b.to_text())),
+            (choice(), choice())
+                .prop_map(|(a, b)| ("choice", a.to_text(), b.to_text())),
         ],
         word in "[a-z-]{0,12}",
     ) {
         prop_assert_eq!(
-            parse_call(BUILD, &call(&[(option, &first), (option, &second)])).unwrap_err(),
+            parse_call(WORK, &call(&[(option, &first), (option, &second)])).unwrap_err(),
             CallError::Repeated { option: option.to_owned(), value: second.clone() }
         );
 
-        prop_assume!(MergeStyle::parse(&word).is_none());
+        prop_assume!(Choice::parse(&word).is_none());
         prop_assert_eq!(
-            parse_call(BUILD, &call(&[("issue", "a"), ("merge-style", &word)])).unwrap_err(),
+            parse_call(WORK, &call(&[("issue", "a"), ("choice", &word)])).unwrap_err(),
             CallError::BadValue {
-                option: "merge-style",
+                option: "choice",
                 value: word.clone(),
-                choices: vec!["fast-forward", "squash", "merge-commit"],
+                choices: vec!["first", "second", "third"],
             }
         );
     }
@@ -148,15 +148,15 @@ fn wrong_calls_are_refused() {
     let rows: [(&str, Result<(), CallError>, CallError); 2] = [
         (
             "an entry-only step by name",
-            parse_target::<TestStage>("issues").map(|_| ()),
+            parse_target::<TestStage>("list").map(|_| ()),
             CallError::NoStep {
                 stage: "test",
-                name: "issues".to_owned(),
+                name: "list".to_owned(),
             },
         ),
         (
             "a required option left out",
-            parse_call(BUILD, &call(&[("merge-style", "squash")])).map(|_| ()),
+            parse_call(WORK, &call(&[("choice", "first")])).map(|_| ()),
             CallError::Missing { option: "issue" },
         ),
     ];
@@ -199,19 +199,18 @@ fn situation(issues: &[&str], units: &[u32], named: Option<&str>) -> Situation {
     }
 }
 
-/// Returns the facts of a run at `issue`, with the merge styles `styles` and
-/// the reviews shown last `last_review`, each as the text of a value per
-/// issue.
-fn facts_at(issue: &str, styles: &str, last_review: &str) -> Facts {
+/// Returns the facts of a run at `issue`, with the choices `choices` and the
+/// steps shown last `last_shown`, each as the text of a value per issue.
+fn facts_at(issue: &str, choices: &str, last_shown: &str) -> Facts {
     let mut f = Facts::default();
     f.insert(&ISSUE, slug_of(issue));
     f.insert(
-        &STYLES,
-        ByIssue::parse(styles).expect("a test names valid styles"),
+        &CHOICES,
+        ByIssue::parse(choices).expect("a test names valid choices"),
     );
     f.insert(
-        &LAST_REVIEW,
-        ByIssue::parse(last_review).expect("a test names valid reviews"),
+        &LAST_SHOWN,
+        ByIssue::parse(last_shown).expect("a test names valid steps"),
     );
     f
 }
@@ -238,7 +237,7 @@ fn command(
     }
 }
 
-const FIRST_ISSUE: &str = "build the first issue";
+const FIRST_ISSUE: &str = "work on the first issue";
 const NAMED_UNIT: &str = "the owner named the unit";
 const NEXT_ISSUE: &str = "the owner approved, and an issue follows";
 const CHANGES: &str = "the owner asked for changes";
@@ -257,32 +256,32 @@ enum Answer {
     Content(StepContent<TestStage>),
 }
 
-/// Returns the content of `Issues` with `next`.
-fn issues_content(next: Vec<NextCommand<TestStage>>) -> Answer {
+/// Returns the content of `List` with `next`.
+fn list_content(next: Vec<NextCommand<TestStage>>) -> Answer {
     Answer::Content(StepContent {
         title: "The issues of this run",
-        parts: vec!["issues"],
+        parts: vec!["list"],
         next,
     })
 }
 
-/// Returns the content of `Answer` with `next`.
-fn answer_content(next: Vec<NextCommand<TestStage>>) -> Answer {
+/// Returns the content of `Reply` with `next`.
+fn reply_content(next: Vec<NextCommand<TestStage>>) -> Answer {
     Answer::Content(StepContent {
-        title: "Act on the owner's answer",
-        parts: vec!["answer"],
+        title: "Act on the owner's reply",
+        parts: vec!["reply"],
         next,
     })
 }
 
-/// Returns the content of `Review` with `parts`, for issue `a`.
-fn review_content(parts: Vec<&'static str>) -> Answer {
+/// Returns the content of `Show` with `parts`, for issue `a`.
+fn show_content(parts: Vec<&'static str>) -> Answer {
     Answer::Content(StepContent {
-        title: "Show the review",
+        title: "Show the work",
         parts,
         next: vec![command(
             "the owner answered",
-            Target::Step(TestStep::Answer),
+            Target::Step(TestStep::Reply),
             vec![filled("issue", "a")],
         )],
     })
@@ -292,19 +291,19 @@ fn review_content(parts: Vec<&'static str>) -> Answer {
 /// behavior that a stage's step has, such as a skipped step, an outcome
 /// that a pick leaves out or a part that a capability adds. A pick is the
 /// function of an outcome that returns the facts its command carries.
-/// `facts_at` gives the merge styles and the reviews shown last as
-/// `<issue>=<value>`, where a review's value is the name of its step.
+/// `facts_at` gives the choices and the steps shown last as
+/// `<issue>=<value>`, where the value of a step shown last is its name.
 #[test]
 #[expect(
     clippy::too_many_lines,
     reason = "one table holds a row per shape of the test table"
 )]
 fn the_table_answers_each_shape() {
-    let words = vec!["fast-forward", "squash", "merge-commit"];
+    let words = vec!["first", "second", "third"];
     let to_first = || {
         command(
             FIRST_ISSUE,
-            Target::Step(TestStep::AskStyle),
+            Target::Step(TestStep::Ask),
             vec![filled("issue", "a")],
         )
     };
@@ -330,20 +329,20 @@ fn the_table_answers_each_shape() {
             Answer::Entry(TestStep::Stop),
         ),
         (
-            "the entry is Issues with issues",
+            "the entry is List with issues",
             situation(&["a", "b"], &[1, 2], None),
             Facts::default(),
             &none,
             Ask::Entry,
-            Answer::Entry(TestStep::Issues),
+            Answer::Entry(TestStep::List),
         ),
         (
             "the outcome to open leaves out the owner's words where the pick carries none, although the run holds earlier words",
             situation(&["a", "b"], &[1, 2], None),
             earlier_words,
             &none,
-            Ask::Content(TestStep::Issues),
-            issues_content(vec![
+            Ask::Content(TestStep::List),
+            list_content(vec![
                 to_first(),
                 command(NAMED_UNIT, Target::Open, vec![unit_option()]),
             ]),
@@ -353,8 +352,8 @@ fn the_table_answers_each_shape() {
             situation(&["a", "b"], &[1, 2], Some("a and b")),
             Facts::default(),
             &none,
-            Ask::Content(TestStep::Issues),
-            issues_content(vec![
+            Ask::Content(TestStep::List),
+            list_content(vec![
                 to_first(),
                 command(
                     NAMED_UNIT,
@@ -368,43 +367,43 @@ fn the_table_answers_each_shape() {
             situation(&["a", "b"], &[1], Some("a and b")),
             Facts::default(),
             &none,
-            Ask::Content(TestStep::Issues),
-            issues_content(vec![to_first()]),
+            Ask::Content(TestStep::List),
+            list_content(vec![to_first()]),
         ),
         (
-            "the next issue without a style leads to AskStyle, although the current issue has one",
+            "the next issue without a choice leads to Ask, although the current issue has one",
             situation(&["a", "b"], &[1], None),
-            facts_at("a", "a=squash", "a=review"),
+            facts_at("a", "a=first", "a=show"),
             &none,
-            Ask::Content(TestStep::Answer),
-            answer_content(vec![
+            Ask::Content(TestStep::Reply),
+            reply_content(vec![
                 command(
                     NEXT_ISSUE,
-                    Target::Step(TestStep::AskStyle),
-                    vec![filled("issue", "b"), filled("reviewed", "a")],
+                    Target::Step(TestStep::Ask),
+                    vec![filled("issue", "b"), filled("approved", "a")],
                 ),
                 command(
                     CHANGES,
-                    Target::Step(TestStep::Review),
+                    Target::Step(TestStep::Show),
                     vec![filled("issue", "a")],
                 ),
             ]),
         ),
         (
-            "the next issue with a style skips AskStyle, and the changes lead to the review shown last",
+            "the next issue with a choice skips Ask, and the changes lead to the step shown last",
             situation(&["a", "b"], &[1], None),
-            facts_at("a", "a=squash,b=fast-forward", "a=how-it-works"),
+            facts_at("a", "a=first,b=second", "a=preview"),
             &none,
-            Ask::Content(TestStep::Answer),
-            answer_content(vec![
+            Ask::Content(TestStep::Reply),
+            reply_content(vec![
                 command(
                     NEXT_ISSUE,
-                    Target::Step(TestStep::Build),
-                    vec![filled("issue", "b"), filled("reviewed", "a")],
+                    Target::Step(TestStep::Work),
+                    vec![filled("issue", "b"), filled("approved", "a")],
                 ),
                 command(
                     CHANGES,
-                    Target::Step(TestStep::HowItWorks),
+                    Target::Step(TestStep::Preview),
                     vec![filled("issue", "a")],
                 ),
             ]),
@@ -414,36 +413,36 @@ fn the_table_answers_each_shape() {
             situation(&["a", "b"], &[1], None),
             facts_at("b", "", ""),
             &none,
-            Ask::Content(TestStep::Answer),
-            answer_content(vec![
+            Ask::Content(TestStep::Reply),
+            reply_content(vec![
                 command(
                     CHANGES,
-                    Target::Step(TestStep::Review),
+                    Target::Step(TestStep::Show),
                     vec![filled("issue", "b")],
                 ),
                 command(
                     LAST_ISSUE,
-                    Target::Step(TestStep::Message),
-                    vec![filled("issue", "b"), filled("reviewed", "b")],
+                    Target::Step(TestStep::Report),
+                    vec![filled("issue", "b"), filled("approved", "b")],
                 ),
             ]),
         ),
         (
-            "AskStyle requires the merge style and lists the words of MergeStyle, although Build takes it as optional",
+            "Ask requires the choice and lists the words of Choice, although Work takes it as optional",
             situation(&["a", "b"], &[1], None),
             facts_at("a", "", ""),
             &none,
-            Ask::Content(TestStep::AskStyle),
+            Ask::Content(TestStep::Ask),
             Answer::Content(StepContent {
-                title: "Ask for the merge style",
-                parts: vec!["ask-style"],
+                title: "Ask for a choice",
+                parts: vec!["ask"],
                 next: vec![command(
                     "the owner answered",
-                    Target::Step(TestStep::Build),
+                    Target::Step(TestStep::Work),
                     vec![
                         filled("issue", "a"),
                         NextOption {
-                            name: "merge-style",
+                            name: "choice",
                             value: OptionValue::Unfilled(Need::Required),
                             choices: words,
                         },
@@ -456,16 +455,16 @@ fn the_table_answers_each_shape() {
             situation(&["a", "b"], &[1], None),
             facts_at("a", "", ""),
             &handover,
-            Ask::Content(TestStep::Review),
-            review_content(vec!["review", "handover"]),
+            Ask::Content(TestStep::Show),
+            show_content(vec!["show", "handover"]),
         ),
         (
             "a session without the handover gets no part on the handover",
             situation(&["a", "b"], &[1], None),
             facts_at("a", "", ""),
             &none,
-            Ask::Content(TestStep::Review),
-            review_content(vec!["review"]),
+            Ask::Content(TestStep::Show),
+            show_content(vec!["show"]),
         ),
     ];
 
@@ -704,18 +703,18 @@ proptest! {
     fn a_run_keeps_run_facts_and_drops_step_facts(
         first in slug(),
         later in slug(),
-        style in merge_style(),
-        reviewed in slug(),
+        choice in choice(),
+        approved in slug(),
         unit: u32,
     ) {
-        // A run passes Build, HowItWorks, Review and Message, and then a
-        // call of `open` starts a new run.
+        // A run passes Work, Preview, Show and Report, and then a call of
+        // `open` starts a new run.
         //
-        // 1. Build reports a later issue and its merge style. The run keeps
-        //    the style under that issue and drops the style of the call.
-        // 2. HowItWorks and then Review each record themselves as the review
-        //    shown last for the issue.
-        // 3. Message reports an issue as reviewed, which holds for that step
+        // 1. Work reports a later issue and its choice. The run keeps the
+        //    choice under that issue and drops the choice of the call.
+        // 2. Preview and then Show each record themselves as the step shown
+        //    last for the issue.
+        // 3. Report reports an issue as approved, which holds for that step
         //    only.
         // 4. `open` keeps none of the run's facts, and with one waiting unit
         //    it derives the unit that the call does not name.
@@ -727,47 +726,47 @@ proptest! {
         let mut recorded = Facts::default();
         recorded.insert(&ISSUE, first);
 
-        // 1. build
-        let built = facts_of_call(
-            TestStep::Build,
+        // 1. work
+        let worked = facts_of_call(
+            TestStep::Work,
             &s,
             recorded,
-            &[("issue", later.as_str()), ("merge-style", &style.to_text())],
+            &[("issue", later.as_str()), ("choice", &choice.to_text())],
         );
-        prop_assert_eq!(built.get(&ISSUE), Some(&later));
-        prop_assert_eq!(built.get(&MERGE_STYLE), Some(&style));
-        prop_assert_eq!(built.get(&STYLES).and_then(|m| m.get(&later)), Some(&style));
-        let kept = built.after_step();
-        prop_assert_eq!(kept.get(&MERGE_STYLE), None);
-        prop_assert_eq!(kept.get(&STYLES).and_then(|m| m.get(&later)), Some(&style));
+        prop_assert_eq!(worked.get(&ISSUE), Some(&later));
+        prop_assert_eq!(worked.get(&CHOICE), Some(&choice));
+        prop_assert_eq!(worked.get(&CHOICES).and_then(|m| m.get(&later)), Some(&choice));
+        let kept = worked.after_step();
+        prop_assert_eq!(kept.get(&CHOICE), None);
+        prop_assert_eq!(kept.get(&CHOICES).and_then(|m| m.get(&later)), Some(&choice));
 
-        // 2. show both reviews
-        let kept = facts_of_call(TestStep::HowItWorks, &s, kept, &[("issue", later.as_str())])
+        // 2. preview, then show
+        let kept = facts_of_call(TestStep::Preview, &s, kept, &[("issue", later.as_str())])
             .after_step();
-        // The stage records a review step by its name.
-        let how_it_works = Slug::parse("how-it-works").expect("`how-it-works` is a slug");
+        // The stage records the step shown last by its name.
+        let preview = Slug::parse("preview").expect("`preview` is a slug");
         prop_assert_eq!(
-            kept.get(&LAST_REVIEW).and_then(|m| m.get(&later)),
-            Some(&how_it_works)
+            kept.get(&LAST_SHOWN).and_then(|m| m.get(&later)),
+            Some(&preview)
         );
-        let kept = facts_of_call(TestStep::Review, &s, kept, &[("issue", later.as_str())])
+        let kept = facts_of_call(TestStep::Show, &s, kept, &[("issue", later.as_str())])
             .after_step();
-        let review = Slug::parse("review").expect("`review` is a slug");
-        prop_assert_eq!(kept.get(&LAST_REVIEW).and_then(|m| m.get(&later)), Some(&review));
+        let show = Slug::parse("show").expect("`show` is a slug");
+        prop_assert_eq!(kept.get(&LAST_SHOWN).and_then(|m| m.get(&later)), Some(&show));
 
-        // 3. message
-        let messaged = facts_of_call(
-            TestStep::Message,
+        // 3. report
+        let reported = facts_of_call(
+            TestStep::Report,
             &s,
             kept,
-            &[("issue", later.as_str()), ("reviewed", reviewed.as_str())],
+            &[("issue", later.as_str()), ("approved", approved.as_str())],
         );
-        prop_assert_eq!(messaged.get(&REVIEWED), Some(&reviewed));
-        let kept = messaged.after_step();
-        prop_assert_eq!(kept.get(&REVIEWED), None);
+        prop_assert_eq!(reported.get(&APPROVED), Some(&approved));
+        let kept = reported.after_step();
+        prop_assert_eq!(kept.get(&APPROVED), None);
         prop_assert_eq!(kept.get(&ISSUE), Some(&later));
-        prop_assert_eq!(kept.get(&STYLES).and_then(|m| m.get(&later)), Some(&style));
-        prop_assert_eq!(kept.get(&LAST_REVIEW).and_then(|m| m.get(&later)), Some(&review));
+        prop_assert_eq!(kept.get(&CHOICES).and_then(|m| m.get(&later)), Some(&choice));
+        prop_assert_eq!(kept.get(&LAST_SHOWN).and_then(|m| m.get(&later)), Some(&show));
 
         // 4. open
         // A unit other than the waiting one shows that the unit the call
@@ -780,8 +779,8 @@ proptest! {
         .expect("a test sends a valid call");
         let opened = call_facts::<TestStage>(Target::Open, &s, kept.clone(), named);
         prop_assert_eq!(opened.get(&ISSUE), None);
-        prop_assert_eq!(opened.get(&STYLES), None);
-        prop_assert_eq!(opened.get(&LAST_REVIEW), None);
+        prop_assert_eq!(opened.get(&CHOICES), None);
+        prop_assert_eq!(opened.get(&LAST_SHOWN), None);
         prop_assert_eq!(opened.get(&UNIT), Some(&other));
         let derived = call_facts::<TestStage>(Target::Open, &s, kept, Facts::default());
         prop_assert_eq!(derived.get(&UNIT), Some(&unit));

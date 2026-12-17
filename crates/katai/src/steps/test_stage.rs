@@ -2,6 +2,8 @@
 //! behavior that katai's stages need, such as a step that a run skips, a
 //! destination computed from the run, an outcome back to `open` and a part
 //! that a capability adds. The tests of the table run on it.
+//! Its steps stand for no step of a real stage: each one is named for what
+//! it does in the run.
 //! It is part of the binary and not of the tests, because the server,
 //! `katai serve`, is to offer it to a person who tries the steps by hand.
 //! No command reaches it until `katai step` serves a stage.
@@ -40,15 +42,15 @@ impl FactValue for Slug {
 }
 
 /// A fact whose text holds no `,` and no `=`, such as a slug or the word of
-/// a merge style, so that a value per issue can join the texts of its
-/// values and split them again.
+/// a choice, so that a value per issue can join the texts of its values and
+/// split them again.
 pub trait Token: FactValue {}
 
 impl Token for Slug {}
 
-/// A value per issue, such as the merge style of each issue. Its text is
-/// `<slug>=<value>` per issue, joined by commas, as `a=squash,b=fast-forward`,
-/// and the empty text holds no issue.
+/// A value per issue, such as the choice of each issue. Its text is
+/// `<slug>=<value>` per issue, joined by commas, as `a=first,b=second`, and
+/// the empty text holds no issue.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ByIssue<T>(BTreeMap<Slug, T>);
 
@@ -100,30 +102,31 @@ impl<T: Token> FactValue for ByIssue<T> {
     }
 }
 
-/// How an issue's pull request lands.
+/// The owner's answer to `Ask`, given once per issue: one of three listed
+/// words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MergeStyle {
-    FastForward,
-    Squash,
-    MergeCommit,
+pub enum Choice {
+    First,
+    Second,
+    Third,
 }
 
-impl Choices for MergeStyle {
-    const ALL: &'static [Self] = &[Self::FastForward, Self::Squash, Self::MergeCommit];
+impl Choices for Choice {
+    const ALL: &'static [Self] = &[Self::First, Self::Second, Self::Third];
 
     fn word(self) -> &'static str {
         match self {
-            Self::FastForward => "fast-forward",
-            Self::Squash => "squash",
-            Self::MergeCommit => "merge-commit",
+            Self::First => "first",
+            Self::Second => "second",
+            Self::Third => "third",
         }
     }
 }
 
-impl Token for MergeStyle {}
+impl Token for Choice {}
 
 /// What the test stage read for a call: the issues in landing order, the
-/// numbers of the units whose build has not started, and the words with
+/// numbers of the units whose work has not started, and the words with
 /// which the owner named the issues, where the owner named them. A unit is
 /// a set of issues that the owner does in one go.
 pub struct Situation {
@@ -135,27 +138,26 @@ pub struct Situation {
 pub const ISSUE: Key<Slug> = Key::for_run("issue");
 pub const UNIT: Key<u32> = Key::for_run("unit");
 pub const ISSUES: Key<String> = Key::for_run("issues");
-// A call reports the merge style of its issue for one step, and
-// `derive_facts` keeps it in `styles` under that issue, which the later
-// steps read.
-pub const MERGE_STYLE: Key<MergeStyle> = Key::for_step("merge-style");
-pub const STYLES: Key<ByIssue<MergeStyle>> = Key::for_run("styles");
-// Each value is the name of the review step that the run showed last for
-// the issue. A step's name has the form of a slug.
-pub const LAST_REVIEW: Key<ByIssue<Slug>> = Key::for_run("last-review");
-pub const REVIEWED: Key<Slug> = Key::for_step("reviewed");
+// A call reports the choice of its issue for one step, and `derive_facts`
+// keeps it in `choices` under that issue, which the later steps read.
+pub const CHOICE: Key<Choice> = Key::for_step("choice");
+pub const CHOICES: Key<ByIssue<Choice>> = Key::for_run("choices");
+// Each value is the name of the step that the run showed last for the
+// issue, `preview` or `show`. A step's name has the form of a slug.
+pub const LAST_SHOWN: Key<ByIssue<Slug>> = Key::for_run("last-shown");
+pub const APPROVED: Key<Slug> = Key::for_step("approved");
 
 /// The steps of the test stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TestStep {
     Stop,
-    Issues,
-    AskStyle,
-    Build,
-    HowItWorks,
-    Review,
-    Answer,
-    Message,
+    List,
+    Ask,
+    Work,
+    Preview,
+    Show,
+    Reply,
+    Report,
 }
 
 // The options that each step accepts. A stage declares each list as a
@@ -178,31 +180,31 @@ const ISSUE_ONLY: &[Parameter] = &[Parameter {
     need: Need::Required,
 }];
 
-// The outcomes of `Answer` that show `reviewed` lead to `AskStyle` and
-// `Message`, and a run that skips `AskStyle` lands on `Build`. Each of the
-// three accepts `reviewed`, and `Build` lists it among its own options.
-const ISSUE_AND_REVIEWED: &[Parameter] = &[
+// The outcomes of `Reply` that show `approved` lead to `Ask` and `Report`,
+// and a run that skips `Ask` lands on `Work`. Each of the three accepts
+// `approved`, and `Work` lists it among its own options.
+const ISSUE_AND_APPROVED: &[Parameter] = &[
     Parameter {
         key: ISSUE.spec(),
         need: Need::Required,
     },
     Parameter {
-        key: REVIEWED.spec(),
+        key: APPROVED.spec(),
         need: Need::Optional,
     },
 ];
 
-const BUILD_PARAMS: &[Parameter] = &[
+const WORK_PARAMS: &[Parameter] = &[
     Parameter {
         key: ISSUE.spec(),
         need: Need::Required,
     },
     Parameter {
-        key: MERGE_STYLE.spec(),
+        key: CHOICE.spec(),
         need: Need::Optional,
     },
     Parameter {
-        key: REVIEWED.spec(),
+        key: APPROVED.spec(),
         need: Need::Optional,
     },
 ];
@@ -214,24 +216,24 @@ const SHOWS_ISSUE: &[CommandOption] = &[CommandOption {
     source: Source::Run,
 }];
 
-const SHOWS_ISSUE_AND_REVIEWED: &[CommandOption] = &[
+const SHOWS_ISSUE_AND_APPROVED: &[CommandOption] = &[
     CommandOption {
         key: ISSUE.spec(),
         source: Source::Run,
     },
     CommandOption {
-        key: REVIEWED.spec(),
+        key: APPROVED.spec(),
         source: Source::Run,
     },
 ];
 
-const SHOWS_MERGE_STYLE: &[CommandOption] = &[
+const SHOWS_CHOICE: &[CommandOption] = &[
     CommandOption {
         key: ISSUE.spec(),
         source: Source::Run,
     },
     CommandOption {
-        key: MERGE_STYLE.spec(),
+        key: CHOICE.spec(),
         source: Source::Session(Need::Required),
     },
 ];
@@ -277,27 +279,27 @@ fn issue_after<'a>(r: &'a Run<TestStage>, current: &Slug) -> Option<&'a Slug> {
 }
 
 /// Returns facts that carry `issue` as the issue of the next call and
-/// `reviewed` as the issue that the owner approved.
-fn facts_after_review(issue: &Slug, reviewed: &Slug) -> Facts {
+/// `approved` as the issue that the owner approved.
+fn facts_after_approval(issue: &Slug, approved: &Slug) -> Facts {
     let mut f = issue_facts(issue);
-    f.insert(&REVIEWED, reviewed.clone());
+    f.insert(&APPROVED, approved.clone());
     f
 }
 
 /// Carries the issue after the run's issue, and reports the run's issue as
-/// reviewed. Leaves the outcome out where no issue follows.
+/// approved. Leaves the outcome out where no issue follows.
 fn carry_next_issue(r: &Run<TestStage>) -> Option<Facts> {
     let current = r.facts.get(&ISSUE)?;
-    issue_after(r, current).map(|next| facts_after_review(next, current))
+    issue_after(r, current).map(|next| facts_after_approval(next, current))
 }
 
-/// Carries the run's issue and reports it as reviewed. Leaves the outcome
+/// Carries the run's issue and reports it as approved. Leaves the outcome
 /// out where another issue follows.
-fn carry_last_reviewed(r: &Run<TestStage>) -> Option<Facts> {
+fn carry_last_approved(r: &Run<TestStage>) -> Option<Facts> {
     let current = r.facts.get(&ISSUE)?;
     issue_after(r, current)
         .is_none()
-        .then(|| facts_after_review(current, current))
+        .then(|| facts_after_approval(current, current))
 }
 
 /// Carries the owner's words for the issues where the owner named them.
@@ -314,32 +316,32 @@ fn carry_named_issues(r: &Run<TestStage>) -> Option<Facts> {
     Some(f)
 }
 
-/// Says whether the run's issue has no merge style yet. Each outcome that
-/// leads to `AskStyle` carries an issue, so a run without one does not
-/// reach this test.
-fn lacks_style(r: &Run<TestStage>) -> bool {
-    let style = r
+/// Says whether the run's issue has no choice yet. Each outcome that leads
+/// to `Ask` carries an issue, so a run without one does not reach this
+/// test.
+fn lacks_choice(r: &Run<TestStage>) -> bool {
+    let choice = r
         .facts
         .get(&ISSUE)
-        .and_then(|i| r.facts.get(&STYLES).and_then(|s| s.get(i)));
-    style.is_none()
+        .and_then(|i| r.facts.get(&CHOICES).and_then(|c| c.get(i)));
+    choice.is_none()
 }
 
-/// Returns the review that the run showed last for its issue, or `Review`
-/// where it showed none.
-fn last_review(r: &Run<TestStage>) -> TestStep {
+/// Returns the step, `Preview` or `Show`, that the run showed last for its
+/// issue, or `Show` where it showed neither.
+fn last_shown(r: &Run<TestStage>) -> TestStep {
     r.facts
         .get(&ISSUE)
-        .and_then(|i| r.facts.get(&LAST_REVIEW).and_then(|l| l.get(i)))
+        .and_then(|i| r.facts.get(&LAST_SHOWN).and_then(|l| l.get(i)))
         .and_then(|s| step_named::<TestStage>(s.as_str()))
-        .unwrap_or(TestStep::Review)
+        .unwrap_or(TestStep::Show)
 }
 
-/// Returns the parts of a review step named `base`, with the part on the
-/// handover after it for a session that can be handed over. The two review
-/// steps are the steps of this table whose text has a part that a
-/// capability adds.
-fn review_parts(base: &'static str, r: &Run<TestStage>) -> Vec<&'static str> {
+/// Returns the parts of a step named `base` that shows the owner the work,
+/// with the part on the handover after it for a session that can be handed
+/// over. `Preview` and `Show` are the steps of this table whose text has a
+/// part that a capability adds.
+fn show_parts(base: &'static str, r: &Run<TestStage>) -> Vec<&'static str> {
     let mut parts = vec![base];
     if r.capabilities.contains(Capability::Handover) {
         parts.push("handover");
@@ -366,19 +368,19 @@ fn public_row(
     }
 }
 
-/// Returns the row of `Issues`, which the entry prints where the run has
+/// Returns the row of `List`, which the entry prints where the run has
 /// issues.
-fn issues_row() -> StepRow<TestStage> {
+fn list_row() -> StepRow<TestStage> {
     StepRow {
-        name: "issues",
+        name: "list",
         title: "The issues of this run",
         visibility: Visibility::EntryOnly,
         params: &[],
-        parts: |_| vec!["issues"],
+        parts: |_| vec!["list"],
         outcomes: vec![
             Outcome {
-                label: "build the first issue",
-                to: Destination::Fixed(TestStep::AskStyle),
+                label: "work on the first issue",
+                to: Destination::Fixed(TestStep::Ask),
                 shows: SHOWS_ISSUE,
                 pick: carry_first_issue,
             },
@@ -393,32 +395,32 @@ fn issues_row() -> StepRow<TestStage> {
     }
 }
 
-/// Returns the row of `Answer`, which acts on the owner's answer to a
-/// review.
-fn answer_row() -> StepRow<TestStage> {
+/// Returns the row of `Reply`, which acts on the owner's reply to what
+/// `Preview` or `Show` showed.
+fn reply_row() -> StepRow<TestStage> {
     public_row(
-        "answer",
-        "Act on the owner's answer",
+        "reply",
+        "Act on the owner's reply",
         ISSUE_ONLY,
-        |_| vec!["answer"],
+        |_| vec!["reply"],
         vec![
             Outcome {
                 label: "the owner approved, and an issue follows",
-                to: Destination::Fixed(TestStep::AskStyle),
-                shows: SHOWS_ISSUE_AND_REVIEWED,
+                to: Destination::Fixed(TestStep::Ask),
+                shows: SHOWS_ISSUE_AND_APPROVED,
                 pick: carry_next_issue,
             },
             Outcome {
                 label: "the owner asked for changes",
-                to: Destination::Computed(last_review),
+                to: Destination::Computed(last_shown),
                 shows: SHOWS_ISSUE,
                 pick: carry_issue,
             },
             Outcome {
                 label: "the owner approved the last issue",
-                to: Destination::Fixed(TestStep::Message),
-                shows: SHOWS_ISSUE_AND_REVIEWED,
-                pick: carry_last_reviewed,
+                to: Destination::Fixed(TestStep::Report),
+                shows: SHOWS_ISSUE_AND_APPROVED,
+                pick: carry_last_approved,
             },
         ],
     )
@@ -432,13 +434,13 @@ impl Stage for TestStage {
 
     const STEPS: &'static [TestStep] = &[
         TestStep::Stop,
-        TestStep::Issues,
-        TestStep::AskStyle,
-        TestStep::Build,
-        TestStep::HowItWorks,
-        TestStep::Review,
-        TestStep::Answer,
-        TestStep::Message,
+        TestStep::List,
+        TestStep::Ask,
+        TestStep::Work,
+        TestStep::Preview,
+        TestStep::Show,
+        TestStep::Reply,
+        TestStep::Report,
     ];
 
     const OPEN_PARAMS: &'static [Parameter] = OPEN_PARAMS;
@@ -447,72 +449,72 @@ impl Stage for TestStage {
         match s {
             TestStep::Stop => StepRow {
                 name: "stop",
-                title: "Nothing to build",
+                title: "No issue to work on",
                 visibility: Visibility::EntryOnly,
                 params: &[],
                 parts: |_| vec!["stop"],
                 outcomes: Vec::new(),
                 applies: None,
             },
-            TestStep::Issues => issues_row(),
-            TestStep::AskStyle => StepRow {
-                name: "ask-style",
-                title: "Ask for the merge style",
+            TestStep::List => list_row(),
+            TestStep::Ask => StepRow {
+                name: "ask",
+                title: "Ask for a choice",
                 visibility: Visibility::Public,
-                params: ISSUE_AND_REVIEWED,
-                parts: |_| vec!["ask-style"],
+                params: ISSUE_AND_APPROVED,
+                parts: |_| vec!["ask"],
                 outcomes: vec![Outcome {
                     label: "the owner answered",
-                    to: Destination::Fixed(TestStep::Build),
-                    shows: SHOWS_MERGE_STYLE,
+                    to: Destination::Fixed(TestStep::Work),
+                    shows: SHOWS_CHOICE,
                     pick: carry_issue,
                 }],
-                applies: Some(lacks_style),
+                applies: Some(lacks_choice),
             },
-            TestStep::Build => public_row(
-                "build",
-                "Build the issue",
-                BUILD_PARAMS,
-                |_| vec!["build"],
+            TestStep::Work => public_row(
+                "work",
+                "Work on the issue",
+                WORK_PARAMS,
+                |_| vec!["work"],
                 vec![Outcome {
-                    label: "the build is done",
-                    to: Destination::Fixed(TestStep::Review),
+                    label: "the work is done",
+                    to: Destination::Fixed(TestStep::Show),
                     shows: SHOWS_ISSUE,
                     pick: carry_issue,
                 }],
             ),
             // A run reaches this step by its name, or through the computed
-            // outcome of `Answer` where the run showed it last.
-            TestStep::HowItWorks => public_row(
-                "how-it-works",
-                "Show how it works",
+            // outcome of `Reply` where the run showed it last.
+            TestStep::Preview => public_row(
+                "preview",
+                "Show a preview",
                 ISSUE_ONLY,
-                |r| review_parts("how-it-works", r),
+                |r| show_parts("preview", r),
                 vec![Outcome {
                     label: "the owner answered",
-                    to: Destination::Fixed(TestStep::Answer),
+                    to: Destination::Fixed(TestStep::Reply),
                     shows: SHOWS_ISSUE,
                     pick: carry_issue,
                 }],
             ),
-            TestStep::Review => public_row(
-                "review",
-                "Show the review",
+            TestStep::Show => public_row(
+                "show",
+                "Show the work",
                 ISSUE_ONLY,
-                |r| review_parts("review", r),
+                |r| show_parts("show", r),
                 vec![Outcome {
                     label: "the owner answered",
-                    to: Destination::Fixed(TestStep::Answer),
+                    to: Destination::Fixed(TestStep::Reply),
                     shows: SHOWS_ISSUE,
                     pick: carry_issue,
                 }],
             ),
-            TestStep::Answer => answer_row(),
-            TestStep::Message => public_row(
-                "message",
-                "Post the message",
-                ISSUE_AND_REVIEWED,
-                |_| vec!["message"],
+            TestStep::Reply => reply_row(),
+            TestStep::Report => public_row(
+                "report",
+                "Post the report",
+                ISSUE_AND_APPROVED,
+                |_| vec!["report"],
                 Vec::new(),
             ),
         }
@@ -522,14 +524,13 @@ impl Stage for TestStage {
         if r.situation.issues.is_empty() {
             TestStep::Stop
         } else {
-            TestStep::Issues
+            TestStep::List
         }
     }
 
     /// Derives the unit of a call of `open` where only one unit waits. For a
-    /// call of a step, it keeps the call's merge style under the call's
-    /// issue, and records a review step as the review shown last for the
-    /// issue.
+    /// call of a step, it keeps the call's choice under the call's issue,
+    /// and records `Preview` or `Show` as the step shown last for the issue.
     fn derive_facts(t: Target<Self>, situation: &Situation, mut f: Facts) -> Facts {
         match t {
             Target::Open => {
@@ -540,20 +541,20 @@ impl Stage for TestStage {
             }
             Target::Step(s) => {
                 let issue = f.get(&ISSUE).cloned();
-                // The merge style holds for one call, and the run keeps it
-                // under the issue that the call was for. The two facts of a
-                // step below do not depend on each other.
-                if let (Some(i), Some(m)) = (&issue, f.get(&MERGE_STYLE).copied()) {
-                    let styles = f.get(&STYLES).cloned().unwrap_or_default();
-                    f.insert(&STYLES, styles.with(i.clone(), m));
+                // The choice holds for one call, and the run keeps it under
+                // the issue that the call was for. The two facts of a step
+                // below do not depend on each other.
+                if let (Some(i), Some(c)) = (&issue, f.get(&CHOICE).copied()) {
+                    let choices = f.get(&CHOICES).cloned().unwrap_or_default();
+                    f.insert(&CHOICES, choices.with(i.clone(), c));
                 }
-                // `last_review` reads this for the outcome back to a review.
-                // The review that the run showed last is the review step
-                // that it called last, so the call records it.
-                if let (Some(i), TestStep::HowItWorks | TestStep::Review) = (issue, s) {
+                // `last_shown` reads this for the outcome back to the step
+                // shown last. That is the step of the two that the run called
+                // last, so the call records it.
+                if let (Some(i), TestStep::Preview | TestStep::Show) = (issue, s) {
                     let shown = Slug(Self::row(s).name.to_owned());
-                    let last = f.get(&LAST_REVIEW).cloned().unwrap_or_default();
-                    f.insert(&LAST_REVIEW, last.with(i, shown));
+                    let last = f.get(&LAST_SHOWN).cloned().unwrap_or_default();
+                    f.insert(&LAST_SHOWN, last.with(i, shown));
                 }
             }
         }
