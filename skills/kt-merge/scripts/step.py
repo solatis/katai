@@ -551,10 +551,10 @@ def completed_units(repo_state, run_state):
     return units
 
 
-def key_of(option):
-    """Return the key that the run state keeps an option's value under: the
-    option's name with each hyphen as an underscore."""
-    return option.replace("-", "_")
+def key_of(name):
+    """Return the key that the run state keeps the value of the option named
+    name under: the name with each hyphen as an underscore."""
+    return name.replace("-", "_")
 
 
 def to_next(step):
