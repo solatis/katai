@@ -6,9 +6,9 @@ Date: 2026-12-08
 
 In the first katai a stage ran as steps. Each call of a stage's step script
 printed one step, put together from templates in the stage's `steps/`
-folder with the repository state that the script had read, and each step
-ended with the command of each transition, which is a way the step can end.
-A step took a template only where the repository state called for it. The
+folder with the repository state that the script had read. Each step ended
+with the command of each transition, which is a way the step can end. A
+step took a template only where the repository state called for it. The
 owner calls the prompts and the steps good, and they are ported
 ([0001](0001-katai-is-one-program-with-a-web-view.md)).
 
@@ -48,17 +48,18 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   ([0002](0002-the-program-is-written-in-rust.md)). A text may name a
   value, as `{{ work_item }}`, and may repeat a line for each entry of a
   list, such as one line per pull request. A text holds no condition
-  (owner, 2026-12-08). Which case holds is decided in the stage's definition, which
-  names one template per case, as the first katai did: the build's step on
-  CI prints `where.md`, then one of `ci-skill.md`, `ci-watch.md`,
-  `ci-local.md` and `ci-unknown.md`, then `ci.md`.
+  (owner, 2026-12-08). Which case holds is decided in the stage's
+  definition, which names one template per case, as the first katai did:
+  the build's step on CI prints `where.md`, then one of `ci-skill.md`,
+  `ci-watch.md`, `ci-local.md` and `ci-unknown.md`, then `ci.md`.
 - **A stage's definition is a state machine, written in Rust**, one module
   per stage, in which a run moves from step to step by the transitions that
-  each step offers, and the step engine is the code that reads a definition
-  and answers a call of a step from it (owner, 2026-12-17).
-- Its words are those of a state machine: a run has a run state, a step has
-  templates, transitions and a guard, and what a stage read from the
-  repository is its repository state (owner, 2026-12-17).
+  each step offers (owner, 2026-12-17). The step engine is the code that
+  reads a definition and answers a call of a step from it (owner,
+  2026-12-17).
+- A stage's definition uses the words of a state machine (owner,
+  2026-12-17). A run has a run state. A step has templates, transitions and
+  a guard. What a stage read from the repository is its repository state.
 - A stage declares its steps as one enum, and every step that a transition
   leads to is a value of that enum (owner, 2026-12-16).
 - A command line and the log name a step by its text, and the program turns
@@ -95,10 +96,10 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
 - **The build checks every text.** A text that names a value which its
   step does not give, and a template that a stage's definition names and
   that has no file, stop the build, where the first katai found both by a
-  test. A test still prints every step of every stage in each context,
-  which is what a step is printed for: the repository state, the run state
-  and the capabilities of the calling session, as the first katai's tests
-  did. A change of a text then shows as a change of what a session reads.
+  test. A test still prints every step of every stage in each context, as
+  the first katai's tests did. A context is what a step is printed for: the
+  repository state, the run state and the capabilities of the calling
+  session. A change of a text then shows as a change of what a session reads.
   A test refuses a text that holds a condition.
 - **A step differs per agent by its templates.** A template can ask for a
   capability of the calling session
@@ -246,10 +247,9 @@ command. The stages on the web make those three changes later.
   returns.
 - The port of a stage is a definition written again in Rust and texts
   moved. The first katai's tests print each step in each context and check
-  single phrases of it. The port takes over their contexts, prints each
-  step with the first katai's script for the first snapshot, and the
-  review of that port reads each difference between that print and the
-  new one.
+  single phrases of it. The port takes over their contexts and prints each
+  step with the first katai's script for the first snapshot. The review of
+  that port reads each difference between that print and the new one.
 - The record of the first katai that each stage shares nothing with another
   ends for the code.
 - The program still trusts the session on how a step ended.
