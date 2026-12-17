@@ -1,6 +1,8 @@
 //! The step engine, and the types by which a stage declares its definition
 //! (ADR-10). A stage's definition is a state machine, and the step engine is
 //! the code that reads it and answers a call.
+//! A run is the calls that a session makes of the steps of one stage, from a
+//! call of `open` on.
 //! A stage names its steps as one enum and declares each option that a
 //! session reports as a typed key. For each step it gives the templates that
 //! make up the step's text, its transitions, which are the ways the step can
@@ -46,12 +48,14 @@ pub trait StateValue: Any + Clone + fmt::Debug + Send + Sync {
 }
 
 /// An enum whose values the agent picks by listed words, such as the test
-/// stage's choice named `first` or `second`. `ALL` lists every value, and
-/// `word` names each value in a `match`.
-/// The step engine parses a call's options itself, so this is its own trait
-/// and not the one of the same name in clap, and the enum of the settings
-/// file's keys, `settings::SettingsKey`, has the same form with its own
-/// `ALL` and `name` and does not implement it.
+/// stage's choice, whose words are `first`, `second` and `third`. `ALL`
+/// lists every value, and `word` names each value in a `match`.
+/// The step engine parses a call's options itself, so this trait is its own
+/// and is not clap's trait of the same name. The enum of the settings file's
+/// keys, `settings::SettingsKey`, has the same form with its own `ALL` and
+/// `name`, and does not implement this trait. An enum that implements it is
+/// a value of the run state through the impl below. `SettingsKey` needs no
+/// such impl, because no option of a call holds a settings key.
 pub trait ValueEnum: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
     const ALL: &'static [Self];
     fn word(self) -> &'static str;
@@ -178,9 +182,10 @@ impl<T: StateValue> StateKey<T> {
 
 /// The run state: the typed value of each key that a call reported or that
 /// the stage's code derived, with the key's scope. The options of one call,
-/// once `parse_call` has checked them, and the values that a transition
-/// passes to the next call are partial run states of this type, and the step
-/// engine lays each over the run's with `with_call`.
+/// once `parse_call` has checked them, and a transition's values are partial
+/// run states of this type. With `with_call`, the step engine lays a
+/// transition's values and the options of a call of a step over the run's
+/// state. The options of a call of `open` start the state of a new run.
 #[derive(Debug, Default)]
 pub struct RunState(BTreeMap<&'static str, (Scope, Box<dyn AnyStateValue>)>);
 
@@ -474,10 +479,10 @@ pub enum Destination<S: Stage> {
 
 /// One way a step ends: its label, where it leads, the options that its
 /// command shows, and its values. The session reads the labels and runs the
-/// command whose label says how the step ended. `values` answers two things
-/// at once: it returns the run state that the transition passes to the next
-/// call, or `None` where the run does not offer the transition, so that one
-/// lookup decides both and the two answers cannot disagree.
+/// command whose label says how the step ended. `values` returns the values
+/// that decide where the transition's command leads and that fill the
+/// options it shows, or `None` where the run does not offer the transition.
+/// One lookup decides both, so the two answers cannot disagree.
 pub struct StepTransition<S: Stage> {
     pub label: &'static str,
     pub to: Destination<S>,
@@ -724,13 +729,15 @@ fn fill_options<S: Stage>(
         }
         let value = match command_option.source {
             Source::Agent(need) => OptionValue::Unfilled(need),
-            // An option that the transition's values hold nothing for is
-            // left out, so the agent never fills a value that only the run
-            // knows. A value that an earlier call left in the run stays out
-            // too, because the next call of a step sees it in the run, and
-            // `open` drops it.
+            // The value comes from the transition's values alone. A value
+            // that an earlier call left in the run stays out of the command,
+            // because the next call of a step sees it in the run, and `open`
+            // drops it.
             Source::Transition => match values.text_of(command_option.key.name) {
                 Some(text) => OptionValue::Filled(text),
+                // An option that the transition's values hold nothing for is
+                // left out, so the agent never fills a value that only the
+                // run knows.
                 None => continue,
             },
         };
@@ -824,7 +831,7 @@ fn next_command<S: Stage>(
 
 /// What the step engine answers for a step: its title, the names of its
 /// templates in order, and the command of each transition that the run
-/// offers.
+/// offers, in the order of the definition's transitions.
 pub struct StepContent<S: Stage> {
     pub title: &'static str,
     pub templates: Vec<&'static str>,
@@ -871,9 +878,10 @@ pub fn content<S: Stage>(
 }
 
 /// Returns the run state that a call of target `t` sees. For a step it is
-/// the `recorded` run state with the state of `call` laid over it. For
-/// `open`, which starts a new run, it is the state of `call` alone. The
-/// stage then adds what it derives from it and from `repo`. After the step,
+/// the `recorded` run state, which is what the run kept after its last step,
+/// with the state of `call` laid over it. For `open`, which starts a new
+/// run, it is the state of `call` alone. The stage then adds what it derives
+/// from that state and from `repo`. After the step,
 /// `RunState::after_step` gives what the run keeps.
 pub fn call_state<S: Stage>(
     t: Target<S>,
