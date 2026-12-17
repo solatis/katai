@@ -10,8 +10,9 @@
 //! for the run's facts and the capabilities of the calling session, and it
 //! prints nothing.
 //! A run keeps each fact under the name of its key, in a map of the same
-//! form, `Facts`, whatever its stage. A key is declared once with its name and its type, and a read
-//! through the key gives the value back as that type.
+//! form, `Facts`, whatever its stage. A key is declared once with its name
+//! and its type, and a read through the key gives the value back as that
+//! type.
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -415,7 +416,9 @@ pub trait Stage: Sized + 'static {
     const NAME: &'static str;
 
     /// Every step, in the order that a run passes them. A run passes a
-    /// skipped step on to the next one in this order.
+    /// skipped step on to the next one in this order. Rust gives no list of
+    /// an enum's values, so a step that this list lacks is found only where
+    /// a destination or the entry leads to it, as `TableError::NotListed`.
     const STEPS: &'static [Self::Step];
 
     /// The options that a call of `open` accepts.
@@ -436,8 +439,8 @@ pub trait Stage: Sized + 'static {
     fn derive_facts(t: Target<Self>, situation: &Self::Situation, f: Facts) -> Facts;
 }
 
-/// One run as the table's questions see it, `first_step` and `content`
-/// among them: what the stage read, the run's facts and the capabilities of
+/// What `first_step`, `content` and the other questions to the table read
+/// of a run: what the stage read, the run's facts and the capabilities of
 /// the calling session, which decide the parts that a step shows.
 pub struct Run<'a, S: Stage> {
     pub situation: &'a S::Situation,
@@ -499,8 +502,9 @@ pub enum Target<S: Stage> {
     Open,
 }
 
-// The impls below bound only `S::Step`. A derive would bound `S` itself,
-// and a stage is a type that holds no value.
+// A derive would require the stage type `S` itself to be `Clone`, `Debug`
+// and `PartialEq`, and `Stage` does not ask for them, so these impls bound
+// only `S::Step`.
 impl<S: Stage> Clone for Target<S> {
     fn clone(&self) -> Self {
         *self
@@ -645,8 +649,6 @@ fn first_applying<S: Stage>(s: S::Step, r: &Run<S>) -> Result<S::Step, TableErro
     S::STEPS[at..]
         .iter()
         .copied()
-        // A step whose `applies` is `None` always applies, so the search
-        // ends at the first such step.
         .find(|x| S::row(*x).applies.is_none_or(|applies| applies(r)))
         .ok_or(TableError::NoStepApplies {
             stage: S::NAME,
@@ -683,8 +685,8 @@ pub struct NextOption {
 /// Returns one option of a command for each option that outcome `o` shows:
 /// the value that the pick carried for a `Run` option, and the need that
 /// the outcome declares for a `Session` option. `params` are the options
-/// that the command's target accepts, and `carried` the facts that the
-/// outcome's pick carried.
+/// that the command's target accepts, and `carried` holds the facts that
+/// the outcome's pick carried.
 /// Fails with `NotAccepted` for an option that `params` lack.
 fn fill_options<S: Stage>(
     o: &Outcome<S>,
@@ -707,9 +709,8 @@ fn fill_options<S: Stage>(
             Source::Session(need) => OptionValue::Unfilled(need),
             // A `Run` option that the pick did not carry is left out, so the
             // session never fills a value that only the run knows. A value
-            // that an earlier call left in the run stays out of every
-            // command: the next call of a step sees it in the run anyway,
-            // and a command to `open` starts a new run that keeps none of it.
+            // that an earlier call left in the run stays out too, because the
+            // next call of a step sees it in the run, and `open` drops it.
             Source::Run => match carried.text_of(shown.key.name) {
                 Some(text) => OptionValue::Filled(text),
                 None => continue,
@@ -768,8 +769,8 @@ fn next_command<S: Stage>(
     //    skips see the facts that the outcome carries, such as the issue
     //    that it is for. The pick therefore runs before the destination is
     //    found.
-    // 3. We find the target: `open`, or the destination's step with each
-    //    step that does not apply passed.
+    // 3. We find the target: `open`, or the first step from the
+    //    destination's step on that applies.
     // 4. We give each option that the command shows the value that the pick
     //    carries or the need that the outcome declares, against the options
     //    that the target accepts.
