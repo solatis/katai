@@ -531,10 +531,10 @@ def completed_units(repo_state, run_state):
     # The repository state keeps every plan as `open` read it, also one that
     # `cleanup` marked merged later, so the run records the work items whose
     # plans read merged in the value `cleaned` of the run state.
-    # `with_call_run_state` adds the work item there when a call follows
-    # `cleanup`, `milestone` or `after`, unless the call carries `--kept`,
-    # which says that `cleanup` kept the plan at `reviewed`, because a row of
-    # its audit is not settled.
+    # `with_call_run_state` adds the work item there on a call of `milestone`
+    # or `after`, the steps that follow `cleanup`, unless the call carries
+    # `--kept`, which says that `cleanup` kept the plan at `reviewed`, because
+    # a row of its audit is not settled.
     cleaned = listed(run_state, "cleaned")
     # The step `unit-completed` records its unit in the value
     # `units_completed` of the run state, so that a unit completes once.
@@ -1198,19 +1198,17 @@ def transition_lines(step, repo_state, run_state, script):
                 else first_enabled(transition.to, repo_state, next_run_state))
         options = []
         for opt in transition.options:
-            # A transition's values are keyed as the run state is, because
-            # they are laid over it, so `--work-item` finds its value under
-            # `work_item`. The run state's selection fills the option where
-            # the transition's values give none, so that naming the unit does
-            # not drop the owner's selection.
+            # The values are keyed as the run state is, because they are laid
+            # over it. Where they give no selection, the run state's selection
+            # fills it, so that naming the unit keeps the owner's words.
             value = values.get(key_of(opt.name)) or (
                 run_state.get("selection") if opt.name == KEEP_SELECTION.name else None)
             # An optional option without a value is left out, such as the
-            # owner's earlier selection where the call carried none. An option
-            # that the transition needs shows as `<name>` for the session to
-            # fill in.
+            # owner's earlier selection where the call carried none.
             if opt.optional and not value:
                 continue
+            # An option that the transition needs shows as `<name>` for the
+            # session to fill in.
             options.append(opt._replace(value=value, optional=opt.optional and not value))
         lines.append("- %s: `%s`" % (transition.label, command(script, name, options)))
     return lines
@@ -1374,9 +1372,10 @@ def parse_args(argv):
         call_run_state[key_of(name[2:])] = value
     # A step of a unit needs `--unit`, and every other step needs
     # `--work-item`, apart from `open` and the steps of the whole run, which
-    # need neither. The run state keeps an option's value under the key that `key_of` gives
-    # the option's name, so the test reads that key.
+    # need neither.
     needed = UNIT.name if target in UNIT_STEPS else WORK_ITEM.name
+    # The run state keeps the value under the key that `key_of` gives the
+    # option's name.
     if (target != "open" and target not in RUN_STEPS
             and not call_run_state.get(key_of(needed))):
         raise StepError("the step %s needs `--%s <slug>`" % (target, needed))

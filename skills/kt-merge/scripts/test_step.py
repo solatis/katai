@@ -166,8 +166,8 @@ class StepsTest(unittest.TestCase):
 
     def test_the_owner_s_pick_of_the_pull_requests_is_asked_for_in_the_command(self):
         repo_state, _ = CONTEXTS["a squash"]
-        # The run was opened without the owner's selection.
         texts = step.read_texts(step.STEPS_FOLDER)
+        # The run was opened without the owner's selection.
         text = step.render_step("pulls", repo_state, {}, texts, "s.py")
         command = next_commands(text)["the owner picked which pull requests to merge"]
         self.assertIn("--selection <selection>", command)
@@ -639,22 +639,22 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 0)
 
     def test_the_question_which_unit_keeps_the_owner_s_words(self):
+        seed = random.randrange(1 << 32)
+        rng = random.Random(seed)
         # The plans a and c lie in two units and have no pull request. The
         # owner's words take a plan by its slug without one, and words that
         # name both make the step ask which unit.
-        #
+        self.repo_state = a_repo_state([plan("a"), plan("c", unit="w")])
         # The pool holds words that name no plan, and a comma, an apostrophe
         # and quotes, so that the run splits the words as the owner's and the
         # command has to quote them as one word.
-        seed = random.randrange(1 << 32)
-        rng = random.Random(seed)
-        self.repo_state = a_repo_state([plan("a"), plan("c", unit="w")])
         pool = ["please", "merge,", "it's", '"now"', "then", "both"]
         for _ in range(200):
             parts = rng.sample(pool, rng.randint(0, len(pool))) + ["a", "c"]
             rng.shuffle(parts)
             words = " ".join(parts)
-            # A draw that fails before the last check names its seed too.
+            # The subtest names the seed and the words of a draw that fails,
+            # so that the draw can be run again.
             with self.subTest(seed=seed, words=words):
                 _, out, _ = self.call("open", "--selection", words)
                 argv = argv_of(next_commands(out)["the owner named the unit"])
