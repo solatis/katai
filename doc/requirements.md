@@ -6,13 +6,13 @@ change to katai is held against this page.
 
 ## What katai is
 
-| #   | Requirement                                                                                                                                                                                       | Record                                                                         |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| 1   | katai owns how it asks the owner and how it shows a review. It depends on no outside tool for either.                                                                                             | [0001](adr/0001-katai-is-one-program-with-a-web-view.md)                       |
-| 2   | One program runs the steps, keeps the state of every unit and serves the web view.                                                                                                                | [0001](adr/0001-katai-is-one-program-with-a-web-view.md)                       |
-| 3   | The prompts and the steps of the first katai are ported.                                                                                                                                          | [0010](adr/0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md) |
-| 4   | Any session posts a message for the owner by general-purpose commands, inside a stage or outside one, with no restriction. A message holds any mix of content, and there are no kinds of message. | [0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)        |
-| 5   | A stage is free in how it presents a review.                                                                                                                                                      | [0009](adr/0009-pages-are-rendered-on-the-server.md)                           |
+| #   | Requirement                                                                                                                                                                                       | Record                                                                                         |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 1   | katai owns how it asks the owner and how it shows a review. It depends on no outside tool for either.                                                                                             | [0001](adr/0001-katai-is-one-program-with-a-web-view.md)                                       |
+| 2   | One program runs the steps, keeps the state of every unit and serves the web view.                                                                                                                | [0001](adr/0001-katai-is-one-program-with-a-web-view.md)                                       |
+| 3   | The prompts and the steps of the first katai are ported.                                                                                                                                          | [0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-ported-files.md) |
+| 4   | Any session posts a message for the owner by general-purpose commands, inside a stage or outside one, with no restriction. A message holds any mix of content, and there are no kinds of message. | [0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)                        |
+| 5   | A stage is free in how it presents a review.                                                                                                                                                      | [0009](adr/0009-pages-are-rendered-on-the-server.md)                                           |
 
 ## Communication
 
@@ -66,8 +66,8 @@ copied. [0016](adr/0016-the-records-of-the-first-katai.md) lists each.
 These three of their requirements are decided again by records of this
 branch:
 
-| #   | Requirement                                                                                                          | Record                                                                                 |
-| --- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| 29  | A unit keeps every file, and each version of a file that stood at a step.                                            | [0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md) |
-| 30  | No stage text names a coding agent, and no text exists per agent.                                                    | [0010](adr/0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md)         |
-| 31  | The installer lists the settings that an agent still needs and asks once, and an uninstall takes back what it wrote. | [0012](adr/0012-katai-installs-itself-into-each-agent-from-its-binary.md)              |
+| #   | Requirement                                                                                                          | Record                                                                                         |
+| --- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 29  | A unit keeps every file, and each version of a file that stood at a step.                                            | [0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)         |
+| 30  | No stage text names a coding agent, and no text exists per agent.                                                    | [0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-ported-files.md) |
+| 31  | The installer lists the settings that an agent still needs and asks once, and an uninstall takes back what it wrote. | [0012](adr/0012-katai-installs-itself-into-each-agent-from-its-binary.md)                      |

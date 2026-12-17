@@ -14,7 +14,7 @@ uninstall on the user's yes. Those decisions were the owner's (2026-11-30
 to 2026-12-05), and they hold.
 
 What changes is what is installed. The steps are in a binary
-([0010](0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md)),
+([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-ported-files.md)),
 a session reaches it by one command
 ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)), the
 user starts a server
@@ -155,7 +155,7 @@ decided it:
   uninstalled ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
 - The models of the subagents' roles are no longer a part of the install.
   The seed asks for them and `katai models set` records them
-  ([0010](0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md)).
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-ported-files.md)).
 - Codex and any other agent that reads `~/.agents/skills/` see the same
   skills, as before.
 - The installer is Rust code with tests against scratch folders, and the

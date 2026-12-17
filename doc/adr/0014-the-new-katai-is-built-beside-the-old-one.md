@@ -60,7 +60,7 @@ switch at parity (owner, 2026-12-15).
   - The web view: the document model, threads and messages, the web view,
     the sessions of the two agents, and the stages on the web, which
     turns each stage's asking and reviews into messages
-    ([0010](0010-the-steps-are-a-typed-table-and-the-texts-are-ported-files.md)).
+    ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-ported-files.md)).
 - **Both katais are installed on one machine until the switch**, and
   neither reads the other's state:
 

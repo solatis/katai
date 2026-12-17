@@ -1,4 +1,4 @@
-# 0010. The steps are a typed table in the program, and the texts are the ported files
+# 0010. A stage's definition is a typed state machine in the program, and the texts are the ported files
 
 Date: 2026-12-08
 
