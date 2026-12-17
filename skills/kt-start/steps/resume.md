@@ -7,11 +7,11 @@ unit's folder, and are not in flight. A seed report that reads
 more. The plan is the next stage's whole input, and this step does not read
 it again.
 
-Each work item in flight, with its position and its stage:
+What is in flight, with its position and its stage:
 
 {{position}}
 
-The command each work item waits for:
+The command each entry waits for:
 
 {{next}}
 
@@ -61,7 +61,7 @@ sections, each a `# Name` heading:
   `Status:`; the branch and its commit count over the plan's `Base:`; the
   pull request, its state and the stage. Then one line per kind of
   leftover.
-- `# Next` -- one line per work item: the command the owner types next,
+- `# Next` -- one line per entry in flight: the command the owner types next,
   with its argument.
 
 Then wait, where the argument holds only work in flight. Where it also names
