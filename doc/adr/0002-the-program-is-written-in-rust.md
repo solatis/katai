@@ -88,7 +88,7 @@ server.
   [0013](0013-ci-builds-tests-and-releases-the-binary.md) says.
 - That pulldown-cmark gives the whole first line of a fence, and byte
   ranges for text of more than one byte per character, is read in its
-  documentation and not run. The first issue that parses a document tests
+  documentation and not run. The first work item that parses a document tests
   both.
 - katai's own settings are a YAML file, which the owner picked
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)), and the

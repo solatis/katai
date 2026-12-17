@@ -153,15 +153,15 @@ forgotten at a restart is in the server's memory alone.
   first saw, that was cleared into another one, or that ended.
   `<data>` is katai's own data folder, which `architecture.md` lists for
   each system and below `--home`.
-- **An event has a kind from a closed list and a type in Rust.** The issue
-  that builds each part makes the list exact. What it holds:
+- **An event has a kind from a closed list and a type in Rust.** The work
+  item that builds each part makes the list exact. What it holds:
 
   | In the log of             | Events                                                                                                                                                                                                                                                                                                                                                                        |
   | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | a thread                  | the thread was made; it got its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the idempotency key of its form, each answer, each comment and its anchors with their places |
   | a thread, for delivery    | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear, or let go by its session for another thread                           |
-  | a thread that is a unit's | a run was opened, with its stage and its checkout; a step was given, with the options that the session reported in its call, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                               |
-  | a thread that is a unit's | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                             |
+  | a thread that is a unit's | a run was opened, with its stage and its checkout; a step was given, with the options that the session reported in its call, the documents as they stood and whether its text held the frame; a run ended; a work item joined the unit, with its name and its ticket                                                                                                          |
+  | a thread that is a unit's | a unit or a work item reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                          |
   | the root log              | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                       |
 
   The first two kinds that the program has are `repository_seen` and
@@ -171,7 +171,7 @@ forgotten at a restart is in the server's memory alone.
   known. A thread started carries nothing under `data`, because its
   thread and who started it stand under `meta`.
 
-  The issue that builds the first pages holds a table from each thing
+  The work item that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
   same pages before and after a restart.
 
@@ -292,7 +292,7 @@ forgotten at a restart is in the server's memory alone.
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), and
   only then leases a reply to an adapter. A second start on the same files
   writes no new event.
-- **What the state holds** is where each unit and issue stands, the runs,
+- **What the state holds** is where each unit and work item stands, the runs,
   the threads with their messages and replies and what is open, which
   session holds each thread, and what is on its way to a session.
 - **What is in memory alone:** whether a session lives right now, a reply
@@ -485,13 +485,15 @@ forgotten at a restart is in the server's memory alone.
 
 ### What the events say
 
-- **The state of an issue is an event, and no line of its plan.** An issue
-  is `draft`, `approved`, `reviewed` or `merged`, a seed report `seeded` or
-  `planned`, and a postmortem `waiting` or `recorded`, at the same moments
-  as before. The program writes the event when the step that earns the
-  state is called, and it writes `approved` and `reviewed` only where, for
-  the unit's run of that stage, the latest message of the review that the
-  step asked for holds the owner's approval
+- **The state of a work item is an event, and no line of its plan.** A work
+  item is the piece of a unit that gets one plan, one branch and one pull
+  request, and its ticket is its entry in the tracker (owner, 2026-12-17).
+  A work item is `draft`, `approved`, `reviewed` or `merged`, a seed report
+  `seeded` or `planned`, and a postmortem `waiting` or `recorded`, at the
+  same moments as before. The program writes the event when the step that
+  earns the state is called, and it writes `approved` and `reviewed` only
+  where, for the unit's run of that stage, the latest message of the review
+  that the step asked for holds the owner's approval
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). No session
   edits a state. Where a state is wrong, the owner sets it in a terminal
   with `katai state set`, which is an event too. That command refuses to
@@ -530,7 +532,7 @@ forgotten at a restart is in the server's memory alone.
   ([0009](0009-pages-are-rendered-on-the-server.md),
   [0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
 - **The record of the postmortem keeps its header for an analysis across
-  units.** The program writes the lines `Unit:`, `Repository:`, `Issues:`,
+  units.** The program writes the lines `Unit:`, `Repository:`, `Work items:`,
   `Seeded:`, `Plans approved:`, `Reviewed:` and `Recorded:` from its state
   when the record is written, and the line `Messages:` with the file of
   each message of the unit, where the first katai's record named the
@@ -608,7 +610,7 @@ forgotten at a restart is in the server's memory alone.
   katai and its first design of a server had it. Rejected: several sessions
   and the server would write the same files, and a status that a session
   edits by hand is a status that the program cannot trust. What the owner
-  gives up: the state of an issue no longer shows when he opens its plan.
+  gives up: the state of a work item no longer shows when he opens its plan.
 - Differences of a projection sent to the browser, as the earlier program
   had it. Rejected: the browser would hold the state a second time. A page
   asks the server for its changed part again.
@@ -693,6 +695,19 @@ forgotten at a restart is in the server's memory alone.
 - The key `katai` for katai's version under `meta`, with the field
   `katai_version` in the program mapped onto it. Rejected by the owner
   (2026-12-16): one name with no mapping.
+- "Issue" for the piece of a unit that gets one plan and one pull request,
+  and "item" for its entry in the tracker. Rejected by the owner on
+  2026-12-17: "i don't think that's particularly the right term, because
+  other systems may call it ticket".
+- "Pull request", "change" and "changeset" for the piece. Rejected by the
+  owner on 2026-12-17: a change would be smaller than a changeset, and a
+  changeset "conflicts with commit". The owner gave no reason against "pull
+  request".
+- "Topic", "increment" and "slice". Rejected by the owner on 2026-12-17 as
+  not the right words, with no further reason.
+- "Work package", "task" and "plan". Rejected by the owner on 2026-12-17:
+  the first "feels weird", a task "is too ambiguous", and a plan "is only a
+  certain phase".
 
 ## Consequences
 
@@ -708,7 +723,7 @@ forgotten at a restart is in the server's memory alone.
 - The server reads every log at each start, and holds the state of every
   thread in memory. A scratch run read 1,000 logs of 150 events each,
   58 MB, in 0.29 seconds in Python. That says little about a start as a
-  whole. The issue that builds the server measures it in Rust: the walk
+  whole. The work item that builds the server measures it in Rust: the walk
   of the folders, the typed events, the state, the memory at its peak,
   and a post and a reply on a disk that is slow to sync.
 - Every event waits for the disk before its answer. A reply and a step

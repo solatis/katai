@@ -96,8 +96,8 @@ The web has these in its first version:
   the thread without a message that asks (owner, 2026-12-08, "You write
   first").
 - **The view of a unit.** The unit's thread, and above it the unit's
-  issues with the state of each, its stage and the last step that was
-  printed, the session that called that step and the session that holds
+  work items with the state of each, its stage and the last step that
+  was printed, the session that called that step and the session that holds
   the thread, each named as that and with when it last called a step or posted, its
   documents, and its trail.
 - **The settings.** The address that the server binds, the address that

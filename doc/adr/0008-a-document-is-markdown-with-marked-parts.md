@@ -85,7 +85,7 @@ title: The cursor of the feed
 ## The form of the cursor {#cursor-form .question}
 
 A client reads the feed in parts, and each answer carries a cursor that the
-client sends back. This issue adds the first cursor, so its form is fixed
+client sends back. This work item adds the first cursor, so its form is fixed
 for every client now. What does the cursor hold?
 
 - [ ] **The last item's id** A client can build it, and it breaks if ids
@@ -303,7 +303,7 @@ the commit or the checkout is gone
   `katai message post <file> --for-review <id>`. The id is the
   one of the step's own event
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
-  From it the server knows the unit, the run, the issue and the review
+  From it the server knows the unit, the run, the work item and the review
   that the post serves, so the command names no stage and no unit. The
   server keeps the posted message under its request, and a post for a
   request that already holds a message revises that message. The step
@@ -486,7 +486,7 @@ The owner picked it: "A comment stays on the revision that you read"
   a comment on that part out of the margin into the list. It comes back
   with a review where that hurts.
 - A message of a stage that is found by the name of its file, as
-  `<issue>-review.md`, among the posts of the unit's run. This record
+  `<work-item>-review.md`, among the posts of the unit's run. This record
   held it until the same audit. Rejected by the owner (2026-12-09): the
   step already knows which review it asks for, and a number says it
   without a naming rule.

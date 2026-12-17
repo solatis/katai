@@ -96,13 +96,13 @@ switch at parity (owner, 2026-12-15).
   ([0013](0013-ci-builds-tests-and-releases-the-binary.md)).
 - **The test of the switch** is one unit that the new katai runs from seed
   to merge in a real repository:
-  - a unit of two issues, one stacked on the other, in Claude Code;
+  - a unit of two work items, one stacked on the other, in Claude Code;
   - through the seed, the plan stage, the build with "How it works" and the
     review of each pull request, the postmortem and the merge;
   - with every question and review answered as the owner answers the
     first katai's;
   - with one session cleared while a review waits, and one handover;
-  - and a second unit of one issue in Codex through the same stages.
+  - and a second unit of one work item in Codex through the same stages.
 - **The switch**, in this order. The units in flight of the first katai
   are finished with it, or seeded again in the new one. The first katai is
   uninstalled with its own installer, which may take back the settings that
@@ -138,7 +138,7 @@ switch at parity (owner, 2026-12-15).
   slice of every part. It was the plan's first cut. Rejected by the
   owner: "they seem to be very much focused on the 'high level
   features'" (owner, 2026-12-09). Its gain was a page to try after few
-  issues, and the walks keep a part of that.
+  work items, and the walks keep a part of that.
 - The web view before the stages, with the switch after it. It was the
   order of the parts until 2026-12-15. Rejected by the owner, who wants
   parity with the first katai first. Its gain was that each stage text is

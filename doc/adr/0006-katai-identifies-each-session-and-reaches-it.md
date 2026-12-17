@@ -689,8 +689,8 @@ take`. Rejected by the owner: "an agent can never take over a thread
   modules, gets the step's base text and is not told that the reply
   arrives by itself.
 - The loop of the module was not run as a whole. One run asked a stand-in
-  server once a second, and another ran a short command once. The issue
-  that builds the adapter runs the loop with a stopped turn, a minute that
+  server once a second, and another ran a short command once. The work
+  item that builds the adapter runs the loop with a stopped turn, a minute that
   passes, a clear, a resume and the handover.
 - Whether a module's command finds `katai` on its `PATH` in the desktop
   application and in the editor extension was not run.
@@ -724,7 +724,7 @@ take`. Rejected by the owner: "an agent can never take over a thread
   left. Whether Codex then runs that thread where the owner does not see
   it was not run. Codex's documentation gives a time of rest after which a
   thread without a viewer is unloaded, and this record rests on no length
-  of it. The issue that builds the adapter runs it. Hooks for Codex, which
+  of it. The work item that builds the adapter runs it. Hooks for Codex, which
   would tell the program of the new thread, come with a unit where that
   cost a reply. They need the user's trust in the agent, again after each
   change of a hook (read).
