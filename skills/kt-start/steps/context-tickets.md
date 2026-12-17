@@ -1,4 +1,4 @@
-## The items
+## The tickets
 
 The unit's issues are existing items. Read each item's title and body, and
 the description of its milestone where it has one, before anything else.

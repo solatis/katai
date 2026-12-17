@@ -38,13 +38,13 @@ def a_repo_state(note=NOTE, milestones="0 open", plans=(), seed_reports=(), bran
                      None if waiting is None else list(waiting))
 
 
-# The Issues section of a seed report, as the step `report` asks for it.
+# The Work items section of a seed report, as the step `report` asks for it.
 WORK_ITEMS = ("# Work items\n\n1. Retry uploads   (new)\n     slug: retry   branch: retry   base: main\n\n")
 
 
-def plan(name, status="approved", branch=None, base="main", unit="u", item="none"):
+def plan(name, status="approved", branch=None, base="main", unit="u", ticket="none"):
     return {"unit": unit, "file": name + "-plan.md", "path": "/h/units/0001-%s/%s-plan.md"
-            % (unit, name), "Status": status, "Ticket": item, "Branch": branch or name,
+            % (unit, name), "Status": status, "Ticket": ticket, "Branch": branch or name,
             "Base": base}
 
 
@@ -70,11 +70,11 @@ CONTEXTS = {
     "a note at the earlier place": (
         a_repo_state(note=NOTE._replace(text=None, earlier_text="old\n")), {}),
     "no note": (a_repo_state(note=NOTE._replace(text=None)), {}),
-    "items reported": (a_repo_state(), {"unit_kind": "items"}),
+    "tickets reported": (a_repo_state(), {"unit_kind": "tickets"}),
     "a description reported": (a_repo_state(), {"unit_kind": "description"}),
     "an open milestone": (a_repo_state(milestones="1 open"), {}),
-    "an open milestone, and existing items reported": (
-        a_repo_state(milestones="1 open"), {"source": "items"}),
+    "an open milestone, and existing tickets reported": (
+        a_repo_state(milestones="1 open"), {"source": "tickets"}),
     "candidates cut from goals": (a_repo_state(milestones="1 open"), {"unit_kind": "candidates"}),
     "a note at the earlier place, moved already": (
         a_repo_state(note=NOTE._replace(text=None, earlier_text="old\n")), {"note_moved": "yes"}),
@@ -103,20 +103,20 @@ class StepsTest(unittest.TestCase):
             ("project_templates", "a note that git does not ignore"):
                 ["project", "project-exclude", "asked-once", "how-to-ask", "names",
                  "branches-and-commits", "tracker"],
-            ("context_templates", "items reported"): ["context-items", "context", "tracker"],
+            ("context_templates", "tickets reported"): ["context-tickets", "context", "tracker"],
             ("context_templates", "a description reported"): ["context", "tracker"],
             ("context_templates", "a note at the earlier place"):
                 ["move-note", "context", "tracker"],
             ("candidates_templates", "an open milestone"):
                 ["candidates", "candidates-milestones", "tracker"],
             ("candidates_templates", "no open milestone"):
-                ["candidates", "candidates-items", "tracker"],
+                ["candidates", "candidates-tickets", "tracker"],
             ("candidates_templates", "a note at the earlier place"):
-                ["move-note", "candidates", "candidates-items", "tracker"],
+                ["move-note", "candidates", "candidates-tickets", "tracker"],
             ("triage_templates", "candidates cut from goals"): ["check-and-cut"],
             ("triage_templates", "an open milestone"): ["triage"],
-            ("candidates_templates", "an open milestone, and existing items reported"):
-                ["candidates", "candidates-items", "tracker"],
+            ("candidates_templates", "an open milestone, and existing tickets reported"):
+                ["candidates", "candidates-tickets", "tracker"],
             ("context_templates", "a note at the earlier place, moved already"):
                 ["context", "tracker"],
         }
@@ -195,7 +195,7 @@ class StageOfTest(unittest.TestCase):
             "an open pull request of a reviewed plan whose head ended red": (
                 plan("a", status="reviewed"), [branch("a", "open", number=5, commits=2)],
                 [{**pull(5, "a"), "checks": "FAILURE"}], "build, checks and review"),
-            # The merge, typed with the item, takes the plan into its run and
+            # The merge, typed with the ticket, takes the plan into its run and
             # stops it, because it has no open pull request.
             "a closed pull request of a reviewed plan": (
                 plan("a", status="reviewed"), [branch("a", "closed", number=5, commits=2)], [],
@@ -205,10 +205,10 @@ class StageOfTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(step.stage_of(p, branches, pulls, [])[0], expected)
 
-    def test_the_command_names_the_item_or_the_slug(self):
+    def test_the_command_names_the_ticket_or_the_slug(self):
         cases = {
-            "a ticket on the Ticket line": (plan("a", item="#12 existing"), "kt-build #12"),
-            "no item": (plan("a"), "kt-build a"),
+            "a ticket on the Ticket line": (plan("a", ticket="#12 existing"), "kt-build #12"),
+            "no ticket": (plan("a"), "kt-build a"),
         }
         for name, (p, expected) in cases.items():
             with self.subTest(name):
@@ -234,7 +234,7 @@ class StageOfTest(unittest.TestCase):
             with self.subTest(name):
                 command = step.stage_of(p, [branch("a", "open", number=5, commits=2)],
                                         [{**pull(5, "a"), "checks": checks}], waiting)[1]
-                # The command names the stage's skill and the item first, and
+                # The command names the stage's skill and the ticket first, and
                 # may add what the stage resumes at.
                 self.assertEqual(command.split(",")[0], expected)
 
@@ -326,7 +326,7 @@ class StepTextsTest(unittest.TestCase):
     def setUp(self):
         self.texts = step.read_texts(step.STEPS_FOLDER)
 
-    # The step `handover` reads the Issues section of the seed report, which
+    # The step `handover` reads the Work items section of the seed report, which
     # no context writes, so the read returns the section of WORK_ITEMS.
     @mock.patch.object(step, "written_work_items", lambda path: WORK_ITEMS)
     def test_every_step_fills_in_every_context(self):
@@ -411,12 +411,12 @@ class MainTest(unittest.TestCase):
         return status, out.getvalue(), err.getvalue()
 
     def test_a_call_uses_the_run_state_it_was_given(self):
-        items = step.read_texts(step.STEPS_FOLDER)["context-items"].splitlines()[0]
+        tickets = step.read_texts(step.STEPS_FOLDER)["context-tickets"].splitlines()[0]
         self.call("open")
-        _, out, _ = self.call("context", "--unit-kind", "items")
-        self.assertIn(items, out)
+        _, out, _ = self.call("context", "--unit-kind", "tickets")
+        self.assertIn(tickets, out)
         _, out, _ = self.call("context", "--unit-kind", "description")
-        self.assertNotIn(items, out)
+        self.assertNotIn(tickets, out)
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.call("open")
@@ -529,7 +529,8 @@ class MainTest(unittest.TestCase):
         # the challenge round, the report and the handover, which reads the
         # report from the unit's folder.
         path = ["the argument describes new work", "the context of the unit is loaded",
-                "each issue is shaped, and the unit has its slug", "the choices are settled"]
+                "each work item is shaped, and the unit has its slug",
+                "the choices are settled"]
         status, out, _ = self.call("open")
         for label in path:
             self.assertEqual(status, 0)
@@ -609,7 +610,7 @@ class MainTest(unittest.TestCase):
         self.repo_state = CONTEXTS["a note at the earlier place"][0]
         _, out, _ = self.call("open", "--next", "yes")
         self.assertIn(move, out)
-        for argv in (["triage"], ["ask"], ["context", "--unit-kind", "items"]):
+        for argv in (["triage"], ["ask"], ["context", "--unit-kind", "tickets"]):
             _, out, _ = self.call(*argv)
             self.assertNotIn(move, out)
 

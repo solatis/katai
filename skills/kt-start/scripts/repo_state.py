@@ -88,8 +88,8 @@ OPEN_PR_LIMIT = 50
 # GitHub's search returns at most 1000 results.
 SEARCH_LIMIT = 1000
 
-# An item key of a tracker, such as "ABC-123", in a branch name or a title.
-ITEM_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2,})-[0-9]+")
+# A ticket key of a tracker, such as "ABC-123", in a branch name or a title.
+TICKET_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2,})-[0-9]+")
 
 PLAN_KEYS = ("Status", "Ticket", "Branch", "Base")
 # A plan's header lines come first in the file, so a key further down is text.
@@ -101,7 +101,7 @@ NOTE_PATH = os.path.join(".katai", "AGENTS.md")
 EARLIER_NOTE_PATH = os.path.join(".claude", "AGENTS.md")
 RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
 # The seed report is `seed.md` at the top of a unit's folder, and a plan is
-# `<issue>-plan.md` beside it.
+# `<work-item>-plan.md` beside it.
 PLAN_SUFFIX = "-plan.md"
 SEED_FILE = "seed.md"
 # The final statuses of a plan and of a seed report, copies of the merge's
@@ -361,8 +361,8 @@ def recent_lines(prs):
 
 
 def key_forms(text):
-    """Return the item key forms in a text, such as {"ABC-<n>"} for "ABC-12 fix the parser"."""
-    return {m.group(1) + "-<n>" for m in ITEM_KEY.finditer(text)}
+    """Return the ticket key forms in a text, such as {"ABC-<n>"} for "ABC-12 fix the parser"."""
+    return {m.group(1) + "-<n>" for m in TICKET_KEY.finditer(text)}
 
 
 def common_key_form(texts):
@@ -374,8 +374,8 @@ def common_key_form(texts):
     return "%s %d/%d" % (form, n, len(texts))
 
 
-def format_item_keys(prs):
-    return "item keys: branches %s, titles %s" % (
+def format_ticket_keys(prs):
+    return "ticket keys: branches %s, titles %s" % (
         common_key_form([printable(p.get("headRefName") or "") for p in prs]),
         common_key_form([printable(p.get("title") or "") for p in prs]))
 
@@ -1186,9 +1186,9 @@ def history_lines(merged):
     return [format_merge(prs), format_merge_style(prs)] + recent_lines(prs)
 
 
-def item_keys_line(merged):
+def ticket_keys_line(merged):
     prs, reason = merged
-    return unknown("item keys", reason) if prs is None else format_item_keys(prs)
+    return unknown("ticket keys", reason) if prs is None else format_ticket_keys(prs)
 
 
 def label_values(lines):
@@ -1204,7 +1204,7 @@ def label_values(lines):
 
 def counted_against(plan_base, base):
     """Return the ref that the commits of a plan's branch are counted
-    against: origin's base, or the local branch of the issue it stacks on,
+    against: origin's base, or the local branch of the work item it stacks on,
     which may not be pushed."""
     if plan_base == base:
         return "refs/remotes/origin/" + base
@@ -1302,7 +1302,7 @@ def read_repo_state(call, pool, checkout, github, home, since):
                 read_sync(call, base, fetched)]
              + tree + history_lines(merged.result()) + [read_ci(checkout.top, merged.result())]
              + tracker.result()
-             + [item_keys_line(merged.result()),
+             + [ticket_keys_line(merged.result()),
                 read_release_candidates(call, pool, base, heads.result(), since), approvals]
              + docs + [note_line(note)]
              + [unknown(label, reason) for label, reason in

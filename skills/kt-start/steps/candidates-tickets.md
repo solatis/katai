@@ -1,4 +1,4 @@
-## Existing items
+## Existing tickets
 
 The candidates are existing items: the next items of a work list the
 instruction files name, then the owner's unstarted items that name this

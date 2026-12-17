@@ -37,10 +37,10 @@ so that no later unit asks it again.
   The recommendation is the most frequent approver, and "nobody" is a
   choice. Where the value shows no approver, there is no reviewer and nothing
   is asked.
-- How items are made, where `item keys:` shows another tracker's keys and
+- How items are made, where `ticket keys:` shows another tracker's keys and
   no skill covers that tracker. The choices are "the owner makes each item
   and gives its key at the plan stage" and "no item, the plan is the item",
-  and the recommendation follows the counts in the `item keys:` value.
+  and the recommendation follows the counts in the `ticket keys:` value.
 - The forms of names, where only the `recent:` values give them ("Names"). The choices are the form that history shows and
   the default form.
 - The pull request body, where no source of the list in "Branches and

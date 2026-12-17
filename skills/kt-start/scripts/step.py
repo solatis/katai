@@ -103,11 +103,11 @@ def slug_of(plan):
     return plan["file"][: -len(PLAN_SUFFIX)]
 
 
-def item_of(plan):
-    """Return the item that a command names for a plan: its item without the
-    word `existing`, or the plan's slug where it has none."""
-    item = (plan.get("Ticket") or "none").replace(" existing", "")
-    return slug_of(plan) if item == "none" else item
+def ticket_of(plan):
+    """Return the ticket that a command names for a plan: its ticket without
+    the word `existing`, or the plan's slug where it has none."""
+    ticket = (plan.get("Ticket") or "none").replace(" existing", "")
+    return slug_of(plan) if ticket == "none" else ticket
 
 
 def unit_of_plan(plan):
@@ -132,16 +132,16 @@ RED = ("FAILURE", "ERROR")
 
 
 def stage_of(plan, branches, pulls, waiting):
-    """Return the stage that an issue in flight is at, and the command the
+    """Return the stage that a work item in flight is at, and the command the
     owner types next, from its plan, its branch, its pull request and the
     units that wait for their postmortem."""
-    # The cases are the stages of an issue in flight, and the first that
+    # The cases are the stages of a work item in flight, and the first that
     # applies returns. The draft plan comes first, the merged pull request
     # before the reviewed plan, and the reviewed plan before the open pull
     # request, for the reasons in the notes at each. A reviewed plan waits
     # for the postmortem where its unit's record reads `waiting`, and else
     # for the merge.
-    item = item_of(plan)
+    ticket = ticket_of(plan)
     # A draft plan comes first, because no branch is cut before its plan is
     # approved.
     if plan.get("Status") == "draft":
@@ -156,10 +156,10 @@ def stage_of(plan, branches, pulls, waiting):
     # A merged pull request comes before the commit count, because its
     # branch still holds commits and would read as partly landed.
     if branch and branch["state"] == "merged":
-        return "merged outside the stages", "kt-merge %s, which runs what is left" % item
-    # Its issue waits for the postmortem or the merge, also with a closed
+        return "merged outside the stages", "kt-merge %s, which runs what is left" % ticket
+    # Its work item waits for the postmortem or the merge, also with a closed
     # pull request, which the merge reports. A red head, red before or after
-    # the approval, takes the issue back to the build, which starts it at its
+    # the approval, takes the work item back to the build, which starts it at its
     # CI.
     if plan.get("Status") == "reviewed" and not (pull and pull["checks"] in RED):
         # Without the waiting records, nothing tells the two stages apart.
@@ -174,21 +174,21 @@ def stage_of(plan, branches, pulls, waiting):
         if unit_of_plan(plan) in waiting:
             return ("postmortem, the build review approved",
                     "kt-postmortem %s" % unit_of_plan(plan))
-        return "merge, the build review approved", "kt-merge %s" % item
+        return "merge, the build review approved", "kt-merge %s" % ticket
     # A plan that reaches this case with an open pull request is not reviewed,
     # or its head ended red, so the pull request waits for the build's checks
     # and review.
     if pull:
         return ("build, checks and review",
-                "kt-build %s, which resumes at the checks and reviews" % item)
+                "kt-build %s, which resumes at the checks and reviews" % ticket)
     # A count that could not be read counts as no commits.
     if branch and branch["commits"]:
-        return "build, partly landed", "the owner decides; kt-build stops for that issue"
-    return "build waits", "kt-build %s" % item
+        return "build, partly landed", "the owner decides; kt-build stops for that work item"
+    return "build waits", "kt-build %s" % ticket
 
 
 def in_flight(repo_state):
-    """Return one entry per issue in flight: each plan with its stage, each
+    """Return one entry per work item in flight: each plan with its stage, each
     seed report that no plan names, each open pull request that no plan
     names, and each unit that waits for its postmortem and has no plan
     left."""
@@ -220,7 +220,7 @@ def in_flight(repo_state):
 def leftovers(repo_state):
     """Return one line per kind of leftover, with its count and its names.
 
-    Whether a plan's item is closed is not read here, and the step's text has
+    Whether a plan's ticket is closed is not read here, and the step's text has
     the session read it.
     """
     lines = []
@@ -297,10 +297,10 @@ def project_templates(repo_state, run_state):
 
 
 def context_templates(repo_state, run_state):
-    """Return the templates of the context step: the read of the items only
-    where the session reported items, and the rules of the tracker."""
-    items = ["context-items"] if run_state.get("unit_kind") == "items" else []
-    return with_note_move(items + ["context", "tracker"], repo_state, run_state)
+    """Return the templates of the context step: the read of the tickets only
+    where the session reported tickets, and the rules of the tracker."""
+    tickets = ["context-tickets"] if run_state.get("unit_kind") == "tickets" else []
+    return with_note_move(tickets + ["context", "tracker"], repo_state, run_state)
 
 
 def has_open_milestone(repo_state):
@@ -310,18 +310,18 @@ def has_open_milestone(repo_state):
 
 def candidates_templates(repo_state, run_state):
     """Return the templates of the step that finds candidates: the goals of an
-    open milestone, or existing items."""
+    open milestone, or existing tickets."""
     # One open milestone or more means that the candidates are cut from its
-    # goals, unless the session reported that they are existing items, as
+    # goals, unless the session reported that they are existing tickets, as
     # after the last open milestone closed or after the owner named a list.
-    goals = has_open_milestone(repo_state) and run_state.get("source") != "items"
-    source = "candidates-milestones" if goals else "candidates-items"
+    goals = has_open_milestone(repo_state) and run_state.get("source") != "tickets"
+    source = "candidates-milestones" if goals else "candidates-tickets"
     return with_note_move(["candidates", source, "tracker"], repo_state, run_state)
 
 
 def triage_templates(repo_state, run_state):
     """Return "Check and cut" for candidates cut from goals, whose context
-    the session loaded, and "Triage" for existing items."""
+    the session loaded, and "Triage" for existing tickets."""
     return ["check-and-cut"] if run_state.get("unit_kind") == "candidates" else ["triage"]
 
 
@@ -462,7 +462,7 @@ def handover_values(repo_state, run_state):
     report = os.path.join(values["unit_folder"], SEED_FILE)
     script = plan_script(run_state["script"])
     return {**values, "checkout": labelled(repo_state, "checkout"), "seed_report": report,
-            "issues": written_work_items(report),
+            "work_items": written_work_items(report),
             "handover_tools": handover_tools.tools_entry(repo_state.handover_tools),
             "plan_script": script, "resolved_plan_script": os.path.normpath(script)}
 
@@ -488,7 +488,7 @@ def position(plan, repo_state):
 
 
 def resume_values(repo_state, run_state):
-    """Return the position and the next command of each issue in flight, as
+    """Return the position and the next command of each work item in flight, as
     the lines the session shows."""
     # `in_flight` gives the plans first, in their order, and then the entries
     # that no plan names: seed reports, pull requests, and units that wait for
@@ -521,7 +521,7 @@ def project_values(repo_state, run_state):
     # then the values of history that the template `project` names.
     history = ["%s: %s" % (label, v)
                for label in ("base", "merge style", "merge", "recent", "ci",
-                             "milestones", "issues", "item keys", "release candidates",
+                             "milestones", "issues", "ticket keys", "release candidates",
                              "approvals")
                for v in repo_state.by_label.get(label, [])]
     # The command is `kt-start-next` where the run was opened with `next`, so
@@ -583,21 +583,22 @@ STEPS = {
                            "resume", ()),
             StepTransition("the argument describes new work", "context",
                            unit_kind_options("description")),
-            StepTransition("the argument names items that have not started", "context",
-                           unit_kind_options("items")),
+            StepTransition("the argument names tickets that have not started", "context",
+                           unit_kind_options("tickets")),
         )),
     "resume": StepDefinition(
         "where the work stands", fixed_templates("resume"), resume_values, (
-            StepTransition("the argument also named items that have not started", "context",
-                           unit_kind_options("items")),
+            StepTransition("the argument also named tickets that have not started", "context",
+                           unit_kind_options("tickets")),
         )),
     "candidates": StepDefinition(
         "find the candidates", candidates_templates, candidates_values, (
             StepTransition("the candidates are cut from a milestone's goals", "context",
                            unit_kind_options("candidates")),
-            StepTransition("the candidates are existing items", "triage", ()),
-            StepTransition("the last open milestone closed, so the candidates are existing items",
-                           "candidates", (Option("source", value="items", optional=False),)),
+            StepTransition("the candidates are existing tickets", "triage", ()),
+            StepTransition("the last open milestone closed, so the candidates are existing "
+                           "tickets", "candidates",
+                           (Option("source", value="tickets", optional=False),)),
             StepTransition("there is no candidate, and the owner said what to work on",
                            "context", unit_kind_options("description")),
         )),
@@ -617,16 +618,16 @@ STEPS = {
     "ask": StepDefinition(
         "ask the owner which work is next", fixed_templates("ask"), in_flight_values, (
             StepTransition("the owner picked candidates cut from goals", "shape", ()),
-            StepTransition("the owner picked existing items", "context",
-                           unit_kind_options("items")),
+            StepTransition("the owner picked existing tickets", "context",
+                           unit_kind_options("tickets")),
             StepTransition("the answer corrects where the candidates come from", "candidates",
                            # Without `--source`, the candidates come again from where the
                            # repository's milestones say.
-                           (Option("source", value="items", optional=True),)),
+                           (Option("source", value="tickets", optional=True),)),
         )),
     "shape": StepDefinition(
-        "shape each issue", fixed_templates("shape", "names"), paths_values, (
-            StepTransition("each issue is shaped, and the unit has its slug", "challenge",
+        "shape each work item", fixed_templates("shape", "names"), paths_values, (
+            StepTransition("each work item is shaped, and the unit has its slug", "challenge",
                            (UNIT,)),
         )),
     "challenge": StepDefinition(
@@ -634,7 +635,7 @@ STEPS = {
         fixed_templates("challenge", "asked-once", "how-to-ask", "branches-and-commits",
                         "facts"),
         paths_values, (
-            StepTransition("an answer gave an issue a new direction", "shape", ()),
+            StepTransition("an answer gave a work item a new direction", "shape", ()),
             StepTransition("the choices are settled", "report", ()),
         )),
     "report": StepDefinition("write the seed report", fixed_templates("report"), paths_values, (

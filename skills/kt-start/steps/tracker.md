@@ -5,7 +5,7 @@ as its tracker step ("Handing a step to a skill"). Where no skill takes
 that step, the tracker evidence of the repository state decides, in this
 order:
 
-1. Another tracker: `item keys:` shows keys such as `AB-<n>` in the branch
+1. Another tracker: `ticket keys:` shows keys such as `AB-<n>` in the branch
    names or titles of merged pull requests. Make no item yourself. How
    items are made here is a value asked once: the instruction files or the
    local note may say it, and otherwise the seed asks the owner, in the

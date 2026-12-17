@@ -11,7 +11,7 @@ The owner's message names the report's path, one line per issue with its
 number, its title and its branch, and one line per kind of leftover with its
 count and its names. The issues of the report:
 
-{{issues}}
+{{work_items}}
 
 The leftovers the step script found:
 
