@@ -612,3 +612,214 @@ pub fn parse_call<S: Stage>(
     }
     Ok(facts)
 }
+
+/// Returns step `s` where its row applies to the run, and else the first
+/// step after it, in the order of `S::STEPS`, that applies.
+/// Fails with `NotListed` where `S::STEPS` lacks `s`, and with
+/// `NoStepApplies` where no step from `s` on applies.
+fn first_applying<S: Stage>(s: S::Step, r: &Run<S>) -> Result<S::Step, TableError> {
+    let at = S::STEPS
+        .iter()
+        .position(|x| *x == s)
+        .ok_or(TableError::NotListed {
+            stage: S::NAME,
+            step: S::row(s).name,
+        })?;
+    S::STEPS[at..]
+        .iter()
+        .copied()
+        // A step whose `applies` is `None` always applies, so the search
+        // ends at the first such step.
+        .find(|x| S::row(*x).applies.is_none_or(|applies| applies(r)))
+        .ok_or(TableError::NoStepApplies {
+            stage: S::NAME,
+            from: S::row(s).name,
+        })
+}
+
+/// Returns the step that a run enters: the stage's entry, or the first step
+/// after it that applies. Fails as `first_applying` does.
+pub fn first_step<S: Stage>(r: &Run<S>) -> Result<S::Step, TableError> {
+    first_applying(S::entry(r), r)
+}
+
+/// The value of one option of an outcome's command.
+#[derive(Debug, PartialEq, Eq)]
+pub enum OptionValue {
+    /// The run's value, which the session copies into its call.
+    Filled(String),
+    /// The session fills the value in where the need is `Required`, and may
+    /// where it is `Optional`.
+    Unfilled(Need),
+}
+
+/// One option of an outcome's command: its name, its value, and the words
+/// that the session picks from, which are empty for a type without listed
+/// words.
+#[derive(Debug, PartialEq, Eq)]
+pub struct NextOption {
+    pub name: &'static str,
+    pub value: OptionValue,
+    pub choices: Vec<&'static str>,
+}
+
+/// Returns one option of a command for each option that outcome `o` shows:
+/// the value that the pick carried for a `Run` option, and the need that
+/// the outcome declares for a `Session` option. `params` are the options
+/// that the command's target accepts, and `carried` the facts that the
+/// outcome's pick carried.
+/// Fails with `NotAccepted` for an option that `params` lack.
+fn fill_options<S: Stage>(
+    o: &Outcome<S>,
+    params: &[Parameter],
+    carried: &Facts,
+) -> Result<Vec<NextOption>, TableError> {
+    let mut options = Vec::new();
+    for shown in o.shows {
+        if !params.iter().any(|p| p.key.name == shown.key.name) {
+            return Err(TableError::NotAccepted {
+                stage: S::NAME,
+                outcome: o.label,
+                option: shown.key.name,
+            });
+        }
+        let value = match shown.source {
+            Source::Session(need) => OptionValue::Unfilled(need),
+            // A `Run` option that the pick did not carry is left out. The
+            // session never fills a value that only the run knows, and a
+            // value that an earlier call left in the run does not reach the
+            // command.
+            Source::Run => match carried.text_of(shown.key.name) {
+                Some(text) => OptionValue::Filled(text),
+                None => continue,
+            },
+        };
+        options.push(NextOption {
+            name: shown.key.name,
+            value,
+            choices: (shown.key.choices)(),
+        });
+    }
+    Ok(options)
+}
+
+/// The command of one outcome that applies: its label, the step that it
+/// leads to after the skipped steps, or `open`, and its options.
+pub struct NextCommand<S: Stage> {
+    pub label: &'static str,
+    pub target: Target<S>,
+    pub options: Vec<NextOption>,
+}
+
+impl<S: Stage> fmt::Debug for NextCommand<S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NextCommand")
+            .field("label", &self.label)
+            .field("target", &self.target)
+            .field("options", &self.options)
+            .finish()
+    }
+}
+
+impl<S: Stage> PartialEq for NextCommand<S> {
+    fn eq(&self, other: &Self) -> bool {
+        self.label == other.label && self.target == other.target && self.options == other.options
+    }
+}
+
+/// Returns the command of outcome `o` for the run, or `None` where its pick
+/// leaves it out.
+/// Fails with the `TableError` of a target that `S::STEPS` lacks, of a
+/// destination from which no step applies, or of an option that the
+/// command shows and the target does not accept.
+fn next_command<S: Stage>(
+    o: &Outcome<S>,
+    r: &Run<S>,
+) -> Result<Option<NextCommand<S>>, TableError> {
+    // An outcome's command is found from its pick: the facts that it
+    // carries decide where the command leads and fill its options.
+    //
+    // 1. We ask the outcome's pick for the facts that its command carries,
+    //    and leave the outcome out where it gives none.
+    // 2. We lay those facts over the run's, so that the destination and the
+    //    skips see the run as the next call will see it. The pick comes
+    //    first, because a computed destination and a skip read the facts
+    //    that the outcome carries, such as the issue that it is for.
+    // 3. We find the target: `open`, or the destination's step with each
+    //    step that does not apply passed.
+    // 4. We give each option that the command shows the value that the pick
+    //    carries or the need that the outcome declares, against the options
+    //    that the target accepts.
+
+    // 1. ask the pick
+    let Some(carried) = (o.pick)(r) else {
+        return Ok(None);
+    };
+
+    // 2. lay the facts over the run's
+    let facts = r.facts.clone().with_call(carried.clone());
+    let next = Run {
+        situation: r.situation,
+        facts: &facts,
+        capabilities: r.capabilities,
+    };
+
+    // 3. find the target
+    let target = match o.to {
+        Destination::Open => Target::Open,
+        Destination::Fixed(s) => Target::Step(first_applying(s, &next)?),
+        Destination::Computed(to) => Target::Step(first_applying(to(&next), &next)?),
+    };
+
+    // 4. fill the options
+    let options = fill_options(o, params_of(target), &carried)?;
+    Ok(Some(NextCommand {
+        label: o.label,
+        target,
+        options,
+    }))
+}
+
+/// What the table answers for a step: its title, the names of its parts in
+/// order, and the command of each outcome that applies.
+pub struct StepContent<S: Stage> {
+    pub title: &'static str,
+    pub parts: Vec<&'static str>,
+    pub next: Vec<NextCommand<S>>,
+}
+
+impl<S: Stage> fmt::Debug for StepContent<S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StepContent")
+            .field("title", &self.title)
+            .field("parts", &self.parts)
+            .field("next", &self.next)
+            .finish()
+    }
+}
+
+impl<S: Stage> PartialEq for StepContent<S> {
+    fn eq(&self, other: &Self) -> bool {
+        self.title == other.title && self.parts == other.parts && self.next == other.next
+    }
+}
+
+/// Returns what step `s` takes for the run: its title, the parts that its
+/// row gives for the facts and the capabilities, and the command of each
+/// outcome that applies.
+/// Fails with the first `TableError` of an outcome.
+pub fn content<S: Stage>(s: S::Step, r: &Run<S>) -> Result<StepContent<S>, TableError> {
+    let row = S::row(s);
+    let next = row
+        .outcomes
+        .iter()
+        // An outcome whose pick leaves it out gives no command, and the
+        // first error of an outcome ends the answer.
+        .filter_map(|o| next_command(o, r).transpose())
+        .collect::<Result<_, _>>()?;
+    Ok(StepContent {
+        title: row.title,
+        parts: (row.parts)(r),
+        next,
+    })
+}
