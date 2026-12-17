@@ -4,7 +4,9 @@ Read this before you give a thing a name, in code or in a plan.
 
 A name crosses the system when something outside its own file refers to it:
 another file of the repository, code outside the repository, a command
-line, a stored file or a document. A name of any kind can do so: a type, a
+line, a stored file or a document. A plan decides this from its
+design: a name crosses the system where the design has something outside
+the name's file refer to it. A name of any kind can do so: a type, a
 case of an enum, a constructor, a constant, a field, a function, an option
 of a command, a key of a stored file, a module, a file, or a term that a
 document defines. Rule 1 holds for each name that crosses the system, and
@@ -72,8 +74,8 @@ calls, is not held to rule 1.
    same thing and rule 1 gives another, the change keeps the tree's name
    and asks the owner whether the thing is renamed everywhere. The owner's
    answer to a design question settles the design. It settles a name only
-   where the question put that name to the owner, and a name that the
-   example of a question shows is not chosen by the answer. A new thing
+   where the question put that name to the owner, and a name that a
+   question uses only in an example is not chosen by the answer. A new thing
    gets the name that rule 1 gives it, also where a name of the tree stands
    in its way. The change then renames what the tree has,
    so that the names read as if both things had been there from the start:

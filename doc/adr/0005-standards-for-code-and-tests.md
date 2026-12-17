@@ -87,8 +87,8 @@ Three checks carry the two standards:
 In checks 2 and 3, the answer of the code audit lists each new name that
 crosses the system, with the kind of thing it names, the field's term for
 that kind and a verdict (owner, 2026-12-17). The message that shows a plan
-for review opens each plan with its new names, each with what it stands for
-and why the word was chosen (owner, 2026-12-17).
+for review lists the plan's new names before its decisions, each with what
+it stands for and why the word was chosen (owner, 2026-12-17).
 
 How a language spells a rule, such as the library that draws inputs, is read
 from the tree. The facts of one repository, such as how a live system
@@ -162,9 +162,9 @@ place before it is checked again.
 A build runs two more audits, and a plan stage two. Each reads one or two
 rule files and the lines of one change. The answer of each code audit is
 longer by one line per new name that crosses the system, and each plan
-review by one line per new concept. Nothing forces the
-audit to write its list, and a missing list shows only to who reads the saved
-answer.
+review by one line per new name, with a type and its cases on one line. No
+script checks that the audit wrote
+its list, and a missing list shows only to who reads the saved answer.
 
 The form check cannot tell whether a named kind is the right one. That is
 for the audits, the attack of record 0006 and the owner.

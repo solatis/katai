@@ -57,9 +57,9 @@ audit then also holds each test against its entry in the plan's Tests part.
 Both carry `--lines` in every repository, because code and tests are held only
 to what a change adds or rewrites. Save each report verbatim. The report of
 the code audit lists under `New names` each new name that crosses the system,
-and a name that it marks `finding` has a row under `Code`. A name that it
-marks `no row` is one that the plan did not name, and it is a question to the
-owner. Close each row
+and a name that it marks `finding` has a row under `Code`. Where the change
+has a plan, a name that it marks `no row` has no row in the plan's Rationale,
+and it is a question to the owner. Close each row
 in one of three ways: a commit that changes the code or the test, a question
 to the owner, or a decline with its reason. A row about a line the change did
 not add or rewrite is declined as outside the change.

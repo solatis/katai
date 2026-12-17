@@ -23,10 +23,10 @@ issue delivers or in what it costs. Also ask each entry of the Open
 questions whose choice is not yours to make, whatever you would pick: a
 question the owner deferred to the planning, a choice that contradicts a
 decision the owner settled, and a rule conflict. Every other choice is a
-Rationale row of its plan marked `proposal`, which the review shows under
-"Proposed here:", or under "New names:" where it is the row of a new name
-that crosses the system, and the approval settles. An answer that leaves the choice
-to you also becomes such a row. Send the questions one round per subject,
+Rationale row of its plan marked `proposal`, which the approval settles. The
+review shows such a row under "Proposed here:", or under "New names:" where
+it is the row of a new name that crosses the system. An answer that leaves
+the choice to you also becomes such a row. Send the questions one round per subject,
 in the form that "Asking and reviews" in the frame gives, and end your turn
 until the answers come.
 
