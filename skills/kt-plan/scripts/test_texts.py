@@ -1,5 +1,5 @@
-"""Tests of the texts of `kt-plan` against the table of steps and against the
-texts of the clone that they rest on."""
+"""Tests of the texts of `kt-plan` against the stage's definition and against
+the texts of the clone that they rest on."""
 
 import contextlib
 import importlib.util
@@ -15,13 +15,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import attack_task  # noqa: E402
 import state  # noqa: E402
 import step  # noqa: E402
-from test_step import SITUATIONS  # noqa: E402
+from test_step import CONTEXTS  # noqa: E402
 
 # The report text of the seed, which says which sections a seed report holds.
 REPORT_TEXT = os.path.join(os.path.dirname(step.SKILL), "kt-start", "steps", "report.md")
 
 
-def load_state(skill):
+def load_repo_state(skill):
     """Return the module `state.py` of another stage's scripts folder, under
     a name of its own, because this folder holds a `state` module too."""
     path = os.path.join(os.path.dirname(step.SKILL), skill, "scripts", "state.py")
@@ -43,34 +43,34 @@ def write_models(home):
 
 
 class StepTextsTest(unittest.TestCase):
-    # The table of steps is checked against the files of `steps/` on disk,
+    # The stage's definition is checked against the files of `steps/` on disk,
     # where a missing file would otherwise show only when a session reaches
     # that step.
     def setUp(self):
         self.texts = step.read_texts(step.STEPS_FOLDER)
 
-    def test_every_step_fills_in_every_state(self):
-        for situation, (state, facts) in SITUATIONS.items():
-            facts = {**facts, "unit": "u"}
+    def test_every_step_fills_in_every_context(self):
+        for context, (repo_state, run_state) in CONTEXTS.items():
+            run_state = {**run_state, "unit": "u"}
             # A step that a run has no use for is never printed in it.
-            for name in {step.next_step(n, state, facts) for n in step.STEPS}:
+            for name in {step.first_enabled(n, repo_state, run_state) for n in step.STEPS}:
                 # The step `handover` prints only where the approval set the
                 # unit's plans to approved, and the step reads only the
                 # unit, the file, the path and the status of each plan in
-                # `state.plans`.
-                shown = (state._replace(plans=[{"unit": "u", "file": "a-plan.md",
-                                                "path": "/h/units/0001-u/a-plan.md",
-                                                "Status": "approved"}])
-                         if name == "handover" else state)
-                with self.subTest(situation=situation, step=name):
-                    self.assertTrue(step.render_step(name, shown, facts, self.texts, "s.py"))
+                # `repo_state.plans`.
+                shown = (repo_state._replace(plans=[{"unit": "u", "file": "a-plan.md",
+                                                     "path": "/h/units/0001-u/a-plan.md",
+                                                     "Status": "approved"}])
+                         if name == "handover" else repo_state)
+                with self.subTest(context=context, step=name):
+                    self.assertTrue(step.render_step(name, shown, run_state, self.texts, "s.py"))
 
-    def test_every_file_of_steps_is_a_part_of_some_step(self):
+    def test_every_file_of_steps_is_a_template_of_some_step(self):
         used = {"frame"}
-        for state, facts in SITUATIONS.values():
+        for repo_state, run_state in CONTEXTS.values():
             for name, s in step.STEPS.items():
-                if step.next_step(name, state, facts) == name:
-                    used |= set(s.parts(state, {**facts, "unit": "u"}))
+                if step.first_enabled(name, repo_state, run_state) == name:
+                    used |= set(s.templates(repo_state, {**run_state, "unit": "u"}))
         self.assertEqual(set(self.texts) - used, set())
 
     def test_no_text_names_a_plugin_skill_or_a_path_variable(self):
@@ -100,7 +100,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
         # The seed is the home of these names, because it claims the unit's
         # folder and writes its report there. The stages share no code, so
         # the plan stage keeps copies, which must equal the seed's.
-        kt_start = load_state("kt-start")
+        kt_start = load_repo_state("kt-start")
         for name in ("SEED_FILE", "UNITS_FOLDER"):
             with self.subTest(name):
                 self.assertEqual(getattr(state, name), getattr(kt_start, name))
@@ -109,7 +109,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
     def test_the_merged_status_equals_the_merges(self):
         # The merge writes `merged` into a plan, so it is the home of the
         # status, and this stage reads a plan that holds it as gone.
-        self.assertEqual(state.MERGED_STATUS, load_state("kt-merge").MERGED_STATUS)
+        self.assertEqual(state.MERGED_STATUS, load_repo_state("kt-merge").MERGED_STATUS)
 
     def test_the_report_text_of_kt_start_holds_what_the_reader_looks_for(self):
         with open(REPORT_TEXT) as f:

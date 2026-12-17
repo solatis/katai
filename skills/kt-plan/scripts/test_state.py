@@ -229,7 +229,7 @@ class ReadPlansTest(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("git"), "git is not on PATH")
-class ReadStateTest(unittest.TestCase):
+class ReadRepoStateTest(unittest.TestCase):
     # git runs for real in repositories that the test creates and removes,
     # behind an origin that a local bare repository serves. Each test gets a
     # clone with one commit on `main`, and a home folder of its own.
@@ -258,7 +258,7 @@ class ReadStateTest(unittest.TestCase):
             f.write(text)
 
     def read(self):
-        return state.state_or_stop(self.work, self.home, TODAY, FakeGh().execute)
+        return state.repo_state_or_stop(self.work, self.home, TODAY, FakeGh().execute)
 
     def test_the_read_holds_the_handover_tools_of_the_manifest(self):
         folder = os.path.join(self.home, ".local", "state", "katai")

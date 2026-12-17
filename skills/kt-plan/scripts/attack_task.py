@@ -25,8 +25,8 @@ import os
 import sys
 
 # `fill`, `StepError` and `STANDARDS` come from the step script and
-# `section_lines` from the read of the state, `state.py`, both in this
-# folder, so that the skill holds each once.
+# `section_lines` from the read of the repository state, `state.py`, both in
+# this folder, so that the skill holds each once.
 from state import section_lines
 from step import STANDARDS, StepError, fill
 

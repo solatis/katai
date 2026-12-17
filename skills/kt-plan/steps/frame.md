@@ -2,9 +2,10 @@
 
 This text holds what every step of this stage rests on. It is printed once,
 above the first step of a run. The step script prints each step with the
-values it read, and each step ends with the command of each way it can end.
-Run the command of the way the step ended, and nothing else decides the next
-step.
+values of the repository state, which is what the step script read from git,
+GitHub and katai's folders. Each step ends with its transitions, and a
+transition is the command of one way the step can end. Run the command of the
+way the step ended, and nothing else decides the next step.
 
 The checkout is {{checkout}}, the repository is {{github}}, and it is
 {{owner}}: `own` where the repository is the owner's, `shared` where it
@@ -54,9 +55,9 @@ tracker items, writes plans in the unit's folder and writes down the values
 the owner answers here. It changes no tracked file, creates no branch and
 makes no commit.
 
-The unit folders and GitHub are the state. The conversation is no source of
-state, so the stage runs the same in a cleared session, from any checkout
-and from a linked worktree.
+The repository state comes from the unit folders and GitHub, and never from
+the conversation, so the stage runs the same in a cleared session, from any
+checkout and from a linked worktree.
 
 A chat message ("go", "ok", "yes", "proceed") opens no stage, whatever its
 wording: it answers a question inside this stage, or it is a remark on what

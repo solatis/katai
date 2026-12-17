@@ -57,7 +57,7 @@ delivers, then five labeled lists, in this order.
 - "Where:" the values of `Item:`, `Lands on:`, `Reviewer:`, `Steps:` and the
   merge style. Those that the local note or an instruction file holds share
   one line, "as recorded". Each other value gets a line with its source: a
-  value the step script read or the covering skill. A wrong value meets the
+  value of the repository state or the covering skill. A wrong value meets the
   owner here, before any code. Below them, each sentence that the step
   which writes down the owner's answers wrote, with where it went.
 

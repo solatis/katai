@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Read what the plan stage of a katai unit acts on, for the step script of `kt-plan`.
+"""Read the repository state of the plan stage, for the step script of `kt-plan`.
 
-The values come from git, from GitHub through `gh`, and from the
-repository's unit folders. `state_or_stop` returns them as a State, or a
-Stop where the stage cannot run here: a folder that is no repository of its
-own, a bare main checkout, an origin on no GitHub host, or a failure of the
-read itself. The read changes no file and runs no `git fetch`, because the
-plan stage cuts no branch. It keeps the text that GitHub returns, such as
-titles and branch names, as data that it never runs.
+The repository state is what the plan stage acts on: values from git, from
+GitHub through `gh`, and from the repository's unit folders.
+`repo_state_or_stop` returns it as a RepoState, or a Stop where the stage
+cannot run here: a folder that is no repository of its own, a bare main
+checkout, an origin on no GitHub host, or a failure of the read itself. The
+read changes no file and runs no `git fetch`, because the plan stage cuts no
+branch. It keeps the text that GitHub returns, such as titles and branch
+names, as data that it never runs.
 
 Once it knows the repository's GitHub host, the read runs each `gh` call for
 the repository's data side by side, and gives each of them CALL_SECONDS. A
@@ -37,8 +38,9 @@ import handover_tools  # noqa: E402
 NO_REPOSITORY = "no repository of its own"
 BARE_MAIN = "no main checkout (bare)"
 NO_GITHUB = "no GitHub origin"
-# The label of the reason a stage stops on when the read itself fails.
-FAILURE = "state"
+# The label of the reason a stage stops on when the read itself fails, so the
+# line reads `repository state: unknown (<reason>)`.
+FAILURE = "repository state"
 # One call of git or GitHub may take this long, and a call that takes longer
 # is cut off and its value is unknown. No load-time limit of an agent bounds
 # the whole read, because the step script runs as a command of its own.
@@ -123,7 +125,7 @@ Note = namedtuple("Note", "path excluded")
 # Why the stage cannot run here: the stop line of the read, or the reason the
 # read itself failed. It holds no other value, because none was read.
 Stop = namedtuple("Stop", "reason")
-# What the plan stage decides on.
+# The repository state of the plan stage, which is what it decides on.
 # - by_label maps a label, such as "units" or "item keys", to its values in
 #   the order they were read.
 # - plans holds one mapping per plan with its unit, its file, its path and
@@ -135,7 +137,7 @@ Stop = namedtuple("Stop", "reason")
 #   and reads no value from it.
 # - handover_tools maps each installed agent whose install recorded a
 #   handover tool to that tool.
-State = namedtuple("State", "by_label plans seed_reports note handover_tools")
+RepoState = namedtuple("RepoState", "by_label plans seed_reports note handover_tools")
 
 
 # ---------------------------------------------------------------------------
@@ -704,7 +706,7 @@ def read_note(call, checkout):
 
 
 # ---------------------------------------------------------------------------
-# The State
+# The RepoState
 # ---------------------------------------------------------------------------
 
 def owner_line(login, repo):
@@ -731,8 +733,9 @@ def label_values(lines):
     return values
 
 
-def read_state(call, pool, checkout, github, home, since):
-    """Read what the plan stage acts on and return it as a State.
+def read_repo_state(call, pool, checkout, github, home, since):
+    """Read the repository state of the plan stage and return it as a
+    RepoState.
 
     github is (host, "owner/repo") of origin.
     """
@@ -754,14 +757,15 @@ def read_state(call, pool, checkout, github, home, since):
                 format_root_agents(read_file(os.path.join(checkout.top, "AGENTS.md"))),
                 note_line(note)]
              + ([unknown("plan", plans_reason)] if plans_reason else []))
-    # A manifest of another shape raises HandoverError, which `state_or_stop`
-    # turns into a Stop whose reason names the manifest's path.
+    # A manifest of another shape raises HandoverError, which
+    # `repo_state_or_stop` turns into a Stop whose reason names the manifest's
+    # path.
     tools = handover_tools.read_handover_tools(home)
-    return State(label_values(lines), plans, seed_reports, note, tools)
+    return RepoState(label_values(lines), plans, seed_reports, note, tools)
 
 
-def state_or_stop(cwd, home, today, execute=run):
-    """Return the State of the repository that cwd is in, or the Stop that
+def repo_state_or_stop(cwd, home, today, execute=run):
+    """Return the RepoState of the repository that cwd is in, or the Stop that
     says why the stage cannot run or the read failed."""
     try:
         checkout, stop = read_checkout(runner(cwd, execute=execute), home)
@@ -773,18 +777,18 @@ def state_or_stop(cwd, home, today, execute=run):
         call = runner(cwd, host=github[0], execute=execute)
         # One worker per call of GitHub that runs side by side.
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-            return read_state(call, pool, checkout, github, home, since_date(today))
+            return read_repo_state(call, pool, checkout, github, home, since_date(today))
     # The stage prints the reason as its one step, where a traceback would
     # reach the model as text to act on.
     except Exception as e:
         return Stop(failure("%s: %s" % (type(e).__name__, e)))
 
 
-def to_json(state):
-    """Return the State as a mapping that `json` can write."""
-    return {**state._asdict(), "note": state.note._asdict()}
+def to_json(repo_state):
+    """Return the RepoState as a mapping that `json` can write."""
+    return {**repo_state._asdict(), "note": repo_state.note._asdict()}
 
 
 def from_json(data):
-    """Return the State that `to_json` wrote."""
-    return State(**{**data, "note": Note(**data["note"])})
+    """Return the RepoState that `to_json` wrote."""
+    return RepoState(**{**data, "note": Note(**data["note"])})
