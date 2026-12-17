@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Read what the seed of a katai unit acts on, for the step script of `kt-start`.
 
-The values come from git, from GitHub through `gh`, from the repository's
-unit folders, from the local note, and from katai's manifest and the user's
-file of models. `state_or_stop` returns them as a
-State, or a Stop where the stage cannot run here: a folder that is no
-repository of its own, a bare main checkout, an origin on no GitHub host, or
-a failure of the read itself. The read changes no file of the checkout and
-writes nothing into katai's folders. Its one write is the `git fetch` of
-origin, which brings origin's commits and moves the remote-tracking
-branches. It keeps the text that GitHub returns, such as titles and branch
-names, as data that it never runs.
+The repository state is what the seed acts on: values from git, from GitHub
+through `gh`, from the repository's unit folders, from the local note, and
+from katai's manifest and the user's file of models. `repo_state_or_stop`
+returns it as a RepoState, or a Stop where the stage cannot run here: a
+folder that is no repository of its own, a bare main checkout, an origin on
+no GitHub host, or a failure of the read itself. The read changes no file of
+the checkout and writes nothing into katai's folders. Its one write is the
+`git fetch` of origin, which brings origin's commits and moves the
+remote-tracking branches. It keeps the text that GitHub returns, such as
+titles and branch names, as data that it never runs.
 
 Once it knows the repository's GitHub host, the read runs `git fetch` and
 each `gh` call for the repository's data side by side, and gives each of
@@ -42,8 +42,9 @@ import role_models  # noqa: E402
 NO_REPOSITORY = "no repository of its own"
 BARE_MAIN = "no main checkout (bare)"
 NO_GITHUB = "no GitHub origin"
-# The label of the reason a stage stops on when the read itself fails.
-FAILURE = "state"
+# The label of the reason a stage stops on when the read itself fails, so the
+# line reads `repository state: unknown (<reason>)`.
+FAILURE = "repository state"
 
 # One call of git or GitHub may take this long, and a call that takes longer
 # is cut off and its value is unknown. No load-time limit of an agent bounds
@@ -144,7 +145,8 @@ Worktree = namedtuple("Worktree", "path branch bare")
 # Why the stage cannot run here: the stop line of the read, or the reason the
 # read itself failed. It holds no other value, because none was read.
 Stop = namedtuple("Stop", "reason")
-# What the seed decides on, apart from the values it shows.
+# The repository state of the seed: what it decides on, apart from the values
+# it shows.
 # - by_label maps a label, such as "base" or "recent", to its values in the
 #   order they were read.
 # - plans holds one mapping per plan in flight with its unit, its file, its
@@ -167,8 +169,8 @@ Stop = namedtuple("Stop", "reason")
 # - waiting holds the units whose record reads `Status: waiting`, in the
 #   order of their folders. It is None where the units folder could not be
 #   read.
-State = namedtuple("State", "by_label plans seed_reports branches pulls note model_lines"
-                   " roles_without_model handover_tools waiting")
+RepoState = namedtuple("RepoState", "by_label plans seed_reports branches pulls note model_lines"
+                       " roles_without_model handover_tools waiting")
 # The roles in which the seed's scouts run.
 SCOUT_ROLES = ("explore", "trace")
 
@@ -1163,7 +1165,7 @@ def read_note(call, checkout):
 
 
 # ---------------------------------------------------------------------------
-# The State
+# The repository state
 # ---------------------------------------------------------------------------
 
 def owner_line(login, repo):
@@ -1244,8 +1246,8 @@ def held_and_gone(plans, local_branches, worktrees):
     return held, gone
 
 
-def read_state(call, pool, checkout, github, home, since):
-    """Read everything the seed acts on and return it as a State.
+def read_repo_state(call, pool, checkout, github, home, since):
+    """Read the repository state of the seed and return it as a RepoState.
 
     github is (host, "owner/repo") of origin. The network calls start first
     and run side by side, and the local reads run while they wait.
@@ -1268,7 +1270,7 @@ def read_state(call, pool, checkout, github, home, since):
     docs = read_docs(call, checkout.top)
     note = read_note(call, checkout)
     # A file of models that cannot be read raises RoleError, which
-    # `state_or_stop` turns into a Stop with the file's path, because the
+    # `repo_state_or_stop` turns into a Stop with the file's path, because the
     # scouts and the step `models` both need the file.
     installs, user_models = role_models.read_models(home)
     model_lines, unset = scout_models(installs, user_models)
@@ -1306,12 +1308,12 @@ def read_state(call, pool, checkout, github, home, since):
                 (("branch", branches_reason), ("plan", plans_reason),
                  ("pull request", mine_reason), ("waiting records", waiting_reason))
                 if reason])
-    return State(label_values(lines), plans, seed_reports, branches, pulls, note, model_lines,
-                 unset, tools, waiting)
+    return RepoState(label_values(lines), plans, seed_reports, branches, pulls, note, model_lines,
+                     unset, tools, waiting)
 
 
-def state_or_stop(cwd, home, today, execute=run):
-    """Return the State of the repository that cwd is in, or a Stop where the stage cannot run.
+def repo_state_or_stop(cwd, home, today, execute=run):
+    """Return the RepoState of the repository that cwd is in, or a Stop where the stage cannot run.
 
     A failure of the read itself is a Stop too, with its reason. The calls
     after the origin is known run with its host, as runner says.
@@ -1325,18 +1327,18 @@ def state_or_stop(cwd, home, today, execute=run):
             return Stop(NO_GITHUB)
         call = runner(cwd, host=github[0], execute=execute)
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-            return read_state(call, pool, checkout, github, home, since_date(today))
+            return read_repo_state(call, pool, checkout, github, home, since_date(today))
     # The stage prints the reason as its one step, where a traceback would
     # reach the model as text to act on.
     except Exception as e:
         return Stop(failure("%s: %s" % (type(e).__name__, e)))
 
 
-def to_json(state):
-    """Return the State as a mapping that `json` can write."""
-    return {**state._asdict(), "note": state.note._asdict()}
+def to_json(repo_state):
+    """Return the RepoState as a mapping that `json` can write."""
+    return {**repo_state._asdict(), "note": repo_state.note._asdict()}
 
 
 def from_json(data):
-    """Return the State that `to_json` wrote."""
-    return State(**{**data, "note": Note(**data["note"])})
+    """Return the RepoState that `to_json` wrote."""
+    return RepoState(**{**data, "note": Note(**data["note"])})

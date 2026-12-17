@@ -74,7 +74,7 @@ class FakeGh:
 
 
 @unittest.skipUnless(shutil.which("git"), "git is not on PATH")
-class ReadStateTest(unittest.TestCase):
+class ReadRepoStateTest(unittest.TestCase):
     # git runs for real. Each test gets a bare repository that answers the
     # GitHub address, a clone of it with one commit on `main`, and a home
     # folder of its own.
@@ -107,7 +107,7 @@ class ReadStateTest(unittest.TestCase):
             f.write(text)
 
     def read(self, cwd):
-        return state.state_or_stop(cwd, self.home, TODAY, FakeGh().execute)
+        return state.repo_state_or_stop(cwd, self.home, TODAY, FakeGh().execute)
 
     def test_the_note_of_a_linked_worktree_is_the_main_checkout_s(self):
         self.write(os.path.join(self.work, ".katai", "AGENTS.md"), "a note\n")

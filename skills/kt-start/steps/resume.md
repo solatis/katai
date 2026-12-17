@@ -1,6 +1,6 @@
-For each plan or item in flight, the step script read its plan's header lines,
-its branch, its pull request and the record `postmortem.md` of each unit
-folder, and decided its stage. A plan that reads `Status: merged` and a seed
+For each plan or item in flight, the repository state holds its plan's header
+lines, its branch, its pull request and the record `postmortem.md` of each
+unit folder, and the step script decided its stage. A plan that reads `Status: merged` and a seed
 report that reads `Status: planned` stay in their unit's folder, and are not
 in flight. A seed report that reads `Status: seeded` is in flight and waits
 for the plan stage. Read nothing more. The plan is the next stage's whole
@@ -20,7 +20,7 @@ The leftovers:
 
 Where the position shows no branch for a plan, and the stage is not "merged
 outside the stages", the pull request may be older than the owner's last 200
-that the step script read. Read it with
+that the repository state holds. Read it with
 `gh pr list --head <branch> --state all --json number,state,headRefOid`: a
 merged one means "merged outside the stages", and the owner types
 `kt-merge <item>`, which runs what is left.
@@ -68,7 +68,7 @@ items that have not started, run the command of this step's Next line, which
 seeds them.
 
 The inputs are the same from a cleared session and from any checkout or
-linked worktree of the repository: the values the step script read, the
+linked worktree of the repository: the values of the repository state, the
 unit folders, GitHub and the skills that cover a step. Nothing comes from an
 earlier conversation.
 

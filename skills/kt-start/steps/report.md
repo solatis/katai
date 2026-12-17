@@ -23,7 +23,7 @@ Orientation section is omitted the same way where the seed gathered none.
   `steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <skill>`.
   Then one line per value the unit
   rests on ("The values the unit rests on", in the context step), with its
-  source: a value the step script read, an instruction file at `path:line`,
+  source: a value of the repository state, an instruction file at `path:line`,
   the skill that supplied it, or `settled by owner, <date>` for a value asked
   once. The milestone this seed closed, if any, is a line here with its
   evidence.

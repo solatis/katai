@@ -1,9 +1,11 @@
 # The seed stage of katai
 
 This text holds what every step of this stage rests on. It is printed once,
-above the first step of a run. The step script prints each step with the
-values it read, and each step ends with the command of each way it can end.
-Run the command of the way the step ended, and nothing else decides the next
+above the first step of a run. The repository state is what the step script
+read from git, GitHub and katai's folders. The step script prints each step
+with the values of the repository state, and each step ends with its
+transitions. A transition is the command of one way the step can end. Run
+the command of the way the step ended, and nothing else decides the next
 step.
 
 The checkout is {{checkout}}, the repository is {{github}}, and it is
@@ -116,8 +118,8 @@ and carry the class through the steps and into the report:
   an owner's mark, or a row marked "owner, <date>". Where they name no such
   source, only the first two count.
 - `tree`: the code, a test, a fixture, a dependency or a running tool shows
-  it, at a `path:line` or in a command's output. The values the step script
-  read are `tree`.
+  it, at a `path:line` or in a command's output. The values of the
+  repository state are `tree`.
 - `agent`: everything else. A mechanism, type, shape, config key, endpoint,
   number or sequence written into a design document, an item body, or a
   plan for work that has not started is `agent` until the owner confirms it

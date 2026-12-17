@@ -119,7 +119,7 @@ time. Gather them now:
   report's table would end or keep a public piece.
 - For each existing item: the item, and the skill that read it.
 
-Each value has a source: a value the step script read, an instruction file
+Each value has a source: a value of the repository state, an instruction file
 at `path:line`, or the skill that supplied it. A value that has none of these
 is asked once, in the challenge round.
 
@@ -140,7 +140,7 @@ the workflow and nothing of katai. A rule of a skill the owner invoked,
 such as its forms of names, is no convention of the repository and stays
 out, because the next unit may run without that skill.
 
-## What the step script read
+## The repository state
 
 What is in flight:
 

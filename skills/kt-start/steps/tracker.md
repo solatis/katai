@@ -2,7 +2,7 @@
 
 The tracker item of an issue is made by the plan stage, and only there,
 as its tracker step ("Handing a step to a skill"). Where no skill takes
-that step, the tracker evidence that the step script read decides, in this
+that step, the tracker evidence of the repository state decides, in this
 order:
 
 1. Another tracker: `item keys:` shows keys such as `AB-<n>` in the branch

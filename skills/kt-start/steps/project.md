@@ -14,7 +14,8 @@ owner the way the owner's instructions say, and end your turn until the
 answer comes. Where they say nothing, ask in this conversation.
 
 The project seed writes the note, {{note_path}}, and the exclude line where
-the next part asks for it. It makes no commit and changes no tracked file. Its
+"The exclude line" below asks for it. It makes no commit and changes no
+tracked file. Its
 inputs are the values below, the instruction files, the owner's own
 configuration and the session's skill listing, and the files that a value's
 recommendation names, such as the CI files of the `ci:` value and the
@@ -31,21 +32,22 @@ the note's. The source of a value decides how it is put:
 - An instruction file or the owner's own configuration states the value.
   The owner has settled the value already, so the project seed does not
   ask it, and the note gets no sentence for it.
-- A value that the step script read suggests it: a value of history, such
-  as the `merge:`, `approvals:`, `recent:`, `ci:` and `release candidates:`
-  values, or the `milestones:`, `issues:` and `item keys:` values of the
-  tracker. The question names that reading and recommends it, and the
-  owner confirms or corrects it.
+- A value of the repository state suggests it. The repository state is what
+  the step script read from git, GitHub and katai's folders. A value of
+  history is such a value, as are the `merge:`, `approvals:`, `recent:`,
+  `ci:` and `release candidates:` values, or the `milestones:`, `issues:`
+  and `item keys:` values of the tracker. The question names that reading
+  and recommends it, and the owner confirms or corrects it.
 - Nothing gives the value. The project seed asks it with the choices that
   "The values asked once" gives it.
 
-The values that the step script read, the values of history:
+The values of the repository state, the values of history:
 
 {{values}}
 
 ## The rounds
 
-Ask as the part "How to ask", which follows, says, one round per subject. The
+Ask as "How to ask" below says, one round per subject. The
 values make two subjects here, so the project seed asks in two rounds. The
 first round asks how the repository is worked, the folder included. The
 second round asks which of the owner's skills takes each step.

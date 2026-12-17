@@ -8,7 +8,7 @@ seed does not ask those: who outside the repository uses its code, and a
 step skill of the unit that differs from the note's. A unit's seed asks a
 value of the list only where nothing else gives it: no instruction file, no
 sentence of the local note, no skill whose description covers the value's
-step and no plan in flight. The values that the step script read must also
+step and no plan in flight. The values of the repository state must also
 leave it open. A `release candidates:` value, for example, names a branch
 but does not say whether it takes merges. Where those values show
 history's answer, it is the recommendation. The step skills depart from
@@ -59,7 +59,7 @@ so that no later unit asks it again.
 - Which skill takes each step, one question per step whose candidates go
   beyond katai's default ("Handing a step to a skill"). A
   candidate is a skill whose description covers that step for what the
-  repository uses, as the values the step script read show it. A skill whose
+  repository uses, as the values of the repository state show it. A skill whose
   description runs a whole way of working end to end is offered for no step,
   because the owner invokes such a skill by words for one unit. The question
   names each candidate as the skill listing names it, and "no skill" is a
