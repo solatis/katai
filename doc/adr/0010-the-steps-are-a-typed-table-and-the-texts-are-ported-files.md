@@ -55,9 +55,10 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   its steps as one enum, and every step that an outcome leads to is a
   value of that enum (owner, 2026-12-16). A command line and the log name
   a step by its text, and the program turns that text into the step where
-  the text enters the program. A step has a name, a title, the function that gives its parts
-  for a situation, the values of its placeholders, and its outcomes, each
-  with the step it leads to and the options of its command.
+  the text enters the program. A step has a name, a title, the function
+  that gives its parts for a situation, the values of its placeholders,
+  and its outcomes, each with the step it leads to and the options of its
+  command.
   `katai step <stage> <step>` prints a step as before: the frame above the
   first step of a run, the parts, and under "Next" the command of each
   outcome
@@ -190,9 +191,9 @@ command. The stages on the web make those three changes later.
   read of a fact handles the case of a missing one.
 - The keys of one stage must have different names, because the run keeps
   each fact under its key's name. A read through a key of the wrong type
-  stops the program. Nothing checks the names yet: the events that store a
-  run's facts are still to be built, and they read the facts back by name,
-  so they bring the check.
+  stops the program. Nothing checks the names yet. The events that store a
+  run's facts read them back by name, and they bring the check when they
+  are built.
 - A capability that the table of an adapter gets wrong prints a part to a
   session that cannot follow it. The part on the handover still tells the
   session to go on in the same session where it finds no such tool.
