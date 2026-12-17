@@ -272,7 +272,8 @@ pub enum CallError {
     /// The call names a step that the stage does not have, or one that only
     /// the entry of a run prints.
     NoStep { stage: &'static str, name: String },
-    /// The step takes no option of that name.
+    /// A call of the step, or of `open`, takes no option of that name.
+    /// `step` is the name of what the call names.
     NotTaken {
         step: &'static str,
         option: String,
@@ -307,7 +308,7 @@ impl fmt::Display for CallError {
                 value,
             } => write!(
                 f,
-                "the step `{step}` takes no option `--{option}`, which the call gives as `{value}`"
+                "a call of `{step}` takes no option `--{option}`, which the call gives as `{value}`"
             ),
             Self::Repeated { option, value } => write!(
                 f,
