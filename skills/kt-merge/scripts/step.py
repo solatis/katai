@@ -6,20 +6,26 @@
     step.py worktree | unit-completed --unit SLUG
     step.py wait | closing
 
-`open` reads the repository, keeps what it read in a run file and prints the
-pull requests of the run in landing order, each ready, waiting or stopped
-with its reason, or a stop. Every later call names the step that the last
-one ended with and the issue or the unit it is for, and prints that step.
-`wait` and `closing` act on the whole run, the issues that `open` recorded
-and the units that the run completed, so they take neither an issue nor a
-unit. A step's text is put together from the part files in `steps/`, and it
-ends with the command of each way the step can end. A step that the issue
-has no use for, such as the release lines of a plan that lands on the
-base alone, is left out, and the command names the next step that applies.
+The stage's definition, `STEPS`, is a state machine: it maps each step to the
+definition of that step, a StepDefinition, which holds the templates of its
+text, its transitions and, for a step that a run may skip, a guard. The rest
+of the script is the step engine, which answers a call from that definition.
 
-A call that cannot be printed, such as a step that no outcome leads to, exits
-2 with one line `kt-merge: <reason>` on stderr and leaves the run file as it
-was.
+`open` reads the repository state, keeps it in a run file with the run state
+and prints the pull requests of the run in landing order, each ready, waiting
+or stopped with its reason, or a stop. Every later call names the step that
+the last one ended with and the issue or the unit it is for, and prints that
+step. `wait` and `closing` act on the whole run, the issues that `open`
+recorded and the units that the run completed, so they take neither an issue
+nor a unit. A step's text is put together from its templates, the files in
+`steps/`, and it ends with the command of each transition. A step whose guard
+fails for the issue, such as the release lines of a plan that lands on the
+base alone, is left out, and the command names the first enabled step after
+it.
+
+A call that cannot be printed, such as a step that no transition leads to,
+exits 2 with one line `kt-merge: <reason>` on stderr and leaves the run file
+as it was.
 """
 
 import hashlib
@@ -31,7 +37,7 @@ import sys
 from collections import namedtuple
 
 from state import (CHECKS_FOLDER, MERGED_STATUS, NOTE_PATH, PLAN_SUFFIX, STATE_FOLDER, Stop, from_json, git_out, read_fresh,
-                   runner, state_or_stop, to_json)
+                   repo_state_or_stop, runner, to_json)
 # `state` puts the scripts folder of kt-standards on the path.
 import unit_versions  # noqa: E402
 
@@ -49,10 +55,12 @@ PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 # The steps that print without the frame, because their reason is the whole
 # output.
 FRAMELESS = ("stop",)
+# The steps that only `open` reaches, so no call may name them.
+INTERNAL_STEPS = ("stop", "pulls")
 # The steps that read GitHub and the local branches again before they print:
 # `land` judges its pull request, and `wait` and `closing` show the open pull
-# requests. A squash rebases each child and pushes it, so the state of `open`
-# is stale once the first pull request landed.
+# requests. A squash rebases each child and pushes it, so the repository state
+# that `open` read is stale once the first pull request landed.
 FRESH_STEPS = ("land", "wait", "closing")
 # The merge states under which GitHub merges the pull request as it is, with
 # no block, no conflict and no rebase. UNSTABLE carries a failed or running
@@ -61,8 +69,8 @@ FRESH_STEPS = ("land", "wait", "closing")
 MERGEABLE = ("CLEAN", "HAS_HOOKS", "UNSTABLE")
 # What a plan's `Merge style:` line holds.
 SQUASH, FAST_FORWARD, MERGE_COMMIT = "squash", "fast-forward", "merge commit"
-STYLE_PARTS = {SQUASH: "land-squash", FAST_FORWARD: "land-fast-forward",
-               MERGE_COMMIT: "land-merge-commit"}
+STYLE_TEMPLATES = {SQUASH: "land-squash", FAST_FORWARD: "land-fast-forward",
+                   MERGE_COMMIT: "land-merge-commit"}
 # Why a pull request may not merge: the condition that failed, which a test
 # compares, and the words that the step shows the owner.
 Stopped = namedtuple("Stopped", "condition detail")
@@ -94,11 +102,12 @@ OVERRULABLE = {"checks": CHECKS}
 # The shortest prefix of a commit that an overrule may name, as git shortens
 # a commit by default.
 SHORT_HEAD = re.compile(r"[0-9a-f]{7,40}")
-# A pick is the function of an outcome that decides whether the outcome
-# applies. These values tell the picks of the end of a run, `none_ready` and
-# `nothing_left`, whether they apply where a pull request waits or where
-# none waits. They are words and not True and False, so that a call such as
-# `none_ready(SOME_WAIT)` reads as the case it picks.
+# An option values function returns the values of the options of a
+# transition's command, or None where the transition is not offered. These
+# values tell the option values functions of the end of a run, `none_ready`
+# and `nothing_left`, whether they offer their transition where a pull
+# request waits or where none waits. They are words and not True and False,
+# so that a call such as `none_ready(SOME_WAIT)` reads as the case it names.
 SOME_WAIT, NONE_WAIT = "some wait", "none waits"
 # The skills that a plan's `Steps:` line names for the merge, for the
 # tracker, for pull requests and for CI. The line reads, for example,
@@ -115,37 +124,39 @@ class StepError(Exception):
     """Says why a step cannot be printed, in the one line the session reads."""
 
 
-# One option of the command of an outcome. A value of None stands for one
+# One option of the command of a transition. A value of None stands for one
 # that the run fills in, and an optional option may be left out.
 Option = namedtuple("Option", "name value optional")
-# One way a step can end: the words the model matches, the step it leads to,
-# the options its command takes, and the function that gives the values of
-# those options, or None where the outcome does not apply.
-Outcome = namedtuple("Outcome", "words step options pick")
-# One step: its title, the function that gives the parts of its text in
-# order, the function that gives the value of each placeholder in them, its
-# outcomes, and the function that says whether the step is part of the run
-# for the issue, or None for a step that always is.
-Step = namedtuple("Step", "title parts placeholders outcomes applies")
+# One way a step can end: `label` is the text that the model matches, `to` the
+# step it leads to or `open`, `options` the options of its command, and
+# `values` the option values function, which gives the values of those
+# options, or None where the transition is not offered.
+StepTransition = namedtuple("StepTransition", "label to options values")
+# The definition of one step: its title, `templates`, the function that gives
+# the names of the templates of its text in order, `template_values`, the
+# function that gives the value of each placeholder in them, its
+# `transitions`, and `guard`, the function that says whether the step is part
+# of the run for the issue, or None for a step that always is.
+StepDefinition = namedtuple("StepDefinition", "title templates template_values transitions guard")
 
 
-def fill(text, placeholders):
+def fill(text, template_values):
     """Replace each `{{name}}` in text by its value.
 
-    Raises StepError that names the placeholder when placeholders has no such
-    name.
+    Raises StepError that names the placeholder when template_values has no
+    such name.
     """
     def value(m):
-        if m.group(1) not in placeholders:
+        if m.group(1) not in template_values:
             raise StepError("no value for {{%s}}" % m.group(1))
-        return placeholders[m.group(1)]
+        return template_values[m.group(1)]
 
     return PLACEHOLDER.sub(value, text)
 
 
-def labelled(state, label):
+def labelled(repo_state, label):
     """Return the first value of a label, or "unknown" where the read gave none."""
-    return (state.by_label.get(label) or ["unknown"])[0]
+    return (repo_state.by_label.get(label) or ["unknown"])[0]
 
 
 def bullets(lines):
@@ -157,9 +168,10 @@ def slug_of(plan):
     return plan["file"][: -len(PLAN_SUFFIX)]
 
 
-def listed(facts, key):
-    """Return the slugs or units that a fact holds as a comma list."""
-    return [w for w in facts.get(key, "").split(",") if w]
+def listed(run_state, key):
+    """Return the slugs or units that a value of the run state holds as a comma
+    list."""
+    return [w for w in run_state.get(key, "").split(",") if w]
 
 
 # ---------------------------------------------------------------------------
@@ -179,45 +191,45 @@ def unit_of_plan(plan):
     return plan["unit"]
 
 
-def named_by(plan, words, state):
+def named_by(plan, words, repo_state):
     """Return whether one of the owner's words names the plan: its item, its
     branch, its slug, its unit or the number of its pull request."""
-    pull = pull_of(plan, state)
-    branch = branch_of(plan, state)
+    pull = pull_of(plan, repo_state)
+    branch = branch_of(plan, repo_state)
     number = pull["number"] if pull else branch["number"] if branch else None
     names = {item_of(plan), plan.get("Branch"), slug_of(plan), unit_of_plan(plan),
              str(number) if number else None} - {None}
     return any(w.lstrip("#") in {n.lstrip("#") for n in names} for w in words)
 
 
-def pull_of(plan, state):
+def pull_of(plan, repo_state):
     """Return the open pull request whose head is the plan's branch, or None."""
-    return next((p for p in state.pulls or [] if p["head"] == plan.get("Branch")), None)
+    return next((p for p in repo_state.pulls or [] if p["head"] == plan.get("Branch")), None)
 
 
-def branch_of(plan, state):
+def branch_of(plan, repo_state):
     """Return the branch entry of the plan's branch, or None."""
-    return next((b for b in state.branches or [] if b["name"] == plan.get("Branch")), None)
+    return next((b for b in repo_state.branches or [] if b["name"] == plan.get("Branch")), None)
 
 
-def merged_outside(plan, state):
+def merged_outside(plan, repo_state):
     """Return whether the plan's pull request merged while the plan does not
     read `merged`."""
-    branch = branch_of(plan, state)
+    branch = branch_of(plan, repo_state)
     return bool(branch and branch["state"] == "merged")
 
 
-def run_plans(state, facts):
+def run_plans(repo_state, run_state):
     """Return the plans of the run: those the owner's words name, or every
     plan with an open pull request, and of these the ones of the named unit.
     A plan whose pull request merged outside the stages is of the run only
     where the owner's words name it, because what is left of it closes its
     item and marks its plan merged."""
-    words = [w for w in re.split(r"[\s,]+", facts.get("issues", "")) if w]
-    plans = [p for p in state.plans
-             if (named_by(p, words, state) if words and "all" not in words
-                 else pull_of(p, state))]
-    unit = facts.get("unit")
+    words = [w for w in re.split(r"[\s,]+", run_state.get("issues", "")) if w]
+    plans = [p for p in repo_state.plans
+             if (named_by(p, words, repo_state) if words and "all" not in words
+                 else pull_of(p, repo_state))]
+    unit = run_state.get("unit")
     return [p for p in plans if not unit or unit_of_plan(p) == unit]
 
 
@@ -312,7 +324,7 @@ def overruled(answer, pull, overrules):
         o.condition == answer.condition and pull["full_sha"].startswith(o.head) for o in overrules)
 
 
-def ready_or_reason(plan, state, landing, style=None, overrules=()):
+def ready_or_reason(plan, repo_state, landing, style=None, overrules=()):
     """Return None where the plan's pull request may merge, Waiting where it
     waits on a condition that time can meet, or the Stopped that says which
     condition failed.
@@ -338,7 +350,7 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
     # 1. test the plan, status and head
     # A pull request without a plan is not this stage's, and nothing else is
     # read for it.
-    pull = pull_of(plan, state) if plan else None
+    pull = pull_of(plan, repo_state) if plan else None
     if not plan or not pull:
         return Stopped(NO_PLAN, "no open pull request of a plan")
     # The status is the owner's yes on the code, which no host rule and no
@@ -348,7 +360,7 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
                        "build review in the build stage" % plan.get("Status"))
     # The head is compared before the checks are read, because the checks of
     # another commit say nothing about the code that would land.
-    branch = branch_of(plan, state)
+    branch = branch_of(plan, repo_state)
     if not branch or not branch.get("head") or branch["head"] != pull["full_sha"]:
         return Stopped(HEAD_DIFFERS, "the head on GitHub, %s, is not the local branch's head"
                        % pull["sha"])
@@ -357,18 +369,18 @@ def ready_or_reason(plan, state, landing, style=None, overrules=()):
     # The `ci:` line reads `none` where the repository has no CI. A line that
     # could not be read counts as CI, so that a check that may still start
     # is waited for.
-    has_ci = labelled(state, "ci") != "none"
+    has_ci = labelled(repo_state, "ci") != "none"
     # The read ran the step check of the standards, `check_steps.py`, over
     # the change's comments, and kept its last line, such as
     # `check_steps: 0 findings in 3 files at abc1234`.
-    check = (state.step_checks or {}).get(str(pull["number"]), "no line of the step check")
+    check = (repo_state.step_checks or {}).get(str(pull["number"]), "no line of the step check")
 
     # 3. judge every condition
     answers = (
         review_answer(pull),
         merge_state_answer(pull, style, has_ci),
         None if check.startswith("check_steps: 0 findings") else Stopped(STEP_CHECK, check),
-        None if pull["base"] == labelled(state, "base") or pull["base"] in landing
+        None if pull["base"] == labelled(repo_state, "base") or pull["base"] in landing
         else Stopped(BASE, "its base %s is neither the base nor a branch that lands before it"
                      % pull["base"]),
     )
@@ -395,20 +407,20 @@ def parse_overrule(text):
     return Overrule(slug, OVERRULABLE[word], head.lower())
 
 
-def with_overrules(facts):
-    """Return the facts with the list `overrules`, which holds one Overrule
-    for each value of the option `--overrule`. The facts keep those values
+def with_overrules(run_state):
+    """Return the run state with the list `overrules`, which holds one Overrule
+    for each value of the option `--overrule`. The run state keeps those values
     as text, joined by commas, under `overrule`.
 
     Raises StepError where a value is not an overrule that the stage takes.
     """
-    return {**facts, "overrules": [parse_overrule(t) for t in listed(facts, "overrule")]}
+    return {**run_state, "overrules": [parse_overrule(t) for t in listed(run_state, "overrule")]}
 
 
-def overrules_of(facts, slug):
-    """Return the owner's Overrules of the issue slug, from the facts that
+def overrules_of(run_state, slug):
+    """Return the owner's Overrules of the issue slug, from the run state that
     `with_overrules` parsed."""
-    return [o for o in facts.get("overrules", []) if o.slug == slug]
+    return [o for o in run_state.get("overrules", []) if o.slug == slug]
 
 
 def waits_with_parent(parent):
@@ -417,17 +429,17 @@ def waits_with_parent(parent):
     return Waiting(PARENT_WAITS, "it stacks on %s, which waits" % parent)
 
 
-def judged(state, facts):
+def judged(repo_state, run_state):
     """Return each plan of the run in landing order with None where it may
     merge, "outside" where it merged outside the stages, Waiting where it
     waits, or the Stopped that stops it. A stop reaches every plan stacked on
     a stopped one, and a wait every plan stacked on a waiting one."""
-    ordered = landing_order(run_plans(state, facts))
+    ordered = landing_order(run_plans(repo_state, run_state))
     # `landing` starts empty, because the base condition of `ready_or_reason`
     # accepts the base branch itself.
     answers, landing, stopped, waiting = [], [], set(), set()
     for plan in ordered:
-        if merged_outside(plan, state):
+        if merged_outside(plan, repo_state):
             answers.append((plan, "outside"))
             continue
         # Landing order puts each parent before its children, so one pass
@@ -442,8 +454,8 @@ def judged(state, facts):
             # Each issue is judged with the overrules that `open` received for
             # it. `open` runs before the owner answers any merge style, so a
             # plan without one is judged with no style.
-            answer = ready_or_reason(plan, state, landing,
-                                     overrules=overrules_of(facts, slug_of(plan)))
+            answer = ready_or_reason(plan, repo_state, landing,
+                                     overrules=overrules_of(run_state, slug_of(plan)))
         kind = answer_kind(answer)
         if kind == "ready":
             landing.append(plan.get("Branch"))
@@ -453,22 +465,22 @@ def judged(state, facts):
     return answers
 
 
-def plan_of_issue(state, facts):
-    return next((p for p in state.plans if slug_of(p) == facts.get("issue")), None)
+def plan_of_issue(repo_state, run_state):
+    return next((p for p in repo_state.plans if slug_of(p) == run_state.get("issue")), None)
 
 
-def keep_unit_versions(state, facts, step):
-    """Keep the versions of the files of the call's unit for a call of step,
+def keep_unit_versions(repo_state, run_state, target):
+    """Keep the versions of the files of the call's unit for a call of target,
     where the unit's folder exists, and return the name of the version
     folder, or None where the call kept none. The unit is the run's, or the
     unit of the plan of the call's issue in a run that names no unit.
     Raises OSError where a file cannot be read or copied."""
-    plan = plan_of_issue(state, facts)
-    unit = facts.get("unit") or (unit_of_plan(plan) if plan else None)
-    folder = state.unit_folders.get(unit)
-    # The State comes from the run file of an earlier call, so the owner may
-    # have removed the folder since.
-    return (unit_versions.keep_versions(folder, STAGE, step)
+    plan = plan_of_issue(repo_state, run_state)
+    unit = run_state.get("unit") or (unit_of_plan(plan) if plan else None)
+    folder = repo_state.unit_folders.get(unit)
+    # The repository state comes from the run file of an earlier call, so the
+    # owner may have removed the folder since.
+    return (unit_versions.keep_versions(folder, STAGE, target)
             if folder and os.path.isdir(folder) else None)
 
 
@@ -476,31 +488,32 @@ def keep_unit_versions(state, facts, step):
 # Where the run goes on
 # ---------------------------------------------------------------------------
 
-def order_of(state, facts):
+def order_of(repo_state, run_state):
     """Return the slugs of the run in landing order with what each is: ready,
-    outside, waiting or stopped. `open` records them in the fact `order`,
-    and a later step reads them there, because its State is the fresh read,
-    on which a landed pull request is no longer open."""
-    if "order" in facts:
-        return [tuple(e.split(":", 1)) for e in facts["order"].split(",") if e]
-    return [(slug_of(p), answer_kind(a)) for p, a in judged(state, facts)]
+    outside, waiting or stopped. `open` records them in the value `order` of
+    the run state, and a later step reads them there, because its repository
+    state is the fresh read, on which a landed pull request is no longer
+    open."""
+    if "order" in run_state:
+        return [tuple(e.split(":", 1)) for e in run_state["order"].split(",") if e]
+    return [(slug_of(p), answer_kind(a)) for p, a in judged(repo_state, run_state)]
 
 
-def waiting_issues(state, facts):
+def waiting_issues(repo_state, run_state):
     """Return the slugs of the run that wait: those that `open` recorded as
     waiting, then those that `land` found waiting."""
-    found = [s for s, kind in order_of(state, facts) if kind == "waiting"]
-    return found + [s for s in listed(facts, "waiting") if s not in found]
+    found = [s for s, kind in order_of(repo_state, run_state) if kind == "waiting"]
+    return found + [s for s in listed(run_state, "waiting") if s not in found]
 
 
-def next_issue(state, facts):
+def next_issue(repo_state, run_state):
     """Return (the step, the slug) of the next issue after the current one
     that lands or merged outside, or None."""
-    entries = order_of(state, facts)
+    entries = order_of(repo_state, run_state)
     slugs = [s for s, _ in entries]
-    at = slugs.index(facts["issue"]) + 1 if facts.get("issue") in slugs else 0
+    at = slugs.index(run_state["issue"]) + 1 if run_state.get("issue") in slugs else 0
     for slug, kind in entries[at:]:
-        # `next_step` skips `merge-style` to `land` where the style is known.
+        # `first_enabled` skips `merge-style` to `land` where the style is known.
         if kind == "ready":
             return "merge-style", slug
         if kind == "outside":
@@ -508,167 +521,172 @@ def next_issue(state, facts):
     return None
 
 
-def completed_units(state, facts):
+def completed_units(repo_state, run_state):
     """Return the units of which this run marked the last plan merged, in the
     order they completed, and which the step `unit-completed` has not
     recorded yet."""
-    # The State keeps every plan as `open` read it, also one that `cleanup`
-    # marked merged later, so the run records the issues whose plans read
-    # merged in the fact `cleaned`. `with_call_facts` adds the issue there
-    # when a call follows `cleanup`, `milestone` or `after`, unless the call
-    # carries `--kept`, which says that `cleanup` kept the plan at
-    # `reviewed`, because a row of its audit is not settled.
-    cleaned = listed(facts, "cleaned")
-    # The step `unit-completed` records its unit in the fact
-    # `units_completed`, so that a unit completes once.
-    done = listed(facts, "units_completed")
+    # The repository state keeps every plan as `open` read it, also one that
+    # `cleanup` marked merged later, so the run records the issues whose plans
+    # read merged in the value `cleaned` of the run state.
+    # `with_call_run_state` adds the issue there when a call follows
+    # `cleanup`, `milestone` or `after`, unless the call carries `--kept`,
+    # which says that `cleanup` kept the plan at `reviewed`, because a row of
+    # its audit is not settled.
+    cleaned = listed(run_state, "cleaned")
+    # The step `unit-completed` records its unit in the value
+    # `units_completed` of the run state, so that a unit completes once.
+    done = listed(run_state, "units_completed")
     units = []
     for slug in cleaned:
         # `checked_call` admits only an issue of the run's plans, so every
         # cleaned slug has its plan here.
-        unit = next(unit_of_plan(p) for p in state.plans if slug_of(p) == slug)
-        rest = [p for p in state.plans if unit_of_plan(p) == unit and slug_of(p) not in cleaned]
+        unit = next(unit_of_plan(p) for p in repo_state.plans if slug_of(p) == slug)
+        rest = [p for p in repo_state.plans
+                if unit_of_plan(p) == unit and slug_of(p) not in cleaned]
         if not rest and unit not in units + done:
             units.append(unit)
     return units
 
 
 def to_next(step):
-    """Return a pick that names the next issue where its step is step."""
-    def pick(state, facts):
-        found = next_issue(state, facts)
+    """Return an option values function that names the next issue where its
+    step is step."""
+    def option_values(repo_state, run_state):
+        found = next_issue(repo_state, run_state)
         return {"issue": found[1]} if found and found[0] == step else None
-    return pick
+    return option_values
 
 
-def to_unit(state, facts):
+def to_unit(repo_state, run_state):
     """Return the first completed unit that the run has not recorded, where
     no issue is left."""
-    if next_issue(state, facts):
+    if next_issue(repo_state, run_state):
         return None
-    units = completed_units(state, facts)
+    units = completed_units(repo_state, run_state)
     return {"unit": units[0]} if units else None
 
 
 def nothing_left(waits):
-    """Return a pick for the end of an issue or of a completed unit. A pick
-    is the function of an outcome that decides whether the outcome prints in
-    the step's Next: it returns the values of the outcome's options, or
-    None to leave the outcome out.
+    """Return an option values function for the end of an issue or of a
+    completed unit. The function decides whether the transition prints in the
+    step's Next: it returns the values of the transition's options, or None to
+    leave the transition out.
 
-    The pick returns {} only where no issue is left to land and no completed
-    unit is left to record. With waits SOME_WAIT, it also needs a pull
-    request of the run that waits, and with waits NONE_WAIT, it needs that
-    none waits. In every other run it returns None.
+    The function returns {} only where no issue is left to land and no
+    completed unit is left to record. With waits SOME_WAIT, it also needs a
+    pull request of the run that waits, and with waits NONE_WAIT, it needs
+    that none waits. In every other run it returns None.
     """
-    def pick(state, facts):
-        if next_issue(state, facts) or completed_units(state, facts):
+    def option_values(repo_state, run_state):
+        if next_issue(repo_state, run_state) or completed_units(repo_state, run_state):
             return None
-        return {} if bool(waiting_issues(state, facts)) == (waits == SOME_WAIT) else None
-    return pick
+        return {} if bool(waiting_issues(repo_state, run_state)) == (waits == SOME_WAIT) else None
+    return option_values
 
 
-def same_call(state, facts):
-    """Return the issue and the unit of the call, for an outcome that stays
+def same_call(repo_state, run_state):
+    """Return the issue and the unit of the call, for a transition that stays
     with them."""
-    return {"issue": facts.get("issue"), "unit": facts.get("unit")}
+    return {"issue": run_state.get("issue"), "unit": run_state.get("unit")}
 
 
-def first_issue(state, facts):
+def first_issue(repo_state, run_state):
     """Return (kind, slug) of the first plan of the run that lands or that
     merged outside, or None where no plan does."""
-    entries = order_of(state, facts)
+    entries = order_of(repo_state, run_state)
     return next(((k, s) for s, k in entries if k in ("ready", "outside")), None)
 
 
 def when_first(kind):
-    def pick(state, facts):
-        found = first_issue(state, facts)
+    def option_values(repo_state, run_state):
+        found = first_issue(repo_state, run_state)
         return {"issue": found[1]} if found and found[0] == kind else None
-    return pick
+    return option_values
 
 
 def none_ready(waits):
-    """Return a pick for the step `pulls`: {} where no pull request of the
-    run lands or merged outside, and a pull request waits under SOME_WAIT
-    and none under NONE_WAIT, else None."""
-    def pick(state, facts):
-        if first_issue(state, facts):
+    """Return an option values function for the step `pulls`: {} where no
+    pull request of the run lands or merged outside, and a pull request waits
+    under SOME_WAIT and none under NONE_WAIT, else None."""
+    def option_values(repo_state, run_state):
+        if first_issue(repo_state, run_state):
             return None
-        return {} if bool(waiting_issues(state, facts)) == (waits == SOME_WAIT) else None
-    return pick
+        return {} if bool(waiting_issues(repo_state, run_state)) == (waits == SOME_WAIT) else None
+    return option_values
 
 
 # ---------------------------------------------------------------------------
-# The parts and the values of the steps
+# The templates and the values of the steps
 # ---------------------------------------------------------------------------
 
-def fixed_parts(*names):
-    """Return a parts function that gives the same parts in every situation."""
-    return lambda state, facts: list(names)
+def fixed_templates(*names):
+    """Return a templates function that gives the same templates in every
+    context."""
+    return lambda repo_state, run_state: list(names)
 
 
 def merge_style_key(issue):
-    """Return the fact that holds the owner's merge style for the issue."""
+    """Return the key of the run state that holds the owner's merge style for
+    the issue."""
     return "merge_style_" + issue
 
 
 def valid_style(text):
     """Return the merge style that text names, in any case, or None."""
     style = (text or "").strip().lower()
-    return style if style in STYLE_PARTS else None
+    return style if style in STYLE_TEMPLATES else None
 
 
-def merge_style_of(state, facts):
+def merge_style_of(repo_state, run_state):
     """Return the merge style of the issue: its plan's line where it names
     one of the three, else the owner's answer in this run, or None."""
-    plan = plan_of_issue(state, facts) or {}
+    plan = plan_of_issue(repo_state, run_state) or {}
     return (valid_style(plan.get("Merge style"))
-            or valid_style(facts.get(merge_style_key(facts.get("issue") or ""))))
+            or valid_style(run_state.get(merge_style_key(run_state.get("issue") or ""))))
 
 
-def lacks_merge_style(state, facts):
+def lacks_merge_style(repo_state, run_state):
     """Return whether neither the issue's plan nor the owner's answer in
     this run names one of the three merge styles."""
-    return not merge_style_of(state, facts)
+    return not merge_style_of(repo_state, run_state)
 
 
-def passes_blocked(state, facts):
+def passes_blocked(repo_state, run_state):
     """Return whether the issue is ready only because the owner overruled a
     failed check for which the host blocks the merge. The host then merges
     the pull request only with its admin override."""
-    pull = pull_of(plan_of_issue(state, facts) or {}, state)
-    if not pull or issue_answer(state, facts) is not None:
+    pull = pull_of(plan_of_issue(repo_state, run_state) or {}, repo_state)
+    if not pull or issue_answer(repo_state, run_state) is not None:
         return False
     # A ready pull request whose merge state still answers a stop is ready
     # because the owner overruled the failed check behind the block. A block
     # with nothing behind it, or with a check that still runs, never makes
     # it ready.
-    blocked = merge_state_answer(pull, merge_style_of(state, facts),
-                                 labelled(state, "ci") != "none")
-    return overruled(blocked, pull, overrules_of(facts, facts.get("issue") or ""))
+    blocked = merge_state_answer(pull, merge_style_of(repo_state, run_state),
+                                 labelled(repo_state, "ci") != "none")
+    return overruled(blocked, pull, overrules_of(run_state, run_state.get("issue") or ""))
 
 
-def land_parts(state, facts):
-    """Return the part of the issue's merge style, the part of the admin
-    override where the overrule passes a `BLOCKED` merge state, and the
+def land_templates(repo_state, run_state):
+    """Return the template of the issue's merge style, the template of the
+    admin override where the overrule passes a `BLOCKED` merge state, and the
     rules of handing the merge to a skill."""
-    style = merge_style_of(state, facts)
-    # Under a fast-forward the part of the admin override still prints: it
+    style = merge_style_of(repo_state, run_state)
+    # Under a fast-forward the template of the admin override still prints: it
     # tells the session to land nothing, because a push takes no admin
     # override.
-    overrule = ["land-overrule"] if passes_blocked(state, facts) else []
-    return [STYLE_PARTS.get(style, "land-unknown")] + overrule + ["handing"]
+    overrule = ["land-overrule"] if passes_blocked(repo_state, run_state) else []
+    return [STYLE_TEMPLATES.get(style, "land-unknown")] + overrule + ["handing"]
 
 
-def release_lines(plan, state):
+def release_lines(plan, repo_state):
     """Return the lines of the plan's `Lands on:` after the base."""
     lines = [w.strip() for w in (plan.get("Lands on") or "").split(",") if w.strip()]
-    return [w for w in lines if w != labelled(state, "base")]
+    return [w for w in lines if w != labelled(repo_state, "base")]
 
 
-def has_release_lines(state, facts):
-    return bool(release_lines(plan_of_issue(state, facts) or {}, state))
+def has_release_lines(repo_state, run_state):
+    return bool(release_lines(plan_of_issue(repo_state, run_state) or {}, repo_state))
 
 
 def skill_of(step_pattern, plan):
@@ -679,15 +697,15 @@ def skill_of(step_pattern, plan):
     return m.group(1) if m and m.group(1) != "none" else None
 
 
-def has_item(state, facts):
-    return bool(item_of(plan_of_issue(state, facts) or {}))
+def has_item(repo_state, run_state):
+    return bool(item_of(plan_of_issue(repo_state, run_state) or {}))
 
 
-def item_parts(state, facts):
+def item_templates(repo_state, run_state):
     """Return who closes the item: the skill the plan names for the tracker,
     `gh` for a GitHub issue, or nobody for an item of another tracker without
     a skill, which is reported and left."""
-    plan = plan_of_issue(state, facts) or {}
+    plan = plan_of_issue(repo_state, run_state) or {}
     # The plan's `Steps:` line is asked before the form of the item, because
     # a skill closes an item by its own rule.
     if skill_of(TRACKER_STEP, plan):
@@ -695,43 +713,43 @@ def item_parts(state, facts):
     return ["item-github" if GITHUB_ITEM.fullmatch(item_of(plan) or "") else "item-other"]
 
 
-def has_milestones(state, facts):
+def has_milestones(repo_state, run_state):
     # An unknown count counts as milestones, so that the step reads the
     # milestone of the issue itself.
-    return not labelled(state, "milestones").startswith("0 ")
+    return not labelled(repo_state, "milestones").startswith("0 ")
 
 
-def stop_reason(state, facts):
-    """Return why the merge cannot run on this state, or None."""
-    if isinstance(state, Stop):
-        return state.reason
+def stop_reason(repo_state, run_state):
+    """Return why the merge cannot run on this repository state, or None."""
+    if isinstance(repo_state, Stop):
+        return repo_state.reason
     # Tracked changes stop the merge, because it checks out and rebases
     # branches, where the build leaves them to the owner.
-    if labelled(state, "tracked changes") != "0":
+    if labelled(repo_state, "tracked changes") != "0":
         return ("%s tracked changes in this checkout; the merge checks out and rebases "
-                "branches" % labelled(state, "tracked changes"))
-    sync = labelled(state, "base vs origin")
+                "branches" % labelled(repo_state, "tracked changes"))
+    sync = labelled(repo_state, "base vs origin")
     if "fetch failed" in sync:
         return "the fetch failed: %s" % sync
     # In the main checkout, a local base ahead of origin would publish
     # commits nobody reviewed by a fast-forward.
-    if "(main)" in labelled(state, "checkout") and not sync.startswith("0 "):
+    if "(main)" in labelled(repo_state, "checkout") and not sync.startswith("0 "):
         return "the local base is %s commits ahead of origin; the owner decides" % \
             sync.split(" ")[0]
-    if state.by_label.get("plan"):
-        return "the units folder could not be read: plan: %s" % state.by_label["plan"][0]
-    if not run_plans(state, facts):
+    if repo_state.by_label.get("plan"):
+        return "the units folder could not be read: plan: %s" % repo_state.by_label["plan"][0]
+    if not run_plans(repo_state, run_state):
         return "no plan in the units folder has a pull request to merge"
     return None
 
 
-def stop_values(state, facts):
-    return {"reason": stop_reason(state, facts)}
+def stop_values(repo_state, run_state):
+    return {"reason": stop_reason(repo_state, run_state)}
 
 
-def frame_values(state, facts):
-    return {"checkout": labelled(state, "checkout"), "github": labelled(state, "github"),
-            "owner": labelled(state, "owner")}
+def frame_values(repo_state, run_state):
+    return {"checkout": labelled(repo_state, "checkout"),
+            "github": labelled(repo_state, "github"), "owner": labelled(repo_state, "owner")}
 
 
 def overrule_word(condition):
@@ -740,12 +758,12 @@ def overrule_word(condition):
     return next((w for w, c in OVERRULABLE.items() if c == condition), None)
 
 
-def pull_line(plan, answer, state):
+def pull_line(plan, answer, repo_state):
     """Return the line of one pull request of the run: ready, merged outside,
     waiting with what it waits on, or stopped with its reason and the value
     by which the owner may overrule the stop, and other people's open
     threads."""
-    pull = pull_of(plan, state)
+    pull = pull_of(plan, repo_state)
     head = "branch %s (#%s)" % (plan.get("Branch"), pull["number"] if pull else "-")
     # The line names other people's open threads in every run, so that the
     # owner sees them. They stop the pull request only where the host
@@ -766,40 +784,40 @@ def pull_line(plan, answer, state):
     return "%s: %s, ready%s" % (slug_of(plan), head, threads)
 
 
-def pulls_values(state, facts):
+def pulls_values(repo_state, run_state):
     """Return a line per pull request of the run, and a line per plan whose
     pull request merged outside the stages and that the run leaves alone."""
-    lines = [pull_line(p, a, state) for p, a in judged(state, facts)]
-    run = run_plans(state, facts)
+    lines = [pull_line(p, a, repo_state) for p, a in judged(repo_state, run_state)]
+    run = run_plans(repo_state, run_state)
     lines += ["%s: merged outside the stages; name it to run what is left of it" % slug_of(p)
-              for p in state.plans if merged_outside(p, state) and p not in run]
-    return {"pulls": bullets(lines), "overrules": facts.get("overrule") or "none"}
+              for p in repo_state.plans if merged_outside(p, repo_state) and p not in run]
+    return {"pulls": bullets(lines), "overrules": run_state.get("overrule") or "none"}
 
 
-def main_checkout(state):
+def main_checkout(repo_state):
     # The line reads `<top> (main)` or `<top> (linked, main <main>)`.
-    value = labelled(state, "checkout")
+    value = labelled(repo_state, "checkout")
     linked = value.partition(" (linked, main ")[2]
     return linked[:-1] if linked else value.rpartition(" (main)")[0]
 
 
-def issue_answer(state, facts):
+def issue_answer(repo_state, run_state):
     """Return the answer of `ready_or_reason` for the issue of the call, with
     the branches of the issues that landed in this run as landing before
     it."""
-    plan = plan_of_issue(state, facts) or {}
+    plan = plan_of_issue(repo_state, run_state) or {}
     # An issue stacked on one that waits waits with it, also where `open`
     # recorded it as ready and only `land` found its parent waiting. A
     # parent that `land` found stopped is recorded nowhere, and its child
     # stops at the base condition, because its base never landed.
-    waiting = {p.get("Branch") for p in state.plans
-               if slug_of(p) in waiting_issues(state, facts)}
+    waiting = {p.get("Branch") for p in repo_state.plans
+               if slug_of(p) in waiting_issues(repo_state, run_state)}
     if plan.get("Base") in waiting:
         return waits_with_parent(plan["Base"])
-    landed = set(listed(facts, "landed"))
-    branches = [p.get("Branch") for p in state.plans if slug_of(p) in landed]
-    return ready_or_reason(plan, state, branches, merge_style_of(state, facts),
-                           overrules_of(facts, facts.get("issue") or ""))
+    landed = set(listed(run_state, "landed"))
+    branches = [p.get("Branch") for p in repo_state.plans if slug_of(p) in landed]
+    return ready_or_reason(plan, repo_state, branches, merge_style_of(repo_state, run_state),
+                           overrules_of(run_state, run_state.get("issue") or ""))
 
 
 def entry_check(answer):
@@ -813,41 +831,42 @@ def entry_check(answer):
     return "stopped: " + answer.detail
 
 
-def issue_values(state, facts):
+def issue_values(repo_state, run_state):
     """Return the values that the steps of an issue name."""
-    plan = plan_of_issue(state, facts) or {}
-    slug = facts.get("issue") or "<issue>"
-    pull = pull_of(plan, state)
+    plan = plan_of_issue(repo_state, run_state) or {}
+    slug = run_state.get("issue") or "<issue>"
+    pull = pull_of(plan, repo_state)
     unit = plan.get("unit")
-    folder = state.unit_folders.get(unit) or "<unit folder>"
+    folder = repo_state.unit_folders.get(unit) or "<unit folder>"
     checks = os.path.join(folder, CHECKS_FOLDER)
     merge = MERGE_STEP.search(plan.get("Steps") or "")
-    answer = issue_answer(state, facts)
+    answer = issue_answer(repo_state, run_state)
     return {
         "issue": slug,
         "plan": plan.get("path") or os.path.join(folder, slug + PLAN_SUFFIX),
         "unit_folder": folder,
         "checks_folder": checks,
         "branch": plan.get("Branch") or "<branch>",
-        "base": labelled(state, "base"),
-        "checkout": labelled(state, "checkout"),
+        "base": labelled(repo_state, "base"),
+        "checkout": labelled(repo_state, "checkout"),
         "pull": ("#%s, head %s, checks %s, merge %s, review %s, title \"%s\"" % (
             pull["number"], pull["sha"], pull["checks"], pull["merge"], pull["review"],
             plan.get("PR title") or "")) if pull else "none open",
         "ready": entry_check(answer),
         "head": pull["sha"] if pull else "none",
-        "merge_style": merge_style_of(state, facts) or "unknown",
+        "merge_style": merge_style_of(repo_state, run_state) or "unknown",
         "merge_skill": merge.group(1) if merge else "kt-github",
         "tracker_skill": skill_of(TRACKER_STEP, plan) or "none",
         "item": item_of(plan) or "none",
         "existing": "yes" if "existing" in (plan.get("Item") or "") else "no",
-        "release_lines": ", ".join(release_lines(plan, state)) or "none",
+        "release_lines": ", ".join(release_lines(plan, repo_state)) or "none",
         "commit_checks": plan.get("Commit checks") or "none",
         "merged_status": MERGED_STATUS,
-        "note_path": os.path.join(main_checkout(state), NOTE_PATH),
+        "note_path": os.path.join(main_checkout(repo_state), NOTE_PATH),
         # The value of the note's line ends in `(excluded yes|no|unknown)`.
-        "note_excluded": labelled(state, "local note").rpartition("(excluded ")[2].rstrip(")"),
-        "github": labelled(state, "github"),
+        "note_excluded": labelled(repo_state, "local note").rpartition("(excluded ")[2]
+        .rstrip(")"),
+        "github": labelled(repo_state, "github"),
     }
 
 
@@ -856,49 +875,51 @@ def issue_values(state, facts):
 WORKTREE_PREFIX = "unit-"
 
 
-def unit_worktree(state, facts):
+def unit_worktree(repo_state, run_state):
     """Return `<worktrees>/unit-<slug>` of the unit, or None where git lists
     no worktree there."""
-    # `next_step` asks every row after a step of an issue whether it applies,
-    # also this one, and the facts of an issue hold no unit.
-    path = os.path.join(labelled(state, "worktrees"), WORKTREE_PREFIX + (facts.get("unit") or ""))
-    listed_paths = {os.path.realpath(w) for w in state.worktrees or []}
+    # `first_enabled` tests the guard of every step after a step of an issue,
+    # also this one, and the run state of an issue holds no unit.
+    prefix = WORKTREE_PREFIX + (run_state.get("unit") or "")
+    path = os.path.join(labelled(repo_state, "worktrees"), prefix)
+    listed_paths = {os.path.realpath(w) for w in repo_state.worktrees or []}
     return path if os.path.realpath(path) in listed_paths else None
 
 
-def unit_branches(state, unit):
+def unit_branches(repo_state, unit):
     """Return the branches of the unit's plans, in the order of the plans.
     A plan file without a `Branch:` line names no branch, and adds none."""
-    # The State holds the plans as `open` read them, also those that a later
-    # `cleanup` marked merged.
-    return [p.get("Branch") for p in state.plans if unit_of_plan(p) == unit and p.get("Branch")]
+    # The repository state holds the plans as `open` read them, also those
+    # that a later `cleanup` marked merged.
+    return [p.get("Branch") for p in repo_state.plans
+            if unit_of_plan(p) == unit and p.get("Branch")]
 
 
-def unit_values(state, facts):
+def unit_values(repo_state, run_state):
     """Return the value that the step `unit-completed` names: the unit."""
-    return {"unit": facts["unit"]}
+    return {"unit": run_state["unit"]}
 
 
-def worktree_values(state, facts):
+def worktree_values(repo_state, run_state):
     """Return the values that the step `worktree` names: the unit, its
-    worktree and its branches. The step applies only where git lists the
-    worktree."""
-    unit = facts["unit"]
-    return {"unit": unit, "worktree": unit_worktree(state, facts),
-            "branches": " ".join(unit_branches(state, unit)) or "none"}
+    worktree and its branches. The guard of the step passes only where git
+    lists the worktree."""
+    unit = run_state["unit"]
+    return {"unit": unit, "worktree": unit_worktree(repo_state, run_state),
+            "branches": " ".join(unit_branches(repo_state, unit)) or "none"}
 
 
-def closing_values(state, facts):
+def closing_values(repo_state, run_state):
     """Return the values of the closing lines: what the run landed, the
     units it completed, the kept worktrees, the owner's open pull requests
     and the overrules."""
     pulls = ["#%s %s onto %s, head %s, checks %s, %s open threads of other people" % (
         p["number"], p["head"], p["base"], p["sha"], p["checks"], p["threads"])
-        for p in state.pulls or []]
-    return {"landed": ", ".join(listed(facts, "landed")) or "none",
-            "units_completed": bullets(listed(facts, "units_completed")),
-            "kept_worktrees": ", ".join(listed(facts, "kept_worktrees")) or "none",
-            "pulls": bullets(pulls), "overrules": facts.get("overrule") or "none"}
+        for p in repo_state.pulls or []]
+    return {"landed": ", ".join(listed(run_state, "landed")) or "none",
+            "units_completed": bullets(listed(run_state, "units_completed")),
+            "kept_worktrees": ", ".join(listed(run_state, "kept_worktrees")) or "none",
+            "pulls": bullets(pulls), "overrules": run_state.get("overrule") or "none"}
 
 
 def watch_of(plan, answer):
@@ -930,15 +951,17 @@ def wait_line(plan, answer):
     return "%s: waits on %s; watch: %s by `%s`" % (slug, answer.detail, *watch)
 
 
-def wait_values(state, facts):
+def wait_values(repo_state, run_state):
     """Return the values of the closing lines so far, and one line per
     pull request that waits, with what it waits on and the watch that
     reports it: the CI skill of the plan's `Steps:` line for checks, else
     the pull-request skill, and the pull-request skill for a review."""
     # The plans come in the order of `waiting_issues`, the landing order.
-    plans = [p for s in waiting_issues(state, facts) for p in state.plans if slug_of(p) == s]
-    lines = [wait_line(p, issue_answer(state, {**facts, "issue": slug_of(p)})) for p in plans]
-    return {**closing_values(state, facts), "waiting": bullets(lines)}
+    plans = [p for s in waiting_issues(repo_state, run_state)
+             for p in repo_state.plans if slug_of(p) == s]
+    lines = [wait_line(p, issue_answer(repo_state, {**run_state, "issue": slug_of(p)}))
+             for p in plans]
+    return {**closing_values(repo_state, run_state), "waiting": bullets(lines)}
 
 
 # ---------------------------------------------------------------------------
@@ -971,123 +994,133 @@ KEPT = Option("kept", value="yes", optional=False)
 KEPT_WORKTREE = Option("kept-worktree", value=None, optional=False)
 
 
-def go_on(words="the issue is done"):
-    """Return the outcomes of the end of an issue: the next issue, the
+def go_on(label="the issue is done"):
+    """Return the transitions of the end of an issue: the next issue, the
     worktree of a completed unit, the wait for the pull requests that wait,
     or the closing lines."""
-    return (Outcome(words + ", and the next pull request lands", "merge-style", (ISSUE,),
-                    to_next("merge-style")),
-            Outcome(words + ", and the next plan merged outside the stages", "outside", (ISSUE,),
-                    to_next("outside")),
-            Outcome(words + ", and the run completed a unit", "worktree", (UNIT,), to_unit),
-            Outcome(words + ", and only pull requests that wait are left", "wait", (),
-                    nothing_left(SOME_WAIT)),
-            Outcome(words + ", and nothing is left", "closing", (), nothing_left(NONE_WAIT)))
+    return (StepTransition(label + ", and the next pull request lands", "merge-style", (ISSUE,),
+                           to_next("merge-style")),
+            StepTransition(label + ", and the next plan merged outside the stages", "outside",
+                           (ISSUE,), to_next("outside")),
+            StepTransition(label + ", and the run completed a unit", "worktree", (UNIT,), to_unit),
+            StepTransition(label + ", and only pull requests that wait are left", "wait", (),
+                           nothing_left(SOME_WAIT)),
+            StepTransition(label + ", and nothing is left", "closing", (),
+                           nothing_left(NONE_WAIT)))
 
 
-def same_run(state, facts):
-    """Return the owner's pick, the unit and the overrules of the run, for an
-    outcome that opens the run again."""
-    return {"issues": facts.get("issues"), "unit": facts.get("unit"),
-            "overrule": facts.get("overrule")}
+def same_run(repo_state, run_state):
+    """Return the owner's pick, the unit and the overrules of the run, for a
+    transition that opens the run again."""
+    return {"issues": run_state.get("issues"), "unit": run_state.get("unit"),
+            "overrule": run_state.get("overrule")}
 
 
-def new_overrule(state, facts):
-    """Return the owner's pick and the unit of the run, for the outcome that
+def new_overrule(repo_state, run_state):
+    """Return the owner's pick and the unit of the run, for the transition that
     opens the run again with one more overrule, which the owner's words
     give: the overrules that the run holds, then `<overrule>` for the
     session to fill in."""
-    held = listed(facts, "overrule")
+    held = listed(run_state, "overrule")
     # Without an overrule held, the option shows as `<overrule>` by itself.
-    return {"issues": facts.get("issues"), "unit": facts.get("unit"),
+    return {"issues": run_state.get("issues"), "unit": run_state.get("unit"),
             "overrule": ",".join(held + ["<overrule>"]) if held else None}
 
 
-# The outcome of a step that shows stopped pull requests, where the owner
-# overrules a failed check in words. It prints in
-# every run, because a stop that `land` finds is recorded in no fact that a
-# pick could read.
-OVERRULED = Outcome("the owner overruled a stop", "open", (KEEP_ISSUES, KEEP_UNIT, OVERRULE),
-                    new_overrule)
+# The transition of a step that shows stopped pull requests, where the owner
+# overrules a failed check in words. It prints in every run, because a stop
+# that `land` finds is recorded nowhere in the run state, where an option
+# values function could read it.
+OVERRULED = StepTransition("the owner overruled a stop", "open",
+                           (KEEP_ISSUES, KEEP_UNIT, OVERRULE), new_overrule)
 
 
-def spans_units(state, facts):
+def spans_units(repo_state, run_state):
     """Return whether the plans of the run name more than one unit and the
     call named none."""
-    return len({unit_of_plan(p) for p in run_plans(state, facts)}) > 1 and not facts.get("unit")
+    return (len({unit_of_plan(p) for p in run_plans(repo_state, run_state)}) > 1
+            and not run_state.get("unit"))
 
 
-# The rows stand in the order the stage runs them, which `next_step` follows
-# to skip a step that does not apply.
+# The steps stand in the order the stage runs them, which `first_enabled`
+# follows to skip a step whose guard fails for the run.
 STEPS = {
-    "stop": Step("the stage cannot run here", fixed_parts("stop"), stop_values, (), None),
-    "pulls": Step("the pull requests of this run", fixed_parts("pulls"), pulls_values, (
-        Outcome("the owner named the unit", "open", (UNIT, KEEP_ISSUES),
-                lambda s, f: {"unit": None} if spans_units(s, f) else None),
-        Outcome("the owner picked which pull requests to merge", "open", (PICKED,),
-                lambda s, f: {"issues": None}),
-        Outcome("the first pull request lands", "merge-style", (ISSUE,), when_first("ready")),
-        Outcome("the first plan merged outside the stages", "outside", (ISSUE,),
-                when_first("outside")),
-        Outcome("no pull request is ready, and one waits", "wait", (), none_ready(SOME_WAIT)),
-        Outcome("no pull request is ready, and none waits", "closing", (),
-                none_ready(NONE_WAIT)),
+    "stop": StepDefinition("the stage cannot run here", fixed_templates("stop"), stop_values, (),
+                           None),
+    "pulls": StepDefinition("the pull requests of this run", fixed_templates("pulls"),
+                            pulls_values, (
+        StepTransition("the owner named the unit", "open", (UNIT, KEEP_ISSUES),
+                       lambda s, f: {"unit": None} if spans_units(s, f) else None),
+        StepTransition("the owner picked which pull requests to merge", "open", (PICKED,),
+                       lambda s, f: {"issues": None}),
+        StepTransition("the first pull request lands", "merge-style", (ISSUE,),
+                       when_first("ready")),
+        StepTransition("the first plan merged outside the stages", "outside", (ISSUE,),
+                       when_first("outside")),
+        StepTransition("no pull request is ready, and one waits", "wait", (),
+                       none_ready(SOME_WAIT)),
+        StepTransition("no pull request is ready, and none waits", "closing", (),
+                       none_ready(NONE_WAIT)),
         OVERRULED,
     ), None),
-    "merge-style": Step("ask the merge style", fixed_parts("merge-style", "facts"),
-                        issue_values, (
-        Outcome("the owner answered the merge style", "land", (ISSUE, MERGE_STYLE), same_call),
+    "merge-style": StepDefinition("ask the merge style", fixed_templates("merge-style", "facts"),
+                                  issue_values, (
+        StepTransition("the owner answered the merge style", "land", (ISSUE, MERGE_STYLE),
+                       same_call),
     ), lacks_merge_style),
-    "land": Step("land the pull request", land_parts, issue_values, (
-        Outcome("the pull request landed", "release-lines", (ISSUE,), same_call),
+    "land": StepDefinition("land the pull request", land_templates, issue_values, (
+        StepTransition("the pull request landed", "release-lines", (ISSUE,), same_call),
     ) + go_on("the fresh read stopped this pull request or found it waiting"), None),
-    "release-lines": Step("carry it to its release lines", fixed_parts("release-lines"),
-                          issue_values, (
-        Outcome("each release line took it or stopped", "builds", (ISSUE,), same_call),
+    "release-lines": StepDefinition("carry it to its release lines",
+                                    fixed_templates("release-lines"), issue_values, (
+        StepTransition("each release line took it or stopped", "builds", (ISSUE,), same_call),
     ), has_release_lines),
-    "builds": Step("make sure the builds run", fixed_parts("builds"), issue_values, (
-        Outcome("the builds run", "item", (ISSUE,), same_call),
+    "builds": StepDefinition("make sure the builds run", fixed_templates("builds"), issue_values, (
+        StepTransition("the builds run", "item", (ISSUE,), same_call),
     ), None),
-    "outside": Step("merged outside the stages", fixed_parts("outside"), issue_values, (
-        Outcome("what is left of it runs", "item", (ISSUE,), same_call),
+    "outside": StepDefinition("merged outside the stages", fixed_templates("outside"),
+                              issue_values, (
+        StepTransition("what is left of it runs", "item", (ISSUE,), same_call),
     ), None),
-    "item": Step("close the tracker item", item_parts, issue_values, (
-        Outcome("the item is closed or left", "cleanup", (ISSUE,), same_call),
+    "item": StepDefinition("close the tracker item", item_templates, issue_values, (
+        StepTransition("the item is closed or left", "cleanup", (ISSUE,), same_call),
     ), has_item),
-    "cleanup": Step("mark the plan merged", fixed_parts("cleanup"),
-                    issue_values, (
-        Outcome("the plan reads merged", "milestone", (ISSUE,), same_call),
-        Outcome("the plan keeps `reviewed`, with its rows listed to the owner", "milestone",
-                (ISSUE, KEPT), same_call),
+    "cleanup": StepDefinition("mark the plan merged", fixed_templates("cleanup"),
+                              issue_values, (
+        StepTransition("the plan reads merged", "milestone", (ISSUE,), same_call),
+        StepTransition("the plan keeps `reviewed`, with its rows listed to the owner",
+                       "milestone", (ISSUE, KEPT), same_call),
     ), None),
-    "milestone": Step("close a completed milestone", fixed_parts("milestone"), issue_values,
-                      go_on(), has_milestones),
-    "after": Step("go on", fixed_parts("after"), issue_values, go_on(), None),
-    "worktree": Step("remove the unit's worktree", fixed_parts("worktree"),
-                     worktree_values, (
-        Outcome("the worktree is removed", "unit-completed", (UNIT,), same_call),
-        Outcome("git refused, because the worktree holds changes", "unit-completed",
-                (UNIT, KEPT_WORKTREE), same_call),
+    "milestone": StepDefinition("close a completed milestone", fixed_templates("milestone"),
+                                issue_values, go_on(), has_milestones),
+    "after": StepDefinition("go on", fixed_templates("after"), issue_values, go_on(), None),
+    "worktree": StepDefinition("remove the unit's worktree", fixed_templates("worktree"),
+                               worktree_values, (
+        StepTransition("the worktree is removed", "unit-completed", (UNIT,), same_call),
+        StepTransition("git refused, because the worktree holds changes", "unit-completed",
+                       (UNIT, KEPT_WORKTREE), same_call),
     ), lambda s, f: unit_worktree(s, f) is not None),
-    # A call of this step adds its unit to the fact `units_completed` in
-    # `with_call_facts`, so that the closing lines name it, and the step goes
-    # on to the next completed unit, the wait or the closing lines. It
-    # applies to every completed unit, also one without a worktree, which
-    # the step `worktree` leaves out.
-    "unit-completed": Step("the unit is complete", fixed_parts("unit-completed"),
-                           unit_values, (
-        Outcome("the run completed another unit", "worktree", (UNIT,), to_unit),
-        Outcome("no unit is left, and pull requests wait", "wait", (), nothing_left(SOME_WAIT)),
-        Outcome("no unit is left", "closing", (), nothing_left(NONE_WAIT)),
+    # A call of this step adds its unit to the value `units_completed` of the
+    # run state in `with_call_run_state`, so that the closing lines name it,
+    # and the step goes on to the next completed unit, the wait or the closing
+    # lines. It has no guard, so it prints for every completed unit, also one
+    # without a worktree, which the step `worktree` leaves out.
+    "unit-completed": StepDefinition("the unit is complete", fixed_templates("unit-completed"),
+                                     unit_values, (
+        StepTransition("the run completed another unit", "worktree", (UNIT,), to_unit),
+        StepTransition("no unit is left, and pull requests wait", "wait", (),
+                       nothing_left(SOME_WAIT)),
+        StepTransition("no unit is left", "closing", (), nothing_left(NONE_WAIT)),
     ), None),
-    "wait": Step("wait for the pull requests that wait", fixed_parts("closing", "wait"),
-                 wait_values, (
-        Outcome("a watcher reported", "open", (KEEP_ISSUES, KEEP_UNIT, KEEP_OVERRULE), same_run),
+    "wait": StepDefinition("wait for the pull requests that wait",
+                           fixed_templates("closing", "wait"), wait_values, (
+        StepTransition("a watcher reported", "open", (KEEP_ISSUES, KEEP_UNIT, KEEP_OVERRULE),
+                       same_run),
         OVERRULED,
     ), None),
     # The closing lines end the run's turn, unless the owner overrules a
     # stop. The merge is the last stage of a unit and hands nothing over.
-    "closing": Step("the closing lines", fixed_parts("closing"), closing_values, (
+    "closing": StepDefinition("the closing lines", fixed_templates("closing"), closing_values, (
         OVERRULED,
     ), None),
 }
@@ -1098,27 +1131,31 @@ UNIT_STEPS = ("worktree", "unit-completed")
 RUN_STEPS = ("wait", "closing")
 
 
-def next_step(name, state, facts):
-    """Return name where its step applies, else the first step after it, in
-    the order of STEPS, that applies."""
+def first_enabled(name, repo_state, run_state):
+    """Return name where the guard of its step passes for this run, else the
+    first step after it, in the order of STEPS, whose guard passes. A step
+    without a guard always passes.
+
+    Raises StepError where no step from name on passes.
+    """
     names = list(STEPS)
     for n in names[names.index(name):]:
-        if STEPS[n].applies is None or STEPS[n].applies(state, facts):
+        if STEPS[n].guard is None or STEPS[n].guard(repo_state, run_state):
             return n
-    raise StepError("no step after %s applies" % name)
+    raise StepError("no step from %s on has a guard that the run passes" % name)
 
 
-def first_step(state, facts):
-    return "stop" if stop_reason(state, facts) else "pulls"
+def first_step(repo_state, run_state):
+    return "stop" if stop_reason(repo_state, run_state) else "pulls"
 
 
 # ---------------------------------------------------------------------------
 # Printing a step
 # ---------------------------------------------------------------------------
 
-def command(script, step, options):
-    """Return the shell line that prints a step."""
-    words = ['python3 "%s" %s' % (script, step)]
+def command(script, target, options):
+    """Return the shell line of a call that names target."""
+    words = ['python3 "%s" %s' % (script, target)]
     for o in options:
         # A value of the owner's words may hold a space, and stays one word.
         word = "--%s %s" % (o.name, shlex.quote(o.value) if o.value else "<%s>" % o.name)
@@ -1126,65 +1163,68 @@ def command(script, step, options):
     return " ".join(words)
 
 
-def outcome_lines(step, state, facts, script):
-    """Return the line of each outcome of a step whose pick applies, with the
-    command of the next step that applies to the issue or unit it names."""
+def transition_lines(step, repo_state, run_state, script):
+    """Return the line of each transition of a step that its option values
+    function offers, with the command of the first enabled step from the one
+    it leads to on, for the issue or unit it names."""
     lines = []
-    for o in step.outcomes:
-        values = o.pick(state, facts)
+    for o in step.transitions:
+        values = o.values(repo_state, run_state)
         if values is None:
             continue
-        target = {**facts, **{k: v for k, v in values.items() if v}}
-        # An outcome that leads to `open` names it as it is, because `open`
-        # is no step of the table and prints the first step itself.
-        name = o.step if o.step == "open" else next_step(o.step, state, target)
+        next_run_state = {**run_state, **{k: v for k, v in values.items() if v}}
+        # A transition that leads to `open` names it as it is, because `open`
+        # is no step of the stage's definition and prints the first step
+        # itself.
+        name = o.to if o.to == "open" else first_enabled(o.to, repo_state, next_run_state)
         options = []
         for opt in o.options:
-            value = values.get(opt.name) or (facts.get("issues") if opt.name == "issues"
+            value = values.get(opt.name) or (run_state.get("issues") if opt.name == "issues"
                                              else None)
             # An optional option without a value is left out, such as the
             # owner's earlier pick of the issues where the call carried none.
-            # An option that the outcome needs shows as `<name>` for the
+            # An option that the transition needs shows as `<name>` for the
             # session to fill in.
             if opt.optional and not value:
                 continue
             options.append(opt._replace(value=value, optional=opt.optional and not value))
-        lines.append("- %s: `%s`" % (o.words, command(script, name, options)))
+        lines.append("- %s: `%s`" % (o.label, command(script, name, options)))
     return lines
 
 
-def render_step(name, state, facts, texts, script):
-    """Return a step as it is printed: its title, its parts filled with the
-    values of their placeholders, and one line per outcome with its command.
+def render_step(name, repo_state, run_state, texts, script):
+    """Return a step as it is printed: its title, its templates filled with
+    the template values, and one line per transition with its command.
 
-    Raises StepError when a part has no file in the steps folder, or holds a
-    placeholder that the step gives no value.
+    Raises StepError when a template has no file in the steps folder, or
+    holds a placeholder that the step gives no value.
     """
     step = STEPS[name]
-    values = step.placeholders(state, facts)
-    parts = step.parts(state, facts)
-    missing = [p for p in parts if p not in texts]
+    template_values = step.template_values(repo_state, run_state)
+    templates = step.templates(repo_state, run_state)
+    missing = [t for t in templates if t not in texts]
     if missing:
-        raise StepError("no part %s in the steps folder" % ", ".join(missing))
-    body = "\n\n".join(fill(texts[p].strip("\n"), values) for p in parts)
+        raise StepError("no template %s in the steps folder" % ", ".join(missing))
+    body = "\n\n".join(fill(texts[t].strip("\n"), template_values) for t in templates)
     text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
-    lines = outcome_lines(step, state, facts, script)
+    lines = transition_lines(step, repo_state, run_state, script)
     if lines:
         text += "\n## Next\n\n" + "\n".join(lines) + "\n"
     return text
 
 
-def printed_name(step, state, facts):
-    return first_step(state, facts) if step == "open" else step
+def printed_name(target, repo_state, run_state):
+    return first_step(repo_state, run_state) if target == "open" else target
 
 
-def printed(step, state, facts, texts, script):
+def printed(target, repo_state, run_state, texts, script):
     """Return what one call prints, with the frame above the first step of a
     run where it applies."""
-    name = printed_name(step, state, facts)
-    text = render_step(name, state, facts, texts, script)
-    if step == "open" and name not in FRAMELESS:
-        text = fill(texts["frame"].strip("\n"), frame_values(state, facts)) + "\n\n" + text
+    name = printed_name(target, repo_state, run_state)
+    text = render_step(name, repo_state, run_state, texts, script)
+    if target == "open" and name not in FRAMELESS:
+        frame = fill(texts["frame"].strip("\n"), frame_values(repo_state, run_state))
+        text = frame + "\n\n" + text
     return text
 
 
@@ -1218,10 +1258,10 @@ def run_path(top, home):
 
 
 def read_run(path):
-    """Return the State and the facts that the run file holds.
+    """Return the repository state and the run state that the run file holds.
 
     Raises StepError that names `open` when no stage was opened in this
-    checkout.
+    checkout, or when the file holds other keys or fields.
     """
     try:
         with open(path) as f:
@@ -1231,32 +1271,34 @@ def read_run(path):
     except ValueError as e:
         raise StepError("the run file %s is no JSON (%s); run `open` again" % (path, e))
     try:
-        return from_json(data["state"]), data["facts"]
+        return from_json(data["repo_state"]), data["run_state"]
+    # A run file of another version of this script holds other keys and other
+    # fields.
     except (KeyError, TypeError, AttributeError) as e:
         raise StepError("the run file %s cannot be read (%s); run `open` again" % (path, e))
 
 
-def checked_call(state, facts, step):
+def checked_call(repo_state, run_state, target):
     """Refuse a call whose issue or unit is not one of the run's. The steps
     that act on the whole run, `wait` and `closing`, carry neither.
 
     Raises StepError that names `open`, because the run file then belongs to
     another run of the stage in this checkout.
     """
-    if step in UNIT_STEPS:
-        if facts.get("unit") not in {unit_of_plan(p) for p in state.plans}:
+    if target in UNIT_STEPS:
+        if run_state.get("unit") not in {unit_of_plan(p) for p in repo_state.plans}:
             raise StepError("the run in this checkout holds no unit %s; run `open` to start "
-                            "again" % facts.get("unit"))
-    elif step not in RUN_STEPS and facts.get("issue") not in [slug_of(p) for p in
-                                                             run_plans(state, facts)]:
+                            "again" % run_state.get("unit"))
+    elif target not in RUN_STEPS and run_state.get("issue") not in [
+            slug_of(p) for p in run_plans(repo_state, run_state)]:
         raise StepError("the run in this checkout holds no issue %s; run `open` to start "
-                        "again" % facts.get("issue"))
+                        "again" % run_state.get("issue"))
 
 
-def write_run(path, state, facts):
+def write_run(path, repo_state, run_state):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
-        json.dump({"state": to_json(state), "facts": facts}, f)
+        json.dump({"repo_state": to_json(repo_state), "run_state": run_state}, f)
 
 
 def read_texts(folder):
@@ -1268,141 +1310,144 @@ def read_texts(folder):
     return texts
 
 
-def allowed_options(step):
-    """Return the names of the options that a call of step may carry."""
-    if step == "open":
+def allowed_options(target):
+    """Return the names of the options that a call that names target may
+    carry."""
+    if target == "open":
         return {o.name for o in OPEN_OPTIONS}
-    # The kept plan's option reaches `after` too, where no milestone step
-    # applies.
-    kept = {"kept"} if step in ("milestone", "after") else set()
-    return {"unit" if step in UNIT_STEPS else "issue"} | kept | {
-        o.name for s in STEPS.values() for out in s.outcomes if out.step == step
+    # The kept plan's option reaches `after` too, where the guard of the
+    # milestone step fails.
+    kept = {"kept"} if target in ("milestone", "after") else set()
+    return {"unit" if target in UNIT_STEPS else "issue"} | kept | {
+        o.name for s in STEPS.values() for out in s.transitions if out.to == target
         for o in out.options if o.name != "issues"}
 
 
 def parse_args(argv):
-    """Parse the step's name and its `--<fact> <value>` options, and refuse a
+    """Parse the target and its `--<option> <value>` options, and refuse a
     call that no step prints.
 
-    Returns the step and the facts, with a hyphen of an option's name as an
-    underscore.
+    Returns the target and the run state of the call, with a hyphen of an
+    option's name as an underscore.
     """
     if not argv:
         raise StepError("name a step, such as `open`")
-    step, rest = argv[0], argv[1:]
-    # Only `open` prints `stop` and the list of pull requests, so no call
-    # names them.
-    if step != "open" and (step not in STEPS or step in FRAMELESS + ("pulls",)):
-        raise StepError("no step %s that a call names" % step)
-    allowed = allowed_options(step)
+    target, rest = argv[0], argv[1:]
+    if target != "open" and (target not in STEPS or target in INTERNAL_STEPS):
+        raise StepError("no step %s that a call names" % target)
+    allowed = allowed_options(target)
     if len(rest) % 2 or not all(w.startswith("--") for w in rest[::2]):
-        raise StepError("options come as `--<fact> <value>` pairs")
-    facts = {}
+        raise StepError("options come as `--<option> <value>` pairs")
+    run_state = {}
     for name, value in zip(rest[::2], rest[1::2]):
         if name[2:] not in allowed:
-            raise StepError("the step %s takes no option %s" % (step, name))
-        facts[name[2:].replace("-", "_")] = value
-    needed = "unit" if step in UNIT_STEPS else "issue"
-    if step != "open" and step not in RUN_STEPS and not facts.get(needed):
-        raise StepError("the step %s needs `--%s <slug>`" % (step, needed))
-    return step, facts
+            raise StepError("the step %s takes no option %s" % (target, name))
+        run_state[name[2:].replace("-", "_")] = value
+    needed = "unit" if target in UNIT_STEPS else "issue"
+    if target != "open" and target not in RUN_STEPS and not run_state.get(needed):
+        raise StepError("the step %s needs `--%s <slug>`" % (target, needed))
+    return target, run_state
 
 
-def with_call_facts(facts, call_facts, step):
-    """Return the recorded facts with those of a call added: the owner's
-    merge style kept for its issue, the issue of a step after `cleanup`
-    added to the issues done, and the unit of `unit-completed` added to the
-    units completed.
+def with_call_run_state(run_state, call_run_state, target):
+    """Return the recorded run state with the values of a call laid over it:
+    the owner's merge style kept for its issue, the issue of a step after
+    `cleanup` added to the issues done, and the unit of `unit-completed`
+    added to the units completed.
 
     Raises StepError where the merge style of the call is not one that the
     stage takes.
     """
-    facts = {**facts, **call_facts}
-    if "merge_style" in facts:
-        if not valid_style(facts["merge_style"]):
-            raise StepError("--merge-style is one of %s" % ", ".join(sorted(STYLE_PARTS)))
-        facts[merge_style_key(facts["issue"])] = valid_style(facts.pop("merge_style"))
+    run_state = {**run_state, **call_run_state}
+    if "merge_style" in run_state:
+        if not valid_style(run_state["merge_style"]):
+            raise StepError("--merge-style is one of %s" % ", ".join(sorted(STYLE_TEMPLATES)))
+        run_state[merge_style_key(run_state["issue"])] = valid_style(run_state.pop("merge_style"))
     # The steps after `cleanup` count its issue as done, so that their
-    # outcomes see the unit it completed, unless `cleanup` kept the plan.
-    kept = facts.pop("kept", None)
-    if step in ("milestone", "after") and not kept \
-            and facts["issue"] not in listed(facts, "cleaned"):
-        facts["cleaned"] = ",".join(listed(facts, "cleaned") + [facts["issue"]])
-    # `unit-completed` counts its unit as completed, so that its outcomes see
-    # which units are left.
-    if step == "unit-completed" and facts["unit"] not in listed(facts, "units_completed"):
-        facts["units_completed"] = ",".join(listed(facts, "units_completed") + [facts["unit"]])
-    return facts
+    # transitions see the unit it completed, unless `cleanup` kept the plan.
+    kept = run_state.pop("kept", None)
+    if target in ("milestone", "after") and not kept \
+            and run_state["issue"] not in listed(run_state, "cleaned"):
+        run_state["cleaned"] = ",".join(listed(run_state, "cleaned") + [run_state["issue"]])
+    # `unit-completed` counts its unit as completed, so that its transitions
+    # see which units are left.
+    if target == "unit-completed" and run_state["unit"] not in listed(run_state,
+                                                                      "units_completed"):
+        run_state["units_completed"] = ",".join(
+            listed(run_state, "units_completed") + [run_state["unit"]])
+    return run_state
 
 
-def with_found_wait(state, facts, step):
-    """Return the facts with the issue of a `land` whose fresh read finds its
-    pull request waiting added to the waiting issues."""
-    # The outcomes of `land` read the waiting issues, so the issue is added
-    # before the step prints. Its outcomes then lead to the step `wait`,
+def with_found_wait(repo_state, run_state, target):
+    """Return the run state with the issue of a `land` whose fresh read finds
+    its pull request waiting added to the waiting issues."""
+    # The transitions of `land` read the waiting issues, so the issue is added
+    # before the step prints. Its transitions then lead to the step `wait`,
     # which watches it, where no other issue is left to land.
-    waiting = listed(facts, "waiting")
-    if step != "land" or facts["issue"] in waiting \
-            or not isinstance(issue_answer(state, facts), Waiting):
-        return facts
-    return {**facts, "waiting": ",".join(waiting + [facts["issue"]])}
+    waiting = listed(run_state, "waiting")
+    if target != "land" or run_state["issue"] in waiting \
+            or not isinstance(issue_answer(repo_state, run_state), Waiting):
+        return run_state
+    return {**run_state, "waiting": ",".join(waiting + [run_state["issue"]])}
 
 
-def facts_to_record(name, facts):
-    """Return the facts that the run file keeps after the step name printed.
+def run_state_to_record(name, run_state):
+    """Return the run state that the run file keeps after the step name
+    printed.
 
     A `release-lines`, `builds` or `item` step records its issue as landed.
-    A call that names a kept worktree, which only the outcome "git refused"
-    of `worktree` carries, adds it to the kept worktrees.
+    A call that names a kept worktree, which only the transition "git
+    refused" of `worktree` carries, adds it to the kept worktrees.
     """
     def add(key, value):
-        return ",".join(listed(facts, key) + ([value] if value not in listed(facts, key)
-                                              else []))
+        held = listed(run_state, key)
+        return ",".join(held + ([value] if value not in held else []))
     added = {}
-    if name in ("release-lines", "builds", "item") and facts.get("issue"):
-        added["landed"] = add("landed", facts["issue"])
+    if name in ("release-lines", "builds", "item") and run_state.get("issue"):
+        added["landed"] = add("landed", run_state["issue"])
     # The kept worktree reaches the closing lines through the run file, so
     # that a session whose conversation was cleared still names it.
-    kept = facts.get("kept_worktree")
+    kept = run_state.get("kept_worktree")
     if kept:
-        # The facts keep a list as words joined by commas, so a path that
+        # The run state keeps a list as words joined by commas, so a path that
         # holds a comma would show as two entries in the closing lines.
         added["kept_worktrees"] = add("kept_worktrees", kept)
-    # The call's own fact goes, so that the next call does not add it again.
-    # The parsed overrules go too, because the run file keeps their text.
-    return {k: v for k, v in {**facts, **added}.items()
+    # The call's own value of the run state goes, so that the next call does
+    # not add it again. The parsed overrules go too, because the run file
+    # keeps their text.
+    return {k: v for k, v in {**run_state, **added}.items()
             if k not in ("kept_worktree", "overrules")}
 
 
-def with_fresh(state, pulls, heads):
-    """Return the state with the pull requests and the heads of the local
-    branches of a fresh read."""
-    branches = [{**b, "head": heads.get(b["name"])} for b in state.branches or []]
-    return state._replace(pulls=pulls, branches=branches)
+def with_fresh(repo_state, pulls, heads):
+    """Return the repository state with the pull requests and the heads of the
+    local branches of a fresh read."""
+    branches = [{**b, "head": heads.get(b["name"])} for b in repo_state.branches or []]
+    return repo_state._replace(pulls=pulls, branches=branches)
 
 
-def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
+def main(argv=None, cwd=None, home=None, read=repo_state_or_stop, fresh=read_fresh):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-merge: <reason>` on stderr when the call is
     refused, the step cannot be printed, GitHub cannot be read again, a
     version of the unit's files cannot be kept, or the run file cannot be
-    written. read reads the repository and fresh reads
+    written. read reads the repository state and fresh reads
     the open pull requests and the local heads again, and a test passes
     functions of its own.
     """
-    # `open` reads the state from the repository, and every later call reads
-    # it from the run file.
+    # `open` reads the repository state from the repository, and every later
+    # call reads it from the run file.
     #
-    # 1. We get the state and the facts recorded so far, and parse the
-    #    owner's overrules once per call, where they enter it: from the
-    #    option of `open`, or from the run file.
+    # 1. We get the repository state and the run state recorded so far, and
+    #    parse the owner's overrules once per call, where they enter it: from
+    #    the option of `open`, or from the run file.
     # 2. A step that judges a pull request replaces the pull requests and the
     #    local heads by a fresh read. A read that fails prints one line, and
     #    the run file stays as it was, so the same command runs it again.
-    # 3. We add the facts of this call. A `land` whose fresh read finds its
-    #    pull request waiting adds its issue to the waiting issues, because
-    #    the outcomes of the step read them.
+    # 3. We lay the run state of this call over the recorded one. A `land`
+    #    whose fresh read finds its pull request waiting adds its issue to the
+    #    waiting issues, because the transitions of the step read them.
     # 4. We keep the versions of the unit's files before the session acts on
     #    this step, so that the version holds the files as the earlier step
     #    left them. Each call of an issue's steps names `--issue`, so it finds
@@ -1411,52 +1456,53 @@ def main(argv=None, cwd=None, home=None, read=state_or_stop, fresh=read_fresh):
     #    so there is nothing for them to keep.
     #    A copy that fails prints one line, because a call that went on would
     #    lose the version.
-    # 5. We put the step together and record the facts, or remove the run
+    # 5. We put the step together and record the run state, or remove the run
     #    file where the step stops the run.
     # 6. We print the step only after the run file is written.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
     script = invoked_path(sys.argv[0])
     try:
-        step, call_facts = parse_args(sys.argv[1:] if argv is None else argv)
+        target, call_run_state = parse_args(sys.argv[1:] if argv is None else argv)
         path = run_path(checkout_top(cwd), home)
 
-        # 1. get the state
-        if step == "open":
-            state, facts = read(cwd, home), {}
-            call_facts = with_overrules(call_facts)
-            if not stop_reason(state, call_facts):
-                facts = {"order": ",".join("%s:%s" % e for e in order_of(state, call_facts))}
+        # 1. get the repository state
+        if target == "open":
+            repo_state, run_state = read(cwd, home), {}
+            call_run_state = with_overrules(call_run_state)
+            if not stop_reason(repo_state, call_run_state):
+                order = order_of(repo_state, call_run_state)
+                run_state = {"order": ",".join("%s:%s" % e for e in order)}
         else:
-            state, recorded = read_run(path)
-            facts = with_overrules(recorded)
+            repo_state, recorded = read_run(path)
+            run_state = with_overrules(recorded)
 
         # 2. read GitHub again
-        if step in FRESH_STEPS:
+        if target in FRESH_STEPS:
             found, reason = fresh(cwd, home)
             if found is None:
                 raise StepError("GitHub could not be read again (%s); run the same command "
                                 "again" % reason)
-            state = with_fresh(state, *found)
+            repo_state = with_fresh(repo_state, *found)
 
-        # 3. add the facts
-        facts = with_call_facts(facts, call_facts, step)
-        if step != "open":
-            checked_call(state, facts, step)
-        facts = with_found_wait(state, facts, step)
+        # 3. lay the call over the run state
+        run_state = with_call_run_state(run_state, call_run_state, target)
+        if target != "open":
+            checked_call(repo_state, run_state, target)
+        run_state = with_found_wait(repo_state, run_state, target)
 
         # 4. keep the versions
         # A stop of `open` holds no plans, so it has no unit folder.
-        if not isinstance(state, Stop):
-            keep_unit_versions(state, facts, step)
+        if not isinstance(repo_state, Stop):
+            keep_unit_versions(repo_state, run_state, target)
 
         # 5. put the step together and record it
-        text = printed(step, state, facts, read_texts(STEPS_FOLDER), script)
-        name = printed_name(step, state, facts)
+        text = printed(target, repo_state, run_state, read_texts(STEPS_FOLDER), script)
+        name = printed_name(target, repo_state, run_state)
         if name == "stop" and os.path.exists(path):
             os.remove(path)
         elif name != "stop":
-            write_run(path, state, facts_to_record(name, facts))
+            write_run(path, repo_state, run_state_to_record(name, run_state))
     except (StepError, OSError) as e:
         print("%s: %s" % (STAGE, e), file=sys.stderr)
         return 2

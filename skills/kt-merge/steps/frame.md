@@ -2,9 +2,10 @@
 
 This text holds what every step of this stage rests on. It is printed once,
 above the first step of a run. The step script prints each step with the
-values it read, and each step ends with the command of each way it can end.
-Run the command of the way the step ended, and nothing else decides the next
-step.
+values of the repository state, which is what it read from git, GitHub and
+katai's folders. Each step ends with its transitions, and a transition is the
+command of one way the step can end. Run the command of the way the step
+ended, and nothing else decides the next step.
 
 The checkout is {{checkout}}, the repository is {{github}}, and it is
 {{owner}}: `own` where the repository is the owner's, `shared` where it
@@ -36,8 +37,8 @@ overrules a failed check in words. A step that ends
 with the command `open` of the step script, such as after a watcher's report,
 goes on with this stage and needs no new `kt-merge` from the owner.
 
-The state comes from GitHub, the unit folders and this checkout, never from
-the conversation: a build-stage message that says green is a claim, and
+The repository state comes from GitHub, the unit folders and this checkout,
+never from the conversation: a build-stage message that says green is a claim, and
 GitHub is the evidence. The stage posts, replies to and resolves nothing on
 GitHub in the owner's name beyond the merge itself, with the retargets and
 branch deletions it needs, the close of the pull request's item and the

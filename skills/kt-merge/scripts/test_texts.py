@@ -1,4 +1,4 @@
-"""Tests of the texts of `kt-merge` against the table of steps, and against
+"""Tests of the texts of `kt-merge` against the stage's definition, and against
 texts of other skills in the clone that the merge depends on."""
 
 import os
@@ -8,33 +8,34 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
-from test_step import SITUATIONS  # noqa: E402
+from test_step import CONTEXTS  # noqa: E402
 
 SKILLS = os.path.dirname(step.SKILL)
 
 
 class StepTextsTest(unittest.TestCase):
-    # The table of steps is checked against the files of `steps/` on disk,
-    # where a missing file would otherwise show only when a session reaches
-    # that step.
+    # The stage's definition is checked against the files of `steps/` on
+    # disk, where a missing file would otherwise show only when a session
+    # reaches that step.
     def setUp(self):
         self.texts = step.read_texts(step.STEPS_FOLDER)
 
-    def test_every_step_fills_in_every_state(self):
-        for situation, (state, facts) in SITUATIONS.items():
-            facts = {**facts, "unit": "u"}
+    def test_every_step_fills_in_every_context(self):
+        for context, (repo_state, run_state) in CONTEXTS.items():
+            run_state = {**run_state, "unit": "u"}
             # A step that the issue has no use for is never printed for it.
-            for name in {step.next_step(n, state, facts) for n in step.STEPS}:
-                with self.subTest(situation=situation, step=name):
-                    self.assertTrue(step.render_step(name, state, facts, self.texts, "s.py"))
+            for name in {step.first_enabled(n, repo_state, run_state) for n in step.STEPS}:
+                with self.subTest(context=context, step=name):
+                    self.assertTrue(
+                        step.render_step(name, repo_state, run_state, self.texts, "s.py"))
 
-    def test_every_file_of_steps_is_a_part_of_some_step(self):
-        # The frame prints above the first step and is no part of a step.
+    def test_every_file_of_steps_is_a_template_of_some_step(self):
+        # The frame prints above the first step and is no template of a step.
         used = {"frame"}
-        for state, facts in SITUATIONS.values():
+        for repo_state, run_state in CONTEXTS.values():
             for name, s in step.STEPS.items():
-                if step.next_step(name, state, facts) == name:
-                    used |= set(s.parts(state, facts))
+                if step.first_enabled(name, repo_state, run_state) == name:
+                    used |= set(s.templates(repo_state, run_state))
         self.assertEqual(set(self.texts) - used, set())
 
     def test_no_text_names_a_plugin_skill_or_a_path_variable(self):

@@ -106,7 +106,7 @@ class Served:
 
 
 @unittest.skipUnless(shutil.which("git"), "git is not on PATH")
-class ReadStateTest(unittest.TestCase):
+class ReadRepoStateTest(unittest.TestCase):
     # git runs for real in repositories that the test creates and removes,
     # behind an origin that a local bare repository serves.
     def setUp(self):
@@ -128,18 +128,18 @@ class ReadStateTest(unittest.TestCase):
 
     def test_a_plan_whose_pull_request_merged_is_told_from_one_never_pushed(self):
         prs = [{"number": 7, "headRefName": "landed", "state": "MERGED"}]
-        s = state.state_or_stop(self.work, self.home, FakeGh(prs).execute)
+        s = state.repo_state_or_stop(self.work, self.home, FakeGh(prs).execute)
         by_name = {b["name"]: (b["state"], b["number"]) for b in s.branches}
         self.assertEqual(by_name["landed"], ("merged", 7))
         self.assertEqual(by_name["never"], ("no pull request", None))
 
     def test_an_origin_on_no_github_host_is_a_stop(self):
         git_in(self.work, "remote", "set-url", "origin", "git@gitlab.example:owner/repo.git")
-        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertEqual(s, state.Stop(state.NO_GITHUB))
 
     def test_a_plan_keeps_the_header_lines_the_merge_acts_on(self):
-        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
         plan = next(p for p in s.plans if p["Branch"] == "landed")
         self.assertEqual((plan["Merge style"], plan["Lands on"]), ("squash", "main, release-1"))
         self.assertEqual(plan["Reviewer"], "rev")

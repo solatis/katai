@@ -1,8 +1,9 @@
-"""Tests of step.py, with States that the tests build."""
+"""Tests of step.py, with repository states that the tests build."""
 
 import contextlib
 import io
 import itertools
+import json
 import os
 import shlex
 import shutil
@@ -12,15 +13,15 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
-from state import State, Stop  # noqa: E402
+from state import RepoState, Stop  # noqa: E402
 
 HEAD = "a" * 40
 
 
-def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestones="0 open",
-            tracked="0", sync="0 0", worktrees=("/r",)):
-    """Return a State with the values that the steps decide on, and others as
-    the read gives them. Where no branches are given, each plan gets a local
+def a_repo_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestones="0 open",
+                 tracked="0", sync="0 0", worktrees=("/r",)):
+    """Return a RepoState with the values that the steps decide on, and others
+    as the read gives them. Where no branches are given, each plan gets a local
     branch at HEAD.
     worktrees holds the folders that git lists, the main checkout `/r` alone
     where the test names no other. Each unit of a plan gets the folder
@@ -34,8 +35,8 @@ def a_state(plans=(), branches=None, pulls=(), ci="none", checks=None, milestone
         branches = [branch(p["Branch"]) for p in plans]
     checks = checks if checks is not None else {
         str(p["number"]): "check_steps: 0 findings in 3 files at abc" for p in pulls}
-    return State(by_label, plans, list(branches), list(pulls), checks, list(worktrees),
-                 folders)
+    return RepoState(by_label, plans, list(branches), list(pulls), checks, list(worktrees),
+                     folders)
 
 
 def plan(name, base="main", unit="u", style="squash", item="none", lands="main",
@@ -69,8 +70,8 @@ def next_commands(text):
     commands = {}
     for line in text.split("## Next", 1)[-1].splitlines():
         if line.startswith("- "):
-            words, _, command = line[2:].partition(": `")
-            commands[words] = command.rstrip("`")
+            label, _, command = line[2:].partition(": `")
+            commands[label] = command.rstrip("`")
     return commands
 
 
@@ -78,134 +79,141 @@ def argv_of(command):
     return ["x" if w.startswith("<") else w for w in shlex.split(command)[2:]]
 
 
-# The facts of a call on issue `a` whose failed check the owner overruled.
+# The run state of a call on issue `a` whose failed check the owner overruled.
 OVERRULED_A = step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})
 
-# Each row holds a situation by name: its State and its facts, the values
-# that the run file keeps for a call, such as its issue. A row with
+# Each row holds a context by name: its RepoState and its run state, the
+# values that the run file keeps for a call, such as its issue. A row with
 # `ci="buildkite"` gives the repository CI, so that a head without any check
 # may still get one. A check makes a pull request wait only where the host
 # blocks the merge for it, under the merge state BLOCKED.
-SITUATIONS = {
-    "a squash": (a_state([plan("a")], pulls=[pull(1, "a")]), {"issue": "a"}),
-    "a fast-forward": (a_state([plan("a", style="fast-forward")], pulls=[pull(1, "a")]),
+CONTEXTS = {
+    "a squash": (a_repo_state([plan("a")], pulls=[pull(1, "a")]), {"issue": "a"}),
+    "a fast-forward": (a_repo_state([plan("a", style="fast-forward")], pulls=[pull(1, "a")]),
                        {"issue": "a"}),
-    "a merge commit": (a_state([plan("a", style="merge commit")], pulls=[pull(1, "a")]),
+    "a merge commit": (a_repo_state([plan("a", style="merge commit")], pulls=[pull(1, "a")]),
                        {"issue": "a"}),
-    "no merge style": (a_state([plan("a", style=None)], pulls=[pull(1, "a")]), {"issue": "a"}),
-    "a style the owner answered": (a_state([plan("a", style=None)], pulls=[pull(1, "a")]),
+    "no merge style": (a_repo_state([plan("a", style=None)], pulls=[pull(1, "a")]),
+                       {"issue": "a"}),
+    "a style the owner answered": (a_repo_state([plan("a", style=None)], pulls=[pull(1, "a")]),
                                    {"issue": "a", "merge_style_a": "fast-forward"}),
     "a skill for the tracker": (
-        a_state([plan("a", item="AB-1", steps="tracker ab-skill, merge kt-github")],
-                pulls=[pull(1, "a")]), {"issue": "a"}),
-    "a GitHub issue": (a_state([plan("a", item="#4")], pulls=[pull(1, "a")]), {"issue": "a"}),
-    "an item of another tracker": (a_state([plan("a", item="AB-1")], pulls=[pull(1, "a")]),
+        a_repo_state([plan("a", item="AB-1", steps="tracker ab-skill, merge kt-github")],
+                     pulls=[pull(1, "a")]), {"issue": "a"}),
+    "a GitHub issue": (a_repo_state([plan("a", item="#4")], pulls=[pull(1, "a")]),
+                       {"issue": "a"}),
+    "an item of another tracker": (a_repo_state([plan("a", item="AB-1")], pulls=[pull(1, "a")]),
                                    {"issue": "a"}),
-    "an unknown merge style": (a_state([plan("a", style="rebase")], pulls=[pull(1, "a")]),
+    "an unknown merge style": (a_repo_state([plan("a", style="rebase")], pulls=[pull(1, "a")]),
                                {"issue": "a"}),
     "release lines and a milestone": (
-        a_state([plan("a", lands="main, release-1")], pulls=[pull(1, "a")],
-                milestones="1 open"), {"issue": "a"}),
-    "a completed unit": (a_state([plan("a")], pulls=[pull(1, "a")]),
+        a_repo_state([plan("a", lands="main, release-1")], pulls=[pull(1, "a")],
+                     milestones="1 open"), {"issue": "a"}),
+    "a completed unit": (a_repo_state([plan("a")], pulls=[pull(1, "a")]),
                          {"issue": "a", "unit": "u", "cleaned": "a"}),
     "a completed unit with its worktree": (
-        a_state([plan("a")], pulls=[pull(1, "a")], worktrees=("/r", "/h/worktrees/unit-u")),
+        a_repo_state([plan("a")], pulls=[pull(1, "a")], worktrees=("/r", "/h/worktrees/unit-u")),
         {"issue": "a", "unit": "u", "cleaned": "a"}),
-    "a recorded completed unit": (a_state([plan("a")], pulls=[pull(1, "a")]),
+    "a recorded completed unit": (a_repo_state([plan("a")], pulls=[pull(1, "a")]),
                                   {"issue": "a", "unit": "u", "cleaned": "a",
                                    "units_completed": "u"}),
     "a waiting pull request": (
-        a_state([plan("a"), plan("b", "a")],
-                pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED"), pull(2, "b", base="a")],
-                ci="buildkite"), {"issue": "a"}),
+        a_repo_state([plan("a"), plan("b", "a")],
+                     pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED"),
+                            pull(2, "b", base="a")],
+                     ci="buildkite"), {"issue": "a"}),
     "a waiting pull request with a CI skill": (
-        a_state([plan("a", steps="tracker none, pull requests kt-github, CI ci-skill, "
-                                 "merge kt-github")],
-                pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED")], ci="buildkite"),
+        a_repo_state([plan("a", steps="tracker none, pull requests kt-github, CI ci-skill, "
+                                      "merge kt-github")],
+                     pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED")], ci="buildkite"),
         {"issue": "a"}),
     "a pull request that waits for a review": (
-        a_state([plan("a")], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]), {"issue": "a"}),
+        a_repo_state([plan("a")], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]),
+        {"issue": "a"}),
     "an overruled issue": (
-        a_state([plan("a")], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
-                ci="buildkite"), OVERRULED_A),
+        a_repo_state([plan("a")], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
+                     ci="buildkite"), OVERRULED_A),
     "an overruled issue under a fast-forward": (
-        a_state([plan("a", style="fast-forward")],
-                pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")], ci="buildkite"),
+        a_repo_state([plan("a", style="fast-forward")],
+                     pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")], ci="buildkite"),
         OVERRULED_A),
     # The checks passed and the host still blocks the merge, for a protection
     # that the read does not name.
     "an overruled check whose re-run passed, with another block": (
-        a_state([plan("a")], pulls=[pull(1, "a", checks="SUCCESS", merge="BLOCKED")],
-                ci="buildkite"), OVERRULED_A),
+        a_repo_state([plan("a")], pulls=[pull(1, "a", checks="SUCCESS", merge="BLOCKED")],
+                     ci="buildkite"), OVERRULED_A),
     "an overruled check whose re-run still runs": (
-        a_state([plan("a")], pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED")],
-                ci="buildkite"), OVERRULED_A),
+        a_repo_state([plan("a")], pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED")],
+                     ci="buildkite"), OVERRULED_A),
     "an overruled check that the host does not block on": (
-        a_state([plan("a")], pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
-                ci="buildkite"), OVERRULED_A),
+        a_repo_state([plan("a")], pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
+                     ci="buildkite"), OVERRULED_A),
 }
 
 
 class StepsTest(unittest.TestCase):
-    def test_every_outcome_names_a_step_and_its_command_is_taken(self):
+    def test_every_transition_names_a_step_and_its_command_is_taken(self):
         for name, s in step.STEPS.items():
-            for o in s.outcomes:
-                with self.subTest(step=name, outcome=o.words):
-                    self.assertIn(o.step, list(step.STEPS) + ["open"])
+            for o in s.transitions:
+                with self.subTest(step=name, transition=o.label):
+                    self.assertIn(o.to, list(step.STEPS) + ["open"])
                     options = [opt._replace(value="x") for opt in o.options]
-                    argv = argv_of(step.command("s.py", o.step, options))
-                    if o.step != "open":
-                        self.assertEqual(step.parse_args(argv)[0], o.step)
+                    argv = argv_of(step.command("s.py", o.to, options))
+                    if o.to != "open":
+                        self.assertEqual(step.parse_args(argv)[0], o.to)
 
     def test_the_owner_s_pick_of_the_pull_requests_is_asked_for_in_the_command(self):
-        state, _ = SITUATIONS["a squash"]
+        repo_state, _ = CONTEXTS["a squash"]
         # The run was opened without the owner's words for the issues.
-        text = step.render_step("pulls", state, {}, step.read_texts(step.STEPS_FOLDER), "s.py")
+        texts = step.read_texts(step.STEPS_FOLDER)
+        text = step.render_step("pulls", repo_state, {}, texts, "s.py")
         command = next_commands(text)["the owner picked which pull requests to merge"]
         self.assertIn("--issues <issues>", command)
 
     def test_a_new_overrule_keeps_the_overrules_that_the_run_holds(self):
-        state, facts = SITUATIONS["an overruled issue"]
-        # The overrule is the one outcome of `closing`.
-        command = step.outcome_lines(step.STEPS["closing"], state, facts, "s.py")[0]
+        repo_state, run_state = CONTEXTS["an overruled issue"]
+        # The overrule is the one transition of `closing`.
+        closing = step.STEPS["closing"]
+        command = step.transition_lines(closing, repo_state, run_state, "s.py")[0]
         self.assertIn("--overrule 'a:checks:%s,<overrule>'" % HEAD[:12], command)
-        fresh = step.outcome_lines(step.STEPS["closing"], state, {"issue": "a"}, "s.py")[0]
+        fresh = step.transition_lines(closing, repo_state, {"issue": "a"}, "s.py")[0]
         self.assertIn("--overrule <overrule>", fresh)
 
-    def test_only_a_last_step_has_no_outcome(self):
-        last = {n for n, s in step.STEPS.items() if not s.outcomes}
+    def test_only_a_last_step_has_no_transition(self):
+        last = {n for n, s in step.STEPS.items() if not s.transitions}
         self.assertEqual(last, {"stop"})
 
-    def test_each_parts_function_returns_the_parts_of_its_situation(self):
+    def test_each_templates_function_returns_the_templates_of_its_context(self):
         cases = {
-            "a squash": (step.land_parts, ["land-squash", "handing"]),
-            "a fast-forward": (step.land_parts, ["land-fast-forward", "handing"]),
-            "a merge commit": (step.land_parts, ["land-merge-commit", "handing"]),
-            "a style the owner answered": (step.land_parts, ["land-fast-forward", "handing"]),
-            "an unknown merge style": (step.land_parts, ["land-unknown", "handing"]),
-            "a skill for the tracker": (step.item_parts, ["item-skill"]),
-            "a GitHub issue": (step.item_parts, ["item-github"]),
-            "an item of another tracker": (step.item_parts, ["item-other"]),
-            "an overruled issue": (step.land_parts, ["land-squash", "land-overrule", "handing"]),
+            "a squash": (step.land_templates, ["land-squash", "handing"]),
+            "a fast-forward": (step.land_templates, ["land-fast-forward", "handing"]),
+            "a merge commit": (step.land_templates, ["land-merge-commit", "handing"]),
+            "a style the owner answered": (step.land_templates, ["land-fast-forward", "handing"]),
+            "an unknown merge style": (step.land_templates, ["land-unknown", "handing"]),
+            "a skill for the tracker": (step.item_templates, ["item-skill"]),
+            "a GitHub issue": (step.item_templates, ["item-github"]),
+            "an item of another tracker": (step.item_templates, ["item-other"]),
+            "an overruled issue": (
+                step.land_templates, ["land-squash", "land-overrule", "handing"]),
             "an overruled issue under a fast-forward": (
-                step.land_parts, ["land-fast-forward", "land-overrule", "handing"]),
+                step.land_templates, ["land-fast-forward", "land-overrule", "handing"]),
             # The host merges an UNSTABLE pull request by the plain merge
             # command. Only a pull request that the host blocks needs the
             # admin override, the host's merge past its own protection.
             "an overruled check that the host does not block on": (
-                step.land_parts, ["land-squash", "handing"]),
-            # The part of the admin override prints only where the overruled
-            # failed check is what blocks the merge. In these two rows the
-            # check passed or still runs.
+                step.land_templates, ["land-squash", "handing"]),
+            # The template of the admin override prints only where the
+            # overruled failed check is what blocks the merge. In these two
+            # rows the check passed or still runs.
             "an overruled check whose re-run passed, with another block": (
-                step.land_parts, ["land-squash", "handing"]),
+                step.land_templates, ["land-squash", "handing"]),
             "an overruled check whose re-run still runs": (
-                step.land_parts, ["land-squash", "handing"]),
+                step.land_templates, ["land-squash", "handing"]),
         }
-        for name, (parts, expected) in cases.items():
+        for name, (templates, expected) in cases.items():
             with self.subTest(name):
-                state, facts = SITUATIONS[name]
-                self.assertEqual(parts(state, facts), expected)
+                repo_state, run_state = CONTEXTS[name]
+                self.assertEqual(templates(repo_state, run_state), expected)
 
 
 # The head that an overrule names by default is the 12 characters of the
@@ -218,7 +226,7 @@ def overrule(word, head=HEAD[:12]):
 
 class WaitTest(unittest.TestCase):
     def test_each_waiting_pull_request_names_its_watch(self):
-        # Each row holds the waiting pull requests of a situation: the slug,
+        # Each row holds the waiting pull requests of a context: the slug,
         # the condition it waits on, and what watches it.
         cases = {
             "a waiting pull request": [("a", step.CHECKS, ("checks", "kt-github")),
@@ -232,11 +240,11 @@ class WaitTest(unittest.TestCase):
         }
         for name, expected in cases.items():
             with self.subTest(name):
-                state, facts = SITUATIONS[name]
+                repo_state, run_state = CONTEXTS[name]
                 found = []
-                for slug in step.waiting_issues(state, facts):
-                    waiting = next(p for p in state.plans if step.slug_of(p) == slug)
-                    answer = step.issue_answer(state, {**facts, "issue": slug})
+                for slug in step.waiting_issues(repo_state, run_state):
+                    waiting = next(p for p in repo_state.plans if step.slug_of(p) == slug)
+                    answer = step.issue_answer(repo_state, {**run_state, "issue": slug})
                     found.append((slug, answer.condition, step.watch_of(waiting, answer)))
                 self.assertEqual(found, expected)
 
@@ -246,131 +254,136 @@ class ReadyOrReasonTest(unittest.TestCase):
         a = plan("a")
         wait, stop = step.Waiting, step.Stopped
         cases = {
-            "ready": (a_state([a], pulls=[pull(1, "a")]), None),
-            "a plan without an open pull request": (a_state([a]), (stop, step.NO_PLAN)),
+            "ready": (a_repo_state([a], pulls=[pull(1, "a")]), None),
+            "a plan without an open pull request": (a_repo_state([a]), (stop, step.NO_PLAN)),
             # The fresh read, made again before `land`, shows b's pull
             # request retargeted to the base after a's squash, while b's plan
             # still names a as its base.
             "a child whose head a squash moved, judged from the fresh read": (
-                a_state([plan("b", base="a")], branches=[branch("b", head="c" * 40)],
-                        pulls=[pull(2, "b", base="main", full_sha="c" * 40)]), None),
+                a_repo_state([plan("b", base="a")], branches=[branch("b", head="c" * 40)],
+                             pulls=[pull(2, "b", base="main", full_sha="c" * 40)]), None),
             "a head that differs from the local branch": (
-                a_state([a], branches=[branch("a", head="b" * 40)], pulls=[pull(1, "a")]),
+                a_repo_state([a], branches=[branch("a", head="b" * 40)], pulls=[pull(1, "a")]),
                 (stop, step.HEAD_DIFFERS)),
             # The host's merge rule decides whether a check counts. GitHub
             # shows a check that the host does not require as the merge state
             # UNSTABLE, under which it merges.
             "checks failed that the host does not require": (
-                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
-                        ci="buildkite"), None),
+                a_repo_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="UNSTABLE")],
+                             ci="buildkite"), None),
             "checks running that the host does not require": (
-                a_state([a], pulls=[pull(1, "a", checks="PENDING", merge="UNSTABLE")],
-                        ci="buildkite"), None),
-            "no check and no CI": (a_state([a], pulls=[pull(1, "a", checks="none")]), None),
+                a_repo_state([a], pulls=[pull(1, "a", checks="PENDING", merge="UNSTABLE")],
+                             ci="buildkite"), None),
+            "no check and no CI": (a_repo_state([a], pulls=[pull(1, "a", checks="none")]), None),
             "a review that is required": (
-                a_state([a], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]), (wait, step.REVIEW)),
+                a_repo_state([a], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]),
+                (wait, step.REVIEW)),
             "a change request under a review decision of none": (
-                a_state([a], pulls=[pull(1, "a", review="none", change_requesters=["x"])]),
+                a_repo_state([a], pulls=[pull(1, "a", review="none", change_requesters=["x"])]),
                 (stop, step.CHANGES)),
             # Threads stop a pull request only where the host requires them
             # resolved, and then GitHub shows the merge state BLOCKED.
             "threads that the host does not require resolved": (
-                a_state([a], pulls=[pull(1, "a", threads=2)]), None),
-            "BEHIND under a squash": (a_state([a], pulls=[pull(1, "a", merge="BEHIND")]),
+                a_repo_state([a], pulls=[pull(1, "a", threads=2)]), None),
+            "BEHIND under a squash": (a_repo_state([a], pulls=[pull(1, "a", merge="BEHIND")]),
                                       (stop, step.MERGE_STATE)),
             # Where the plan names no style, the step `merge-style` asks the
             # owner before `land`, and `land` judges the pull request again
             # with the answer.
             "BEHIND where no style is known yet": (
-                a_state([plan("a", style=None)], pulls=[pull(1, "a", merge="BEHIND")]), None),
-            "BEHIND under a fast-forward": (
-                a_state([plan("a", style="fast-forward")], pulls=[pull(1, "a", merge="BEHIND")]),
+                a_repo_state([plan("a", style=None)], pulls=[pull(1, "a", merge="BEHIND")]),
                 None),
-            "UNKNOWN": (a_state([a], pulls=[pull(1, "a", merge="UNKNOWN")]),
+            "BEHIND under a fast-forward": (
+                a_repo_state([plan("a", style="fast-forward")],
+                             pulls=[pull(1, "a", merge="BEHIND")]), None),
+            "UNKNOWN": (a_repo_state([a], pulls=[pull(1, "a", merge="UNKNOWN")]),
                         (stop, step.MERGE_STATE)),
             "BLOCKED with checks running": (
-                a_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="PENDING")]),
+                a_repo_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="PENDING")]),
                 (wait, step.CHECKS)),
             "BLOCKED with a review required": (
-                a_state([a], pulls=[pull(1, "a", merge="BLOCKED", review="REVIEW_REQUIRED")]),
+                a_repo_state([a], pulls=[pull(1, "a", merge="BLOCKED", review="REVIEW_REQUIRED")]),
                 (wait, step.REVIEW)),
             "BLOCKED with a failed check": (
-                a_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="FAILURE")]),
+                a_repo_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="FAILURE")]),
                 (stop, step.CHECKS)),
             "BLOCKED with no check and no CI": (
-                a_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="none")]),
+                a_repo_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="none")]),
                 (stop, step.BLOCKED)),
             "BLOCKED with no check yet and CI": (
-                a_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="none")], ci="buildkite"),
+                a_repo_state([a], pulls=[pull(1, "a", merge="BLOCKED", checks="none")],
+                             ci="buildkite"),
                 (wait, step.CHECKS)),
             # The pull request of the row has passed checks and no missing
             # review, so nothing that the read shows explains the block.
             "BLOCKED with nothing behind it": (
-                a_state([a], pulls=[pull(1, "a", merge="BLOCKED")]), (stop, step.BLOCKED)),
+                a_repo_state([a], pulls=[pull(1, "a", merge="BLOCKED")]), (stop, step.BLOCKED)),
             "findings of the step check": (
-                a_state([a], pulls=[pull(1, "a")], checks={"1": "check_steps: 2 findings"}),
+                a_repo_state([a], pulls=[pull(1, "a")], checks={"1": "check_steps: 2 findings"}),
                 (stop, step.STEP_CHECK)),
-            "no line of the step check": (a_state([a], pulls=[pull(1, "a")], checks={}),
+            "no line of the step check": (a_repo_state([a], pulls=[pull(1, "a")], checks={}),
                                           (stop, step.STEP_CHECK)),
             "a base that lands nowhere before it": (
-                a_state([plan("b", base="x")], pulls=[pull(2, "b", base="x")]),
+                a_repo_state([plan("b", base="x")], pulls=[pull(2, "b", base="x")]),
                 (stop, step.BASE)),
             # A stop wins over a wait, also where the wait's condition is
             # judged first.
             "no check yet and a conflict": (
-                a_state([a], pulls=[pull(1, "a", checks="none", merge="DIRTY")],
-                        ci="buildkite"), (stop, step.MERGE_STATE)),
+                a_repo_state([a], pulls=[pull(1, "a", checks="none", merge="DIRTY")],
+                             ci="buildkite"), (stop, step.MERGE_STATE)),
             "checks running and findings of the step check": (
-                a_state([a], pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED")],
-                        ci="buildkite",
-                        checks={"1": "check_steps: 2 findings"}), (stop, step.STEP_CHECK)),
+                a_repo_state([a], pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED")],
+                             ci="buildkite",
+                             checks={"1": "check_steps: 2 findings"}), (stop, step.STEP_CHECK)),
             # The rows below carry the owner's overrule as a third column.
             "an overruled failed check that the host blocks on": (
-                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
-                        ci="buildkite"), None, overrule("checks")),
+                a_repo_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
+                             ci="buildkite"), None, overrule("checks")),
             "an overruled check and a required review": (
-                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED",
-                                         review="REVIEW_REQUIRED")], ci="buildkite"),
+                a_repo_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED",
+                                              review="REVIEW_REQUIRED")], ci="buildkite"),
                 (wait, step.REVIEW), overrule("checks")),
             "an overruled check and a change request": (
-                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED",
-                                         change_requesters=["x"])],
-                        ci="buildkite"), (stop, step.CHANGES), overrule("checks")),
+                a_repo_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED",
+                                              change_requesters=["x"])],
+                             ci="buildkite"), (stop, step.CHANGES), overrule("checks")),
             "an overruled check and a conflict": (
-                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="DIRTY")],
-                        ci="buildkite"), (stop, step.MERGE_STATE), overrule("checks")),
+                a_repo_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="DIRTY")],
+                             ci="buildkite"), (stop, step.MERGE_STATE), overrule("checks")),
             "an overruled check and a head that differs": (
-                a_state([a], branches=[branch("a", head="b" * 40)],
-                        pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")], ci="buildkite"),
+                a_repo_state([a], branches=[branch("a", head="b" * 40)],
+                             pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
+                             ci="buildkite"),
                 (stop, step.HEAD_DIFFERS), overrule("checks")),
             "an overrule of another head": (
-                a_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
-                        ci="buildkite"), (stop, step.CHECKS), overrule("checks", "b" * 12)),
+                a_repo_state([a], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
+                             ci="buildkite"), (stop, step.CHECKS), overrule("checks", "b" * 12)),
             "a plan that is approved and not reviewed": (
-                a_state([plan("a", status="approved")], pulls=[pull(1, "a")]),
+                a_repo_state([plan("a", status="approved")], pulls=[pull(1, "a")]),
                 (stop, step.NOT_REVIEWED)),
             # The overruled check fails too, so the row shows that the status
             # stops the pull request where an overrule passes the check.
             "an approved plan under an overrule": (
-                a_state([plan("a", status="approved")],
-                        pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
-                        ci="buildkite"), (stop, step.NOT_REVIEWED), overrule("checks")),
+                a_repo_state([plan("a", status="approved")],
+                             pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
+                             ci="buildkite"), (stop, step.NOT_REVIEWED), overrule("checks")),
         }
         # A row of two columns gives no overrule, and a row of three gives
         # one. No branch lands before the pull request, and the base counts
         # as landing in `ready_or_reason` itself.
-        for name, (state, expected, *overrules) in cases.items():
+        for name, (repo_state, expected, *overrules) in cases.items():
             with self.subTest(name):
-                answer = step.ready_or_reason(state.plans[0], state, [], overrules=overrules)
+                answer = step.ready_or_reason(repo_state.plans[0], repo_state, [],
+                                              overrules=overrules)
                 self.assertEqual((type(answer), answer.condition) if answer else None, expected)
 
     def test_a_child_of_a_landed_issue_whose_slug_is_not_its_branch_may_merge(self):
         # The run records the slugs it landed, and a child's base names the
         # parent's branch.
         parent = {**plan("feature-a"), "file": "a-plan.md"}
-        state = a_state([parent, plan("b", base="feature-a")],
-                        pulls=[pull(2, "b", base="feature-a")])
-        values = step.issue_values(state, {"issue": "b", "landed": "a"})
+        repo_state = a_repo_state([parent, plan("b", base="feature-a")],
+                                  pulls=[pull(2, "b", base="feature-a")])
+        values = step.issue_values(repo_state, {"issue": "b", "landed": "a"})
         self.assertEqual(values["ready"], "ready")
 
     def test_a_stop_or_a_wait_reaches_exactly_what_is_stacked_on_it(self):
@@ -396,45 +409,45 @@ class ReadyOrReasonTest(unittest.TestCase):
                             pulls = [pull(i, n, base=shape[n],
                                           checks=checks if n == marked else "SUCCESS")
                                      for i, n in enumerate(order, 1)]
-                            state = a_state(plans, pulls=pulls, ci="buildkite")
-                            out = {p["Branch"]: a for p, a in step.judged(state, {}) if a}
+                            repo_state = a_repo_state(plans, pulls=pulls, ci="buildkite")
+                            out = {p["Branch"]: a for p, a in step.judged(repo_state, {}) if a}
                             above = set(expected[marked])
                             self.assertEqual(set(out), above)
                             self.assertEqual({n for n, a in out.items()
                                               if a.condition == parent}, above - {marked})
 
     def test_a_stop_reaches_a_stack_of_three(self):
-        state = a_state([plan("a"), plan("b", "a"), plan("c", "b")],
-                        pulls=[pull(1, "a", checks="FAILURE"), pull(2, "b", base="a"),
-                               pull(3, "c", base="b")], ci="buildkite")
-        conditions = [a.condition for _, a in step.judged(state, {})]
+        repo_state = a_repo_state([plan("a"), plan("b", "a"), plan("c", "b")],
+                                  pulls=[pull(1, "a", checks="FAILURE"), pull(2, "b", base="a"),
+                                         pull(3, "c", base="b")], ci="buildkite")
+        conditions = [a.condition for _, a in step.judged(repo_state, {})]
         self.assertEqual(conditions, [step.CHECKS, step.PARENT_STOPPED, step.PARENT_STOPPED])
 
 
-class NextStepTest(unittest.TestCase):
+class FirstEnabledTest(unittest.TestCase):
     def test_a_step_is_left_out_where_its_plan_has_no_use_for_it(self):
-        bare, facts = SITUATIONS["a squash"]
-        self.assertEqual(step.next_step("release-lines", bare, facts), "builds")
-        self.assertEqual(step.next_step("item", bare, facts), "cleanup")
-        self.assertEqual(step.next_step("milestone", bare, facts), "after")
-        full, facts = SITUATIONS["release lines and a milestone"]
-        self.assertEqual(step.next_step("release-lines", full, facts), "release-lines")
-        self.assertEqual(step.next_step("milestone", full, facts), "milestone")
+        bare, run_state = CONTEXTS["a squash"]
+        self.assertEqual(step.first_enabled("release-lines", bare, run_state), "builds")
+        self.assertEqual(step.first_enabled("item", bare, run_state), "cleanup")
+        self.assertEqual(step.first_enabled("milestone", bare, run_state), "after")
+        full, run_state = CONTEXTS["release lines and a milestone"]
+        self.assertEqual(step.first_enabled("release-lines", full, run_state), "release-lines")
+        self.assertEqual(step.first_enabled("milestone", full, run_state), "milestone")
 
     def test_each_stop_of_the_stage_gives_its_reason(self):
         cases = {
             "a Stop of the read": Stop("no GitHub origin"),
-            "tracked changes": a_state([plan("a")], pulls=[pull(1, "a")], tracked="2"),
-            "a failed fetch": a_state([plan("a")], pulls=[pull(1, "a")],
-                                      sync="0 0 (fetch failed: x)"),
-            "a local base ahead of origin": a_state([plan("a")], pulls=[pull(1, "a")],
-                                                    sync="2 0"),
-            "nothing to merge": a_state([plan("a")], branches=[]),
+            "tracked changes": a_repo_state([plan("a")], pulls=[pull(1, "a")], tracked="2"),
+            "a failed fetch": a_repo_state([plan("a")], pulls=[pull(1, "a")],
+                                           sync="0 0 (fetch failed: x)"),
+            "a local base ahead of origin": a_repo_state([plan("a")], pulls=[pull(1, "a")],
+                                                         sync="2 0"),
+            "nothing to merge": a_repo_state([plan("a")], branches=[]),
         }
-        for name, state in cases.items():
+        for name, repo_state in cases.items():
             with self.subTest(name):
-                self.assertTrue(step.stop_reason(state, {}))
-        self.assertIsNone(step.stop_reason(SITUATIONS["a squash"][0], {}))
+                self.assertTrue(step.stop_reason(repo_state, {}))
+        self.assertIsNone(step.stop_reason(CONTEXTS["a squash"][0], {}))
 
     def test_each_pull_request_follows_the_one_it_stacks_on(self):
         for order in itertools.permutations(["a", "b", "c"]):
@@ -445,88 +458,92 @@ class NextStepTest(unittest.TestCase):
                                  ["a", "b", "c"])
 
     def test_what_follows_the_last_issue(self):
-        state, facts = SITUATIONS["a completed unit"]
-        facts = {**facts, "order": "a:ready"}
-        self.assertEqual(step.to_unit(state, facts), {"unit": "u"})
-        # The unit is still to be recorded as completed, until the fact
-        # `units_completed` names it.
-        self.assertIsNone(step.nothing_left(step.NONE_WAIT)(state, facts))
-        done = {**facts, "units_completed": "u"}
-        self.assertIsNone(step.to_unit(state, done))
-        self.assertEqual(step.nothing_left(step.NONE_WAIT)(state, done), {})
-        self.assertIsNone(step.nothing_left(step.SOME_WAIT)(state, done))
+        repo_state, run_state = CONTEXTS["a completed unit"]
+        run_state = {**run_state, "order": "a:ready"}
+        self.assertEqual(step.to_unit(repo_state, run_state), {"unit": "u"})
+        # The unit is still to be recorded as completed, until the value
+        # `units_completed` of the run state names it.
+        self.assertIsNone(step.nothing_left(step.NONE_WAIT)(repo_state, run_state))
+        done = {**run_state, "units_completed": "u"}
+        self.assertIsNone(step.to_unit(repo_state, done))
+        self.assertEqual(step.nothing_left(step.NONE_WAIT)(repo_state, done), {})
+        self.assertIsNone(step.nothing_left(step.SOME_WAIT)(repo_state, done))
         # A pull request that waits, recorded by `open` or by `land`, leads
         # the end of the last issue to the wait and not to the closing lines.
         for waits in ({"order": "a:ready,b:waiting"}, {"waiting": "b"}):
             with self.subTest(waits):
                 waiting = {**done, **waits}
-                self.assertEqual(step.nothing_left(step.SOME_WAIT)(state, waiting), {})
-                self.assertIsNone(step.nothing_left(step.NONE_WAIT)(state, waiting))
+                self.assertEqual(step.nothing_left(step.SOME_WAIT)(repo_state, waiting), {})
+                self.assertIsNone(step.nothing_left(step.NONE_WAIT)(repo_state, waiting))
         # `pulls` with nothing ready leads to the wait where a pull request
         # waits, and to the closing lines where none does.
-        pending, _ = SITUATIONS["a waiting pull request"]
+        pending, _ = CONTEXTS["a waiting pull request"]
         self.assertEqual(step.none_ready(step.SOME_WAIT)(pending, {}), {})
         self.assertIsNone(step.none_ready(step.NONE_WAIT)(pending, {}))
-        # `state` is still the completed unit's State, here with a stopped
-        # issue in the order.
+        # `repo_state` is still the completed unit's RepoState, here with a
+        # stopped issue in the order.
         stopped = {"order": "a:stopped"}
-        self.assertIsNone(step.none_ready(step.SOME_WAIT)(state, stopped))
-        self.assertEqual(step.none_ready(step.NONE_WAIT)(state, stopped), {})
+        self.assertIsNone(step.none_ready(step.SOME_WAIT)(repo_state, stopped))
+        self.assertEqual(step.none_ready(step.NONE_WAIT)(repo_state, stopped), {})
         # Two units: the second is recorded after the first.
-        two = a_state([plan("a"), plan("c", unit="w")], pulls=[pull(1, "a"), pull(3, "c")])
-        facts = {"order": "a:ready,c:ready", "issue": "c", "cleaned": "a,c",
-                 "units_completed": "u"}
-        self.assertEqual(step.to_unit(two, facts), {"unit": "w"})
-        # In a run that landed nothing, the pick of the outcome that leads to
-        # the step `closing` applies.
-        self.assertEqual(step.nothing_left(step.NONE_WAIT)(state, {"order": "a:stopped",
-                                                                  "issue": "a"}), {})
+        two = a_repo_state([plan("a"), plan("c", unit="w")],
+                           pulls=[pull(1, "a"), pull(3, "c")])
+        run_state = {"order": "a:ready,c:ready", "issue": "c", "cleaned": "a,c",
+                     "units_completed": "u"}
+        self.assertEqual(step.to_unit(two, run_state), {"unit": "w"})
+        # In a run that landed nothing, the option values function of the
+        # transition that leads to the step `closing` offers it.
+        self.assertEqual(step.nothing_left(step.NONE_WAIT)(repo_state, {"order": "a:stopped",
+                                                                        "issue": "a"}), {})
         # A completed unit passes the removal of its worktree, where git lists
         # one at `<worktrees>/unit-<slug>`, and goes to the step that records
         # it as completed where it lists none.
-        # `next_step` starts at the step that an outcome names and gives the
-        # first that applies.
-        with_tree, facts = SITUATIONS["a completed unit with its worktree"]
-        self.assertEqual(step.next_step("worktree", with_tree, facts), "worktree")
-        self.assertEqual(step.next_step("worktree", state, facts), "unit-completed")
-        # The command of that outcome carries the unit.
+        # `first_enabled` starts at the step that a transition names and gives
+        # the first one whose guard passes.
+        with_tree, run_state = CONTEXTS["a completed unit with its worktree"]
+        self.assertEqual(step.first_enabled("worktree", with_tree, run_state), "worktree")
+        self.assertEqual(step.first_enabled("worktree", repo_state, run_state),
+                         "unit-completed")
+        # The command of that transition carries the unit.
         self.assertEqual(step.parse_args(["worktree", "--unit", "u"]),
                          ("worktree", {"unit": "u"}))
 
     def test_a_kept_worktree_is_named_at_the_close(self):
-        state, facts = SITUATIONS["a completed unit with its worktree"]
-        # The outcome "git refused" of `worktree` leads to `unit-completed`
-        # with the fact `kept_worktree`, which the run file keeps among
-        # `kept_worktrees`.
-        recorded = step.facts_to_record("unit-completed",
-                                        {**facts, "kept_worktree": "/h/worktrees/unit-u"})
+        repo_state, run_state = CONTEXTS["a completed unit with its worktree"]
+        # The transition "git refused" of `worktree` leads to `unit-completed`
+        # with the value `kept_worktree` of the run state, which the run file
+        # keeps among `kept_worktrees`.
+        recorded = step.run_state_to_record(
+            "unit-completed", {**run_state, "kept_worktree": "/h/worktrees/unit-u"})
         self.assertNotIn("kept_worktree", recorded)
-        self.assertEqual(step.closing_values(state, recorded)["kept_worktrees"],
+        self.assertEqual(step.closing_values(repo_state, recorded)["kept_worktrees"],
                          "/h/worktrees/unit-u")
 
     def test_a_land_that_finds_its_pull_request_waiting_records_it(self):
-        state, facts = SITUATIONS["a waiting pull request"]
-        self.assertEqual(step.with_found_wait(state, facts, "land")["waiting"], "a")
-        ready, facts = SITUATIONS["a squash"]
-        self.assertNotIn("waiting", step.with_found_wait(ready, facts, "land"))
+        repo_state, run_state = CONTEXTS["a waiting pull request"]
+        self.assertEqual(step.with_found_wait(repo_state, run_state, "land")["waiting"], "a")
+        ready, run_state = CONTEXTS["a squash"]
+        self.assertNotIn("waiting", step.with_found_wait(ready, run_state, "land"))
         # The child of the waiting issue waits with it, although `open`
         # recorded it as ready.
         child = {"order": "a:ready,b:ready", "issue": "b", "waiting": "a"}
-        self.assertEqual(step.issue_answer(state, child).condition, step.PARENT_WAITS)
+        self.assertEqual(step.issue_answer(repo_state, child).condition, step.PARENT_WAITS)
 
     def test_a_pull_request_is_named_by_its_number(self):
-        state = a_state([plan("a"), plan("b", "a")], pulls=[pull(1, "a"), pull(2, "b", base="a")])
-        self.assertEqual(step.order_of(state, {"issues": "#1"}), [("a", "ready")])
+        repo_state = a_repo_state([plan("a"), plan("b", "a")],
+                                  pulls=[pull(1, "a"), pull(2, "b", base="a")])
+        self.assertEqual(step.order_of(repo_state, {"issues": "#1"}), [("a", "ready")])
 
     def test_a_merged_plan_that_nobody_named_is_no_issue_of_the_run(self):
-        state = a_state([plan("a"), plan("m")],
-                        branches=[branch("a", number=1), branch("m", "merged", 5, None, False)],
-                        pulls=[pull(1, "a")])
-        self.assertEqual(step.order_of(state, {}), [("a", "ready")])
+        repo_state = a_repo_state(
+            [plan("a"), plan("m")],
+            branches=[branch("a", number=1), branch("m", "merged", 5, None, False)],
+            pulls=[pull(1, "a")])
+        self.assertEqual(step.order_of(repo_state, {}), [("a", "ready")])
 
     def test_an_answer_that_names_no_style_is_refused(self):
         with self.assertRaises(step.StepError):
-            step.with_call_facts({}, {"issue": "a", "merge_style": "rebase"}, "land")
+            step.with_call_run_state({}, {"issue": "a", "merge_style": "rebase"}, "land")
 
     def test_an_overrule_of_another_condition_is_refused(self):
         # A missing review waits, and the owner may overrule no other
@@ -542,24 +559,24 @@ class NextStepTest(unittest.TestCase):
 
 
 class MainTest(unittest.TestCase):
-    # A State that the test built stands for the read of the repository, and
-    # the pair `self.fresh` stands for the fresh read: the open pull requests
-    # and the local heads, then the reason of a failed read, here None. The
-    # run file lies in a folder of the test.
+    # A RepoState that the test built stands for the read of the repository,
+    # and the pair `self.fresh` stands for the fresh read: the open pull
+    # requests and the local heads, then the reason of a failed read, here
+    # None. The run file lies in a folder of the test.
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="kt-merge-")
         self.addCleanup(shutil.rmtree, self.root)
         self.home = os.path.join(self.root, "home")
         os.makedirs(self.home)
-        self.state = a_state([plan("a"), plan("b", "a")],
-                             pulls=[pull(1, "a"), pull(2, "b", base="a")])
-        self.fresh = ((self.state.pulls, {"a": HEAD, "b": HEAD}), None)
+        self.repo_state = a_repo_state([plan("a"), plan("b", "a")],
+                                       pulls=[pull(1, "a"), pull(2, "b", base="a")])
+        self.fresh = ((self.repo_state.pulls, {"a": HEAD, "b": HEAD}), None)
 
     def call(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             status = step.main(list(argv), cwd=self.root, home=self.home,
-                               read=lambda cwd, home: self.state,
+                               read=lambda cwd, home: self.repo_state,
                                fresh=lambda cwd, home: self.fresh)
         return status, out.getvalue(), err.getvalue()
 
@@ -571,7 +588,7 @@ class MainTest(unittest.TestCase):
         os.makedirs(folder)
         with open(os.path.join(folder, "a-plan.md"), "w") as f:
             f.write("Status: reviewed\n")
-        self.state = self.state._replace(unit_folders={"u": folder})
+        self.repo_state = self.repo_state._replace(unit_folders={"u": folder})
         _, out, _ = self.call("open")
         status, _, err = self.call(*argv_of(next_commands(out)["the first pull request lands"]))
         self.assertEqual(status, 0, err)
@@ -580,7 +597,7 @@ class MainTest(unittest.TestCase):
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
         # Issues a and b of the unit u, which `plan` gives each plan, land in
         # order, the unit is recorded as completed, and the closing lines end
-        # the run. Each entry is the words of an outcome, as the step's
+        # the run. Each entry is the label of a transition, as the step's
         # `## Next` prints them. "no unit is left" ends the step
         # `unit-completed` where no other completed unit waits.
         path = ["the first pull request lands", "the pull request landed",
@@ -589,17 +606,17 @@ class MainTest(unittest.TestCase):
                 "the pull request landed", "the builds run", "the plan reads merged",
                 "the issue is done, and the run completed a unit", "no unit is left"]
         status, out, _ = self.call("open")
-        for words in path:
+        for label in path:
             self.assertEqual(status, 0, out)
-            status, out, _ = self.call(*argv_of(next_commands(out)[words]))
+            status, out, _ = self.call(*argv_of(next_commands(out)[label]))
         self.assertEqual(status, 0)
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["closing"].title), out)
-        # The only outcome of the closing lines is the owner's overrule of a
+        # The only transition of the closing lines is the owner's overrule of a
         # stop, so the run hands nothing over.
         self.assertEqual(list(next_commands(out)), ["the owner overruled a stop"])
 
     def test_a_plan_that_cleanup_kept_completes_no_unit(self):
-        self.state = a_state([plan("a")], pulls=[pull(1, "a")])
+        self.repo_state = a_repo_state([plan("a")], pulls=[pull(1, "a")])
         self.call("open")
         _, out, _ = self.call("cleanup", "--issue", "a")
         command = next_commands(out)[
@@ -611,7 +628,7 @@ class MainTest(unittest.TestCase):
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.call("open", "--issues", "b")
-        self.state = a_state()
+        self.repo_state = a_repo_state()
         status, _, _ = self.call("land", "--issue", "a")
         self.assertEqual(status, 2)
         status, out, _ = self.call("land", "--issue", "b")
@@ -631,6 +648,21 @@ class MainTest(unittest.TestCase):
         self.assertIn("open", err)
         self.assertEqual(out, "")
 
+    def test_a_run_file_of_the_earlier_version_names_open(self):
+        self.call("open")
+        path = step.run_path(step.checkout_top(self.root), self.home)
+        with open(path) as f:
+            run = json.load(f)
+        # The file holds what `open` wrote, under the keys `state` and `facts`
+        # of the earlier version.
+        with open(path, "w") as f:
+            json.dump({"state": run["repo_state"], "facts": run["run_state"]}, f)
+        # The same call prints its step on the file as `open` wrote it, so the
+        # exit status follows from the keys alone.
+        status, _, err = self.call("merge-style", "--issue", "a")
+        self.assertEqual((status, len(err.splitlines())), (2, 1))
+        self.assertIn("open", err)
+
     def test_an_unwritable_run_file_gives_one_line(self):
         shutil.rmtree(self.home)
         open(self.home, "w").close()
@@ -645,57 +677,59 @@ class MainTest(unittest.TestCase):
         self.assertTrue(out.startswith(frame))
         _, out, _ = self.call("land", "--issue", "a")
         self.assertNotIn(frame, out)
-        self.state = Stop("no GitHub origin")
+        self.repo_state = Stop("no GitHub origin")
         _, out, _ = self.call("open")
         self.assertNotIn(frame, out)
 
     def test_an_overrule_of_a_parent_lands_its_stack(self):
         # The parent's check failed, so its child stops with it, until the
         # owner overrules the check on the parent's head.
-        self.state = a_state([plan("a"), plan("b", "a")],
-                             pulls=[pull(1, "a", checks="FAILURE"), pull(2, "b", base="a")],
-                             ci="buildkite")
+        self.repo_state = a_repo_state(
+            [plan("a"), plan("b", "a")],
+            pulls=[pull(1, "a", checks="FAILURE"), pull(2, "b", base="a")], ci="buildkite")
         _, out, _ = self.call("open")
         # With a and b stopped, no pull request lands first.
         self.assertNotIn("the first pull request lands", next_commands(out))
         # An overrule names the full head or a prefix of it.
         status, out, err = self.call("open", "--overrule", "a:checks:" + HEAD)
         self.assertEqual(status, 0, err)
-        # The run file holds the State and the facts. The fact `order` gives
-        # each slug of the run with what `open` judged it.
-        _, facts = step.read_run(step.run_path(step.checkout_top(self.root), self.home))
-        self.assertEqual(facts["order"], "a:ready,b:ready")
+        # The run file holds the repository state and the run state. The value
+        # `order` of the run state gives each slug of the run with what `open`
+        # judged it.
+        _, run_state = step.read_run(step.run_path(step.checkout_top(self.root), self.home))
+        self.assertEqual(run_state["order"], "a:ready,b:ready")
         # The step and the issue are the words that decide the command.
         self.assertEqual(argv_of(next_commands(out)["the first pull request lands"])[:3],
                          ["land", "--issue", "a"])
 
     def test_a_land_of_the_last_issue_that_waits_leads_to_the_wait(self):
-        self.state = a_state([plan("a")], pulls=[pull(1, "a")], ci="buildkite")
+        self.repo_state = a_repo_state([plan("a")], pulls=[pull(1, "a")], ci="buildkite")
         self.call("open")
         # The fresh read gives the open pull requests and the heads of the
         # local branches by name.
         self.fresh = (([pull(1, "a", checks="PENDING")], {"a": HEAD}), None)
         _, out, _ = self.call("land", "--issue", "a")
         commands = next_commands(out)
-        words = "the fresh read stopped this pull request or found it waiting, and "
-        self.assertIn(words + "only pull requests that wait are left", commands)
-        self.assertNotIn(words + "nothing is left", commands)
-        status, out, _ = self.call(*argv_of(commands[words + "only pull requests that wait "
-                                                          "are left"]))
+        label = "the fresh read stopped this pull request or found it waiting, and "
+        self.assertIn(label + "only pull requests that wait are left", commands)
+        self.assertNotIn(label + "nothing is left", commands)
+        status, out, _ = self.call(*argv_of(commands[label + "only pull requests that wait "
+                                                             "are left"]))
         self.assertEqual(status, 0)
         self.assertIn("- a: waits on checks PENDING", out)
 
     def test_a_land_judges_the_pull_requests_of_the_fresh_read(self):
-        # The first `open` writes a run file on the State of `setUp`. The
-        # second one replaces it with a State of a repository with CI, so
+        # The first `open` writes a run file on the RepoState of `setUp`. The
+        # second one replaces it with a RepoState of a repository with CI, so
         # nothing that the first `open` recorded decides the `land` call. The
         # fresh read of `land` shows a failed check on a's pull request, for
         # which the host blocks the merge, and a's is the only pull request
         # that `land` judges.
         self.call("open")
         self.fresh = (([pull(1, "a", checks="FAILURE")], {"a": HEAD}), None)
-        self.state = a_state([plan("a"), plan("b", "a")],
-                             pulls=[pull(1, "a"), pull(2, "b", base="a")], ci="buildkite")
+        self.repo_state = a_repo_state(
+            [plan("a"), plan("b", "a")],
+            pulls=[pull(1, "a"), pull(2, "b", base="a")], ci="buildkite")
         self.call("open")
         _, out, _ = self.call("land", "--issue", "a")
         self.assertIn("stopped: checks FAILURE", out)
