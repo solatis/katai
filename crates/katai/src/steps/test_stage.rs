@@ -45,8 +45,6 @@ pub trait Token: FactValue {}
 
 impl Token for Slug {}
 
-impl Token for MergeStyle {}
-
 /// A value per issue, such as the merge style of each issue. Its text is
 /// `<slug>=<value>` per issue, joined by commas, as `a=squash,b=fast-forward`,
 /// and the empty text holds no issue.
@@ -120,6 +118,8 @@ impl Choices for MergeStyle {
         }
     }
 }
+
+impl Token for MergeStyle {}
 
 /// What a run of the test stage read: the issues in landing order, the
 /// numbers of the units that wait, and the words with which the owner named
@@ -239,6 +239,9 @@ const SHOWS_UNIT: &[CommandOption] = &[
     },
 ];
 
+/// The test stage.
+pub struct TestStage;
+
 /// Returns facts that hold only issue `i`.
 fn issue_facts(i: &Slug) -> Facts {
     let mut f = Facts::default();
@@ -265,9 +268,9 @@ fn issue_after<'a>(r: &'a Run<TestStage>, current: &Slug) -> Option<&'a Slug> {
     issues.get(at + 1)
 }
 
-/// Carries issue `i`, and reports the run's issue `reviewed` as reviewed.
-fn facts_after_review(i: &Slug, reviewed: &Slug) -> Facts {
-    let mut f = issue_facts(i);
+/// Carries `issue`, and reports the run's issue `reviewed` as reviewed.
+fn facts_after_review(issue: &Slug, reviewed: &Slug) -> Facts {
+    let mut f = issue_facts(issue);
     f.insert(&REVIEWED, reviewed.clone());
     f
 }
@@ -406,9 +409,6 @@ fn answer_row() -> StepRow<TestStage> {
         ],
     )
 }
-
-/// The test stage.
-pub struct TestStage;
 
 impl Stage for TestStage {
     type Step = TestStep;
