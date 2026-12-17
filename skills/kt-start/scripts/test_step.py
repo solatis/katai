@@ -633,6 +633,8 @@ class MainTest(unittest.TestCase):
         cases = {
             "a repository state that lacks fields":
                 lambda run: {"repo_state": {"by_label": {}}},
+            # The file of the earlier version holds what `open` wrote, under
+            # the keys `state` and `facts`.
             "the earlier version":
                 lambda run: {"state": run["repo_state"], "facts": run["run_state"]},
         }
@@ -642,8 +644,6 @@ class MainTest(unittest.TestCase):
                 path = step.run_path(self.root, self.home)
                 with open(path) as f:
                     run = json.load(f)
-                # The file of the earlier version holds what `open` wrote,
-                # under the keys `state` and `facts`.
                 with open(path, "w") as f:
                     json.dump(rewrite(run), f)
                 # The same call prints its step on the file as `open` wrote
