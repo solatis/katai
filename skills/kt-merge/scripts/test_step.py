@@ -654,9 +654,11 @@ class MainTest(unittest.TestCase):
             parts = rng.sample(pool, rng.randint(0, len(pool))) + ["a", "c"]
             rng.shuffle(parts)
             words = " ".join(parts)
-            _, out, _ = self.call("open", "--selection", words)
-            argv = argv_of(next_commands(out)["the owner named the unit"])
-            self.assertEqual(argv[argv.index("--selection") + 1], words, "seed %d" % seed)
+            # A draw that fails before the last check names its seed too.
+            with self.subTest(seed=seed, words=words):
+                _, out, _ = self.call("open", "--selection", words)
+                argv = argv_of(next_commands(out)["the owner named the unit"])
+                self.assertEqual(argv[argv.index("--selection") + 1], words)
 
     def test_each_option_of_the_skill_s_command_is_taken_by_open(self):
         # This is an example of a fixed defect and not a drawn property: a
