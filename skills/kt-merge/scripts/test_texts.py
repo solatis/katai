@@ -49,16 +49,16 @@ class TextsOfTheCloneTest(unittest.TestCase):
     def test_each_copied_file_name_equals_the_name_its_writer_uses(self):
         # The plan stage writes the plans and the checks folder, and the seed
         # names and creates the unit folders. Each pin reads the constant of
-        # the writer's `state.py` from its text, because the merge imports
+        # the writer's `repo_state.py` from its text, because the merge imports
         # no other stage.
         homes = {"PLAN_SUFFIX": "kt-plan", "CHECKS_FOLDER": "kt-plan",
                  "UNITS_FOLDER": "kt-start", "UNIT_FOLDER_NAME": "kt-start"}
         for name, home in homes.items():
             with self.subTest(name):
-                with open(os.path.join(SKILLS, home, "scripts", "state.py")) as f:
+                with open(os.path.join(SKILLS, home, "scripts", "repo_state.py")) as f:
                     found = re.search(r"^%s = (.+)$" % name, f.read(), re.M)
                 self.assertIsNotNone(found, "%s has no %s" % (home, name))
-                with open(os.path.join(step.SCRIPTS, "state.py")) as f:
+                with open(os.path.join(step.SCRIPTS, "repo_state.py")) as f:
                     own = re.search(r"^%s = (.+)$" % name, f.read(), re.M)
                 self.assertEqual(own.group(1), found.group(1))
 

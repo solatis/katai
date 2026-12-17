@@ -34,12 +34,12 @@ import shlex
 import sys
 from collections import namedtuple
 
-from state import (CHECKS_FOLDER, PLAN_HEADER_LINES, PLAN_SUFFIX, STANDARDS, STATE_FOLDER,
-                   UNITS_FOLDER, RepoState, Stop,
-                   fresh_pulls, from_json, git_out, header_key, label_values, plan_header,
-                   main_checkout_in, parse_worktrees, read_tree, repo_state_or_stop, runner,
-                   to_json, tree_lines)
-# `state` puts the scripts folder of kt-standards on the path.
+from repo_state import (CHECKS_FOLDER, PLAN_HEADER_LINES, PLAN_SUFFIX, STANDARDS,
+                        STATE_FOLDER, UNITS_FOLDER, RepoState, Stop,
+                        fresh_pulls, from_json, git_out, header_key, label_values,
+                        plan_header, main_checkout_in, parse_worktrees, read_tree,
+                        repo_state_or_stop, runner, to_json, tree_lines)
+# `repo_state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
 import unit_versions  # noqa: E402
 
@@ -56,7 +56,7 @@ RUNS = STATE_FOLDER + ("runs",)
 # the postmortem writes it again with `Status: recorded`. The postmortem
 # stage finds a waiting unit by the first status, and the seed names
 # `kt-postmortem <unit>` for it. `WAITING_STATUS` has its home here, and the
-# other two names have theirs in the postmortem's state.py. Tests pin them.
+# other two names have theirs in the postmortem's repo_state.py. Tests pin them.
 RECORD_FILE = "postmortem.md"
 WAITING_STATUS = "waiting"
 RECORDED_STATUS = "recorded"

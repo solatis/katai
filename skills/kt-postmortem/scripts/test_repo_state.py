@@ -1,4 +1,4 @@
-"""Tests of state.py, with temporary repositories and a stand-in for gh."""
+"""Tests of repo_state.py, with temporary repositories and a stand-in for gh."""
 
 import json
 import os
@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import state  # noqa: E402
+import repo_state  # noqa: E402
 import step  # noqa: E402
 
 # The environment of every git command of a test, so that the user's own git
@@ -26,12 +26,12 @@ def git_in(repo, *args):
 
 
 def isolated(args, cwd, seconds, env):
-    """Run a command as `state.run` does, with the user's git configuration left out.
+    """Run a command as `repo_state.run` does, with the user's git configuration left out.
     The read under test runs its commands through an execute function of
-    `state.run`'s form, which returns git's failure as a value, and FakeGh
+    `repo_state.run`'s form, which returns git's failure as a value, and FakeGh
     passes git to this one. The setup runs `git_in` instead, which raises
     where git fails, so that a broken setup fails the test at its line."""
-    return state.run(args, cwd, seconds, dict(env or {}, **ISOLATED))
+    return repo_state.run(args, cwd, seconds, dict(env or {}, **ISOLATED))
 
 
 class FakeGh:
@@ -73,11 +73,11 @@ class ReadCheckoutTest(unittest.TestCase):
         os.chmod(os.path.join(folder, "git"), 0o600)
 
         def call(*args):
-            return state.run(list(args), folder, 5, {"PATH": folder})
+            return repo_state.run(list(args), folder, 5, {"PATH": folder})
 
-        checkout, stop = state.read_checkout(call, "/nonexistent-home")
+        checkout, stop = repo_state.read_checkout(call, "/nonexistent-home")
         self.assertIsNone(checkout)
-        self.assertNotEqual(stop, state.NO_REPOSITORY)
+        self.assertNotEqual(stop, repo_state.NO_REPOSITORY)
 
 
 def draw_names(rng):
@@ -106,7 +106,7 @@ class LatestFoldersTest(unittest.TestCase):
         rng = random.Random(seed)
         for _ in range(500):
             names, latest = draw_names(rng)
-            self.assertEqual(state.latest_folders(names), latest, "seed %d" % seed)
+            self.assertEqual(repo_state.latest_folders(names), latest, "seed %d" % seed)
 
 
 class LessonsTest(unittest.TestCase):
@@ -154,7 +154,7 @@ class LessonsTest(unittest.TestCase):
             with self.subTest(name):
                 files = {u: sorted(texts) for u, texts in units.items()}
                 read = lambda u, n: units[u].get(n)  # noqa: E731
-                self.assertEqual(state.lessons_of(files, read), (waiting, candidates))
+                self.assertEqual(repo_state.lessons_of(files, read), (waiting, candidates))
 
     def test_the_statuses_of_the_plans_are_keyed_by_their_unit(self):
         # Each row holds the files of each unit's folder and the statuses of
@@ -184,12 +184,12 @@ class LessonsTest(unittest.TestCase):
             with self.subTest(name):
                 files = {u: sorted(texts) for u, texts in units.items()}
                 read = lambda u, n: units[u].get(n)  # noqa: E731
-                self.assertEqual(state.statuses_by_unit(files, read), expected)
+                self.assertEqual(repo_state.statuses_by_unit(files, read), expected)
 
     def test_only_the_rules_pull_requests_are_kept(self):
         prs = [{"number": 3, "headRefName": "rules-steps"}, {"number": 4, "headRefName": "fix-x"},
                {"number": 5, "headRefName": "my-rules-x"}]
-        self.assertEqual(state.rule_pulls_of(prs), ["#3 (rules-steps)"])
+        self.assertEqual(repo_state.rule_pulls_of(prs), ["#3 (rules-steps)"])
 
 
 @unittest.skipUnless(shutil.which("git"), "git is not on PATH")
@@ -224,7 +224,7 @@ class ReadRepoStateTest(unittest.TestCase):
 
     def test_the_read_gives_the_lines_of_the_repository(self):
         prs = [{"number": 3, "headRefName": "rules-steps"}]
-        s = state.repo_state_or_stop(self.work, self.home, FakeGh(prs).execute)
+        s = repo_state.repo_state_or_stop(self.work, self.home, FakeGh(prs).execute)
         self.assertEqual(s.by_label["github"], ["owner/repo"])
         self.assertEqual(s.by_label["owner"], ["own"])
         self.assertEqual(s.by_label["units"], [self.units()])
@@ -234,12 +234,12 @@ class ReadRepoStateTest(unittest.TestCase):
 
     def test_the_read_holds_the_statuses_of_the_plans(self):
         self.make_units({"0001-u": ["a-plan.md"]})
-        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
+        s = repo_state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertEqual(s.unit_statuses, {"u": ["reviewed"]})
 
     def test_the_read_finds_the_saved_drafts_in_the_checks_folder(self):
         self.make_units({"0001-a": {"checks/postmortem-draft.md": "Unit: a\nPicked: L1\n"}})
-        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
+        s = repo_state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertEqual(s.full_drafts, ["a"])
 
     def test_the_postmortem_takes_the_unit_folder_from_its_read(self):
@@ -249,7 +249,7 @@ class ReadRepoStateTest(unittest.TestCase):
         self.make_units({"0001-a": {"postmortem.md": "Status: recorded\n"},
                          "0003-a": {"postmortem.md": "Status: waiting\n",
                                     "x-plan.md": "Status: merged\n"}})
-        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
+        s = repo_state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
         values = step.unit_values(s, {"unit": "a", "script": "s.py"})
         self.assertEqual(s.waiting, ["a"])
         self.assertEqual(s.unit_statuses, {})
@@ -269,22 +269,22 @@ class ReadRepoStateTest(unittest.TestCase):
         # fields so that the manifest is one that an install leaves.
         self.write_manifest(json.dumps({"files": {}, "agents": {
             "claude": {"handover_tool": "tool-h", "written_keys": []}}}))
-        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
+        s = repo_state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertEqual(s.handover_tools, {"claude": "tool-h"})
 
     def test_a_manifest_of_another_shape_stops_the_stage_with_its_path(self):
         # The agent's entry lacks `handover_tool`, which every entry of an
         # install's manifest holds.
         path = self.write_manifest('{"agents": {"claude": {}}}')
-        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
-        self.assertIsInstance(s, state.Stop)
+        s = repo_state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
+        self.assertIsInstance(s, repo_state.Stop)
         self.assertIn(path, s.reason)
 
     def test_an_origin_on_no_github_host_is_a_stop(self):
         # gh has no login for the host, as FakeGh answers.
         git_in(self.work, "remote", "set-url", "origin", "git@gitlab.example:owner/repo.git")
-        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
-        self.assertEqual(s, state.Stop(state.NO_GITHUB))
+        s = repo_state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
+        self.assertEqual(s, repo_state.Stop(repo_state.NO_GITHUB))
 
 
 if __name__ == "__main__":

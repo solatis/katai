@@ -13,7 +13,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postmortem_task  # noqa: E402
-import state as postmortem_repo_state  # noqa: E402
+import repo_state as postmortem_repo_state  # noqa: E402
 import step  # noqa: E402
 from test_step import CONTEXTS, a_repo_state  # noqa: E402
 

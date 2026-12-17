@@ -32,7 +32,7 @@ import sys
 
 # `fill`, `read_run`, the run file's place and STANDARDS come from the step
 # script in this folder, so that the skill holds each once. The step script
-# takes STANDARDS from state.py.
+# takes STANDARDS from repo_state.py.
 from step import STANDARDS, StepError, checkout_top, fill, labelled, read_run, run_path
 
 # The skill beside this one has the same relative path in the clone and in

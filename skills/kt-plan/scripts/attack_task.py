@@ -25,12 +25,12 @@ import os
 import sys
 
 # `fill`, `StepError` and `STANDARDS` come from the step script and
-# `section_lines` from the read of the repository state, `state.py`, both in
+# `section_lines` from the read of the repository state, `repo_state.py`, both in
 # this folder, so that the skill holds each once.
-from state import section_lines
+from repo_state import section_lines
 from step import STANDARDS, StepError, fill
 
-# `state` put the scripts folder of kt-standards on the path, so
+# `repo_state` put the scripts folder of kt-standards on the path, so
 # `reader_task` and `role_models` are imported from there.
 from reader_task import dispatch_lines, write_task  # noqa: E402
 from role_models import RoleError, read_model_line  # noqa: E402

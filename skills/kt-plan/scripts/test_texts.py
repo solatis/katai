@@ -13,7 +13,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import attack_task  # noqa: E402
-import state  # noqa: E402
+import repo_state  # noqa: E402
 import step  # noqa: E402
 from test_step import CONTEXTS  # noqa: E402
 
@@ -22,10 +22,11 @@ REPORT_TEXT = os.path.join(os.path.dirname(step.SKILL), "kt-start", "steps", "re
 
 
 def load_repo_state(skill):
-    """Return the module `state.py` of another stage's scripts folder, under
-    a name of its own, because this folder holds a `state` module too."""
-    path = os.path.join(os.path.dirname(step.SKILL), skill, "scripts", "state.py")
-    spec = importlib.util.spec_from_file_location(skill.replace("-", "_") + "_state", path)
+    """Return the module `repo_state.py` of another stage's scripts folder,
+    under a name of its own, because this folder holds a `repo_state` module
+    too."""
+    path = os.path.join(os.path.dirname(step.SKILL), skill, "scripts", "repo_state.py")
+    spec = importlib.util.spec_from_file_location(skill.replace("-", "_") + "_repo_state", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -103,13 +104,13 @@ class TextsOfTheCloneTest(unittest.TestCase):
         kt_start = load_repo_state("kt-start")
         for name in ("SEED_FILE", "UNITS_FOLDER"):
             with self.subTest(name):
-                self.assertEqual(getattr(state, name), getattr(kt_start, name))
-        self.assertEqual(state.UNIT_FOLDER_NAME.pattern, kt_start.UNIT_FOLDER_NAME.pattern)
+                self.assertEqual(getattr(repo_state, name), getattr(kt_start, name))
+        self.assertEqual(repo_state.UNIT_FOLDER_NAME.pattern, kt_start.UNIT_FOLDER_NAME.pattern)
 
     def test_the_merged_status_equals_the_merges(self):
         # The merge writes `merged` into a plan, so it is the home of the
         # status, and this stage reads a plan that holds it as gone.
-        self.assertEqual(state.MERGED_STATUS, load_repo_state("kt-merge").MERGED_STATUS)
+        self.assertEqual(repo_state.MERGED_STATUS, load_repo_state("kt-merge").MERGED_STATUS)
 
     def test_the_report_text_of_kt_start_holds_what_the_reader_looks_for(self):
         with open(REPORT_TEXT) as f:

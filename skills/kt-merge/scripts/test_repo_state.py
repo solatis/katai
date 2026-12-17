@@ -1,4 +1,4 @@
-"""Tests of state.py, with temporary repositories and a stand-in for gh."""
+"""Tests of repo_state.py, with temporary repositories and a stand-in for gh."""
 
 import concurrent.futures
 import json
@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import state  # noqa: E402
+import repo_state  # noqa: E402
 
 # The environment of every git command of a test, so that the user's own git
 # configuration and global ignore file change nothing. git reads that ignore
@@ -40,8 +40,8 @@ def ssh_stand_in(served):
 
 
 def isolated(args, cwd, seconds, env):
-    """Run a command as `state.run` does, with the user's git configuration left out."""
-    return state.run(args, cwd, seconds, dict(env or {}, **ISOLATED))
+    """Run a command as `repo_state.run` does, with the user's git configuration left out."""
+    return repo_state.run(args, cwd, seconds, dict(env or {}, **ISOLATED))
 
 
 def commit_file(repo, path, text, message):
@@ -118,7 +118,7 @@ class ReadRepoStateTest(unittest.TestCase):
         git_in(self.work, "commit", "-q", "--allow-empty", "-m", "first")
         git_in(self.work, "push", "-q", "origin", "HEAD:main")
         git_in(self.work, "remote", "set-head", "origin", "main")
-        plans = os.path.join(state.units_dir(self.home, "github.com", "owner/repo"), "0001-u")
+        plans = os.path.join(repo_state.units_dir(self.home, "github.com", "owner/repo"), "0001-u")
         os.makedirs(plans)
         for name in ("landed", "never"):
             with open(os.path.join(plans, name + "-plan.md"), "w") as f:
@@ -128,18 +128,18 @@ class ReadRepoStateTest(unittest.TestCase):
 
     def test_a_plan_whose_pull_request_merged_is_told_from_one_never_pushed(self):
         prs = [{"number": 7, "headRefName": "landed", "state": "MERGED"}]
-        s = state.repo_state_or_stop(self.work, self.home, FakeGh(prs).execute)
+        s = repo_state.repo_state_or_stop(self.work, self.home, FakeGh(prs).execute)
         by_name = {b["name"]: (b["state"], b["number"]) for b in s.branches}
         self.assertEqual(by_name["landed"], ("merged", 7))
         self.assertEqual(by_name["never"], ("no pull request", None))
 
     def test_an_origin_on_no_github_host_is_a_stop(self):
         git_in(self.work, "remote", "set-url", "origin", "git@gitlab.example:owner/repo.git")
-        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
-        self.assertEqual(s, state.Stop(state.NO_GITHUB))
+        s = repo_state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
+        self.assertEqual(s, repo_state.Stop(repo_state.NO_GITHUB))
 
     def test_a_plan_keeps_the_header_lines_the_merge_acts_on(self):
-        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
+        s = repo_state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
         plan = next(p for p in s.plans if p["Branch"] == "landed")
         self.assertEqual((plan["Merge style"], plan["Lands on"]), ("squash", "main, release-1"))
         self.assertEqual(plan["Reviewer"], "rev")
@@ -157,7 +157,7 @@ def make_units(root, units, statuses=None):
     branch."""
     folder = os.path.join(root, "units")
     for name, files in units.items():
-        os.makedirs(os.path.join(folder, name, state.CHECKS_FOLDER))
+        os.makedirs(os.path.join(folder, name, repo_state.CHECKS_FOLDER))
         for f in files:
             with open(os.path.join(folder, name, f), "w") as out:
                 out.write("Status: %s\nBranch: %s\n" % ((statuses or {}).get(f, "approved"),
@@ -173,9 +173,9 @@ class UnitFoldersTest(unittest.TestCase):
     def test_the_units_folder_gives_each_plan_its_unit_and_path(self):
         units = make_units(self.root, {"0001-a": ["seed.md", "x-plan.md", "checks/x-audit.md"],
                                        "0002-b": ["y-plan.md"]})
-        folders, names, reason = state.read_units(units)
+        folders, names, reason = repo_state.read_units(units)
         self.assertIsNone(reason)
-        plans = state.read_plans(folders, names)
+        plans = repo_state.read_plans(folders, names)
         self.assertEqual([(p["unit"], p["path"]) for p in plans],
                          [("a", os.path.join(units, "0001-a", "x-plan.md")),
                           ("b", os.path.join(units, "0002-b", "y-plan.md"))])
@@ -186,8 +186,8 @@ class UnitFoldersTest(unittest.TestCase):
     def test_a_merged_plan_in_a_unit_folder_is_read_as_gone(self):
         units = make_units(self.root, {"0001-u": ["x-plan.md", "y-plan.md"]},
                            {"x-plan.md": "merged", "y-plan.md": "reviewed"})
-        folders, names, _ = state.read_units(units)
-        self.assertEqual([p["file"] for p in state.read_plans(folders, names)], ["y-plan.md"])
+        folders, names, _ = repo_state.read_units(units)
+        self.assertEqual([p["file"] for p in repo_state.read_plans(folders, names)], ["y-plan.md"])
 
     def test_a_merged_plan_is_not_in_flight(self):
         # Each row: its name, the plan's status, and whether the plan is in
@@ -197,10 +197,10 @@ class UnitFoldersTest(unittest.TestCase):
         for name, status, kept in rows:
             with self.subTest(name):
                 plans = [{"file": "x-plan.md", "Status": status}]
-                self.assertEqual(state.in_flight_plans(plans), plans if kept else [])
+                self.assertEqual(repo_state.in_flight_plans(plans), plans if kept else [])
 
     def test_a_missing_units_folder_holds_no_unit(self):
-        self.assertEqual(state.read_units(os.path.join(self.root, "units")), ({}, {}, None))
+        self.assertEqual(repo_state.read_units(os.path.join(self.root, "units")), ({}, {}, None))
 
     def test_a_slug_names_its_latest_folder(self):
         seed = random.randrange(1 << 32)
@@ -215,7 +215,7 @@ class UnitFoldersTest(unittest.TestCase):
             expected = {}
             for number, slug in drawn:
                 expected[slug] = max(expected.get(slug, 0), number)
-            self.assertEqual(state.latest_folders(names),
+            self.assertEqual(repo_state.latest_folders(names),
                              {s: "%04d-%s" % (n, s) for s, n in expected.items()},
                              "seed %d" % seed)
 
@@ -241,7 +241,7 @@ class PullRequestTest(unittest.TestCase):
                   review("old", "APPROVED", "b" * 40),
                   review("asks", "CHANGES_REQUESTED", "b" * 40),
                   review("turned", "CHANGES_REQUESTED")]}}
-        found = state.pull_request(pr, "someone")
+        found = repo_state.pull_request(pr, "someone")
         self.assertEqual(found["review"], "none")
         self.assertEqual(found["change_requesters"], ["asks", "turned"])
 
@@ -274,9 +274,9 @@ class StepCheckTest(unittest.TestCase):
         return dict({"number": 7, "head": "feature", "base": "main", "full_sha": self.head}, **fields)
 
     def lines(self, *pulls):
-        call = state.runner(self.work, execute=isolated)
+        call = repo_state.runner(self.work, execute=isolated)
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-            return state.run_step_checks(call, pool, list(pulls), None, False)
+            return repo_state.run_step_checks(call, pool, list(pulls), None, False)
 
     def test_the_check_runs_on_the_head_that_github_names(self):
         lines = self.lines(self.pull())
@@ -324,7 +324,7 @@ class TipsTest(unittest.TestCase):
     def test_only_the_exact_names(self):
         listing = "%s\trefs/heads/main\n%s\trefs/heads/x/main\n%s\trefs/tags/main\n" % (
             "a" * 40, "b" * 40, "c" * 40)
-        self.assertEqual(state.parse_tips(listing, {"main", "other"}), {"main": "a" * 40})
+        self.assertEqual(repo_state.parse_tips(listing, {"main", "other"}), {"main": "a" * 40})
 
 
 if __name__ == "__main__":

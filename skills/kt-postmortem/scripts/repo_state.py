@@ -67,7 +67,7 @@ GITHUB_COM = "github.com"
 # The SSH, HTTPS and ssh:// forms of an address on a GitHub host, the last
 # with an optional port. Each captures the host and the path. An origin in
 # another form, such as http:// or an HTTPS address with a user in it,
-# counts as no GitHub origin, as in the `state.py` of the merge and of the
+# counts as no GitHub origin, as in the `repo_state.py` of the merge and of the
 # build.
 ORIGIN_FORMS = (re.compile(r"git@([^:/]+):(.+)"),
                 re.compile(r"https://([^:/@]+)/(.+)"),
@@ -95,7 +95,7 @@ RULES_PREFIX = "rules-"
 # `PLAN_SUFFIX`, which a test pins.
 CANDIDATES_FILE = "candidates.md"
 PLAN_SUFFIX = "-plan.md"
-# A plan's header lines come first, and the build's state.py reads its first
+# A plan's header lines come first, and the build's repo_state.py reads its first
 # 20 lines for them, so a `Status:` line further down is text of the plan.
 PLAN_HEADER_LINES = 20
 # The unit's record. The build writes it with `Status: waiting` once every

@@ -13,7 +13,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
-from state import RepoState, Stop  # noqa: E402
+from repo_state import RepoState, Stop  # noqa: E402
 
 HEAD = "a" * 40
 

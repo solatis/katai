@@ -14,7 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
-from state import FAILURE, Note, RepoState, Stop, failure  # noqa: E402
+from repo_state import FAILURE, Note, RepoState, Stop, failure  # noqa: E402
 
 NOTE = Note("/r/.katai/AGENTS.md", "a note\n", "yes", "/r/.claude/AGENTS.md", None)
 

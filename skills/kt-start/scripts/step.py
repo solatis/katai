@@ -32,11 +32,11 @@ import subprocess
 import sys
 from collections import namedtuple
 
-from state import (ISSUES_HEADING, LAST_UNIT_NUMBER, NOTE_PATH, PLAN_SUFFIX,
-                   SEED_FILE, STANDARDS, STATE_FOLDER, UNIT_FOLDER_NAME, RepoState, Stop,
-                   from_json, listed, next_number, note_case, repo_state_or_stop, to_json,
-                   unit_folder_name)
-# `state` puts the scripts folder of kt-standards on the path.
+from repo_state import (ISSUES_HEADING, LAST_UNIT_NUMBER, NOTE_PATH, PLAN_SUFFIX,
+                        SEED_FILE, STANDARDS, STATE_FOLDER, UNIT_FOLDER_NAME, RepoState, Stop,
+                        from_json, listed, next_number, note_case, repo_state_or_stop,
+                        to_json, unit_folder_name)
+# `repo_state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
 import unit_versions  # noqa: E402
 

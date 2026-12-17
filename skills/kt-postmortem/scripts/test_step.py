@@ -12,8 +12,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
-from state import (RECORD_FILE, UNITS_UNREAD, RepoState, Stop, is_full_draft,  # noqa: E402
-                   lessons_of, read_file, unit_files)
+from repo_state import (RECORD_FILE, UNITS_UNREAD, RepoState, Stop,  # noqa: E402
+                        is_full_draft, lessons_of, read_file, unit_files)
 
 
 def a_repo_state(waiting=(), candidates=None, rule_pulls=(), units="/h/units", tools=None,

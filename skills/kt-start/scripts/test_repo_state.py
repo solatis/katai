@@ -1,4 +1,4 @@
-"""Tests of state.py, with temporary repositories and a stand-in for gh."""
+"""Tests of repo_state.py, with temporary repositories and a stand-in for gh."""
 
 import datetime
 import json
@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import state  # noqa: E402
+import repo_state  # noqa: E402
 
 # The environment of every git command of a test, so that the user's own git
 # configuration and global ignore file change nothing. git reads that ignore
@@ -70,7 +70,7 @@ class FakeGh:
     def execute(self, args, cwd, seconds, env):
         if args[0] == "gh":
             return self.answer(args[1:])
-        return state.run(args, cwd, seconds, dict(env, **ISOLATED))
+        return repo_state.run(args, cwd, seconds, dict(env, **ISOLATED))
 
 
 @unittest.skipUnless(shutil.which("git"), "git is not on PATH")
@@ -107,7 +107,7 @@ class ReadRepoStateTest(unittest.TestCase):
             f.write(text)
 
     def read(self, cwd):
-        return state.repo_state_or_stop(cwd, self.home, TODAY, FakeGh().execute)
+        return repo_state.repo_state_or_stop(cwd, self.home, TODAY, FakeGh().execute)
 
     def test_the_note_of_a_linked_worktree_is_the_main_checkout_s(self):
         self.write(os.path.join(self.work, ".katai", "AGENTS.md"), "a note\n")
@@ -151,7 +151,7 @@ class ReadRepoStateTest(unittest.TestCase):
 
     def test_a_folder_that_is_no_repository_gives_a_stop(self):
         s = self.read(self.home)
-        self.assertEqual(s, state.Stop(state.NO_REPOSITORY))
+        self.assertEqual(s, repo_state.Stop(repo_state.NO_REPOSITORY))
 
 
 def make_units(root, folders):
@@ -191,23 +191,23 @@ class UnitFoldersTest(unittest.TestCase):
         rng = random.Random(seed)
         for _ in range(500):
             names, drawn = draw_names(rng)
-            latest = state.latest_folders(names)
+            latest = repo_state.latest_folders(names)
             self.assertEqual(set(latest), {s for _, s in drawn}, "seed %d" % seed)
             for slug, folder in latest.items():
                 self.assertEqual(int(folder[:4]), max(n for n, s in drawn if s == slug),
                                  "seed %d" % seed)
-            self.assertEqual(state.next_number(names), max([n for n, _ in drawn], default=0) + 1,
-                             "seed %d" % seed)
+            self.assertEqual(repo_state.next_number(names),
+                             max([n for n, _ in drawn], default=0) + 1, "seed %d" % seed)
 
     def test_the_first_unit_of_a_repository_is_number_one(self):
-        self.assertEqual(state.next_number([]), 1)
+        self.assertEqual(repo_state.next_number([]), 1)
 
     def test_the_units_folder_gives_each_plan_its_unit_and_path(self):
         units = make_units(self.root, {
             "0001-a": {"seed.md": "# Issues\n\n1. X   (new)\n     slug: x   branch: x\n",
                        "x-plan.md": "Status: approved\n"},
             "0002-b": ["y-plan.md"]})
-        plans, reports, reason = state.read_plans(units)
+        plans, reports, reason = repo_state.read_plans(units)
         self.assertIsNone(reason)
         self.assertEqual([(p["unit"], p["file"], p["path"]) for p in plans],
                          [("a", "x-plan.md", os.path.join(units, "0001-a", "x-plan.md")),
@@ -217,7 +217,7 @@ class UnitFoldersTest(unittest.TestCase):
     def test_a_merged_plan_in_a_unit_folder_is_read_as_gone(self):
         units = make_units(self.root, {"0001-u": {"x-plan.md": "Status: merged\n",
                                                   "y-plan.md": "Status: reviewed\n"}})
-        plans, _, _ = state.read_plans(units)
+        plans, _, _ = repo_state.read_plans(units)
         self.assertEqual([p["file"] for p in plans], ["y-plan.md"])
 
     def test_a_planned_seed_report_on_disk_is_not_in_flight(self):
@@ -227,7 +227,7 @@ class UnitFoldersTest(unittest.TestCase):
         for name, (text, in_flight) in rows.items():
             with self.subTest(name):
                 units = make_units(os.path.join(self.root, name), {"0001-u": {"seed.md": text}})
-                _, reports, _ = state.read_plans(units)
+                _, reports, _ = repo_state.read_plans(units)
                 self.assertEqual([r["unit"] for r in reports], ["u"] if in_flight else [])
 
     def test_a_merged_plan_and_a_planned_seed_report_are_not_in_flight(self):
@@ -239,7 +239,7 @@ class UnitFoldersTest(unittest.TestCase):
         for name, (status, is_report, in_flight) in rows.items():
             with self.subTest(name):
                 files = [{"Status": status}]
-                plans, reports = state.in_flight_files([] if is_report else files,
+                plans, reports = repo_state.in_flight_files([] if is_report else files,
                                                        files if is_report else [])
                 self.assertEqual(plans + reports, files if in_flight else [])
 
@@ -252,7 +252,7 @@ class UnitFoldersTest(unittest.TestCase):
                 "no status": ("Unit: u\n", False), "none": (None, False)}
         for name, (text, expected) in rows.items():
             with self.subTest(name):
-                self.assertEqual(state.waits(text), expected)
+                self.assertEqual(repo_state.waits(text), expected)
 
     def test_the_unit_folders_whose_record_waits_wait_for_their_postmortem(self):
         # Each row holds the unit folders with their files, and the units
@@ -271,20 +271,21 @@ class UnitFoldersTest(unittest.TestCase):
             with self.subTest(name):
                 root = os.path.join(self.root, name)
                 units = make_units(root, folders) if folders else os.path.join(root, "units")
-                self.assertEqual(state.read_waiting(units), (expected, None))
+                self.assertEqual(repo_state.read_waiting(units), (expected, None))
 
     def test_a_units_folder_that_cannot_be_read_gives_its_reason(self):
         # A file stands where the folder goes, so listing it fails.
         path = os.path.join(self.root, "units")
         open(path, "w").close()
-        units, reason = state.read_waiting(path)
+        units, reason = repo_state.read_waiting(path)
         self.assertIsNone(units)
         self.assertIn(path, reason)
 
 
 class LabelValuesTest(unittest.TestCase):
     def test_a_value_keeps_a_colon(self):
-        values = state.label_values(["recent: #3 fix \"feat(x): y\"", "recent: #2 a", "ci: none"])
+        values = repo_state.label_values(
+            ["recent: #3 fix \"feat(x): y\"", "recent: #2 a", "ci: none"])
         self.assertEqual(values, {"recent": ["#3 fix \"feat(x): y\"", "#2 a"], "ci": ["none"]})
 
 

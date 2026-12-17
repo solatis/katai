@@ -14,10 +14,10 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import state as reader  # noqa: E402
+import repo_state as reader  # noqa: E402
 import step  # noqa: E402
-from state import FAILURE, RepoState, Stop, failure  # noqa: E402
-from test_state import git_in  # noqa: E402
+from repo_state import FAILURE, RepoState, Stop, failure  # noqa: E402
+from test_repo_state import git_in  # noqa: E402
 
 TOP = "/r"
 # The date that a waiting record of `MainTest` carries.

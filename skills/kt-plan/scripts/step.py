@@ -33,10 +33,10 @@ import re
 import sys
 from collections import namedtuple
 
-from state import (CHECKS_FOLDER, PLANNED_STATUS, STANDARDS, STATE_FOLDER, RepoState, Stop,
-                   from_json, git_out, read_plans, repo_state_or_stop, runner, to_json,
-                   unknown_value)
-# `state` puts the scripts folder of kt-standards on the path.
+from repo_state import (CHECKS_FOLDER, PLANNED_STATUS, STANDARDS, STATE_FOLDER, RepoState,
+                        Stop, from_json, git_out, read_plans, repo_state_or_stop, runner,
+                        to_json, unknown_value)
+# `repo_state` puts the scripts folder of kt-standards on the path.
 import handover_tools  # noqa: E402
 from unit_versions import keep_versions  # noqa: E402
 

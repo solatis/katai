@@ -10,7 +10,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import state as reader  # noqa: E402
+import repo_state as reader  # noqa: E402
 import step  # noqa: E402
 from test_step import CONTEXTS  # noqa: E402
 
@@ -57,11 +57,11 @@ class StepTextsTest(unittest.TestCase):
 
 
 def repo_state_of(stage):
-    """Return the `state.py` of a stage of the clone as a module. It is
+    """Return the `repo_state.py` of a stage of the clone as a module. It is
     loaded by its path under a name of its own, because the build's own
-    `state` module already holds the name `state`."""
-    path = os.path.join(SKILLS, stage, "scripts", "state.py")
-    spec = importlib.util.spec_from_file_location(stage.replace("-", "_") + "_state", path)
+    `repo_state` module already holds the name `repo_state`."""
+    path = os.path.join(SKILLS, stage, "scripts", "repo_state.py")
+    spec = importlib.util.spec_from_file_location(stage.replace("-", "_") + "_repo_state", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

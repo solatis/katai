@@ -36,9 +36,9 @@ import shlex
 import sys
 from collections import namedtuple
 
-from state import (CHECKS_FOLDER, MERGED_STATUS, NOTE_PATH, PLAN_SUFFIX, STATE_FOLDER, Stop, from_json, git_out, read_fresh,
-                   repo_state_or_stop, runner, to_json)
-# `state` puts the scripts folder of kt-standards on the path.
+from repo_state import (CHECKS_FOLDER, MERGED_STATUS, NOTE_PATH, PLAN_SUFFIX, STATE_FOLDER, Stop, from_json, git_out, read_fresh,
+                        repo_state_or_stop, runner, to_json)
+# `repo_state` puts the scripts folder of kt-standards on the path.
 import unit_versions  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
@@ -88,7 +88,7 @@ Waiting = namedtuple("Waiting", "condition detail")
 # request, which the build stage writes.
 REVIEWED_STATUS = "reviewed"
 # The check states of GitHub's rollup that a watcher can still see pass.
-# `none` is the word that `pull_request` of state.py gives a head where
+# `none` is the word that `pull_request` of repo_state.py gives a head where
 # GitHub names no rollup, because no check has reported on it yet.
 NOT_FINAL = ("PENDING", "EXPECTED", "none")
 # The owner's overrule of one condition of one issue, on the head that the

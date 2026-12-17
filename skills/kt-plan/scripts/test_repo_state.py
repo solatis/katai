@@ -1,4 +1,4 @@
-"""Tests of state.py: the parse of a seed report and of a markdown section,
+"""Tests of repo_state.py: the parse of a seed report and of a markdown section,
 and the read, with temporary repositories and a stand-in for gh."""
 
 import datetime
@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import state  # noqa: E402
+import repo_state  # noqa: E402
 
 # The environment of every git command of a test, so that the user's own git
 # configuration and global ignore file change nothing. git reads that ignore
@@ -92,7 +92,7 @@ class FakeGh:
     def execute(self, args, cwd, seconds, env):
         if args[0] == "gh":
             return self.answer(args[1:])
-        return state.run(args, cwd, seconds, dict(env, **ISOLATED))
+        return repo_state.run(args, cwd, seconds, dict(env, **ISOLATED))
 
 
 class SectionLinesTest(unittest.TestCase):
@@ -112,7 +112,7 @@ class SectionLinesTest(unittest.TestCase):
         }
         for name, (lines, title, expected) in cases.items():
             with self.subTest(name):
-                self.assertEqual(state.section_lines(lines, title), expected)
+                self.assertEqual(repo_state.section_lines(lines, title), expected)
 
 
 class SeedFeaturesTest(unittest.TestCase):
@@ -133,7 +133,7 @@ class SeedFeaturesTest(unittest.TestCase):
         }
         for name, (text, expected) in cases.items():
             with self.subTest(name):
-                self.assertEqual(state.seed_features(text), expected)
+                self.assertEqual(repo_state.seed_features(text), expected)
 
 
 class LatestFoldersTest(unittest.TestCase):
@@ -155,7 +155,7 @@ class LatestFoldersTest(unittest.TestCase):
             # names a slug.
             names = ["%04d-%s" % (n, slug) for n, slug in drawn] + ["notes", "12-a", "0003"]
             rng.shuffle(names)
-            self.assertEqual(state.latest_folders(names),
+            self.assertEqual(repo_state.latest_folders(names),
                              {slug: "%04d-%s" % (n, slug) for slug, n in expected.items()},
                              "seed %d" % seed)
 
@@ -173,7 +173,7 @@ class InFlightFilesTest(unittest.TestCase):
         for name, (kind, status, kept) in rows.items():
             with self.subTest(name):
                 f = {"unit": "u", "Status": status}
-                plans, reports = state.in_flight_files([f] if kind == "plan" else [],
+                plans, reports = repo_state.in_flight_files([f] if kind == "plan" else [],
                                                        [f] if kind == "seed" else [])
                 self.assertEqual(plans + reports, [f] if kept else [])
 
@@ -201,7 +201,7 @@ class ReadPlansTest(unittest.TestCase):
     def test_a_merged_plan_in_a_unit_folder_is_read_as_gone(self):
         self.make_files({"0001-u": [("x-plan.md", "Status: merged\n"),
                                     ("y-plan.md", "Status: reviewed\n")]})
-        plans, _, reason = state.read_plans(self.units)
+        plans, _, reason = repo_state.read_plans(self.units)
         self.assertIsNone(reason)
         self.assertEqual([p["file"] for p in plans], ["y-plan.md"])
 
@@ -210,13 +210,13 @@ class ReadPlansTest(unittest.TestCase):
         # seeded, so only `b` stays in flight, with its status read.
         self.make_files({"0001-a": [("seed.md", "Status: planned\nSeeded: 2026-12-07\n")],
                          "0002-b": [("seed.md", "Status: seeded\nSeeded: 2026-12-07\n")]})
-        _, reports, reason = state.read_plans(self.units)
+        _, reports, reason = repo_state.read_plans(self.units)
         self.assertIsNone(reason)
         self.assertEqual([(r["unit"], r["Status"]) for r in reports], [("b", "seeded")])
 
     def test_the_units_folder_gives_each_plan_its_unit_and_path(self):
         self.make_units({"0001-a": ["seed.md", "x-plan.md"], "0002-b": ["y-plan.md"]})
-        plans, reports, reason = state.read_plans(self.units)
+        plans, reports, reason = repo_state.read_plans(self.units)
         a, b = os.path.join(self.units, "0001-a"), os.path.join(self.units, "0002-b")
         self.assertIsNone(reason)
         self.assertEqual(plans, [
@@ -258,7 +258,7 @@ class ReadRepoStateTest(unittest.TestCase):
             f.write(text)
 
     def read(self):
-        return state.repo_state_or_stop(self.work, self.home, TODAY, FakeGh().execute)
+        return repo_state.repo_state_or_stop(self.work, self.home, TODAY, FakeGh().execute)
 
     def test_the_read_holds_the_handover_tools_of_the_manifest(self):
         folder = os.path.join(self.home, ".local", "state", "katai")
@@ -270,11 +270,11 @@ class ReadRepoStateTest(unittest.TestCase):
         path = os.path.join(self.home, ".local", "state", "katai", "install.json")
         self.write(path, '{"agents": {"claude": {}}}')
         s = self.read()
-        self.assertIsInstance(s, state.Stop)
+        self.assertIsInstance(s, repo_state.Stop)
         self.assertIn(path, s.reason)
 
     def test_a_seed_report_gives_its_unit_its_tracker_skill_and_its_features(self):
-        units = state.units_dir(self.home, "github.com", "owner/repo")
+        units = repo_state.units_dir(self.home, "github.com", "owner/repo")
         folder = os.path.join(units, "0001-upload-retries")
         self.write(os.path.join(folder, "seed.md"), REPORT)
         s = self.read()

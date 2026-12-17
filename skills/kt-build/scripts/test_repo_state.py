@@ -1,4 +1,4 @@
-"""Tests of state.py, with temporary repositories and a stand-in for gh."""
+"""Tests of repo_state.py, with temporary repositories and a stand-in for gh."""
 
 import json
 import os
@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import state  # noqa: E402
+import repo_state  # noqa: E402
 
 # The environment of every git command of a test, so that the user's own git
 # configuration and global ignore file change nothing. git reads that ignore
@@ -82,7 +82,7 @@ class FakeGh:
     def execute(self, args, cwd, seconds, env):
         if args[0] == "gh":
             return self.answer(args[1:])
-        return state.run(args, cwd, seconds, dict(env, **ISOLATED))
+        return repo_state.run(args, cwd, seconds, dict(env, **ISOLATED))
 
 
 class UnitFoldersTest(unittest.TestCase):
@@ -104,7 +104,7 @@ class UnitFoldersTest(unittest.TestCase):
             names += rng.sample(others, rng.randint(0, len(others)))
             rng.shuffle(names)
             expected = {s: "%04d-%s" % (max(ns), s) for s, ns in numbers.items()}
-            self.assertEqual(state.latest_folders(names), expected, "seed %d" % seed)
+            self.assertEqual(repo_state.latest_folders(names), expected, "seed %d" % seed)
 
     def test_the_units_folder_gives_each_plan_its_unit_and_path(self):
         root = tempfile.mkdtemp(prefix="kt-build-units-")
@@ -119,7 +119,7 @@ class UnitFoldersTest(unittest.TestCase):
             for n in names:
                 with open(os.path.join(root, folder, n), "w") as f:
                     f.write("Status: approved\n")
-        plans, reason = state.read_plans(root)
+        plans, reason = repo_state.read_plans(root)
         self.assertIsNone(reason)
         self.assertEqual(sorted((p["unit"], p["file"], p["path"]) for p in plans),
                          [("a", "x-plan.md", os.path.join(root, "0003-a", "x-plan.md")),
@@ -135,7 +135,7 @@ class UnitFoldersTest(unittest.TestCase):
             with self.subTest(name):
                 plan = {"file": "x-plan.md"} if status is None else \
                     {"file": "x-plan.md", "Status": status}
-                self.assertEqual(state.in_flight_plans([plan]) == [plan], expected)
+                self.assertEqual(repo_state.in_flight_plans([plan]) == [plan], expected)
 
     def test_a_merged_plan_in_a_unit_folder_is_read_as_gone(self):
         root = tempfile.mkdtemp(prefix="kt-build-units-")
@@ -144,7 +144,7 @@ class UnitFoldersTest(unittest.TestCase):
         for name, status in (("x-plan.md", "merged"), ("y-plan.md", "reviewed")):
             with open(os.path.join(root, "0001-u", name), "w") as f:
                 f.write("Status: %s\n" % status)
-        plans, reason = state.read_plans(root)
+        plans, reason = repo_state.read_plans(root)
         self.assertIsNone(reason)
         self.assertEqual([p["file"] for p in plans], ["y-plan.md"])
 
@@ -153,7 +153,7 @@ class UnitFoldersTest(unittest.TestCase):
         # folder.
         root = tempfile.mkdtemp(prefix="kt-build-units-")
         self.addCleanup(shutil.rmtree, root)
-        self.assertEqual(state.read_plans(os.path.join(root, "units")), ([], None))
+        self.assertEqual(repo_state.read_plans(os.path.join(root, "units")), ([], None))
 
 
 @unittest.skipUnless(shutil.which("git"), "git is not on PATH")
@@ -179,17 +179,17 @@ class ReadRepoStateTest(unittest.TestCase):
         git_in(self.work, "commit", "-q", "--allow-empty", "-m", "first")
         git_in(self.work, "push", "-q", "origin", "HEAD:main")
         git_in(self.work, "remote", "set-head", "origin", "main")
-        units = state.units_dir(self.home, "github.com", "owner/repo")
+        units = repo_state.units_dir(self.home, "github.com", "owner/repo")
         os.makedirs(os.path.join(units, "0001-u"))
         with open(os.path.join(units, "0001-u", "gone-plan.md"), "w") as f:
             f.write(PLAN)
 
     def read(self, prs):
-        return state.repo_state_or_stop(self.work, self.home, FakeGh(prs).execute)
+        return repo_state.repo_state_or_stop(self.work, self.home, FakeGh(prs).execute)
 
     def test_a_plan_keeps_every_header_line_the_build_acts_on(self):
         plan = self.read([]).plans[0]
-        self.assertEqual(set(plan) - {"unit", "file", "path"}, set(state.PLAN_KEYS))
+        self.assertEqual(set(plan) - {"unit", "file", "path"}, set(repo_state.PLAN_KEYS))
         self.assertEqual(plan["Commit checks"], "make test")
 
     def test_the_read_holds_the_handover_tools_of_the_manifest(self):
