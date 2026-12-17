@@ -16,8 +16,8 @@ use super::{
 };
 use crate::adapter::Capability;
 
-/// The slug of an issue: lowercase ASCII letters, digits and hyphens, and
-/// at least one of them, as `retry-backoff`.
+/// The slug of a work item: lowercase ASCII letters, digits and hyphens,
+/// and at least one of them, as `retry-backoff`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Slug(String);
 
@@ -42,31 +42,31 @@ impl StateValue for Slug {
 }
 
 /// A value whose text holds no `,` and no `=`, such as a slug or the word of
-/// a choice, so that a value per issue can join the texts of its values and
-/// split them again.
+/// a choice, so that a value per work item can join the texts of its values
+/// and split them again.
 pub trait Token: StateValue {}
 
 impl Token for Slug {}
 
-/// A value per issue, such as the choice of each issue. Its text is
-/// `<slug>=<value>` per issue, joined by commas, as `a=first,b=second`, and
-/// the empty text holds no issue.
+/// A value per work item, such as the choice of each work item. Its text is
+/// `<slug>=<value>` per work item, joined by commas, as `a=first,b=second`,
+/// and the empty text holds no work item.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PerIssue<T>(BTreeMap<Slug, T>);
+pub struct PerWorkItem<T>(BTreeMap<Slug, T>);
 
-impl<T> Default for PerIssue<T> {
+impl<T> Default for PerWorkItem<T> {
     fn default() -> Self {
         Self(BTreeMap::new())
     }
 }
 
-impl<T: Token> PerIssue<T> {
-    /// Returns the value of issue `i`, or `None` where it has none.
+impl<T: Token> PerWorkItem<T> {
+    /// Returns the value of work item `i`, or `None` where it has none.
     pub fn get(&self, i: &Slug) -> Option<&T> {
         self.0.get(i)
     }
 
-    /// Returns these values with `v` as the value of issue `i`.
+    /// Returns these values with `v` as the value of work item `i`.
     #[must_use]
     pub fn with(mut self, i: Slug, v: T) -> Self {
         self.0.insert(i, v);
@@ -74,7 +74,7 @@ impl<T: Token> PerIssue<T> {
     }
 }
 
-impl<T: Token> StateValue for PerIssue<T> {
+impl<T: Token> StateValue for PerWorkItem<T> {
     fn parse(text: &str) -> Option<Self> {
         let mut values = BTreeMap::new();
         if text.is_empty() {
@@ -84,8 +84,8 @@ impl<T: Token> StateValue for PerIssue<T> {
         // parse, refuses the whole text.
         for pair in text.split(',') {
             let (i, v) = pair.split_once('=')?;
-            // A second value of one issue would replace the first without a
-            // word, so the text is refused instead.
+            // A second value of one work item would replace the first
+            // without a word, so the text is refused instead.
             if values.insert(Slug::parse(i)?, T::parse(v)?).is_some() {
                 return None;
             }
@@ -102,8 +102,8 @@ impl<T: Token> StateValue for PerIssue<T> {
     }
 }
 
-/// The owner's answer to `Ask`, given once per issue: one of three listed
-/// words.
+/// The owner's answer to `Ask`, given once per work item: one of three
+/// listed words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     First,
@@ -125,26 +125,27 @@ impl Choices for Choice {
 
 impl Token for Choice {}
 
-/// What the test stage read for a call: the issues in landing order, the
+/// What the test stage read for a call: the work items in landing order, the
 /// numbers of the units whose work has not started, and the owner's
-/// selection of issues, in the owner's words, where the owner gave one. A
-/// unit is a set of issues that the owner does in one go.
+/// selection of work items, in the owner's words, where the owner gave one.
+/// A unit is a set of work items that the owner does in one go.
 pub struct RepoState {
-    pub issues: Vec<Slug>,
+    pub work_items: Vec<Slug>,
     pub units: Vec<u32>,
     pub selection: Option<String>,
 }
 
-pub const ISSUE: StateKey<Slug> = StateKey::for_run("issue");
+pub const WORK_ITEM: StateKey<Slug> = StateKey::for_run("work-item");
 pub const UNIT: StateKey<u32> = StateKey::for_run("unit");
 pub const SELECTION: StateKey<String> = StateKey::for_run("selection");
-// A call reports the choice of its issue for one step, and `derive_state`
-// keeps it in `choices` under that issue, which the later steps read.
+// A call reports the choice of its work item for one step, and
+// `derive_state` keeps it in `choices` under that work item, which the later
+// steps read.
 pub const CHOICE: StateKey<Choice> = StateKey::for_step("choice");
-pub const CHOICES: StateKey<PerIssue<Choice>> = StateKey::for_run("choices");
-// Each value is the name of the step that the run showed last for the
-// issue, `preview` or `show`. A step's name has the form of a slug.
-pub const LAST_SHOWN: StateKey<PerIssue<Slug>> = StateKey::for_run("last-shown");
+pub const CHOICES: StateKey<PerWorkItem<Choice>> = StateKey::for_run("choices");
+// Each value is the name of the step that the run showed last for the work
+// item, `preview` or `show`. A step's name has the form of a slug.
+pub const LAST_SHOWN: StateKey<PerWorkItem<Slug>> = StateKey::for_run("last-shown");
 pub const APPROVED: StateKey<Slug> = StateKey::for_step("approved");
 
 /// The steps of the test stage.
@@ -175,17 +176,17 @@ const OPEN_PARAMS: &[Parameter] = &[
     },
 ];
 
-const ISSUE_ONLY: &[Parameter] = &[Parameter {
-    key: ISSUE.spec(),
+const WORK_ITEM_ONLY: &[Parameter] = &[Parameter {
+    key: WORK_ITEM.spec(),
     need: Need::Required,
 }];
 
 // The transitions of `Reply` that show `approved` lead to `Ask` and
 // `Report`, and a run that skips `Ask` lands on `Work`. Each of the three
 // accepts `approved`, and `Work` lists it among its own options.
-const ISSUE_AND_APPROVED: &[Parameter] = &[
+const WORK_ITEM_AND_APPROVED: &[Parameter] = &[
     Parameter {
-        key: ISSUE.spec(),
+        key: WORK_ITEM.spec(),
         need: Need::Required,
     },
     Parameter {
@@ -196,7 +197,7 @@ const ISSUE_AND_APPROVED: &[Parameter] = &[
 
 const WORK_PARAMS: &[Parameter] = &[
     Parameter {
-        key: ISSUE.spec(),
+        key: WORK_ITEM.spec(),
         need: Need::Required,
     },
     Parameter {
@@ -211,14 +212,14 @@ const WORK_PARAMS: &[Parameter] = &[
 
 // The options that each transition's command shows.
 
-const ISSUE_OPTIONS: &[CommandOption] = &[CommandOption {
-    key: ISSUE.spec(),
+const WORK_ITEM_OPTIONS: &[CommandOption] = &[CommandOption {
+    key: WORK_ITEM.spec(),
     source: Source::Transition,
 }];
 
-const ISSUE_AND_APPROVED_OPTIONS: &[CommandOption] = &[
+const WORK_ITEM_AND_APPROVED_OPTIONS: &[CommandOption] = &[
     CommandOption {
-        key: ISSUE.spec(),
+        key: WORK_ITEM.spec(),
         source: Source::Transition,
     },
     CommandOption {
@@ -229,7 +230,7 @@ const ISSUE_AND_APPROVED_OPTIONS: &[CommandOption] = &[
 
 const CHOICE_OPTIONS: &[CommandOption] = &[
     CommandOption {
-        key: ISSUE.spec(),
+        key: WORK_ITEM.spec(),
         source: Source::Transition,
     },
     CommandOption {
@@ -252,59 +253,60 @@ const UNIT_OPTIONS: &[CommandOption] = &[
 /// The test stage.
 pub struct TestStage;
 
-/// Returns run state that holds only issue `i`.
-fn issue_state(i: &Slug) -> RunState {
+/// Returns run state that holds only work item `i`.
+fn work_item_state(i: &Slug) -> RunState {
     let mut state = RunState::default();
-    state.insert(&ISSUE, i.clone());
+    state.insert(&WORK_ITEM, i.clone());
     state
 }
 
-/// Carries the run's issue, or leaves the transition out where the run has
-/// none.
-fn issue_values(cx: &Context<TestStage>) -> Option<RunState> {
-    cx.state.get(&ISSUE).map(issue_state)
+/// Carries the run's work item, or leaves the transition out where the run
+/// has none.
+fn work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
+    cx.state.get(&WORK_ITEM).map(work_item_state)
 }
 
-/// Carries the first issue of the run.
-fn first_issue_values(cx: &Context<TestStage>) -> Option<RunState> {
-    cx.repo.issues.first().map(issue_state)
+/// Carries the first work item of the run.
+fn first_work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
+    cx.repo.work_items.first().map(work_item_state)
 }
 
-/// Returns the issue after `current` in landing order, or `None` where
+/// Returns the work item after `current` in landing order, or `None` where
 /// `current` is the last.
-fn issue_after<'a>(cx: &'a Context<TestStage>, current: &Slug) -> Option<&'a Slug> {
-    let issues = &cx.repo.issues;
-    let at = issues.iter().position(|i| i == current)?;
-    issues.get(at + 1)
+fn work_item_after<'a>(cx: &'a Context<TestStage>, current: &Slug) -> Option<&'a Slug> {
+    let work_items = &cx.repo.work_items;
+    let at = work_items.iter().position(|i| i == current)?;
+    work_items.get(at + 1)
 }
 
-/// Returns run state that carries `issue` as the issue of the next call and
-/// `approved` as the issue that the owner approved.
-fn state_after_approval(issue: &Slug, approved: &Slug) -> RunState {
-    let mut state = issue_state(issue);
+/// Returns run state that carries `work_item` as the work item of the next
+/// call and `approved` as the work item that the owner approved.
+fn state_after_approval(work_item: &Slug, approved: &Slug) -> RunState {
+    let mut state = work_item_state(work_item);
     state.insert(&APPROVED, approved.clone());
     state
 }
 
-/// Carries the issue after the run's issue, and reports the run's issue as
-/// approved. Leaves the transition out where no issue follows.
-fn next_issue_values(cx: &Context<TestStage>) -> Option<RunState> {
-    let current = cx.state.get(&ISSUE)?;
-    issue_after(cx, current).map(|next| state_after_approval(next, current))
+/// Carries the work item after the run's work item, and reports the run's
+/// work item as approved. Leaves the transition out where no work item
+/// follows.
+fn next_work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
+    let current = cx.state.get(&WORK_ITEM)?;
+    work_item_after(cx, current).map(|next| state_after_approval(next, current))
 }
 
-/// Carries the run's issue and reports it as approved. Leaves the
-/// transition out where another issue follows.
+/// Carries the run's work item and reports it as approved. Leaves the
+/// transition out where another work item follows.
 fn last_approved_values(cx: &Context<TestStage>) -> Option<RunState> {
-    let current = cx.state.get(&ISSUE)?;
-    issue_after(cx, current)
+    let current = cx.state.get(&WORK_ITEM)?;
+    work_item_after(cx, current)
         .is_none()
         .then(|| state_after_approval(current, current))
 }
 
-/// Carries the owner's selection of issues where the owner gave one. Leaves
-/// the transition out where fewer than two units wait, because the owner
-/// then has no unit to choose.
+/// Carries the owner's selection of work items where the owner gave one.
+/// Leaves the transition out where fewer than two units wait, because the
+/// owner then has no unit to choose.
 fn selection_values(cx: &Context<TestStage>) -> Option<RunState> {
     if cx.repo.units.len() < 2 {
         return None;
@@ -316,22 +318,22 @@ fn selection_values(cx: &Context<TestStage>) -> Option<RunState> {
     Some(state)
 }
 
-/// Says whether the run's issue has no choice yet. Each transition that
-/// leads to `Ask` carries an issue, so a run without one does not reach this
-/// test.
+/// Says whether the run's work item has no choice yet. Each transition that
+/// leads to `Ask` carries a work item, so a run without one does not reach
+/// this test.
 fn lacks_choice(cx: &Context<TestStage>) -> bool {
     let choice = cx
         .state
-        .get(&ISSUE)
+        .get(&WORK_ITEM)
         .and_then(|i| cx.state.get(&CHOICES).and_then(|c| c.get(i)));
     choice.is_none()
 }
 
 /// Returns the step, `Preview` or `Show`, that the run showed last for its
-/// issue, or `Show` where it showed neither.
+/// work item, or `Show` where it showed neither.
 fn last_shown(cx: &Context<TestStage>) -> TestStep {
     cx.state
-        .get(&ISSUE)
+        .get(&WORK_ITEM)
         .and_then(|i| cx.state.get(&LAST_SHOWN).and_then(|l| l.get(i)))
         .and_then(|s| step_named::<TestStage>(s.as_str()))
         .unwrap_or(TestStep::Show)
@@ -369,20 +371,20 @@ fn public_definition(
 }
 
 /// Returns the definition of `List`, which the initial step prints where
-/// the run has issues.
+/// the run has work items.
 fn list_definition() -> StepDefinition<TestStage> {
     StepDefinition {
         name: "list",
-        title: "The issues of this run",
+        title: "The work items of this run",
         visibility: Visibility::Internal,
         params: &[],
         templates: |_| vec!["list"],
         transitions: vec![
             StepTransition {
-                label: "work on the first issue",
+                label: "work on the first work item",
                 to: Destination::Fixed(TestStep::Ask),
-                options: ISSUE_OPTIONS,
-                values: first_issue_values,
+                options: WORK_ITEM_OPTIONS,
+                values: first_work_item_values,
             },
             StepTransition {
                 label: "the owner named the unit",
@@ -401,25 +403,25 @@ fn reply_definition() -> StepDefinition<TestStage> {
     public_definition(
         "reply",
         "Act on the owner's reply",
-        ISSUE_ONLY,
+        WORK_ITEM_ONLY,
         |_| vec!["reply"],
         vec![
             StepTransition {
-                label: "the owner approved, and an issue follows",
+                label: "the owner approved, and a work item follows",
                 to: Destination::Fixed(TestStep::Ask),
-                options: ISSUE_AND_APPROVED_OPTIONS,
-                values: next_issue_values,
+                options: WORK_ITEM_AND_APPROVED_OPTIONS,
+                values: next_work_item_values,
             },
             StepTransition {
                 label: "the owner asked for changes",
                 to: Destination::Computed(last_shown),
-                options: ISSUE_OPTIONS,
-                values: issue_values,
+                options: WORK_ITEM_OPTIONS,
+                values: work_item_values,
             },
             StepTransition {
-                label: "the owner approved the last issue",
+                label: "the owner approved the last work item",
                 to: Destination::Fixed(TestStep::Report),
-                options: ISSUE_AND_APPROVED_OPTIONS,
+                options: WORK_ITEM_AND_APPROVED_OPTIONS,
                 values: last_approved_values,
             },
         ],
@@ -449,7 +451,7 @@ impl Stage for TestStage {
         match s {
             TestStep::Stop => StepDefinition {
                 name: "stop",
-                title: "No issue to work on",
+                title: "No work item to work on",
                 visibility: Visibility::Internal,
                 params: &[],
                 templates: |_| vec!["stop"],
@@ -461,26 +463,26 @@ impl Stage for TestStage {
                 name: "ask",
                 title: "Ask for a choice",
                 visibility: Visibility::Public,
-                params: ISSUE_AND_APPROVED,
+                params: WORK_ITEM_AND_APPROVED,
                 templates: |_| vec!["ask"],
                 transitions: vec![StepTransition {
                     label: "the owner answered",
                     to: Destination::Fixed(TestStep::Work),
                     options: CHOICE_OPTIONS,
-                    values: issue_values,
+                    values: work_item_values,
                 }],
                 guard: Some(lacks_choice),
             },
             TestStep::Work => public_definition(
                 "work",
-                "Work on the issue",
+                "Work on the work item",
                 WORK_PARAMS,
                 |_| vec!["work"],
                 vec![StepTransition {
                     label: "the work is done",
                     to: Destination::Fixed(TestStep::Show),
-                    options: ISSUE_OPTIONS,
-                    values: issue_values,
+                    options: WORK_ITEM_OPTIONS,
+                    values: work_item_values,
                 }],
             ),
             // A run reaches this step by its name, or through the computed
@@ -488,32 +490,32 @@ impl Stage for TestStage {
             TestStep::Preview => public_definition(
                 "preview",
                 "Show a preview",
-                ISSUE_ONLY,
+                WORK_ITEM_ONLY,
                 |cx| show_templates("preview", cx),
                 vec![StepTransition {
                     label: "the owner answered",
                     to: Destination::Fixed(TestStep::Reply),
-                    options: ISSUE_OPTIONS,
-                    values: issue_values,
+                    options: WORK_ITEM_OPTIONS,
+                    values: work_item_values,
                 }],
             ),
             TestStep::Show => public_definition(
                 "show",
                 "Show the work",
-                ISSUE_ONLY,
+                WORK_ITEM_ONLY,
                 |cx| show_templates("show", cx),
                 vec![StepTransition {
                     label: "the owner answered",
                     to: Destination::Fixed(TestStep::Reply),
-                    options: ISSUE_OPTIONS,
-                    values: issue_values,
+                    options: WORK_ITEM_OPTIONS,
+                    values: work_item_values,
                 }],
             ),
             TestStep::Reply => reply_definition(),
             TestStep::Report => public_definition(
                 "report",
                 "Post the report",
-                ISSUE_AND_APPROVED,
+                WORK_ITEM_AND_APPROVED,
                 |_| vec!["report"],
                 Vec::new(),
             ),
@@ -521,7 +523,7 @@ impl Stage for TestStage {
     }
 
     fn initial(cx: &Context<Self>) -> TestStep {
-        if cx.repo.issues.is_empty() {
+        if cx.repo.work_items.is_empty() {
             TestStep::Stop
         } else {
             TestStep::List
@@ -529,8 +531,9 @@ impl Stage for TestStage {
     }
 
     /// Derives the unit of a call of `open` where only one unit waits. For a
-    /// call of a step, it keeps the call's choice under the call's issue,
-    /// and records `Preview` or `Show` as the step shown last for the issue.
+    /// call of a step, it keeps the call's choice under the call's work
+    /// item, and records `Preview` or `Show` as the step shown last for the
+    /// work item.
     fn derive_state(t: Target<Self>, repo: &RepoState, mut state: RunState) -> RunState {
         match t {
             Target::Open => {
@@ -540,18 +543,18 @@ impl Stage for TestStage {
                 }
             }
             Target::Step(s) => {
-                let issue = state.get(&ISSUE).cloned();
+                let work_item = state.get(&WORK_ITEM).cloned();
                 // The choice holds for one call, and the run keeps it under
-                // the issue that the call was for. The two values of a step
-                // below do not depend on each other.
-                if let (Some(i), Some(c)) = (&issue, state.get(&CHOICE).copied()) {
+                // the work item that the call was for. The two values of a
+                // step below do not depend on each other.
+                if let (Some(i), Some(c)) = (&work_item, state.get(&CHOICE).copied()) {
                     let choices = state.get(&CHOICES).cloned().unwrap_or_default();
                     state.insert(&CHOICES, choices.with(i.clone(), c));
                 }
                 // `last_shown` reads this for the transition back to the
                 // step shown last. That is the step of the two that the run
                 // called last, so the call records it.
-                if let (Some(i), TestStep::Preview | TestStep::Show) = (issue, s) {
+                if let (Some(i), TestStep::Preview | TestStep::Show) = (work_item, s) {
                     let shown = Slug(Self::definition(s).name.to_owned());
                     let last = state.get(&LAST_SHOWN).cloned().unwrap_or_default();
                     state.insert(&LAST_SHOWN, last.with(i, shown));

@@ -5,8 +5,8 @@
 use proptest::prelude::*;
 
 use super::test_stage::{
-    APPROVED, CHOICE, CHOICES, Choice, ISSUE, LAST_SHOWN, PerIssue, RepoState, SELECTION, Slug,
-    TestStage, TestStep, UNIT,
+    APPROVED, CHOICE, CHOICES, Choice, LAST_SHOWN, PerWorkItem, RepoState, SELECTION, Slug,
+    TestStage, TestStep, UNIT, WORK_ITEM,
 };
 use super::{
     CallError, Choices, CommandOption, Context, Destination, Need, NextCommand, NextOption,
@@ -16,7 +16,7 @@ use super::{
 };
 use crate::adapter::{Capabilities, Capability};
 
-/// Draws the slug of an issue.
+/// Draws the slug of a work item.
 fn slug() -> impl Strategy<Value = Slug> {
     "[a-z0-9-]{1,16}".prop_map(|t| Slug::parse(&t).expect("the pattern draws a slug"))
 }
@@ -42,7 +42,7 @@ proptest! {
         unit: u32,
         selection in ".*",
         choice in choice(),
-        issue in slug(),
+        work_item in slug(),
         junk in "[^0-9]{1,8}",
     ) {
         let open = parse_call::<TestStage>(
@@ -55,10 +55,10 @@ proptest! {
 
         let work = parse_call(
             WORK,
-            &call(&[("issue", &issue.to_text()), ("choice", &choice.to_text())]),
+            &call(&[("work-item", &work_item.to_text()), ("choice", &choice.to_text())]),
         )
         .unwrap();
-        prop_assert_eq!(work.get(&ISSUE), Some(&issue));
+        prop_assert_eq!(work.get(&WORK_ITEM), Some(&work_item));
         prop_assert_eq!(work.get(&CHOICE), Some(&choice));
 
         // A text without a digit is no number.
@@ -69,32 +69,32 @@ proptest! {
     }
 
     #[test]
-    fn values_per_issue_round_trip(
+    fn values_per_work_item_round_trip(
         choices in proptest::collection::vec((slug(), choice()), 0..5),
         shown in proptest::collection::vec((slug(), slug()), 0..5),
-        issue in slug(),
+        work_item in slug(),
         first in choice(),
         second in choice(),
     ) {
         let choices = choices
             .into_iter()
-            .fold(PerIssue::default(), |m, (i, v)| m.with(i, v));
-        prop_assert_eq!(PerIssue::parse(&choices.to_text()), Some(choices));
+            .fold(PerWorkItem::default(), |m, (i, v)| m.with(i, v));
+        prop_assert_eq!(PerWorkItem::parse(&choices.to_text()), Some(choices));
         // The value of a step shown last is the name of a step, which has
         // the form of a slug.
         let shown = shown
             .into_iter()
-            .fold(PerIssue::default(), |m, (i, v)| m.with(i, v));
-        prop_assert_eq!(PerIssue::parse(&shown.to_text()), Some(shown));
+            .fold(PerWorkItem::default(), |m, (i, v)| m.with(i, v));
+        prop_assert_eq!(PerWorkItem::parse(&shown.to_text()), Some(shown));
 
-        // One issue given twice is refused, as an option given twice is.
+        // One work item given twice is refused, as an option given twice is.
         let twice = format!(
             "{0}={1},{0}={2}",
-            issue.as_str(),
+            work_item.as_str(),
             first.to_text(),
             second.to_text()
         );
-        prop_assert_eq!(PerIssue::<Choice>::parse(&twice), None);
+        prop_assert_eq!(PerWorkItem::<Choice>::parse(&twice), None);
     }
 
     #[test]
@@ -119,7 +119,7 @@ proptest! {
     #[test]
     fn duplicate_options_and_unknown_words_are_refused(
         (option, first, second) in prop_oneof![
-            (slug(), slug()).prop_map(|(a, b)| ("issue", a.to_text(), b.to_text())),
+            (slug(), slug()).prop_map(|(a, b)| ("work-item", a.to_text(), b.to_text())),
             (slug(), slug()).prop_map(|(a, b)| ("approved", a.to_text(), b.to_text())),
             (choice(), choice())
                 .prop_map(|(a, b)| ("choice", a.to_text(), b.to_text())),
@@ -133,7 +133,7 @@ proptest! {
 
         prop_assume!(Choice::parse(&word).is_none());
         prop_assert_eq!(
-            parse_call(WORK, &call(&[("issue", "a"), ("choice", &word)])).unwrap_err(),
+            parse_call(WORK, &call(&[("work-item", "a"), ("choice", &word)])).unwrap_err(),
             CallError::InvalidValue {
                 option: "choice",
                 value: word.clone(),
@@ -157,7 +157,9 @@ fn wrong_calls_are_refused() {
         (
             "a required option left out",
             parse_call(WORK, &call(&[("choice", "first")])).map(|_| ()),
-            CallError::MissingOption { option: "issue" },
+            CallError::MissingOption {
+                option: "work-item",
+            },
         ),
     ];
     for (name, actual, expected) in cases {
@@ -194,28 +196,29 @@ fn slug_of(t: &str) -> Slug {
     Slug::parse(t).expect("a test names a valid slug")
 }
 
-/// Returns a repository state with `issues` in landing order, the waiting
-/// `units`, and the owner's `selection` of issues.
-fn repo_state(issues: &[&str], units: &[u32], selection: Option<&str>) -> RepoState {
+/// Returns a repository state with `work_items` in landing order, the
+/// waiting `units`, and the owner's `selection` of work items.
+fn repo_state(work_items: &[&str], units: &[u32], selection: Option<&str>) -> RepoState {
     RepoState {
-        issues: issues.iter().map(|i| slug_of(i)).collect(),
+        work_items: work_items.iter().map(|i| slug_of(i)).collect(),
         units: units.to_vec(),
         selection: selection.map(str::to_owned),
     }
 }
 
-/// Returns the run state of a run at `issue`, with the choices `choices` and
-/// the steps shown last `last_shown`, each as the text of a value per issue.
-fn state_at(issue: &str, choices: &str, last_shown: &str) -> RunState {
+/// Returns the run state of a run at `work_item`, with the choices `choices`
+/// and the steps shown last `last_shown`, each as the text of a value per
+/// work item.
+fn state_at(work_item: &str, choices: &str, last_shown: &str) -> RunState {
     let mut state = RunState::default();
-    state.insert(&ISSUE, slug_of(issue));
+    state.insert(&WORK_ITEM, slug_of(work_item));
     state.insert(
         &CHOICES,
-        PerIssue::parse(choices).expect("a test names valid choices"),
+        PerWorkItem::parse(choices).expect("a test names valid choices"),
     );
     state.insert(
         &LAST_SHOWN,
-        PerIssue::parse(last_shown).expect("a test names valid steps"),
+        PerWorkItem::parse(last_shown).expect("a test names valid steps"),
     );
     state
 }
@@ -242,11 +245,11 @@ fn command(
     }
 }
 
-const FIRST_ISSUE: &str = "work on the first issue";
+const FIRST_WORK_ITEM: &str = "work on the first work item";
 const NAMED_UNIT: &str = "the owner named the unit";
-const NEXT_ISSUE: &str = "the owner approved, and an issue follows";
+const NEXT_WORK_ITEM: &str = "the owner approved, and a work item follows";
 const CHANGES: &str = "the owner asked for changes";
-const LAST_ISSUE: &str = "the owner approved the last issue";
+const LAST_WORK_ITEM: &str = "the owner approved the last work item";
 
 /// What a case of `the_table_answers_each_shape` asks the table.
 enum Ask {
@@ -264,7 +267,7 @@ enum Answer {
 /// Returns the content of `List` with `next`.
 fn list_content(next: Vec<NextCommand<TestStage>>) -> Answer {
     Answer::Content(StepContent {
-        title: "The issues of this run",
+        title: "The work items of this run",
         templates: vec!["list"],
         next,
     })
@@ -279,7 +282,7 @@ fn reply_content(next: Vec<NextCommand<TestStage>>) -> Answer {
     })
 }
 
-/// Returns the content of `Show` with `templates`, for issue `a`.
+/// Returns the content of `Show` with `templates`, for work item `a`.
 fn show_content(templates: Vec<&'static str>) -> Answer {
     Answer::Content(StepContent {
         title: "Show the work",
@@ -287,7 +290,7 @@ fn show_content(templates: Vec<&'static str>) -> Answer {
         next: vec![command(
             "the owner answered",
             Target::Step(TestStep::Reply),
-            vec![filled("issue", "a")],
+            vec![filled("work-item", "a")],
         )],
     })
 }
@@ -297,7 +300,7 @@ fn show_content(templates: Vec<&'static str>) -> Answer {
 /// that its values leave out or a template that a capability adds. The
 /// values of a transition are the run state that its command carries.
 /// `state_at` gives the choices and the steps shown last as
-/// `<issue>=<value>`, where the value of a step shown last is its name.
+/// `<work item>=<value>`, where the value of a step shown last is its name.
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -307,9 +310,9 @@ fn the_table_answers_each_shape() {
     let words = vec!["first", "second", "third"];
     let to_first = || {
         command(
-            FIRST_ISSUE,
+            FIRST_WORK_ITEM,
             Target::Step(TestStep::Ask),
-            vec![filled("issue", "a")],
+            vec![filled("work-item", "a")],
         )
     };
     // The transition to `open` needs the unit that the owner named, although
@@ -326,7 +329,7 @@ fn the_table_answers_each_shape() {
 
     let cases: Vec<(&str, RepoState, RunState, &Capabilities, Ask, Answer)> = vec![
         (
-            "the initial step is Stop without issues",
+            "the initial step is Stop without work items",
             repo_state(&[], &[1, 2], None),
             RunState::default(),
             &none,
@@ -334,7 +337,7 @@ fn the_table_answers_each_shape() {
             Answer::Initial(TestStep::Stop),
         ),
         (
-            "the initial step is List with issues",
+            "the initial step is List with work items",
             repo_state(&["a", "b"], &[1, 2], None),
             RunState::default(),
             &none,
@@ -376,45 +379,45 @@ fn the_table_answers_each_shape() {
             list_content(vec![to_first()]),
         ),
         (
-            "the next issue without a choice leads to Ask, although the current issue has one",
+            "the next work item without a choice leads to Ask, although the current work item has one",
             repo_state(&["a", "b"], &[1], None),
             state_at("a", "a=first", "a=show"),
             &none,
             Ask::Content(TestStep::Reply),
             reply_content(vec![
                 command(
-                    NEXT_ISSUE,
+                    NEXT_WORK_ITEM,
                     Target::Step(TestStep::Ask),
-                    vec![filled("issue", "b"), filled("approved", "a")],
+                    vec![filled("work-item", "b"), filled("approved", "a")],
                 ),
                 command(
                     CHANGES,
                     Target::Step(TestStep::Show),
-                    vec![filled("issue", "a")],
+                    vec![filled("work-item", "a")],
                 ),
             ]),
         ),
         (
-            "the next issue with a choice skips Ask, and the changes lead to the step shown last",
+            "the next work item with a choice skips Ask, and the changes lead to the step shown last",
             repo_state(&["a", "b"], &[1], None),
             state_at("a", "a=first,b=second", "a=preview"),
             &none,
             Ask::Content(TestStep::Reply),
             reply_content(vec![
                 command(
-                    NEXT_ISSUE,
+                    NEXT_WORK_ITEM,
                     Target::Step(TestStep::Work),
-                    vec![filled("issue", "b"), filled("approved", "a")],
+                    vec![filled("work-item", "b"), filled("approved", "a")],
                 ),
                 command(
                     CHANGES,
                     Target::Step(TestStep::Preview),
-                    vec![filled("issue", "a")],
+                    vec![filled("work-item", "a")],
                 ),
             ]),
         ),
         (
-            "the last issue leaves out the transition to the next issue",
+            "the last work item leaves out the transition to the next work item",
             repo_state(&["a", "b"], &[1], None),
             state_at("b", "", ""),
             &none,
@@ -423,12 +426,12 @@ fn the_table_answers_each_shape() {
                 command(
                     CHANGES,
                     Target::Step(TestStep::Show),
-                    vec![filled("issue", "b")],
+                    vec![filled("work-item", "b")],
                 ),
                 command(
-                    LAST_ISSUE,
+                    LAST_WORK_ITEM,
                     Target::Step(TestStep::Report),
-                    vec![filled("issue", "b"), filled("approved", "b")],
+                    vec![filled("work-item", "b"), filled("approved", "b")],
                 ),
             ]),
         ),
@@ -445,7 +448,7 @@ fn the_table_answers_each_shape() {
                     "the owner answered",
                     Target::Step(TestStep::Work),
                     vec![
-                        filled("issue", "a"),
+                        filled("work-item", "a"),
                         NextOption {
                             name: "choice",
                             value: OptionValue::Unfilled(Need::Required),
@@ -721,30 +724,31 @@ proptest! {
         // A run passes Work, Preview, Show and Report, and then a call of
         // `open` starts a new run.
         //
-        // 1. Work reports a later issue and its choice. The run keeps the
-        //    choice under that issue and drops the choice of the call.
+        // 1. Work reports a later work item and its choice. The run keeps
+        //    the choice under that work item and drops the choice of the
+        //    call.
         // 2. Preview and then Show each record themselves as the step shown
-        //    last for the issue.
-        // 3. Report reports an issue as approved, which holds for that step
-        //    only.
+        //    last for the work item.
+        // 3. Report reports a work item as approved, which holds for that
+        //    step only.
         // 4. `open` keeps none of the run's state, and with one waiting unit
         //    it derives the unit that the call does not name.
 
-        // A later issue equal to the first could not show that the call
-        // replaces the run's issue.
+        // A later work item equal to the first could not show that the call
+        // replaces the run's work item.
         prop_assume!(first != later);
         let repo = repo_state(&[], &[unit], None);
         let mut recorded = RunState::default();
-        recorded.insert(&ISSUE, first);
+        recorded.insert(&WORK_ITEM, first);
 
         // 1. work
         let worked = state_of_call(
             TestStep::Work,
             &repo,
             recorded,
-            &[("issue", later.as_str()), ("choice", &choice.to_text())],
+            &[("work-item", later.as_str()), ("choice", &choice.to_text())],
         );
-        prop_assert_eq!(worked.get(&ISSUE), Some(&later));
+        prop_assert_eq!(worked.get(&WORK_ITEM), Some(&later));
         prop_assert_eq!(worked.get(&CHOICE), Some(&choice));
         prop_assert_eq!(worked.get(&CHOICES).and_then(|m| m.get(&later)), Some(&choice));
         let kept = worked.after_step();
@@ -752,7 +756,7 @@ proptest! {
         prop_assert_eq!(kept.get(&CHOICES).and_then(|m| m.get(&later)), Some(&choice));
 
         // 2. preview, then show
-        let kept = state_of_call(TestStep::Preview, &repo, kept, &[("issue", later.as_str())])
+        let kept = state_of_call(TestStep::Preview, &repo, kept, &[("work-item", later.as_str())])
             .after_step();
         // The stage records the step shown last by its name.
         let preview = Slug::parse("preview").expect("`preview` is a slug");
@@ -760,7 +764,7 @@ proptest! {
             kept.get(&LAST_SHOWN).and_then(|m| m.get(&later)),
             Some(&preview)
         );
-        let kept = state_of_call(TestStep::Show, &repo, kept, &[("issue", later.as_str())])
+        let kept = state_of_call(TestStep::Show, &repo, kept, &[("work-item", later.as_str())])
             .after_step();
         let show = Slug::parse("show").expect("`show` is a slug");
         prop_assert_eq!(kept.get(&LAST_SHOWN).and_then(|m| m.get(&later)), Some(&show));
@@ -770,12 +774,12 @@ proptest! {
             TestStep::Report,
             &repo,
             kept,
-            &[("issue", later.as_str()), ("approved", approved.as_str())],
+            &[("work-item", later.as_str()), ("approved", approved.as_str())],
         );
         prop_assert_eq!(reported.get(&APPROVED), Some(&approved));
         let kept = reported.after_step();
         prop_assert_eq!(kept.get(&APPROVED), None);
-        prop_assert_eq!(kept.get(&ISSUE), Some(&later));
+        prop_assert_eq!(kept.get(&WORK_ITEM), Some(&later));
         prop_assert_eq!(kept.get(&CHOICES).and_then(|m| m.get(&later)), Some(&choice));
         prop_assert_eq!(kept.get(&LAST_SHOWN).and_then(|m| m.get(&later)), Some(&show));
 
@@ -789,7 +793,7 @@ proptest! {
         )
         .expect("a test sends a valid call");
         let opened = call_state::<TestStage>(Target::Open, &repo, kept.clone(), named);
-        prop_assert_eq!(opened.get(&ISSUE), None);
+        prop_assert_eq!(opened.get(&WORK_ITEM), None);
         prop_assert_eq!(opened.get(&CHOICES), None);
         prop_assert_eq!(opened.get(&LAST_SHOWN), None);
         prop_assert_eq!(opened.get(&UNIT), Some(&other));

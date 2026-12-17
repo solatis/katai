@@ -111,7 +111,7 @@ pub enum Scope {
     /// reports a new one.
     Run,
     /// The value holds only for the step that the call names, such as the
-    /// issue that a call reports as approved.
+    /// work item that a call reports as approved.
     Step,
 }
 
@@ -262,7 +262,7 @@ pub enum Source {
     /// The transition fills the option from the values that it carries,
     /// which its function `values` returns. A command whose transition
     /// carries no value for the option leaves it out, as a command that
-    /// reports no approved issue.
+    /// reports no approved work item.
     Transition,
     /// The agent fills the option in, and the need says whether this command
     /// requires it. For example, the transition after a question requires
@@ -407,8 +407,8 @@ impl Error for TableError {}
 /// run, and the values of the run state that the stage's code derives
 /// (ADR-10).
 /// `RepoState` is what the stage read from the repository for a call, such
-/// as the issues of a unit. It is the stage's own type, so the table
-/// requires no unit, no issue and no repository.
+/// as the work items of a unit. It is the stage's own type, so the table
+/// requires no unit, no work item and no repository.
 pub trait Stage: Sized + 'static {
     type Step: Copy + Eq + fmt::Debug + 'static;
     type RepoState;
@@ -586,7 +586,7 @@ fn params_of<S: Stage>(t: Target<S>) -> &'static [Parameter] {
 
 /// Checks the options of a call of target `t` against the keys that `t`
 /// accepts, and returns the call's run state. Each option is a name, as
-/// `issue`, and the text of its value.
+/// `work-item`, and the text of its value.
 /// Fails with the `CallError` of the first option that `t` does not accept,
 /// that comes twice or whose value does not parse, and then with the first
 /// option that `t` requires and the call left out.
@@ -775,8 +775,8 @@ fn next_command<S: Stage>(
     //    leave the transition out where it gives none.
     // 2. We lay those values over the run state, so that the destination and
     //    the guards see the values that the transition carries, such as the
-    //    issue that it is for. The values are therefore computed before the
-    //    destination is found.
+    //    work item that it is for. The values are therefore computed before
+    //    the destination is found.
     // 3. We find the target: `open`, or the first step from the
     //    destination's step on whose guard passes.
     // 4. We give each option that the command shows the value that the
@@ -868,7 +868,7 @@ pub fn call_state<S: Stage>(
     call: RunState,
 ) -> RunState {
     let seen = match t {
-        // The recorded state is dropped, so that a stale issue or merge
+        // The recorded state is dropped, so that a stale work item or merge
         // style cannot steer the initial step of the new run and its skips.
         Target::Open => call,
         Target::Step(_) => recorded.with_call(call),
