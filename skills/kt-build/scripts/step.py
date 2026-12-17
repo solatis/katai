@@ -991,8 +991,7 @@ STEPS = {
 }
 # The options that `open` takes: the owner's words for the work items, and the
 # unit where the plans of the run name more than one.
-OPEN_OPTIONS = (Option("selection", value=None, optional=True),
-                Option("unit", value=None, optional=True))
+OPEN_OPTIONS = (KEEP_SELECTION, UNIT._replace(optional=True))
 
 
 def first_enabled(name, repo_state, run_state):
@@ -1033,15 +1032,15 @@ def filled_option(opt, work_item, run_state):
     # The option takes the slug that the transition's `work_item_of` returned,
     # the work item that the transition is for, which is not always the
     # call's own.
-    if opt.name == "work-item":
+    if opt.name == WORK_ITEM.name:
         return opt._replace(value=work_item)
     # The option takes the call's own work item, whose review the owner
     # approved.
-    if opt.name == "reviewed":
+    if opt.name == REVIEWED_WORK_ITEM.name:
         return opt._replace(value=run_state["work_item"])
     # The option takes the owner's words that the call carried, and the next
     # command requires them.
-    if opt.name == "selection":
+    if opt.name == KEEP_SELECTION.name:
         return opt._replace(value=run_state["selection"], optional=False)
     return opt
 
@@ -1071,7 +1070,7 @@ def transition_lines(step, repo_state, run_state, script):
         # The owner's words for the work items are left out where the call
         # carried none.
         options = [filled_option(opt, work_item, run_state) for opt in t.options
-                   if opt.name != "selection" or run_state.get("selection")]
+                   if opt.name != KEEP_SELECTION.name or run_state.get("selection")]
         if t.to != "open":
             options.append(UNIT._replace(value=unit))
         lines.append("- %s: `%s`" % (t.label, command(script, name, options)))
@@ -1345,8 +1344,9 @@ def allowed_options(target):
     each transition that leads to it."""
     if target == "open":
         return {o.name for o in OPEN_OPTIONS}
-    return {"work-item", "unit"} | {o.name for s in STEPS.values() for t in s.transitions
-                                if t.to == target for o in t.options}
+    return {WORK_ITEM.name, UNIT.name} | {o.name for s in STEPS.values()
+                                          for t in s.transitions
+                                          if t.to == target for o in t.options}
 
 
 def parse_args(argv):
