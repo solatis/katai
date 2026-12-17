@@ -1,18 +1,18 @@
-// Temporary: some modules below have functions that no command calls yet,
-// such as those that append an event, change a settings key, claim a
-// thread, resolve a checkout, read the calling session, read the
-// capabilities of a session or ask the table of steps. Each such module carries a pair of attributes
-// that allows its dead code. The appends of the running logs, and the write that a check of
-// the state comes before, carry an attribute of their own that expects dead
-// code outside the tests, in `src/running.rs` and `src/running/messages.rs`.
-// Once the commands call the rest of a module or item, its `expect`
-// finds no dead code and warns, clippy's `-D warnings` fails the build,
-// and the pair goes.
+// Temporary: some modules below have items that no command uses yet, such
+// as the functions that append an event, change a settings key, claim a
+// thread, resolve a checkout, read the calling session or ask the table of
+// steps, and the capabilities of a session. Each such module carries a pair
+// of attributes that allows its dead code. The appends of the running logs,
+// and the write that a check of the state comes before, carry an attribute
+// of their own that expects dead code outside the tests, in
+// `src/running.rs` and `src/running/messages.rs`. Once the commands use the
+// rest of a module or item, its `expect` finds no dead code and warns,
+// clippy's `-D warnings` fails the build, and the pair goes.
 #[cfg_attr(
     not(test),
     expect(
         dead_code,
-        reason = "only the read of the calling session asks the adapters, no command calls it yet, and no command reads the capabilities of a session yet"
+        reason = "only the read of the calling session asks the adapters, no command calls it yet, and no command passes the capabilities of a session to the table of steps yet"
     )
 )]
 // In the test build the tests may call every item of a module, so an
