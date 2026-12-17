@@ -18,7 +18,7 @@ use crate::adapter::{Capabilities, Capability};
 
 /// Draws the slug of an issue.
 fn slug() -> impl Strategy<Value = Slug> {
-    "[a-z0-9][a-z0-9-]{0,15}".prop_map(|t| Slug::parse(&t).expect("the pattern draws a slug"))
+    "[a-z0-9-]{1,16}".prop_map(|t| Slug::parse(&t).expect("the pattern draws a slug"))
 }
 
 /// Draws a merge style.
@@ -102,7 +102,7 @@ proptest! {
         value in ".*",
     ) {
         prop_assume!(step_named::<TestStage>(&name).is_none() && name != "open");
-        prop_assume!(!["issue", "merge-style", "reviewed"].contains(&option.as_str()));
+        prop_assume!(!TestStage::row(TestStep::Build).params.iter().any(|p| p.key.name == option));
         prop_assert_eq!(
             parse_target::<TestStage>(&name).unwrap_err(),
             CallError::NoStep { stage: "test", name: name.clone() }
@@ -418,7 +418,7 @@ fn the_table_answers_each_shape() {
             ]),
         ),
         (
-            "AskStyle requires the merge style with its words, although Build takes it as optional",
+            "AskStyle requires the merge style and lists the words of MergeStyle, although Build takes it as optional",
             situation(&["a", "b"], &[1], None),
             facts_at("a", "", ""),
             &none,
@@ -690,8 +690,8 @@ proptest! {
         reviewed in slug(),
         unit: u32,
     ) {
-        // A run passes Build, Review and Message, and then a call of `open`
-        // starts a new run.
+        // A run passes Build, HowItWorks, Review and Message, and then a
+        // call of `open` starts a new run.
         //
         // 1. Build reports a later issue and its merge style. The run keeps
         //    the style under that issue and drops the style of the call.
@@ -701,6 +701,9 @@ proptest! {
         //    only.
         // 4. `open` keeps none of the run's facts, and with one waiting unit
         //    it derives the unit that the call does not name.
+        // A later issue equal to the first could not show that the call
+        // replaces the run's issue.
+        prop_assume!(first != later);
         let s = situation(&[], &[unit], None);
         let mut recorded = Facts::default();
         recorded.insert(&ISSUE, first);
