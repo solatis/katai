@@ -308,11 +308,11 @@ proptest! {
         let Layout { mut lines, bind, public_url, hosts, .. } = file.lines();
         // Each line that holds a value, with its key, its indentation up to
         // the value and the texts that the key refuses.
-        let host_lines = hosts.iter().map(|&l| (Key::Hosts, l, "    - ", &["katai.lan:8080", "a/b", "a b"][..]));
+        let host_lines = hosts.iter().map(|&l| (SettingsKey::Hosts, l, "    - ", &["katai.lan:8080", "a/b", "a b"][..]));
         let targets: Vec<_> = [
-            bind.map(|l| (Key::Bind, l, "  bind: ", &["yes", "localhost:5282", "127.0.0.1"][..])),
+            bind.map(|l| (SettingsKey::Bind, l, "  bind: ", &["yes", "localhost:5282", "127.0.0.1"][..])),
             // `http://./` is a URL whose host names no host.
-            public_url.map(|l| (Key::PublicUrl, l, "  public_url: ", &["12", "ftp://x.example", "x.example", "http://./"][..])),
+            public_url.map(|l| (SettingsKey::PublicUrl, l, "  public_url: ", &["12", "ftp://x.example", "x.example", "http://./"][..])),
         ]
         .into_iter()
         .flatten()
@@ -335,7 +335,7 @@ proptest! {
     fn an_unknown_key_is_refused_with_its_name_and_its_line(
         file in drawn_file(),
         name in "[a-z]{3,10}".prop_filter("a known name", |n| {
-            n != SERVER_SECTION && !Key::ALL.map(Key::name).contains(&n.as_str())
+            n != SERVER_SECTION && !SettingsKey::ALL.map(SettingsKey::name).contains(&n.as_str())
         }),
         in_section in any::<bool>(),
     ) {
@@ -750,7 +750,7 @@ proptest! {
 
         let outcome = changed_text(&text, &c).unwrap();
 
-        let keys: Vec<Key> = Key::ALL
+        let keys: Vec<SettingsKey> = SettingsKey::ALL
             .into_iter()
             .enumerate()
             .filter_map(|(i, k)| (named[i] && stale[i]).then_some(k))
@@ -914,7 +914,7 @@ fn a_change_that_is_not_made_leaves_the_file_as_it_was() {
 
         match got {
             Ok(ChangeOutcome::Conflict(conflict)) if conflicts => {
-                assert_eq!(conflict.keys, [Key::Bind], "{name}");
+                assert_eq!(conflict.keys, [SettingsKey::Bind], "{name}");
             }
             Err(SettingsError::Parse { .. }) if !conflicts => {}
             got => panic!("{name}: got {got:?}"),

@@ -32,7 +32,7 @@ use crate::log::{KATAI_VERSION, LogError};
 use crate::running::messages::{LogWarning, Panicked, TaskWarnings, join_all_tasks};
 use crate::running::{RunningLogs, start_running};
 use crate::settings::{
-    HostName, Key, Settings, SettingsError, address_of_url, parse_host_name, read_settings,
+    HostName, Settings, SettingsError, SettingsKey, address_of_url, parse_host_name, read_settings,
 };
 use crate::state::{
     LoadedLogs, LogTruncation, MissingFileInLog, StartReport, StateError, ThreadStatus, load_logs,
@@ -218,8 +218,8 @@ enum HostRejection {
 impl fmt::Display for HostRejection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (hosts, public_url) = (
-            Key::Hosts.name_with_section(),
-            Key::PublicUrl.name_with_section(),
+            SettingsKey::Hosts.name_with_section(),
+            SettingsKey::PublicUrl.name_with_section(),
         );
         match self {
             Self::NoHost => write!(
