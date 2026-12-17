@@ -160,7 +160,7 @@ forgotten at a restart is in the server's memory alone.
   | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | a thread                  | the thread was made; it got its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the idempotency key of its form, each answer, each comment and its anchors with their places |
   | a thread, for delivery    | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear, or let go by its session for another thread                           |
-  | a thread that is a unit's | a run was opened, with its stage and its checkout; a step was given, with the facts that the session reported, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                                             |
+  | a thread that is a unit's | a run was opened, with its stage and its checkout; a step was given, with the options that the session reported in its call, the documents as they stood and whether its text held the frame; a run ended; an issue joined the unit, with its name and its item                                                                                                               |
   | a thread that is a unit's | a unit or an issue reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                             |
   | the root log              | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                       |
 
@@ -468,10 +468,11 @@ forgotten at a restart is in the server's memory alone.
   session wrote and wrote over in between. A folder of versions that no
   event names, because the server ended in between, is left and counts
   for nothing: the next call compares with what the last event named.
-- **What a command reads from git and GitHub is a snapshot of a run**, kept
-  as a file of the run that the step's event names, and read again at the
-  steps that judge a pull request. It is derived, and the page that shows
-  it says when it was read. A read that failed is kept as failed with its
+- **What a command reads from git and GitHub is the repository state of a
+  run**, kept as a file of the run that the step's event names, and read
+  again at the steps that judge a pull request. It is derived, and the
+  page that shows it says when it was read. A read that failed is kept as
+  failed with its
   reason, such as a fetch that the sandbox or the network refused, and no
   step takes it for an empty answer. The step that lands a pull request
   reads it again first, so a run that ended after the merge and before its
@@ -514,7 +515,7 @@ forgotten at a restart is in the server's memory alone.
   that
   is finished answers `open` with one line that says so and names the
   stage that the unit is in. A call that names the step that the run is
-  already at, with the same facts, prints what the first call printed,
+  already at, with the same options, prints what the first call printed,
   with the frame where that held it, and writes no event. So a command
   whose answer was lost can be run again. The event of a step says that
   its text was given, and not that a session read it.
@@ -808,6 +809,6 @@ forgotten at a restart is in the server's memory alone.
 - A message that was posted and whose answer was lost on the way to the
   command is posted a second time when the session runs the command
   again, and the owner sees two.
-- The program checks a step's facts by their types. It still trusts the
-  session on how a step ended, because the step that the next call names is
-  the session's report.
+- The program checks the options of a step's call by their types. It still
+  trusts the session on how a step ended, because the step that the next
+  call names is the session's report.

@@ -35,7 +35,7 @@ bare binary. Tools of their own build a `.deb` and an `.rpm`.
   - **A unit test** of a function, such as the parsing of a document and
     the placing of a comment.
   - **A snapshot of a text**: every step of every stage printed in each
-    situation of its table, and every layout drawn for a sample document.
+    context of its tests, and every layout drawn for a sample document.
     A change to a text shows as a change to its snapshot in the pull
     request.
   - **A test of the server without a socket**: a request to the router, and

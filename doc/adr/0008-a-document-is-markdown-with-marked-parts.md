@@ -172,10 +172,11 @@ is.
   is the number of its thread.
 - **A thread starts with its number alone, and the session gives it a
   title when it knows enough.** A seed titles its unit at the step where
-  the work is understood, as a fact of that step, and not at its first
-  command: "someone could say 'ticket 1234' which isn't known to the
-  agent then, and it would have a much better name if it's one or two
-  steps further in the process" (owner, 2026-12-09). A thread outside a
+  the work is understood, as a value that the session reports at that
+  step, and not at its first command: "someone could say 'ticket 1234'
+  which isn't known to the agent then, and it would have a much better
+  name if it's one or two steps further in the process" (owner,
+  2026-12-09). A thread outside a
   stage takes the title of the message that makes it.
 - **The owner can change a title, on the web**, at any time: "users
   should be able to rename it" (owner, 2026-12-09). It is an event, so
@@ -399,7 +400,7 @@ the commit or the checkout is gone
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
   so no session judges from words whether a reply approves, and a reply to
   a message that was revised since approves nothing. The session still
-  reads the comments to choose among the outcomes that the decision
+  reads the comments to choose among the transitions that the decision
   leaves, because a remark beside an approval can reopen a plan.
 - **A session reads a reply as Markdown, by a command.** What is pushed
   into the session is a short text that names the reply and that
@@ -553,7 +554,7 @@ The owner picked it: "A comment stays on the revision that you read"
 - `katai message post` refusing, inside a stage, every message that the
   run's step does not name, which an earlier draft of this record had.
   Rejected: the owner wants no restriction, and the check of an approval
-  needs only that the table names the message it reads.
+  needs only that the stage's definition names the message it reads.
 - A reply to several sessions at once. Rejected by the owner: a thread is
   bound to one session.
 - Files that the owner attaches to a reply, and a mark for what is new in

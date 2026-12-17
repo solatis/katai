@@ -35,7 +35,7 @@ the installer writes for it, and which capabilities a session of it has. The
 rest of the program asks an adapter and names no agent.
 
 A capability is a thing that a session can do and that a step may use. A
-step's base text says what every session can follow. A part for a
+step's base text says what every session can follow. A template for a
 capability adds to it, and it is printed only where the calling session has
 the capability. A session without it gets the base text, so katai goes
 without the capability there, and no text is chosen by an agent's name
@@ -51,7 +51,7 @@ without the capability there, and no text is chosen by an agent's name
 The program knows the first capability per session, from the module's
 calls. It knows the other three per install: that a plugin is installed
 or a feature is turned on does not say that this session has the tool. So
-a part for such a capability says in a sentence what the session does
+a template for such a capability says in a sentence what the session does
 where it finds no such tool
 ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-ported-files.md)).
 
@@ -94,8 +94,8 @@ The milestone on reaching the agents runs each.
 The handover in Claude Code is the plugin
 [solatis/claude-code-handover](https://github.com/solatis/claude-code-handover).
 A stage hands its session over where its work is done and the next stage
-reads its input from katai's state. A fact that the next stage needs goes
-into the state first, and never only into the handover.
+reads its input from katai's state. What the next stage needs goes into
+the state first, and never only into the handover.
 
 ## Rejected alternatives
 

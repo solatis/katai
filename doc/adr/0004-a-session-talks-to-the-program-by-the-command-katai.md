@@ -107,10 +107,10 @@ hand one on: the owner assigns a thread on the web
 Steps, which only the stages use:
 
 ```
-katai step <stage> open [--unit <unit>] [--<fact> <value>]...
+katai step <stage> open [--unit <unit>] [--<option> <value>]...
                                                  start or resume a run, and print the step that it is at
-katai step <stage> <step> --unit <unit> [--<fact> <value>]...
-                                                 print that step, as the command of an outcome names it
+katai step <stage> <step> --unit <unit> [--<option> <value>]...
+                                                 print that step, as the command of a transition names it
 katai status                                     the server that it reached, with its address,
                                                  katai version, API version and data folder,
                                                  and where each unit of this repository stands
@@ -261,7 +261,7 @@ katai status                                     the server that it reached, wit
   can keep local addresses out, and a sandbox that only reads, or that
   keeps git's own folder from being written, refuses the fetch that a
   stage's first read does (both read). The command then says which of the
-  two failed, and the snapshot keeps the read as failed
+  two failed, and the repository state keeps the read as failed
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
   One profile was run: a command in it reached a server on the loopback
   address. A server that is bound to another address was not run from

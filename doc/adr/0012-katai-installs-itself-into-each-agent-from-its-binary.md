@@ -146,9 +146,9 @@ decided it:
   the user's.
 - A subagent's file names its role, and whether a session starts it with
   a fresh context and with the model that the session passes depends on
-  settings of that agent which the install does not read (read). The part
-  of a step that names a model says what the session does where it cannot
-  pass one.
+  settings of that agent which the install does not read (read). The
+  template of a step that names a model says what the session does where it
+  cannot pass one.
 - An install of the new katai finds a setting of Codex in place that the
   first katai's installer wrote, and records nothing for it. The switch
   therefore runs `katai install` once more after the first katai is
