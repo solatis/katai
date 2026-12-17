@@ -103,7 +103,7 @@ NOTE_PATH = os.path.join(".katai", "AGENTS.md")
 # A plan's header lines come first in the file, so a key further down is text.
 PLAN_HEADER_LINES = 20
 RECORD_FOLDER_NAMES = ("adr", "adrs", "decisions")
-# A plan is `<issue>-plan.md` at the top of its unit's folder, and the
+# A plan is `<work-item>-plan.md` at the top of its unit's folder, and the
 # readers' tasks and answers lie in the unit's `checks/` folder. The plan
 # stage writes both, and a test pins these copies to its names.
 PLAN_SUFFIX = "-plan.md"
@@ -113,9 +113,9 @@ CHECKS_FOLDER = "checks"
 # seed creates it, and a test pins both copies to the seed's.
 UNIT_FOLDER_NAME = re.compile(r"([0-9]{4})-(.+)")
 UNITS_FOLDER = "units"
-# The last status of a plan, which the step `cleanup` writes once its issue
-# landed and every reason of the plan is in the code or the documents. The
-# plan stays on disk for the history of its unit.
+# The last status of a plan, which the step `cleanup` writes once its work
+# item landed and every reason of the plan is in the code or the documents.
+# The plan stays on disk for the history of its unit.
 MERGED_STATUS = "merged"
 
 Checkout = namedtuple("Checkout", "top main worktrees")

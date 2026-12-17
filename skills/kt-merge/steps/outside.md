@@ -1,4 +1,4 @@
-The pull request of {{issue}} merged outside the stages, while its plan,
+The pull request of {{work_item}} merged outside the stages, while its plan,
 {{plan}}, does not read `{{merged_status}}` yet. Report it as "merged outside
 the stages". Where the owner's argument named it, run the steps of the merge
 that its pull request did not run. They close its item where it is still

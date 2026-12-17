@@ -23,7 +23,7 @@ class StepTextsTest(unittest.TestCase):
     def test_every_step_fills_in_every_context(self):
         for context, (repo_state, run_state) in CONTEXTS.items():
             run_state = {**run_state, "unit": "u"}
-            # A step that the issue has no use for is never printed for it.
+            # A step that the work item has no use for is never printed for it.
             for name in {step.first_enabled(n, repo_state, run_state) for n in step.STEPS}:
                 with self.subTest(context=context, step=name):
                     self.assertTrue(

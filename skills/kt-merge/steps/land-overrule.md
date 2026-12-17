@@ -1,4 +1,4 @@
-The owner overruled the failed check of {{issue}} on head {{head}}, and the
+The owner overruled the failed check of {{work_item}} on head {{head}}, and the
 merge state of the fresh read is `BLOCKED` for that check.
 
 - Under a squash or a merge commit, land it by the command of the skill

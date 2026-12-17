@@ -1,4 +1,4 @@
-The plan of {{issue}}, {{plan}}, has no `Merge style:` line. Ask the owner,
+The plan of {{work_item}}, {{plan}}, has no `Merge style:` line. Ask the owner,
 before its pull request lands, how the base takes a pull request here:
 squash, fast-forward or merge commit. katai picks no style by itself.
 

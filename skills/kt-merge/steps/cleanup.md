@@ -1,5 +1,5 @@
-Change the `Status:` line of the plan of {{issue}}, {{plan}}, from `reviewed`
-to `{{merged_status}}`, but only when `{{issue}}-audit.md` exists in
+Change the `Status:` line of the plan of {{work_item}}, {{plan}}, from `reviewed`
+to `{{merged_status}}`, but only when `{{work_item}}-audit.md` exists in
 {{checks_folder}} and each finding of its "Unlanded from the plan" section has
 an `applied` or `declined` line below the report. The plan and the files of
 the build's checks stay in the unit's folder for the history of the unit, and

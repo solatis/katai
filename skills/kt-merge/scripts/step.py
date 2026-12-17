@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Print one step of the merge stage of katai per call.
 
-    step.py open [--issues WORDS] [--unit SLUG]
-    step.py <step> --issue SLUG [--merge-style STYLE] [--kept yes]
+    step.py open [--selection WORDS] [--unit SLUG]
+    step.py <step> --work-item SLUG [--merge-style STYLE] [--kept yes]
     step.py worktree | unit-completed --unit SLUG
     step.py wait | closing
 
@@ -13,18 +13,17 @@ of the script is the step engine, which answers a call from that definition.
 
 `open` reads the repository state and starts the run state, the values that a
 run keeps from call to call: the options that its calls gave and what the
-script records after a step, such as the landing order of the issues and the
-issues landed. It keeps both in a run file and prints the pull requests of the
-run in landing order, each ready, waiting or stopped with its reason, or a
-stop. Every later call names the step that
-the last one ended with and the issue or the unit it is for, and prints that
-step. `wait` and `closing` act on the whole run, the issues that `open`
-recorded and the units that the run completed, so they take neither an issue
-nor a unit. A step's text is put together from its templates, the files in
-`steps/`, and it ends with the command of each transition. A step whose guard
-fails for the issue, such as the release lines of a plan that lands on the
-base alone, is left out, and the command names the first enabled step after
-it.
+script records after a step, such as the landing order of the work items and
+the work items landed. It keeps both in a run file and prints the pull
+requests of the run in landing order, each ready, waiting or stopped with its
+reason, or a stop. Every later call names the step that the last one ended
+with and the work item or the unit it is for, and prints that step. `wait` and
+`closing` act on the whole run, the work items that `open` recorded and the
+units that the run completed, so they take neither a work item nor a unit. A
+step's text is put together from its templates, the files in `steps/`, and it
+ends with the command of each transition. A step whose guard fails for the
+work item, such as the release lines of a plan that lands on the base alone,
+is left out, and the command names the first enabled step after it.
 
 A call that cannot be printed, such as a step that no transition leads to,
 exits 2 with one line `kt-merge: <reason>` on stderr and leaves the run file
@@ -95,7 +94,7 @@ REVIEWED_STATUS = "reviewed"
 # `none` is the word that `pull_request` of repo_state.py gives a head where
 # GitHub names no rollup, because no check has reported on it yet.
 NOT_FINAL = ("PENDING", "EXPECTED", "none")
-# The owner's overrule of one condition of one issue, on the head that the
+# The owner's overrule of one condition of one work item, on the head that the
 # owner saw: the full commit or a prefix of it.
 Overrule = namedtuple("Overrule", "slug condition head")
 # The conditions that the owner may overrule in words, by the word that the
@@ -122,7 +121,7 @@ TRACKER_STEP = re.compile(r"\btracker\s+([^,\s]+)")
 PULLS_STEP = re.compile(r"\bpull requests\s+([^,\s]+)")
 CI_STEP = re.compile(r"\bCI\s+([^,\s]+)")
 # A GitHub issue on a plan's `Ticket:` line: `#<n>` or a bare number.
-GITHUB_ITEM = re.compile(r"#?([0-9]+)")
+GITHUB_ISSUE = re.compile(r"#?([0-9]+)")
 
 
 class StepError(Exception):
@@ -141,7 +140,7 @@ StepTransition = namedtuple("StepTransition", "label to options values")
 # the names of the templates of its text in order, `template_values`, the
 # function that gives the value of each placeholder in them, its
 # `transitions`, and `guard`, the function that says whether the step is part
-# of the run for the issue, or None for a step that always is.
+# of the run for the work item, or None for a step that always is.
 StepDefinition = namedtuple("StepDefinition", "title templates template_values transitions guard")
 
 
@@ -183,11 +182,11 @@ def listed(run_state, key):
 # The plans and the pull requests of the run
 # ---------------------------------------------------------------------------
 
-def item_of(plan):
-    """Return the plan's item without the word `existing`, which marks an
-    item the unit did not make, or None."""
-    item = (plan.get("Ticket") or "none").replace(" existing", "")
-    return None if item == "none" else item
+def ticket_of(plan):
+    """Return the plan's ticket without the word `existing`, which marks a
+    ticket the unit did not make, or None."""
+    ticket = (plan.get("Ticket") or "none").replace(" existing", "")
+    return None if ticket == "none" else ticket
 
 
 def unit_of_plan(plan):
@@ -197,12 +196,12 @@ def unit_of_plan(plan):
 
 
 def named_by(plan, words, repo_state):
-    """Return whether one of the owner's words names the plan: its item, its
+    """Return whether one of the owner's words names the plan: its ticket, its
     branch, its slug, its unit or the number of its pull request."""
     pull = pull_of(plan, repo_state)
     branch = branch_of(plan, repo_state)
     number = pull["number"] if pull else branch["number"] if branch else None
-    names = {item_of(plan), plan.get("Branch"), slug_of(plan), unit_of_plan(plan),
+    names = {ticket_of(plan), plan.get("Branch"), slug_of(plan), unit_of_plan(plan),
              str(number) if number else None} - {None}
     return any(w.lstrip("#") in {n.lstrip("#") for n in names} for w in words)
 
@@ -228,8 +227,8 @@ def run_plans(repo_state, run_state):
     plan with an open pull request, and of these the ones of the named unit.
     A plan whose pull request merged outside the stages is of the run only
     where the owner's words name it, because what is left of it closes its
-    item and marks its plan merged."""
-    words = [w for w in re.split(r"[\s,]+", run_state.get("issues", "")) if w]
+    ticket and marks its plan merged."""
+    words = [w for w in re.split(r"[\s,]+", run_state.get("selection", "")) if w]
     plans = [p for p in repo_state.plans
              if (named_by(p, words, repo_state) if words and "all" not in words
                  else pull_of(p, repo_state))]
@@ -335,7 +334,7 @@ def ready_or_reason(plan, repo_state, landing, style=None, overrules=()):
 
     landing holds the branches of the pull requests that land before this one
     in the run, style the merge style the owner answered in this run where
-    the plan names none, and overrules the owner's Overrules of this issue.
+    the plan names none, and overrules the owner's Overrules of this work item.
     """
     # The host's merge rule must let the pull request land, and the owner
     # must have approved its build review.
@@ -422,8 +421,8 @@ def with_overrules(run_state):
 
 
 def overrules_of(run_state, slug):
-    """Return the owner's Overrules of the issue slug, from the run state that
-    `with_overrules` parsed."""
+    """Return the owner's Overrules of the work item slug, from the run state
+    that `with_overrules` parsed."""
     return [o for o in run_state.get("overrules", []) if o.slug == slug]
 
 
@@ -455,9 +454,9 @@ def judged(repo_state, run_state):
         elif plan.get("Base") in waiting:
             answer = waits_with_parent(plan.get("Base"))
         else:
-            # Each issue is judged with the overrules that `open` received for
-            # it. `open` runs before the owner answers any merge style, so a
-            # plan without one is judged with no style.
+            # Each work item is judged with the overrules that `open` received
+            # for it. `open` runs before the owner answers any merge style, so
+            # a plan without one is judged with no style.
             answer = ready_or_reason(plan, repo_state, landing,
                                      overrules=overrules_of(run_state, slug_of(plan)))
         kind = answer_kind(answer)
@@ -469,17 +468,17 @@ def judged(repo_state, run_state):
     return answers
 
 
-def plan_of_issue(repo_state, run_state):
-    return next((p for p in repo_state.plans if slug_of(p) == run_state.get("issue")), None)
+def plan_of_work_item(repo_state, run_state):
+    return next((p for p in repo_state.plans if slug_of(p) == run_state.get("work_item")), None)
 
 
 def keep_unit_versions(repo_state, run_state, target):
     """Keep the versions of the files of the call's unit for a call of target,
     where the unit's folder exists, and return the name of the version
     folder, or None where the call kept none. The unit is the run's, or the
-    unit of the plan of the call's issue in a run that names no unit.
+    unit of the plan of the call's work item in a run that names no unit.
     Raises OSError where a file cannot be read or copied."""
-    plan = plan_of_issue(repo_state, run_state)
+    plan = plan_of_work_item(repo_state, run_state)
     unit = run_state.get("unit") or (unit_of_plan(plan) if plan else None)
     folder = repo_state.unit_folders.get(unit)
     # The repository state comes from the run file of an earlier call, so the
@@ -503,19 +502,19 @@ def order_of(repo_state, run_state):
     return [(slug_of(p), answer_kind(a)) for p, a in judged(repo_state, run_state)]
 
 
-def waiting_issues(repo_state, run_state):
+def waiting_work_items(repo_state, run_state):
     """Return the slugs of the run that wait: those that `open` recorded as
     waiting, then those that `land` found waiting."""
     found = [s for s, kind in order_of(repo_state, run_state) if kind == "waiting"]
     return found + [s for s in listed(run_state, "waiting") if s not in found]
 
 
-def next_issue(repo_state, run_state):
-    """Return (the step, the slug) of the next issue after the current one
+def next_work_item(repo_state, run_state):
+    """Return (the step, the slug) of the next work item after the current one
     that lands or merged outside, or None."""
     entries = order_of(repo_state, run_state)
     slugs = [s for s, _ in entries]
-    at = slugs.index(run_state["issue"]) + 1 if run_state.get("issue") in slugs else 0
+    at = slugs.index(run_state["work_item"]) + 1 if run_state.get("work_item") in slugs else 0
     for slug, kind in entries[at:]:
         # `first_enabled` skips `merge-style` to `land` where the style is known.
         if kind == "ready":
@@ -528,11 +527,11 @@ def next_issue(repo_state, run_state):
 def completed_units(repo_state, run_state):
     """Return the units of which this run marked the last plan merged and which
     the step `unit-completed` has not recorded yet, in the order of the first
-    cleaned issue of each unit."""
+    cleaned work item of each unit."""
     # The repository state keeps every plan as `open` read it, also one that
-    # `cleanup` marked merged later, so the run records the issues whose plans
-    # read merged in the value `cleaned` of the run state.
-    # `with_call_run_state` adds the issue there when a call follows
+    # `cleanup` marked merged later, so the run records the work items whose
+    # plans read merged in the value `cleaned` of the run state.
+    # `with_call_run_state` adds the work item there when a call follows
     # `cleanup`, `milestone` or `after`, unless the call carries `--kept`,
     # which says that `cleanup` kept the plan at `reviewed`, because a row of
     # its audit is not settled.
@@ -542,7 +541,7 @@ def completed_units(repo_state, run_state):
     done = listed(run_state, "units_completed")
     units = []
     for slug in cleaned:
-        # `checked_call` admits only an issue of the run's plans, so every
+        # `checked_call` admits only a work item of the run's plans, so every
         # cleaned slug has its plan here.
         unit = next(unit_of_plan(p) for p in repo_state.plans if slug_of(p) == slug)
         rest = [p for p in repo_state.plans
@@ -552,49 +551,56 @@ def completed_units(repo_state, run_state):
     return units
 
 
+def key_of(option):
+    """Return the key that the run state keeps an option's value under: the
+    option's name with each hyphen as an underscore."""
+    return option.replace("-", "_")
+
+
 def to_next(step):
-    """Return an option values function that names the next issue where its
-    step is step."""
+    """Return an option values function that names the next work item where
+    its step is step."""
     def option_values(repo_state, run_state):
-        found = next_issue(repo_state, run_state)
-        return {"issue": found[1]} if found and found[0] == step else None
+        found = next_work_item(repo_state, run_state)
+        return {"work_item": found[1]} if found and found[0] == step else None
     return option_values
 
 
 def to_unit(repo_state, run_state):
     """Return the first completed unit that the run has not recorded, where
-    no issue is left."""
-    if next_issue(repo_state, run_state):
+    no work item is left."""
+    if next_work_item(repo_state, run_state):
         return None
     units = completed_units(repo_state, run_state)
     return {"unit": units[0]} if units else None
 
 
 def nothing_left(waits):
-    """Return an option values function for the end of an issue or of a
+    """Return an option values function for the end of a work item or of a
     completed unit. The function decides whether the transition prints in the
     step's Next: it returns the values of the transition's options, or None to
     leave the transition out.
 
-    The function returns {} only where no issue is left to land and no
+    The function returns {} only where no work item is left to land and no
     completed unit is left to record. With waits SOME_WAIT, it also needs a
     pull request of the run that waits, and with waits NONE_WAIT, it needs
     that none waits. In every other run it returns None.
     """
     def option_values(repo_state, run_state):
-        if next_issue(repo_state, run_state) or completed_units(repo_state, run_state):
+        if next_work_item(repo_state, run_state) or completed_units(repo_state, run_state):
             return None
-        return {} if bool(waiting_issues(repo_state, run_state)) == (waits == SOME_WAIT) else None
+        waiting = bool(waiting_work_items(repo_state, run_state))
+        return {} if waiting == (waits == SOME_WAIT) else None
     return option_values
 
 
 def same_call(repo_state, run_state):
-    """Return the issue and the unit of the call, for a transition that stays
-    with them."""
-    return {"issue": run_state.get("issue"), "unit": run_state.get("unit")}
+    """Return the work item and the unit of the call, for a transition that
+    stays with them."""
+    return {"work_item": run_state.get("work_item"), "unit": run_state.get("unit")}
 
 
-def first_issue(repo_state, run_state):
+def first_work_item(repo_state, run_state):
     """Return (kind, slug) of the first plan of the run that lands or that
     merged outside, or None where no plan does."""
     entries = order_of(repo_state, run_state)
@@ -603,8 +609,8 @@ def first_issue(repo_state, run_state):
 
 def when_first(kind):
     def option_values(repo_state, run_state):
-        found = first_issue(repo_state, run_state)
-        return {"issue": found[1]} if found and found[0] == kind else None
+        found = first_work_item(repo_state, run_state)
+        return {"work_item": found[1]} if found and found[0] == kind else None
     return option_values
 
 
@@ -613,9 +619,10 @@ def none_ready(waits):
     pull request of the run lands or merged outside, and a pull request waits
     under SOME_WAIT and none under NONE_WAIT, else None."""
     def option_values(repo_state, run_state):
-        if first_issue(repo_state, run_state):
+        if first_work_item(repo_state, run_state):
             return None
-        return {} if bool(waiting_issues(repo_state, run_state)) == (waits == SOME_WAIT) else None
+        waiting = bool(waiting_work_items(repo_state, run_state))
+        return {} if waiting == (waits == SOME_WAIT) else None
     return option_values
 
 
@@ -629,10 +636,10 @@ def fixed_templates(*names):
     return lambda repo_state, run_state: list(names)
 
 
-def merge_style_key(issue):
+def merge_style_key(work_item):
     """Return the key of the run state that holds the owner's merge style for
-    the issue."""
-    return "merge_style_" + issue
+    the work item."""
+    return "merge_style_" + work_item
 
 
 def valid_style(text):
@@ -642,25 +649,25 @@ def valid_style(text):
 
 
 def merge_style_of(repo_state, run_state):
-    """Return the merge style of the issue: its plan's line where it names
+    """Return the merge style of the work item: its plan's line where it names
     one of the three, else the owner's answer in this run, or None."""
-    plan = plan_of_issue(repo_state, run_state) or {}
+    plan = plan_of_work_item(repo_state, run_state) or {}
     return (valid_style(plan.get("Merge style"))
-            or valid_style(run_state.get(merge_style_key(run_state.get("issue") or ""))))
+            or valid_style(run_state.get(merge_style_key(run_state.get("work_item") or ""))))
 
 
 def lacks_merge_style(repo_state, run_state):
-    """Return whether neither the issue's plan nor the owner's answer in
+    """Return whether neither the work item's plan nor the owner's answer in
     this run names one of the three merge styles."""
     return not merge_style_of(repo_state, run_state)
 
 
 def passes_blocked(repo_state, run_state):
-    """Return whether the issue is ready only because the owner overruled a
+    """Return whether the work item is ready only because the owner overruled a
     failed check for which the host blocks the merge. The host then merges
     the pull request only with its admin override."""
-    pull = pull_of(plan_of_issue(repo_state, run_state) or {}, repo_state)
-    if not pull or issue_answer(repo_state, run_state) is not None:
+    pull = pull_of(plan_of_work_item(repo_state, run_state) or {}, repo_state)
+    if not pull or work_item_answer(repo_state, run_state) is not None:
         return False
     # A ready pull request whose merge state still answers a stop is ready
     # because the owner overruled the failed check behind the block. A block
@@ -668,11 +675,11 @@ def passes_blocked(repo_state, run_state):
     # it ready.
     blocked = merge_state_answer(pull, merge_style_of(repo_state, run_state),
                                  labelled(repo_state, "ci") != "none")
-    return overruled(blocked, pull, overrules_of(run_state, run_state.get("issue") or ""))
+    return overruled(blocked, pull, overrules_of(run_state, run_state.get("work_item") or ""))
 
 
 def land_templates(repo_state, run_state):
-    """Return the template of the issue's merge style, the template of the
+    """Return the template of the work item's merge style, the template of the
     admin override where the overrule passes a `BLOCKED` merge state, and the
     rules of handing the merge to a skill."""
     style = merge_style_of(repo_state, run_state)
@@ -690,7 +697,7 @@ def release_lines(plan, repo_state):
 
 
 def has_release_lines(repo_state, run_state):
-    return bool(release_lines(plan_of_issue(repo_state, run_state) or {}, repo_state))
+    return bool(release_lines(plan_of_work_item(repo_state, run_state) or {}, repo_state))
 
 
 def skill_of(step_pattern, plan):
@@ -701,20 +708,21 @@ def skill_of(step_pattern, plan):
     return m.group(1) if m and m.group(1) != "none" else None
 
 
-def has_item(repo_state, run_state):
-    return bool(item_of(plan_of_issue(repo_state, run_state) or {}))
+def has_ticket(repo_state, run_state):
+    return bool(ticket_of(plan_of_work_item(repo_state, run_state) or {}))
 
 
-def item_templates(repo_state, run_state):
-    """Return who closes the item: the skill the plan names for the tracker,
-    `gh` for a GitHub issue, or nobody for an item of another tracker without
+def ticket_templates(repo_state, run_state):
+    """Return who closes the ticket: the skill the plan names for the tracker,
+    `gh` for a GitHub issue, or nobody for a ticket of another tracker without
     a skill, which is reported and left."""
-    plan = plan_of_issue(repo_state, run_state) or {}
-    # The plan's `Steps:` line is asked before the form of the item, because
-    # a skill closes an item by its own rule.
+    plan = plan_of_work_item(repo_state, run_state) or {}
+    # The plan's `Steps:` line is asked before the form of the ticket, because
+    # a skill closes a ticket by its own rule.
     if skill_of(TRACKER_STEP, plan):
-        return ["item-skill"]
-    return ["item-github" if GITHUB_ITEM.fullmatch(item_of(plan) or "") else "item-other"]
+        return ["ticket-skill"]
+    github = GITHUB_ISSUE.fullmatch(ticket_of(plan) or "")
+    return ["ticket-github" if github else "ticket-other"]
 
 
 def has_milestones(repo_state, run_state):
@@ -805,27 +813,27 @@ def main_checkout(repo_state):
     return linked[:-1] if linked else value.rpartition(" (main)")[0]
 
 
-def issue_answer(repo_state, run_state):
-    """Return the answer of `ready_or_reason` for the issue of the call, with
-    the branches of the issues that landed in this run as landing before
-    it."""
-    plan = plan_of_issue(repo_state, run_state) or {}
-    # An issue stacked on one that waits waits with it, also where `open`
+def work_item_answer(repo_state, run_state):
+    """Return the answer of `ready_or_reason` for the work item of the call,
+    with the branches of the work items that landed in this run as landing
+    before it."""
+    plan = plan_of_work_item(repo_state, run_state) or {}
+    # A work item stacked on one that waits waits with it, also where `open`
     # recorded it as ready and only `land` found its parent waiting. A
     # parent that `land` found stopped is recorded nowhere, and its child
     # stops at the base condition, because its base never landed.
     waiting = {p.get("Branch") for p in repo_state.plans
-               if slug_of(p) in waiting_issues(repo_state, run_state)}
+               if slug_of(p) in waiting_work_items(repo_state, run_state)}
     if plan.get("Base") in waiting:
         return waits_with_parent(plan["Base"])
     landed = set(listed(run_state, "landed"))
     branches = [p.get("Branch") for p in repo_state.plans if slug_of(p) in landed]
     return ready_or_reason(plan, repo_state, branches, merge_style_of(repo_state, run_state),
-                           overrules_of(run_state, run_state.get("issue") or ""))
+                           overrules_of(run_state, run_state.get("work_item") or ""))
 
 
 def entry_check(answer):
-    """Return the entry check of an issue as its steps show it: ready, what
+    """Return the entry check of a work item as its steps show it: ready, what
     it waits on, or why it stopped."""
     kind = answer_kind(answer)
     if kind == "ready":
@@ -835,18 +843,18 @@ def entry_check(answer):
     return "stopped: " + answer.detail
 
 
-def issue_values(repo_state, run_state):
-    """Return the values that the steps of an issue name."""
-    plan = plan_of_issue(repo_state, run_state) or {}
-    slug = run_state.get("issue") or "<issue>"
+def work_item_values(repo_state, run_state):
+    """Return the values that the steps of a work item name."""
+    plan = plan_of_work_item(repo_state, run_state) or {}
+    slug = run_state.get("work_item") or "<work-item>"
     pull = pull_of(plan, repo_state)
     unit = plan.get("unit")
     folder = repo_state.unit_folders.get(unit) or "<unit folder>"
     checks = os.path.join(folder, CHECKS_FOLDER)
     merge = MERGE_STEP.search(plan.get("Steps") or "")
-    answer = issue_answer(repo_state, run_state)
+    answer = work_item_answer(repo_state, run_state)
     return {
-        "issue": slug,
+        "work_item": slug,
         "plan": plan.get("path") or os.path.join(folder, slug + PLAN_SUFFIX),
         "unit_folder": folder,
         "checks_folder": checks,
@@ -861,7 +869,7 @@ def issue_values(repo_state, run_state):
         "merge_style": merge_style_of(repo_state, run_state) or "unknown",
         "merge_skill": merge.group(1) if merge else "kt-github",
         "tracker_skill": skill_of(TRACKER_STEP, plan) or "none",
-        "item": item_of(plan) or "none",
+        "ticket": ticket_of(plan) or "none",
         "existing": "yes" if "existing" in (plan.get("Ticket") or "") else "no",
         "release_lines": ", ".join(release_lines(plan, repo_state)) or "none",
         "commit_checks": plan.get("Commit checks") or "none",
@@ -882,8 +890,8 @@ WORKTREE_PREFIX = "unit-"
 def unit_worktree(repo_state, run_state):
     """Return `<worktrees>/unit-<slug>` of the unit, or None where git lists
     no worktree there."""
-    # `first_enabled` tests the guard of every step after a step of an issue,
-    # also this one, and the run state of an issue holds no unit.
+    # `first_enabled` tests the guard of every step after a step of a work
+    # item, also this one, and the run state of a work item holds no unit.
     prefix = WORKTREE_PREFIX + (run_state.get("unit") or "")
     path = os.path.join(labelled(repo_state, "worktrees"), prefix)
     listed_paths = {os.path.realpath(w) for w in repo_state.worktrees or []}
@@ -960,11 +968,11 @@ def wait_values(repo_state, run_state):
     pull request that waits, with what it waits on and the watch that
     reports it: the CI skill of the plan's `Steps:` line for checks, else
     the pull-request skill, and the pull-request skill for a review."""
-    # The plans come in the order of `waiting_issues`: those that `open`
+    # The plans come in the order of `waiting_work_items`: those that `open`
     # recorded as waiting, then those that `land` found waiting.
-    plans = [p for s in waiting_issues(repo_state, run_state)
+    plans = [p for s in waiting_work_items(repo_state, run_state)
              for p in repo_state.plans if slug_of(p) == s]
-    lines = [wait_line(p, issue_answer(repo_state, {**run_state, "issue": slug_of(p)}))
+    lines = [wait_line(p, work_item_answer(repo_state, {**run_state, "work_item": slug_of(p)}))
              for p in plans]
     return {**closing_values(repo_state, run_state), "waiting": bullets(lines)}
 
@@ -974,14 +982,14 @@ def wait_values(repo_state, run_state):
 # ---------------------------------------------------------------------------
 
 UNIT = Option("unit", value=None, optional=False)
-ISSUE = Option("issue", value=None, optional=False)
+WORK_ITEM = Option("work-item", value=None, optional=False)
 MERGE_STYLE = Option("merge-style", value=None, optional=False)
 # The owner's earlier pick of pull requests, which the command carries where
 # the call gave one, so that naming the unit does not drop it.
-KEEP_ISSUES = Option("issues", value=None, optional=True)
+KEEP_SELECTION = Option("selection", value=None, optional=True)
 # The owner's pick of the pull requests to merge, which `open` narrows the
 # run to.
-PICKED = Option("issues", value=None, optional=False)
+PICKED = Option("selection", value=None, optional=False)
 # The unit that the run was opened for, which the command carries where the
 # run has one.
 KEEP_UNIT = Option("unit", value=None, optional=True)
@@ -999,14 +1007,14 @@ KEPT = Option("kept", value="yes", optional=False)
 KEPT_WORKTREE = Option("kept-worktree", value=None, optional=False)
 
 
-def go_on(label="the issue is done"):
-    """Return the transitions of the end of an issue: the next issue, the
+def go_on(label="the work item is done"):
+    """Return the transitions of the end of a work item: the next work item, the
     worktree of a completed unit, the wait for the pull requests that wait,
     or the closing lines."""
-    return (StepTransition(label + ", and the next pull request lands", "merge-style", (ISSUE,),
+    return (StepTransition(label + ", and the next pull request lands", "merge-style", (WORK_ITEM,),
                            to_next("merge-style")),
             StepTransition(label + ", and the next plan merged outside the stages", "outside",
-                           (ISSUE,), to_next("outside")),
+                           (WORK_ITEM,), to_next("outside")),
             StepTransition(label + ", and the run completed a unit", "worktree", (UNIT,), to_unit),
             StepTransition(label + ", and only pull requests that wait are left", "wait", (),
                            nothing_left(SOME_WAIT)),
@@ -1017,7 +1025,7 @@ def go_on(label="the issue is done"):
 def same_run(repo_state, run_state):
     """Return the owner's pick, the unit and the overrules of the run, for a
     transition that opens the run again."""
-    return {"issues": run_state.get("issues"), "unit": run_state.get("unit"),
+    return {"selection": run_state.get("selection"), "unit": run_state.get("unit"),
             "overrule": run_state.get("overrule")}
 
 
@@ -1028,7 +1036,7 @@ def new_overrule(repo_state, run_state):
     session to fill in."""
     held = listed(run_state, "overrule")
     # Without an overrule held, the option shows as `<overrule>` by itself.
-    return {"issues": run_state.get("issues"), "unit": run_state.get("unit"),
+    return {"selection": run_state.get("selection"), "unit": run_state.get("unit"),
             "overrule": ",".join(held + ["<overrule>"]) if held else None}
 
 
@@ -1037,7 +1045,7 @@ def new_overrule(repo_state, run_state):
 # does not record a stop that `land` finds on its fresh read, so no option
 # values function could tell whether one exists.
 OVERRULED = StepTransition("the owner overruled a stop", "open",
-                           (KEEP_ISSUES, KEEP_UNIT, OVERRULE), new_overrule)
+                           (KEEP_SELECTION, KEEP_UNIT, OVERRULE), new_overrule)
 
 
 def spans_units(repo_state, run_state):
@@ -1054,14 +1062,14 @@ STEPS = {
                            None),
     "pulls": StepDefinition("the pull requests of this run", fixed_templates("pulls"),
                             pulls_values, (
-        StepTransition("the owner named the unit", "open", (UNIT, KEEP_ISSUES),
+        StepTransition("the owner named the unit", "open", (UNIT, KEEP_SELECTION),
                        lambda repo_state, run_state:
                        {"unit": None} if spans_units(repo_state, run_state) else None),
         StepTransition("the owner picked which pull requests to merge", "open", (PICKED,),
-                       lambda repo_state, run_state: {"issues": None}),
-        StepTransition("the first pull request lands", "merge-style", (ISSUE,),
+                       lambda repo_state, run_state: {"selection": None}),
+        StepTransition("the first pull request lands", "merge-style", (WORK_ITEM,),
                        when_first("ready")),
-        StepTransition("the first plan merged outside the stages", "outside", (ISSUE,),
+        StepTransition("the first plan merged outside the stages", "outside", (WORK_ITEM,),
                        when_first("outside")),
         StepTransition("no pull request is ready, and one waits", "wait", (),
                        none_ready(SOME_WAIT)),
@@ -1070,36 +1078,37 @@ STEPS = {
         OVERRULED,
     ), None),
     "merge-style": StepDefinition("ask the merge style", fixed_templates("merge-style", "facts"),
-                                  issue_values, (
-        StepTransition("the owner answered the merge style", "land", (ISSUE, MERGE_STYLE),
+                                  work_item_values, (
+        StepTransition("the owner answered the merge style", "land", (WORK_ITEM, MERGE_STYLE),
                        same_call),
     ), lacks_merge_style),
-    "land": StepDefinition("land the pull request", land_templates, issue_values, (
-        StepTransition("the pull request landed", "release-lines", (ISSUE,), same_call),
+    "land": StepDefinition("land the pull request", land_templates, work_item_values, (
+        StepTransition("the pull request landed", "release-lines", (WORK_ITEM,), same_call),
     ) + go_on("the fresh read stopped this pull request or found it waiting"), None),
     "release-lines": StepDefinition("carry it to its release lines",
-                                    fixed_templates("release-lines"), issue_values, (
-        StepTransition("each release line took it or stopped", "builds", (ISSUE,), same_call),
+                                    fixed_templates("release-lines"), work_item_values, (
+        StepTransition("each release line took it or stopped", "builds", (WORK_ITEM,), same_call),
     ), has_release_lines),
-    "builds": StepDefinition("make sure the builds run", fixed_templates("builds"), issue_values, (
-        StepTransition("the builds run", "item", (ISSUE,), same_call),
+    "builds": StepDefinition("make sure the builds run", fixed_templates("builds"),
+                             work_item_values, (
+        StepTransition("the builds run", "ticket", (WORK_ITEM,), same_call),
     ), None),
     "outside": StepDefinition("merged outside the stages", fixed_templates("outside"),
-                              issue_values, (
-        StepTransition("what is left of it runs", "item", (ISSUE,), same_call),
+                              work_item_values, (
+        StepTransition("what is left of it runs", "ticket", (WORK_ITEM,), same_call),
     ), None),
-    "item": StepDefinition("close the tracker item", item_templates, issue_values, (
-        StepTransition("the item is closed or left", "cleanup", (ISSUE,), same_call),
-    ), has_item),
+    "ticket": StepDefinition("close the ticket", ticket_templates, work_item_values, (
+        StepTransition("the ticket is closed or left", "cleanup", (WORK_ITEM,), same_call),
+    ), has_ticket),
     "cleanup": StepDefinition("mark the plan merged", fixed_templates("cleanup"),
-                              issue_values, (
-        StepTransition("the plan reads merged", "milestone", (ISSUE,), same_call),
+                              work_item_values, (
+        StepTransition("the plan reads merged", "milestone", (WORK_ITEM,), same_call),
         StepTransition("the plan keeps `reviewed`, with its rows listed to the owner",
-                       "milestone", (ISSUE, KEPT), same_call),
+                       "milestone", (WORK_ITEM, KEPT), same_call),
     ), None),
     "milestone": StepDefinition("close a completed milestone", fixed_templates("milestone"),
-                                issue_values, go_on(), has_milestones),
-    "after": StepDefinition("go on", fixed_templates("after"), issue_values, go_on(), None),
+                                work_item_values, go_on(), has_milestones),
+    "after": StepDefinition("go on", fixed_templates("after"), work_item_values, go_on(), None),
     "worktree": StepDefinition("remove the unit's worktree", fixed_templates("worktree"),
                                worktree_values, (
         StepTransition("the worktree is removed", "unit-completed", (UNIT,), same_call),
@@ -1120,7 +1129,7 @@ STEPS = {
     ), None),
     "wait": StepDefinition("wait for the pull requests that wait",
                            fixed_templates("closing", "wait"), wait_values, (
-        StepTransition("a watcher reported", "open", (KEEP_ISSUES, KEEP_UNIT, KEEP_OVERRULE),
+        StepTransition("a watcher reported", "open", (KEEP_SELECTION, KEEP_UNIT, KEEP_OVERRULE),
                        same_run),
         OVERRULED,
     ), None),
@@ -1130,9 +1139,9 @@ STEPS = {
         OVERRULED,
     ), None),
 }
-OPEN_OPTIONS = (KEEP_ISSUES, KEEP_UNIT, KEEP_OVERRULE)
+OPEN_OPTIONS = (KEEP_SELECTION, KEEP_UNIT, KEEP_OVERRULE)
 # The steps of a completed unit take the unit, the steps that act on the
-# whole run take neither, and every other later step takes the issue.
+# whole run take neither, and every other later step takes the work item.
 UNIT_STEPS = ("worktree", "unit-completed")
 RUN_STEPS = ("wait", "closing")
 
@@ -1173,7 +1182,7 @@ def transition_lines(step, repo_state, run_state, script):
     """Return the line of each transition of a step that its option values
     function offers. A line ends with the command of the step the transition
     leads to, or of the first enabled step after it where the guard of that
-    step fails. The command carries the issue or the unit that the option
+    step fails. The command carries the work item or the unit that the option
     values function gave."""
     lines = []
     for transition in step.transitions:
@@ -1188,12 +1197,17 @@ def transition_lines(step, repo_state, run_state, script):
                 else first_enabled(transition.to, repo_state, next_run_state))
         options = []
         for opt in transition.options:
-            value = values.get(opt.name) or (run_state.get("issues") if opt.name == "issues"
-                                             else None)
+            # A transition's values are keyed as the run state is, because
+            # they are laid over it, so `--work-item` finds its value under
+            # `work_item`. The run state's selection fills the option where
+            # the transition's values give none, so that naming the unit does
+            # not drop the owner's selection.
+            value = values.get(key_of(opt.name)) or (
+                run_state.get("selection") if opt.name == KEEP_SELECTION.name else None)
             # An optional option without a value is left out, such as the
-            # owner's earlier pick of the issues where the call carried none.
-            # An option that the transition needs shows as `<name>` for the
-            # session to fill in.
+            # owner's earlier selection where the call carried none. An option
+            # that the transition needs shows as `<name>` for the session to
+            # fill in.
             if opt.optional and not value:
                 continue
             options.append(opt._replace(value=value, optional=opt.optional and not value))
@@ -1289,7 +1303,7 @@ def read_run(path):
 
 
 def checked_call(repo_state, run_state, target):
-    """Refuse a call whose issue is not one of the run's plans, or whose unit
+    """Refuse a call whose work item is not one of the run's plans, or whose unit
     is not the unit of any plan in the repository state. The steps that act
     on the whole run, `wait` and `closing`, carry neither.
 
@@ -1300,10 +1314,10 @@ def checked_call(repo_state, run_state, target):
         if run_state.get("unit") not in {unit_of_plan(p) for p in repo_state.plans}:
             raise StepError("the run in this checkout holds no unit %s; run `open` to start "
                             "again" % run_state.get("unit"))
-    elif target not in RUN_STEPS and run_state.get("issue") not in [
+    elif target not in RUN_STEPS and run_state.get("work_item") not in [
             slug_of(p) for p in run_plans(repo_state, run_state)]:
-        raise StepError("the run in this checkout holds no issue %s; run `open` to start "
-                        "again" % run_state.get("issue"))
+        raise StepError("the run in this checkout holds no work item %s; run `open` to "
+                        "start again" % run_state.get("work_item"))
 
 
 def write_run(path, repo_state, run_state):
@@ -1329,17 +1343,20 @@ def allowed_options(target):
     # The kept plan's option reaches `after` too, where the guard of the
     # milestone step fails.
     kept = {"kept"} if target in ("milestone", "after") else set()
-    return {"unit" if target in UNIT_STEPS else "issue"} | kept | {
+    # Only `open` takes the selection, which a transition back to `open`
+    # shows.
+    return {UNIT.name if target in UNIT_STEPS else WORK_ITEM.name} | kept | {
         o.name for s in STEPS.values() for transition in s.transitions
-        if transition.to == target for o in transition.options if o.name != "issues"}
+        if transition.to == target for o in transition.options
+        if o.name != KEEP_SELECTION.name}
 
 
 def parse_args(argv):
     """Parse the target and its `--<option> <value>` options, and refuse a
     call that no step prints.
 
-    Returns the target and the run state of the call, with a hyphen of an
-    option's name as an underscore.
+    Returns the target and the run state of the call, each value under the key
+    of its option.
     """
     if not argv:
         raise StepError("name a step, such as `open`")
@@ -1353,18 +1370,21 @@ def parse_args(argv):
     for name, value in zip(rest[::2], rest[1::2]):
         if name[2:] not in allowed:
             raise StepError("the step %s takes no option %s" % (target, name))
-        call_run_state[name[2:].replace("-", "_")] = value
-    needed = "unit" if target in UNIT_STEPS else "issue"
-    if target != "open" and target not in RUN_STEPS and not call_run_state.get(needed):
+        call_run_state[key_of(name[2:])] = value
+    # A step of a unit needs `--unit` and any other step needs `--work-item`,
+    # and the run state is asked by the key of that name.
+    needed = UNIT.name if target in UNIT_STEPS else WORK_ITEM.name
+    if (target != "open" and target not in RUN_STEPS
+            and not call_run_state.get(key_of(needed))):
         raise StepError("the step %s needs `--%s <slug>`" % (target, needed))
     return target, call_run_state
 
 
 def with_call_run_state(run_state, call_run_state, target):
     """Return the recorded run state with the values of a call laid over it:
-    the owner's merge style kept for its issue, the issue of a step after
-    `cleanup` added to the issues done, and the unit of `unit-completed`
-    added to the units completed.
+    the owner's merge style kept for its work item, the work item of a step
+    after `cleanup` added to the work items done, and the unit of
+    `unit-completed` added to the units completed.
 
     Raises StepError where the merge style of the call is not one that the
     stage takes.
@@ -1373,13 +1393,14 @@ def with_call_run_state(run_state, call_run_state, target):
     if "merge_style" in run_state:
         if not valid_style(run_state["merge_style"]):
             raise StepError("--merge-style is one of %s" % ", ".join(sorted(STYLE_TEMPLATES)))
-        run_state[merge_style_key(run_state["issue"])] = valid_style(run_state.pop("merge_style"))
-    # The steps after `cleanup` count its issue as done, so that their
+        key = merge_style_key(run_state["work_item"])
+        run_state[key] = valid_style(run_state.pop("merge_style"))
+    # The steps after `cleanup` count its work item as done, so that their
     # transitions see the unit it completed, unless `cleanup` kept the plan.
     kept = run_state.pop("kept", None)
     if target in ("milestone", "after") and not kept \
-            and run_state["issue"] not in listed(run_state, "cleaned"):
-        run_state["cleaned"] = ",".join(listed(run_state, "cleaned") + [run_state["issue"]])
+            and run_state["work_item"] not in listed(run_state, "cleaned"):
+        run_state["cleaned"] = ",".join(listed(run_state, "cleaned") + [run_state["work_item"]])
     # `unit-completed` counts its unit as completed, so that its transitions
     # see which units are left.
     if target == "unit-completed" and run_state["unit"] not in listed(run_state,
@@ -1390,23 +1411,24 @@ def with_call_run_state(run_state, call_run_state, target):
 
 
 def with_found_wait(repo_state, run_state, target):
-    """Return the run state with the issue of a `land` whose fresh read finds
-    its pull request waiting added to the waiting issues."""
-    # The transitions of `land` read the waiting issues, so the issue is added
-    # before the step prints. Its transitions then lead to the step `wait`,
-    # which watches it, where no other issue is left to land.
+    """Return the run state with the work item of a `land` whose fresh read
+    finds its pull request waiting added to the waiting work items."""
+    # The transitions of `land` read the waiting work items, so the work item
+    # is added before the step prints. Its transitions then lead to the step
+    # `wait`, which watches it, where no other work item is left to land.
     waiting = listed(run_state, "waiting")
-    if target != "land" or run_state["issue"] in waiting \
-            or not isinstance(issue_answer(repo_state, run_state), Waiting):
+    if target != "land" or run_state["work_item"] in waiting \
+            or not isinstance(work_item_answer(repo_state, run_state), Waiting):
         return run_state
-    return {**run_state, "waiting": ",".join(waiting + [run_state["issue"]])}
+    return {**run_state, "waiting": ",".join(waiting + [run_state["work_item"]])}
 
 
 def run_state_to_record(name, run_state):
     """Return the run state that the run file keeps after the step name
     printed.
 
-    A `release-lines`, `builds` or `item` step records its issue as landed.
+    A `release-lines`, `builds` or `ticket` step records its work item as
+    landed.
     A call that names a kept worktree, which only the transition "git
     refused" of `worktree` carries, adds it to the kept worktrees.
     """
@@ -1414,8 +1436,8 @@ def run_state_to_record(name, run_state):
         held = listed(run_state, key)
         return ",".join(held + ([value] if value not in held else []))
     added = {}
-    if name in ("release-lines", "builds", "item") and run_state.get("issue"):
-        added["landed"] = add("landed", run_state["issue"])
+    if name in ("release-lines", "builds", "ticket") and run_state.get("work_item"):
+        added["landed"] = add("landed", run_state["work_item"])
     # The kept worktree reaches the closing lines through the run file, so
     # that a session whose conversation was cleared still names it.
     kept = run_state.get("kept_worktree")
@@ -1457,12 +1479,12 @@ def main(argv=None, cwd=None, home=None, read=repo_state_or_stop, fresh=read_fre
     #    local heads by a fresh read. A read that fails prints one line, and
     #    the run file stays as it was, so the same command runs it again.
     # 3. We lay the run state of this call over the recorded one. A `land`
-    #    whose fresh read finds its pull request waiting adds its issue to the
-    #    waiting issues, because the transitions of the step read them.
+    #    whose fresh read finds its pull request waiting adds its work item to
+    #    the waiting work items, because the transitions of the step read them.
     # 4. We keep the versions of the unit's files before the session acts on
     #    this step, so that the version holds the files as the earlier step
-    #    left them. Each call of an issue's steps names `--issue`, so it finds
-    #    the unit. The calls that name neither, such as `wait`, `closing` and
+    #    left them. Each call of a work item's steps names `--work-item`, so it
+    #    finds the unit. The calls that name neither, such as `wait`, `closing` and
     #    an `open` without `--unit`, lead to no write into a unit's folder,
     #    so there is nothing for them to keep.
     #    A copy that fails prints one line, because a call that went on would

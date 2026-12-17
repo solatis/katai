@@ -1,4 +1,4 @@
-Carry {{issue}} to its release lines, {{release_lines}}, by {{merge_skill}},
+Carry {{work_item}} to its release lines, {{release_lines}}, by {{merge_skill}},
 the skill that takes the merge, which gets the line and the commits that the
 merge landed in words. A skill other than `kt-github` supplies the conflict
 rules and the check a line needs before its push. `kt-github` carries it by

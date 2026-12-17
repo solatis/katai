@@ -1,4 +1,4 @@
-The pull request of {{issue}} as GitHub shows it now: {{pull}}. The entry
+The pull request of {{work_item}} as GitHub shows it now: {{pull}}. The entry
 check, read again from that state and from the local branches: {{ready}}.
 Where it waits or is stopped, land nothing. Report a stop and its reason
 to the owner. A pull request that waits is left to the step `wait`, which

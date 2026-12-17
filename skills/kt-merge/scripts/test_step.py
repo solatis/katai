@@ -5,6 +5,8 @@ import io
 import itertools
 import json
 import os
+import random
+import re
 import shlex
 import shutil
 import sys
@@ -39,11 +41,11 @@ def a_repo_state(plans=(), branches=None, pulls=(), ci="none", checks=None, mile
                      folders)
 
 
-def plan(name, base="main", unit="u", style="squash", item="none", lands="main",
+def plan(name, base="main", unit="u", style="squash", ticket="none", lands="main",
          steps="tracker none, pull requests kt-github, CI none, merge kt-github",
          reviewer=None, status="reviewed"):
     p = {"unit": unit, "file": name + "-plan.md",
-         "path": "/h/units/0001-%s/%s-plan.md" % (unit, name), "Status": status, "Ticket": item,
+         "path": "/h/units/0001-%s/%s-plan.md" % (unit, name), "Status": status, "Ticket": ticket,
          "Branch": name, "Base": base, "PR title": "feat(x): " + name, "Lands on": lands,
          "Steps": steps}
     lines = {"Merge style": style, "Reviewer": reviewer}
@@ -79,61 +81,61 @@ def argv_of(command):
     return ["x" if w.startswith("<") else w for w in shlex.split(command)[2:]]
 
 
-# The run state of a call on issue `a` whose failed check the owner overruled.
-OVERRULED_A = step.with_overrules({"issue": "a", "overrule": "a:checks:" + HEAD[:12]})
+# The run state of a call on work item `a` whose failed check the owner overruled.
+OVERRULED_A = step.with_overrules({"work_item": "a", "overrule": "a:checks:" + HEAD[:12]})
 
 # Each row holds a context by name: its RepoState and its run state, the
-# values that the run file keeps for a call, such as its issue. A row with
+# values that the run file keeps for a call, such as its work item. A row with
 # `ci="buildkite"` gives the repository CI, so that a head without any check
 # may still get one. A check makes a pull request wait only where the host
 # blocks the merge for it, under the merge state BLOCKED.
 CONTEXTS = {
-    "a squash": (a_repo_state([plan("a")], pulls=[pull(1, "a")]), {"issue": "a"}),
+    "a squash": (a_repo_state([plan("a")], pulls=[pull(1, "a")]), {"work_item": "a"}),
     "a fast-forward": (a_repo_state([plan("a", style="fast-forward")], pulls=[pull(1, "a")]),
-                       {"issue": "a"}),
+                       {"work_item": "a"}),
     "a merge commit": (a_repo_state([plan("a", style="merge commit")], pulls=[pull(1, "a")]),
-                       {"issue": "a"}),
+                       {"work_item": "a"}),
     "no merge style": (a_repo_state([plan("a", style=None)], pulls=[pull(1, "a")]),
-                       {"issue": "a"}),
+                       {"work_item": "a"}),
     "a style the owner answered": (a_repo_state([plan("a", style=None)], pulls=[pull(1, "a")]),
-                                   {"issue": "a", "merge_style_a": "fast-forward"}),
+                                   {"work_item": "a", "merge_style_a": "fast-forward"}),
     "a skill for the tracker": (
-        a_repo_state([plan("a", item="AB-1", steps="tracker ab-skill, merge kt-github")],
-                     pulls=[pull(1, "a")]), {"issue": "a"}),
-    "a GitHub issue": (a_repo_state([plan("a", item="#4")], pulls=[pull(1, "a")]),
-                       {"issue": "a"}),
-    "an item of another tracker": (a_repo_state([plan("a", item="AB-1")], pulls=[pull(1, "a")]),
-                                   {"issue": "a"}),
+        a_repo_state([plan("a", ticket="AB-1", steps="tracker ab-skill, merge kt-github")],
+                     pulls=[pull(1, "a")]), {"work_item": "a"}),
+    "a GitHub issue": (a_repo_state([plan("a", ticket="#4")], pulls=[pull(1, "a")]),
+                       {"work_item": "a"}),
+    "a ticket of another tracker": (a_repo_state([plan("a", ticket="AB-1")], pulls=[pull(1, "a")]),
+                                   {"work_item": "a"}),
     "an unknown merge style": (a_repo_state([plan("a", style="rebase")], pulls=[pull(1, "a")]),
-                               {"issue": "a"}),
+                               {"work_item": "a"}),
     "release lines and a milestone": (
         a_repo_state([plan("a", lands="main, release-1")], pulls=[pull(1, "a")],
-                     milestones="1 open"), {"issue": "a"}),
+                     milestones="1 open"), {"work_item": "a"}),
     "a completed unit": (a_repo_state([plan("a")], pulls=[pull(1, "a")]),
-                         {"issue": "a", "unit": "u", "cleaned": "a"}),
+                         {"work_item": "a", "unit": "u", "cleaned": "a"}),
     "a completed unit with its worktree": (
         a_repo_state([plan("a")], pulls=[pull(1, "a")], worktrees=("/r", "/h/worktrees/unit-u")),
-        {"issue": "a", "unit": "u", "cleaned": "a"}),
+        {"work_item": "a", "unit": "u", "cleaned": "a"}),
     "a recorded completed unit": (a_repo_state([plan("a")], pulls=[pull(1, "a")]),
-                                  {"issue": "a", "unit": "u", "cleaned": "a",
+                                  {"work_item": "a", "unit": "u", "cleaned": "a",
                                    "units_completed": "u"}),
     "a waiting pull request": (
         a_repo_state([plan("a"), plan("b", "a")],
                      pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED"),
                             pull(2, "b", base="a")],
-                     ci="buildkite"), {"issue": "a"}),
+                     ci="buildkite"), {"work_item": "a"}),
     "a waiting pull request with a CI skill": (
         a_repo_state([plan("a", steps="tracker none, pull requests kt-github, CI ci-skill, "
                                       "merge kt-github")],
                      pulls=[pull(1, "a", checks="PENDING", merge="BLOCKED")], ci="buildkite"),
-        {"issue": "a"}),
+        {"work_item": "a"}),
     "a pull request that waits for a review": (
         a_repo_state([plan("a")], pulls=[pull(1, "a", review="REVIEW_REQUIRED")]),
-        {"issue": "a"}),
-    "an overruled issue": (
+        {"work_item": "a"}),
+    "an overruled work item": (
         a_repo_state([plan("a")], pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")],
                      ci="buildkite"), OVERRULED_A),
-    "an overruled issue under a fast-forward": (
+    "an overruled work item under a fast-forward": (
         a_repo_state([plan("a", style="fast-forward")],
                      pulls=[pull(1, "a", checks="FAILURE", merge="BLOCKED")], ci="buildkite"),
         OVERRULED_A),
@@ -164,19 +166,19 @@ class StepsTest(unittest.TestCase):
 
     def test_the_owner_s_pick_of_the_pull_requests_is_asked_for_in_the_command(self):
         repo_state, _ = CONTEXTS["a squash"]
-        # The run was opened without the owner's words for the issues.
+        # The run was opened without the owner's selection.
         texts = step.read_texts(step.STEPS_FOLDER)
         text = step.render_step("pulls", repo_state, {}, texts, "s.py")
         command = next_commands(text)["the owner picked which pull requests to merge"]
-        self.assertIn("--issues <issues>", command)
+        self.assertIn("--selection <selection>", command)
 
     def test_a_new_overrule_keeps_the_overrules_that_the_run_holds(self):
-        repo_state, run_state = CONTEXTS["an overruled issue"]
+        repo_state, run_state = CONTEXTS["an overruled work item"]
         # The overrule is the one transition of `closing`.
         closing = step.STEPS["closing"]
         command = step.transition_lines(closing, repo_state, run_state, "s.py")[0]
         self.assertIn("--overrule 'a:checks:%s,<overrule>'" % HEAD[:12], command)
-        fresh = step.transition_lines(closing, repo_state, {"issue": "a"}, "s.py")[0]
+        fresh = step.transition_lines(closing, repo_state, {"work_item": "a"}, "s.py")[0]
         self.assertIn("--overrule <overrule>", fresh)
 
     def test_only_a_last_step_has_no_transition(self):
@@ -190,12 +192,12 @@ class StepsTest(unittest.TestCase):
             "a merge commit": (step.land_templates, ["land-merge-commit", "handing"]),
             "a style the owner answered": (step.land_templates, ["land-fast-forward", "handing"]),
             "an unknown merge style": (step.land_templates, ["land-unknown", "handing"]),
-            "a skill for the tracker": (step.item_templates, ["item-skill"]),
-            "a GitHub issue": (step.item_templates, ["item-github"]),
-            "an item of another tracker": (step.item_templates, ["item-other"]),
-            "an overruled issue": (
+            "a skill for the tracker": (step.ticket_templates, ["ticket-skill"]),
+            "a GitHub issue": (step.ticket_templates, ["ticket-github"]),
+            "a ticket of another tracker": (step.ticket_templates, ["ticket-other"]),
+            "an overruled work item": (
                 step.land_templates, ["land-squash", "land-overrule", "handing"]),
-            "an overruled issue under a fast-forward": (
+            "an overruled work item under a fast-forward": (
                 step.land_templates, ["land-fast-forward", "land-overrule", "handing"]),
             # The host merges an UNSTABLE pull request by the plain merge
             # command. Only a pull request that the host blocks needs the
@@ -220,7 +222,7 @@ class StepsTest(unittest.TestCase):
 # head that `pull_line` prints for a pull request, a prefix of its commit.
 def overrule(word, head=HEAD[:12]):
     """Return the owner's Overrule of the condition that word names, on the
-    issue `a` and the head given."""
+    work item `a` and the head given."""
     return step.Overrule("a", step.OVERRULABLE[word], head)
 
 
@@ -242,9 +244,9 @@ class WaitTest(unittest.TestCase):
             with self.subTest(name):
                 repo_state, run_state = CONTEXTS[name]
                 found = []
-                for slug in step.waiting_issues(repo_state, run_state):
+                for slug in step.waiting_work_items(repo_state, run_state):
                     waiting = next(p for p in repo_state.plans if step.slug_of(p) == slug)
-                    answer = step.issue_answer(repo_state, {**run_state, "issue": slug})
+                    answer = step.work_item_answer(repo_state, {**run_state, "work_item": slug})
                     found.append((slug, answer.condition, step.watch_of(waiting, answer)))
                 self.assertEqual(found, expected)
 
@@ -377,13 +379,13 @@ class ReadyOrReasonTest(unittest.TestCase):
                                               overrules=overrules)
                 self.assertEqual((type(answer), answer.condition) if answer else None, expected)
 
-    def test_a_child_of_a_landed_issue_whose_slug_is_not_its_branch_may_merge(self):
+    def test_a_child_of_a_landed_work_item_whose_slug_is_not_its_branch_may_merge(self):
         # The run records the slugs it landed, and a child's base names the
         # parent's branch.
         parent = {**plan("feature-a"), "file": "a-plan.md"}
         repo_state = a_repo_state([parent, plan("b", base="feature-a")],
                                   pulls=[pull(2, "b", base="feature-a")])
-        values = step.issue_values(repo_state, {"issue": "b", "landed": "a"})
+        values = step.work_item_values(repo_state, {"work_item": "b", "landed": "a"})
         self.assertEqual(values["ready"], "ready")
 
     def test_a_stop_or_a_wait_reaches_exactly_what_is_stacked_on_it(self):
@@ -428,7 +430,7 @@ class FirstEnabledTest(unittest.TestCase):
     def test_a_step_is_left_out_where_its_plan_has_no_use_for_it(self):
         bare, run_state = CONTEXTS["a squash"]
         self.assertEqual(step.first_enabled("release-lines", bare, run_state), "builds")
-        self.assertEqual(step.first_enabled("item", bare, run_state), "cleanup")
+        self.assertEqual(step.first_enabled("ticket", bare, run_state), "cleanup")
         self.assertEqual(step.first_enabled("milestone", bare, run_state), "after")
         full, run_state = CONTEXTS["release lines and a milestone"]
         self.assertEqual(step.first_enabled("release-lines", full, run_state), "release-lines")
@@ -457,7 +459,7 @@ class FirstEnabledTest(unittest.TestCase):
                 self.assertEqual([p["Branch"] for p in step.landing_order(plans)],
                                  ["a", "b", "c"])
 
-    def test_what_follows_the_last_issue(self):
+    def test_what_follows_the_last_work_item(self):
         repo_state, run_state = CONTEXTS["a completed unit"]
         run_state = {**run_state, "order": "a:ready"}
         self.assertEqual(step.to_unit(repo_state, run_state), {"unit": "u"})
@@ -469,7 +471,8 @@ class FirstEnabledTest(unittest.TestCase):
         self.assertEqual(step.nothing_left(step.NONE_WAIT)(repo_state, done), {})
         self.assertIsNone(step.nothing_left(step.SOME_WAIT)(repo_state, done))
         # A pull request that waits, recorded by `open` or by `land`, leads
-        # the end of the last issue to the wait and not to the closing lines.
+        # the end of the last work item to the wait and not to the closing
+        # lines.
         for waits in ({"order": "a:ready,b:waiting"}, {"waiting": "b"}):
             with self.subTest(waits):
                 waiting = {**done, **waits}
@@ -481,21 +484,21 @@ class FirstEnabledTest(unittest.TestCase):
         self.assertEqual(step.none_ready(step.SOME_WAIT)(pending, {}), {})
         self.assertIsNone(step.none_ready(step.NONE_WAIT)(pending, {}))
         # `repo_state` is still the completed unit's RepoState, here with a
-        # stopped issue in the order.
+        # stopped work item in the order.
         stopped = {"order": "a:stopped"}
         self.assertIsNone(step.none_ready(step.SOME_WAIT)(repo_state, stopped))
         self.assertEqual(step.none_ready(step.NONE_WAIT)(repo_state, stopped), {})
         # Two units: the second is recorded after the first.
         two = a_repo_state([plan("a"), plan("c", unit="w")],
                            pulls=[pull(1, "a"), pull(3, "c")])
-        run_state = {"order": "a:ready,c:ready", "issue": "c", "cleaned": "a,c",
+        run_state = {"order": "a:ready,c:ready", "work_item": "c", "cleaned": "a,c",
                      "units_completed": "u"}
         self.assertEqual(step.to_unit(two, run_state), {"unit": "w"})
-        # Where the run landed nothing and its one issue is stopped, no issue
-        # and no completed unit is left and no pull request waits, so the
-        # transition to the step `closing` is offered.
+        # Where the run landed nothing and its one work item is stopped, no
+        # work item and no completed unit is left and no pull request waits,
+        # so the transition to the step `closing` is offered.
         self.assertEqual(step.nothing_left(step.NONE_WAIT)(repo_state, {"order": "a:stopped",
-                                                                        "issue": "a"}), {})
+                                                                        "work_item": "a"}), {})
         # A completed unit passes the removal of its worktree, where git lists
         # one at `<worktrees>/unit-<slug>`, and goes to the step that records
         # it as completed where it lists none.
@@ -525,17 +528,17 @@ class FirstEnabledTest(unittest.TestCase):
         self.assertEqual(step.with_found_wait(repo_state, run_state, "land")["waiting"], "a")
         ready, run_state = CONTEXTS["a squash"]
         self.assertNotIn("waiting", step.with_found_wait(ready, run_state, "land"))
-        # The child of the waiting issue waits with it, although `open`
+        # The child of the waiting work item waits with it, although `open`
         # recorded it as ready.
-        child = {"order": "a:ready,b:ready", "issue": "b", "waiting": "a"}
-        self.assertEqual(step.issue_answer(repo_state, child).condition, step.PARENT_WAITS)
+        child = {"order": "a:ready,b:ready", "work_item": "b", "waiting": "a"}
+        self.assertEqual(step.work_item_answer(repo_state, child).condition, step.PARENT_WAITS)
 
     def test_a_pull_request_is_named_by_its_number(self):
         repo_state = a_repo_state([plan("a"), plan("b", "a")],
                                   pulls=[pull(1, "a"), pull(2, "b", base="a")])
-        self.assertEqual(step.order_of(repo_state, {"issues": "#1"}), [("a", "ready")])
+        self.assertEqual(step.order_of(repo_state, {"selection": "#1"}), [("a", "ready")])
 
-    def test_a_merged_plan_that_nobody_named_is_no_issue_of_the_run(self):
+    def test_a_merged_plan_that_nobody_named_is_no_work_item_of_the_run(self):
         repo_state = a_repo_state(
             [plan("a"), plan("m")],
             branches=[branch("a", number=1), branch("m", "merged", 5, None, False)],
@@ -544,7 +547,7 @@ class FirstEnabledTest(unittest.TestCase):
 
     def test_an_answer_that_names_no_style_is_refused(self):
         with self.assertRaises(step.StepError):
-            step.with_call_run_state({}, {"issue": "a", "merge_style": "rebase"}, "land")
+            step.with_call_run_state({}, {"work_item": "a", "merge_style": "rebase"}, "land")
 
     def test_an_overrule_of_another_condition_is_refused(self):
         # A missing review waits, and the owner may overrule no other
@@ -581,8 +584,8 @@ class MainTest(unittest.TestCase):
                                fresh=lambda cwd, home: self.fresh)
         return status, out.getvalue(), err.getvalue()
 
-    def test_a_merge_call_by_issue_keeps_the_versions_of_its_unit(self):
-        # `open` names no unit, so the call that lands issue a finds the unit
+    def test_a_merge_call_by_work_item_keeps_the_versions_of_its_unit(self):
+        # `open` names no unit, so the call that lands work item a finds the unit
         # u by a's plan, and keeps the plan in u's folder.
         units = os.path.join(self.root, "units")
         folder = os.path.join(units, "0001-u")
@@ -596,16 +599,16 @@ class MainTest(unittest.TestCase):
         self.assertTrue(os.listdir(os.path.join(units, "0001-u", "versions")))
 
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
-        # Issues a and b of the unit u, which `plan` gives each plan, land in
+        # Work items a and b of the unit u, which `plan` gives each plan, land in
         # order, the unit is recorded as completed, and the closing lines end
         # the run. Each entry is the label of a transition, as the step's
         # `## Next` prints them. "no unit is left" ends the step
         # `unit-completed` where no other completed unit waits.
         path = ["the first pull request lands", "the pull request landed",
                 "the builds run", "the plan reads merged",
-                "the issue is done, and the next pull request lands",
+                "the work item is done, and the next pull request lands",
                 "the pull request landed", "the builds run", "the plan reads merged",
-                "the issue is done, and the run completed a unit", "no unit is left"]
+                "the work item is done, and the run completed a unit", "no unit is left"]
         status, out, _ = self.call("open")
         for label in path:
             self.assertEqual(status, 0, out)
@@ -619,7 +622,7 @@ class MainTest(unittest.TestCase):
     def test_a_plan_that_cleanup_kept_completes_no_unit(self):
         self.repo_state = a_repo_state([plan("a")], pulls=[pull(1, "a")])
         self.call("open")
-        _, out, _ = self.call("cleanup", "--issue", "a")
+        _, out, _ = self.call("cleanup", "--work-item", "a")
         command = next_commands(out)[
             "the plan keeps `reviewed`, with its rows listed to the owner"]
         _, out, _ = self.call(*argv_of(command))
@@ -628,12 +631,45 @@ class MainTest(unittest.TestCase):
         self.assertIn("closing", steps)
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
-        self.call("open", "--issues", "b")
+        self.call("open", "--selection", "b")
         self.repo_state = a_repo_state()
-        status, _, _ = self.call("land", "--issue", "a")
+        status, _, _ = self.call("land", "--work-item", "a")
         self.assertEqual(status, 2)
-        status, out, _ = self.call("land", "--issue", "b")
+        status, out, _ = self.call("land", "--work-item", "b")
         self.assertEqual(status, 0)
+
+    def test_the_question_which_unit_keeps_the_owner_s_words(self):
+        # The plans a and c lie in two units and have no pull request. The
+        # owner's words take a plan by its slug without one, and words that
+        # name both make the step ask which unit.
+        #
+        # The pool holds words that name no plan, and a comma, an apostrophe
+        # and quotes, so that the run splits the words as the owner's and the
+        # command has to quote them as one word.
+        seed = random.randrange(1 << 32)
+        rng = random.Random(seed)
+        self.repo_state = a_repo_state([plan("a"), plan("c", unit="w")])
+        pool = ["please", "merge,", "it's", '"now"', "then", "both"]
+        for _ in range(200):
+            parts = rng.sample(pool, rng.randint(0, len(pool))) + ["a", "c"]
+            rng.shuffle(parts)
+            words = " ".join(parts)
+            _, out, _ = self.call("open", "--selection", words)
+            argv = argv_of(next_commands(out)["the owner named the unit"])
+            self.assertEqual(argv[argv.index("--selection") + 1], words, "seed %d" % seed)
+
+    def test_each_option_of_the_skill_s_command_is_taken_by_open(self):
+        # This is an example of a fixed defect and not a drawn property: a
+        # SKILL.md that keeps an option's old name after the step script
+        # renamed it, which no drawn input reaches.
+        with open(os.path.join(step.SKILL, "SKILL.md")) as f:
+            text = f.read()
+        for name in sorted(set(re.findall(r"--([a-z][a-z-]*)", text))):
+            with self.subTest(name):
+                # `main` returns 2 for an option that `open` does not take and
+                # names it on stderr, which the message of the assertion shows.
+                status, _, err = self.call("open", "--" + name, "x")
+                self.assertEqual(status, 0, err)
 
     def test_a_call_for_another_unit_is_refused(self):
         self.call("open")
@@ -644,7 +680,7 @@ class MainTest(unittest.TestCase):
         self.assertIn("open", err)
 
     def test_a_call_without_open_names_open(self):
-        status, out, err = self.call("land", "--issue", "a")
+        status, out, err = self.call("land", "--work-item", "a")
         self.assertEqual(status, 2)
         self.assertIn("open", err)
         self.assertEqual(out, "")
@@ -661,7 +697,7 @@ class MainTest(unittest.TestCase):
         # On the run file as `open` wrote it, the same call prints its step
         # and exits 0, so the exit status 2 of this test comes from the keys
         # alone.
-        status, _, err = self.call("merge-style", "--issue", "a")
+        status, _, err = self.call("merge-style", "--work-item", "a")
         self.assertEqual((status, len(err.splitlines())), (2, 1))
         self.assertIn("open", err)
 
@@ -677,7 +713,7 @@ class MainTest(unittest.TestCase):
         frame = step.read_texts(step.STEPS_FOLDER)["frame"].splitlines()[0]
         _, out, _ = self.call("open")
         self.assertTrue(out.startswith(frame))
-        _, out, _ = self.call("land", "--issue", "a")
+        _, out, _ = self.call("land", "--work-item", "a")
         self.assertNotIn(frame, out)
         self.repo_state = Stop("no GitHub origin")
         _, out, _ = self.call("open")
@@ -700,17 +736,17 @@ class MainTest(unittest.TestCase):
         # judged it.
         _, run_state = step.read_run(step.run_path(step.checkout_top(self.root), self.home))
         self.assertEqual(run_state["order"], "a:ready,b:ready")
-        # The step and the issue are the words that decide the command.
+        # The step and the work item are the words that decide the command.
         self.assertEqual(argv_of(next_commands(out)["the first pull request lands"])[:3],
-                         ["land", "--issue", "a"])
+                         ["land", "--work-item", "a"])
 
-    def test_a_land_of_the_last_issue_that_waits_leads_to_the_wait(self):
+    def test_a_land_of_the_last_work_item_that_waits_leads_to_the_wait(self):
         self.repo_state = a_repo_state([plan("a")], pulls=[pull(1, "a")], ci="buildkite")
         self.call("open")
         # The fresh read gives the open pull requests and the heads of the
         # local branches by name.
         self.fresh = (([pull(1, "a", checks="PENDING")], {"a": HEAD}), None)
-        _, out, _ = self.call("land", "--issue", "a")
+        _, out, _ = self.call("land", "--work-item", "a")
         commands = next_commands(out)
         label = "the fresh read stopped this pull request or found it waiting, and "
         self.assertIn(label + "only pull requests that wait are left", commands)
@@ -733,7 +769,7 @@ class MainTest(unittest.TestCase):
             [plan("a"), plan("b", "a")],
             pulls=[pull(1, "a"), pull(2, "b", base="a")], ci="buildkite")
         self.call("open")
-        _, out, _ = self.call("land", "--issue", "a")
+        _, out, _ = self.call("land", "--work-item", "a")
         self.assertIn("stopped: checks FAILURE", out)
 
 
