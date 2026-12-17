@@ -118,7 +118,8 @@ The files below `<data>` are laid out the same on each system.
   ([0017](adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). There is one log per thread, which lies in the folder of the
   thread or the unit beside its documents. There is no database
   ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
-- **The steps** are a table per stage with the texts of the stage
+- **The step engine** answers each call of a step from the definition that
+  the stage declares, with the texts of the stage
   ([0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-ported-files.md)).
 - **The document model** parses a document, places a comment and checks a
   reply ([0008](adr/0008-a-document-is-markdown-with-marked-parts.md)).
@@ -143,8 +144,8 @@ Every command names a thing first and what is done to it second (owner,
 | `katai message view <message>`                                        | any session          | Prints one message and each reply to it                                                                                                       |
 | `katai thread list [--all]`                                           | any session          | Prints the threads of this repository, or of all, with what is open in each                                                                   |
 | `katai thread view (<thread> \| --unit <unit>)`                       | any session          | Prints a thread's messages and replies in order                                                                                               |
-| `katai step <stage> open [--unit <unit>] [--<fact> <value>]...`       | a session in a stage | Reads the repository, starts or resumes the run, prints the first step that applies                                                           |
-| `katai step <stage> <step> --unit <unit> [--<fact> <value>]...`       | a session in a stage | Records how the last step ended and what the session reported, prints the step                                                                |
+| `katai step <stage> open [--unit <unit>] [--<option> <value>]...`     | a session in a stage | Reads the repository, starts or resumes the run, prints the stage's initial step, or the first step after it whose guard passes               |
+| `katai step <stage> <step> --unit <unit> [--<option> <value>]...`     | a session in a stage | Records how the last step ended and what the session reported, prints the step                                                                |
 | `katai status`                                                        | anyone               | Prints the server that it reached, with its address, katai version, API version and data folder, and where each unit of the repository stands |
 | `katai models set <agent> <role>=<model>`                             | a session            | Records the model of a subagent's role, which the seed asks for once                                                                          |
 | `katai session next`, `now`, `ack`, `nack`, `changed`                 | an adapter           | Asks for what is due for a session, and tells the server what became of it and of the session                                                 |
@@ -203,22 +204,23 @@ that waits for it
 ## One step, from the call to the print
 
 1. The command finds the checkout from its folder and reads what the stage
-   needs from git and GitHub: at `open` the whole snapshot, and at a step
-   that judges a pull request the pull requests again.
-2. It sends the stage, the step, the options, the snapshot and the calling
-   session to `POST /api/v1/agent/step`.
-3. The server checks that an outcome leads to the step and that each option
-   has the type the step takes. Where the step earns a state, such as
+   needs from git and GitHub: at `open` the whole repository state, and at
+   a step that judges a pull request the pull requests again.
+2. It sends the stage, the step, the options, the repository state and the
+   calling session to `POST /api/v1/agent/step`.
+3. The server checks that a transition leads to the step and that each
+   option has the type the step takes. Where the step earns a state, such as
    `approved`, it checks what the state rests on, which is the decision on
-   the latest message of the name that the step's table gives, posted for
+   the latest message of the name that the step's definition gives, posted for
    the unit's run of that stage. It also compares what that message showed
    with what stands now, and the step names each difference.
 4. It keeps a version of each changed file of the unit. Then it appends
-   one event to the unit's log, with the run's facts and each state that
-   the step earned, and applies it to its state.
-5. It puts the step's text together: the parts that the facts and the
-   session's capabilities call for, with the values filled in, and the
-   command of each outcome.
+   one event to the unit's log, with the run state that the run keeps after
+   the step and each state that the step earned, and applies it to its
+   state.
+5. It puts the step's text together: the templates that the repository
+   state, the run state and the session's capabilities call for, with the
+   values filled in, and the command of each transition.
 6. The command prints the text.
 
 ## A message, from the post to the session's next turn
@@ -371,10 +373,10 @@ reaches a session, which capabilities a session has, and what
 ([0012](adr/0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
 
 A stage text names no agent. A step's base text holds for every session. A
-part of a step can ask for a capability, and it adds to the base text only
+template of a step can ask for a capability, and it adds to the base text only
 for a session that has it:
 
-| Capability         | What its part adds to a step                                         |
+| Capability         | What its template adds to a step                                     |
 | ------------------ | -------------------------------------------------------------------- |
 | wake               | That the owner's reply starts the session's next turn by itself      |
 | handover           | The handing over of the session before the next stage                |
