@@ -22,7 +22,7 @@ The owner keeps the local note narrow: it is for the owner's workflow in a
 project, such as the tracker and its milestones, and for katai. The owner's
 colleagues use coding assistants of their own, so orientation helps them
 too, as long as nothing of katai reaches their files and nobody is asked to
-use katai, a coding assistant or a way of keeping items.
+use katai, a coding assistant or a way of keeping tickets.
 
 The workflow also said that Claude Code does not load the note beside a
 `CLAUDE.md` or in a linked worktree. By default Claude Code reads
@@ -36,7 +36,7 @@ What a stage learns goes to one place by its kind, the same in an own and
 in a shared repository. The part "Where a fact goes" of each stage that writes
 a fact holds the rule.
 
-- A workflow fact goes into the local note: the tracker and how items are
+- A workflow fact goes into the local note: the tracker and how tickets are
   made, the milestones, where candidates come from, the base, the merge
   style, the release lines, the reviewer, the checks each commit runs, and
   a departure from a default of the workflow. Every answer to a value asked

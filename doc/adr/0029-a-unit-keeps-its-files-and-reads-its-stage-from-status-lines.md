@@ -8,7 +8,7 @@ Each unit has a folder of its own
 ([0028](0028-each-unit-has-a-folder-of-its-own.md)). The stages deleted the
 unit's files at fixed moments. The plan stage deleted the seed report and
 the task files of its checks when the owner approved the plans. The merge
-deleted a plan and its check files once the issue landed. When the
+deleted a plan and its check files once the work item landed. When the
 postmortem wrote the record, it deleted its handed file, its candidates, its
 task and `asked.md`. `asked.md` lists the rule changes the owner asked for
 during the unit. Which files still existed said where a unit stood, and the
@@ -34,7 +34,8 @@ spelled out directly").
 - The earlier versions of a file that a stage writes over, such as the first
   round of a check that runs again, are kept by a change of their own,
   because the versions need a design and a review of their own (owner,
-  2026-12-07: "Every version, as a third issue").
+  2026-12-07, who picked every version, as a third work item of the unit that
+  this record comes from).
   [0030](0030-a-unit-keeps-every-version-of-its-files.md) says how.
 - The postmortem's two reader passes write their tasks to two files,
   `checks/postmortem-candidates-task.md` and `checks/postmortem-draft-task.md`,
@@ -68,7 +69,7 @@ spelled out directly").
   unit merged before its postmortem is listed as waiting for its
   postmortem, as before (owner, 2026-12-07, approved in the review).
 - The merge writes `Status: merged` only where it deleted the plan before:
-  the issue's audit exists and each finding of its "Unlanded from the plan"
+  the work item's audit exists and each finding of its "Unlanded from the plan"
   section has an `applied` or `declined` line. A plan whose reasons did not
   land stays in flight, where the owner sees it (owner, 2026-12-07, approved
   in the review).
@@ -84,8 +85,8 @@ spelled out directly").
   and its build reads the record in its own folder (owner, 2026-12-07:
   "maybe we should start numbering units?").
 - The record opens with header lines for an analysis across units:
-  `Status:`, `Unit:`, `Repository:`, `Issues:` with each issue's item,
-  branch, pull request and the SHA of the pull request's head commit,
+  `Status:`, `Unit:`, `Repository:`, `Work items:` with each work item's
+  ticket, branch, pull request and the SHA of the pull request's head commit,
   `Seeded:`, `Plans approved:`,
   `Reviewed:`, `Recorded:`, and `Review channel:` with the reference of each
   review conversation of the unit. katai names the reference only as the

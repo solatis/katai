@@ -75,7 +75,7 @@ were declined, as decisions the owner may overrule, as record 0003 says.
 
 ## Consequences
 
-A plan stage and a build stage each start one more agent run per issue. The
+A plan stage and a build stage each start one more agent run per work item. The
 attack reads more of the tree than the other readers, so it costs the most
 of them.
 

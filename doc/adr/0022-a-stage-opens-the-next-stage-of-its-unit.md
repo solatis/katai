@@ -27,9 +27,9 @@ postmortem opens the merge, as
   `Status:` to `approved` and the seed report's to `planned`, and its step
   `handover` then runs the build's step script with `open --unit <unit>`.
   The build's `open` takes `--unit` and keeps the approved plans of that
-  unit. The plan stage passes `--unit` and not `--issues`, because the words
-  of `--issues` would also match the item, branch or slug of another unit's
-  plan.
+  unit. The plan stage passes `--unit` and not `--selection`, because the
+  words of `--selection` would also match the ticket, branch or slug of
+  another unit's plan.
 - The step `handover` reads the unit's folder again and refuses to print
   until every plan of the unit reads `Status: approved` on disk, as the
   seed's step refuses before its report is written. The build that
@@ -46,10 +46,10 @@ postmortem opens the merge, as
   readiness is that of its merge. Only then does the build's step `message`
   lead to its step `handover`. That step runs the postmortem's step script
   with `open --unit <unit>`, and passes `--unit` for the same reason as the
-  plan stage. Otherwise the build-stage message names each issue that holds
+  plan stage. Otherwise the build-stage message names each work item that holds
   the merge back, and the stage ends.
 - The build's step script writes `Status: reviewed` itself. The commands of
-  the step `answer` that follow an approval carry `--reviewed <issue>`, and
+  the step `answer` that follow an approval carry `--reviewed <work-item>`, and
   the call with that option writes the status into the plan's file and into
   the run's state before it prints. A call that shows the review of a
   reviewed plan again, as after a red run, sets the status back to
@@ -66,13 +66,14 @@ postmortem opens the merge, as
   the approval lands without a second review (owner, 2026-12-03).
 - The build takes a reviewed plan as past the build, and builds and reviews it
   no more, unless the checks of its open pull request read red. Such a head
-  takes its issue back to the CI of its head and to its review, which sets the
-  status back to `approved`. Where at least one issue of a run is past the
-  build and every other one is past it too or merged outside the stages, the
-  run goes straight to the message. From there it goes to the postmortem only
-  where every head is green, and else the message names the heads whose runs
-  still go. A run whose issues all merged outside the stages ends at its first
-  step, the list of the run's issues, which names the command of each.
+  takes its work item back to the CI of its head and to its review, which sets
+  the status back to `approved`. Where at least one work item of a run is past
+  the build and every other one is past it too or merged outside the stages,
+  the run goes straight to the message. From there it goes to the postmortem
+  only where every head is green, and else the message names the heads whose
+  runs still go. A run whose work items all merged outside the stages ends at
+  its first step, the list of the run's work items, which names the command of
+  each.
   `kt-start` with no argument names `kt-postmortem <unit>` for a reviewed plan
   whose unit waits for its postmortem, which `kt-start` reads from the unit's
   record where the record reads `Status: waiting`, `kt-merge` for any other
@@ -99,7 +100,7 @@ postmortem opens the merge, as
   `open --unit <unit>`, as
   [0024](0024-the-postmortem-is-a-stage-of-its-own.md) says. The merge is the
   last stage of a unit and opens no other.
-- The plan's `Status:` line is the state of an issue across the stages:
+- The plan's `Status:` line is the state of a work item across the stages:
   `draft` when the plan stage writes the plan, `approved` when the owner
   approved the plans, and `reviewed` when the owner approved the build
   review of its pull request. Plans "are written and managed by" the plan
@@ -121,7 +122,7 @@ postmortem opens the merge, as
 - `Status: reviewed <sha>`, which pins the approved head in the plan.
   Rejected by the owner as "too pedantic and will hurt flexibility / will
   increase friction" (owner, 2026-12-03).
-- Opening the merge per issue as each build review is approved. Rejected by
+- Opening the merge per work item as each build review is approved. Rejected by
   the owner: the merge lands the pull requests of the whole unit (owner,
   2026-12-03).
 - The typed `kt-merge` as the owner's yes on the code beside the status.
@@ -130,17 +131,17 @@ postmortem opens the merge, as
 - The session writing `Status: reviewed`, and the step `message` reading the
   plans again. Rejected: the build took only approved plans into its
   run, so after a fresh read the run held no reviewed plan. The call of the
-  step `handover` then named an issue that was no issue of the run, and the
-  step script refused it. The step script holds the state, so it writes the
+  step `handover` then named a work item that was no work item of the run,
+  and the step script refused it. The step script holds the state, so it writes the
   status where its table of steps decides it.
 
 ## Consequences
 
 - The owner types a stage command only to resume a unit, or to open a stage
   that the chain has not reached. The merge opens through the chain, and no
-  stage text offers a `kt-merge` for one reviewed issue while another issue
-  of its unit still waits (owner, 2026-12-04).
-- An issue whose review the owner approved waits for the rest of its unit
+  stage text offers a `kt-merge` for one reviewed work item while another
+  work item of its unit still waits (owner, 2026-12-04).
+- A work item whose review the owner approved waits for the rest of its unit
   before the postmortem and the merge open by themselves.
 - A pull request that the owner reviewed outside the build stage stops in
   the merge until the build stage sets its plan's status.

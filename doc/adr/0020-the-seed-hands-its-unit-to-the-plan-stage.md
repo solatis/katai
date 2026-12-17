@@ -15,7 +15,7 @@ answered during planning phase" (owner, 2026-12-02).
 ## Decision
 
 The seed writes its report to disk, and its step `handover` gives the owner
-the report's path, one line per issue and one line per kind of leftover. A
+the report's path, one line per work item and one line per kind of leftover. A
 leftover is something in the checkout that no plan owns, such as uncommitted
 changes or a base behind origin. Then the session runs the plan stage's step
 script with `open --unit <unit>`. From there the session follows the plan
@@ -30,7 +30,7 @@ the seed replies and runs the script in the same turn.
 
 The plan skill keeps the gate that ADR-0017 describes, so no model opens it
 by its name. The last step of the seed names the plan script by its path
-instead, and the step `handover` reads the Issues section of the written
+instead, and the step `handover` reads the Work items section of the written
 report, so it refuses to print before the report is on disk. The agent approves a command only where it opens with a path that
 the skill's `allowed-tools` names, and `kt-start-next` runs the seed's
 script as `<the folder of kt-start-next>/../kt-start/scripts/step.py`. The
@@ -45,9 +45,9 @@ owner each entry that it cannot settle as a proposal, as record
 
 The leftovers leave the report, and the reply names one line per kind of
 leftover, with its count and its names, so that the owner sees a dirty or
-stale checkout before approving the plans (owner, 2026-12-02). As before
-this decision, the plan stage creates a missing tracker item first and
-leaves an existing one alone (owner, 2026-12-02).
+stale checkout before approving the plans (owner, 2026-12-02). The plan
+stage creates a missing ticket first and leaves an existing one alone
+(owner, 2026-12-02).
 
 ## Rejected alternatives
 
@@ -55,7 +55,7 @@ leaves an existing one alone (owner, 2026-12-02).
   owner: a long reply that no longer waits for the owner goes unread.
 - Dropping the open questions from the report. Rejected by the owner: several
   are legitimate, and they belong to planning.
-- Creating the tracker items after the review approves the plans. Rejected by
+- Creating the tickets after the review approves the plans. Rejected by
   the owner: a larger reorder of the plan stage that nobody asked for.
 - Lifting the plan skill's gate. Rejected: the model would then open a stage
   on a chat message.
@@ -67,7 +67,7 @@ leaves an existing one alone (owner, 2026-12-02).
 
 ## Consequences
 
-- The plan stage is the owner's first look at the cut of the issues and at
+- The plan stage is the owner's first look at the cut of the work items and at
   their commits, and the owner can no longer redirect the proposed commits
   before the plans exist.
 - `kt-start` needs `kt-plan` beside it, as an install of katai has it.
@@ -77,5 +77,5 @@ leaves an existing one alone (owner, 2026-12-02).
 - Where the handoff stops, such as when the session ends before the plan
   stage's first step, the owner types `kt-plan`, and `kt-start` with no
   argument lists the report as waiting for it.
-- A wrong cut of the issues may leave tracker items that the owner closes by
+- A wrong cut of the work items may leave tickets that the owner closes by
   hand.

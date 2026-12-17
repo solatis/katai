@@ -43,7 +43,7 @@ the situations it is not in, and a text that two steps need, such as the
 values asked once, is one part that both take.
 
 A step that a whole run has no use for, such as the step of the plan stage
-that creates tracker items in a repository without a tracker, carries a
+that creates tickets in a repository without a tracker, carries a
 condition, and the command of an outcome names the next step that applies.
 Text that a situation leaves out of a step stays a part.
 
@@ -81,9 +81,10 @@ step prints from the run file.
 
 The build watches CI with `gh pr checks <n> --watch` in the background where
 the agent can run a command there and is told when it ends, and goes on to
-the next issue meanwhile. In an agent without a background command, such as
-pi, it runs `gh pr checks <n>` again while a check is pending, and there the
-session waits for CI before it goes on to the next issue or to the review.
+the next work item meanwhile. In an agent without a background command, such
+as pi, it runs `gh pr checks <n>` again while a check is pending, and there
+the session waits for CI before it goes on to the next work item or to the
+review.
 
 Whether a pull request may merge is one function of the merge's step
 script, and the step that lands a pull request asks it again from a fresh
@@ -143,8 +144,8 @@ with a change, when the evidence after its entry shows the need, as rule 13 of
   rule meant for another step or language.
 - The kind and size of the work as a situation that picks a text: a unit that
   followed a text meant for another kind or size of work.
-- The owner's argument and item lists parsed by the script: a stage that
-  misread the owner's argument or an item list.
+- The owner's argument and ticket lists parsed by the script: a stage that
+  misread the owner's argument or a ticket list.
 - The answers of the checks saved by the script: a review whose check file is
   missing or not verbatim.
 - The candidates of `kt-start-next` listed by the script: a run that missed or

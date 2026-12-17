@@ -28,7 +28,7 @@ Code that it does not reach keeps its shape, a feature waits, and a piece
 reached only because it fails gets its repair and no new mechanism.
 
 Rule 15 ends a piece that a change supersedes or repeats, in that change or
-in a stacked issue of the same unit. It is the one home of the four grounds
+in a stacked work item of the same unit. It is the one home of the four grounds
 on which a piece stays: an outside consumer, the owner's sentence, another
 author's code and an instruction-file sentence that the owner marked or
 that a test needs. Pieces that differ in a value become one piece with an

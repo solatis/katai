@@ -28,7 +28,7 @@ review sat under a line that it did not illustrate.
   the step script's table, and the review is printed only after it (owner,
   2026-12-06).
 - The step asks only where the planner is unsure and the choices differ in
-  what the issue delivers or costs. Every other choice is a Rationale row
+  what the work item delivers or costs. Every other choice is a Rationale row
   marked `proposal`, which the review shows under "Proposed here" and the
   approval settles. A plan has no section of open questions, and the review
   has no list of them (owner, 2026-12-06). The row of a new name that
@@ -43,19 +43,19 @@ review sat under a line that it did not illustrate.
   `rules` noted and the choices that writing the plans raises, so that the
   owner gets one round before the plans and not two. After the step `check`,
   it asks what the checks left for the owner. The session tells the two
-  places apart by whether every issue of the unit has a plan, and one text,
-  `steps/questions.md`, holds both.
-- The step's outcomes lead to `write` while an issue has no plan, to
+  places apart by whether every work item of the unit has a plan, and one
+  text, `steps/questions.md`, holds both.
+- The step's outcomes lead to `write` while a work item has no plan, to
   `review` once every plan is checked, to `write` for an answer that changes
   the shape of a plan, to `check` for one that changes a checked plan and
-  not its shape, and to `items` for one that adds an issue. The shape of a
+  not its shape, and to `tickets` for one that adds a work item. The shape of a
   plan is its end state and its table of the pieces it meets. An answer
   that changes the Design, the Rationale or the Tests part runs the attack
   and the audits again, as a redirect does.
 - Before any plan exists, the step writes each answer into the seed report's
-  Decisions, and the step `items` writes each item it makes into the
-  report's Issues entry and makes none for an entry that names one. A
-  cleared session then neither asks again nor makes an item twice. The step
+  Decisions, and the step `tickets` writes each ticket it makes into the
+  report's Work items entry and makes none for an entry that names one. A
+  cleared session then neither asks again nor makes a ticket twice. The step
   first reads the owner's review channel for answers to the questions that a
   session already sent.
 - When the stage resumes at draft plans, and a question of the plans waits
@@ -96,9 +96,10 @@ review sat under a line that it did not illustrate.
 - The step `rules` asking its conflicts in a round of its own: two rounds
   in a row, each of which ends the turn.
 - Two entries of the step in the table, one per place: a redirect that adds
-  an issue to a unit with plans fits neither entry's outcomes.
-- Holding the answers and the items in the conversation until the plans are
-  written: a cleared session that resumes at `items` makes each item again.
+  a work item to a unit with plans fits neither entry's outcomes.
+- Holding the answers and the tickets in the conversation until the plans are
+  written: a cleared session that resumes at `tickets` makes each ticket
+  again.
 - `open` printing `questions` at draft plans: the review's parts would then
   need a second way to tell a resumed run from a redirect.
 - Only the approval of the whole review settles anything: the owner's marks
@@ -116,7 +117,7 @@ review sat under a line that it did not illustrate.
 - A proposal that the owner overlooks in the review is settled by the
   approval.
 - The seed report changes after the seed, because the plan stage writes the
-  answers and the items into it.
+  answers and the tickets into it.
 - The files of the checks in the unit's `checks/` folder take a fourth form of
   closure, a decline that the owner settled.
 - The step `review` always prints the command that leads to `questions`,

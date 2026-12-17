@@ -37,7 +37,7 @@ lines. A later stage reads the `steps:` line and decides nothing again from
 the descriptions. A tie is asked once, at the seed, and its answer goes into
 the local note.
 
-A stage hands a step with its values in words: the item, the branch, the
+A stage hands a step with its values in words: the ticket, the branch, the
 base, the title, the lines it lands on, the reviewer. The skill needs no
 katai file, header line or command. The seed writes no rule of the invoked
 skill into the local note or an instruction file, because the next unit may

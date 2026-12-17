@@ -5,7 +5,7 @@ Date: 2026-11-30
 ## Context
 
 Before this change, the seed of each unit asked the owner each value of
-the repository that nothing settled, such as the merge style or how items
+the repository that nothing settled, such as the merge style or how tickets
 are made. It asked them in its challenge round, the round of questions it
 puts to the owner before its report, and wrote the answers into the local
 note ([0009](0009-what-a-stage-learns-goes-by-its-kind.md)). A value that the
@@ -51,7 +51,7 @@ owner's own tools.
   katai's defaults. A unit that uses another skill for a step says so and
   asks whether the note changes (owner, 2026-11-30).
 - A skill whose description runs a whole way of working end to end, such
-  as one that takes an item from its creation to its merge, is offered for
+  as one that takes a ticket from its creation to its merge, is offered for
   no step, because the owner invokes such a skill by words for one unit.
 - The exclude line is `.katai/`, written in every repository. The project
   seed asks whether `.katai/` also goes into the tracked `.gitignore`. A

@@ -7,7 +7,7 @@ Date: 2026-12-07
 The stages kept the files of every unit of a repository in two flat folders
 of katai's state folder. `plans/` held the seed reports, the plans, "How it
 works" and the tasks and answers of every reader, each file named with its
-unit or issue as a prefix. `lessons/` held the postmortem's records and the
+unit or work item as a prefix. `lessons/` held the postmortem's records and the
 files that lead to them. A listing of `plans/` mixed the files of every unit
 in flight. A unit is in flight until its plans have merged and its
 postmortem no longer waits. A file of one unit could also take the name of
@@ -48,9 +48,10 @@ quite easily determine the unit itself" (owner, 2026-12-07).
   `asked.md` and `postmortem.md`. The record also marks a unit that waits
   for its postmortem, by its `Status:` line
   ([0029](0029-a-unit-keeps-its-files-and-reads-its-stage-from-status-lines.md)).
-  A file of one issue keeps the issue's slug as its prefix, such as `<issue>-plan.md`,
-  `<issue>-how-it-works.md` and `checks/<issue>-plan-attack.md` (owner,
-  2026-12-07, approved in the review).
+  A file of one work item keeps the work item's slug as its prefix, such as
+  `<work-item>-plan.md`, `<work-item>-how-it-works.md` and
+  `checks/<work-item>-plan-attack.md` (owner, 2026-12-07, approved in the
+  review).
 - The postmortem's record is `postmortem.md`. The record states what went
   right and what went wrong in the unit, each picked mark with its evidence
   and at most one sentence of direction, and no rule text.
@@ -60,9 +61,10 @@ quite easily determine the unit itself" (owner, 2026-12-07).
   names its unit ends with it.
 - A plan's unit and a seed report's unit are the slug of the folder they lie
   in. The `Unit:` line of a plan and the `unit:` line of a seed report end.
-- Unit slugs and issue slugs share one name space while they are in flight.
-  The seed checks each new slug, of the unit or of an issue, against the
-  units in flight, the issues of every seed report in flight and the plans
+- Unit slugs and work item slugs share one name space while they are in
+  flight. The seed checks each new slug, of the unit or of a work item,
+  against the units in flight, the work items of every seed report in flight
+  and the plans
   in flight, beside the branches. A slug of a finished unit may come back,
   and its unit gets a new folder under a new number.
 - The scripts that write a reader's task create the folder of their `--out`
@@ -78,8 +80,8 @@ quite easily determine the unit itself" (owner, 2026-12-07).
 
 - `record/` and `work/` subfolders. Rejected: every file the owner reads
   would lie one level deeper.
-- A folder per issue. Rejected: it splits the files of one unit, and the seed
-  report and the record have no home in it.
+- A folder per work item. Rejected: it splits the files of one unit, and the
+  seed report and the record have no home in it.
 - Every slug of a repository taken for good. Rejected: the owner wants a slug
   to come back in a later unit.
 - Numbering by the date. Rejected: two units of one day share it.
@@ -112,7 +114,7 @@ quite easily determine the unit itself" (owner, 2026-12-07).
 - An analysis that wants every record of a repository walks
   `units/*/postmortem.md`.
 - The step `report` of the seed creates a folder as well as printing.
-- The seed reads the issue slugs of every seed report in flight.
+- The seed reads the work item slugs of every seed report in flight.
 - Each stage keeps its own copy of the folder's and the files' names, as
   [0011](0011-a-stage-reads-the-rules-it-acts-on.md) asks, and a test pins
   each copy to the stage that writes the file.

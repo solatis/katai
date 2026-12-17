@@ -18,10 +18,10 @@ reader again.
 ## Decision
 
 - Every version of a unit's files is kept, so that a later analysis across
-  units has the full context of where a unit went wrong (owner, 2026-12-07:
-  "Every version, as a third issue" and "I think this is the right way,
-  because then we later have full context to analyze where things went
-  wrong.").
+  units has the full context of where a unit went wrong (owner, 2026-12-07,
+  who picked every version, as a third work item of the unit that this
+  record comes from: "I think this is the right way, because then we later
+  have full context to analyze where things went wrong.").
 - The step scripts keep the versions, and the session names none (owner,
   2026-12-07: "could the script mechanically determine the filenames so the
   LLM does not have to decide this?"). Each call of a stage's step script
@@ -33,8 +33,8 @@ reader again.
   into a plan, and before the session acts on the step. So the folder holds
   the files as the earlier steps left them. The number has four digits or
   more and counts the version folders of the unit from `0001`. A call finds
-  its unit in its run, and a call of the merge that names an issue and no
-  unit takes the unit of the issue's plan.
+  its unit in its run, and a call of the merge that names a work item and no
+  unit takes the unit of the work item's plan.
 - A version folder holds only the files that changed. A call that finds no
   changed file makes no version folder. To see a file as it was at version
   `0005`, an analysis takes the copy in the highest version folder up to

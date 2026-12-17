@@ -53,9 +53,9 @@ The frame and the step `project` of `kt-start` hold the rule.
 - A later stage reads the note file when it needs a fact. The note would
   reach every stage again, which is what the owner asked to end.
 - The build and the merge read the seed report. The plan is the only
-  memory of an issue across sessions, and a report holds the facts of every
-  issue of the unit, so a stage would have to tell one issue's facts from
-  another's.
+  memory of a work item across sessions, and a report holds the facts of
+  every work item of the unit, so a stage would have to tell one work item's
+  facts from another's.
 - A second script that prints the note for the seed. It would find the main
   checkout a second time, by the same code as the reader of the seed's
   stage.

@@ -4,40 +4,41 @@ Date: 2026-12-02
 
 ## Context
 
-The build stage cut each issue's branch in the checkout that the session ran
-in, and kept its run file by that checkout's folder. Two sessions could not
-build two units of one repository at the same time: they would switch the
+The build stage cut each work item's branch in the checkout that the session
+ran in, and kept its run file by that checkout's folder. Two sessions could
+not build two units of one repository at the same time: they would switch the
 same checkout between their branches and share one run file. The owner asked
 for concurrency between katai sessions, not within one session: "The idea is
 to work concurrently with multiple katai sessions, not to have parallelism
-within a katai session. build is also always invoked on all the issues"
-(owner, 2026-12-02). The owner also asked that "the code set that up when
-e.g. `build` is started automatically so that we can avoid a few agent calls
-/ instructions (we do need to let the agent know what's going on though)"
-(owner, 2026-12-02).
+within a katai session" (owner, 2026-12-02). The owner added that the build
+is always invoked on all the work items of a unit. The owner also asked that
+"the code set that up when e.g. `build` is started automatically so that we
+can avoid a few agent calls / instructions (we do need to let the agent know
+what's going on though)" (owner, 2026-12-02).
 
 ## Decision
 
-The build builds every issue of a unit in one git worktree of that unit, which
-switches from issue to issue (owner, 2026-12-02). The unit's worktree is the
-checkout that already holds a branch of the unit, such as the main checkout of
-a unit begun before this decision, because git refuses a second worktree on a
-branch that a checkout holds. Otherwise it is `<worktrees>/unit-<slug>` in
-katai's state folder. The owner picked that folder on 2026-12-02, from the
-choices of the plan's review. The prefix `unit-` keeps the name apart from the
-temporary worktrees in which the github skill picks a merged change onto a
-release line, which are named `<n>-<release>`. Where two checkouts hold
-branches of one unit, the build stops, and the owner decides.
+The build builds every work item of a unit in one git worktree of that unit,
+which switches from work item to work item (owner, 2026-12-02). The unit's
+worktree is the checkout that already holds a branch of the unit, such as the
+main checkout of a unit begun before this decision, because git refuses a
+second worktree on a branch that a checkout holds. Otherwise it is
+`<worktrees>/unit-<slug>` in katai's state folder. The owner picked that
+folder on 2026-12-02, from the choices of the plan's review. The prefix
+`unit-` keeps the name apart from the temporary worktrees in which the github
+skill picks a merged change onto a release line, which are named
+`<n>-<release>`. Where two checkouts hold branches of one unit, the build
+stops, and the owner decides.
 
-The step script brings the unit's worktree to the issue's branch before it
-prints any step of the issue. It adds the worktree where none exists, cuts the
-branch where it is missing, and switches the worktree otherwise. It switches
-only a worktree whose `git status --porcelain` lists nothing, untracked files
-included. A plain `git switch` would carry a change into the other branch
-where the two do not conflict, and it does not refuse at all where the new
-branch starts at the current head. A refusal stops the call with git's listing
-and leaves the run as it was. Every step of an issue names the worktree and
-the branch, so the agent knows where it works.
+The step script brings the unit's worktree to the work item's branch before
+it prints any step of the work item. It adds the worktree where none exists,
+cuts the branch where it is missing, and switches the worktree otherwise. It
+switches only a worktree whose `git status --porcelain` lists nothing,
+untracked files included. A plain `git switch` would carry a change into the
+other branch where the two do not conflict, and it does not refuse at all
+where the new branch starts at the current head. A refusal stops the call
+with git's listing and leaves the run as it was. Every step of a work item
+names the worktree and the branch, so the agent knows where it works.
 
 The task of each reader of the checks, which `reader_task.py` writes, names
 the top folder of the checkout that the script ran in, and every path in it is
@@ -64,7 +65,7 @@ checkout would meet there whatever their run files.
 
 ## Rejected alternatives
 
-- One worktree per issue. It gives more folders on disk, and the owner wants
+- One worktree per work item. It gives more folders on disk, and the owner wants
   no concurrency within a session.
 - A worktree beside the checkout, or inside it in `.katai/worktrees/`. grep,
   test discovery and editors in the main checkout would walk into a
@@ -77,8 +78,8 @@ checkout would meet there whatever their run files.
   or with a worktree the owner named after a slug.
 - The session's own folder choosing the worktree. An agent whose `cd`
   persists would build one unit in another unit's worktree.
-- Trusting `git switch` to refuse. A stacked issue would start with the
-  previous issue's edits.
+- Trusting `git switch` to refuse. A stacked work item would start with
+  the previous work item's edits.
 - Keying the build's run file by the session's folder, as before. Two
   sessions in the main checkout would share it.
 - Keying the merge's run file by unit. One merge run spans units.
@@ -91,9 +92,9 @@ checkout would meet there whatever their run files.
 
 ## Consequences
 
-A fix on an earlier issue switches the worktree back, which needs a worktree
-without changes, so the agent commits or discards before it turns to another
-issue.
+A fix on an earlier work item switches the worktree back, which needs a
+worktree without changes, so the agent commits or discards before it turns to
+another work item.
 
 In Claude Code a `cd` outside the project does not carry from one command to
 the next, so the step text `where.md` tells the agent to run every command
@@ -106,7 +107,8 @@ once may stop on git's lock of the fetch, and running `open` again reads the
 repository once the lock is gone.
 
 The build's step script changes the repository, and no other step script of
-katai does. The real `enter_issue` is pinned only by its own integration test.
+katai does. The real `enter_work_item` is pinned only by its own integration
+test.
 
 The run files of the plan and seed stages stay keyed by the folder the
 session runs in, and several worktrees within one session wait for later.
