@@ -1,9 +1,11 @@
 //! The table of test steps: a small stage with one step for each kind of
 //! behavior that katai's stages need, such as a step that a run skips, a
 //! destination computed from the run, an outcome back to `open` and a part
-//! that a capability adds. The tests of the table run on it. It is part of
-//! the binary and not of the tests, so that the server, `katai serve`, can
-//! offer it to a person who tries the steps by hand.
+//! that a capability adds. The tests of the table run on it.
+//! Temporary: it is part of the binary and not of the tests, because the
+//! server, `katai serve`, is to offer it to a person who tries the steps by
+//! hand. No command reaches it until `katai step` serves a stage, and the
+//! dead-code attributes on `mod steps` cover it until then.
 
 use std::collections::BTreeMap;
 
