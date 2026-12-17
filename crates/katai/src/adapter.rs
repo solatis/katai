@@ -25,9 +25,10 @@ pub trait Adapter {
 /// names them in this order.
 pub const ADAPTERS: [&dyn Adapter; 2] = [&claude_code::ClaudeCode, &codex::Codex];
 
-/// What a coding-agent session can do beyond running a command. A part of a
-/// step may ask for one, and the part is shown only to a session that has
-/// it (ADR-3).
+/// What a coding-agent session can do beyond running a command. katai
+/// prints a stage's step as a text made of parts. A part may ask for a
+/// capability, and katai prints that part only to a session that has it
+/// (ADR-3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Capability {
     /// The owner's reply starts the session's next turn by itself.
