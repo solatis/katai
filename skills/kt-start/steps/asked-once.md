@@ -8,12 +8,12 @@ seed does not ask those: who outside the repository uses its code, and a
 step skill of the unit that differs from the note's. A unit's seed asks a
 value of the list only where nothing else gives it: no instruction file, no
 sentence of the local note, no skill whose description covers the value's
-step and no plan in flight. The values of the repository state must also
-leave it open. A `release candidates:` value, for example, names a branch
-but does not say whether it takes merges. Where those values show
-history's answer, it is the recommendation. The step skills depart from
-the rule that a covering skill gives a value: their item below says when
-they are asked. "Where the answers go" says where each answer is written,
+step and no plan in flight. The values of the repository state have to
+leave it open too. A `release candidates:` value, for example, names a
+branch but does not say whether it takes merges. Where those values show
+history's answer, it is the recommendation. The step skills depart from the
+rule that a covering skill gives a value: their item below says when they
+are asked. "Where the answers go" says where each answer is written,
 so that no later unit asks it again.
 
 - The base, where the instruction files name none. The recommendation is

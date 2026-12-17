@@ -646,8 +646,9 @@ class MainTest(unittest.TestCase):
                     run = json.load(f)
                 with open(path, "w") as f:
                     json.dump(rewrite(run), f)
-                # The same call prints its step on the file as `open` wrote
-                # it, so the exit status follows from the keys alone.
+                # On the run file as `open` wrote it, the same call prints
+                # its step and exits 0, so the exit status 2 here comes from
+                # the keys alone.
                 status, _, err = self.call("shape")
                 self.assertEqual(status, 2)
                 self.assertEqual(len(err.splitlines()), 1)
@@ -656,6 +657,9 @@ class MainTest(unittest.TestCase):
     def test_the_stop_text_quotes_the_label_of_a_failed_read(self):
         self.repo_state = Stop(failure("boom"))
         _, out, _ = self.call("open")
+        # `failure("boom")` returns the line "<FAILURE>: unknown (boom)": the
+        # label FAILURE, then `unknown_value`, which writes every value that
+        # the read could not get as `unknown (<reason>)`.
         self.assertIn("%s: unknown (boom)" % FAILURE, out)
         self.assertIn("`%s:" % FAILURE, out)
 

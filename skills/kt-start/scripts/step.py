@@ -9,8 +9,9 @@ definition of that step, a StepDefinition, which holds the templates of its
 text and its transitions. The rest of the script is the step engine, which
 answers a call from the definition.
 
-`open` reads the repository state, keeps it in a run file with the run state
-and prints the first step that the repository state calls for: a stop, the
+`open` reads the repository state, keeps it in a run file with the run
+state, which is what a run keeps from call to call, and prints the first step
+that the repository state calls for: a stop, the models of the roles, the
 project seed, what the owner asked for, or the candidates of `kt-start-next`.
 Every later call names the step that the last one ended with, lays the
 options the session reported, such as the kind of the unit or its slug, over

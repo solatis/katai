@@ -145,8 +145,9 @@ Worktree = namedtuple("Worktree", "path branch bare")
 # Why the stage cannot run here: the stop line of the read, or the reason the
 # read itself failed. It holds no other value, because none was read.
 Stop = namedtuple("Stop", "reason")
-# The repository state of the seed: what it decides on, apart from the values
-# it shows.
+# The repository state of the seed: the labelled values that the seed prints,
+# which are in by_label, and the data that it decides on, which are in the
+# other fields.
 # - by_label maps a label, such as "base" or "recent", to its values in the
 #   order they were read.
 # - plans holds one mapping per plan in flight with its unit, its file, its
