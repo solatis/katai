@@ -659,7 +659,8 @@ proptest! {
         //
         // 1. Build reports a later issue and its merge style. The run keeps
         //    the style under that issue and drops the style of the call.
-        // 2. Review records itself as the review shown last for the issue.
+        // 2. HowItWorks and then Review each record themselves as the review
+        //    shown last for the issue.
         // 3. Message reports an issue as reviewed, which holds for that step
         //    only.
         // 4. `open` keeps none of the run's facts, and with one waiting unit
@@ -682,7 +683,14 @@ proptest! {
         prop_assert_eq!(kept.get(&MERGE_STYLE), None);
         prop_assert_eq!(kept.get(&STYLES).and_then(|m| m.get(&later)), Some(&style));
 
-        // 2. review
+        // 2. show both reviews
+        let kept = facts_of_call(TestStep::HowItWorks, &s, kept, &[("issue", later.as_str())])
+            .after_step();
+        let how_it_works = Slug::parse("how-it-works").expect("`how-it-works` is a slug");
+        prop_assert_eq!(
+            kept.get(&LAST_REVIEW).and_then(|m| m.get(&later)),
+            Some(&how_it_works)
+        );
         let kept = facts_of_call(TestStep::Review, &s, kept, &[("issue", later.as_str())])
             .after_step();
         let review = Slug::parse("review").expect("`review` is a slug");
