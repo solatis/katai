@@ -49,3 +49,4 @@ same commit, as "Changing a rule" in `skills/kt-standards/rule-changes.md` asks.
 | [0029](0029-a-unit-keeps-its-files-and-reads-its-stage-from-status-lines.md) | A unit keeps every file, and its stage is read from the status lines of its plans, seed report and record                        |
 | [0030](0030-a-unit-keeps-every-version-of-its-files.md)                      | The step scripts keep every version of a unit's files, and a task script keeps the input its reader reads                        |
 | [0031](0031-a-document-says-what-holds-today.md)                             | A document says what holds today, and a change rewrites it as if it had always been so                                           |
+| [0032](0032-a-unit-is-a-set-of-work-items.md)                                | A unit is a set of work items, and a work item has one ticket or none                                                            |
