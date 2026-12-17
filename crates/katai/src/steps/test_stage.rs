@@ -11,8 +11,8 @@
 use std::collections::BTreeMap;
 
 use super::{
-    Choices, CommandOption, Context, Destination, Need, Parameter, RunState, Source, Stage,
-    StateKey, StateValue, StepDefinition, StepTransition, Target, Visibility, step_named,
+    CommandOption, Context, Destination, Need, Parameter, RunState, Source, Stage, StateKey,
+    StateValue, StepDefinition, StepTransition, Target, ValueEnum, Visibility, step_named,
 };
 use crate::adapter::Capability;
 
@@ -111,7 +111,7 @@ pub enum Choice {
     Third,
 }
 
-impl Choices for Choice {
+impl ValueEnum for Choice {
     const ALL: &'static [Self] = &[Self::First, Self::Second, Self::Third];
 
     fn word(self) -> &'static str {

@@ -9,10 +9,10 @@ use super::test_stage::{
     TestStage, TestStep, UNIT, WORK_ITEM,
 };
 use super::{
-    CallError, Choices, CommandOption, Context, Destination, Need, NextCommand, NextOption,
-    OptionValue, Parameter, RunState, Source, Stage, StageDefinitionError, StateKey, StateValue,
-    StepContent, StepDefinition, StepTransition, Target, Visibility, call_state, content,
-    first_step, parse_call, parse_target, step_named,
+    CallError, CommandOption, Context, Destination, Need, NextCommand, NextOption, OptionValue,
+    Parameter, RunState, Source, Stage, StageDefinitionError, StateKey, StateValue, StepContent,
+    StepDefinition, StepTransition, Target, ValueEnum, Visibility, call_state, content, first_step,
+    parse_call, parse_target, step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 
@@ -112,7 +112,7 @@ proptest! {
         );
         prop_assert_eq!(
             parse_call(WORK, &call(&[(&option, &value)])).unwrap_err(),
-            CallError::UnknownOption { step: "work", option: option.clone(), value: value.clone() }
+            CallError::UnknownOption { target: "work", option: option.clone(), value: value.clone() }
         );
     }
 
@@ -252,15 +252,15 @@ const CHANGES: &str = "the owner asked for changes";
 const LAST_WORK_ITEM: &str = "the owner approved the last work item";
 
 /// What a case of `the_step_engine_answers_each_shape` asks the step engine.
-enum Ask {
-    Initial,
+enum Query {
+    FirstStep,
     Content(TestStep),
 }
 
 /// What the step engine answers a case.
 #[derive(Debug, PartialEq)]
 enum Answer {
-    Initial(TestStep),
+    FirstStep(TestStep),
     Content(StepContent<TestStage>),
 }
 
@@ -327,29 +327,29 @@ fn the_step_engine_answers_each_shape() {
     let handover: Capabilities = [Capability::Handover].into_iter().collect();
     let none = Capabilities::default();
 
-    let cases: Vec<(&str, RepoState, RunState, &Capabilities, Ask, Answer)> = vec![
+    let cases: Vec<(&str, RepoState, RunState, &Capabilities, Query, Answer)> = vec![
         (
-            "the initial step is Stop without work items",
+            "the first step is Stop without work items",
             repo_state(&[], &[1, 2], None),
             RunState::default(),
             &none,
-            Ask::Initial,
-            Answer::Initial(TestStep::Stop),
+            Query::FirstStep,
+            Answer::FirstStep(TestStep::Stop),
         ),
         (
-            "the initial step is List with work items",
+            "the first step is List with work items",
             repo_state(&["a", "b"], &[1, 2], None),
             RunState::default(),
             &none,
-            Ask::Initial,
-            Answer::Initial(TestStep::List),
+            Query::FirstStep,
+            Answer::FirstStep(TestStep::List),
         ),
         (
             "the transition to open leaves out the owner's selection where its values hold none, although the run holds an earlier one",
             repo_state(&["a", "b"], &[1, 2], None),
             earlier_selection,
             &none,
-            Ask::Content(TestStep::List),
+            Query::Content(TestStep::List),
             list_content(vec![
                 to_first(),
                 command(NAMED_UNIT, Target::Open, vec![unit_option()]),
@@ -360,7 +360,7 @@ fn the_step_engine_answers_each_shape() {
             repo_state(&["a", "b"], &[1, 2], Some("a and b")),
             RunState::default(),
             &none,
-            Ask::Content(TestStep::List),
+            Query::Content(TestStep::List),
             list_content(vec![
                 to_first(),
                 command(
@@ -375,7 +375,7 @@ fn the_step_engine_answers_each_shape() {
             repo_state(&["a", "b"], &[1], Some("a and b")),
             RunState::default(),
             &none,
-            Ask::Content(TestStep::List),
+            Query::Content(TestStep::List),
             list_content(vec![to_first()]),
         ),
         (
@@ -383,7 +383,7 @@ fn the_step_engine_answers_each_shape() {
             repo_state(&["a", "b"], &[1], None),
             state_at("a", "a=first", "a=show"),
             &none,
-            Ask::Content(TestStep::Reply),
+            Query::Content(TestStep::Reply),
             reply_content(vec![
                 command(
                     NEXT_WORK_ITEM,
@@ -402,7 +402,7 @@ fn the_step_engine_answers_each_shape() {
             repo_state(&["a", "b"], &[1], None),
             state_at("a", "a=first,b=second", "a=preview"),
             &none,
-            Ask::Content(TestStep::Reply),
+            Query::Content(TestStep::Reply),
             reply_content(vec![
                 command(
                     NEXT_WORK_ITEM,
@@ -421,7 +421,7 @@ fn the_step_engine_answers_each_shape() {
             repo_state(&["a", "b"], &[1], None),
             state_at("b", "", ""),
             &none,
-            Ask::Content(TestStep::Reply),
+            Query::Content(TestStep::Reply),
             reply_content(vec![
                 command(
                     CHANGES,
@@ -440,7 +440,7 @@ fn the_step_engine_answers_each_shape() {
             repo_state(&["a", "b"], &[1], None),
             state_at("a", "", ""),
             &none,
-            Ask::Content(TestStep::Ask),
+            Query::Content(TestStep::Ask),
             Answer::Content(StepContent {
                 title: "Ask for a choice",
                 templates: vec!["ask"],
@@ -463,7 +463,7 @@ fn the_step_engine_answers_each_shape() {
             repo_state(&["a", "b"], &[1], None),
             state_at("a", "", ""),
             &handover,
-            Ask::Content(TestStep::Show),
+            Query::Content(TestStep::Show),
             show_content(vec!["show", "handover"]),
         ),
         (
@@ -471,20 +471,20 @@ fn the_step_engine_answers_each_shape() {
             repo_state(&["a", "b"], &[1], None),
             state_at("a", "", ""),
             &none,
-            Ask::Content(TestStep::Show),
+            Query::Content(TestStep::Show),
             show_content(vec!["show"]),
         ),
     ];
 
-    for (name, repo, state, capabilities, ask, expected) in cases {
+    for (name, repo, state, capabilities, query, expected) in cases {
         let cx = Context {
             repo: &repo,
             state: &state,
             capabilities,
         };
-        let actual = match ask {
-            Ask::Initial => first_step(&cx).map(Answer::Initial),
-            Ask::Content(s) => content(s, &cx).map(Answer::Content),
+        let actual = match query {
+            Query::FirstStep => first_step(&cx).map(Answer::FirstStep),
+            Query::Content(s) => content(s, &cx).map(Answer::Content),
         };
         assert_eq!(actual, Ok(expected), "{name}");
     }

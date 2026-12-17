@@ -47,15 +47,17 @@ pub trait StateValue: Any + Clone + fmt::Debug + Send + Sync {
 
 /// An enum whose values the agent picks by listed words, such as the test
 /// stage's choice named `first` or `second`. `ALL` lists every value, and
-/// `word` names each value in a `match`. The enum of the settings file's
-/// keys, `settings::SettingsKey`, has the same form with its own `ALL` and
-/// `name`, and does not implement this trait.
-pub trait Choices: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
+/// `word` names each value in a `match`.
+/// The step engine parses a call's options itself, so this is its own trait
+/// and not the one of the same name in clap, and the enum of the settings
+/// file's keys, `settings::SettingsKey`, has the same form with its own
+/// `ALL` and `name` and does not implement it.
+pub trait ValueEnum: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
     const ALL: &'static [Self];
     fn word(self) -> &'static str;
 }
 
-impl<T: Choices> StateValue for T {
+impl<T: ValueEnum> StateValue for T {
     fn parse(text: &str) -> Option<Self> {
         T::ALL.iter().copied().find(|v| v.word() == text)
     }
@@ -291,9 +293,9 @@ pub enum CallError {
     /// step, which only `open` reaches.
     UnknownStep { stage: &'static str, name: String },
     /// A call of the step, or of `open`, takes no option of that name.
-    /// `step` is the name of what the call names.
+    /// `target` is the name of the step that the call names, or `open`.
     UnknownOption {
-        step: &'static str,
+        target: &'static str,
         option: String,
         value: String,
     },
@@ -321,12 +323,12 @@ impl fmt::Display for CallError {
                 )
             }
             Self::UnknownOption {
-                step,
+                target,
                 option,
                 value,
             } => write!(
                 f,
-                "a call of `{step}` takes no option `--{option}`, which the call gives as `{value}`"
+                "a call of `{target}` takes no option `--{option}`, which the call gives as `{value}`"
             ),
             Self::DuplicateOption { option, value } => write!(
                 f,
@@ -617,7 +619,7 @@ pub fn parse_call<S: Stage>(
     for (name, text) in options {
         let Some(p) = params.iter().find(|p| p.key.name == name) else {
             return Err(CallError::UnknownOption {
-                step: target_name(t),
+                target: target_name(t),
                 option: name.clone(),
                 value: text.clone(),
             });
