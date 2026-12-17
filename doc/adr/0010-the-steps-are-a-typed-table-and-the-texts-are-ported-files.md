@@ -51,17 +51,23 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   picks one file per case, as the first katai did: the build's step on CI
   prints `where.md`, then one of `ci-skill.md`, `ci-watch.md`,
   `ci-local.md` and `ci-unknown.md`, then `ci.md`.
-- **The table of steps is Rust**, one module per stage. A step has a name,
-  a title, the function that gives its parts for a situation, the values of
-  its placeholders, and its outcomes, each with the step it leads to and
-  the options of its command. `katai step <stage> <step>` prints a step as
-  before: the frame above the first step of a run, the parts, and under
-  "Next" the command of each outcome
+- **The table of steps is Rust**, one module per stage. A stage declares
+  its steps as one enum, and every step that an outcome leads to is a
+  value of that enum (owner, 2026-12-16). The command line and the log
+  carry a step's name as text, which the program turns into the step where
+  it enters. A step has a name, a title, the function that gives its parts
+  for a situation, the values of its placeholders, and its outcomes, each
+  with the step it leads to and the options of its command.
+  `katai step <stage> <step>` prints a step as before: the frame above the
+  first step of a run, the parts, and under "Next" the command of each
+  outcome
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 - **A fact has a type.** What a run read from the repository is a value of
   a Rust type, and what a session reports with an option of a command is
-  checked against the type of that option. No step searches a text for a
-  fact.
+  checked against the type of that option. The facts of a run are one map
+  from typed keys to values. A stage declares each key once, with its
+  name, its type and its scope, which is the run or the one step that the
+  call names (owner, 2026-12-16). No step searches a text for a fact.
 - **The build checks every text.** A text that names a value which its
   step does not give, and a part that the table names and that has no
   file, stop the build, where the first katai found both by a test. A test
@@ -151,6 +157,14 @@ command. The stages on the web make those three changes later.
   code: one program has one reader of git and of a plan. It stays for the
   texts: a sentence that several stages follow stands in the frame of each.
 - A text per agent, or an agent named in a text. Rejected, as before.
+- The names of the steps as text, as the first katai had them, with a test
+  that every step an outcome leads to exists. Rejected by the owner: a
+  typo then shows in a test and not in the build.
+- One struct of facts per step, which would prove that a step's required
+  facts are present. Rejected by the owner: it needs about 60 types, and
+  the log would hold one shape of facts per step, where the server's check,
+  the events, the printed commands and the web view now handle one form for
+  every stage.
 
 ## Consequences
 
@@ -172,6 +186,11 @@ command. The stages on the web make those three changes later.
 - The record of the first katai that each stage shares nothing with another
   ends for the code.
 - The program still trusts the session on how a step ended.
+- The compiler does not prove that a fact is present at a step, so each
+  read of a fact handles the case of a missing one.
+- The keys of one stage must have different names, because the run keeps
+  each fact under its key's name. Nothing checks this until the events
+  that store a run's facts read them back by name.
 - A capability that the table of an adapter gets wrong prints a part to a
   session that cannot follow it. The part on the handover still tells the
   session to go on in the same session where it finds no such tool.
