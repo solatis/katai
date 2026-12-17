@@ -2,10 +2,9 @@
 //! behavior that katai's stages need, such as a step that a run skips, a
 //! destination computed from the run, an outcome back to `open` and a part
 //! that a capability adds. The tests of the table run on it.
-//! Temporary: it is part of the binary and not of the tests, because the
-//! server, `katai serve`, is to offer it to a person who tries the steps by
-//! hand. No command reaches it until `katai step` serves a stage, and the
-//! dead-code attributes on `mod steps` cover it until then.
+//! It is part of the binary and not of the tests, because the server,
+//! `katai serve`, is to offer it to a person who tries the steps by hand.
+//! No command reaches it until `katai step` serves a stage.
 
 use std::collections::BTreeMap;
 
@@ -530,7 +529,7 @@ impl Stage for TestStage {
     /// Derives the unit of a call of `open` where only one unit waits. For a
     /// call of a step, it keeps the call's merge style under the call's
     /// issue, and records a review step as the review shown last for the
-    /// issue. The two facts of a step do not depend on each other.
+    /// issue.
     fn derive_facts(t: Target<Self>, situation: &Situation, mut f: Facts) -> Facts {
         match t {
             Target::Open => {
@@ -542,7 +541,8 @@ impl Stage for TestStage {
             Target::Step(s) => {
                 let issue = f.get(&ISSUE).cloned();
                 // The merge style holds for one call, and the run keeps it
-                // under the issue that the call was for.
+                // under the issue that the call was for. The two facts of a
+                // step below do not depend on each other.
                 if let (Some(i), Some(m)) = (&issue, f.get(&MERGE_STYLE).copied()) {
                     let styles = f.get(&STYLES).cloned().unwrap_or_default();
                     f.insert(&STYLES, styles.with(i.clone(), m));
