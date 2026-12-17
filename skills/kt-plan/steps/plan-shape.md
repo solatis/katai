@@ -47,19 +47,32 @@ it is never dropped.
 1. Outcome. What a caller, a user or a maintainer can do or rely on when
    the issue is merged, in the words of the issue, and which features wait
    for later issues, each named. It names no function, type or file,
-   because the Design names the pieces.
+   because the Design names the pieces, and a word that it takes from the
+   ticket is no name for any of them.
 2. Rationale. One row per decision the issue rests on:
    `| decision | why | rejected, and why | cost | settled by |`. A verdict
    about an existing piece is its row in the Design's table, and no
-   Rationale row. "Settled by" is a path, "owner, <date>", or `proposal`. An
-   owner row needs the decision, the owner's words or the label of the
-   choice the owner picked, quoted, and the date; its "why" is the owner's
-   reason when they gave one and "owner's call" otherwise. A proposal row is
-   a choice the owner has not ruled on, so it carries the reason and the
-   alternative that lost, or the owner is asked about it before the review.
-   Every new type, route, table, column or module the owner did not name is
-   a row marked `proposal`, so no choice hides in a sketch. The row of a new
-   name says what kind of thing it names and what the field calls a thing of
+   Rationale row. The name that a `renamed to` row gives a piece is a new
+   name all the same, and it gets the row of a new name here where it
+   crosses the system. "Settled by" is a path, "owner, <date>", or
+   `proposal`. An owner row needs the decision, the owner's words or the
+   label of the choice the owner picked, quoted, and the date; its "why" is
+   the owner's reason when they gave one and "owner's call" otherwise. The
+   quoted words settle the decision. A word of them names a thing of the
+   plan only where the question put that name to the owner, and else the
+   name gets its own row. A proposal row is a choice the owner has not
+   ruled on, so it carries the reason and the alternative that lost, or the
+   owner is asked about it before the review. Every new type, route, table,
+   column or module the owner did not name is a row marked `proposal`, so
+   no choice hides in a sketch. So is every new name that crosses the
+   system, as the opening of `names.md` of the standards draws it, of
+   whatever kind: a case of an enum, a constructor, a constant, a field, an
+   option of a command or a key of a stored file gets a row as a type does.
+   A name that the plan takes over from the ticket, from a decision record,
+   from the words of an owner's answer or from code that the change ports
+   is new. One row may hold a type with its cases and its constructors, and
+   it then says of each what the row of a name says. The row of a new name
+   says what kind of thing it names and what the field calls a thing of
    that kind, or that the field has no term for it, and then what sets the
    named thing apart, as rule 1 of `names.md` of the standards asks. Its
    "rejected" cell names the field's next term for the thing, where the
