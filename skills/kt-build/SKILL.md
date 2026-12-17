@@ -11,15 +11,18 @@ allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{
 This stage opens on this command, or when the plan stage hands its approved
 unit over, in its own session or through a handover. The plan stage runs
 the step script with `--unit <slug>`, which takes the approved plans of that
-unit. The owner's argument, where the owner gave one, names the work items:
-a ticket, a branch, or a unit's slug for all of its work items. Words that
+unit. A work item is one piece of work of a unit, with one plan, one branch
+and one pull request, and its ticket is the tracker's entry for it. The
+owner's argument, where the owner gave one, names the work items: a ticket,
+a branch, or a unit's slug for all of its work items. Words that
 name every plan, such as "all plans", take every plan of every unit's
 folder. The work item of a plan that is neither approved nor reviewed then
 stops, and the others go on. Without an argument the run takes every plan
 that reads `Status: approved` or `Status: reviewed`. The build writes
 `reviewed` when the owner approves the build review of the plan's pull
-request. A reviewed work item is past the build, unless its head ended red
-after the approval, which takes it back to its CI and its review.
+request. A reviewed work item is past the build. A red head takes it back to
+its CI and its review, whether the head turned red before or after the
+approval.
 
 Run this command. Where the argument names work items, add
 `--selection "<the ticket, branch or slug words>"` after `open`, and where it

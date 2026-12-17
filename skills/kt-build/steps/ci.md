@@ -25,6 +25,7 @@ stack on it, rebase each of them onto its parent's head
 {{worktree}}, push it with `git push --force-with-lease origin <child
 branch>`, and start CI for each child head as this step does. The rebase
 leaves the worktree on the child's branch, and the next step of a work item
-brings it back to that work item's branch. Their reviews have not run yet,
-because reviews run bottom-up, so no review is lost. A rebase that conflicts is
-stopped and reported; the owner decides.
+brings it back to that work item's branch. Reviews run bottom-up. A child
+that the owner has not approved yet gets its review on its new head, also
+where the run showed it a review before. A rebase that conflicts is stopped
+and reported; the owner decides.

@@ -13,14 +13,15 @@ of the script is the step engine, which answers a call from the definition.
 file of the unit. The run state is what a run keeps from call to call: the
 options that its calls gave, and what the script records after a step. `open`
 then prints the work items of the run in landing order, each with where its
-build starts, or a stop. Where the plans of the run name several units, it asks
-which one and keeps no run file. Every later call names the step that the last
-one ended with and the work item it is for, and prints that step. A step's text
-is put together from its templates, the files in `steps/`, and it ends with the
-command of each transition, each for the work item it leads to. A step whose
-guard fails for the work item, such as the question for the merge style of a
-plan that names one, is left out, and the command names the first enabled step
-after it.
+build starts, or a stop. A work item is one piece of work of a unit, with one
+plan, one branch and one pull request. Where the plans of the run name several
+units, it asks which one and keeps no run file. Every later call names the step
+that the last one ended with and the work item it is for, and prints that step.
+A step's text is put together from its templates, the files in `steps/`, and it
+ends with the command of each transition, each for the work item it leads to. A
+step whose guard fails for the work item, such as the question for the merge
+style of a plan that names one, is left out, and the command names the first
+enabled step after it.
 
 A call that cannot be printed, such as a step that no transition leads to,
 exits 2 with one line `kt-build: <reason>` on stderr and leaves the run file
@@ -81,11 +82,13 @@ FRESH_STEPS = REVIEW_STEPS + ("message",)
 # slug after this prefix. The release picks of the github skill name theirs
 # `<n>-<release>`, and a slug such as `42-hotfix` could meet such a name.
 WORKTREE_PREFIX = "unit-"
-# Where the build of a work item starts. BRANCH and CI name the work item's
-# first step. REVIEW is the start of a work item whose pull request waits for
-# its reviews, and its first step is `how-it-works`, which comes before the step
-# `review`. HALTED, MERGED and PAST say why the work item has no step. PAST is
-# the start of a work item whose plan reads `reviewed`.
+# Where the build of a work item starts. BRANCH and CI name the step that the
+# work item's build starts at, and the question for the merge style comes
+# before `branch` where the plan names no style. REVIEW is the start of a work
+# item whose pull request waits for its reviews, and its first step is
+# `how-it-works`, which comes before the step `review`. HALTED, MERGED and PAST
+# say why the run builds nothing of the work item. PAST is the start of a work
+# item whose plan reads `reviewed` and whose head is not red.
 BRANCH, CI, REVIEW, HALTED, MERGED, PAST = "branch", "ci", "review", "halted", "merged", "past"
 # The plan's `Status:` once the owner approved the plans, which the plan
 # stage writes, and once the owner approved the build review of its pull
