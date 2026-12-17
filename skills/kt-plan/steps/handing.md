@@ -10,9 +10,10 @@ plan. This stage reads that line and decides nothing again from the skill
 descriptions. A skill the line names that this session does not list is a
 stop; the owner decides.
 
-Load the skill that takes the step before the first item. Say which step it
-takes, and give in words the values that the seed report fixed for it, such
-as the title, the slug and the item of the issue it stacks on. The skill uses
-them and makes none of its own. It needs to know no katai file, header line
-or command, so name none: say "the issue `upload-retries`, stacked on
-`AB-12`", not "the plan's `Branch:` and `Base:`".
+Load the skill that takes the step before the first ticket. Say which step
+it takes, and give in words the values that the seed report fixed for it,
+such as the title, the slug and the ticket of the work item it stacks on.
+The skill uses them and makes none of its own. It needs to know no katai
+file, header line or command, so name none: say "the work item
+`upload-retries`, stacked on `AB-12`", not "the plan's `Branch:` and
+`Base:`".

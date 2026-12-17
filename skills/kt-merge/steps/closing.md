@@ -1,4 +1,4 @@
-The issues this run landed: {{landed}}. The worktrees of units that git
+The work items this run landed: {{landed}}. The worktrees of units that git
 kept, because they hold changes: {{kept_worktrees}}. The units whose last
 pull request this run landed:
 
@@ -9,16 +9,16 @@ The owner's open pull requests as GitHub shows them now:
 {{pulls}}
 
 Close with one line per pull request this run landed: `<branch>: #<pr> merged
-by <style> as <sha>`, with "item <item> closed" or "milestone <title> closed"
-added where that happened. Under it, one line each, only where it holds: the
-pick onto a release line with its SHA, or the reason it stopped; an item left
-open, with its state; a milestone left open, with its unmet line; a plan that
-was kept, with the rows that kept it; the unresolved threads of other people
-that the step `pulls` showed for it. Add one line per pull request that
-stopped, with the reason, and one line per unit whose last pull request this
-run landed.
-Add one line per worktree that git kept, with its path. The owner removes such
-a worktree once its changes are dealt with.
+by <style> as <sha>`, with "ticket <ticket> closed" or "milestone <title>
+closed" added where that happened. Under it, one line each, only where it
+holds: the pick onto a release line with its SHA, or the reason it stopped;
+a ticket left open, with its state; a milestone left open, with its unmet
+line; a plan that was kept, with the rows that kept it; the unresolved
+threads of other people that the step `pulls` showed for it. Add one line
+per pull request that stopped, with the reason, and one line per unit whose
+last pull request this run landed. Add one line per worktree that git kept,
+with its path. The owner removes such a worktree once its changes are dealt
+with.
 
 Post the closing lines.
 

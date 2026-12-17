@@ -50,12 +50,12 @@ gives the build-stage message with two pull requests, says in
 two sentences that the unit makes uploads retry, says that the reviews were
 approved in a thread of the owner's review channel, and ends with the block.
 
-Incorrect: the owner named a release line for one issue in its review. The
-handover carries the release line, but the plan's `Lands on:` line, which
-lists the branches that the issue lands on, does not name it. A merge in a
-cleared session then lands the issue on the base alone. Or: the handover ends
-with "continue with the postmortem", and the next turn reads the owner's
-remarks before it runs the postmortem stage.
+Incorrect: the owner named a release line for one work item in its review.
+The handover carries the release line, but the plan's `Lands on:` line,
+which lists the branches that the work item lands on, does not name it. A
+merge in a cleared session then lands the work item on the base alone. Or:
+the handover ends with "continue with the postmortem", and the next turn
+reads the owner's remarks before it runs the postmortem stage.
 
 Where the tool is not among your tools, go on in this session as the next
 section says.

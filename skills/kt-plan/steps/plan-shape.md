@@ -1,18 +1,18 @@
 # The plan document
 
-## The plan is the issue's only memory
+## The plan is the work item's only memory
 
 The build may run in another session that has none of this conversation, and
 the plan is all that crosses over. It lives outside every checkout and is
-never committed. The merge marks it merged once the issue lands, and no
+never committed. The merge marks it merged once the work item lands, and no
 reader of the code opens it then, so a reason it carries is lost to the code
 unless it lands in a comment, a document or a decision record. Mark
 `plan only` a reason that should die with the plan, such as an owner's
 answer in the conversation or an alternative no reader of the code would
-propose. Where the repository has no tracker, the plan is also the issue's item. Write for
-an executor who writes every commit, comment and document row from the plan
-alone, without guessing or asking, and who could defend each choice to the
-owner.
+propose. Where the repository has no tracker, the plan is also the work
+item's ticket. Write for an executor who writes every commit, comment and
+document row from the plan alone, without guessing or asking, and who could
+defend each choice to the owner.
 
 The plan's comment specifications and homes take the shape of `comments.md`,
 `narrative.md` and `placement.md` from the start, and its Design, names and
@@ -45,11 +45,11 @@ These sections, in this order. A section with nothing to say says "none";
 it is never dropped.
 
 1. Outcome. What a caller, a user or a maintainer can do or rely on when
-   the issue is merged, in the words of the issue, and which features wait
-   for later issues, each named. It names no function, type or file,
-   because the Design names the pieces, and a word that it takes from the
-   ticket is no name for any of them.
-2. Rationale. One row per decision the issue rests on:
+   the work item is merged, in the words of the work item, and which
+   features wait for later work items, each named. It names no function,
+   type or file, because the Design names the pieces, and a word that it
+   takes from the ticket is no name for any of them.
+2. Rationale. One row per decision the work item rests on:
    `| decision | why | rejected, and why | cost | settled by |`. A verdict
    about an existing piece is its row in the Design's table, and no
    Rationale row. The name that a `renamed to` row gives a piece is a new
@@ -96,8 +96,8 @@ it is never dropped.
    meets", from the seed report's Existing pieces, and a row that the plan
    adds or changes says why in its "because". A commit of the Commits
    section names the piece of each `ended`, `merged into`, `renamed to` and
-   `moved to` row. Then every function, type and constant the issue adds,
-   changes or ends, in the file order they will have. Shared steps are
+   `moved to` row. Then every function, type and constant the work item
+   adds, changes or ends, in the file order they will have. Shared steps are
    sketched once, where they will live, and no sketch takes another piece
    as its model. Each entry is a sketch: one fenced block
    in the language of the code, holding the doc comment where the language
@@ -127,7 +127,7 @@ it is never dropped.
    rewrites each comment with the code in view and keeps every bullet as a
    claim. A remark of the owner about comments rewrites the sketches it
    concerns, not a paragraph beside them, because the build follows the
-   sketches. Where the issue changes existing code, the sketch names the
+   sketches. Where the work item changes existing code, the sketch names the
    comment blocks the change touches. In a repository the owner shares with
    others, a block another author wrote is named with what the change does
    to it, and the build leaves its wording. Document rows, such as an
@@ -135,20 +135,20 @@ it is never dropped.
    way: a fenced block of bullets under the heading they will join.
 
    The Design ends with a part under the heading "Tests", which "The tests"
-   below describes. A plan whose issue adds or changes no test writes
+   below describes. A plan whose work item adds or changes no test writes
    "none" there, with the reason.
 
 5. Knowledge. Per commit, where each why of sections 2 and 4 lands: the
    commented functions with the evidence for each reason of every claim;
    the instruction-file sections and documents the commit changes; every
    fact with no home yet, with the home it gets and the commit that gives
-   it. When the issue creates a component directory and the repository's
-   "Documentation strategy" moves knowledge into it, that move is listed
-   here, in the same commit. Every Rationale row, and every row of the
-   Design's table that keeps a piece on an `owner:` ground, names its
+   it. When the work item creates a component directory and the
+   repository's "Documentation strategy" moves knowledge into it, that move
+   is listed here, in the same commit. Every Rationale row, and every row of
+   the Design's table that keeps a piece on an `owner:` ground, names its
    landing place here, which is one of five. A decision that shapes more
-   than one
-   component lands in a decision record in the repository's record folder.
+   than one component lands in a decision record in the repository's record
+   folder.
    One that shapes a component lands in that component's `AGENTS.md`. A
    reason about a whole step of a function lands in that step's
    walkthrough item. A reason that explains one line lands as a note at
@@ -167,8 +167,8 @@ it is never dropped.
 6. Commits. The numbered list, one subject each in the commit form that
    the seed report gives, in landing order. The checks, the push and the CI
    are the build's own steps and no entry here. In the owner's own
-   repository, when the issue changes a file whose comments do not pass the
-   step check, the list holds one `docs` commit that brings that file's
+   repository, when the work item changes a file whose comments do not pass
+   the step check, the list holds one `docs` commit that brings that file's
    comments into the shape of the comment rules, before the first commit
    that changes the file. There the step check reads the whole of each file
    a branch changed, so the build cannot reach the push without that
@@ -244,8 +244,8 @@ describes the comments in prose ("a doc comment and a numbered walkthrough;
 claims: ...; ..."), so a reviewer rebuilds the function in their head to see
 what is covered; or the style line says "commented (rule 3)" and nothing
 else; or the Rationale says what was chosen and not what lost, so the next
-issue tries the loser again. Or the walkthrough items are one word each and
-the explanations sit at the numbers in the body, so the reader meets the
+work item tries the loser again. Or the walkthrough items are one word each
+and the explanations sit at the numbers in the body, so the reader meets the
 approach in fragments. Or a number appears twice in the body, or a
 back-reference is a bare number with no words, so the build copies a
 numbering that the step check rejects. Or a walkthrough item states a fact

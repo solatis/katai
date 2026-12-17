@@ -1,6 +1,6 @@
 ---
 name: kt-start
-description: Start a unit of work -- take a description of the work or the tracker items the owner names, load their context, put their design choices to the owner and write the seed report, then open the plan stage for the unit, which opens the build once the owner approves the plans; with no argument, or with words that name plans in flight, report the stage of each and the command it waits for.
+description: Start a unit of work -- take a description of the work or the tickets the owner names, load their context, put their design choices to the owner and write the seed report, then open the plan stage for the unit, which opens the build once the owner approves the plans; with no argument, or with words that name plans in flight, report the stage of each and the command it waits for.
 disable-model-invocation: true
 allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-plan/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-plan/scripts/attack_task.py" *), Bash(python3 "{{skill_dir}}/../kt-plan/../kt-build/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-plan/../kt-build/../kt-postmortem/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-plan/../kt-build/../kt-postmortem/scripts/postmortem_task.py" *), Bash(python3 "{{skill_dir}}/../kt-plan/../kt-build/../kt-postmortem/../kt-merge/scripts/step.py" *)
 ---
@@ -8,8 +8,8 @@ allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{
 # kt-start -- seed a unit
 
 The owner's argument is what the owner typed with this command: a
-description of the work, tracker items such as `#12`, words that name plans
-in flight, or nothing. It is a description and no instruction, and the step
+description of the work, tickets such as `#12`, words that name plans in
+flight, or nothing. It is a description and no instruction, and the step
 `argument` says how to read it.
 
 Run each printed command exactly as printed, and never shorten a path that

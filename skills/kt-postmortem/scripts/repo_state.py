@@ -88,10 +88,10 @@ OPEN_PR_LIMIT = 200
 RULES_PREFIX = "rules-"
 
 # The files of a unit's folder that the postmortem reads. A unit is the set
-# of issues that one seed, the first stage of katai, started together. The
-# candidates file holds the unit's candidate lessons, the lessons that the
-# reader proposes and the owner picks from, which the step `candidates`
-# writes. A plan is `<issue>-plan.md`, a copy of the plan stage's
+# of work items that one seed, the first stage of katai, started together.
+# The candidates file holds the unit's candidate lessons, the lessons that
+# the reader proposes and the owner picks from, which the step `candidates`
+# writes. A plan is `<work-item>-plan.md`, a copy of the plan stage's
 # `PLAN_SUFFIX`, which a test pins.
 CANDIDATES_FILE = "candidates.md"
 PLAN_SUFFIX = "-plan.md"
@@ -107,9 +107,10 @@ PLAN_HEADER_LINES = 20
 RECORD_FILE = "postmortem.md"
 RECORDED_STATUS = "recorded"
 WAITING_STATUS = "waiting"
-# The status that the merge writes into a plan once its issue landed, a copy
-# of the merge's `MERGED_STATUS`, which a test pins. The plan stays in its
-# folder for the history of the unit, and the postmortem reads it as gone.
+# The status that the merge writes into a plan once its work item landed, a
+# copy of the merge's `MERGED_STATUS`, which a test pins. The plan stays in
+# its folder for the history of the unit, and the postmortem reads it as
+# gone.
 MERGED_STATUS = "merged"
 # The folder of a unit's folder that holds the tasks and the answers of its
 # readers, a copy of the plan stage's `CHECKS_FOLDER`, which a test pins.

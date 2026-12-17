@@ -12,7 +12,7 @@ Where CI runs, a CI watch that ends says what comes next:
   evidence; the owner decides.
 - Nothing ran: CI is configured, yet nothing ran for this head, because its
   triggers do not cover this branch or pull request. Stop and report; the
-  issue cannot end without a run.
+  work item cannot end without a run.
 - Still running when the watch ended: watch the same head again.
 
 A watch that ends while the session waits for a review wakes the session
@@ -24,7 +24,7 @@ stack on it, rebase each of them onto its parent's head
 (`git rebase --onto <parent branch> <old parent head> <child branch>`) in
 {{worktree}}, push it with `git push --force-with-lease origin <child
 branch>`, and start CI for each child head as this step does. The rebase
-leaves the worktree on the child's branch, and the next step of an issue
-brings it back to that issue's branch. Their reviews have not run yet, because
-reviews run bottom-up, so no review is lost. A rebase that conflicts is
+leaves the worktree on the child's branch, and the next step of a work item
+brings it back to that work item's branch. Their reviews have not run yet,
+because reviews run bottom-up, so no review is lost. A rebase that conflicts is
 stopped and reported; the owner decides.

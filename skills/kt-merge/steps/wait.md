@@ -8,8 +8,8 @@ that reports it, or with what it is now:
 
 - First post the closing lines of what this run landed so far, as one
   message. The run opens again after a report and then no longer knows
-  which issues it landed, so the closing lines of the new run do not list
-  them.
+  which work items it landed, so the closing lines of the new run do not
+  list them.
 - Start one watch per pull request that has none running, by the command of
   the skill that its line names. A pull request stacked on one that waits
   needs no watch of its own. Without background commands, watch one pull

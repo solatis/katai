@@ -5,8 +5,8 @@ The unit is `{{unit}}`, and the pass is `{{pass}}`. The repository is
 other people. Its main checkout is {{main_checkout}}, and the unit's folder,
 where katai keeps the files of the unit outside every checkout, is
 {{unit_folder}}. It holds the seed report `seed.md`, one plan
-`<issue>-plan.md` per issue and the unit's record `postmortem.md`, which
-reads `Status: waiting` until the postmortem writes it.
+`<work-item>-plan.md` per work item and the unit's record `postmortem.md`,
+which reads `Status: waiting` until the postmortem writes it.
 
 You read what the owner remarked while this unit was planned, built and
 reviewed, and you sum it up: what went right, what went wrong and which

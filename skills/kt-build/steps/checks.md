@@ -48,12 +48,12 @@ this:
   finding is a question to the owner.
   "Dropped on purpose" and "Needs a human" findings get no commit.
 - Ask the questions of the reader rounds and of the audit together, before
-  step 6 of `checks.md`, in one message for the issue, one question per
+  step 6 of `checks.md`, in one message for the work item, one question per
   question, and end your turn until the answers come. Each answer lands in
   the `docs` commit of the file it concerns.
-- The issue reaches the push only when all of this step has run: the attack,
-  both audits of code and tests, steps 1 to 6 of `checks.md`, and the
-  questions above.
+- The work item reaches the push only when all of this step has run: the
+  attack, both audits of code and tests, steps 1 to 6 of `checks.md`, and
+  the questions above.
 
 Incorrect: you do the cold read and the audit yourself from the rule files,
 without starting their readers. The review says "reader: no stops, audit:

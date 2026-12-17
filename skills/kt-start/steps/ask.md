@@ -7,19 +7,19 @@ choices, a line of its own names the set you recommend doing together, with
 its reason. Candidates beyond the four choices are named in one line before
 the question, each by its key and title, so that the owner can pick one in
 words. Where work is in flight, one more line before the question names its
-items and says that `kt-start` reports where they stand.
+work items and says that `kt-start` reports where they stand.
 
 The owner's pick is the unit. The candidates the pick leaves are listed in
-the report's Candidates section, and no item is made for them. Where the
+the report's Candidates section, and no ticket is made for them. Where the
 candidates were cut from goals, the context step already ran for them, and
-the seed goes on with the shape of the pick. Where they are existing items,
-the seed loads the context of the pick first, as `kt-start` does for the
-items the owner names. The report's Candidates section is present, because
-the candidates were found and offered.
+the seed goes on with the shape of the pick. Where they are existing
+tickets, the seed loads the context of the pick first, as `kt-start` does
+for the tickets the owner names. The report's Candidates section is present,
+because the candidates were found and offered.
 
 An answer may correct the candidates instead of picking: it says where this
-repository's candidates come from, or which items are never offered, such
-as "only the items of the current release" or "the list is `TODO.md`, not
+repository's candidates come from, or which tickets are never offered, such
+as "only the tickets of the current release" or "the list is `TODO.md`, not
 the tracker". Take the candidates again as the answer says, and ask again.
 The answer is a value of the repository: the report's Where carries it as
 `candidates: <the answer>, settled by owner, <date>`, and the seed writes
@@ -38,15 +38,15 @@ the other two as candidates.
 Incorrect: the whole goal offered as one choice of 23 commits; or four
 choices that differ in commit granularity rather than in subject; or
 descriptions that give a commit count and nothing about the code; or the
-four candidates made into items before the owner chose.
+four candidates made into tickets before the owner chose.
 
 Correct: the repository has no open milestone, and the listing prints seven
-of the owner's unstarted items. One title names a flag, and `git log` shows
-the commit that added it: that item is reported as landed and not offered.
-You offer the first four of the other six by key and title, name the last
-two in a line before the question and recommend the first. The owner picks
-the second, and the seed loads the context of that one item.
+of the owner's unstarted tickets. One title names a flag, and `git log`
+shows the commit that added it: that ticket is reported as landed and not
+offered. You offer the first four of the other six by key and title, name
+the last two in a line before the question and recommend the first. The
+owner picks the second, and the seed loads the context of that one ticket.
 
-Incorrect: the same seven items, and before asking you read the code and
+Incorrect: the same seven tickets, and before asking you read the code and
 the release notes of a dependency for each of them, to write seven commit
 lists, of which the owner picks one.

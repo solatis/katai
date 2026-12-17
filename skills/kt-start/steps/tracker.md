@@ -1,24 +1,24 @@
 ## The tracker
 
-The tracker item of an issue is made by the plan stage, and only there,
+The ticket of a work item is made by the plan stage, and only there,
 as its tracker step ("Handing a step to a skill"). Where no skill takes
 that step, the tracker evidence of the repository state decides, in this
 order:
 
 1. Another tracker: `ticket keys:` shows keys such as `AB-<n>` in the branch
-   names or titles of merged pull requests. Make no item yourself. How
-   items are made here is a value asked once: the instruction files or the
+   names or titles of merged pull requests. Make no ticket yourself. How
+   tickets are made here is a value asked once: the instruction files or the
    local note may say it, and otherwise the seed asks the owner, in the
    project seed or in a unit's challenge round, and the plan stage follows
    the answer.
 2. GitHub issues: `milestones:` shows an open milestone, or `issues:` shows
    issues opened or closed in the last 90 days. The plan stage makes one
-   GitHub issue per issue that has none.
-3. No tracker: the evidence shows neither. No item is made, the plan is the
-   item, and its `Ticket:` line says `none`.
+   GitHub issue per work item that has none.
+3. No tracker: the evidence shows neither. No ticket is made, the plan is
+   the ticket, and its `Ticket:` line says `none`.
 
 katai creates a GitHub issue nowhere else, so that a wrong reading of the
-tracker cannot create a stray item.
+tracker cannot create a stray ticket.
 
 ## Handing a step to a skill
 
@@ -68,7 +68,7 @@ whether the note changes ("The values asked once").
 
 A stage opens the skill that takes a step by its name before the
 first of its steps. It says which step it hands, and gives in words the
-values that the seed report and the plan fixed for it, such as the item and
+values that the seed report and the plan fixed for it, such as the ticket and
 whether the unit made it, the title, the slug, the branch, the base, the
 reviewer, the pull request and the lines the change lands on. The skill
 uses them and makes none of its own. It needs to know no katai file,

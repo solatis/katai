@@ -1,17 +1,17 @@
-For each plan or item in flight, the repository state holds its plan's header
-lines, its branch, its pull request and the record `postmortem.md` of each
-unit folder, and the step script decided its stage. A plan that reads
+For each plan or ticket in flight, the repository state holds its plan's
+header lines, its branch, its pull request and the record `postmortem.md` of
+each unit folder, and the step script decided its stage. A plan that reads
 `Status: merged` and a seed report that reads `Status: planned` stay in their
 unit's folder, and are not in flight. A seed report that reads
 `Status: seeded` is in flight and waits for the plan stage. Read nothing
 more. The plan is the next stage's whole input, and this step does not read
 it again.
 
-Each issue in flight, with its position and its stage:
+Each work item in flight, with its position and its stage:
 
 {{position}}
 
-The command each issue waits for:
+The command each work item waits for:
 
 {{next}}
 
@@ -24,12 +24,12 @@ outside the stages", the pull request may be older than the owner's last 200
 that the repository state holds. Read it with
 `gh pr list --head <branch> --state all --json number,state,headRefOid`: a
 merged one means "merged outside the stages", and the owner types
-`kt-merge <item>`, which runs what is left.
+`kt-merge <ticket>`, which runs what is left.
 
 A plan that reads `Status: reviewed` waits for the postmortem of its unit
 where the unit's record, `postmortem.md` in the unit's folder, reads
 `Status: waiting`, and its command is `kt-postmortem <unit>`. Otherwise it
-waits for the merge, and its command is `kt-merge <item>`, also where its
+waits for the merge, and its command is `kt-merge <ticket>`, also where its
 pull request is open with runs still going. A closed pull request waits for
 the merge too, which reports it to the owner. The build stage writes that
 status when the owner approves the build review, and writes the waiting
@@ -47,25 +47,25 @@ the postmortem goes on to the merge where no postmortem waits.
 
 A reviewed plan goes elsewhere in two cases. A pull request that merged
 outside the stages reads as merged. An open pull request whose checks read
-red waits for the build, which starts the issue at its CI and sets the status
-back to `approved` only when it shows the review again.
+red waits for the build, which starts the work item at its CI and sets the
+status back to `approved` only when it shows the review again.
 
 An open pull request of a plan that does not read `reviewed` waits for the
-build at its checks and reviews, and its command is `kt-build <item>`.
+build at its checks and reviews, and its command is `kt-build <ticket>`.
 
 When the argument holds only work in flight, reply with exactly three
 sections, each a `# Name` heading:
 
 - `# Workflow` -- one line acknowledging the workflow.
-- `# Position` -- per issue, at most three lines: the plan's file and its
+- `# Position` -- per work item, at most three lines: the plan's file and its
   `Status:`; the branch and its commit count over the plan's `Base:`; the
   pull request, its state and the stage. Then one line per kind of
   leftover.
-- `# Next` -- one line per issue: the command the owner types next, with
-  its argument.
+- `# Next` -- one line per work item: the command the owner types next,
+  with its argument.
 
 Then wait, where the argument holds only work in flight. Where it also names
-items that have not started, run the command of this step's Next line, which
+tickets that have not started, run the command of this step's Next line, which
 seeds them.
 
 The inputs are the same from a cleared session and from any checkout or

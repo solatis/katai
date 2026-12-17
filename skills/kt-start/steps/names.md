@@ -14,33 +14,33 @@ the commit form is the one the owner's instructions name, else the
 default. Where the owner invoked a skill for the unit, its forms win over
 all of these, also for commits, and the seed loads it to read them.
 
-| Name       | Default form                                        | Example                                  |
-| ---------- | --------------------------------------------------- | ---------------------------------------- |
-| Unit slug  | kebab-case, 2 to 5 words                            | `upload-retries`                         |
-| Issue slug | kebab-case, 2 to 5 words, unique among the branches | `upload-retries`                         |
-| Item title | imperative or noun phrase, capitalized, no period   | `Retry failed uploads`                   |
-| Branch     | the issue's slug, no prefix                         | `upload-retries`                         |
-| PR title   | `type(scope): subject`, one line                    | `feat(uploader): retry failed uploads`   |
-| Commit     | `type(scope): subject`, one line, no body           | `feat(uploader): add a backoff schedule` |
+| Name           | Default form                                        | Example                                  |
+| -------------- | --------------------------------------------------- | ---------------------------------------- |
+| Unit slug      | kebab-case, 2 to 5 words                            | `upload-retries`                         |
+| Work item slug | kebab-case, 2 to 5 words, unique among the branches | `upload-retries`                         |
+| Ticket title   | imperative or noun phrase, capitalized, no period   | `Retry failed uploads`                   |
+| Branch         | the work item's slug, no prefix                     | `upload-retries`                         |
+| PR title       | `type(scope): subject`, one line                    | `feat(uploader): retry failed uploads`   |
+| Commit         | `type(scope): subject`, one line, no body           | `feat(uploader): add a backoff schedule` |
 
-- A unit of one issue takes the issue's slug as its own.
-- Units and issues share one set of slugs while they are in flight, because
-  the later stages choose a plan by its slug, and `kt-build <slug>` names
-  either a unit or an issue. A new slug, of the unit or of an issue, is none
-  of the slugs in flight: the units of the plans, of the seed reports and of
-  the waiting records, the issues of each seed report, and the plans. The slugs
-  in flight are: {{slugs_in_flight}}.
+- A unit of one work item takes the work item's slug as its own.
+- Units and work items share one set of slugs while they are in flight,
+  because the later stages choose a plan by its slug, and `kt-build <slug>`
+  names either a unit or a work item. A new slug, of the unit or of a work
+  item, is none of the slugs in flight: the units of the plans, of the seed
+  reports and of the waiting records, the work items of each seed report, and
+  the plans. The slugs in flight are: {{slugs_in_flight}}.
 - A slug of a finished unit or plan may come back. The step `report` gives
   the new unit a folder of its own under the next number, so the earlier
   unit's files stay as they are.
-- Where a form carries the item's key, such as a branch `ab-<n>/<slug>` and
-  a title `AB-<n> - <title>`, and the item does not exist yet, the seed
+- Where a form carries the ticket's key, such as a branch `ab-<n>/<slug>`
+  and a title `AB-<n> - <title>`, and the ticket does not exist yet, the seed
   report leaves the key's place open, as `ab-<n>/upload-retries`. The plan
-  stage fills it in when it makes the item, and nothing else of the name
+  stage fills it in when it makes the ticket, and nothing else of the name
   changes.
-- An existing item keeps its own title. Its branch takes the issue's slug in
-  the branch form, as `ab-123/upload-retries`, even where the item has
-  branches of its own already.
+- An existing ticket keeps its own title. Its branch takes the work item's
+  slug in the branch form, as `ab-123/upload-retries`, even where the ticket
+  has branches of its own already.
 - A branch name is free only where neither this clone nor origin has it:
   `git show-ref --heads <name>` and `git ls-remote --heads origin <name>`
   both print nothing. Where the key's place is still open, run both on the
@@ -51,7 +51,7 @@ Correct: the `recent:` values show `#812 ab-4410/upload-timeout "AB-4410 -
 Upload timeout"` and four more of that shape, and no instruction names a
 form. The seed report names the branch `ab-<n>/upload-retries` and the PR
 title `AB-<n> - Retry failed uploads`, and the plan stage puts the new
-item's number in both.
+ticket's number in both.
 
 Incorrect: the same history, and the seed report names the branch
 `upload-retries` and the PR title `feat(uploader): retry failed uploads`,

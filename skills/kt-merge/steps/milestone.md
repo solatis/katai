@@ -1,4 +1,4 @@
-Close the milestone that {{work_item}} completed. Where its item is a GitHub
+Close the milestone that {{work_item}} completed. Where its ticket is a GitHub
 issue, read its milestone with
 `gh issue view <n> --json milestone -q .milestone.number`, and skip this step
 when it has none. When `gh api repos/{{github}}/milestones/<m> -q .open_issues`

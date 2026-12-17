@@ -6,14 +6,14 @@ directory is and how to change it. Where the repository has no `AGENTS.md`,
 the instruction files the agent loaded, the `README` and the layout of the
 top folders are the map. Follow that map rather than a list kept here.
 
-First, scope. From the unit's issues and the structure of the repository as
-its documents describe it, write down the set the unit touches:
+First, scope. From the unit's work items and the structure of the repository
+as its documents describe it, write down the set the unit touches:
 directories, packages or modules, endpoints, config blocks, tests,
 documents. This set decides what you read below; extend it when reading
 reveals a dependency. Where the map and one search do not give the set, the
 step `scouts` says which subagent finds it.
 
-Then read, in this order, after the items where the unit has any, and
+Then read, in this order, after the tickets where the unit has any, and
 skipping what an earlier survey already covered:
 
 1. The documents the map routes the unit's subject to, whole.
@@ -83,7 +83,7 @@ time. Gather them now:
   the tracker ("Names", in the step `shape`).
 - The folder: whether the local note says that `.katai/` goes into the
   tracked `.gitignore`, for the Proposed commits of the report.
-- The tracker and how items are made: the skill that covers it, or the
+- The tracker and how tickets are made: the skill that covers it, or the
   tracker evidence ("The tracker" below).
 - CI: the `ci:` value, or the skill that covers CI.
 - The checks each commit runs ("Branches and commits", in the step
@@ -117,7 +117,7 @@ time. Gather them now:
 - Who outside the repository uses its code: what the instruction files, a
   release or a package manifest show. It is asked only where a row of the
   report's table would end or keep a public piece.
-- For each existing item: the item, and the skill that read it.
+- For each existing ticket: the ticket, and the skill that read it.
 
 Each value has a source: a value of the repository state, an instruction file
 at `path:line`, or the skill that supplied it. A value that has none of these

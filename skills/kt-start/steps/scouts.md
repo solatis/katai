@@ -46,7 +46,7 @@ one, pay nothing.
 
 Where `kt-start-next` loads context for candidates before the owner has
 chosen, no scout runs. The questions of the chosen unit go out after the
-choice, before its issues are shaped.
+choice, before its work items are shaped.
 
 ## How to ask
 

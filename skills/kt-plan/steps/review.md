@@ -10,7 +10,7 @@ reaches the review only through what it left for the owner: a decision that
 the plan keeps although the check found against it, which is a proposal
 until the owner settles it.
 
-The body, per plan in landing order: one line saying what the issue
+The body, per plan in landing order: one line saying what the work item
 delivers, then five labeled lists, in this order.
 
 - "New names:" one line per name that the plan introduces and that crosses
@@ -70,16 +70,16 @@ Where the saved answer of the attack or of an audit is
 missing, one line after the lists names that check as not run.
 
 Correct: the attack listed ten findings; nine changed the plan and one was
-declined. The review gives the issue's line, two names under "New names:",
-the first as "What tries a failed upload again is `UploadRetrier`. The field
-has no term for it, and the name says what it does" and the second as "The
-largest body that a request may send is `MaxBodyBytes`. The field says
-maximum for an upper limit", one owner row under "Settled by you:", four
-proposals under "Proposed here:", among them the declined
-finding as "Reads the body after the token check. The attacker's case was a
-body read before it; `handler.go:88` checks the token first", and one
-"Removed or renamed:" line: "`maxBodyBytes` becomes `MaxBodyBytes`; its one
-caller, `readBody`, follows."
+declined. The review gives the work item's line, two names under "New
+names:", the first as "What tries a failed upload again is `UploadRetrier`.
+The field has no term for it, and the name says what it does" and the second
+as "The largest body that a request may send is `MaxBodyBytes`. The field
+says maximum for an upper limit", one owner row under "Settled by you:", four
+proposals under "Proposed here:", among them the declined finding as "Reads
+the body after the token check. The attacker's case was a body read before
+it; `handler.go:88` checks the token first", and one "Removed or renamed:"
+line: "`maxBodyBytes` becomes `MaxBodyBytes`; its one caller, `readBody`,
+follows."
 
 Incorrect: the review opens with "Attack:" and the nine findings that the
 plan already absorbed, "Step check: 0 findings in 1 file", and "Left beside

@@ -217,8 +217,8 @@ def unit_values(repo_state, run_state):
         "candidates_file": os.path.join(folder, CANDIDATES_FILE),
         "record_file": os.path.join(folder, RECORD_FILE),
         # The reader's two passes are of the unit as a whole, so their tasks
-        # have no issue's prefix. Each pass keeps its own task for the history
-        # of the unit.
+        # have no work item's prefix. Each pass keeps its own task for the
+        # history of the unit.
         "candidates_task": os.path.join(folder, CHECKS_FOLDER, "postmortem-candidates-task.md"),
         "draft_task": os.path.join(folder, CHECKS_FOLDER, "postmortem-draft-task.md"),
         "draft_answer": os.path.join(folder, CHECKS_FOLDER, DRAFT_ANSWER),

@@ -8,5 +8,5 @@ the body that the plan's `PR body:` line says, {{pr_body}}, filled in from
 the plan and the change, or an empty body where the line is absent. With
 `none` as the reviewer, nobody is asked to review.
 
-For a stacked issue, the base branch is the parent's branch, so the pull
+For a stacked work item, the base branch is the parent's branch, so the pull
 request's diff shows only its own commits.

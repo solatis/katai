@@ -29,17 +29,18 @@ Orientation section is omitted the same way where the seed gathered none.
   evidence.
 - `# Candidates` (`kt-start-next` only) -- a table, one row per candidate, in
   the order they were offered:
-  `| candidate | source (path or item) | tree check (landed / blocked / ready / not read) | verdict |`
-  A candidate that the owner did not pick from a list of existing items is
+  `| candidate | source (path or ticket) | tree check (landed / blocked / ready / not read) | verdict |`
+  A candidate that the owner did not pick from a list of existing tickets is
   `not read`.
 - `# Brief` -- prose for the owner to read, at most 200 words, no tables,
   no paths: the one section whose claims the sections below evidence
   instead of carrying paths themselves. Three paragraphs: what the unit is
-  and what is true when its issues are merged; how it will be done, the end
-  state in plain words, naming each piece it ends or merges and each piece
-  it leaves beside the new code; how it fits the milestone's goals where
-  there is one and what is in flight, why it comes now, and which features
-  it leaves for later. Written for a reader who has not opened the sources.
+  and what is true when its work items are merged; how it will be done, the
+  end state in plain words, naming each piece it ends or merges and each
+  piece it leaves beside the new code; how it fits the milestone's goals
+  where there is one and what is in flight, why it comes now, and which
+  features it leaves for later. Written for a reader who has not opened the
+  sources.
 - `# Work items` -- one block per work item, in landing order:
 
   ```
@@ -50,18 +51,19 @@ Orientation section is omitted the same way where the seed gathered none.
   ```
 
   Each branch name was checked free in this clone and on origin, as
-  "Names", in the step `shape`, says. Where a name carries the key of an item
-  that does not exist yet, the key's place stays open.
+  "Names", in the step `shape`, says. Where a name carries the key of a
+  ticket that does not exist yet, the key's place stays open.
 
 - `# Decisions` -- a numbered list, one entry per design choice and per
-  constraint of Shape each issue that binds no piece, one to three lines each:
-  the issues it applies to, the choice or the constraint, the alternative it
-  beats where there is one, the reason, its provenance (owner, tree or agent),
-  and `settled by <path>` (an `owner` or `tree` source), `settled by owner,
+  constraint of Shape each work item that binds no piece, one to three lines
+  each: the work items it applies to, the choice or the constraint, the
+  alternative it beats where there is one, the reason, its provenance
+  (owner, tree or agent), and `settled by <path>` (an `owner` or `tree`
+  source), `settled by owner,
 <date>` (the challenge round) or `proposal`. A verdict about an existing
   piece is its row in Existing pieces and no entry here. Write "none" if the
   unit leaves no choice to make.
-- `# Existing pieces` -- per issue, under its slug: the end state in plain
+- `# Existing pieces` -- per work item, under its slug: the end state in plain
   sentences, then the table of `{{standards}}/code.md`, "The pieces a
   change meets", with
   its "Called on their contract:" and "Searched:" lines. Below them, one
@@ -73,24 +75,24 @@ Orientation section is omitted the same way where the seed gathered none.
   context step, gathered: the file it goes into, or a new root `AGENTS.md`, then
   one fact per line, in the words it will have there, each with the path it
   comes from.
-- `# Open questions` -- a numbered list of everything the unit's items or
+- `# Open questions` -- a numbered list of everything the unit's tickets or
   sources contradict or leave open, every stale entry or gap the survey
-  found, every choice Shape each issue found was not yours to make, every
+  found, every choice Shape each work item found was not yours to make, every
   question the owner deferred, each "Temporary:" note whose condition now
   holds. Resolve none by assumption. Before it writes the plans, the plan
   stage asks the owner each entry that it cannot settle as a proposal, and
   makes every other entry a proposal row of a plan. Write "none" if there
   are none.
 
-- `# Proposed commits` -- per issue, under its slug, numbered commit
+- `# Proposed commits` -- per work item, under its slug, numbered commit
   subjects in the commit form of "Names", in the order you would land them:
   the outline the plan will refine. Where the local note says that `.katai/`
   goes into `.gitignore`, the tracked `.gitignore` lacks that line and no
-  plan in flight adds it, the first issue's list opens with a `chore` commit
-  that adds it. Without the last condition, two units seeded before the
-  first one merges would both add the line. Where the Orientation section
-  exists, the first issue's list goes on with the `docs` commit that lands
-  the orientation.
+  plan in flight adds it, the first work item's list opens with a `chore`
+  commit that adds it. Without the last condition, two units seeded before
+  the first one merges would both add the line. Where the Orientation
+  section exists, the first work item's list goes on with the `docs` commit
+  that lands the orientation.
 
 Here is an example of a Where section:
 
@@ -102,7 +104,7 @@ owner: shared -- owner:
 base: main -- base:
 merge style: squash -- merge style:
 names: branch ab-<n>/<slug>, PR title "AB-<n> - <title>" -- recent: #812, #809, #806
-tracker: AB keys, no skill covers it; the owner makes each item, settled by owner, 2026-03-02
+tracker: AB keys, no skill covers it; the owner makes each ticket, settled by owner, 2026-03-02
 checks per commit: make fmt -- AGENTS.md:14
 CI: github-actions, ci.yml -- ci:
 release-2.x: never, settled by owner, 2026-03-02
@@ -135,7 +137,7 @@ cannot reorder the log. It names trusting the client's timestamp as the
 alternative and says why it lost, and the decision entry repeats the choice
 with what settles it.
 
-Incorrect: the brief says "add event ingestion, 2 issues, 11 commits", and
+Incorrect: the brief says "add event ingestion, 2 work items, 11 commits", and
 the owner learns what ingestion does from the commit subjects. Or: the
 session runs in a linked worktree, and the answer about a release line goes
 to the worktree's own `.katai/AGENTS.md`, where no later seed reads it.

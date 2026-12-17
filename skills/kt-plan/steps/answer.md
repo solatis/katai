@@ -15,8 +15,8 @@ The owner's answer is one of two.
   as approved without a second review.
 - A reply that does not approve is a redirect, also when it only asks
   something back. Answer what it asks, and fold every point of it into the
-  plans it reaches, as the remarks of an approval are folded. An issue it
-  adds gets its item and its plan. Run the step check again on the plans it
+  plans it reaches, as the remarks of an approval are folded. A work item it
+  adds gets its ticket and its plan. Run the step check again on the plans it
   changed, and show all of the unit's plans for review again. Never start
   code on a plan the owner redirected.
 

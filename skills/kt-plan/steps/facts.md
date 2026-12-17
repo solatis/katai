@@ -3,8 +3,8 @@
 What a stage learns goes to one place by its kind, the same where own and
 where shared:
 
-- A workflow fact goes into the local note: the tracker and how items are
-  made, the milestones, where candidates come from, the base, the merge
+- A workflow fact goes into the local note: the tracker and how tickets
+  are made, the milestones, where candidates come from, the base, the merge
   style, the release lines and the merges each takes, the reviewer, the
   checks each commit runs, the forms of names, which of the owner's skills
   takes each step here, whether `.katai/` goes into `.gitignore`, and a
@@ -27,8 +27,8 @@ where shared:
   owner may drop the commit at the plan review, and the drop is a workflow
   fact, so no later unit proposes it again. Orientation names nothing of
   katai: no stage, plan or local note, no workflow fact, and no sentence
-  that asks anyone to use katai or a coding assistant, or to keep items or
-  milestones through one.
+  that asks anyone to use katai or a coding assistant, or to keep tickets
+  or milestones through one.
 - A lesson goes only into the postmortem's record, in the unit's folder of
   katai's state folder.
 - A rule of a skill the owner invoked stays in the seed report and the

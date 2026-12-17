@@ -64,7 +64,7 @@ For each pull request, in landing order:
    and never force.
 
 4. Verify: `gh pr view <n> --json state -q .state` reads `MERGED`. When it
-   does not, report it and leave the pull request, the branch and the item
+   does not, report it and leave the pull request, the branch and the ticket
    as they are.
 5. Retarget every open pull request whose base is this branch, before the
    branch goes, because GitHub closes a pull request whose base branch

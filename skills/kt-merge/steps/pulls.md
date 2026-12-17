@@ -15,12 +15,12 @@ failed:
 - Its plan reads `Status: reviewed`. The build stage writes that status when
   the owner approves the build review of the pull request. It shows that
   review again only where the checks of the head read red, which takes the
-  issue back to its CI, and it then sets the status back to `approved`. A plan
-  that reads `approved` stops its pull request, and the owner's way past it is
-  the build review. A reviewed plan whose head reads red, on a check that
-  the host blocks the merge for, stops here on its checks. The owner may
-  overrule them, or type `kt-build`, which takes the issue back to its CI
-  and its review.
+  work item back to its CI, and it then sets the status back to `approved`.
+  A plan that reads `approved` stops its pull request, and the owner's way
+  past it is the build review. A reviewed plan whose head reads red, on a
+  check that the host blocks the merge for, stops here on its checks. The
+  owner may overrule them, or type `kt-build`, which takes the work item
+  back to its CI and its review.
 - Its head SHA on GitHub is the local branch's head, so the code that lands
   is the code that was pushed. A commit pushed after the owner approved the
   build review lands without a second review, because the status names no

@@ -39,9 +39,9 @@ NEXT -- you MUST do this now, before anything else:
 ```
 
 Correct: the handover names the unit, the checkout and the unit's folder,
-gives the plan-stage message with two issues, says in two sentences that the
-unit makes uploads retry, says that the plans were approved in a thread of
-the owner's review channel, and ends with the block.
+gives the plan-stage message with two work items, says in two sentences that
+the unit makes uploads retry, says that the plans were approved in a thread
+of the owner's review channel, and ends with the block.
 
 Incorrect: the owner named a reviewer in the review of the plans, the
 handover carries that login, and no plan's `Reviewer:` line does, so a build

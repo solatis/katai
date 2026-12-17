@@ -34,7 +34,7 @@ You open no other part of the standards, no other plan and no seed report.
 
 ## The claims
 
-1. The Outcome: each thing it says is true when the issue is merged.
+1. The Outcome: each thing it says is true when the work item is merged.
 2. Each Rationale row: that its decision reaches the Outcome, and that the
    alternative it rejects is worse for the reason it gives.
 3. Each sketch of the Design: its contract claims.

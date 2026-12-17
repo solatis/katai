@@ -12,8 +12,8 @@ The handover holds:
 
 - the unit's slug, `{{unit}}`, and the checkout, {{checkout}};
 - the path of the seed report and of the unit's folder;
-- the owner's message, with the report's path, the issues and the leftovers
-  above;
+- the owner's message, with the report's path, the work items and the
+  leftovers above;
 - two or three sentences on what the unit is, from the report's Brief.
 
 It may also hold what this session knows and the report does not need: what
@@ -26,7 +26,7 @@ It ends with this block, word for word:
 
 ```
 NEXT -- you MUST do this now, before anything else:
-1. Show the owner, in one message, the report's path, the issues and the
+1. Show the owner, in one message, the report's path, the work items and the
    leftovers above.
 2. Run this command. It opens the plan stage (kt-plan) for the unit
    `{{unit}}`:
@@ -36,8 +36,8 @@ NEXT -- you MUST do this now, before anything else:
 ```
 
 Correct: the handover names the unit, the report's path and the unit's
-folder, gives the owner's message with two issues and one leftover, says in
-two sentences that the unit makes uploads retry, says that the owner's
+folder, gives the owner's message with two work items and one leftover, says
+in two sentences that the unit makes uploads retry, says that the owner's
 question on the retry limit went to the owner's review channel and was
 answered, and ends with the block.
 

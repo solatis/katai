@@ -5,9 +5,9 @@ repository plans its work in GitHub milestones, and the candidates are what
 the active milestone's goals still need.
 
 A milestone's description states its goals, and where the repository keeps
-one, a list of what is true when it is done. Issues are cut from what the
-active milestone's goals still need, at the time of the cut, one unit at a
-time.
+one, a list of what is true when it is done. Work items are cut from what
+the active milestone's goals still need, at the time of the cut, one unit at
+a time.
 
 ## What the instruction files decide
 
@@ -44,7 +44,7 @@ Work through these steps in order; each one feeds the next.
    and 3 on it first. When the tree meets every goal, it is met: close it as
    above, and record it with its evidence for the report's Where. Then take
    the next open milestone as the active one and start again from this step.
-   With no open milestone left, the candidates are existing items, and the
+   With no open milestone left, the candidates are existing tickets, and the
    command of "the last open milestone closed" in "Next" below prints the step
    that finds them.
 2. Its goals. Read the milestone's description whole
@@ -60,7 +60,7 @@ Work through these steps in order; each one feeds the next.
    an open pull request names:
    1. open issues of the milestone
       (`gh issue list --milestone "<title>" --state open --json number,title,body`);
-   2. new issues, each a piece of what an unmet goal still needs that no
+   2. new work items, each a piece of what an unmet goal still needs that no
       open issue covers;
    3. open issues with no milestone, only where they are small and on the
       subject of a candidate above.
@@ -68,12 +68,12 @@ Work through these steps in order; each one feeds the next.
    Every candidate carries its source: an issue number, or the goal it
    serves. Work that no goal and no issue calls for is not a candidate; a
    gap you notice goes under Open questions. An open issue the unit picks
-   is an existing item.
+   is an existing ticket.
 
 5. Go on with the candidates as "Next" below says.
 
 A milestone that has no issues yet, such as one just reached, is cut from
-its goals alone. Every candidate is then a new issue, from step 4.2.
+its goals alone. Every candidate is then a new work item, from step 4.2.
 
 An open issue of the milestone that the tree shows as landed is stale. It
 is reported and not offered, and it keeps the milestone open until the

@@ -7,9 +7,9 @@ session reads the same report. So where this session holds a fact that the
 plans need and the report lacks, add it to the report now, in the section it
 belongs to, before anything below.
 
-The owner's message names the report's path, one line per issue with its
-number, its title and its branch, and one line per kind of leftover with its
-count and its names. The issues of the report:
+The owner's message names the report's path, one line per work item with
+its number, its title and its branch, and one line per kind of leftover with
+its count and its names. The work items of the report:
 
 {{work_items}}
 
