@@ -112,11 +112,37 @@ proptest! {
             CallError::NotTaken { step: "build", option: option.clone(), value: value.clone() }
         );
     }
+
+    #[test]
+    fn repeated_options_and_unknown_words_are_refused(
+        (option, first, second) in prop_oneof![
+            (slug(), slug()).prop_map(|(a, b)| ("issue", a.to_text(), b.to_text())),
+            (slug(), slug()).prop_map(|(a, b)| ("reviewed", a.to_text(), b.to_text())),
+            (merge_style(), merge_style())
+                .prop_map(|(a, b)| ("merge-style", a.to_text(), b.to_text())),
+        ],
+        word in "[a-z-]{0,12}",
+    ) {
+        prop_assert_eq!(
+            parse_call(BUILD, &call(&[(option, &first), (option, &second)])).unwrap_err(),
+            CallError::Repeated { option: option.to_owned(), value: second.clone() }
+        );
+
+        prop_assume!(MergeStyle::parse(&word).is_none());
+        prop_assert_eq!(
+            parse_call(BUILD, &call(&[("issue", "a"), ("merge-style", &word)])).unwrap_err(),
+            CallError::BadValue {
+                option: "merge-style",
+                value: word.clone(),
+                choices: vec!["fast-forward", "squash", "merge-commit"],
+            }
+        );
+    }
 }
 
 #[test]
 fn wrong_calls_are_refused() {
-    let rows: [(&str, Result<(), CallError>, CallError); 4] = [
+    let rows: [(&str, Result<(), CallError>, CallError); 2] = [
         (
             "an entry-only step by name",
             parse_target::<TestStage>("issues").map(|_| ()),
@@ -126,26 +152,9 @@ fn wrong_calls_are_refused() {
             },
         ),
         (
-            "an option given twice",
-            parse_call(BUILD, &call(&[("issue", "a"), ("issue", "b")])).map(|_| ()),
-            CallError::Repeated {
-                option: "issue".to_owned(),
-                value: "b".to_owned(),
-            },
-        ),
-        (
             "a required option left out",
             parse_call(BUILD, &call(&[("merge-style", "squash")])).map(|_| ()),
             CallError::Missing { option: "issue" },
-        ),
-        (
-            "a word that is no merge style",
-            parse_call(BUILD, &call(&[("issue", "a"), ("merge-style", "rebase")])).map(|_| ()),
-            CallError::BadValue {
-                option: "merge-style",
-                value: "rebase".to_owned(),
-                choices: vec!["fast-forward", "squash", "merge-commit"],
-            },
         ),
     ];
     for (name, actual, expected) in rows {
