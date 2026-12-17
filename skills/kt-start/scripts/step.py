@@ -188,10 +188,11 @@ def stage_of(plan, branches, pulls, waiting):
 
 
 def in_flight(repo_state):
-    """Return one entry per work item in flight: each plan with its stage, each
+    """Return the entries of the work in flight: each plan with its stage, each
     seed report that no plan names, each open pull request that no plan
     names, and each unit that waits for its postmortem and has no plan
-    left."""
+    left. A read that failed, of the pull requests or of the waiting records,
+    gives one entry that says so."""
     units = {unit_of_plan(p) for p in repo_state.plans}
     heads = {p.get("Branch") for p in repo_state.plans}
     entries = [(p["file"],) + stage_of(p, repo_state.branches, repo_state.pulls,
@@ -488,8 +489,8 @@ def position(plan, repo_state):
 
 
 def resume_values(repo_state, run_state):
-    """Return the position and the next command of each work item in flight, as
-    the lines the session shows."""
+    """Return the position and the next command of each entry of the work in
+    flight, as the lines the session shows."""
     # `in_flight` gives the plans first, in their order, and then the entries
     # that no plan names: seed reports, pull requests, and units that wait for
     # their postmortem.

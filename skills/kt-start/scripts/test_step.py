@@ -234,8 +234,8 @@ class StageOfTest(unittest.TestCase):
             with self.subTest(name):
                 command = step.stage_of(p, [branch("a", "open", number=5, commits=2)],
                                         [{**pull(5, "a"), "checks": checks}], waiting)[1]
-                # The command names the stage's skill and the ticket first, and
-                # may add what the stage resumes at.
+                # The command names the stage's skill first, with the ticket,
+                # the slug or the unit, and may add what the stage resumes at.
                 self.assertEqual(command.split(",")[0], expected)
 
     def test_a_list_that_could_not_be_read_gives_an_unknown_stage(self):
