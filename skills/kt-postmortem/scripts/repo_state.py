@@ -16,8 +16,8 @@ the read itself. The read changes no file and writes nothing to git. It
 keeps the text that GitHub returns, such as branch names, as data that it
 never runs. The RepoState keeps the labelled values in `by_label`, a map
 from each label, such as `github`, to the list of the values under it. A
-value that the read cannot get reads `unknown (<reason>)`. The lists and maps of the read, such as the
-waiting units, are fields of their own.
+value that the read cannot get reads `unknown (<reason>)`. The lists and
+maps of the read, such as the waiting units, are fields of their own.
 """
 
 import json

@@ -1,10 +1,11 @@
 For each plan or item in flight, the repository state holds its plan's header
 lines, its branch, its pull request and the record `postmortem.md` of each
-unit folder, and the step script decided its stage. A plan that reads `Status: merged` and a seed
-report that reads `Status: planned` stay in their unit's folder, and are not
-in flight. A seed report that reads `Status: seeded` is in flight and waits
-for the plan stage. Read nothing more. The plan is the next stage's whole
-input, and this step does not read it again.
+unit folder, and the step script decided its stage. A plan that reads
+`Status: merged` and a seed report that reads `Status: planned` stay in their
+unit's folder, and are not in flight. A seed report that reads
+`Status: seeded` is in flight and waits for the plan stage. Read nothing
+more. The plan is the next stage's whole input, and this step does not read
+it again.
 
 Each issue in flight, with its position and its stage:
 

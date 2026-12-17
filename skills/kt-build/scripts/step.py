@@ -14,13 +14,13 @@ file of the unit. The run state is what a run keeps from call to call: the
 options that its calls gave, and what the script records after a step. `open`
 then prints the issues of the run in landing order, each with where its build
 starts, or a stop. Where the plans of the run name several units, it asks
-which one and keeps no run file. Every
-later call names the step that the last one ended with and the issue it is
-for, and prints that step. A step's text is put together from its templates,
-the files in `steps/`, and it ends with the command of each transition, each
-for the issue it leads to. A step whose guard fails for the issue, such as the question for
-the merge style of a plan that names one, is left out, and the command names
-the first enabled step after it.
+which one and keeps no run file. Every later call names the step that the
+last one ended with and the issue it is for, and prints that step. A step's
+text is put together from its templates, the files in `steps/`, and it ends
+with the command of each transition, each for the issue it leads to. A step
+whose guard fails for the issue, such as the question for the merge style of
+a plan that names one, is left out, and the command names the first enabled
+step after it.
 
 A call that cannot be printed, such as a step that no transition leads to,
 exits 2 with one line `kt-build: <reason>` on stderr and leaves the run file

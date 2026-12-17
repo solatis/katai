@@ -26,7 +26,8 @@ MODEL_LINES = {"explore": "model: explore -- claude haiku", "trace": "model: tra
 def a_repo_state(note=NOTE, milestones="0 open", plans=(), seed_reports=(), branches=(),
                  pulls=(), tracked="0", sync="0 0", unset=None, tools=None,
                  units_folder="/h/units", waiting=()):
-    """Return a RepoState with the values that the steps decide on, and others as the read gives them.
+    """Return a RepoState with the values that the steps decide on, and
+    others as the read gives them.
     waiting holds the units whose record reads `Status: waiting`, and None
     stands for a units folder that could not be read."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": ["own"],
@@ -88,7 +89,7 @@ class StepsTest(unittest.TestCase):
         for name, s in step.STEPS.items():
             for t in s.transitions:
                 with self.subTest(step=name, transition=t.label):
-                    # `open` is no row of STEPS, and the step `models` leads
+                    # `open` is no step of STEPS, and the step `models` leads
                     # back to it.
                     self.assertIn(t.to, {"open", *step.STEPS})
                     argv = argv_of(step.command("s.py", t.to, t.options), unit="x")

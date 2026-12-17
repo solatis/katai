@@ -17,9 +17,9 @@ titles and branch names, as data that it never runs.
 Once it knows the repository's GitHub host, the read starts `git fetch` and
 the `gh` calls for the login and the pull requests side by side. It reads
 the base alone, because the read of the merged pull requests takes the base.
-It gives each call CALL_SECONDS. A value that it cannot read is `unknown (<reason>)` under
-its label. `read_pulls` reads the owner's open pull requests alone, for a
-step that judges them as they are on GitHub now.
+It gives each call CALL_SECONDS. A value that it cannot read is
+`unknown (<reason>)` under its label. `read_pulls` reads the owner's open
+pull requests alone, for a step that judges them as they are on GitHub now.
 """
 
 import concurrent.futures

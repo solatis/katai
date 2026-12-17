@@ -407,10 +407,10 @@ def command(script, target, options):
 
 
 def transition_lines(step, repo_state, run_state, script):
-    """Return one line for each transition of a step that its option values
-    function offers, which is a transition whose function returns values and
-    not None. The line holds the transition's label and the command that
-    prints the step the transition leads to."""
+    """Return one line for each transition of a step whose option values
+    function returns a mapping. A function that returns None leaves its
+    transition out. The line holds the transition's label and the command
+    that prints the step the transition leads to."""
     lines = []
     for transition in step.transitions:
         values = transition.values(repo_state, run_state)

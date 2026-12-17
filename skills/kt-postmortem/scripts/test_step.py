@@ -82,8 +82,8 @@ def write_json(path, data):
 # Each row has a name and holds a RepoState and a run state. The run state is
 # what the run file holds besides the RepoState, such as the unit, and `open`
 # writes the run file to keep what it read. A row without `last_step` stands
-# for the first step of a run. The tests of the texts in test_texts.py render every step in
-# every row.
+# for the first step of a run. The tests of the texts in test_texts.py render
+# every step in every row.
 CONTEXTS = {
     "a unit without candidates": (a_repo_state(["u"]), {"unit": "u"}),
     "candidates without the owner's answer": (a_repo_state(["u"], {"u": "unanswered"}),

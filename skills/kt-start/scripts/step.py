@@ -927,7 +927,8 @@ def parse_args(argv):
     if target != "open" and target not in {t.to for s in STEPS.values() for t in s.transitions}:
         raise StepError("no step %s that a call names" % target)
     # The options are read from the transitions in `STEPS` that lead to the
-    # step, so that a step takes a new option by a change to its row alone.
+    # step, so that a step takes a new option by a change to those
+    # transitions alone.
     allowed = allowed_options(target)
     if len(rest) % 2 or not all(w.startswith("--") for w in rest[::2]):
         raise StepError("options come as `--<option> <value>` pairs")
