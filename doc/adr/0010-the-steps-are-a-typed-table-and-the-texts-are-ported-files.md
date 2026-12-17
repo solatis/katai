@@ -52,23 +52,24 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   prints `where.md`, then one of `ci-skill.md`, `ci-watch.md`,
   `ci-local.md` and `ci-unknown.md`, then `ci.md`.
 - **The table of steps is Rust**, one module per stage. A stage declares
-  its steps as one enum, and every step that an outcome leads to is a
+  its steps as one enum, and every step that a transition leads to is a
   value of that enum (owner, 2026-12-16). A command line and the log name
   a step by its text, and the program turns that text into the step where
   the text enters the program. A step has a name, a title, the function
-  that gives its parts for a situation, the values of its placeholders,
-  and its outcomes, each with the step it leads to and the options of its
-  command.
+  that gives its templates for a repository state, the values of its
+  placeholders, and its transitions, each with the step it leads to and the
+  options of its command.
   `katai step <stage> <step>` prints a step as before: the frame above the
-  first step of a run, the parts, and under "Next" the command of each
-  outcome
+  first step of a run, the templates, and under "Next" the command of each
+  transition
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 - **A fact has a type.** What a run read from the repository is a value of
   a Rust type, and what a session reports with an option of a command is
-  checked against the type of that option. The facts of a run are one map
-  from typed keys to values. A stage declares each key once, with its
-  name, its type and its scope, which is the run or the one step that the
-  call names (owner, 2026-12-16). No step searches a text for a fact.
+  checked against the type of that option. The run state is one map from
+  typed keys to values. A stage declares each key once, with its name, its
+  type and its scope, which is the run or the one step that the call names
+  (owner, 2026-12-16). No step searches a text for a value of the run
+  state.
 - **The build checks every text.** A text that names a value which its
   step does not give, and a part that the table names and that has no
   file, stop the build, where the first katai found both by a test. A test
@@ -159,13 +160,13 @@ command. The stages on the web make those three changes later.
   texts: a sentence that several stages follow stands in the frame of each.
 - A text per agent, or an agent named in a text. Rejected, as before.
 - The names of the steps as text, as the first katai had them, with a test
-  that every step an outcome leads to exists. Rejected by the owner: a
+  that every step a transition leads to exists. Rejected by the owner: a
   typo then shows in a test and not in the build.
-- One struct of facts per step, which would prove that a step's required
-  facts are present. Rejected by the owner: it needs about 60 types, and
-  the log would hold one shape of facts per step. With one map, the
-  server's check of a call's options, the events, the printed commands and
-  the web view handle one form for every stage.
+- One struct of run state per step, which would prove that a step's
+  required values are present. Rejected by the owner: it needs about 60
+  types, and the log would hold one shape of run state per step. With one
+  map, the server's check of a call's options, the events, the printed
+  commands and the web view handle one form for every stage.
 
 ## Consequences
 
@@ -187,12 +188,12 @@ command. The stages on the web make those three changes later.
 - The record of the first katai that each stage shares nothing with another
   ends for the code.
 - The program still trusts the session on how a step ended.
-- The compiler does not prove that a fact is present at a step, so each
-  read of a fact handles the case of a missing one.
+- The compiler does not prove that a value of the run state is present at
+  a step, so each read of a value handles the case of a missing one.
 - The keys of one stage must have different names, because the run keeps
-  each fact under its key's name. A read through a key of the wrong type
-  stops the program. Nothing checks the names yet. The events that store a
-  run's facts read them back by name, and they bring the check when they
+  each value under its key's name. A read through a key of the wrong type
+  stops the program. Nothing checks the names yet. The events that store
+  the run state read it back by name, and they bring the check when they
   are built.
 - A capability that the table of an adapter gets wrong prints a part to a
   session that cannot follow it. The part on the handover still tells the
