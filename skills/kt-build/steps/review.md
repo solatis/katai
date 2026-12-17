@@ -3,7 +3,7 @@ one after another, in landing order, bottom of a stack first, because a fix
 on a parent restacks its children, and a child shown before its parent is
 approved may be shown on a head that will not merge.
 
-The pull request of {{issue}} as GitHub shows it now: {{pull}}.
+The pull request of {{work_item}} as GitHub shows it now: {{pull}}.
 
 Other reviewers. Read the review comments and change requests of other
 people on the pull request, leaving out bots, before each review of it:
@@ -40,9 +40,10 @@ over its base:
 - Last in the body, a section "Not acted on", which holds what the checks
   left for the owner to overrule, as "What the review shows" in
   `{{standards}}/checks.md` lists it, from the six files of the checks in
-  {{checks_folder}}, `{{issue}}-build-attack.md`, `{{issue}}-audit-code.md`,
-  `{{issue}}-audit-tests.md`, `{{issue}}-read-1.md`, `{{issue}}-read-2.md`
-  and `{{issue}}-audit.md`, and from a run of the step check of `checks.md`,
+  {{checks_folder}}, `{{work_item}}-build-attack.md`,
+  `{{work_item}}-audit-code.md`, `{{work_item}}-audit-tests.md`,
+  `{{work_item}}-read-1.md`, `{{work_item}}-read-2.md` and
+  `{{work_item}}-audit.md`, and from a run of the step check of `checks.md`,
   step 1, at the pushed head. A declined finding whose line in its check's
   file reads `owner, <date>` is shown as settled by the owner, with the
   date, and not as one to overrule. A file that does not exist is named as

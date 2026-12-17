@@ -26,8 +26,8 @@ class StepTextsTest(unittest.TestCase):
 
     def test_every_step_fills_in_every_context(self):
         for context, (repo_state, run_state) in CONTEXTS.items():
-            run_state = {**run_state, "issues": "all"}
-            # A step that the issue has no use for is never printed for it,
+            run_state = {**run_state, "selection": "all"}
+            # A step that the work item has no use for is never printed for it,
             # and `checked_ready` refuses the step `handover` in a run without
             # a unit.
             names = {step.first_enabled(n, repo_state, run_state) for n in step.STEPS}
@@ -42,7 +42,7 @@ class StepTextsTest(unittest.TestCase):
         # The frame prints above the first step and is no template of a step.
         used = {"frame"}
         for repo_state, run_state in CONTEXTS.values():
-            run_state = {**run_state, "issues": "all"}
+            run_state = {**run_state, "selection": "all"}
             for name, s in step.STEPS.items():
                 if step.first_enabled(name, repo_state, run_state) == name:
                     used |= set(s.templates(repo_state, run_state))

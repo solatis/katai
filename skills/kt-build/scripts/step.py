@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Print one step of the build stage of katai per call.
 
-    step.py open [--issues WORDS] [--unit SLUG]
-    step.py <step> --issue SLUG --unit SLUG [--merge-style STYLE]
+    step.py open [--selection WORDS] [--unit SLUG]
+    step.py <step> --work-item SLUG --unit SLUG [--merge-style STYLE]
 
 The stage's definition, STEPS, is a state machine: it maps each step to the
 definition of that step, a StepDefinition, which holds the templates of its
@@ -12,15 +12,15 @@ of the script is the step engine, which answers a call from the definition.
 `open` reads the repository state and keeps it, with the run state, in a run
 file of the unit. The run state is what a run keeps from call to call: the
 options that its calls gave, and what the script records after a step. `open`
-then prints the issues of the run in landing order, each with where its build
-starts, or a stop. Where the plans of the run name several units, it asks
-which one and keeps no run file. Every later call names the step that the
-last one ended with and the issue it is for, and prints that step. A step's
-text is put together from its templates, the files in `steps/`, and it ends
-with the command of each transition, each for the issue it leads to. A step
-whose guard fails for the issue, such as the question for the merge style of
-a plan that names one, is left out, and the command names the first enabled
-step after it.
+then prints the work items of the run in landing order, each with where its
+build starts, or a stop. Where the plans of the run name several units, it asks
+which one and keeps no run file. Every later call names the step that the last
+one ended with and the work item it is for, and prints that step. A step's text
+is put together from its templates, the files in `steps/`, and it ends with the
+command of each transition, each for the work item it leads to. A step whose
+guard fails for the work item, such as the question for the merge style of a
+plan that names one, is left out, and the command names the first enabled step
+after it.
 
 A call that cannot be printed, such as a step that no transition leads to,
 exits 2 with one line `kt-build: <reason>` on stderr and leaves the run file
@@ -68,7 +68,7 @@ PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")
 # The steps that print without the frame.
 FRAMELESS = ("stop",)
 # The steps that only `open` reaches, so that no call may name them.
-INTERNAL_STEPS = ("stop", "issues")
+INTERNAL_STEPS = ("stop", "work-items")
 # The two reviews of a pull request: the step `how-it-works` follows one input
 # through its code, and then the step `review` walks its diff.
 REVIEW_STEPS = ("how-it-works", "review")
@@ -81,18 +81,18 @@ FRESH_STEPS = REVIEW_STEPS + ("message",)
 # slug after this prefix. The release picks of the github skill name theirs
 # `<n>-<release>`, and a slug such as `42-hotfix` could meet such a name.
 WORKTREE_PREFIX = "unit-"
-# Where the build of an issue starts. BRANCH and CI name the issue's first
-# step. REVIEW is the start of an issue whose pull request waits for its
-# reviews, and its first step is `how-it-works`, which comes before the step
-# `review`. HALTED, MERGED and PAST say why the issue has no step. PAST is the
-# start of an issue whose plan reads `reviewed`.
+# Where the build of a work item starts. BRANCH and CI name the work item's
+# first step. REVIEW is the start of a work item whose pull request waits for
+# its reviews, and its first step is `how-it-works`, which comes before the step
+# `review`. HALTED, MERGED and PAST say why the work item has no step. PAST is
+# the start of a work item whose plan reads `reviewed`.
 BRANCH, CI, REVIEW, HALTED, MERGED, PAST = "branch", "ci", "review", "halted", "merged", "past"
 # The plan's `Status:` once the owner approved the plans, which the plan
 # stage writes, and once the owner approved the build review of its pull
 # request, which this stage writes.
 APPROVED_STATUS, REVIEWED_STATUS = "approved", "reviewed"
 Start = namedtuple("Start", "at reason")
-# Every issue whose build ran or runs in this stage gets a review, bottom of
+# Every work item whose build ran or runs in this stage gets a review, bottom of
 # a stack first.
 REVIEWED = (BRANCH, CI, REVIEW)
 # The words of GitHub for checks whose runs are still going, and for checks
@@ -110,20 +110,21 @@ class StepError(Exception):
 
 
 # One option of the command of a transition. A value of None stands for one
-# that the run fills in, such as the issue's slug, or one that the session
+# that the run fills in, such as the work item's slug, or one that the session
 # fills in, which `command` prints as `<name>`. An optional option may be left
 # out.
 Option = namedtuple("Option", "name value optional")
 # One way a step can end: `label` is the text that the session matches against
 # how the step ended, `to` the step it leads to or `open`, `options` the
-# options of its command, and `issue` the function that names the issue the
-# command is for. A transition whose function names no issue is not printed.
-StepTransition = namedtuple("StepTransition", "label to options issue")
+# options of its command, and `work_item_of` the function that names the work
+# item the command is for. A transition whose function names no work item is
+# not printed.
+StepTransition = namedtuple("StepTransition", "label to options work_item_of")
 # The definition of one step of the stage's definition: `title` is its title,
 # `templates` the function that gives the names of the templates of its text in
 # order, `template_values` the function that gives the value of each
 # placeholder in them, `transitions` its transitions, and `guard` the function
-# that says whether the step is part of the run for the issue, or None for a
+# that says whether the step is part of the run for the work item, or None for a
 # step that always is. A step without transitions ends the stage's turn.
 StepDefinition = namedtuple("StepDefinition",
                             "title templates template_values transitions guard")
@@ -191,20 +192,20 @@ def keep_unit_versions(repo_state, run_state, target):
     return unit_versions.keep_versions(folder, STAGE, target)
 
 
-def item_of(plan):
-    """Return the item of a plan without the word `existing`, or None."""
-    item = (plan.get("Ticket") or "none").replace(" existing", "")
-    return None if item == "none" else item
+def ticket_of(plan):
+    """Return the ticket of a plan without the word `existing`, or None."""
+    ticket = (plan.get("Ticket") or "none").replace(" existing", "")
+    return None if ticket == "none" else ticket
 
 
 # ---------------------------------------------------------------------------
-# The issues of the run
+# The work items of the run
 # ---------------------------------------------------------------------------
 
 def named_by(plan, words):
-    """Return whether one of the owner's words names the plan: its item, its
+    """Return whether one of the owner's words names the plan: its ticket, its
     branch, its slug or its unit."""
-    names = {item_of(plan), plan.get("Branch"), slug_of(plan), unit_of_plan(plan)} - {None}
+    names = {ticket_of(plan), plan.get("Branch"), slug_of(plan), unit_of_plan(plan)} - {None}
     return any(w in names for w in words)
 
 
@@ -213,10 +214,10 @@ def run_plans(repo_state, run_state):
     the reviewed plans. The word `all` takes every plan, and other words take
     the plans they name. Where the call names a unit, only that unit's plans
     stay."""
-    words = [w for w in re.split(r"[\s,]+", run_state.get("issues", "")) if w]
+    words = [w for w in re.split(r"[\s,]+", run_state.get("selection", "")) if w]
     if not words:
-        # A reviewed plan stays in the run, so that its issue is listed as past
-        # the build and a later call for it is an issue of the run.
+        # A reviewed plan stays in the run, so that its work item is listed as
+        # past the build and a later call for it is a work item of the run.
         plans = [p for p in repo_state.plans
                  if p.get("Status") in (APPROVED_STATUS, REVIEWED_STATUS)]
     elif "all" in words:
@@ -237,8 +238,8 @@ def landing_order(plans):
     ordered, placed = [], set()
     while True:
         # A base that no plan of the run has counts as landed in the order,
-        # so an issue stacked on a branch that is already pushed orders like
-        # an issue on the base. `start_of` asks that such a branch is in this
+        # so a work item stacked on a branch that is already pushed orders like
+        # a work item on the base. `start_of` asks that such a branch is in this
         # clone.
         ready = [p for p in plans if p["file"] not in placed
                  and (p.get("Base") not in by_branch
@@ -284,7 +285,7 @@ def worktree_of(repo_state, run_state):
 
 
 def start_of(plan, repo_state, worktree, run_branches=()):
-    """Return where the build of the plan's issue starts, with the reason
+    """Return where the build of the plan's work item starts, with the reason
     where it does not start. worktree is the folder of the unit's build, and
     run_branches are the branches of the run's plans, which the run may cut
     before this one."""
@@ -308,7 +309,7 @@ def start_of(plan, repo_state, worktree, run_branches=()):
     if plan.get("Status") not in (APPROVED_STATUS, REVIEWED_STATUS):
         return Start(HALTED, "the plan is not approved")
     # A branch that a second plan names is a stop before anything of the
-    # branch is read, because no step can tell the two issues apart.
+    # branch is read, because no step can tell the two work items apart.
     if sum(1 for p in repo_state.plans if p.get("Branch") == name) > 1:
         return Start(HALTED, "two plans name the branch %s; the owner decides" % name)
     if repo_state.branches is None or repo_state.pulls is None:
@@ -362,7 +363,7 @@ def start_of(plan, repo_state, worktree, run_branches=()):
     return Start(BRANCH, "no branch yet")
 
 
-def issues_of(repo_state, run_state):
+def work_items_of(repo_state, run_state):
     """Return (each plan of the run in landing order with its start, the
     plans whose bases lead back to themselves)."""
     ordered, cycles = landing_order(run_plans(repo_state, run_state))
@@ -371,46 +372,46 @@ def issues_of(repo_state, run_state):
     return [(p, start_of(p, repo_state, worktree, branches)) for p in ordered], cycles
 
 
-def plan_of_issue(repo_state, run_state):
-    """Return the plan of the issue the call is for, or None."""
-    return next((p for p in repo_state.plans if slug_of(p) == run_state.get("issue")), None)
+def plan_of_work_item(repo_state, run_state):
+    """Return the plan of the work item the call is for, or None."""
+    return next((p for p in repo_state.plans if slug_of(p) == run_state.get("work_item")), None)
 
 
 # ---------------------------------------------------------------------------
-# The issue each transition is for
+# The work item each transition is for
 # ---------------------------------------------------------------------------
 
 def current(repo_state, run_state):
-    return run_state.get("issue")
+    return run_state.get("work_item")
 
 
-def built_key(issue):
+def built_key(work_item):
     """Return the key of the run state that says the run reached the CI of the
-    issue's pushed head."""
-    return "built_" + issue
+    work item's pushed head."""
+    return "built_" + work_item
 
 
 def starts_of(repo_state, run_state):
-    """Return each issue of the run in landing order with where its build
+    """Return each work item of the run in landing order with where its build
     started, as `open` recorded it, or as the repository state gives it before
-    `open` records it. An issue whose CI this run reached counts at REVIEW,
+    `open` records it. A work item whose CI this run reached counts at REVIEW,
     because nothing of it is left to build, and its pull request waits for its
     reviews."""
     # The starts are recorded at `open`, because a review writes the pull
-    # requests of a fresh read into the run file, and an issue that this run
+    # requests of a fresh read into the run file, and a work item that this run
     # pushed would then start at its review or stop on a head that no check
     # has reached yet.
     if "starts" in run_state:
         recorded = [tuple(e.split(":", 1)) for e in run_state["starts"].split(",") if e]
     else:
-        issues, _ = issues_of(repo_state, run_state)
-        recorded = [(slug_of(p), s.at) for p, s in issues]
-    # Say the run built issues a and b, and the owner asks for changes on a's
-    # review. The redirect leads to a's CI, and b's recorded start still
-    # reads `branch`, or `ci` where b's pull request was open at `open`.
-    # Counted at either, b would be built or watched again. A head of b that
-    # ends red later is handled by the CI watch, as the step `ci` says, and
-    # the next `open` starts b at its CI again.
+        work_items, _ = work_items_of(repo_state, run_state)
+        recorded = [(slug_of(p), s.at) for p, s in work_items]
+    # Say the run built work items a and b, and the owner asks for changes on
+    # a's review. The redirect leads to a's CI, and b's recorded start still
+    # reads `branch`, or `ci` where b's pull request was open at `open`. Counted
+    # at either, b would be built or watched again. A head of b that ends red
+    # later is handled by the CI watch, as the step `ci` says, and the next
+    # `open` starts b at its CI again.
     return [(slug, REVIEW if at in (BRANCH, CI) and run_state.get(built_key(slug)) else at)
             for slug, at in recorded]
 
@@ -421,71 +422,72 @@ def recorded_starts(repo_state, run_state):
 
 
 def first_at(*starts):
-    """Return a function that names the first issue of the run whose build
+    """Return a function that names the first work item of the run whose build
     starts at one of starts."""
-    def name_issue(repo_state, run_state):
+    def name_work_item(repo_state, run_state):
         return next((slug for slug, at in starts_of(repo_state, run_state)
                      if at in starts), None)
-    return name_issue
+    return name_work_item
 
 
 def after_current(*starts):
-    """Return a function that names the first issue after the current one,
+    """Return a function that names the first work item after the current one,
     in landing order, whose build starts at one of starts."""
-    def name_issue(repo_state, run_state):
+    def name_work_item(repo_state, run_state):
         entries = starts_of(repo_state, run_state)
         slugs = [slug for slug, _ in entries]
-        at = slugs.index(run_state["issue"]) + 1 if run_state.get("issue") in slugs else 0
+        at = slugs.index(run_state["work_item"]) + 1 if run_state.get("work_item") in slugs else 0
         return next((slug for slug, s in entries[at:] if s in starts), None)
-    return name_issue
+    return name_work_item
 
 
 def to_build(at, name_among):
-    """Return a function that names the issue that name_among names among
-    the issues still to build, those at the commits or at their CI, where
-    that issue starts at `at`."""
-    def name_issue(repo_state, run_state):
+    """Return a function that names the work item that name_among names among
+    the work items still to build, those at the commits or at their CI, where
+    that work item starts at `at`."""
+    def name_work_item(repo_state, run_state):
         slug = name_among(BRANCH, CI)(repo_state, run_state)
         return slug if slug and dict(starts_of(repo_state, run_state))[slug] == at else None
-    return name_issue
+    return name_work_item
 
 
-def last_review_key(issue):
+def last_review_key(work_item):
     """Return the key of the run state that holds the review the run showed
-    last for the issue."""
-    return "last_review_" + issue
+    last for the work item."""
+    return "last_review_" + work_item
 
 
 def review_after_ci(repo_state, run_state):
-    """Return the issue whose head the step `ci` goes on to show for review:
-    none while an issue is left to build, the current one where the run
+    """Return the work item whose head the step `ci` goes on to show for review:
+    none while a work item is left to build, the current one where the run
     showed it a review already, as after a redirect, and else the first to
     review."""
     if after_current(BRANCH, CI)(repo_state, run_state):
         return None
-    if run_state.get(last_review_key(run_state["issue"])):
-        return run_state["issue"]
+    if run_state.get(last_review_key(run_state["work_item"])):
+        return run_state["work_item"]
     return first_at(*REVIEWED)(repo_state, run_state)
 
 
-def back_to(review, name_issue):
-    """Return a function that names the issue that name_issue names, where the
-    review the run showed that issue last is the step that review names."""
+def back_to(review, name_work_item):
+    """Return a function that names the work item that name_work_item names,
+    where the review the run showed that work item last is the step that
+    review names."""
     def name_if_shown(repo_state, run_state):
-        issue = name_issue(repo_state, run_state)
-        # An issue that the run has shown no review gets "How it works"
+        work_item = name_work_item(repo_state, run_state)
+        # A work item that the run has shown no review gets "How it works"
         # first, because its guided review goes out only after the owner
         # approved "How it works".
-        shown = run_state.get(last_review_key(issue or ""), "how-it-works")
-        return issue if issue and shown == review else None
+        shown = run_state.get(last_review_key(work_item or ""), "how-it-works")
+        return work_item if work_item and shown == review else None
     return name_if_shown
 
 
-def when_none(blocker, name_issue):
-    """Return a function that names the issue name_issue names, where blocker
-    names none."""
+def when_none(blocker, name_work_item):
+    """Return a function that names the work item name_work_item names, where
+    blocker names none."""
     return lambda repo_state, run_state: (
-        None if blocker(repo_state, run_state) else name_issue(repo_state, run_state))
+        None if blocker(repo_state, run_state) else name_work_item(repo_state, run_state))
 
 
 def unit_of_run(repo_state, run_state):
@@ -507,17 +509,17 @@ def units_to_ask(repo_state, run_state):
     return "-" if asks_unit(repo_state, run_state) else None
 
 
-def first_past_issue_when_all_past_or_merged(repo_state, run_state):
-    """Return the first issue of the run that starts at `past`, where every
-    issue of the run starts at `past` or merged outside the stages, or
+def first_past_work_item_when_all_past_or_merged(repo_state, run_state):
+    """Return the first work item of the run that starts at `past`, where every
+    work item of the run starts at `past` or merged outside the stages, or
     None."""
     starts = starts_of(repo_state, run_state)
-    # The message is for a past issue, because the step `message` checks out
-    # the branch of its issue, and the branch of a merged pull request may be
-    # deleted from this clone.
+    # The message is for a past work item, because the step `message` checks out
+    # the branch of its work item, and the branch of a merged pull request may
+    # be deleted from this clone.
     past = [slug for slug, at in starts if at == PAST]
-    # A run of merged issues alone gives None and ends at the list of issues,
-    # which names the command of each.
+    # A run of merged work items alone gives None and ends at the list of work
+    # items, which names the command of each.
     return past[0] if past and all(at in (PAST, MERGED) for _, at in starts) else None
 
 
@@ -527,7 +529,7 @@ def plans_to_merge(repo_state, run_state):
     pull request merged outside the stages."""
     unit = unit_of_run(repo_state, run_state)
     # For a pull request that merged outside the stages, the merge closes its
-    # item and marks its plan merged, whatever the plan's status, so such a
+    # ticket and marks its plan merged, whatever the plan's status, so such a
     # plan does not hold back the unit.
     # Where the branches could not be read, no plan counts as merged, so a
     # plan that merged holds back the unit, because nothing shows its merge.
@@ -562,15 +564,15 @@ def merge_holds(repo_state, run_state):
             for p in plans_to_merge(repo_state, run_state) if merge_hold(p, repo_state)]
 
 
-def issue_when_unit_ready(repo_state, run_state):
-    """Return the issue of the call where the run's unit is ready for the
+def work_item_when_unit_ready(repo_state, run_state):
+    """Return the work item of the call where the run's unit is ready for the
     merge, as `merge_hold` judges each plan that the merge lands, or None."""
     plans = plans_to_merge(repo_state, run_state)
     # A unit with no plan left to merge has nothing to hand over. The
-    # transition is for the call's own issue, which every call after `open`
+    # transition is for the call's own work item, which every call after `open`
     # names, as `parse_args` requires.
     if plans and not merge_holds(repo_state, run_state):
-        return run_state.get("issue")
+        return run_state.get("work_item")
     return None
 
 
@@ -602,41 +604,41 @@ def fixed_templates(*names):
 
 
 def merge_style_of(repo_state, run_state):
-    """Return the merge style of the issue: its plan's line, or the owner's
+    """Return the merge style of the work item: its plan's line, or the owner's
     answer in this run, or None."""
-    plan = plan_of_issue(repo_state, run_state) or {}
+    plan = plan_of_work_item(repo_state, run_state) or {}
     return plan.get("Merge style") or run_state.get(
-        merge_style_key(run_state.get("issue") or ""))
+        merge_style_key(run_state.get("work_item") or ""))
 
 
-def merge_style_key(issue):
+def merge_style_key(work_item):
     """Return the key of the run state that holds the owner's merge style for
-    the issue."""
-    return "merge_style_" + issue
+    the work item."""
+    return "merge_style_" + work_item
 
 
 def lacks_merge_style(repo_state, run_state):
-    """Return whether the issue's plan has no `Merge style:` line and the
+    """Return whether the work item's plan has no `Merge style:` line and the
     owner has not answered it in this run."""
     return not merge_style_of(repo_state, run_state)
 
 
-def issues_templates(repo_state, run_state):
-    """Return the templates of the step that lists the issues, with the
+def work_items_templates(repo_state, run_state):
+    """Return the templates of the step that lists the work items, with the
     question which unit where the plans of the run name more than one."""
-    return ["issues"] + (["issues-units"] if asks_unit(repo_state, run_state) else [])
+    return ["work-items"] + (["work-items-units"] if asks_unit(repo_state, run_state) else [])
 
 
 def on_base(repo_state, run_state):
-    """Return whether the issue's plan stacks on no other branch."""
-    plan = plan_of_issue(repo_state, run_state) or {}
+    """Return whether the work item's plan stacks on no other branch."""
+    plan = plan_of_work_item(repo_state, run_state) or {}
     return plan.get("Base") == labelled(repo_state, "base")
 
 
 def base_ref(repo_state, run_state):
-    """Return the ref the issue's branch is cut from and counted against:
+    """Return the ref the work item's branch is cut from and counted against:
     origin's base, or the branch it stacks on."""
-    plan = plan_of_issue(repo_state, run_state) or {}
+    plan = plan_of_work_item(repo_state, run_state) or {}
     return "origin/" + labelled(repo_state, "base") if on_base(repo_state, run_state) else \
         (plan.get("Base") or "<base>")
 
@@ -653,7 +655,7 @@ def ci_templates(repo_state, run_state):
     ci = labelled(repo_state, "ci")
     # The plan's `Steps:` line is asked before the repository's CI, because a
     # skill that takes the step also knows a CI that the files do not show.
-    if ci_skill(plan_of_issue(repo_state, run_state) or {}):
+    if ci_skill(plan_of_work_item(repo_state, run_state) or {}):
         way = "ci-skill"
     elif ci == "none":
         way = "ci-local"
@@ -702,27 +704,28 @@ def frame_values(repo_state, run_state):
             "owner": labelled(repo_state, "owner")}
 
 
-def issue_line(plan, start):
-    """Return the line of one issue: its slug, its branch and base, its item,
-    and where its build starts."""
-    return "%s: branch %s on %s, item %s; %s (%s)" % (
-        slug_of(plan), plan.get("Branch"), plan.get("Base"), item_of(plan) or "none",
+def work_item_line(plan, start):
+    """Return the line of one work item: its slug, its branch and base, its
+    ticket, and where its build starts."""
+    return "%s: branch %s on %s, ticket %s; %s (%s)" % (
+        slug_of(plan), plan.get("Branch"), plan.get("Base"), ticket_of(plan) or "none",
         {BRANCH: "starts at the commits", CI: "starts at the CI of its head",
          REVIEW: "starts at its review", HALTED: "stops", MERGED: "merged",
          PAST: "past the build"}[start.at],
         start.reason)
 
 
-def issues_values(repo_state, run_state):
-    """Return one line per issue of the run, in landing order, with where it
+def work_items_values(repo_state, run_state):
+    """Return one line per work item of the run, in landing order, with where it
     starts or why it does not, the count of changed tracked files, and the
     units of the run, which the question which unit lists."""
-    issues, cycles = issues_of(repo_state, run_state)
-    lines = [issue_line(p, s) for p, s in issues]
+    work_items, cycles = work_items_of(repo_state, run_state)
+    lines = [work_item_line(p, s) for p, s in work_items]
     lines += ["%s: stops, because its `Base:` leads back to its own branch" % slug_of(p)
               for p in cycles]
     units = sorted({unit_of_plan(p) for p in run_plans(repo_state, run_state)})
-    return {"issues": bullets(lines), "tracked_changes": labelled(repo_state, "tracked changes"),
+    return {"work_items": bullets(lines),
+            "tracked_changes": labelled(repo_state, "tracked changes"),
             "units": ", ".join(units)}
 
 
@@ -735,17 +738,17 @@ def main_checkout(repo_state):
     return linked[:-1] if linked else value.rpartition(" (main)")[0]
 
 
-def issue_values(repo_state, run_state):
-    """Return the values that the steps of an issue name: its plan and its
+def work_item_values(repo_state, run_state):
+    """Return the values that the steps of a work item name: its plan and its
     header lines, its branch and base, the folders, the checks' inputs, the
     skills of its steps and the pull requests."""
-    plan = plan_of_issue(repo_state, run_state) or {}
-    slug = run_state.get("issue") or "<issue>"
+    plan = plan_of_work_item(repo_state, run_state) or {}
+    slug = run_state.get("work_item") or "<work-item>"
     folder = unit_folder(repo_state, unit_of_run(repo_state, run_state))
     pr_step = PULL_REQUEST_STEP.search(plan.get("Steps") or "")
     pull = pull_of(plan.get("Branch"), repo_state)
     return {
-        "issue": slug,
+        "work_item": slug,
         "worktree": worktree_of(repo_state, run_state) or "<worktree>",
         "plan": os.path.join(folder, slug + PLAN_SUFFIX),
         "unit_folder": folder,
@@ -776,9 +779,9 @@ def issue_values(repo_state, run_state):
 
 
 def message_values(repo_state, run_state):
-    """Return the issues of the run, the owner's open pull requests as GitHub
-    shows them now, and the plans of the unit that hold its merge back, each
-    with its reason."""
+    """Return the work items of the run, the owner's open pull requests as
+    GitHub shows them now, and the plans of the unit that hold its merge back,
+    each with its reason."""
     pulls = ["#%s %s onto %s, head %s, checks %s, review %s" % (
         p["number"], p["head"], p["base"], p["sha"], p["checks"], p["review"])
         for p in repo_state.pulls or []]
@@ -786,7 +789,7 @@ def message_values(repo_state, run_state):
     held = merge_holds(repo_state, run_state)
     # "none" says that no plan holds the merge back, so the unit is ready,
     # and the message then leads to the handover.
-    return {**issues_values(repo_state, run_state), "pulls": bullets(pulls),
+    return {**work_items_values(repo_state, run_state), "pulls": bullets(pulls),
             "held_back": bullets(held) if plans else "every plan of the unit merged"}
 
 
@@ -860,17 +863,17 @@ def handover_values(repo_state, run_state):
 
 UNIT = Option("unit", value=None, optional=False)
 # When the owner is asked which unit, the command back to `open` carries the
-# owner's words for the issues, so that the unit narrows the run the owner
+# owner's words for the work items, so that the unit narrows the run the owner
 # named.
-KEEP_ISSUES = Option("issues", value=None, optional=True)
-ISSUE = Option("issue", value=None, optional=False)
+KEEP_SELECTION = Option("selection", value=None, optional=True)
+WORK_ITEM = Option("work-item", value=None, optional=False)
 MERGE_STYLE = Option("merge-style", value=None, optional=False)
-# The issue whose review the owner approved, which the call marks reviewed.
-REVIEWED_ISSUE = Option("reviewed", value=None, optional=False)
+# The work item whose review the owner approved, which the call marks reviewed.
+REVIEWED_WORK_ITEM = Option("reviewed", value=None, optional=False)
 
 
-def to(step, label, issue=current, options=(ISSUE,)):
-    return StepTransition(label, step, options, issue)
+def to(step, label, work_item_of=current, options=(WORK_ITEM,)):
+    return StepTransition(label, step, options, work_item_of)
 
 
 # The definitions stand in the order the stage runs them, which `first_enabled`
@@ -878,53 +881,55 @@ def to(step, label, issue=current, options=(ISSUE,)):
 STEPS = {
     "stop": StepDefinition("the stage cannot run here", fixed_templates("stop"), stop_values,
                            (), None),
-    "issues": StepDefinition("the issues of this run", issues_templates, issues_values, (
-        StepTransition("the owner named the unit", "open", (UNIT, KEEP_ISSUES), units_to_ask),
-        to("merge-style", "the first issue to build starts at the commits",
+    "work-items": StepDefinition("the work items of this run", work_items_templates,
+                                 work_items_values, (
+        StepTransition("the owner named the unit", "open", (UNIT, KEEP_SELECTION), units_to_ask),
+        to("merge-style", "the first work item to build starts at the commits",
            to_build(BRANCH, first_at)),
-        to("ci", "the first issue to build has an open pull request whose runs are going or "
+        to("ci", "the first work item to build has an open pull request whose runs are going or "
                  "ended red", to_build(CI, first_at)),
-        to("how-it-works", "no issue is to build, and an open pull request waits for its review",
+        to("how-it-works", "no work item is to build, and an open pull request waits for its "
+                           "review",
            when_none(first_at(BRANCH, CI), first_at(REVIEW))),
-        to("message", "every issue of the run is past the build or merged",
-           first_past_issue_when_all_past_or_merged),
+        to("message", "every work item of the run is past the build or merged",
+           first_past_work_item_when_all_past_or_merged),
     ), None),
     "merge-style": StepDefinition("ask the merge style",
                                   fixed_templates("where", "merge-style", "facts"),
-                                  issue_values, (
-        to("branch", "the owner answered the merge style", options=(ISSUE, MERGE_STYLE)),
+                                  work_item_values, (
+        to("branch", "the owner answered the merge style", options=(WORK_ITEM, MERGE_STYLE)),
     ), lacks_merge_style),
     "branch": StepDefinition("cut the branch", fixed_templates("where", "branch"),
-                             issue_values, (
+                             work_item_values, (
         to("commits", "the branch is cut"),
     ), None),
     "commits": StepDefinition("land the plan's commits", fixed_templates("where", "commits"),
-                              issue_values, (
+                              work_item_values, (
         to("checks", "the plan's last commit landed"),
     ), None),
     "checks": StepDefinition("check the change", fixed_templates("where", "checks"),
-                             issue_values, (
+                             work_item_values, (
         to("push", "every check ran and each finding is closed"),
     ), None),
     "push": StepDefinition("push and open the pull request",
-                           fixed_templates("where", "push", "handing"), issue_values, (
+                           fixed_templates("where", "push", "handing"), work_item_values, (
         to("ci", "the pull request is open"),
     ), None),
-    "ci": StepDefinition("check the pushed head", ci_templates, issue_values, (
-        to("merge-style", "the next issue to build starts at the commits",
+    "ci": StepDefinition("check the pushed head", ci_templates, work_item_values, (
+        to("merge-style", "the next work item to build starts at the commits",
            to_build(BRANCH, after_current)),
-        to("ci", "the next issue to build has an open pull request whose runs are going or "
+        to("ci", "the next work item to build has an open pull request whose runs are going or "
                  "ended red", to_build(CI, after_current)),
-        to("how-it-works", "no issue is left to build, and a pull request waits for How it works",
-           back_to("how-it-works", review_after_ci)),
-        to("review", "no issue is left to build, and a pull request waits for its guided review",
-           back_to("review", review_after_ci)),
+        to("how-it-works", "no work item is left to build, and a pull request waits for How it "
+                           "works", back_to("how-it-works", review_after_ci)),
+        to("review", "no work item is left to build, and a pull request waits for its guided "
+                     "review", back_to("review", review_after_ci)),
     ), None),
     # "How it works" and the owner's answer to it come before the step
     # `review`, because the guided review goes out only after the owner
     # approved "How it works".
     "how-it-works": StepDefinition("show how the pull request works",
-                                   fixed_templates("where", "how-it-works"), issue_values, (
+                                   fixed_templates("where", "how-it-works"), work_item_values, (
         # The session may also read the owner's answer back from the review
         # channel, where an earlier session showed "How it works".
         to("how-it-works-answer", "the owner answered How it works, now or in an earlier "
@@ -932,39 +937,39 @@ STEPS = {
     ), None),
     "how-it-works-answer": StepDefinition("the owner's answer to How it works",
                                           fixed_templates("where", "how-it-works-answer"),
-                                          issue_values, (
+                                          work_item_values, (
         to("review", "approved"),
         to("how-it-works", "the owner asked for changes to the text of How it works"),
         to("redirect", "the owner asked for changes to the code"),
         to("rule-change", "the owner wrote that a rule changes now"),
     ), None),
     "review": StepDefinition("show the head for review", fixed_templates("where", "review"),
-                             issue_values, (
+                             work_item_values, (
         to("answer", "the owner answered the review"),
     ), None),
     "answer": StepDefinition("the owner's answer", fixed_templates("where", "answer"),
-                             issue_values, (
+                             work_item_values, (
         # The next pull request opens its reviews with "How it works", also
         # where the run showed it a review before, because the remarks of an
         # approval may change the branch it stacks on, and its branch is then
         # rebased onto that new head.
         to("how-it-works", "approved, and the next pull request waits for its review",
-           after_current(*REVIEWED), options=(ISSUE, REVIEWED_ISSUE)),
+           after_current(*REVIEWED), options=(WORK_ITEM, REVIEWED_WORK_ITEM)),
         to("message", "approved, and no pull request waits for its review",
-           when_none(after_current(*REVIEWED), current), options=(ISSUE, REVIEWED_ISSUE)),
+           when_none(after_current(*REVIEWED), current), options=(WORK_ITEM, REVIEWED_WORK_ITEM)),
         to("redirect", "the owner asked for changes"),
         to("rule-change", "the owner wrote that a rule changes now"),
     ), None),
     "redirect": StepDefinition("fold a redirect in", fixed_templates("where", "redirect"),
-                               issue_values, (
+                               work_item_values, (
         to("ci", "the changes are pushed"),
     ), None),
     "rule-change": StepDefinition("change a rule",
                                   fixed_templates("where", "rule-change", "facts"),
-                                  issue_values, (
+                                  work_item_values, (
         to("ci", "the rule landed as a commit of this branch"),
         # A rule outside the repository is no code that an input passes, so
-        # it gets no "How it works" of its own, and the issue goes back to
+        # it gets no "How it works" of its own, and the work item goes back to
         # the review that the owner's answer came from.
         to("how-it-works", "the rule is a file outside the repository, and How it works waits "
                          "for its approval", back_to("how-it-works", current)),
@@ -976,7 +981,7 @@ STEPS = {
     "message": StepDefinition("the build-stage message", fixed_templates("message"),
                               message_values, (
         to("handover", "the message is written, and the unit is ready for its postmortem",
-           issue_when_unit_ready),
+           work_item_when_unit_ready),
     ), None),
     # The last step: its text names the postmortem's command, which the
     # session runs after the handover or in this session. The postmortem
@@ -984,15 +989,15 @@ STEPS = {
     "handover": StepDefinition("hand the unit to the postmortem stage", handover_templates,
                                handover_values, (), None),
 }
-# The options that `open` takes: the owner's words for the issues, and the
+# The options that `open` takes: the owner's words for the work items, and the
 # unit where the plans of the run name more than one.
-OPEN_OPTIONS = (Option("issues", value=None, optional=True),
+OPEN_OPTIONS = (Option("selection", value=None, optional=True),
                 Option("unit", value=None, optional=True))
 
 
 def first_enabled(name, repo_state, run_state):
-    """Return name where the guard of its step passes for the issue, else the
-    first step after it, in the order of STEPS, whose guard passes. A step
+    """Return name where the guard of its step passes for the work item, else
+    the first step after it, in the order of STEPS, whose guard passes. A step
     without a guard always passes. Raises StepError where no step from name on
     passes."""
     names = list(STEPS)
@@ -1005,7 +1010,7 @@ def first_enabled(name, repo_state, run_state):
 def first_step(repo_state, run_state):
     """Return the name of the step that `open` prints, for the RepoState of
     the repository or the Stop that the read returned."""
-    return "stop" if stop_reason(repo_state, run_state) else "issues"
+    return "stop" if stop_reason(repo_state, run_state) else "work-items"
 
 
 # ---------------------------------------------------------------------------
@@ -1022,28 +1027,32 @@ def command(script, target, options):
     return " ".join(words)
 
 
-def filled_option(opt, issue, run_state):
+def filled_option(opt, work_item, run_state):
     """Return an option of a transition's command with the value that the run
-    gives it. The issue option takes issue, the issue the transition is for.
-    The option `--reviewed` takes the call's own issue, whose review the
-    owner approved. The option `--issues` takes the owner's words that the
-    call carried, and the next command requires it."""
-    if opt.name == "issue":
-        return opt._replace(value=issue)
+    gives it."""
+    # The option takes the slug that the transition's `work_item_of` returned,
+    # the work item that the transition is for, which is not always the
+    # call's own.
+    if opt.name == "work-item":
+        return opt._replace(value=work_item)
+    # The option takes the call's own work item, whose review the owner
+    # approved.
     if opt.name == "reviewed":
-        return opt._replace(value=run_state["issue"])
-    if opt.name == "issues":
-        return opt._replace(value=run_state["issues"], optional=False)
+        return opt._replace(value=run_state["work_item"])
+    # The option takes the owner's words that the call carried, and the next
+    # command requires them.
+    if opt.name == "selection":
+        return opt._replace(value=run_state["selection"], optional=False)
     return opt
 
 
 def transition_lines(step, repo_state, run_state, script):
-    """Return one line for each transition of the step whose function names an
-    issue. The line holds the transition's label and a command for that issue.
-    The command prints the transition's step, or the first enabled step after
-    it where that step's guard fails.
+    """Return one line for each transition of the step whose function names a
+    work item. The line holds the transition's label and a command for that work
+    item. The command prints the transition's step, or the first enabled step
+    after it where that step's guard fails.
 
-    Every command that leads to a step of an issue carries the run's unit,
+    Every command that leads to a step of a work item carries the run's unit,
     and none is printed while the run has no unit.
     """
     lines = []
@@ -1051,18 +1060,18 @@ def transition_lines(step, repo_state, run_state, script):
     # holds no plans to name a unit.
     unit = unit_of_run(repo_state, run_state) if step.transitions else None
     for t in step.transitions:
-        issue = t.issue(repo_state, run_state)
-        if not issue or (t.to != "open" and unit is None):
+        work_item = t.work_item_of(repo_state, run_state)
+        if not work_item or (t.to != "open" and unit is None):
             continue
-        next_run_state = {**run_state, "issue": issue}
+        next_run_state = {**run_state, "work_item": work_item}
         # A transition that leads to `open` names it as it is, because `open`
         # is no step of the stage's definition and prints the first step
         # itself.
         name = t.to if t.to == "open" else first_enabled(t.to, repo_state, next_run_state)
-        # The owner's words for the issues are left out where the call
+        # The owner's words for the work items are left out where the call
         # carried none.
-        options = [filled_option(opt, issue, run_state) for opt in t.options
-                   if opt.name != "issues" or run_state.get("issues")]
+        options = [filled_option(opt, work_item, run_state) for opt in t.options
+                   if opt.name != "selection" or run_state.get("selection")]
         if t.to != "open":
             options.append(UNIT._replace(value=unit))
         lines.append("- %s: `%s`" % (t.label, command(script, name, options)))
@@ -1089,7 +1098,7 @@ def render_step(name, repo_state, run_state, texts, script):
                        for template in templates)
     text = "# %s: %s\n\n%s\n" % (STAGE, step.title, body)
     lines = transition_lines(step, repo_state, run_state, script)
-    # A step without a transition that names an issue ends the stage's turn,
+    # A step without a transition that names a work item ends the stage's turn,
     # and its text says what the owner types next.
     if lines:
         text += "\n## Next\n\n" + "\n".join(lines) + "\n"
@@ -1139,13 +1148,13 @@ def main_checkout_at(run_in, cwd):
     return main or cwd
 
 
-# What brings a worktree to an issue's branch: add the worktree, nothing,
+# What brings a worktree to a work item's branch: add the worktree, nothing,
 # refuse, or switch it.
 ADD, NOTHING, REFUSE, SWITCH = "add", "nothing", "refuse", "switch"
 
 
 def entry_action(exists, head, changes, branch):
-    """Return what brings a worktree to the issue's branch, from whether it
+    """Return what brings a worktree to the work item's branch, from whether it
     exists, the branch it holds and the changes that `git status
     --porcelain` lists in it."""
     # The first case that applies returns, and each has its place for a
@@ -1156,7 +1165,7 @@ def entry_action(exists, head, changes, branch):
     if not exists:
         return ADD
     # A worktree on the branch already needs nothing, also with changes,
-    # because they are this issue's.
+    # because they are this work item's.
     if head == branch:
         return NOTHING
     # A worktree with a change, untracked files included, is refused before
@@ -1204,8 +1213,8 @@ def ref_exists(call, ref):
     return False, reason
 
 
-def enter_issue(run_in, main, worktree, branch, base):
-    """Bring the worktree to the issue's branch. A missing worktree is added
+def enter_work_item(run_in, main, worktree, branch, base):
+    """Bring the worktree to the work item's branch. A missing worktree is added
     from the main checkout, and a missing branch is created, whether the
     worktree is added or switched. A branch that only
     origin holds, as one pushed from another clone, is taken from origin, and
@@ -1284,16 +1293,16 @@ def read_run(path):
         raise StepError("the run file %s cannot be read (%s); run `open` again" % (path, e))
 
 
-def checked_issue(repo_state, run_state, issue):
-    """Refuse a call whose issue is no issue of the run.
+def checked_work_item(repo_state, run_state, work_item):
+    """Refuse a call whose work item is no work item of the run.
 
     Raises StepError that names `open`, because the run file then belongs to
     another run of the stage for the unit.
     """
     slugs = [slug_of(p) for p in run_plans(repo_state, run_state)]
-    if issue not in slugs:
-        raise StepError("the run of this unit holds no issue %s; check the slug, or run "
-                        "`open` to start again" % issue)
+    if work_item not in slugs:
+        raise StepError("the run of this unit holds no work item %s; check the slug, or run "
+                        "`open` to start again" % work_item)
 
 
 def checked_ready(repo_state, run_state):
@@ -1332,11 +1341,11 @@ def read_texts(folder):
 
 def allowed_options(target):
     """Return the names of the options that a call of target may carry: those
-    of `open`, or for any other step the issue, the unit and the options of
+    of `open`, or for any other step the work item, the unit and the options of
     each transition that leads to it."""
     if target == "open":
         return {o.name for o in OPEN_OPTIONS}
-    return {"issue", "unit"} | {o.name for s in STEPS.values() for t in s.transitions
+    return {"work-item", "unit"} | {o.name for s in STEPS.values() for t in s.transitions
                                 if t.to == target for o in t.options}
 
 
@@ -1347,7 +1356,7 @@ def parse_args(argv):
     Returns the target and the run state of the call, with a hyphen of an
     option's name as an underscore. Raises StepError for a step that no call
     names, for an option that the step takes not, and for a later step without
-    `--issue` or `--unit`.
+    `--work-item` or `--unit`.
     """
     if not argv:
         raise StepError("name a step, such as `open`")
@@ -1363,8 +1372,10 @@ def parse_args(argv):
         if name[2:] not in allowed:
             raise StepError("the step %s takes no option %s" % (target, name))
         call_run_state[name[2:].replace("-", "_")] = value
-    if target != "open" and not call_run_state.get("issue"):
-        raise StepError("the step %s is for one issue; name it with `--issue <slug>`" % target)
+    # The call gave `--work-item`, and the run state holds it as `work_item`.
+    if target != "open" and not call_run_state.get("work_item"):
+        raise StepError("the step %s is for one work item; name it with "
+                        "`--work-item <slug>`" % target)
     if target != "open" and not call_run_state.get("unit"):
         raise StepError("the step %s is for one unit; name it with `--unit <slug>`" % target)
     return target, call_run_state
@@ -1372,27 +1383,27 @@ def parse_args(argv):
 
 def with_call_run_state(run_state, call_run_state):
     """Return the recorded run state with the run state of a call added, and
-    the owner's merge style kept for the issue it was asked for."""
+    the owner's merge style kept for the work item it was asked for."""
     run_state = {**run_state, **call_run_state}
     if "merge_style" in run_state:
-        run_state[merge_style_key(run_state["issue"])] = run_state.pop("merge_style")
+        run_state[merge_style_key(run_state["work_item"])] = run_state.pop("merge_style")
     return run_state
 
 
 def run_state_to_record(name, run_state):
     """Return the run state that the run file keeps after a call printed the
     step name. After either review, the run records the step's name under the
-    issue's `last_review_<issue>`, so that a later `ci` or `rule-change` leads
-    back to that review, as after a redirect. After the step `ci`, it records
-    `built_<issue>`, which `starts_of` reads, so that no later transition
-    builds the issue again. The run does not keep the call's `--reviewed`,
-    because the call has written that status, and a later review of the same
-    issue sets it back."""
+    work item's `last_review_<work_item>`, so that a later `ci` or `rule-change`
+    leads back to that review, as after a redirect. After the step `ci`, it
+    records `built_<work_item>`, which `starts_of` reads, so that no later
+    transition builds the work item again. The run does not keep the call's
+    `--reviewed`, because the call has written that status, and a later review
+    of the same work item sets it back."""
     kept = {k: v for k, v in run_state.items() if k != "reviewed"}
     # Both values stay for the rest of the run, and `open` starts the next run
     # without them.
-    shown = {last_review_key(run_state["issue"]): name} if name in REVIEW_STEPS else {}
-    built = {built_key(run_state["issue"]): "yes"} if name == "ci" else {}
+    shown = {last_review_key(run_state["work_item"]): name} if name in REVIEW_STEPS else {}
+    built = {built_key(run_state["work_item"]): "yes"} if name == "ci" else {}
     return {**kept, **shown, **built}
 
 
@@ -1404,12 +1415,12 @@ def status_change(target, plan, run_state):
     slug = slug_of(plan)
     if slug == run_state.get("reviewed"):
         # A plan that reads another status, such as one without a `Status:`
-        # line, gets none, because its issue stops at the list of issues and
-        # has no build review that the owner could approve.
+        # line, gets none, because its work item stops at the list of work items
+        # and has no build review that the owner could approve.
         return REVIEWED_STATUS if plan.get("Status") == APPROVED_STATUS else None
     # A review shown again, as after a red run, waits for an approval that
     # the owner has not given yet, and the merge lands no plan meanwhile.
-    if target in REVIEW_STEPS and slug == run_state.get("issue") and \
+    if target in REVIEW_STEPS and slug == run_state.get("work_item") and \
             plan.get("Status") == REVIEWED_STATUS:
         return APPROVED_STATUS
     return None
@@ -1491,14 +1502,14 @@ def with_tree(repo_state, run_in, worktree):
 
 
 def main(argv=None, cwd=None, home=None, read=repo_state_or_stop, fresh=fresh_pulls,
-         enter=enter_issue, today=None):
+         enter=enter_work_item, today=None):
     """Print one step and return the exit status.
 
     Returns 2 with one line `kt-build: <reason>` on stderr when the call is
     refused, the step cannot be printed, the pull requests cannot be read
     again, a plan's status or the unit's waiting record cannot be written,
     the unit's record cannot be read or reads an unknown status, the unit's
-    worktree cannot be brought to the issue's branch, a version of the
+    worktree cannot be brought to the work item's branch, a version of the
     unit's files cannot be kept or the run file cannot be written. read
     reads the repository, fresh reads the owner's open pull requests and
     enter brings the worktree to the branch, and a test passes functions of
@@ -1517,21 +1528,21 @@ def main(argv=None, cwd=None, home=None, read=repo_state_or_stop, fresh=fresh_pu
     #    repository state by a fresh read. A read that fails prints one line
     #    with the reason, and the run file stays as it was, so that the same
     #    command runs the step again.
-    # 3. A step of an issue brings the unit's worktree to the issue's branch
-    #    before anything is written. A refusal leaves the run and the plans as
-    #    they were, and the same command runs the step again once its cause,
-    #    such as a change in the worktree, is gone.
+    # 3. A step of a work item brings the unit's worktree to the work item's
+    #    branch before anything is written. A refusal leaves the run and the
+    #    plans as they were, and the same command runs the step again once its
+    #    cause, such as a change in the worktree, is gone.
     # 4. We keep the versions of the unit's files before the call writes into
     #    the unit's folder, so that the version holds the files as the earlier
     #    call left them. A copy that fails prints one line, because a call
     #    that went on would lose the version.
     # 5. We write the status that the call sets into the plan's file and into
     #    the repository state, before the step is put together, because the
-    #    step reads the statuses: the lines of the message's issues and the
-    #    test whether the unit is ready for its postmortem. The run file then
-    #    records the new status, so that a later call and the plan files agree.
-    #    A write that fails prints one line, and the same command writes the
-    #    status again.
+    #    step reads the statuses: the lines of the message's work items and
+    #    the test whether the unit is ready for its postmortem. The run file
+    #    then records the new status, so that a later call and the plan files
+    #    agree. A write that fails prints one line, and the same command
+    #    writes the status again.
     # 6. We put the step together, and record the repository state and the run
     #    state in the run file. A message whose unit `unit_to_mark` names
     #    writes the unit's waiting record first, so that a postmortem that the
@@ -1556,7 +1567,7 @@ def main(argv=None, cwd=None, home=None, read=repo_state_or_stop, fresh=fresh_pu
             unit = (call_run_state.get("unit") if isinstance(repo_state, Stop)
                     else unit_of_run(repo_state, call_run_state))
             # The starts are recorded with the run, so that every later step
-            # orders the issues as `open` found them.
+            # orders the work items as `open` found them.
             if not stop_reason(repo_state, call_run_state):
                 run_state = {"starts": recorded_starts(repo_state, call_run_state)}
                 if unit:
@@ -1568,13 +1579,13 @@ def main(argv=None, cwd=None, home=None, read=repo_state_or_stop, fresh=fresh_pu
             unit = call_run_state["unit"]
             repo_state, run_state = read_run(run_path(main_checkout_path, unit, home))
         path = run_path(main_checkout_path, unit, home) if unit else None
-        # The issue of the call is checked before any further read, so that a
-        # misspelled one costs nothing.
+        # The work item of the call is checked before any further read, so that
+        # a misspelled one costs nothing.
         run_state = with_call_run_state(run_state, call_run_state)
         if target != "open":
-            checked_issue(repo_state, run_state, run_state["issue"])
+            checked_work_item(repo_state, run_state, run_state["work_item"])
         if run_state.get("reviewed"):
-            checked_issue(repo_state, run_state, run_state["reviewed"])
+            checked_work_item(repo_state, run_state, run_state["reviewed"])
         # The step `handover` reads the pull requests that the step `message`
         # recorded, which judged the unit ready when it printed the command.
         if target == "handover":
@@ -1590,7 +1601,7 @@ def main(argv=None, cwd=None, home=None, read=repo_state_or_stop, fresh=fresh_pu
 
         # 3. enter the unit's worktree
         if target != "open":
-            plan = plan_of_issue(repo_state, run_state)
+            plan = plan_of_work_item(repo_state, run_state)
             # `open` stopped where the unit has no single worktree. A plan
             # without a `Branch:` line gives no branch, and git then refuses
             # with a reason that the call prints.

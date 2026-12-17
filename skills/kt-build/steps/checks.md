@@ -1,4 +1,4 @@
-After the last code commit of {{issue}}, read `{{standards}}/checks.md` and
+After the last code commit of {{work_item}}, read `{{standards}}/checks.md` and
 run its checks, in its order and as it writes them: the attack, the audits of
 code and tests, then its steps 1 to 6. Run each check through the command it
 names, in {{worktree}}, so that each reader's task names the folder where the
@@ -11,12 +11,13 @@ into {{checks_folder}}. `checks.md` holds the procedure, and the build adds
 this:
 
 - Each answer is saved verbatim in {{checks_folder}} before any of its
-  findings is closed: the attack as `{{issue}}-build-attack.md`, the audits of
-  code and tests as `{{issue}}-audit-code.md` and `{{issue}}-audit-tests.md`,
-  the answers of the first reader round, in the order of the parts, as
-  `{{issue}}-read-1.md`, the answer of the second round, or the line that no
-  second round was due, as `{{issue}}-read-2.md`, and the audit of step 5 of
-  `checks.md` as `{{issue}}-audit.md`. An audit with nothing to read,
+  findings is closed: the attack as `{{work_item}}-build-attack.md`, the
+  audits of code and tests as `{{work_item}}-audit-code.md` and
+  `{{work_item}}-audit-tests.md`, the answers of the first reader round, in
+  the order of the parts, as `{{work_item}}-read-1.md`, the answer of the
+  second round, or the line that no second round was due, as
+  `{{work_item}}-read-2.md`, and the audit of step 5 of `checks.md` as
+  `{{work_item}}-audit.md`. An audit with nothing to read,
   such as the tests audit of a change that adds no test, is skipped, and the
   review says so.
 - Below each answer, without changing it, one line per finding says how it
@@ -56,5 +57,5 @@ this:
 
 Incorrect: you do the cold read and the audit yourself from the rule files,
 without starting their readers. The review says "reader: no stops, audit:
-clean", and `{{issue}}-read-1.md` does not exist, so nothing shows the owner
+clean", and `{{work_item}}-read-1.md` does not exist, so nothing shows the owner
 that no reader ran.

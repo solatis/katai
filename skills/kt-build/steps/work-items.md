@@ -1,7 +1,7 @@
 The issues of this run, in landing order, each after the issue its `Base:`
 names, with where its build starts:
 
-{{issues}}
+{{work_items}}
 
 The changed tracked files of the unit's worktree, where its issues are built:
 {{tracked_changes}}. A worktree that does not exist yet counts 0. Where that

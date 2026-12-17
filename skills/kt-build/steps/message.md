@@ -5,7 +5,7 @@ build". One whose head ended red since its approval reads "starts at the CI
 of its head", and the next `kt-build` for the unit takes it back to its CI
 and its review. Others merged outside the stages or stopped:
 
-{{issues}}
+{{work_items}}
 
 The owner's open pull requests as GitHub shows them now, for the runs and the
 states that the message reports:

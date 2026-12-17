@@ -2,7 +2,7 @@
 name: kt-build
 description: Open the build stage -- per issue, in landing order, cut the branch, land the commits its approved plan lists with their comments and document rows, run the checks, push and open the pull request and watch its CI; then, per pull request, bottom of a stack first, show how it works and, after its approval, its guided review, post the build-stage message, and open the postmortem stage once every plan of the unit is reviewed and every head is green, which opens the merge after the unit's postmortem. The plan stage runs the build's step script after the owner approves the plans, and the owner types `kt-build` to resume a unit. No model opens it otherwise.
 disable-model-invocation: true
-argument-hint: "[item, branch or unit slug ... | all plans]"
+argument-hint: "[ticket, branch or unit slug ... | all plans]"
 allowed-tools: Bash(python3 "{{skill_dir}}/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-postmortem/scripts/step.py" *), Bash(python3 "{{skill_dir}}/../kt-postmortem/scripts/postmortem_task.py" *), Bash(python3 "{{skill_dir}}/../kt-postmortem/../kt-merge/scripts/step.py" *)
 ---
 
@@ -22,9 +22,9 @@ plan's pull request. A reviewed issue is past the build,
 unless its head ended red after the approval, which takes it back to its CI
 and its review.
 
-Run this command. Where the argument names issues, add
-`--issues "<the item, branch or slug words>"` after `open`, and where it names
-every plan, `--issues all`:
+Run this command. Where the argument names work items, add
+`--selection "<the ticket, branch or slug words>"` after `open`, and where it
+names every plan, `--selection all`:
 
 ```
 python3 "{{skill_dir}}/scripts/step.py" open

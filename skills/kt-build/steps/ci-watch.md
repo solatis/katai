@@ -1,5 +1,5 @@
 No skill takes the CI step, and the repository shows a CI ({{ci}}). Watch the
-checks of the pull request of {{issue}}, whatever CI made them:
+checks of the pull request of {{work_item}}, whatever CI made them:
 
 - Where you can run a command in the background and are told when it ends,
   run `gh pr checks <n> --watch` there, and go on to the next issue without

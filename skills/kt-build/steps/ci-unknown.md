@@ -1,6 +1,6 @@
 No skill takes the CI step, and the repository's CI could not be read
 ({{ci}}). Ask the owner whether a CI checks the pull requests here. Where one
-does, watch the checks of the pull request of {{issue}}:
+does, watch the checks of the pull request of {{work_item}}:
 
 - Where you can run a command in the background and are told when it ends,
   run `gh pr checks <n> --watch` there.

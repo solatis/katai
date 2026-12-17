@@ -1,4 +1,4 @@
-The owner's answer on the review of {{issue}} is one of these.
+The owner's answer on the review of {{work_item}} is one of these.
 
 - An approval, also one that carries remarks. Apply each remark in further
   small commits, run the step check of `{{standards}}/checks.md`, step 1,
@@ -7,8 +7,8 @@ The owner's answer on the review of {{issue}} is one of these.
   and the build-stage message lists those commits with
   `git diff <reviewed head>..{{branch}}`. Run the command of the approval only
   after those commits are pushed, because that command marks the plan of
-  {{issue}} `reviewed`. The status names no commit, and the merge checks only
-  that GitHub's head of the pull request is the head of the local branch. A
+  {{work_item}} `reviewed`. The status names no commit, and the merge checks
+  only that GitHub's head of the pull request is the head of the local branch. A
   commit pushed after that command therefore lands without a second review,
   which katai accepts. Do not edit the plan's `Status:` line yourself, because
   the step script writes it. Go on to the next pull request.

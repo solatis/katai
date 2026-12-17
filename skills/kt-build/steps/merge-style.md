@@ -1,5 +1,5 @@
-The plan of {{issue}}, {{plan}}, has no `Merge style:` line, and the checks of
-each commit depend on the merge style. Ask the owner, before the first
+The plan of {{work_item}}, {{plan}}, has no `Merge style:` line, and the checks
+of each commit depend on the merge style. Ask the owner, before the first
 commit, how the base takes a pull request here: squash, fast-forward or merge
 commit. katai picks no style by itself.
 

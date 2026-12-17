@@ -1,4 +1,4 @@
-The pull request of {{issue}} as the run read it: {{pull}}.
+The pull request of {{work_item}} as the run read it: {{pull}}.
 
 Where CI runs, a CI watch that ends says what comes next:
 

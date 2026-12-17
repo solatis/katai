@@ -56,7 +56,7 @@ of a subsystem that no Rationale row names is asked of the owner before the
 commit that needs it.
 
 A service the build starts for local tests, such as a database container,
-carries a name that ties it to this build, such as `{{issue}}-<what>`. The
+carries a name that ties it to this build, such as `{{work_item}}-<what>`. The
 build removes it (`docker rm -f <name>` for a container) once every issue's
 build is over. A build that stops early leaves its services running and
 names them in its report.
