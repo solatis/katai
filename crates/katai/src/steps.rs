@@ -9,8 +9,8 @@
 //! The table answers which parts a step takes and which commands end it,
 //! for the run's facts and the capabilities of the calling session, and it
 //! prints nothing.
-//! The run keeps each fact under the name of its key, in one map for every
-//! stage. A key is declared once with its name and its type, and a read
+//! A run keeps each fact under the name of its key, in a map of the same
+//! form, `Facts`, whatever its stage. A key is declared once with its name and its type, and a read
 //! through the key gives the value back as that type.
 
 use std::any::Any;
@@ -44,8 +44,9 @@ pub trait FactValue: Any + Clone + fmt::Debug + Send + Sync {
 
 /// An enum whose values a session picks by listed words, such as a merge
 /// style named `fast-forward` or `squash`. `ALL` lists every value, and
-/// `word` names each value in a `match`, as the enum of the settings file's
-/// keys, `settings::SettingsKey`, lists and names its keys.
+/// `word` names each value in a `match`. The enum of the settings file's
+/// keys, `settings::SettingsKey`, has the same form with its own `ALL` and
+/// `name`, and does not implement this trait.
 pub trait Choices: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
     const ALL: &'static [Self];
     fn word(self) -> &'static str;
@@ -258,14 +259,14 @@ pub struct Parameter {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     /// The run fills the option from the facts that the outcome carries,
-    /// which its pick function returns. A command whose outcome carries no
-    /// value for the option leaves it out, as a command that reports no
-    /// reviewed issue.
+    /// which a function of the outcome, its pick, returns. A command whose
+    /// outcome carries no value for the option leaves it out, as a command
+    /// that reports no reviewed issue.
     Run,
     /// The session fills the option in, and the need says whether this
-    /// command requires it. An outcome after a question requires the
-    /// answer, although the step it leads to also takes a call without one
-    /// on a path that asked nothing.
+    /// command requires it. For example, the outcome after a question
+    /// requires the answer, while the step that it leads to also accepts a
+    /// call without the answer where no question was asked.
     Session(Need),
 }
 
@@ -706,8 +707,9 @@ fn fill_options<S: Stage>(
             Source::Session(need) => OptionValue::Unfilled(need),
             // A `Run` option that the pick did not carry is left out, so the
             // session never fills a value that only the run knows. A value
-            // that an earlier call left in the run stays out too, because a
-            // command to `open` starts a new run that keeps none of it.
+            // that an earlier call left in the run stays out of every
+            // command: the next call of a step sees it in the run anyway,
+            // and a command to `open` starts a new run that keeps none of it.
             Source::Run => match carried.text_of(shown.key.name) {
                 Some(text) => OptionValue::Filled(text),
                 None => continue,
