@@ -18,7 +18,7 @@ its calls gave, such as the unit, and the step that the last call printed.
 Every later call names the step that the last one ended with and the unit,
 and prints that step. A step's text is put together from its templates, the
 files in `steps/`, and it ends with the command of each transition. A step
-whose guard fails for this run, such as the tracker items of a repository
+whose guard fails for this run, such as the tickets of a repository
 without a tracker, is left out, and the command names the first enabled step
 after it.
 
@@ -63,10 +63,10 @@ INTERNAL_STEPS = ("stop", "unit")
 # The heading that the root instruction file has where the repository has a
 # documentation structure.
 STRATEGY_HEADING = "Documentation strategy"
-# How the items of a repository are made: by the skill that takes the
+# How the tickets of a repository are made: by the skill that takes the
 # tracker step, as GitHub issues, in another tracker, or not at all.
-BY_SKILL, AS_GITHUB_ISSUES, IN_ANOTHER_TRACKER, NO_ITEMS = "skill", "github", "other", "none"
-# The count of a key form in the `item keys` value, as in `AB-<n> 3/5`.
+BY_SKILL, AS_GITHUB_ISSUES, IN_ANOTHER_TRACKER, NO_TICKETS = "skill", "github", "other", "none"
+# The count of a key form in the `ticket keys` value, as in `AB-<n> 3/5`.
 KEY_COUNT = re.compile(r" ([0-9]+)/([0-9]+)")
 
 
@@ -201,30 +201,30 @@ def stop_reason(repo_state, run_state):
     return None
 
 
-def items_made_by(repo_state, run_state):
-    """Return how the items of the unit are made: by the skill that takes
+def tickets_made_by(repo_state, run_state):
+    """Return how the tickets of the unit are made: by the skill that takes
     the tracker step, as GitHub issues, in another tracker, or not at all."""
     report = report_of(repo_state, the_unit(repo_state, run_state)) or {}
     # The skill that the seed report names is asked before the evidence.
     if report.get("tracker_skill"):
         return BY_SKILL
     keys, milestones, issues = (labelled(repo_state, label)
-                                for label in ("item keys", "milestones", "issues"))
+                                for label in ("ticket keys", "milestones", "issues"))
     # Another tracker's keys in the history win over GitHub issues, because a
-    # GitHub issue there is a stray item. Evidence that reads `unknown`
-    # counts as another tracker, whose template asks the owner how the item is
-    # made.
+    # GitHub issue there is a stray ticket. Evidence that reads `unknown`
+    # counts as another tracker, whose template asks the owner how the
+    # ticket is made.
     if keys_in_use(keys) or any(v.startswith("unknown") for v in (keys, milestones, issues)):
         return IN_ANOTHER_TRACKER
     if not milestones.startswith("0 ") or not issues.startswith("0 "):
         return AS_GITHUB_ISSUES
-    return NO_ITEMS
+    return NO_TICKETS
 
 
 def keys_in_use(value):
-    """Return whether the `item keys` value shows a key form in at least half
+    """Return whether the `ticket keys` value shows a key form in at least half
     of the branch names or the titles it counted."""
-    # A tracker whose items the work cites puts its key on most names. A name
+    # A tracker whose tickets the work cites puts its key on most names. A name
     # here and there that matches the pattern of a key, such as the branch
     # `dependabot/npm_and_yarn/lodash-4.17.21` or the title "fix utf-8
     # decoding", is no tracker.
@@ -233,8 +233,8 @@ def keys_in_use(value):
 
 
 def has_tracker(repo_state, run_state):
-    """Return whether the run has the step that creates items."""
-    return items_made_by(repo_state, run_state) != NO_ITEMS
+    """Return whether the run has the step that creates tickets."""
+    return tickets_made_by(repo_state, run_state) != NO_TICKETS
 
 
 def own_without_structure(repo_state, run_state):
@@ -257,16 +257,16 @@ def fixed_templates(*names):
     return lambda repo_state, run_state: list(names)
 
 
-def items_templates(repo_state, run_state):
-    """Return the templates that say how items are made here, with the rules
+def tickets_templates(repo_state, run_state):
+    """Return the templates that say how tickets are made here, with the rules
     of handing the step to a skill."""
-    way = items_made_by(repo_state, run_state)
-    return ["read-report", "items", "items-" + way] + (["handing"] if way == BY_SKILL else [])
+    way = tickets_made_by(repo_state, run_state)
+    return ["read-report", "tickets", "tickets-" + way] + (["handing"] if way == BY_SKILL else [])
 
 
 def rules_templates(repo_state, run_state):
     """Return the templates of the step that reads the rules, with the read of
-    the seed report first where no step that creates items came before."""
+    the seed report first where no step that creates tickets came before."""
     return (["rules"] if has_tracker(repo_state, run_state) else ["read-report", "rules"])
 
 
@@ -331,7 +331,7 @@ def plan_values(repo_state, run_state):
         "attack_script": attack,
         "tracker_skill": report.get("tracker_skill") or "none",
         "tracker_evidence": "\n".join("%s: %s" % (label, labelled(repo_state, label))
-                                      for label in ("milestones", "issues", "item keys")),
+                                      for label in ("milestones", "issues", "ticket keys")),
         "approvals": labelled(repo_state, "approvals"),
         "root_agents": labelled(repo_state, "root AGENTS.md"),
         "write_command": command(script, "write", (unit_option(run_state),)),
@@ -429,8 +429,8 @@ STEPS = {
     "unit": StepDefinition("which unit", fixed_templates("unit"), unit_values, (
         StepTransition("the owner named the unit", "open", (UNIT,)),
     ), None),
-    "items": StepDefinition("create the tracker items", items_templates, plan_values, (
-        StepTransition("each issue has its item", "rules", (UNIT,)),
+    "tickets": StepDefinition("create the tickets", tickets_templates, plan_values, (
+        StepTransition("each work item has its ticket", "rules", (UNIT,)),
     ), has_tracker),
     "rules": StepDefinition("read the rules", rules_templates, plan_values, (
         StepTransition("the rules are read, and each conflict is noted for the questions",
@@ -439,18 +439,18 @@ STEPS = {
     # The step runs after `rules`, before the plans, for the seed report's
     # open questions and the rule conflicts, and after `check`, for what the
     # checks left for the owner. A resumed review also leads here, and an
-    # answer that adds an issue comes back through `items` and `rules`. Each
-    # place asks by the same rules, so one entry and one text serve them all,
-    # and the transitions tell the places apart by whether every issue of the
-    # unit has a plan.
+    # answer that adds a work item comes back through `tickets` and `rules`.
+    # Each place asks by the same rules, so one entry and one text serve them
+    # all, and the transitions tell the places apart by whether every work
+    # item of the unit has a plan.
     "questions": StepDefinition("ask the owner", fixed_templates("questions"), plan_values, (
-        StepTransition("nothing is left to ask, and an issue of the unit has no plan yet",
+        StepTransition("nothing is left to ask, and a work item of the unit has no plan yet",
                        "write", (UNIT,)),
         StepTransition("nothing is left to ask, and every plan of the unit is checked",
                        "review", (UNIT,)),
         StepTransition("an answer changes the shape of a written plan", "write", (UNIT,)),
         StepTransition("an answer changes a checked plan and no shape", "check", (UNIT,)),
-        StepTransition("an answer adds an issue", "items", (UNIT,)),
+        StepTransition("an answer adds a work item", "tickets", (UNIT,)),
     ), None),
     "write": StepDefinition("write the plans", fixed_templates("write", "plan-shape"),
                             plan_values, (
@@ -472,7 +472,7 @@ STEPS = {
     "answer": StepDefinition("the owner's answer", fixed_templates("answer", "facts"),
                              plan_values, (
         StepTransition("the owner approved", "approve", (UNIT,)),
-        StepTransition("a redirect adds an issue", "items", (UNIT,)),
+        StepTransition("a redirect adds a work item", "tickets", (UNIT,)),
         StepTransition("a redirect changes the shape of a plan", "write", (UNIT,)),
         StepTransition("a redirect changes no shape", "check", (UNIT,)),
     ), None),
@@ -524,7 +524,7 @@ def first_step(repo_state, run_state):
     # unit folder that could not be read, a unit with neither, and plans
     # that are all approved or reviewed. An approval that was cut off leaves
     # the report beside approved plans. Without the stop, `open` would go on
-    # from the report to the step `items`, which would make each tracker item
+    # from the report to the step `tickets`, which would make each ticket
     # a second time.
     if stop_reason(repo_state, run_state):
         return "stop"
@@ -532,7 +532,7 @@ def first_step(repo_state, run_state):
     # drafts has both until the approval, and it resumes at the review.
     if has_drafts(repo_state, run_state):
         return "review"
-    return first_enabled("items", repo_state, run_state)
+    return first_enabled("tickets", repo_state, run_state)
 
 
 def opening_run_state(repo_state, run_state):

@@ -20,14 +20,14 @@ NO_KEYS = "branches none, titles none"
 
 
 def a_repo_state(plans=(), seed_reports=(), owner="own", root_agents="Layout",
-                 milestones="0 open", issues="0 in 90 days", item_keys=NO_KEYS, tools=None,
+                 milestones="0 open", issues="0 in 90 days", ticket_keys=NO_KEYS, tools=None,
                  units_folder="/h/units"):
     """Return a RepoState with the values that the steps decide on, and others
     as the read gives them. tools maps an agent, such as `claude`, to the
     handover tool that its install recorded."""
     by_label = {"checkout": ["/r (main)"], "github": ["owner/repo"], "owner": [owner],
                 "units": [units_folder], "milestones": [milestones], "issues": [issues],
-                "item keys": [item_keys], "approvals": ["someone 3, none 1"],
+                "ticket keys": [ticket_keys], "approvals": ["someone 3, none 1"],
                 "root AGENTS.md": [root_agents],
                 "local note": ["/r/.katai/AGENTS.md (excluded no)"]}
     return RepoState(by_label, list(plans), list(seed_reports), NOTE, dict(tools or {}))
@@ -71,11 +71,11 @@ def argv_of(command):
 
 # Each row holds a context by name: its RepoState and its run state.
 CONTEXTS = {
-    "items by a skill": (a_repo_state(seed_reports=[report(tracker="kt-tracker")]), {}),
-    "items as GitHub issues": (
+    "tickets by a skill": (a_repo_state(seed_reports=[report(tracker="kt-tracker")]), {}),
+    "tickets as GitHub issues": (
         a_repo_state(seed_reports=[report()], issues="4 in 90 days"), {}),
-    "items in another tracker": (
-        a_repo_state(seed_reports=[report()], item_keys="branches AB-<n> 3/5, titles none"), {}),
+    "tickets in another tracker": (
+        a_repo_state(seed_reports=[report()], ticket_keys="branches AB-<n> 3/5, titles none"), {}),
     "no tracker": (a_repo_state(seed_reports=[report()]), {}),
     "the gitignore commit alone": (a_repo_state(seed_reports=[report(gitignore=True)],
                                                 root_agents="Layout, Documentation strategy"),
@@ -109,12 +109,12 @@ class StepsTest(unittest.TestCase):
 
     def test_each_templates_function_returns_the_templates_of_its_context(self):
         cases = {
-            "items by a skill": (step.items_templates,
-                                 ["read-report", "items", "items-skill", "handing"]),
-            "items as GitHub issues": (step.items_templates,
-                                       ["read-report", "items", "items-github"]),
-            "items in another tracker": (step.items_templates,
-                                         ["read-report", "items", "items-other"]),
+            "tickets by a skill": (step.tickets_templates,
+                                   ["read-report", "tickets", "tickets-skill", "handing"]),
+            "tickets as GitHub issues": (step.tickets_templates,
+                                         ["read-report", "tickets", "tickets-github"]),
+            "tickets in another tracker": (step.tickets_templates,
+                                           ["read-report", "tickets", "tickets-other"]),
             "the gitignore commit alone": (step.answers_templates,
                                            ["answers", "gitignore", "facts"]),
             "the orientation alone": (step.answers_templates,
@@ -198,19 +198,19 @@ class FirstStepAndFirstEnabledTest(unittest.TestCase):
                                  step.first_enabled(t.to, repo_state, {"unit": "u"}))
 
     def test_each_transition_of_the_questions_and_of_a_resumed_review_leads_to_its_step(self):
-        # GitHub issues are in use, so that the guard of the step `items`
-        # passes and the transition that adds an issue prints it.
+        # GitHub issues are in use, so that the guard of the step `tickets`
+        # passes and the transition that adds a work item prints it.
         repo_state = a_repo_state(seed_reports=[report()], issues="4 in 90 days")
         texts = step.read_texts(step.STEPS_FOLDER)
         # The expected steps are written by hand, so that a wrong step in the
         # stage's definition fails the test.
         cases = {
             "questions": {
-                "nothing is left to ask, and an issue of the unit has no plan yet": "write",
+                "nothing is left to ask, and a work item of the unit has no plan yet": "write",
                 "nothing is left to ask, and every plan of the unit is checked": "review",
                 "an answer changes the shape of a written plan": "write",
                 "an answer changes a checked plan and no shape": "check",
-                "an answer adds an issue": "items",
+                "an answer adds a work item": "tickets",
             },
             "review": {
                 "the stage resumed, and a question of the plans waits or no review was sent":
@@ -244,33 +244,33 @@ class FirstStepAndFirstEnabledTest(unittest.TestCase):
                       here)
         self.assertNotIn("/s/kt-build/scripts/step.py", here)
 
-    def test_each_tracker_evidence_gives_how_items_are_made(self):
+    def test_each_tracker_evidence_gives_how_tickets_are_made(self):
         cases = {
-            "no tracker": (a_repo_state(seed_reports=[report()]), step.NO_ITEMS, "rules"),
+            "no tracker": (a_repo_state(seed_reports=[report()]), step.NO_TICKETS, "rules"),
             "GitHub issues alone": (a_repo_state(seed_reports=[report()], milestones="1 open"),
-                                    step.AS_GITHUB_ISSUES, "items"),
+                                    step.AS_GITHUB_ISSUES, "tickets"),
             "another tracker's keys beside GitHub issues": (
                 a_repo_state(seed_reports=[report()], issues="4 in 90 days",
-                             item_keys="branches AB-<n> 3/5, titles none"),
-                step.IN_ANOTHER_TRACKER, "items"),
+                             ticket_keys="branches AB-<n> 3/5, titles none"),
+                step.IN_ANOTHER_TRACKER, "tickets"),
             "a skill named beside tracker evidence": (
                 a_repo_state(seed_reports=[report(tracker="kt-tracker")], issues="4 in 90 days"),
-                step.BY_SKILL, "items"),
+                step.BY_SKILL, "tickets"),
             "a skill with no evidence": (
                 a_repo_state(seed_reports=[report(tracker="kt-tracker")]), step.BY_SKILL,
-                "items"),
+                "tickets"),
             "one key-like name among many, beside GitHub issues": (
                 a_repo_state(seed_reports=[report()], issues="40 in 90 days",
-                             item_keys="branches lodash-<n> 1/30, titles none"),
-                step.AS_GITHUB_ISSUES, "items"),
+                             ticket_keys="branches lodash-<n> 1/30, titles none"),
+                step.AS_GITHUB_ISSUES, "tickets"),
             "evidence that reads unknown": (
                 a_repo_state(seed_reports=[report()], issues="unknown (gh: timeout)"),
-                step.IN_ANOTHER_TRACKER, "items"),
+                step.IN_ANOTHER_TRACKER, "tickets"),
         }
         for name, (repo_state, way, first) in cases.items():
             with self.subTest(name):
-                self.assertEqual(step.items_made_by(repo_state, {}), way)
-                self.assertEqual(step.first_enabled("items", repo_state, {}), first)
+                self.assertEqual(step.tickets_made_by(repo_state, {}), way)
+                self.assertEqual(step.first_enabled("tickets", repo_state, {}), first)
 
 
 class MainTest(unittest.TestCase):
@@ -295,9 +295,9 @@ class MainTest(unittest.TestCase):
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
         # The step `questions` runs twice: after the rules, while no plan is
         # written, and after the check, when every plan is checked.
-        path = ["each issue has its item",
+        path = ["each work item has its ticket",
                 "the rules are read, and each conflict is noted for the questions",
-                "nothing is left to ask, and an issue of the unit has no plan yet",
+                "nothing is left to ask, and a work item of the unit has no plan yet",
                 "each plan is written", "each answer is written down", "each plan is checked",
                 "nothing is left to ask, and every plan of the unit is checked",
                 "the owner answered the review", "the owner approved",

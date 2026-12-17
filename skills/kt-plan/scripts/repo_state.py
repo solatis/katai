@@ -74,19 +74,19 @@ GITHUB_OWNER = re.compile(r"[a-z0-9-]+")
 GITHUB_NAME = re.compile(r"[a-z0-9._-]+")
 
 # The windows of history the values are read from: the days of the issue
-# counts, the merged pull requests whose names show the item keys, and the
+# counts, the merged pull requests whose names show the ticket keys, and the
 # owner's merged pull requests whose approvals name a reviewer.
 HISTORY_DAYS = 90
 MERGED_SAMPLE = 30
 APPROVAL_SAMPLE = 20
 
-# An item key of a tracker, such as "ABC-123", in a branch name or a title.
-ITEM_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2,})-[0-9]+")
+# A ticket key of a tracker, such as "ABC-123", in a branch name or a title.
+TICKET_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2,})-[0-9]+")
 PLAN_KEYS = ("Status",)
 # A plan's header lines come first in the file, so a key further down is text.
 PLAN_HEADER_LINES = 20
 NOTE_PATH = os.path.join(".katai", "AGENTS.md")
-# A plan is `<issue>-plan.md` at the top of its unit's folder, and the
+# A plan is `<work-item>-plan.md` at the top of its unit's folder, and the
 # readers' tasks and answers lie in the unit's `checks/` folder. The seed
 # report is `seed.md` beside the plans. The seed writes it, and a test pins
 # this copy of its name to the seed's.
@@ -127,7 +127,7 @@ Note = namedtuple("Note", "path excluded")
 # read itself failed. It holds no other value, because none was read.
 Stop = namedtuple("Stop", "reason")
 # The repository state of the plan stage, which is what it decides on.
-# - by_label maps a label, such as "units" or "item keys", to its values in
+# - by_label maps a label, such as "units" or "ticket keys", to its values in
 #   the order they were read.
 # - plans holds one mapping per plan with its unit, its file, its path and
 #   its header keys.
@@ -259,8 +259,8 @@ def nodes(connection):
 
 
 def key_forms(text):
-    """Return the item key forms in a text, such as {"ABC-<n>"} for "ABC-12 fix the parser"."""
-    return {m.group(1) + "-<n>" for m in ITEM_KEY.finditer(text)}
+    """Return the ticket key forms in a text, such as {"ABC-<n>"} for "ABC-12 fix the parser"."""
+    return {m.group(1) + "-<n>" for m in TICKET_KEY.finditer(text)}
 
 
 def common_key_form(texts):
@@ -272,8 +272,8 @@ def common_key_form(texts):
     return "%s %d/%d" % (form, n, len(texts))
 
 
-def format_item_keys(prs):
-    return "item keys: branches %s, titles %s" % (
+def format_ticket_keys(prs):
+    return "ticket keys: branches %s, titles %s" % (
         common_key_form([printable(p.get("headRefName") or "") for p in prs]),
         common_key_form([printable(p.get("title") or "") for p in prs]))
 
@@ -718,9 +718,9 @@ def owner_line(login, repo):
     return "owner: " + ("own" if is_own(who, repo) else "shared")
 
 
-def item_keys_line(merged):
+def ticket_keys_line(merged):
     prs, reason = merged
-    return unknown("item keys", reason) if prs is None else format_item_keys(prs)
+    return unknown("ticket keys", reason) if prs is None else format_ticket_keys(prs)
 
 
 def label_values(lines):
@@ -753,7 +753,7 @@ def read_repo_state(call, pool, checkout, github, home, since):
     lines = ([format_checkout(checkout.top, checkout.main), "github: " + repo,
               "units: " + units_dir(home, host, repo), owner_line(login.result(), repo)]
              + tracker.result()
-             + [item_keys_line(merged.result() if merged else (None, base_reason)),
+             + [ticket_keys_line(merged.result() if merged else (None, base_reason)),
                 approvals.result(),
                 format_root_agents(read_file(os.path.join(checkout.top, "AGENTS.md"))),
                 note_line(note)]
