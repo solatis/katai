@@ -19,7 +19,7 @@ its merge. `architecture.md` says how the program does it, and
 - **A work item** is a piece of a unit that can merge on its own: one
   branch, one pull request, one plan.
 - **A ticket** is the entry of a work item in the tracker, such as a GitHub
-  issue, and a work item has one ticket or none.
+  issue. A work item has one ticket or none.
 - **A unit** is the set of work items that the owner chose to do in one go.
 - **A stage** is one of seed, plan, build, postmortem and merge. A stage
   runs as steps, and katai prints one step at a time into the session.
