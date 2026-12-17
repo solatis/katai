@@ -1,9 +1,9 @@
-//! The table of test steps: a small stage that holds one step of each shape
-//! that katai's stages need, such as a step that a run skips, a destination
-//! computed from the run, an outcome back to `open` and a part that a
-//! capability adds. The tests of the table run on it. It is part of the
-//! binary and not of the tests, so that the server can serve it for a run by
-//! hand.
+//! The table of test steps: a small stage with one step for each kind of
+//! behavior that katai's stages need, such as a step that a run skips, a
+//! destination computed from the run, an outcome back to `open` and a part
+//! that a capability adds. The tests of the table run on it. It is part of
+//! the binary and not of the tests, so that the server, `katai serve`, can
+//! offer it to a person who tries the steps by hand.
 
 use std::collections::BTreeMap;
 
@@ -121,9 +121,10 @@ impl Choices for MergeStyle {
 
 impl Token for MergeStyle {}
 
-/// What a run of the test stage read: the issues in landing order, the
-/// numbers of the units that wait, and the words with which the owner named
-/// the issues, where the owner named them.
+/// What the test stage read for a call: the issues in landing order, the
+/// numbers of the units whose build has not started, and the words with
+/// which the owner named the issues, where the owner named them. A unit is
+/// a set of issues that the owner does in one go.
 pub struct Situation {
     pub issues: Vec<Slug>,
     pub units: Vec<u32>,
@@ -133,8 +134,13 @@ pub struct Situation {
 pub const ISSUE: Key<Slug> = Key::for_run("issue");
 pub const UNIT: Key<u32> = Key::for_run("unit");
 pub const ISSUES: Key<String> = Key::for_run("issues");
+// A call reports the merge style of its issue for one step, and
+// `derive_facts` keeps it in `styles` under that issue, which the later
+// steps read.
 pub const MERGE_STYLE: Key<MergeStyle> = Key::for_step("merge-style");
 pub const STYLES: Key<ByIssue<MergeStyle>> = Key::for_run("styles");
+// Each value is the name of the review step that the run showed last for
+// the issue. A step's name has the form of a slug.
 pub const LAST_REVIEW: Key<ByIssue<Slug>> = Key::for_run("last-review");
 pub const REVIEWED: Key<Slug> = Key::for_step("reviewed");
 
@@ -151,7 +157,7 @@ pub enum TestStep {
     Message,
 }
 
-// The options that each step accepts. A port declares each list as a
+// The options that each step accepts. A stage declares each list as a
 // `const` item, because a list written inside `row` would borrow the
 // temporary that `spec()` returns.
 
@@ -171,8 +177,9 @@ const ISSUE_ONLY: &[Parameter] = &[Parameter {
     need: Need::Required,
 }];
 
-// `reviewed` is accepted wherever the outcome of `Answer` that shows it may
-// land after a skip.
+// The outcomes of `Answer` that show `reviewed` lead to `AskStyle` and
+// `Message`, and a run that skips `AskStyle` lands on `Build`. Each of the
+// three accepts `reviewed`, and `Build` lists it among its own options.
 const ISSUE_AND_REVIEWED: &[Parameter] = &[
     Parameter {
         key: ISSUE.spec(),
@@ -268,7 +275,8 @@ fn issue_after<'a>(r: &'a Run<TestStage>, current: &Slug) -> Option<&'a Slug> {
     issues.get(at + 1)
 }
 
-/// Carries `issue`, and reports the run's issue `reviewed` as reviewed.
+/// Returns facts that carry `issue` as the issue of the next call and
+/// `reviewed` as the issue that the owner approved.
 fn facts_after_review(issue: &Slug, reviewed: &Slug) -> Facts {
     let mut f = issue_facts(issue);
     f.insert(&REVIEWED, reviewed.clone());
@@ -291,8 +299,9 @@ fn carry_last_reviewed(r: &Run<TestStage>) -> Option<Facts> {
         .then(|| facts_after_review(current, current))
 }
 
-/// Carries the owner's words for the issues where the owner named them, and
-/// leaves the outcome out where only one unit waits.
+/// Carries the owner's words for the issues where the owner named them.
+/// Leaves the outcome out where fewer than two units wait, because the
+/// owner then has no unit to choose.
 fn carry_named_issues(r: &Run<TestStage>) -> Option<Facts> {
     if r.situation.units.len() < 2 {
         return None;
@@ -304,7 +313,9 @@ fn carry_named_issues(r: &Run<TestStage>) -> Option<Facts> {
     Some(f)
 }
 
-/// Says whether the run's issue has no merge style yet.
+/// Says whether the run's issue has no merge style yet. Each outcome that
+/// leads to `AskStyle` carries an issue, so a run without one does not
+/// reach this test.
 fn lacks_style(r: &Run<TestStage>) -> bool {
     let style = r
         .facts
@@ -324,7 +335,9 @@ fn last_review(r: &Run<TestStage>) -> TestStep {
 }
 
 /// Returns the parts of a review step named `base`, with the part on the
-/// handover for a session that can be handed over.
+/// handover after it for a session that can be handed over. The two review
+/// steps are the steps of this table whose text has a part that a
+/// capability adds.
 fn review_parts(base: &'static str, r: &Run<TestStage>) -> Vec<&'static str> {
     let mut parts = vec![base];
     if r.capabilities.contains(Capability::Handover) {
@@ -467,6 +480,8 @@ impl Stage for TestStage {
                     pick: carry_issue,
                 }],
             ),
+            // A run reaches this step by its name, or through the computed
+            // outcome of `Answer` where the run showed it last.
             TestStep::HowItWorks => public_row(
                 "how-it-works",
                 "Show how it works",
@@ -510,6 +525,10 @@ impl Stage for TestStage {
         }
     }
 
+    /// Derives the unit of a call of `open` where only one unit waits. For a
+    /// call of a step, it keeps the call's merge style under the call's
+    /// issue, and records a review step as the review shown last for the
+    /// issue. The two facts of a step do not depend on each other.
     fn derive_facts(t: Target<Self>, situation: &Situation, mut f: Facts) -> Facts {
         match t {
             Target::Open => {
@@ -526,6 +545,9 @@ impl Stage for TestStage {
                     let styles = f.get(&STYLES).cloned().unwrap_or_default();
                     f.insert(&STYLES, styles.with(i.clone(), m));
                 }
+                // `last_review` reads this for the outcome back to a review.
+                // The review that the run showed last is the review step
+                // that it called last, so the call records it.
                 if let (Some(i), TestStep::HowItWorks | TestStep::Review) = (issue, s) {
                     let shown = Slug(Self::row(s).name.to_owned());
                     let last = f.get(&LAST_REVIEW).cloned().unwrap_or_default();
