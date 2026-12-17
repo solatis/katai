@@ -298,8 +298,8 @@ fn show_content(templates: Vec<&'static str>) -> Answer {
 /// Checks one case per shape of the test table. A shape is one kind of
 /// behavior that a stage's step has, such as a skipped step, a transition
 /// that its values leave out or a template that a capability adds. The
-/// values of a transition are the run state that its command carries.
-/// `state_at` gives the choices and the steps shown last as
+/// values of a transition are the run state that it passes to the next call,
+/// and `state_at` gives the choices and the steps shown last as
 /// `<work item>=<value>`, where the value of a step shown last is its name.
 #[test]
 #[expect(
@@ -345,7 +345,7 @@ fn the_table_answers_each_shape() {
             Answer::Initial(TestStep::List),
         ),
         (
-            "the transition to open leaves out the owner's selection where its values carry none, although the run holds an earlier one",
+            "the transition to open leaves out the owner's selection where its values hold none, although the run holds an earlier one",
             repo_state(&["a", "b"], &[1, 2], None),
             earlier_selection,
             &none,
@@ -356,7 +356,7 @@ fn the_table_answers_each_shape() {
             ]),
         ),
         (
-            "the transition to open shows the owner's selection where its values carry it",
+            "the transition to open shows the owner's selection where its values hold it",
             repo_state(&["a", "b"], &[1, 2], Some("a and b")),
             RunState::default(),
             &none,
@@ -513,7 +513,7 @@ struct BrokenStage;
 const WORD: StateKey<String> = StateKey::for_run("word");
 
 const WORD_OPTIONS: &[CommandOption] = &[CommandOption {
-    key: WORD.spec(),
+    key: WORD.untyped_key(),
     source: Source::Transition,
 }];
 
@@ -554,10 +554,10 @@ fn gated_by_word(cx: &Context<BrokenStage>) -> BrokenStep {
     }
 }
 
-/// Returns the definition of `ToComputed`, whose transition carries the word
+/// Returns the definition of `ToComputed`, whose transition passes the word
 /// `gated` to a destination computed from it. The run holds no word, so only
-/// a destination computed from the carried values leads to `Gated`, whose
-/// guard fails. One computed from the run's own state would lead to
+/// a destination computed from the transition's values leads to `Gated`,
+/// whose guard fails. One computed from the run's own state would lead to
 /// `Accepting`, whose guard passes.
 fn to_computed_definition() -> StepDefinition<BrokenStage> {
     let mut definition = broken_definition("to-computed", None, &[], None);
@@ -656,8 +656,8 @@ fn table_defects_are_reported() {
             &no_enabled_step,
         ),
         // This case fails where the destination is computed from the run's
-        // state in place of the carried values, or where its skip is left
-        // out.
+        // state in place of the transition's values, or where its skip is
+        // left out.
         (
             "a computed destination from which no step has a passing guard",
             BrokenStep::ToGated,

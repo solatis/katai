@@ -136,7 +136,7 @@ fn parse_boxed<T: StateValue>(text: &str) -> Option<Box<dyn AnyStateValue>> {
 /// once, as a `const` item. Two keys of one stage have different names,
 /// because the run keeps each value under its key's name.
 pub struct StateKey<T> {
-    spec: UntypedKey,
+    untyped_key: UntypedKey,
     // `fn() -> T` ties the key to `T` without holding a `T`, so a key is
     // `Send` and `Sync` whatever `T` is.
     value: PhantomData<fn() -> T>,
@@ -145,7 +145,7 @@ pub struct StateKey<T> {
 impl<T: StateValue> StateKey<T> {
     const fn new(name: &'static str, scope: Scope) -> Self {
         Self {
-            spec: UntypedKey {
+            untyped_key: UntypedKey {
                 name,
                 scope,
                 parse: parse_boxed::<T>,
@@ -167,8 +167,8 @@ impl<T: StateValue> StateKey<T> {
     }
 
     /// Returns the untyped part of the key, which a list of options holds.
-    pub const fn spec(&self) -> &UntypedKey {
-        &self.spec
+    pub const fn untyped_key(&self) -> &UntypedKey {
+        &self.untyped_key
     }
 }
 
@@ -197,14 +197,14 @@ impl RunState {
     /// Panics where the value under the name of `k` has another type, which
     /// only two keys of one name and different types cause.
     pub fn get<T: StateValue>(&self, k: &StateKey<T>) -> Option<&T> {
-        self.0.get(k.spec.name).map(|(_, v)| {
+        self.0.get(k.untyped_key.name).map(|(_, v)| {
             let any: &dyn Any = &**v;
             // Each key of a stage has a name of its own, so the value under
             // a name has the type of the one key that names it.
             any.downcast_ref::<T>().unwrap_or_else(|| {
                 panic!(
                     "the value of `{}` is {v:?}, which is no value of the key's type",
-                    k.spec.name
+                    k.untyped_key.name
                 )
             })
         })
@@ -213,7 +213,8 @@ impl RunState {
     /// Sets the value of key `k` to `v`, with the scope of `k`, as a stage's
     /// code does for a value that it derives.
     pub fn insert<T: StateValue>(&mut self, k: &StateKey<T>, v: T) {
-        self.0.insert(k.spec.name, (k.spec.scope, Box::new(v)));
+        self.0
+            .insert(k.untyped_key.name, (k.untyped_key.scope, Box::new(v)));
     }
 
     /// Returns this run state with each value of `call` laid over it, so
@@ -259,10 +260,10 @@ pub struct Parameter {
 /// Who fills an option that a transition's command shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// The transition fills the option from the values that it carries,
-    /// which its function `values` returns. A command whose transition
-    /// carries no value for the option leaves it out, as a command that
-    /// reports no approved work item.
+    /// The transition fills the option from its values, which its function
+    /// `values` returns. A command whose transition has no value for the
+    /// option leaves it out, as a command that reports no approved work
+    /// item.
     Transition,
     /// The agent fills the option in, and the need says whether this command
     /// requires it. For example, the transition after a question requires
@@ -466,9 +467,10 @@ pub enum Destination<S: Stage> {
 
 /// One way a step ends: its label, where it leads, the options that its
 /// command shows, and its values. The session reads the labels and runs the
-/// command whose label says how the step ended. `values` returns the run
-/// state that the transition's command carries, or `None` where the
-/// transition is not offered in the run.
+/// command whose label says how the step ended. `values` answers two things
+/// at once: it returns the run state that the transition passes to the next
+/// call, or `None` where the run does not offer the transition, so that one
+/// lookup decides both and the two answers cannot disagree.
 pub struct StepTransition<S: Stage> {
     pub label: &'static str,
     pub to: Destination<S>,
@@ -691,44 +693,44 @@ pub struct NextOption {
 }
 
 /// Returns one option of a command for each option that transition `t`
-/// shows: the value that the transition carried for a `Transition` option,
-/// and the need that the transition declares for an `Agent` option. `params`
-/// are the options that the command's target accepts, and `carried` is the
-/// run state that the transition's values returned.
+/// shows: the transition's value for a `Transition` option, and the need
+/// that the transition declares for an `Agent` option. `params` are the
+/// options that the command's target accepts, and `values` is the run state
+/// that the transition's `values` returned.
 /// Fails with `OptionNotAccepted` for an option that `params` lack.
 fn fill_options<S: Stage>(
     t: &StepTransition<S>,
     params: &[Parameter],
-    carried: &RunState,
+    values: &RunState,
 ) -> Result<Vec<NextOption>, StageDefinitionError> {
     let mut options = Vec::new();
     // Only the options that the command shows are checked. A command that
     // leaves out an option its target requires fails at the next call, in
     // `parse_call`.
-    for shown in t.options {
-        if !params.iter().any(|p| p.key.name == shown.key.name) {
+    for command_option in t.options {
+        if !params.iter().any(|p| p.key.name == command_option.key.name) {
             return Err(StageDefinitionError::OptionNotAccepted {
                 stage: S::NAME,
                 transition: t.label,
-                option: shown.key.name,
+                option: command_option.key.name,
             });
         }
-        let value = match shown.source {
+        let value = match command_option.source {
             Source::Agent(need) => OptionValue::Unfilled(need),
-            // A `Transition` option that the transition did not carry is
-            // left out, so the session never fills a value that only the
-            // run knows. A value that an earlier call left in the run stays
-            // out too, because the next call of a step sees it in the run,
-            // and `open` drops it.
-            Source::Transition => match carried.text_of(shown.key.name) {
+            // An option that the transition's values hold nothing for is
+            // left out, so the agent never fills a value that only the run
+            // knows. A value that an earlier call left in the run stays out
+            // too, because the next call of a step sees it in the run, and
+            // `open` drops it.
+            Source::Transition => match values.text_of(command_option.key.name) {
                 Some(text) => OptionValue::Filled(text),
                 None => continue,
             },
         };
         options.push(NextOption {
-            name: shown.key.name,
+            name: command_option.key.name,
             value,
-            choices: (shown.key.choices)(),
+            choices: (command_option.key.choices)(),
         });
     }
     Ok(options)
@@ -769,28 +771,28 @@ fn next_command<S: Stage>(
     t: &StepTransition<S>,
     cx: &Context<S>,
 ) -> Result<Option<NextCommand<S>>, StageDefinitionError> {
-    // A transition's command is found from its values: the run state that
-    // they carry decides where the command leads and fills its options.
+    // A transition's command is found from its values: they decide where the
+    // command leads and fill its options.
     //
-    // 1. We ask the transition for the values that its command carries, and
-    //    leave the transition out where it gives none.
+    // 1. We ask the transition for its values, and leave the transition out
+    //    where it gives none.
     // 2. We lay those values over the run state, so that the destination and
-    //    the guards see the values that the transition carries, such as the
-    //    work item that it is for. The values are therefore computed before
-    //    the destination is found.
+    //    the guards see them, such as the work item that the transition is
+    //    for. The values are therefore computed before the destination is
+    //    found.
     // 3. We find the target: `open`, or the first step from the
     //    destination's step on whose guard passes.
-    // 4. We give each option that the command shows the value that the
-    //    transition carries or the need that it declares, against the
-    //    options that the target accepts.
+    // 4. We give each option that the command shows the transition's value
+    //    or the need that it declares, against the options that the target
+    //    accepts.
 
     // 1. ask for the values
-    let Some(carried) = (t.values)(cx) else {
+    let Some(values) = (t.values)(cx) else {
         return Ok(None);
     };
 
     // 2. lay the values over the run state
-    let state = cx.state.clone().with_call(carried.clone());
+    let state = cx.state.clone().with_call(values.clone());
     let next = Context {
         repo: cx.repo,
         state: &state,
@@ -805,7 +807,7 @@ fn next_command<S: Stage>(
     };
 
     // 4. fill the options
-    let options = fill_options(t, params_of(target), &carried)?;
+    let options = fill_options(t, params_of(target), &values)?;
     Ok(Some(NextCommand {
         label: t.label,
         target,

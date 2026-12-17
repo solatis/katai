@@ -163,21 +163,21 @@ pub enum TestStep {
 
 // The options that each step accepts. A stage declares each list as a
 // `const` item, because a list written inside `definition` would borrow the
-// temporary that `spec()` returns.
+// temporary that `untyped_key()` returns.
 
 const OPEN_PARAMS: &[Parameter] = &[
     Parameter {
-        key: UNIT.spec(),
+        key: UNIT.untyped_key(),
         need: Need::Optional,
     },
     Parameter {
-        key: SELECTION.spec(),
+        key: SELECTION.untyped_key(),
         need: Need::Optional,
     },
 ];
 
 const WORK_ITEM_ONLY: &[Parameter] = &[Parameter {
-    key: WORK_ITEM.spec(),
+    key: WORK_ITEM.untyped_key(),
     need: Need::Required,
 }];
 
@@ -186,26 +186,26 @@ const WORK_ITEM_ONLY: &[Parameter] = &[Parameter {
 // accepts `approved`, and `Work` lists it among its own options.
 const WORK_ITEM_AND_APPROVED: &[Parameter] = &[
     Parameter {
-        key: WORK_ITEM.spec(),
+        key: WORK_ITEM.untyped_key(),
         need: Need::Required,
     },
     Parameter {
-        key: APPROVED.spec(),
+        key: APPROVED.untyped_key(),
         need: Need::Optional,
     },
 ];
 
 const WORK_PARAMS: &[Parameter] = &[
     Parameter {
-        key: WORK_ITEM.spec(),
+        key: WORK_ITEM.untyped_key(),
         need: Need::Required,
     },
     Parameter {
-        key: CHOICE.spec(),
+        key: CHOICE.untyped_key(),
         need: Need::Optional,
     },
     Parameter {
-        key: APPROVED.spec(),
+        key: APPROVED.untyped_key(),
         need: Need::Optional,
     },
 ];
@@ -213,39 +213,39 @@ const WORK_PARAMS: &[Parameter] = &[
 // The options that each transition's command shows.
 
 const WORK_ITEM_OPTIONS: &[CommandOption] = &[CommandOption {
-    key: WORK_ITEM.spec(),
+    key: WORK_ITEM.untyped_key(),
     source: Source::Transition,
 }];
 
 const WORK_ITEM_AND_APPROVED_OPTIONS: &[CommandOption] = &[
     CommandOption {
-        key: WORK_ITEM.spec(),
+        key: WORK_ITEM.untyped_key(),
         source: Source::Transition,
     },
     CommandOption {
-        key: APPROVED.spec(),
+        key: APPROVED.untyped_key(),
         source: Source::Transition,
     },
 ];
 
 const CHOICE_OPTIONS: &[CommandOption] = &[
     CommandOption {
-        key: WORK_ITEM.spec(),
+        key: WORK_ITEM.untyped_key(),
         source: Source::Transition,
     },
     CommandOption {
-        key: CHOICE.spec(),
+        key: CHOICE.untyped_key(),
         source: Source::Agent(Need::Required),
     },
 ];
 
 const UNIT_OPTIONS: &[CommandOption] = &[
     CommandOption {
-        key: UNIT.spec(),
+        key: UNIT.untyped_key(),
         source: Source::Agent(Need::Required),
     },
     CommandOption {
-        key: SELECTION.spec(),
+        key: SELECTION.untyped_key(),
         source: Source::Transition,
     },
 ];
@@ -260,13 +260,14 @@ fn work_item_state(i: &Slug) -> RunState {
     state
 }
 
-/// Carries the run's work item, or leaves the transition out where the run
-/// has none.
+/// Returns the run's work item as the values of a transition, or `None`,
+/// which leaves the transition out, where the run has none.
 fn work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
     cx.state.get(&WORK_ITEM).map(work_item_state)
 }
 
-/// Carries the first work item of the run.
+/// Returns the first work item of the run as the values of a transition, or
+/// `None` where the run has no work item.
 fn first_work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
     cx.repo.work_items.first().map(work_item_state)
 }
@@ -279,7 +280,7 @@ fn work_item_after<'a>(cx: &'a Context<TestStage>, current: &Slug) -> Option<&'a
     work_items.get(at + 1)
 }
 
-/// Returns run state that carries `work_item` as the work item of the next
+/// Returns run state that holds `work_item` as the work item of the next
 /// call and `approved` as the work item that the owner approved.
 fn state_after_approval(work_item: &Slug, approved: &Slug) -> RunState {
     let mut state = work_item_state(work_item);
@@ -287,16 +288,16 @@ fn state_after_approval(work_item: &Slug, approved: &Slug) -> RunState {
     state
 }
 
-/// Carries the work item after the run's work item, and reports the run's
-/// work item as approved. Leaves the transition out where no work item
+/// Returns the work item after the run's as the values of a transition,
+/// with the run's work item as approved, or `None` where no work item
 /// follows.
 fn next_work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
     let current = cx.state.get(&WORK_ITEM)?;
     work_item_after(cx, current).map(|next| state_after_approval(next, current))
 }
 
-/// Carries the run's work item and reports it as approved. Leaves the
-/// transition out where another work item follows.
+/// Returns the run's work item as the values of a transition, with that
+/// work item as approved, or `None` where another work item follows.
 fn last_approved_values(cx: &Context<TestStage>) -> Option<RunState> {
     let current = cx.state.get(&WORK_ITEM)?;
     work_item_after(cx, current)
@@ -304,9 +305,10 @@ fn last_approved_values(cx: &Context<TestStage>) -> Option<RunState> {
         .then(|| state_after_approval(current, current))
 }
 
-/// Carries the owner's selection of work items where the owner gave one.
-/// Leaves the transition out where fewer than two units wait, because the
-/// owner then has no unit to choose.
+/// Returns the owner's selection of work items as the values of a
+/// transition, which are empty where the owner gave none. Returns `None`
+/// where fewer than two units wait, because the owner then has no unit to
+/// choose.
 fn selection_values(cx: &Context<TestStage>) -> Option<RunState> {
     if cx.repo.units.len() < 2 {
         return None;
@@ -319,7 +321,7 @@ fn selection_values(cx: &Context<TestStage>) -> Option<RunState> {
 }
 
 /// Says whether the run's work item has no choice yet. Each transition that
-/// leads to `Ask` carries a work item, so a run without one does not reach
+/// leads to `Ask` passes a work item, so a run without one does not reach
 /// this test.
 fn lacks_choice(cx: &Context<TestStage>) -> bool {
     let choice = cx
