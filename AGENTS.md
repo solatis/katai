@@ -31,12 +31,18 @@ This file is for agents that change katai itself.
 - A stage skill is one folder, `skills/kt-<stage>/`, and shares nothing with
   another stage, by the owner's decision in record 0011, so a sentence that
   several stages follow stands in the frame of each. Its `SKILL.md` holds the
-  gate, where the owner's argument is, and one command. `scripts/state.py`
-  reads what the stage acts on, and `scripts/step.py` holds the table of steps
-  and prints one step per call, each with the command of each way it can end.
+  gate, where the owner's argument is, and one command. A stage's step script
+  is a state machine. `scripts/repo_state.py` reads the repository state,
+  which is what the stage acts on in git, on GitHub and in katai's folders.
+  `scripts/step.py` holds the stage's definition, which declares each step
+  with its templates, its transitions and, for a step that a run may skip, a
+  guard. It also holds the step engine, the code that reads the definition,
+  keeps the run state between the calls of a run and prints one step per
+  call. Each printed step ends with the command of each transition, which is
+  a way the step can end.
   `steps/frame.md` is the frame, printed once per run, and each other file of
-  `steps/` is one part of a step's text. `subagents/` holds the subagents
-  whose work is the stage's.
+  `steps/` is one template of a step's text. `subagents/` holds the
+  subagents whose work is the stage's.
 - `skills/kt-start/` is the seed stage in that form, which `kt-start` runs.
   `skills/kt-start-next/` holds only the second command of the seed, which
   runs the step script of `kt-start` with `--next yes`. The step `handover` of
@@ -64,12 +70,12 @@ This file is for agents that change katai itself.
   session. So `kt-plan` needs `kt-build` beside it too (record 0022). Its
   tests are in its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-build/` is the build stage in that form. Its step script builds
-  every issue of a unit in one worktree of the unit, and switches that
-  worktree from branch to branch. The issues of a unit are those whose plans
-  lie in the unit's folder, `units/<number>-<unit>/` of katai's state
-  folder, where the number is the one the seed gave the unit. The worktree
-  is `unit-<slug>` in `worktrees/` of katai's state folder, unless a
-  checkout already holds a branch of the unit. Before
+  every work item of a unit (record 0032) in one worktree of the unit, and
+  switches that worktree from branch to branch. The work items of a unit are
+  those whose plans lie in the unit's folder, `units/<number>-<unit>/` of
+  katai's state folder, where the number is the one the seed gave the unit.
+  The worktree is `unit-<slug>` in `worktrees/` of katai's state folder,
+  unless a checkout already holds a branch of the unit. Before
   the guided review of each pull request, the build's step `how-it-works`
   shows "How it works", which follows one input through the new code. The
   cold reader reads it first, through the kind of task `read-explanation` of
@@ -78,7 +84,7 @@ This file is for agents that change katai itself.
   0026 and 0028). The
   script marks a plan `Status: reviewed` when the session runs the command of
   the owner's approval of its guided review, which carries
-  `--reviewed <issue>`. The build-stage message is the build's report to the
+  `--reviewed <work-item>`. The build-stage message is the build's report to the
   owner on each pull request of the run. Its step `message` writes the unit's
   record, `postmortem.md`, with `Status: waiting` into the unit's folder,
   which marks the unit as waiting for its postmortem, once every plan of the
@@ -90,10 +96,10 @@ This file is for agents that change katai itself.
   `kt-standards` for `handover_tools.py` (records 0021, 0022 and 0024). Its
   tests are in its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-merge/` is the merge stage in that form. Its reader runs the step
-  check of each open pull request, its step `land` has one part per merge
+  check of each open pull request, its step `land` has one template per merge
   style, and after the unit's last merge its step `worktree` removes the
-  unit's worktree and its step `unit-completed` records the unit in the run's
-  facts, which the closing lines read. The closing lines are the report to the
+  unit's worktree and its step `unit-completed` records the unit in the run
+  state, which the closing lines read. The closing lines are the report to the
   owner at the end of a merge run, and they end the run. The merge is the last
   stage and opens no other. Its tests are in its `scripts/`:
   `python3 -m unittest` in that folder.
@@ -108,11 +114,12 @@ This file is for agents that change katai itself.
   wait, because its postmortem ran or was never asked for, it goes to its
   step `handover`, which opens the merge, provided that every plan of the
   unit in flight reads `Status: reviewed`. It keeps one run file, the
-  file in katai's state folder where `open` keeps what it read, per checkout
-  and unit. It resumes from `candidates.md`, the file of the unit's
-  candidate lessons and the owner's answer to them, at the step where the
-  owner picks the lessons, the step where its reader, the subagent
-  `kt-remark-reader`, drafts the record, or the step that writes the record.
+  file in katai's state folder where a stage keeps its repository state and
+  its run state, per checkout and unit. It resumes from `candidates.md`, the
+  file of the unit's candidate lessons and the owner's answer to them, at the
+  step where the owner picks the lessons, the step where its reader, the
+  subagent `kt-remark-reader`, drafts the record, or the step that writes the
+  record.
   After the unit's postmortem, its step `handover` hands the session over
   where the install recorded a handover tool, with a text that ends by running
   the step script of `kt-merge` for the unit, or runs that script in the same
@@ -120,9 +127,9 @@ This file is for agents that change katai itself.
   `tasks/` holds the task of its reader, which `scripts/postmortem_task.py`
   writes into a file for the subagent `subagents/kt-remark-reader.md`.
   `scripts/postmortem_task.py` imports `reader_task.py` and `role_models.py`
-  of `kt-standards`, and `scripts/state.py` imports `handover_tools.py` of
-  `kt-standards`, so `kt-postmortem` needs `kt-standards` beside it. Its tests
-  are in its `scripts/`: `python3 -m unittest` in that folder.
+  of `kt-standards`, and `scripts/repo_state.py` imports `handover_tools.py`
+  of `kt-standards`, so `kt-postmortem` needs `kt-standards` beside it. Its
+  tests are in its `scripts/`: `python3 -m unittest` in that folder.
 - `skills/kt-github/` holds the commands of the pull-request and merge
   steps, and its watchers of checks and reviews in `scripts/`. The model also
   loads it when pull-request work comes up outside a stage, and another
@@ -191,7 +198,7 @@ repository could use it unchanged.
   `LICENSE`, the clone command of `README.md`, and a plugin of a coding agent
   that `install.py` offers, which `install.py`, `README.md` and the decision
   records may name, and no stage text.
-- No tracker product other than GitHub, and no id of a real item. An
+- No tracker product other than GitHub, and no id of a real ticket. An
   example may invent a key, such as `AB-123`, to show a form that carries
   one.
 - No product for asking the user or showing a review. katai says "ask the
