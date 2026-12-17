@@ -2,7 +2,7 @@
 //! of behavior that katai's stages need, such as a step that a run skips, a
 //! destination computed from the run, a transition back to `open` and a
 //! template that a capability adds. The tests of the step engine run on it.
-//! Its steps stand for no step of a real stage: each one is named for what
+//! Its steps stand for no step of a real stage. Each one is named for what
 //! it does in the run.
 //! It is part of the binary and not of the tests, because the server,
 //! `katai serve`, is to offer it to a person who tries the steps by hand.
@@ -125,10 +125,11 @@ impl ValueEnum for Choice {
 
 impl Token for Choice {}
 
-/// What the test stage read for a call: the work items in landing order, the
-/// numbers of the units whose work has not started, and the owner's
-/// selection of work items, in the owner's words, where the owner gave one.
-/// A unit is a set of work items that the owner does in one go.
+/// What the test stage read for a call: the work items in landing order,
+/// which is the order in which a run works on them, the numbers of the
+/// waiting units, which are the units whose work has not started, and the
+/// owner's selection of work items, in the owner's words, where the owner
+/// gave one. A unit is a set of work items that the owner does in one go.
 pub struct RepoState {
     pub work_items: Vec<Slug>,
     pub units: Vec<u32>,
@@ -266,8 +267,8 @@ fn work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
     cx.state.get(&WORK_ITEM).map(work_item_state)
 }
 
-/// Returns the first work item of the run as the values of a transition, or
-/// `None` where the run has no work item.
+/// Returns the first work item that the stage read from the repository as
+/// the values of a transition, or `None` where it read none.
 fn first_work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
     cx.repo.work_items.first().map(work_item_state)
 }
@@ -308,7 +309,9 @@ fn last_approved_values(cx: &Context<TestStage>) -> Option<RunState> {
 /// Returns the owner's selection of work items as the values of a
 /// transition, which are empty where the owner gave none. Returns `None`
 /// where fewer than two units wait, because the owner then has no unit to
-/// choose.
+/// choose. No step of the test stage reads the selection. The transition
+/// passes it so that a command has an option that its transition may have
+/// no value for.
 fn selection_values(cx: &Context<TestStage>) -> Option<RunState> {
     if cx.repo.units.len() < 2 {
         return None;
@@ -322,7 +325,7 @@ fn selection_values(cx: &Context<TestStage>) -> Option<RunState> {
 
 /// Says whether the run's work item has no choice yet. Each transition that
 /// leads to `Ask` passes a work item, so a run without one does not reach
-/// this test.
+/// this guard.
 fn lacks_choice(cx: &Context<TestStage>) -> bool {
     let choice = cx
         .state
@@ -332,7 +335,8 @@ fn lacks_choice(cx: &Context<TestStage>) -> bool {
 }
 
 /// Returns the step, `Preview` or `Show`, that the run showed last for its
-/// work item, or `Show` where it showed neither.
+/// work item, or `Show`, the step that `Work` leads to, where it showed
+/// neither.
 fn last_shown(cx: &Context<TestStage>) -> TestStep {
     cx.state
         .get(&WORK_ITEM)
@@ -341,10 +345,10 @@ fn last_shown(cx: &Context<TestStage>) -> TestStep {
         .unwrap_or(TestStep::Show)
 }
 
-/// Returns the templates of a step named `base` that shows the owner the
-/// work, with the template on the handover after it for a session that can
-/// be handed over. `Preview` and `Show` are the steps of this stage whose
-/// text has a template that a capability adds.
+/// Returns the templates of a step that shows the owner the work: the
+/// template named `base`, and after it the template `handover` where the
+/// session can be handed over to a fresh one. `Preview` and `Show` are the
+/// steps of this stage whose text has a template that a capability adds.
 fn show_templates(base: &'static str, cx: &Context<TestStage>) -> Vec<&'static str> {
     let mut templates = vec![base];
     if cx.capabilities.contains(Capability::Handover) {
@@ -372,8 +376,8 @@ fn public_definition(
     }
 }
 
-/// Returns the definition of `List`, which the initial step prints where
-/// the run has work items.
+/// Returns the definition of `List`, which is the initial step of a run
+/// where the stage read work items from the repository.
 fn list_definition() -> StepDefinition<TestStage> {
     StepDefinition {
         name: "list",
@@ -545,10 +549,11 @@ impl Stage for TestStage {
                 }
             }
             Target::Step(s) => {
+                // The two blocks below each derive one value, and neither
+                // reads what the other wrote, so their order is free.
                 let work_item = state.get(&WORK_ITEM).cloned();
                 // The choice holds for one call, and the run keeps it under
-                // the work item that the call was for. The two values of a
-                // step below do not depend on each other.
+                // the work item that the call was for.
                 if let (Some(i), Some(c)) = (&work_item, state.get(&CHOICE).copied()) {
                     let choices = state.get(&CHOICES).cloned().unwrap_or_default();
                     state.insert(&CHOICES, choices.with(i.clone(), c));
