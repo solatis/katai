@@ -298,8 +298,8 @@ fn show_content(templates: Vec<&'static str>) -> Answer {
 /// Checks one case per shape of the test stage. A shape is one kind of
 /// behavior that a stage's step has, such as a skipped step, a transition
 /// that its values leave out or a template that a capability adds. The
-/// values of a transition are the run state that it passes to the next call,
-/// and `state_at` gives the choices and the steps shown last as
+/// values of a transition decide where its command leads and fill the
+/// options that the command shows. `state_at` gives the choices and the steps shown last as
 /// `<work item>=<value>`, where the value of a step shown last is its name.
 #[test]
 #[expect(
@@ -370,6 +370,8 @@ fn the_step_engine_answers_each_shape() {
                 ),
             ]),
         ),
+        // With one waiting unit the owner has no unit to choose, so
+        // `selection_values` leaves the transition out.
         (
             "the transition to open is left out with one unit",
             repo_state(&["a", "b"], &[1], Some("a and b")),
@@ -423,6 +425,8 @@ fn the_step_engine_answers_each_shape() {
             &none,
             Query::Content(TestStep::Reply),
             reply_content(vec![
+                // The run showed no step for `b` yet, so the changes lead to
+                // `Show`, as `last_shown` gives it then.
                 command(
                     CHANGES,
                     Target::Step(TestStep::Show),
@@ -537,6 +541,8 @@ fn broken_definition(
                 label: "go",
                 to: Destination::Fixed(s),
                 options,
+                // Each defect of these transitions is found before the
+                // value of an option is read, so the values hold none.
                 values: |_| Some(RunState::default()),
             })
             .into_iter()
@@ -554,8 +560,9 @@ fn gated_by_word(cx: &Context<BrokenStage>) -> BrokenStep {
     }
 }
 
-/// Returns the definition of `ToComputed`, whose transition passes the word
-/// `gated` to a destination computed from it. The run holds no word, so only
+/// Returns the definition of `ToComputed`, whose transition has the word
+/// `gated` among its values and a destination computed from that word. The
+/// run holds no word, so only
 /// a destination computed from the transition's values leads to `Gated`,
 /// whose guard fails. One computed from the run's own state would lead to
 /// `Accepting`, whose guard passes.
@@ -634,8 +641,7 @@ fn stage_definition_defects_are_reported() {
         step: "unlisted",
     };
     // Each case is a name, the initial step, the step whose content it asks
-    // for or `None` for the initial step, and the defect. `content` reads no
-    // initial step, so those cases give `ToGated` as any initial step.
+    // for, or `None` where it asks for the first step, and the defect.
     let cases = [
         (
             "an initial step from which no step has a passing guard",
@@ -649,6 +655,8 @@ fn stage_definition_defects_are_reported() {
             None,
             &unlisted_step,
         ),
+        // From this case on, each case asks for a content and gives
+        // `ToGated` as its initial step, which `content` does not read.
         (
             "a destination from which no step has a passing guard",
             BrokenStep::ToGated,
@@ -724,9 +732,9 @@ proptest! {
         // A run passes Work, Preview, Show and Report, and then a call of
         // `open` starts a new run.
         //
-        // 1. Work reports a later work item and its choice. The run keeps
-        //    the choice under that work item and drops the choice of the
-        //    call.
+        // 1. Work reports `later`, a work item other than the run's, and its
+        //    choice. The choice of a call has step scope, so the run keeps
+        //    it only among the choices per work item.
         // 2. Preview and then Show each record themselves as the step shown
         //    last for the work item.
         // 3. Report reports a work item as approved, which holds for that
@@ -734,7 +742,7 @@ proptest! {
         // 4. `open` keeps none of the run's state, and with one waiting unit
         //    it derives the unit that the call does not name.
 
-        // A later work item equal to the first could not show that the call
+        // A work item equal to the run's could not show that the call
         // replaces the run's work item.
         prop_assume!(first != later);
         let repo = repo_state(&[], &[unit], None);
