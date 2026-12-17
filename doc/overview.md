@@ -16,7 +16,7 @@ its merge. `architecture.md` says how the program does it, and
   katai does not check who answers there ("Reading from another device").
 - **A session** is one conversation of a coding agent, in a terminal.
   katai serves Claude Code and Codex.
-- **A work item** is one piece of work that can merge on its own: one
+- **A work item** is a piece of a unit that can merge on its own: one
   branch, one pull request, one plan.
 - **A ticket** is the entry of a work item in the tracker, such as a GitHub
   issue, and a work item has one ticket or none.
