@@ -30,7 +30,11 @@ Each answer is the owner's decision as of today's date, and the report carries
 it as `settled by owner, <date>`: a design answer in its Decisions entry, an
 answer about an existing piece in that piece's row, and a value in its Where
 line. The plan's Rationale repeats a design answer under "settled by" in the
-same words, so that the build can land it marked the same way. A value is a
+same words, so that the build can land it marked the same way. The words of a
+design answer settle the design and choose no name. A word of the answer, or a
+name that the example of its question shows, becomes a name of the plan only
+where the question put that name to the owner. Every other name gets the row
+of a new name in the plan. A value is a
 workflow fact ("Where a fact goes", below): write it into the local note as
 its answer comes, as "The local note" below says, so that a unit seeded next
 reads it. The answer about which skill takes a step goes into the note too.
