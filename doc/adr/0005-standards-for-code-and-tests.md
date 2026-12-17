@@ -59,7 +59,10 @@ verb that says what the function does, and a short local name where the
 function's name gives the role. The field's term is asked of each name that
 crosses the system, as the opening of `names.md` draws it, whatever kind of
 thing the name is for (owner, 2026-12-17). A name that stays inside one
-function or one file is held to the other three.
+function or one file is held to the other three. A name that a change takes
+over from a ticket, from the words of a decision or from code that it ports
+is a new name, and the owner's answer to a design question settles a name
+only where the question put the name to the owner.
 
 `code.md` also asks that a call shows what
 its arguments mean, that states which exclude one another are one type, and
