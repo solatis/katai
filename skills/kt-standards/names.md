@@ -1,7 +1,16 @@
 # Names
 
-Read this before you name a type, an interface, a function, a field, a module
-or a file, in code or in a plan.
+Read this before you give a thing a name, in code or in a plan.
+
+A name crosses the system when something outside its own file refers to it:
+another file of the repository, code outside the repository, a command
+line, a stored file or a document. A name of any kind can do so: a type, a
+case of an enum, a constructor, a constant, a field, a function, an option
+of a command, a key of a stored file, a module, a file, or a term that a
+document defines. Rule 1 holds for each name that crosses the system, and
+rules 2 to 4 hold for every name. A name that stays inside one function or
+one file, such as a local variable or a helper that only its own file
+calls, is not held to rule 1.
 
 1. A name is the word that an engineer who knows the field would use for the
    thing. Name a thing in this order:

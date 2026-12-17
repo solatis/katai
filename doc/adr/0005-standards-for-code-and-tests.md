@@ -56,7 +56,12 @@ piece stays beside new code, as record 0013 decides.
 `names.md` holds what a name owes its reader: the field's term where the
 field has one and else what sets the thing apart, one name for a concept, a
 verb that says what the function does, and a short local name where the
-function's name gives the role. `code.md` also asks that a call shows what
+function's name gives the role. The field's term is asked of each name that
+crosses the system, as the opening of `names.md` draws it, whatever kind of
+thing the name is for (owner, 2026-12-17). A name that stays inside one
+function or one file is held to the other three.
+
+`code.md` also asks that a call shows what
 its arguments mean, that states which exclude one another are one type, and
 that no error is dropped without a note. `tests.md` asks that a test's name
 says the behavior and that cases which differ only in their values are rows
@@ -114,6 +119,9 @@ with their sources.
   by the owner on 2026-12-16: the audits that held names to it turned the
   sentences of a plan into names, and a reader from the field had to
   translate each one back into the field's term.
+- A names rule that reaches a list of kinds of names. Rejected by the owner
+  on 2026-12-17: the list named no case of an enum and no constructor, a
+  plan read it as closed, and what matters is how far a name travels.
 - An error passed up unchanged, a function that does input or output with
   no branch, and no global at all, not even for logging. Rejected by the
   owner on 2026-12-13: each forbade ordinary code, such as wrapping an
