@@ -104,8 +104,8 @@ wins.
     tests call it. Where nothing declares who outside the repository uses a
     public name, the owner is asked once before the name is deleted.
 15. A piece that a change supersedes, or whose steps, rule or list of cases
-    the change's code would hold again, ends in that change or in an issue
-    of the same unit stacked on it. Its callers move to what replaces it,
+    the change's code would hold again, ends in that change or in a work
+    item of the same unit stacked on it. Its callers move to what replaces it,
     its tests go as rule 17 of `tests.md` says, and no alias, wrapper or
     forwarder stays unless a ground below keeps the piece. Pieces that
     differ only in a value become one piece that takes the value as an
@@ -131,7 +131,7 @@ wins.
 
     A caller inside the repository, a test, a caller that does not exist
     yet, an unreleased public name, the size of the change and the scope of
-    the issue keep nothing, and a new reason is no ground. Where no ground
+    the work item keep nothing, and a new reason is no ground. Where no ground
     holds, the piece ends. The row is a question to the owner only where
     a sentence of the instruction files describes the piece, or where
     ending it carries a risk that no test pins. A finding that a piece is
@@ -170,7 +170,7 @@ named with its `path:line`. A row names the smallest piece that the
 requirement reaches, such as a method and not its type. Where new code
 would make the same calls in the same order as an existing function, the
 row is that function whole. The seed report
-holds the table per issue in its Existing pieces section, and each plan's
+holds the table per work item in its Existing pieces section, and each plan's
 Design opens with it.
 
 | piece | after the change | verdict | because |

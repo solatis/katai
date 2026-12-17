@@ -205,7 +205,7 @@ repair.
 3. A wrong comment is worse than none. Verify every existing comment you touch
    against the code. Fix or delete stale ones, and never leave one you know
    is wrong. A comment that reads as a patch on an earlier version, or that
-   mentions a plan, a review, an issue or the conversation, counts as wrong
+   mentions a plan, a review, a ticket or the conversation, counts as wrong
    even when each clause is true. It is rewritten whole from the code. Held
    to the owner's lines, this holds for the owner's own blocks, and a block
    of another author is reported as "What a change is held to" says.

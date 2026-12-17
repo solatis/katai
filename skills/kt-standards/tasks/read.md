@@ -29,7 +29,7 @@ Read the files from disk. You open these and nothing else:
 - the definition of a function, type or constant that the changed code uses
 
 You open no plan or design document, no decision record, no commit message,
-no issue and no pull request. When a comment points to one of them, read the
+no ticket and no pull request. When a comment points to one of them, read the
 comment as it stands, and report a stop when it does not tell you enough.
 
 ## What you report

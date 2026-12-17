@@ -301,8 +301,8 @@ More examples, in languages, are in `narrative-languages.md`.
       - a note that explains what a language feature does in general
       - a byte offset where the code computes no range
       - a number outside a walkthrough and its back-references
-      - a comment that mentions an earlier version, a plan, a review, an
-        issue or the conversation
+      - a comment that mentions an earlier version, a plan, a review, a
+        ticket or the conversation
       - a mark of who decided something or when, which belongs in the
         decision record
       - a citation of a decision record in a form other than the one rule 16

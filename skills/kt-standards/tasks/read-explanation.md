@@ -15,7 +15,7 @@ it shows, open the file at the `path:line` it names, and check that the
 snippet is the code at that place.
 
 You open nothing else: no plan or design document, no decision record, no
-commit message, no issue and no pull request. When the explanation points to
+commit message, no ticket and no pull request. When the explanation points to
 one of them, read the sentence as it stands, and report a stop when it does
 not tell you enough.
 
