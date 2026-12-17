@@ -210,9 +210,9 @@ that waits for it
    calling session to `POST /api/v1/agent/step`.
 3. The server checks that a transition leads to the step and that each
    option has the type the step takes. Where the step earns a state, such as
-   `approved`, it checks what the state rests on, which is the decision on
-   the latest message of the name that the step's definition gives, posted for
-   the unit's run of that stage. It also compares what that message showed
+   `approved`, it checks what the state rests on, which is the owner's
+   decision on the latest message that the step's definition names, posted
+   for the unit's run of that stage. It also compares what that message showed
    with what stands now, and the step names each difference.
 4. It keeps a version of each changed file of the unit. Then it appends
    one event to the unit's log, with the run state that the run keeps after
