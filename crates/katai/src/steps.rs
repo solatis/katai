@@ -541,3 +541,74 @@ pub fn parse_target<S: Stage>(name: &str) -> Result<Target<S>, CallError> {
             name: name.to_owned(),
         })
 }
+
+/// Returns the name of target `t`, as a command line carries it.
+fn target_name<S: Stage>(t: Target<S>) -> &'static str {
+    match t {
+        Target::Step(s) => S::row(s).name,
+        Target::Open => OPEN,
+    }
+}
+
+/// Returns the options that a call of target `t` accepts.
+fn params_of<S: Stage>(t: Target<S>) -> &'static [Parameter] {
+    match t {
+        Target::Step(s) => S::row(s).params,
+        Target::Open => S::OPEN_PARAMS,
+    }
+}
+
+/// Checks the options of a call of target `t` against the keys that `t`
+/// accepts, and returns the call's facts. Each option is a name, as
+/// `issue`, and the text of its value.
+/// Fails with the `CallError` of the first option that `t` does not accept,
+/// that comes twice or whose value does not parse, and then with the first
+/// option that `t` requires and the call left out.
+pub fn parse_call<S: Stage>(
+    t: Target<S>,
+    options: &[(String, String)],
+) -> Result<Facts, CallError> {
+    // The call's options are checked one by one against what `t` accepts,
+    // and the facts are complete only when every required option is there.
+    //
+    // 1. We parse each option of the call through the key that `t` accepts
+    //    under its name.
+    // 2. We refuse the call where an option that `t` requires is missing,
+    //    which only the whole call shows.
+    let params = params_of(t);
+    let mut facts = Facts::default();
+
+    // 1. parse each option
+    for (name, text) in options {
+        let Some(p) = params.iter().find(|p| p.key.name == name) else {
+            return Err(CallError::NotTaken {
+                step: target_name(t),
+                option: name.clone(),
+                value: text.clone(),
+            });
+        };
+        // A second value would replace the first without a word, so the
+        // call is refused instead.
+        if facts.0.contains_key(p.key.name) {
+            return Err(CallError::Repeated {
+                option: name.clone(),
+                value: text.clone(),
+            });
+        }
+        let v = (p.key.parse)(text).ok_or_else(|| CallError::BadValue {
+            option: p.key.name,
+            value: text.clone(),
+            choices: (p.key.choices)(),
+        })?;
+        facts.0.insert(p.key.name, (p.key.scope, v));
+    }
+
+    // 2. require the options
+    let missing = params
+        .iter()
+        .find(|p| p.need == Need::Required && !facts.0.contains_key(p.key.name));
+    if let Some(p) = missing {
+        return Err(CallError::Missing { option: p.key.name });
+    }
+    Ok(facts)
+}
