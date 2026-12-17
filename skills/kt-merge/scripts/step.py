@@ -11,9 +11,12 @@ definition of that step, a StepDefinition, which holds the templates of its
 text, its transitions and, for a step that a run may skip, a guard. The rest
 of the script is the step engine, which answers a call from that definition.
 
-`open` reads the repository state, keeps it in a run file with the run state
-and prints the pull requests of the run in landing order, each ready, waiting
-or stopped with its reason, or a stop. Every later call names the step that
+`open` reads the repository state and starts the run state, the values that a
+run keeps from call to call: the options that its calls gave and what the
+script records after a step, such as the landing order of the issues and the
+issues landed. It keeps both in a run file and prints the pull requests of the
+run in landing order, each ready, waiting or stopped with its reason, or a
+stop. Every later call names the step that
 the last one ended with and the issue or the unit it is for, and prints that
 step. `wait` and `closing` act on the whole run, the issues that `open`
 recorded and the units that the run completed, so they take neither an issue
@@ -104,11 +107,12 @@ OVERRULABLE = {"checks": CHECKS}
 # a commit by default.
 SHORT_HEAD = re.compile(r"[0-9a-f]{7,40}")
 # An option values function returns the values of the options of a
-# transition's command, or None where the transition is not offered. These
-# values tell the option values functions of the end of a run, `none_ready`
-# and `nothing_left`, whether they offer their transition where a pull
-# request waits or where none waits. They are words and not True and False,
-# so that a call such as `none_ready(SOME_WAIT)` reads as the case it names.
+# transition's command, or None where the transition is not offered.
+# `none_ready` and `nothing_left` build the option values functions of the
+# transitions that end a run. Their argument says which case the transition
+# is for: SOME_WAIT, where a pull request of the run waits, or NONE_WAIT,
+# where none waits. They are words and not True and False, so that a call
+# such as `none_ready(SOME_WAIT)` reads as the case it names.
 SOME_WAIT, NONE_WAIT = "some wait", "none waits"
 # The skills that a plan's `Steps:` line names for the merge, for the
 # tracker, for pull requests and for CI. The line reads, for example,
@@ -214,8 +218,7 @@ def branch_of(plan, repo_state):
 
 
 def merged_outside(plan, repo_state):
-    """Return whether the plan's pull request merged while the plan does not
-    read `merged`."""
+    """Return whether the state of the plan's branch is `merged`."""
     branch = branch_of(plan, repo_state)
     return bool(branch and branch["state"] == "merged")
 
@@ -523,9 +526,9 @@ def next_issue(repo_state, run_state):
 
 
 def completed_units(repo_state, run_state):
-    """Return the units of which this run marked the last plan merged, in the
-    order they completed, and which the step `unit-completed` has not
-    recorded yet."""
+    """Return the units of which this run marked the last plan merged and which
+    the step `unit-completed` has not recorded yet, in the order of the first
+    cleaned issue of each unit."""
     # The repository state keeps every plan as `open` read it, also one that
     # `cleanup` marked merged later, so the run records the issues whose plans
     # read merged in the value `cleaned` of the run state.
@@ -957,7 +960,8 @@ def wait_values(repo_state, run_state):
     pull request that waits, with what it waits on and the watch that
     reports it: the CI skill of the plan's `Steps:` line for checks, else
     the pull-request skill, and the pull-request skill for a review."""
-    # The plans come in the order of `waiting_issues`, the landing order.
+    # The plans come in the order of `waiting_issues`: those that `open`
+    # recorded as waiting, then those that `land` found waiting.
     plans = [p for s in waiting_issues(repo_state, run_state)
              for p in repo_state.plans if slug_of(p) == s]
     lines = [wait_line(p, issue_answer(repo_state, {**run_state, "issue": slug_of(p)}))
@@ -1029,9 +1033,9 @@ def new_overrule(repo_state, run_state):
 
 
 # The transition of a step that shows stopped pull requests, where the owner
-# overrules a failed check in words. It prints in every run, because a stop
-# that `land` finds is recorded nowhere in the run state, where an option
-# values function could read it.
+# overrules a failed check in words. It is offered in every run. The run state
+# does not record a stop that `land` finds on its fresh read, so no option
+# values function could tell whether one exists.
 OVERRULED = StepTransition("the owner overruled a stop", "open",
                            (KEEP_ISSUES, KEEP_UNIT, OVERRULE), new_overrule)
 
@@ -1167,8 +1171,10 @@ def command(script, target, options):
 
 def transition_lines(step, repo_state, run_state, script):
     """Return the line of each transition of a step that its option values
-    function offers, with the command of the first enabled step from the one
-    it leads to on, for the issue or unit it names."""
+    function offers. A line ends with the command of the step the transition
+    leads to, or of the first enabled step after it where the guard of that
+    step fails. The command carries the issue or the unit that the option
+    values function gave."""
     lines = []
     for transition in step.transitions:
         values = transition.values(repo_state, run_state)
@@ -1283,8 +1289,9 @@ def read_run(path):
 
 
 def checked_call(repo_state, run_state, target):
-    """Refuse a call whose issue or unit is not one of the run's. The steps
-    that act on the whole run, `wait` and `closing`, carry neither.
+    """Refuse a call whose issue is not one of the run's plans, or whose unit
+    is not the unit of any plan in the repository state. The steps that act
+    on the whole run, `wait` and `closing`, carry neither.
 
     Raises StepError that names `open`, because the run file then belongs to
     another run of the stage in this checkout.

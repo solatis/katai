@@ -326,8 +326,8 @@ class ReadyOrReasonTest(unittest.TestCase):
             "a base that lands nowhere before it": (
                 a_repo_state([plan("b", base="x")], pulls=[pull(2, "b", base="x")]),
                 (stop, step.BASE)),
-            # A stop wins over a wait, also where the wait's condition is
-            # judged first.
+            # A conflict stops the pull request, also where no check has
+            # reported yet in a repository with CI.
             "no check yet and a conflict": (
                 a_repo_state([a], pulls=[pull(1, "a", checks="none", merge="DIRTY")],
                              ci="buildkite"), (stop, step.MERGE_STATE)),
@@ -491,8 +491,9 @@ class FirstEnabledTest(unittest.TestCase):
         run_state = {"order": "a:ready,c:ready", "issue": "c", "cleaned": "a,c",
                      "units_completed": "u"}
         self.assertEqual(step.to_unit(two, run_state), {"unit": "w"})
-        # In a run that landed nothing, the option values function of the
-        # transition that leads to the step `closing` offers it.
+        # Where the run landed nothing and its one issue is stopped, no issue
+        # and no completed unit is left and no pull request waits, so the
+        # transition to the step `closing` is offered.
         self.assertEqual(step.nothing_left(step.NONE_WAIT)(repo_state, {"order": "a:stopped",
                                                                         "issue": "a"}), {})
         # A completed unit passes the removal of its worktree, where git lists
@@ -657,8 +658,9 @@ class MainTest(unittest.TestCase):
         # of the earlier version.
         with open(path, "w") as f:
             json.dump({"state": run["repo_state"], "facts": run["run_state"]}, f)
-        # The same call prints its step on the file as `open` wrote it, so the
-        # exit status follows from the keys alone.
+        # On the run file as `open` wrote it, the same call prints its step
+        # and exits 0, so the exit status 2 of this test comes from the keys
+        # alone.
         status, _, err = self.call("merge-style", "--issue", "a")
         self.assertEqual((status, len(err.splitlines())), (2, 1))
         self.assertIn("open", err)
