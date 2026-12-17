@@ -18,7 +18,7 @@ its calls gave, such as the unit, and the step that the last call printed.
 Every later call names the step that the last one ended with and the unit,
 and prints that step. A step's text is put together from its templates, the
 files in `steps/`, and it ends with the command of each transition. A step
-whose guard fails for this run, such as the tickets of a repository
+whose guard fails for this run, such as the step `tickets` in a repository
 without a tracker, is left out, and the command names the first enabled step
 after it.
 
