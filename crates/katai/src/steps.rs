@@ -1,12 +1,17 @@
-//! The typed table of steps that every stage declares. A stage names its
-//! steps as one enum, declares each option that a session reports as a
-//! typed key, and gives each step its parts, its outcomes and the
-//! situations in which a run skips it (ADR-10).
+//! The typed table of steps that every stage declares (ADR-10). A stage
+//! names its steps as one enum and declares each option that a session
+//! reports as a typed key. For each step it gives the names of the parts
+//! that make up the step's text, its outcomes, which are the ways the step
+//! can end, each with the command that the session runs next, and the
+//! situations in which a run skips the step.
+//! A call names a step, or `open`, the entry of a run, which starts the run
+//! at the step that the stage computes for it.
 //! The table answers which parts a step takes and which commands end it,
 //! for the run's facts and the capabilities of the calling session, and it
 //! prints nothing.
-//! A run's facts are one map from typed keys to values, so that one form
-//! serves every stage.
+//! The run keeps each fact under the name of its key, in one map for every
+//! stage. A key is declared once with its name and its type, and a read
+//! through the key gives the value back as that type.
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -39,8 +44,8 @@ pub trait FactValue: Any + Clone + fmt::Debug + Send + Sync {
 
 /// An enum whose values a session picks by listed words, such as a merge
 /// style named `fast-forward` or `squash`. `ALL` lists every value, and
-/// `word` names each value in a `match`, as `SettingsKey` lists and names
-/// the keys of the settings file.
+/// `word` names each value in a `match`, as the enum of the settings file's
+/// keys, `settings::SettingsKey`, lists and names its keys.
 pub trait Choices: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
     const ALL: &'static [Self];
     fn word(self) -> &'static str;
@@ -225,7 +230,9 @@ impl Facts {
     }
 
     /// Returns the text of the fact named `name`, as an option carries it,
-    /// or `None` where the run has no such fact.
+    /// or `None` where the run has no such fact. An option of a command
+    /// holds only the untyped part of its key, so the table fills the
+    /// option's value by the key's name.
     fn text_of(&self, name: &str) -> Option<String> {
         self.0.get(name).map(|(_, v)| v.to_text())
     }
@@ -240,7 +247,8 @@ pub enum Need {
     Optional,
 }
 
-/// One option that a call of a step, or of `open`, accepts.
+/// One option that a call of a step, or of `open`, the entry of a run,
+/// accepts.
 pub struct Parameter {
     pub key: &'static KeySpec,
     pub need: Need,
@@ -249,13 +257,15 @@ pub struct Parameter {
 /// Who fills an option that an outcome's command shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// The run fills the option from the facts that the outcome's pick
-    /// carries. A command whose pick carries no value leaves the option
-    /// out, as a command that reports no reviewed issue.
+    /// The run fills the option from the facts that the outcome carries,
+    /// which its pick function returns. A command whose outcome carries no
+    /// value for the option leaves it out, as a command that reports no
+    /// reviewed issue.
     Run,
-    /// The session fills the option, as this outcome needs it. The step
-    /// after a question requires the answer, and the same step takes it as
-    /// optional on a path that asked nothing.
+    /// The session fills the option in, and the need says whether this
+    /// command requires it. An outcome after a question requires the
+    /// answer, although the step it leads to also takes a call without one
+    /// on a path that asked nothing.
     Session(Need),
 }
 
@@ -266,11 +276,11 @@ pub struct CommandOption {
 }
 
 /// Why the table refuses what a session's call sent. Each case carries the
-/// name and the value that caused it.
+/// name that caused it, and the value where the call sent one.
 #[derive(Debug, PartialEq, Eq)]
 pub enum CallError {
     /// The call names a step that the stage does not have, or one that only
-    /// the entry of a run prints.
+    /// `open` prints, as the step that a run enters.
     NoStep { stage: &'static str, name: String },
     /// A call of the step, or of `open`, takes no option of that name.
     /// `step` is the name of what the call names.
@@ -354,7 +364,8 @@ pub enum TableError {
         step: &'static str,
     },
     /// An outcome's command shows an option that its target does not
-    /// accept.
+    /// accept. The target is the step that the outcome leads to after the
+    /// skips, also where the step is computed, or `open`.
     NotAccepted {
         stage: &'static str,
         outcome: &'static str,
@@ -392,7 +403,8 @@ impl Error for TableError {}
 /// The table of one stage: its steps in the order that a run passes them,
 /// the row of each step, the options of `open`, the step that a run enters,
 /// and the facts that the stage's code derives (ADR-10).
-/// What the run read is the stage's own type, `Situation`, so the table
+/// `Situation` is what the stage read from the repository for a call, such
+/// as the issues of a unit. It is the stage's own type, so the table
 /// requires no unit, no issue and no repository.
 pub trait Stage: Sized + 'static {
     type Step: Copy + Eq + fmt::Debug + 'static;
@@ -415,16 +427,17 @@ pub trait Stage: Sized + 'static {
     /// apply are skipped.
     fn entry(r: &Run<Self>) -> Self::Step;
 
-    /// Returns the facts that a call of `t` sees and that the run keeps,
-    /// from what the run read and from the facts `f`, which are the run's
-    /// facts with the call's laid over them. A stage derives here, as the
-    /// unit that `open` finds where only one waits.
+    /// Returns `f` with the facts that the stage derives for a call of `t`
+    /// from `f` and from what the stage read. `f` holds the facts that the
+    /// call sees before the stage derives: the run's facts with the call's
+    /// laid over them, or the call's alone for `open`. A stage derives, for
+    /// example, the unit of a call of `open` where only one unit waits.
     fn derive_facts(t: Target<Self>, situation: &Self::Situation, f: Facts) -> Facts;
 }
 
-/// What a question to the table reads: what the run read, the run's facts
-/// and the capabilities of the calling session, which decide the parts that
-/// a step shows.
+/// One run as the table's questions see it, `first_step` and `content`
+/// among them: what the stage read, the run's facts and the capabilities of
+/// the calling session, which decide the parts that a step shows.
 pub struct Run<'a, S: Stage> {
     pub situation: &'a S::Situation,
     pub facts: &'a Facts,
@@ -442,10 +455,11 @@ pub enum Destination<S: Stage> {
     Open,
 }
 
-/// One way a step ends: the label that the session matches, where it leads,
-/// the options that its command shows, and the pick. The pick returns the
-/// facts that the outcome's command carries, or `None` where the outcome
-/// does not apply in the run.
+/// One way a step ends: its label, where it leads, the options that its
+/// command shows, and the pick. The session reads the labels and runs the
+/// command whose label says how the step ended. The pick returns the facts
+/// that the outcome's command carries, or `None` where the outcome does not
+/// apply in the run.
 pub struct Outcome<S: Stage> {
     pub label: &'static str,
     pub to: Destination<S>,
@@ -466,7 +480,8 @@ pub enum Visibility {
 /// its title, whether a call may name it, the options that a call of it
 /// accepts, the parts of its text for a run, its outcomes, and the test of
 /// whether it applies, which is `None` for a step that always applies
-/// (ADR-10).
+/// (ADR-10). `parts` returns the names of the parts, each the name of a
+/// text of the step, in the order of the text.
 pub struct StepRow<S: Stage> {
     pub name: &'static str,
     pub title: &'static str,
@@ -676,6 +691,9 @@ fn fill_options<S: Stage>(
     carried: &Facts,
 ) -> Result<Vec<NextOption>, TableError> {
     let mut options = Vec::new();
+    // Only the options that the command shows are checked. A command that
+    // leaves out an option its target requires fails at the next call, in
+    // `parse_call`.
     for shown in o.shows {
         if !params.iter().any(|p| p.key.name == shown.key.name) {
             return Err(TableError::NotAccepted {
@@ -686,10 +704,10 @@ fn fill_options<S: Stage>(
         }
         let value = match shown.source {
             Source::Session(need) => OptionValue::Unfilled(need),
-            // A `Run` option that the pick did not carry is left out. The
-            // session never fills a value that only the run knows, and a
-            // value that an earlier call left in the run does not reach the
-            // command.
+            // A `Run` option that the pick did not carry is left out, so the
+            // session never fills a value that only the run knows. A value
+            // that an earlier call left in the run stays out too, because a
+            // command to `open` starts a new run that keeps none of it.
             Source::Run => match carried.text_of(shown.key.name) {
                 Some(text) => OptionValue::Filled(text),
                 None => continue,
@@ -712,6 +730,8 @@ pub struct NextCommand<S: Stage> {
     pub options: Vec<NextOption>,
 }
 
+// `Debug` and `PartialEq` of `NextCommand` and `StepContent` are written by
+// hand for the reason that the impls of `Target` give.
 impl<S: Stage> fmt::Debug for NextCommand<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("NextCommand")
@@ -743,9 +763,9 @@ fn next_command<S: Stage>(
     // 1. We ask the outcome's pick for the facts that its command carries,
     //    and leave the outcome out where it gives none.
     // 2. We lay those facts over the run's, so that the destination and the
-    //    skips see the run as the next call will see it. The pick comes
-    //    first, because a computed destination and a skip read the facts
-    //    that the outcome carries, such as the issue that it is for.
+    //    skips see the facts that the outcome carries, such as the issue
+    //    that it is for. The pick therefore runs before the destination is
+    //    found.
     // 3. We find the target: `open`, or the destination's step with each
     //    step that does not apply passed.
     // 4. We give each option that the command shows the value that the pick
@@ -805,9 +825,9 @@ impl<S: Stage> PartialEq for StepContent<S> {
     }
 }
 
-/// Returns what step `s` takes for the run: its title, the parts that its
-/// row gives for the facts and the capabilities, and the command of each
-/// outcome that applies.
+/// Returns the content of step `s` for the run: its title, the parts that
+/// its row gives for the facts and the capabilities, and the command of
+/// each outcome that applies.
 /// Fails with the first `TableError` of an outcome.
 pub fn content<S: Stage>(s: S::Step, r: &Run<S>) -> Result<StepContent<S>, TableError> {
     let row = S::row(s);
@@ -825,11 +845,11 @@ pub fn content<S: Stage>(s: S::Step, r: &Run<S>) -> Result<StepContent<S>, Table
     })
 }
 
-/// Returns the facts that a call of target `t` sees: the run's `recorded`
-/// facts with the facts of `call` laid over them, or the facts of `call`
-/// alone for `open`, which starts a new run, and what the stage derives
-/// from them and from what the run read. After the step,
-/// `Facts::after_step` gives what the run keeps.
+/// Returns the facts that a call of target `t` sees. For a step they are
+/// the run's `recorded` facts with the facts of `call` laid over them. For
+/// `open`, which starts a new run, they are the facts of `call` alone. The
+/// stage then adds what it derives from them and from `situation`. After
+/// the step, `Facts::after_step` gives what the run keeps.
 pub fn call_facts<S: Stage>(
     t: Target<S>,
     situation: &S::Situation,
