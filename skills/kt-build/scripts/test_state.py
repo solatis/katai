@@ -157,7 +157,7 @@ class UnitFoldersTest(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("git"), "git is not on PATH")
-class ReadStateTest(unittest.TestCase):
+class ReadRepoStateTest(unittest.TestCase):
     # git runs for real in repositories that the test creates and removes,
     # behind an origin that a local bare repository serves. Each test gets a
     # clone with one commit on `main`, and a home folder of its own.
@@ -185,7 +185,7 @@ class ReadStateTest(unittest.TestCase):
             f.write(PLAN)
 
     def read(self, prs):
-        return state.state_or_stop(self.work, self.home, FakeGh(prs).execute)
+        return state.repo_state_or_stop(self.work, self.home, FakeGh(prs).execute)
 
     def test_a_plan_keeps_every_header_line_the_build_acts_on(self):
         plan = self.read([]).plans[0]

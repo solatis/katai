@@ -1,4 +1,4 @@
-"""Tests of step.py, with States that the tests build."""
+"""Tests of step.py, with RepoStates that the tests build."""
 
 import contextlib
 import datetime
@@ -16,7 +16,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import state as reader  # noqa: E402
 import step  # noqa: E402
-from state import State, Stop  # noqa: E402
+from state import FAILURE, RepoState, Stop, failure  # noqa: E402
 from test_state import git_in  # noqa: E402
 
 TOP = "/r"
@@ -24,15 +24,15 @@ TOP = "/r"
 TODAY = datetime.date(2026, 12, 3)
 
 
-def a_state(plans=(), branches=(), pulls=(), ci="none", sync="0 0", tools=None):
-    """Return a State with the values that the steps decide on, and others as
-    the read gives them. tools maps an agent to its handover tool, and by
+def a_repo_state(plans=(), branches=(), pulls=(), ci="none", sync="0 0", tools=None):
+    """Return a RepoState with the values that the steps decide on, and others
+    as the read gives them. tools maps an agent to its handover tool, and by
     default no agent has one."""
     by_label = {"checkout": [TOP + " (main)"], "github": ["owner/repo"], "owner": ["own"],
                 "units": ["/h/units"], "base": ["main"],
                 "base vs origin": [sync], "tracked changes": ["0"], "ci": [ci],
                 "records": ["none"], "worktrees": ["/h/worktrees"]}
-    return State(by_label, list(plans), list(branches), list(pulls), tools or {})
+    return RepoState(by_label, list(plans), list(branches), list(pulls), tools or {})
 
 
 def plan(name, base="main", status="approved", unit="u", steps="CI none", style="squash",
@@ -58,12 +58,13 @@ def pull(number, head, checks="SUCCESS"):
 
 
 def next_commands(text):
-    """Return the command of each outcome that a printed step names, by its words."""
+    """Return the command of each transition that a printed step names, by its
+    label."""
     commands = {}
     for line in text.split("## Next", 1)[-1].splitlines():
         if line.startswith("- "):
-            words, _, command = line[2:].partition(": `")
-            commands[words] = command.rstrip("`")
+            label, _, command = line[2:].partition(": `")
+            commands[label] = command.rstrip("`")
     return commands
 
 
@@ -72,67 +73,68 @@ def argv_of(command):
     return ["x" if w.startswith("<") else w for w in shlex.split(command)[2:]]
 
 
-# Each row holds a situation by name: its State and its facts.
-SITUATIONS = {
-    "a plan on the base": (a_state(plans=[plan("a")]), {"issue": "a"}),
-    "a stacked plan": (a_state(plans=[plan("a"), plan("b", base="a")]), {"issue": "b"}),
-    "a skill for CI": (a_state(plans=[plan("a", steps="CI ci-skill")]), {"issue": "a"}),
-    "a CI the repository shows": (a_state(plans=[plan("a")], ci="github-actions (ci.yml)"),
+# Each row holds a context by name: its RepoState and its run state.
+CONTEXTS = {
+    "a plan on the base": (a_repo_state(plans=[plan("a")]), {"issue": "a"}),
+    "a stacked plan": (a_repo_state(plans=[plan("a"), plan("b", base="a")]), {"issue": "b"}),
+    "a skill for CI": (a_repo_state(plans=[plan("a", steps="CI ci-skill")]), {"issue": "a"}),
+    "a CI the repository shows": (a_repo_state(plans=[plan("a")], ci="github-actions (ci.yml)"),
                                   {"issue": "a"}),
-    "no CI": (a_state(plans=[plan("a")]), {"issue": "a"}),
-    "a CI that could not be read": (a_state(plans=[plan("a")], ci="unknown (gh: timeout)"),
+    "no CI": (a_repo_state(plans=[plan("a")]), {"issue": "a"}),
+    "a CI that could not be read": (a_repo_state(plans=[plan("a")], ci="unknown (gh: timeout)"),
                                     {"issue": "a"}),
-    "two units": (a_state(plans=[plan("a"), plan("b", unit="w")]), {"issue": "a"}),
-    "a plan without a merge style": (a_state(plans=[plan("a", style=None)]), {"issue": "a"}),
-    "a reviewed plan": (a_state(plans=[plan("a", status="reviewed"), plan("b", base="a")]),
+    "two units": (a_repo_state(plans=[plan("a"), plan("b", unit="w")]), {"issue": "a"}),
+    "a plan without a merge style": (a_repo_state(plans=[plan("a", style=None)]), {"issue": "a"}),
+    "a reviewed plan": (a_repo_state(plans=[plan("a", status="reviewed"), plan("b", base="a")]),
                         {"issue": "b"}),
-    "a handover tool recorded": (a_state(plans=[plan("a")], tools={"claude": "tool-h"}),
+    "a handover tool recorded": (a_repo_state(plans=[plan("a")], tools={"claude": "tool-h"}),
                                  {"issue": "a"}),
     # The step `message` found the unit's record, so the postmortem already
     # ran.
-    "a recorded unit": (a_state(plans=[plan("a", status="reviewed")]),
+    "a recorded unit": (a_repo_state(plans=[plan("a", status="reviewed")]),
                         {"issue": "a", "recorded": "yes"}),
 }
 
 
 class StepsTest(unittest.TestCase):
-    def test_every_outcome_names_a_step_and_its_command_is_taken(self):
+    def test_every_transition_names_a_step_and_its_command_is_taken(self):
         for name, s in step.STEPS.items():
-            for o in s.outcomes:
-                with self.subTest(step=name, outcome=o.words):
-                    self.assertIn(o.step, list(step.STEPS) + ["open"])
-                    # `outcome_lines` adds the run's unit to the command of
-                    # every outcome that leads to a step of an issue.
-                    unit = [] if o.step == "open" else [step.UNIT]
+            for o in s.transitions:
+                with self.subTest(step=name, transition=o.label):
+                    self.assertIn(o.to, list(step.STEPS) + ["open"])
+                    # `transition_lines` adds the run's unit to the command of
+                    # every transition that leads to a step of an issue.
+                    unit = [] if o.to == "open" else [step.UNIT]
                     options = [opt._replace(value="x") for opt in list(o.options) + unit]
-                    argv = argv_of(step.command("s.py", o.step, options))
-                    # The outcome that leads back to `open` writes its
+                    argv = argv_of(step.command("s.py", o.to, options))
+                    # The transition that leads back to `open` writes its
                     # optional words in brackets, as a hint for the session,
                     # which the parser does not take as they stand.
-                    if o.step != "open":
-                        self.assertEqual(step.parse_args(argv)[0], o.step)
+                    if o.to != "open":
+                        self.assertEqual(step.parse_args(argv)[0], o.to)
 
-    def test_each_parts_function_returns_the_parts_of_its_situation(self):
+    def test_each_templates_function_returns_the_templates_of_its_context(self):
         cases = {
-            "a skill for CI": (step.ci_parts, ["where", "ci-skill", "ci", "handing"]),
-            "a CI the repository shows": (step.ci_parts, ["where", "ci-watch", "ci"]),
-            "no CI": (step.ci_parts, ["where", "ci-local", "ci"]),
-            "a CI that could not be read": (step.ci_parts, ["where", "ci-unknown", "ci"]),
-            "two units": (step.issues_parts, ["issues", "issues-units"]),
-            "a handover tool recorded": (step.handover_parts,
+            "a skill for CI": (step.ci_templates, ["where", "ci-skill", "ci", "handing"]),
+            "a CI the repository shows": (step.ci_templates, ["where", "ci-watch", "ci"]),
+            "no CI": (step.ci_templates, ["where", "ci-local", "ci"]),
+            "a CI that could not be read": (step.ci_templates, ["where", "ci-unknown", "ci"]),
+            "two units": (step.issues_templates, ["issues", "issues-units"]),
+            "a handover tool recorded": (step.handover_templates,
                                          ["handover", "handover-marked", "handover-tool",
                                           "handover-here"]),
-            "a plan on the base": (step.handover_parts,
+            "a plan on the base": (step.handover_templates,
                                    ["handover", "handover-marked", "handover-here"]),
-            "a recorded unit": (step.handover_parts,
+            "a recorded unit": (step.handover_templates,
                                 ["handover", "handover-recorded", "handover-here"]),
         }
-        for name, (parts, expected) in cases.items():
+        for name, (templates, expected) in cases.items():
             with self.subTest(name):
-                state, facts = SITUATIONS[name]
-                # `all` takes every plan of a situation, also one of another
+                repo_state, run_state = CONTEXTS[name]
+                # `all` takes every plan of a context, also one of another
                 # unit, which only the row "two units" holds.
-                self.assertEqual(parts(state, {**facts, "issues": "all"}), expected)
+                self.assertEqual(templates(repo_state, {**run_state, "issues": "all"}),
+                                 expected)
 
 
 class StartOfTest(unittest.TestCase):
@@ -140,78 +142,81 @@ class StartOfTest(unittest.TestCase):
         a = plan("a")
         here, there = TOP, "/elsewhere"
         cases = {
-            "a reviewed plan": (a_state(plans=[plan("a", status="reviewed")]), step.PAST),
+            "a reviewed plan": (a_repo_state(plans=[plan("a", status="reviewed")]), step.PAST),
             "a reviewed plan whose head ended red": (
-                a_state(plans=[plan("a", status="reviewed")], branches=[branch("a", "open", 4)],
-                        pulls=[pull(4, "a", "FAILURE")]), step.CI),
+                a_repo_state(plans=[plan("a", status="reviewed")],
+                             branches=[branch("a", "open", 4)],
+                             pulls=[pull(4, "a", "FAILURE")]), step.CI),
             "a reviewed plan whose runs still go": (
-                a_state(plans=[plan("a", status="reviewed")], branches=[branch("a", "open", 4)],
-                        pulls=[pull(4, "a", "PENDING")]), step.PAST),
-            "a draft plan": (a_state(plans=[plan("a", status="draft")]), step.HALTED),
-            "no branch and no pull request": (a_state(plans=[a]), step.BRANCH),
+                a_repo_state(plans=[plan("a", status="reviewed")],
+                             branches=[branch("a", "open", 4)],
+                             pulls=[pull(4, "a", "PENDING")]), step.PAST),
+            "a draft plan": (a_repo_state(plans=[plan("a", status="draft")]), step.HALTED),
+            "no branch and no pull request": (a_repo_state(plans=[a]), step.BRANCH),
             "no local branch and a merged pull request": (
-                a_state(plans=[a], branches=[branch("a", "merged", 4, local=False)]),
+                a_repo_state(plans=[a], branches=[branch("a", "merged", 4, local=False)]),
                 step.MERGED),
             "an open pull request whose checks passed": (
-                a_state(plans=[a], branches=[branch("a", "open", 4)], pulls=[pull(4, "a")]),
+                a_repo_state(plans=[a], branches=[branch("a", "open", 4)], pulls=[pull(4, "a")]),
                 step.REVIEW),
             "an open pull request whose checks failed": (
-                a_state(plans=[a], branches=[branch("a", "open", 4)],
+                a_repo_state(plans=[a], branches=[branch("a", "open", 4)],
                         pulls=[pull(4, "a", "FAILURE")]), step.CI),
             "an open pull request whose checks are pending": (
-                a_state(plans=[a], branches=[branch("a", "open", 4)],
+                a_repo_state(plans=[a], branches=[branch("a", "open", 4)],
                         pulls=[pull(4, "a", "PENDING")]), step.CI),
             "an open pull request without checks, with a CI": (
-                a_state(plans=[a], branches=[branch("a", "open", 4)],
+                a_repo_state(plans=[a], branches=[branch("a", "open", 4)],
                         pulls=[pull(4, "a", "none")], ci="buildkite"), step.HALTED),
             "an open pull request without checks, without a CI": (
-                a_state(plans=[a], branches=[branch("a", "open", 4)],
+                a_repo_state(plans=[a], branches=[branch("a", "open", 4)],
                         pulls=[pull(4, "a", "none")]), step.REVIEW),
             "a branch without a pull request": (
-                a_state(plans=[a], branches=[branch("a")]), step.HALTED),
-            "a merged one": (a_state(plans=[a], branches=[branch("a", "merged", 4)]),
+                a_repo_state(plans=[a], branches=[branch("a")]), step.HALTED),
+            "a merged one": (a_repo_state(plans=[a], branches=[branch("a", "merged", 4)]),
                              step.MERGED),
-            "a closed one": (a_state(plans=[a], branches=[branch("a", "closed", 4)]),
+            "a closed one": (a_repo_state(plans=[a], branches=[branch("a", "closed", 4)]),
                              step.HALTED),
             "a branch in another worktree": (
-                a_state(plans=[a], branches=[branch("a", worktree=there)]), step.HALTED),
+                a_repo_state(plans=[a], branches=[branch("a", worktree=there)]), step.HALTED),
             "a branch in this worktree": (
-                a_state(plans=[a], branches=[branch("a", "open", 4, worktree=here)],
+                a_repo_state(plans=[a], branches=[branch("a", "open", 4, worktree=here)],
                         pulls=[pull(4, "a")]), step.REVIEW),
             "a branch that two plans name": (
-                a_state(plans=[a, {**plan("b"), "Branch": "a"}]), step.HALTED),
+                a_repo_state(plans=[a, {**plan("b"), "Branch": "a"}]), step.HALTED),
             "an open pull request that the read of open pull requests missed": (
-                a_state(plans=[a], branches=[branch("a", "open", 4)]), step.HALTED),
+                a_repo_state(plans=[a], branches=[branch("a", "open", 4)]), step.HALTED),
             "a branch stacked on a branch that is not in this clone": (
-                a_state(plans=[plan("b", base="gone")]), step.HALTED),
+                a_repo_state(plans=[plan("b", base="gone")]), step.HALTED),
             # The rows where two cases meet: the answer shows which was tested
             # first.
             "a draft plan whose branch has an open pull request": (
-                a_state(plans=[plan("a", status="draft")], branches=[branch("a", "open", 4)],
+                a_repo_state(plans=[plan("a", status="draft")], branches=[branch("a", "open", 4)],
                         pulls=[pull(4, "a")]), step.HALTED),
             "a branch that two plans name, with an open pull request": (
-                a_state(plans=[a, {**plan("b"), "Branch": "a"}],
+                a_repo_state(plans=[a, {**plan("b"), "Branch": "a"}],
                         branches=[branch("a", "open", 4)], pulls=[pull(4, "a")]),
                 step.HALTED),
             "a branch in another worktree, with an open pull request": (
-                a_state(plans=[a], branches=[branch("a", "open", 4, worktree=there)],
+                a_repo_state(plans=[a], branches=[branch("a", "open", 4, worktree=there)],
                         pulls=[pull(4, "a")]), step.HALTED),
             # The status is tested before the branch, so another worktree that
             # holds the branch of a reviewed plan stops nothing.
             "a reviewed plan whose branch another worktree holds": (
-                a_state(plans=[plan("a", status="reviewed")],
+                a_repo_state(plans=[plan("a", status="reviewed")],
                         branches=[branch("a", "open", 4, worktree=there)],
                         pulls=[pull(4, "a")]), step.PAST),
         }
-        for name, (state, at) in cases.items():
+        for name, (repo_state, at) in cases.items():
             with self.subTest(name):
-                self.assertEqual(step.start_of(state.plans[0], state, TOP).at, at)
+                self.assertEqual(step.start_of(repo_state.plans[0], repo_state, TOP).at, at)
 
 
 class StatusTest(unittest.TestCase):
     def test_each_call_sets_the_status_of_its_case(self):
-        # Each row holds the step of the call, its facts, the status of plan
-        # a, and the status that the call sets on each plan that it changes.
+        # Each row holds the step of the call, its run state, the status of
+        # plan a, and the status that the call sets on each plan that it
+        # changes.
         # Plan b reads approved in every row.
         cases = {
             "the approval of a": ("how-it-works", {"issue": "b", "reviewed": "a"}, "approved",
@@ -230,10 +235,10 @@ class StatusTest(unittest.TestCase):
                 "review", {"issue": "b"}, "reviewed", {}),
             "a step that sets nothing": ("ci", {"issue": "a"}, "reviewed", {}),
         }
-        for name, (at, facts, status, expected) in cases.items():
+        for name, (at, run_state, status, expected) in cases.items():
             with self.subTest(name):
                 plans = [plan("a", status=status), plan("b", base="a")]
-                changes = {step.slug_of(p): step.status_change(at, p, facts) for p in plans}
+                changes = {step.slug_of(p): step.status_change(at, p, run_state) for p in plans}
                 self.assertEqual({k: v for k, v in changes.items() if v}, expected)
 
     def test_the_status_line_of_the_header_changes_and_no_other(self):
@@ -274,9 +279,9 @@ class MergeTest(unittest.TestCase):
                 b = plan("b", "a", status=status_b)
                 if status_b is None:
                     b.pop("Status")
-                state = a_state(plans=[plan("a", status=status_a), b],
+                repo_state = a_repo_state(plans=[plan("a", status=status_a), b],
                                 branches=[branch("b", "merged", 2)] if merged else [])
-                self.assertEqual(step.unit_to_mark(state, {"unit": "u"}, recorded) == "u",
+                self.assertEqual(step.unit_to_mark(repo_state, {"unit": "u"}, recorded) == "u",
                                  marked)
 
     def test_the_status_of_a_record(self):
@@ -301,7 +306,7 @@ class MergeTest(unittest.TestCase):
 
     def test_the_unit_is_ready_for_the_merge_only_when_every_head_is_reviewed_and_green(self):
         # Each row holds the plans, the branches and the open pull requests
-        # of unit u, the repository's CI, and the issue that the outcome to
+        # of unit u, the repository's CI, and the issue that the transition to
         # the step `handover` names for a call of issue a, or None where the
         # unit is not ready.
         a, b = plan("a", status="reviewed"), plan("b", base="a", status="reviewed")
@@ -327,14 +332,14 @@ class MergeTest(unittest.TestCase):
         }
         for name, (plans, branches, pulls, ci, issue) in cases.items():
             with self.subTest(name):
-                state = a_state(plans=plans, branches=branches, pulls=pulls, ci=ci)
+                repo_state = a_repo_state(plans=plans, branches=branches, pulls=pulls, ci=ci)
                 self.assertEqual(
-                    step.issue_when_unit_ready(state, {"issue": "a", "unit": "u"}), issue)
+                    step.issue_when_unit_ready(repo_state, {"issue": "a", "unit": "u"}), issue)
 
     def test_a_run_whose_issues_are_all_past_or_merged_goes_to_the_message(self):
         # Each row holds, for plans a and b, the status of each plan and
         # whether its pull request merged outside the stages, and the issue
-        # that the outcome to the message names, None where the list of
+        # that the transition to the message names, None where the list of
         # issues does not lead to it.
         cases = {"every issue past": ((("reviewed", False), ("reviewed", False)), "a"),
                  "one issue still to review": ((("reviewed", False), ("approved", False)),
@@ -353,9 +358,9 @@ class MergeTest(unittest.TestCase):
                     branches.append(branch(slug, "merged" if merged else "open", n,
                                            local=not merged))
                     pulls += [] if merged else [pull(n, slug)]
-                state = a_state(plans=plans, branches=branches, pulls=pulls)
+                repo_state = a_repo_state(plans=plans, branches=branches, pulls=pulls)
                 self.assertEqual(
-                    step.first_past_issue_when_all_past_or_merged(state, {"unit": "u"}), issue)
+                    step.first_past_issue_when_all_past_or_merged(repo_state, {"unit": "u"}), issue)
 
     def test_the_handover_names_the_resolved_postmortem_script(self):
         # The build's script runs by a path with `..` in it, as the plan
@@ -365,9 +370,9 @@ class MergeTest(unittest.TestCase):
         texts = step.read_texts(step.STEPS_FOLDER)
         for name, (tools, with_tool) in cases.items():
             with self.subTest(name):
-                state = a_state(plans=[plan("a", status="reviewed")], pulls=[pull(1, "a")],
-                                tools=tools)
-                text = step.render_step("handover", state, {"issue": "a", "unit": "u"},
+                repo_state = a_repo_state(plans=[plan("a", status="reviewed")],
+                                          pulls=[pull(1, "a")], tools=tools)
+                text = step.render_step("handover", repo_state, {"issue": "a", "unit": "u"},
                                         texts, script)
                 # The texts of the step add `open --unit` and the unit after
                 # each path of the postmortem's script.
@@ -381,8 +386,8 @@ class MergeTest(unittest.TestCase):
 
 class UnitTest(unittest.TestCase):
     def test_each_run_takes_its_unit(self):
-        # Each row holds the plans, the facts of the call and the unit of the
-        # run, None where the run has to ask which unit. `plan` gives each
+        # Each row holds the plans, the run state of the call and the unit of
+        # the run, None where the run has to ask which unit. `plan` gives each
         # plan the unit u, unless the row names another.
         cases = {
             "one unit": ([plan("a"), plan("b", "a")], {}, "u"),
@@ -390,9 +395,9 @@ class UnitTest(unittest.TestCase):
             "two units, and the call names one": (
                 [plan("a"), plan("c", unit="w")], {"unit": "w"}, "w"),
         }
-        for name, (plans, facts, unit) in cases.items():
+        for name, (plans, run_state, unit) in cases.items():
             with self.subTest(name):
-                self.assertEqual(step.unit_of_run(a_state(plans=plans), facts), unit)
+                self.assertEqual(step.unit_of_run(a_repo_state(plans=plans), run_state), unit)
 
     def test_the_run_file_follows_the_main_checkout_and_the_unit(self):
         self.assertNotEqual(step.run_path("/r", "u", "/h"), step.run_path("/r", "w", "/h"))
@@ -415,10 +420,10 @@ class UnitTest(unittest.TestCase):
 class WorktreeTest(unittest.TestCase):
     def test_each_unit_is_built_in_its_worktree(self):
         a, b, c = plan("a"), plan("b", "a"), plan("c")
-        # Each row holds the branches of the state, the facts of the call and
-        # the unit's worktree. `a_state` names the folder of worktrees
-        # `/h/worktrees`, and the build names a unit's folder in it
-        # `unit-<slug>`. The pull request of a branch plays no part.
+        # Each row holds the branches of the repository state, the run state
+        # of the call and the unit's worktree. `a_repo_state` names the folder
+        # of worktrees `/h/worktrees`, and the build names a unit's folder in
+        # it `unit-<slug>`. The pull request of a branch plays no part.
         cases = {
             "no checkout holds a branch of the unit": ([], {}, "/h/worktrees/unit-u"),
             "a checkout holds a branch of the unit": (
@@ -430,10 +435,10 @@ class WorktreeTest(unittest.TestCase):
             "the owner's words leave out the plan whose branch a checkout holds": (
                 [branch("c", worktree="/main")], {"issues": "a"}, "/main"),
         }
-        for name, (branches, facts, worktree) in cases.items():
+        for name, (branches, run_state, worktree) in cases.items():
             with self.subTest(name):
-                state = a_state(plans=[a, b, c], branches=branches)
-                self.assertEqual(step.worktree_of(state, facts), worktree)
+                repo_state = a_repo_state(plans=[a, b, c], branches=branches)
+                self.assertEqual(step.worktree_of(repo_state, run_state), worktree)
 
     def test_each_worktree_gets_its_entry_action(self):
         # Each row holds whether the worktree exists, its branch, its changes
@@ -536,40 +541,40 @@ class LandingOrderTest(unittest.TestCase):
         self.assertEqual(sorted(p["Branch"] for p in left), ["a", "b", "c"])
 
 
-class NextStepTest(unittest.TestCase):
+class FirstEnabledTest(unittest.TestCase):
     def test_the_merge_style_is_asked_only_where_the_plan_lacks_it(self):
-        lacking, facts = SITUATIONS["a plan without a merge style"]
-        self.assertEqual(step.next_step("merge-style", lacking, facts), "merge-style")
-        answered = {**facts, step.merge_style_key("a"): "squash"}
-        self.assertEqual(step.next_step("merge-style", lacking, answered), "branch")
+        lacking, run_state = CONTEXTS["a plan without a merge style"]
+        self.assertEqual(step.first_enabled("merge-style", lacking, run_state), "merge-style")
+        answered = {**run_state, step.merge_style_key("a"): "squash"}
+        self.assertEqual(step.first_enabled("merge-style", lacking, answered), "branch")
         # The answer for one issue is no answer for another.
-        self.assertEqual(step.next_step("merge-style", lacking,
-                                        {**facts, step.merge_style_key("b"): "squash"}),
+        self.assertEqual(step.first_enabled("merge-style", lacking,
+                                            {**run_state, step.merge_style_key("b"): "squash"}),
                          "merge-style")
-        named, facts = SITUATIONS["a plan on the base"]
-        self.assertEqual(step.next_step("merge-style", named, facts), "branch")
+        named, run_state = CONTEXTS["a plan on the base"]
+        self.assertEqual(step.first_enabled("merge-style", named, run_state), "branch")
 
 
 class BackToTest(unittest.TestCase):
     def test_each_issue_goes_back_to_the_review_it_showed_last(self):
-        # Each row holds the facts of the run for issue a, which starts at
-        # its reviews, and the step whose outcome names a. An issue that the
-        # run showed no review goes to How it works first, and a fact of
-        # another issue does not count for a.
+        # Each row holds the run state for issue a, which starts at its
+        # reviews, and the step whose transition names a. An issue that the
+        # run showed no review goes to How it works first, and a value of the
+        # run state for another issue does not count for a.
         rows = {"no review shown": ({}, "how-it-works"),
                 "How it works shown last": ({"last_review_a": "how-it-works"}, "how-it-works"),
                 "the guide shown last": ({"last_review_a": "review"}, "review"),
                 "the guide of another issue shown last": ({"last_review_b": "review"},
                                                           "how-it-works")}
-        state = a_state(plans=[plan("a")])
-        # review_after_ci picks the issue for the outcomes of the step `ci`,
-        # and current for those of the step `rule-change`. Both go back to
-        # the review that the issue showed last.
-        for pick in (step.review_after_ci, step.current):
+        repo_state = a_repo_state(plans=[plan("a")])
+        # review_after_ci names the issue for the transitions of the step
+        # `ci`, and current for those of the step `rule-change`. Both go back
+        # to the review that the issue showed last.
+        for name_issue in (step.review_after_ci, step.current):
             for name, (shown, expected) in rows.items():
-                with self.subTest(pick=pick.__name__, row=name):
-                    facts = {"issue": "a", "starts": "a:review", **shown}
-                    named = {review: step.back_to(review, pick)(state, facts)
+                with self.subTest(name_issue=name_issue.__name__, row=name):
+                    run_state = {"issue": "a", "starts": "a:review", **shown}
+                    named = {review: step.back_to(review, name_issue)(repo_state, run_state)
                              for review in ("how-it-works", "review")}
                     self.assertEqual({k: v for k, v in named.items() if v}, {expected: "a"})
 
@@ -577,14 +582,14 @@ class BackToTest(unittest.TestCase):
         # a and b wait for their reviews, b stacked on a. The run showed both
         # their guides, and the owner asked for changes to b's guide. The CI
         # of b names b, though a is the first issue to review.
-        facts = {"issue": "b", "starts": "a:review,b:review",
-                 "last_review_a": "review", "last_review_b": "review"}
-        state = a_state(plans=[plan("a"), plan("b", base="a")])
-        self.assertEqual(step.review_after_ci(state, facts), "b")
+        run_state = {"issue": "b", "starts": "a:review,b:review",
+                     "last_review_a": "review", "last_review_b": "review"}
+        repo_state = a_repo_state(plans=[plan("a"), plan("b", base="a")])
+        self.assertEqual(step.review_after_ci(repo_state, run_state), "b")
 
 
 class MainTest(unittest.TestCase):
-    # A State that the test built stands for the read of the repository, a
+    # A RepoState that the test built stands for the read of the repository, a
     # list of pull requests that the test holds stands for the fresh read, and
     # the run file lies in a home folder of the test. `main` keys the run by
     # the scratch folder, which is no checkout.
@@ -598,7 +603,7 @@ class MainTest(unittest.TestCase):
         # writes the unit's waiting record.
         self.plans = os.path.join(self.units, "0001-u")
         os.makedirs(self.plans)
-        self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")]))
+        self.repo_state = self.on_disk(a_repo_state(plans=[plan("a"), plan("b", "a")]))
         # The fresh read gives the pull requests and the reason of a failed
         # read, which is None where it read them.
         self.fresh = ([], None)
@@ -608,18 +613,18 @@ class MainTest(unittest.TestCase):
         self.refusal = None
         self.entered = []
 
-    def on_disk(self, state):
-        """Write each plan of state, all of the unit u, as a file of the
+    def on_disk(self, repo_state):
+        """Write each plan of repo_state, all of the unit u, as a file of the
         unit's folder of the test, where a call writes the statuses, and
-        return state with the plans at those paths. Each file holds the
+        return repo_state with the plans at those paths. Each file holds the
         plan's header lines alone, which is all that `plan_header` reads."""
-        plans = [{**p, "path": os.path.join(self.plans, p["file"])} for p in state.plans]
+        plans = [{**p, "path": os.path.join(self.plans, p["file"])} for p in repo_state.plans]
         for p in plans:
             with open(p["path"], "w") as f:
                 f.write("".join("%s: %s\n" % (k, v) for k, v in p.items()
                                 if k not in ("unit", "file", "path")))
-        return state._replace(plans=plans,
-                              by_label={**state.by_label, "units": [self.units]})
+        return repo_state._replace(plans=plans,
+                                   by_label={**repo_state.by_label, "units": [self.units]})
 
     def record_on_disk(self):
         """Return the text of the unit u's record, or None where the unit's
@@ -640,7 +645,7 @@ class MainTest(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             status = step.main(list(argv), cwd=self.root, home=self.home,
-                               read=lambda cwd, home: self.state,
+                               read=lambda cwd, home: self.repo_state,
                                fresh=lambda cwd, home: self.fresh,
                                enter=self.enter, today=TODAY)
         return status, out.getvalue(), err.getvalue()
@@ -668,9 +673,9 @@ class MainTest(unittest.TestCase):
                 "the owner answered the review",
                 "approved, and no pull request waits for its review"]
         status, out, _ = self.call("open")
-        for words in path:
+        for label in path:
             self.assertEqual(status, 0, out)
-            status, out, _ = self.call(*argv_of(next_commands(out)[words]))
+            status, out, _ = self.call(*argv_of(next_commands(out)[label]))
         self.assertEqual(status, 0)
         self.assertIn("# %s: %s" % (step.STAGE, step.STEPS["message"].title), out)
         self.assertNotIn("## Next", out)
@@ -688,10 +693,10 @@ class MainTest(unittest.TestCase):
         #    record.
         # 4. The message leads to the step `handover`, and the call of that
         #    step prints it.
-        self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")],
-                                          branches=[branch("a", "open", 1),
-                                                    branch("b", "open", 2)],
-                                          pulls=[pull(1, "a"), pull(2, "b")]))
+        self.repo_state = self.on_disk(a_repo_state(plans=[plan("a"), plan("b", "a")],
+                                                    branches=[branch("a", "open", 1),
+                                                              branch("b", "open", 2)],
+                                                    pulls=[pull(1, "a"), pull(2, "b")]))
         self.fresh = ([pull(1, "a"), pull(2, "b")], None)
         _, out, _ = self.call("open")
         # 1. How it works of a
@@ -722,10 +727,10 @@ class MainTest(unittest.TestCase):
         # The approval of a's guide writes `reviewed` into a's plan. Had the
         # call kept the versions after that write, its version folder would
         # hold the plan as `reviewed`, so the newest copy shows the order.
-        self.state = self.on_disk(a_state(plans=[plan("a"), plan("b", "a")],
-                                          branches=[branch("a", "open", 1),
-                                                    branch("b", "open", 2)],
-                                          pulls=[pull(1, "a"), pull(2, "b")]))
+        self.repo_state = self.on_disk(a_repo_state(plans=[plan("a"), plan("b", "a")],
+                                                    branches=[branch("a", "open", 1),
+                                                              branch("b", "open", 2)],
+                                                    pulls=[pull(1, "a"), pull(2, "b")]))
         self.fresh = ([pull(1, "a"), pull(2, "b")], None)
         _, out, _ = self.call("open")
         self.follow(out, "no issue is to build, and an open pull request waits for its review",
@@ -740,10 +745,10 @@ class MainTest(unittest.TestCase):
             self.assertIn("Status: approved", f.read())
 
     def follow(self, out, *path):
-        """Run the printed command of each outcome of path in turn, from the
+        """Run the printed command of each transition of path in turn, from the
         step that out holds, and return what the last call printed."""
-        for words in path:
-            status, out, err = self.call(*argv_of(next_commands(out)[words]))
+        for label in path:
+            status, out, err = self.call(*argv_of(next_commands(out)[label]))
             self.assertEqual(status, 0, err)
         return out
 
@@ -754,8 +759,9 @@ class MainTest(unittest.TestCase):
         # pull requests again, after the fix went green, and sets a back to
         # approved on disk.
         red = [pull(1, "a", "FAILURE")]
-        self.state = self.on_disk(a_state(plans=[plan("a", status="reviewed")],
-                                          branches=[branch("a", "open", 1)], pulls=red))
+        self.repo_state = self.on_disk(a_repo_state(plans=[plan("a", status="reviewed")],
+                                                    branches=[branch("a", "open", 1)],
+                                                    pulls=red))
         self.fresh = ([pull(1, "a")], None)
         _, out, _ = self.call("open")
         out = self.follow(out, "the first issue to build has an open pull request whose runs "
@@ -800,7 +806,7 @@ class MainTest(unittest.TestCase):
             self.assertEqual(f.read(), before)
 
     def test_a_plan_without_a_merge_style_is_asked_it_before_its_branch(self):
-        self.state = a_state(plans=[plan("a", style=None)])
+        self.repo_state = a_repo_state(plans=[plan("a", style=None)])
         _, out, _ = self.call("open")
         command = next_commands(out)["the first issue to build starts at the commits"]
         self.assertEqual(argv_of(command)[:3], ["merge-style", "--issue", "a"])
@@ -810,8 +816,8 @@ class MainTest(unittest.TestCase):
         # `argv_of` turns into "x".
         status, out, _ = self.call(*[w if w != "x" else "squash" for w in argv_of(command)])
         self.assertEqual(status, 0)
-        _, facts = step.read_run(step.run_path(self.root, "u", self.home))
-        self.assertEqual(facts[step.merge_style_key("a")], "squash")
+        _, run_state = step.read_run(step.run_path(self.root, "u", self.home))
+        self.assertEqual(run_state[step.merge_style_key("a")], "squash")
 
     def test_a_redirect_of_one_guide_does_not_show_the_guide_of_the_next_issue(self):
         # Issue a waits for its reviews and b, stacked on a, is still at its
@@ -822,17 +828,17 @@ class MainTest(unittest.TestCase):
         # 1. The run shows How it works of a, and the owner approves it.
         # 2. The run shows a's guide, and the owner asks for changes.
         # 3. The redirect leads through a's CI to b's CI.
-        # 4. The outcomes of b's CI name a's guide and no How it works.
-        self.state = a_state(plans=[plan("a"), plan("b", "a")],
-                             branches=[branch("a", "open", 1), branch("b", "open", 2)],
-                             pulls=[pull(1, "a"), pull(2, "b", "PENDING")])
-        self.fresh = (self.state.pulls, None)
+        # 4. The transitions of b's CI name a's guide and no How it works.
+        self.repo_state = a_repo_state(plans=[plan("a"), plan("b", "a")],
+                                       branches=[branch("a", "open", 1), branch("b", "open", 2)],
+                                       pulls=[pull(1, "a"), pull(2, "b", "PENDING")])
+        self.fresh = (self.repo_state.pulls, None)
         _, out, _ = self.call("open")
         # 1. How it works of a
         self.call("how-it-works", "--issue", "a", "--unit", "u")
         _, out, _ = self.call("how-it-works-answer", "--issue", "a", "--unit", "u")
-        # Each word is the outcome of the step that the call before printed,
-        # and "approved" is the approval of How it works.
+        # Each label is the label of a transition of the step that the call
+        # before printed, and "approved" is the approval of How it works.
         out = self.follow(out, "approved")
         # 2. the guide of a
         out = self.follow(out, "the owner answered the review", "the owner asked for changes")
@@ -840,7 +846,7 @@ class MainTest(unittest.TestCase):
         out = self.follow(out, "the changes are pushed",
                           "the next issue to build has an open pull request whose runs are "
                           "going or ended red")
-        # 4. the outcomes of b's CI
+        # 4. the transitions of b's CI
         commands = next_commands(out)
         self.assertNotIn("no issue is left to build, and a pull request waits for How it works",
                          commands)
@@ -856,7 +862,7 @@ class MainTest(unittest.TestCase):
         # 1. The run builds a and b, and reaches the CI of each.
         # 2. The owner approves How it works of a and asks for changes to
         #    a's guide.
-        # 3. The redirect leads to a's CI, whose outcomes name a's guide and
+        # 3. The redirect leads to a's CI, whose transitions name a's guide and
         #    no step that builds b again.
         _, out, _ = self.call("open")
         # 1. build a and b
@@ -884,9 +890,9 @@ class MainTest(unittest.TestCase):
         self.assertEqual(argv_of(command)[:3], ["how-it-works", "--issue", "b"])
 
     def test_every_issue_at_its_ci_gets_its_ci_step(self):
-        self.state = a_state(plans=[plan("x"), plan("y")],
-                             branches=[branch("x", "open", 1), branch("y", "open", 2)],
-                             pulls=[pull(1, "x", "FAILURE"), pull(2, "y", "FAILURE")])
+        self.repo_state = a_repo_state(plans=[plan("x"), plan("y")],
+                                       branches=[branch("x", "open", 1), branch("y", "open", 2)],
+                                       pulls=[pull(1, "x", "FAILURE"), pull(2, "y", "FAILURE")])
         _, out, _ = self.call("open")
         command = next_commands(out)["the first issue to build has an open pull request "
                                      "whose runs are going or ended red"]
@@ -896,13 +902,13 @@ class MainTest(unittest.TestCase):
         self.assertEqual(argv_of(command)[:3], ["ci", "--issue", "y"])
 
     def test_the_question_which_unit_keeps_the_owner_s_words(self):
-        self.state = a_state(plans=[plan("a"), plan("c", unit="w")])
+        self.repo_state = a_repo_state(plans=[plan("a"), plan("c", unit="w")])
         _, out, _ = self.call("open", "--issues", "a c")
         self.assertIn('--issues "a c"', next_commands(out)["the owner named the unit"]
                       .replace("'", '"'))
 
     def test_an_open_that_asks_which_unit_records_no_run(self):
-        self.state = a_state(plans=[plan("a"), plan("c", unit="w")])
+        self.repo_state = a_repo_state(plans=[plan("a"), plan("c", unit="w")])
         _, out, _ = self.call("open")
         self.assertEqual(list(next_commands(out)), ["the owner named the unit"])
         self.assertFalse(os.path.exists(os.path.join(self.home, *step.RUNS)))
@@ -916,10 +922,10 @@ class MainTest(unittest.TestCase):
                                         ("/h/worktrees/unit-u", "b", "a")])
 
     def test_a_stop_removes_the_run_of_its_unit_and_no_other(self):
-        self.state = a_state(plans=[plan("a"), plan("c", unit="w")])
+        self.repo_state = a_repo_state(plans=[plan("a"), plan("c", unit="w")])
         self.call("open", "--unit", "u")
         self.call("open", "--unit", "w")
-        self.state = Stop("no GitHub origin")
+        self.repo_state = Stop("no GitHub origin")
         self.call("open", "--unit", "u")
         self.assertFalse(os.path.exists(step.run_path(self.root, "u", self.home)))
         # The run of the other unit belongs to another session.
@@ -964,7 +970,7 @@ class MainTest(unittest.TestCase):
             with self.subTest(name):
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(os.path.join(self.plans, step.RECORD_FILE))
-                self.state = self.on_disk(a_state(
+                self.repo_state = self.on_disk(a_repo_state(
                     plans=[plan("a", status=status_a), plan("b", "a", status=status_b)],
                     branches=[branch("a", "open", 1), branch("b", "open", 2)], pulls=running))
                 self.fresh = (running, None)
@@ -978,7 +984,7 @@ class MainTest(unittest.TestCase):
         # message, after the build marked the unit or after its postmortem.
         # Each row holds the record before the message, None for none, and
         # whether the step `handover` says that the postmortem already ran,
-        # as its part `handover-recorded` does. The message writes a waiting
+        # as its template `handover-recorded` does. The message writes a waiting
         # record only where none exists, and only a record that reads
         # `recorded` says that the postmortem ran.
         ran = "The postmortem of the unit already ran."
@@ -996,9 +1002,9 @@ class MainTest(unittest.TestCase):
                 if before is not None:
                     with open(record, "w") as f:
                         f.write(before)
-                self.state = self.on_disk(a_state(plans=[plan("a", status="reviewed")],
-                                                  branches=[branch("a", "open", 1)],
-                                                  pulls=[pull(1, "a")]))
+                self.repo_state = self.on_disk(
+                    a_repo_state(plans=[plan("a", status="reviewed")],
+                                 branches=[branch("a", "open", 1)], pulls=[pull(1, "a")]))
                 self.fresh = ([pull(1, "a")], None)
                 self.call("open")
                 _, out, _ = self.call("message", "--issue", "a", "--unit", "u")
@@ -1017,9 +1023,9 @@ class MainTest(unittest.TestCase):
         # run file then holds what `open` wrote, and the same command can
         # write the record again. The folder turns read-only after `open`,
         # which kept the versions, so that the message has no file to copy.
-        self.state = self.on_disk(a_state(plans=[plan("a", status="reviewed")],
-                                          branches=[branch("a", "open", 1)],
-                                          pulls=[pull(1, "a")]))
+        self.repo_state = self.on_disk(a_repo_state(plans=[plan("a", status="reviewed")],
+                                                    branches=[branch("a", "open", 1)],
+                                                    pulls=[pull(1, "a")]))
         self.fresh = ([pull(1, "a")], None)
         self.call("open")
         os.chmod(self.plans, 0o500)
@@ -1051,15 +1057,15 @@ class MainTest(unittest.TestCase):
         texts = step.read_texts(step.STEPS_FOLDER)
         # A branch name that no text of the steps holds shows where the value
         # was filled in.
-        state = a_state(plans=[plan("a"), plan("zq-branch", base="a")])
-        facts = {"issue": "zq-branch", "unit": "u"}
+        repo_state = a_repo_state(plans=[plan("a"), plan("zq-branch", base="a")])
+        run_state = {"issue": "zq-branch", "unit": "u"}
         # A stop, the list of issues, the message and the handover are no
         # steps of one issue.
         for name, s in step.STEPS.items():
             if name in ("stop", "issues", "message", "handover"):
                 continue
             with self.subTest(name):
-                text = step.render_step(name, state, facts, texts, "s.py")
+                text = step.render_step(name, repo_state, run_state, texts, "s.py")
                 self.assertIn("/h/worktrees/unit-u", text)
                 self.assertIn("zq-branch", text)
 
@@ -1067,16 +1073,16 @@ class MainTest(unittest.TestCase):
         # The read of the repository gives no count of changes, so the test
         # removes the label. A run of two units has no unit, and so no
         # worktree to count in.
-        state = a_state(plans=[plan("a"), plan("c", unit="w")])
-        state.by_label.pop("tracked changes")
-        values = step.issues_values(step.with_tree(state, step.runner, None), {})
+        repo_state = a_repo_state(plans=[plan("a"), plan("c", unit="w")])
+        repo_state.by_label.pop("tracked changes")
+        values = step.issues_values(step.with_tree(repo_state, step.runner, None), {})
         self.assertEqual(values["tracked_changes"], "0")
 
     def test_a_later_call_reads_what_an_earlier_one_reported(self):
         self.call("open", "--issues", "b")
         # The repository changes after `open`, and the later call still holds
         # the issues that `open` was given.
-        self.state = a_state()
+        self.repo_state = a_repo_state()
         status, _, _ = self.call("branch", "--issue", "a", "--unit", "u")
         self.assertEqual(status, 2)
         status, out, _ = self.call("branch", "--issue", "b", "--unit", "u")
@@ -1095,6 +1101,29 @@ class MainTest(unittest.TestCase):
         self.assertIn("open", err)
         self.assertEqual(out, "")
 
+    def test_a_run_file_of_the_earlier_version_names_open(self):
+        # The file that the test writes back holds what `open` wrote, under
+        # the keys `state` and `facts` of the earlier version. The same call
+        # prints its step on the file as `open` wrote it, so the exit status
+        # follows from the keys alone.
+        self.call("open", "--unit", "u")
+        path = step.run_path(self.root, "u", self.home)
+        with open(path) as f:
+            run = json.load(f)
+        with open(path, "w") as f:
+            json.dump({"state": run["repo_state"], "facts": run["run_state"]}, f)
+        status, _, err = self.call("commits", "--issue", "a", "--unit", "u")
+        self.assertEqual((status, len(err.splitlines())), (2, 1))
+        self.assertIn("open", err)
+
+    def test_the_stop_text_quotes_the_label_of_a_failed_read(self):
+        # The stage's own `failure` builds the line that the read stops on
+        # when it fails, so the label is the one of `FAILURE`.
+        self.repo_state = Stop(failure("boom"))
+        _, out, _ = self.call("open")
+        self.assertIn("%s: unknown (boom)" % FAILURE, out)
+        self.assertIn("`%s:" % FAILURE, out)
+
     def test_an_unwritable_run_file_gives_one_line(self):
         # The home folder is a file, so the folder of the run files cannot
         # be made.
@@ -1111,7 +1140,7 @@ class MainTest(unittest.TestCase):
         self.assertTrue(out.startswith(frame))
         _, out, _ = self.call("branch", "--issue", "a", "--unit", "u")
         self.assertNotIn(frame, out)
-        self.state = Stop("no GitHub origin")
+        self.repo_state = Stop("no GitHub origin")
         _, out, _ = self.call("open")
         self.assertNotIn(frame, out)
 

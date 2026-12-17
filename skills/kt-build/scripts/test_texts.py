@@ -1,4 +1,4 @@
-"""Tests of the texts of `kt-build` against the table of steps, of the
+"""Tests of the texts of `kt-build` against the stage's definition, of the
 `allowed-tools` lines of the skills whose sessions run the build's script,
 and of the build's copies of the names of a unit's files against the stages
 that write them."""
@@ -12,39 +12,40 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import state as reader  # noqa: E402
 import step  # noqa: E402
-from test_step import SITUATIONS  # noqa: E402
+from test_step import CONTEXTS  # noqa: E402
 
 SKILLS = os.path.dirname(step.SKILL)
 
 
 class StepTextsTest(unittest.TestCase):
-    # The table of steps is checked against the files of `steps/` on disk,
+    # The stage's definition is checked against the files of `steps/` on disk,
     # where a missing file would otherwise show only when a session reaches
     # that step.
     def setUp(self):
         self.texts = step.read_texts(step.STEPS_FOLDER)
 
-    def test_every_step_fills_in_every_state(self):
-        for situation, (state, facts) in SITUATIONS.items():
-            facts = {**facts, "issues": "all"}
+    def test_every_step_fills_in_every_context(self):
+        for context, (repo_state, run_state) in CONTEXTS.items():
+            run_state = {**run_state, "issues": "all"}
             # A step that the issue has no use for is never printed for it,
             # and `checked_ready` refuses the step `handover` in a run without
             # a unit.
-            names = {step.next_step(n, state, facts) for n in step.STEPS}
-            if step.unit_of_run(state, facts) is None:
+            names = {step.first_enabled(n, repo_state, run_state) for n in step.STEPS}
+            if step.unit_of_run(repo_state, run_state) is None:
                 names.discard("handover")
             for name in names:
-                with self.subTest(situation=situation, step=name):
-                    self.assertTrue(step.render_step(name, state, facts, self.texts, "s.py"))
+                with self.subTest(context=context, step=name):
+                    self.assertTrue(
+                        step.render_step(name, repo_state, run_state, self.texts, "s.py"))
 
-    def test_every_file_of_steps_is_a_part_of_some_step(self):
-        # The frame prints above the first step and is no part of a step.
+    def test_every_file_of_steps_is_a_template_of_some_step(self):
+        # The frame prints above the first step and is no template of a step.
         used = {"frame"}
-        for state, facts in SITUATIONS.values():
-            facts = {**facts, "issues": "all"}
+        for repo_state, run_state in CONTEXTS.values():
+            run_state = {**run_state, "issues": "all"}
             for name, s in step.STEPS.items():
-                if step.next_step(name, state, facts) == name:
-                    used |= set(s.parts(state, facts))
+                if step.first_enabled(name, repo_state, run_state) == name:
+                    used |= set(s.templates(repo_state, run_state))
         self.assertEqual(set(self.texts) - used, set())
 
     def test_no_text_names_a_plugin_skill_or_a_path_variable(self):
@@ -55,7 +56,7 @@ class StepTextsTest(unittest.TestCase):
 
 
 
-def state_of(stage):
+def repo_state_of(stage):
     """Return the `state.py` of a stage of the clone as a module. It is
     loaded by its path under a name of its own, because the build's own
     `state` module already holds the name `state`."""
@@ -96,7 +97,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 "UNIT_FOLDER_NAME": (reader.UNIT_FOLDER_NAME.pattern, "kt-start")}
         for name, (copy, home) in rows.items():
             with self.subTest(name):
-                value = getattr(state_of(home), name)
+                value = getattr(repo_state_of(home), name)
                 self.assertEqual(copy, getattr(value, "pattern", value))
 
     def test_each_copied_status_equals_the_status_its_writer_uses(self):
@@ -107,7 +108,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 "MERGED_STATUS": (reader.MERGED_STATUS, "kt-merge")}
         for name, (copy, home) in rows.items():
             with self.subTest(name):
-                self.assertEqual(copy, getattr(state_of(home), name))
+                self.assertEqual(copy, getattr(repo_state_of(home), name))
 
 
 if __name__ == "__main__":
