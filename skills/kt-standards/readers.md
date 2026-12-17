@@ -49,9 +49,10 @@ and the attack.
   task, which the subagent reads itself. It returns the report of the
   "Report" section of `SKILL.md`, with each change it proposes as a row. Without
   `--focus` it audits comments and documents. With `--focus code` it holds
-  the scope against `code.md` and `names.md`, and with `--focus tests`
-  against `tests.md`, each in a run of its own, so that no run reads every
-  rule file. The scope of those two is a range held to `--lines`, or the
+  the scope against `code.md` and `names.md`, and its report lists under
+  `New names` each new name that crosses the system. With `--focus tests` it
+  holds the scope against `tests.md`. Each runs on its own, so that no run
+  reads every rule file. The scope of those two is a range held to `--lines`, or the
   path of a plan, whose Design and Tests part are then audited before any
   code exists.
 - `attack-build` takes the range of a change that is committed. It returns

@@ -241,6 +241,12 @@ changes. A session that repairs code writes each section as changes made.
   landed.
 - Dropped on purpose: plan promises that failed the cut pass, one line each
   with the defect.
+- New names: with `focus: code`, one line per new name that crosses the
+  system, as the opening of `names.md` draws it:
+  `<name> | <the kind of thing it names> | <the field's term for that kind, or "no term"> | ok`.
+  The last cell reads `finding` where a row of `Code` holds the name against
+  a rule of `names.md`, and `no row` where a plan is the scope or is named
+  and its Rationale has no row for the name.
 - Code, Tests: with `focus: code` or `focus: tests`, one row per line that
   breaks a rule, as `<path>:<line> | <rule file> rule <n> | <what is
 there> | <the change, or the question>`. A line that breaks no rule the

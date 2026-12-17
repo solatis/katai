@@ -12,7 +12,9 @@ A row needs a rule. Before you write one, name the rule file and the
 number of the rule that the line breaks. A line you would write differently
 and that breaks no rule you can name gets no row. Then look for a sentence
 of the repository that departs from that rule, in the instruction files
-your task names. Where one covers the line, the line gets no row.
+your task names. Where one covers the line, the line gets no row. A list
+that your task asks for beside the rows, such as the new names of a code
+audit, is no row. It says what you looked at, and it needs no rule.
 
 Incorrect: "This function is long and could be split."
 

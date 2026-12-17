@@ -83,6 +83,10 @@ Three checks carry the two standards:
 3. The build stage audits the built change against both, before the checks
    of comments, because the rows of these audits change code.
 
+In checks 2 and 3, the answer of the code audit lists each new name that
+crosses the system, with the kind of thing it names, the field's term for
+that kind and a verdict (owner, 2026-12-17).
+
 How a language spells a rule, such as the library that draws inputs, is read
 from the tree. The facts of one repository, such as how a live system
 reaches a test, stay in its instruction files, and the seed gathers them
@@ -125,6 +129,13 @@ with their sources.
 - A names rule that reaches a list of kinds of names. Rejected by the owner
   on 2026-12-17: the list named no case of an enum and no constructor, a
   plan read it as closed, and what matters is how far a name travels.
+- A script that reads the declared names out of a plan's sketches and
+  refuses a plan whose Rationale lacks one. Rejected by the owner on
+  2026-12-17: the change is one of prompts, and a script shows that a row
+  exists and not that it is right.
+- The audit of names with no list in its answer. Rejected by the owner on
+  2026-12-17: its task already asked for each new name, and nothing showed
+  the names that it passed over.
 - An error passed up unchanged, a function that does input or output with
   no branch, and no global at all, not even for logging. Rejected by the
   owner on 2026-12-13: each forbade ordinary code, such as wrapping an
@@ -146,7 +157,10 @@ A plan whose sketches carry a `level:` line needs a `through:` line in its
 place before it is checked again.
 
 A build runs two more audits, and a plan stage two. Each reads one or two
-rule files and the lines of one change.
+rule files and the lines of one change. The answer of each code audit is
+longer by one line per new name that crosses the system. Nothing forces the
+audit to write its list, and a missing list shows to the session that closes
+the audit's rows.
 
 The form check cannot tell whether a named kind is the right one. That is
 for the audits, the attack of record 0006 and the owner.
