@@ -58,7 +58,10 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   the text enters the program. A step has a name, a title, the function
   that gives its templates for a repository state, the values of its
   placeholders, and its transitions, each with the step it leads to and the
-  options of its command.
+  options of its command. A transition's `values` is the one function that
+  says whether the run offers the transition and which values its command
+  passes, and it returns nothing where the run does not offer the
+  transition (owner, 2026-12-17).
   `katai step <stage> <step>` prints a step as before: the frame above the
   first step of a run, the templates, and under "Next" the command of each
   transition
@@ -66,7 +69,10 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
 - **A fact has a type.** What a run read from the repository is a value of
   a Rust type, and what a session reports with an option of a command is
   checked against the type of that option. The run state is one map from
-  typed keys to values. A stage declares each key once, with its name, its
+  typed keys to values. `RunState` is the one type of the run's state, of a
+  call's options once they are parsed and of the values that a transition
+  passes, and the step engine lays the last two over the run's state
+  (owner, 2026-12-17). A stage declares each key once, with its name, its
   type and its scope, which is the run or the one step that the call names
   (owner, 2026-12-16). No step searches a text for a value of the run
   state.
@@ -167,6 +173,15 @@ command. The stages on the web make those three changes later.
   types, and the log would hold one shape of run state per step. With one
   map, the server's check of a call's options, the events, the printed
   commands and the web view handle one form for every stage.
+- A type of its own for the options of one call and for the values that a
+  transition passes, beside the run state. Rejected by the owner
+  (2026-12-17), who kept the one type as it was proposed: the three hold
+  values of the same keys in the same form, and the step engine's one
+  operation on them lays one over the other.
+- A guard of a transition beside its values, as a step has its guard.
+  Rejected by the owner (2026-12-17), who kept the one function as it was
+  proposed: one lookup cannot disagree with itself about whether the
+  transition is offered, and a guard and a values function can.
 
 ## Consequences
 
