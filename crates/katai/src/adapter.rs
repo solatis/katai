@@ -1,6 +1,10 @@
 //! The adapters, one per coding agent that katai serves. An adapter knows
 //! what differs for its agent, and the rest of the program asks an adapter
-//! and names no agent (ADR-3).
+//! and names no agent (ADR-3). This module also names the capabilities that
+//! a session may have, because which of them a session has differs per
+//! agent.
+
+use std::collections::BTreeSet;
 
 mod claude_code;
 mod codex;
@@ -20,3 +24,35 @@ pub trait Adapter {
 /// Every adapter. A command that finds the variables of several agents
 /// names them in this order.
 pub const ADAPTERS: [&dyn Adapter; 2] = [&claude_code::ClaudeCode, &codex::Codex];
+
+/// What a coding-agent session can do beyond running a command. A part of a
+/// step may ask for one, and the part is shown only to a session that has
+/// it (ADR-3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Capability {
+    /// The owner's reply starts the session's next turn by itself.
+    Wake,
+    /// The session can be handed over to a fresh one before the next stage.
+    Handover,
+    /// A command runs beside the work, and its end wakes the session.
+    BackgroundCommand,
+    /// The session passes a model when it starts a subagent.
+    SubagentModel,
+}
+
+/// The capabilities of the session that calls a command.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Capabilities(BTreeSet<Capability>);
+
+impl Capabilities {
+    /// Says whether the session has capability `c`.
+    pub fn contains(&self, c: Capability) -> bool {
+        self.0.contains(&c)
+    }
+}
+
+impl FromIterator<Capability> for Capabilities {
+    fn from_iter<I: IntoIterator<Item = Capability>>(iter: I) -> Self {
+        Self(iter.into_iter().collect())
+    }
+}

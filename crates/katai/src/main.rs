@@ -1,7 +1,8 @@
 // Temporary: some modules below have functions that no command calls yet,
 // such as those that append an event, change a settings key, claim a
-// thread, resolve a checkout or read the calling session. Each such module carries a pair of attributes that allows its
-// dead code. The appends of the running logs, and the write that a check of
+// thread, resolve a checkout, read the calling session or read the
+// capabilities of a session. Each such module carries a pair of attributes
+// that allows its dead code. The appends of the running logs, and the write that a check of
 // the state comes before, carry an attribute of their own that expects dead
 // code outside the tests, in `src/running.rs` and `src/running/messages.rs`.
 // Once the commands call the rest of a module or item, its `expect`
@@ -11,7 +12,7 @@
     not(test),
     expect(
         dead_code,
-        reason = "only the read of the calling session asks the adapters, and no command calls it yet"
+        reason = "only the read of the calling session asks the adapters, no command calls it yet, and no command reads the capabilities of a session yet"
     )
 )]
 // In the test build the tests may call every item of a module, so an
