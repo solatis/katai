@@ -21,18 +21,18 @@ delivers, then five labeled lists, in this order.
   owner picked says so, with the date. The list comes first, because the
   owner who does not know what a name stands for cannot rule on a decision
   that uses it.
-- "Settled by you:" one line per owner row of the plan's Rationale that is
-  no row of a new name, per piece kept beside the new code on an `owner:`
-  ground, and per declined finding whose line in its check's file reads
-  `owner, <date>`: the decision and the date, nothing else.
+- "Settled by you:" one line per owner row of the plan's Rationale that
+  stands under no "New names:" line, per piece kept beside the new code on
+  an `owner:` ground, and per declined finding whose line in its check's
+  file reads `owner, <date>`: the decision and the date, nothing else.
 - "Proposed here:" one line per decision the plan made that the owner may
   overrule: the decision, what it gains and what it costs, such as a copy,
   more memory or a guarantee given up, then "instead of <alternative>,
   because <reason>", so the owner rules on it here and not at the code.
   These are the proposal rows of the Rationale, apart from the rows of new
-  names, which stand under "New names:", and the decisions that the plan
-  keeps although a check found against them, each where the owner has not
-  settled it:
+  names that cross the system, which stand under "New names:", and the
+  decisions that the plan keeps although a check found against them, each
+  where the owner has not settled it:
   - a `kept beside` row of the Design's table, with its ground: "<piece>
     stays beside the new code", instead of ending it;
   - a piece kept after a finding of the attack, and a rule, list of cases or
@@ -68,9 +68,10 @@ Where the saved answer of the attack or of an audit is
 missing, one line after the lists names that check as not run.
 
 Correct: the attack listed ten findings; nine changed the plan and one was
-declined. The review gives the issue's line, one name under "New names:", as
-"What tries a failed upload again is `UploadRetrier`. The field has no term
-for it, and the name says what it does", one owner row under "Settled by
+declined. The review gives the issue's line, two names under "New names:",
+the first as "What tries a failed upload again is `UploadRetrier`. The field
+has no term for it, and the name says what it does" and the second the
+renamed `MaxBodyBytes`, one owner row under "Settled by
 you:", four proposals under "Proposed here:", among them the declined
 finding as "Reads the body after the token check. The attacker's case was a
 body read before it; `handler.go:88` checks the token first", and one
