@@ -69,6 +69,33 @@ proptest! {
     }
 
     #[test]
+    fn values_per_issue_round_trip(
+        styles in proptest::collection::vec((slug(), merge_style()), 0..5),
+        reviews in proptest::collection::vec((slug(), slug()), 0..5),
+        issue in slug(),
+        first in merge_style(),
+        second in merge_style(),
+    ) {
+        let styles = styles
+            .into_iter()
+            .fold(ByIssue::default(), |m, (i, v)| m.with(i, v));
+        prop_assert_eq!(ByIssue::parse(&styles.to_text()), Some(styles));
+        let reviews = reviews
+            .into_iter()
+            .fold(ByIssue::default(), |m, (i, v)| m.with(i, v));
+        prop_assert_eq!(ByIssue::parse(&reviews.to_text()), Some(reviews));
+
+        // One issue given twice is refused, as an option given twice is.
+        let twice = format!(
+            "{0}={1},{0}={2}",
+            issue.as_str(),
+            first.to_text(),
+            second.to_text()
+        );
+        prop_assert_eq!(ByIssue::<MergeStyle>::parse(&twice), None);
+    }
+
+    #[test]
     fn unknown_names_are_refused(
         name in "[a-z-]{1,20}",
         option in "[a-z-]{1,20}",

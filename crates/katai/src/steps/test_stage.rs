@@ -38,6 +38,15 @@ impl FactValue for Slug {
     }
 }
 
+/// A fact whose text holds no `,` and no `=`, such as a slug or the word of
+/// a merge style, so that a value per issue can join the texts of its
+/// values and split them again.
+pub trait Token: FactValue {}
+
+impl Token for Slug {}
+
+impl Token for MergeStyle {}
+
 /// A value per issue, such as the merge style of each issue. Its text is
 /// `<slug>=<value>` per issue, joined by commas, as `a=squash,b=fast-forward`,
 /// and the empty text holds no issue.
@@ -50,7 +59,7 @@ impl<T> Default for ByIssue<T> {
     }
 }
 
-impl<T: FactValue> ByIssue<T> {
+impl<T: Token> ByIssue<T> {
     /// Returns the value of issue `i`, or `None` where it has none.
     pub fn get(&self, i: &Slug) -> Option<&T> {
         self.0.get(i)
@@ -64,20 +73,23 @@ impl<T: FactValue> ByIssue<T> {
     }
 }
 
-impl<T: FactValue> FactValue for ByIssue<T> {
+impl<T: Token> FactValue for ByIssue<T> {
     fn parse(text: &str) -> Option<Self> {
+        let mut values = BTreeMap::new();
         if text.is_empty() {
-            return Some(Self::default());
+            return Some(Self(values));
         }
         // A pair that does not split at `=`, or whose slug or value does not
         // parse, refuses the whole text.
-        text.split(',')
-            .map(|pair| {
-                let (i, v) = pair.split_once('=')?;
-                Some((Slug::parse(i)?, T::parse(v)?))
-            })
-            .collect::<Option<BTreeMap<_, _>>>()
-            .map(Self)
+        for pair in text.split(',') {
+            let (i, v) = pair.split_once('=')?;
+            // A second value of one issue would replace the first without a
+            // word, so the text is refused instead.
+            if values.insert(Slug::parse(i)?, T::parse(v)?).is_some() {
+                return None;
+            }
+        }
+        Some(Self(values))
     }
 
     fn to_text(&self) -> String {
