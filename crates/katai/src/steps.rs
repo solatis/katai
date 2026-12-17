@@ -823,3 +823,23 @@ pub fn content<S: Stage>(s: S::Step, r: &Run<S>) -> Result<StepContent<S>, Table
         next,
     })
 }
+
+/// Returns the facts that a call of target `t` sees: the run's `recorded`
+/// facts with the facts of `call` laid over them, or the facts of `call`
+/// alone for `open`, which starts a new run, and what the stage derives
+/// from them and from what the run read. After the step,
+/// `Facts::after_step` gives what the run keeps.
+pub fn call_facts<S: Stage>(
+    t: Target<S>,
+    situation: &S::Situation,
+    recorded: Facts,
+    call: Facts,
+) -> Facts {
+    let seen = match t {
+        // The recorded facts are dropped, so that a stale issue or merge
+        // style cannot steer the entry of the new run and its skips.
+        Target::Open => call,
+        Target::Step(_) => recorded.with_call(call),
+    };
+    S::derive_facts(t, situation, seen)
+}

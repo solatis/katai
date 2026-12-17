@@ -5,13 +5,14 @@
 use proptest::prelude::*;
 
 use super::test_stage::{
-    ByIssue, ISSUE, ISSUES, LAST_REVIEW, MERGE_STYLE, MergeStyle, STYLES, Situation, Slug,
-    TestStage, TestStep, UNIT,
+    ByIssue, ISSUE, ISSUES, LAST_REVIEW, MERGE_STYLE, MergeStyle, REVIEWED, STYLES, Situation,
+    Slug, TestStage, TestStep, UNIT,
 };
 use super::{
     CallError, Choices, CommandOption, Destination, FactValue, Facts, Key, Need, NextCommand,
     NextOption, OptionValue, Outcome, Parameter, Run, Source, Stage, StepContent, StepRow,
-    TableError, Target, Visibility, content, first_step, parse_call, parse_target, step_named,
+    TableError, Target, Visibility, call_facts, content, first_step, parse_call, parse_target,
+    step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 
@@ -589,5 +590,96 @@ fn table_defects_are_reported() {
             Some(s) => content(s, &r).err(),
         };
         assert_eq!(actual.as_ref(), Some(expected), "{name}");
+    }
+}
+
+// The facts of a run from one step to the next
+
+/// Returns the facts of a call of `step` with `options`, as the run sees
+/// them after `recorded`.
+fn facts_of_call(
+    step: TestStep,
+    s: &Situation,
+    recorded: Facts,
+    options: &[(&str, &str)],
+) -> Facts {
+    let t = Target::<TestStage>::Step(step);
+    let call = parse_call(t, &call(options)).expect("a test sends a valid call");
+    call_facts(t, s, recorded, call)
+}
+
+proptest! {
+    #[test]
+    fn a_run_keeps_run_facts_and_drops_step_facts(
+        first in slug(),
+        later in slug(),
+        style in merge_style(),
+        reviewed in slug(),
+        unit: u32,
+    ) {
+        // A run passes Build, Review and Message, and then a call of `open`
+        // starts a new run.
+        //
+        // 1. Build reports a later issue and its merge style. The run keeps
+        //    the style under that issue and drops the style of the call.
+        // 2. Review records itself as the review shown last for the issue.
+        // 3. Message reports an issue as reviewed, which holds for that step
+        //    only.
+        // 4. `open` keeps none of the run's facts, and with one waiting unit
+        //    it derives the unit that the call does not name.
+        let s = situation(&[], &[unit], None);
+        let mut recorded = Facts::default();
+        recorded.insert(&ISSUE, first);
+
+        // 1. build
+        let built = facts_of_call(
+            TestStep::Build,
+            &s,
+            recorded,
+            &[("issue", later.as_str()), ("merge-style", &style.to_text())],
+        );
+        prop_assert_eq!(built.get(&ISSUE), Some(&later));
+        prop_assert_eq!(built.get(&MERGE_STYLE), Some(&style));
+        prop_assert_eq!(built.get(&STYLES).and_then(|m| m.get(&later)), Some(&style));
+        let kept = built.after_step();
+        prop_assert_eq!(kept.get(&MERGE_STYLE), None);
+        prop_assert_eq!(kept.get(&STYLES).and_then(|m| m.get(&later)), Some(&style));
+
+        // 2. review
+        let kept = facts_of_call(TestStep::Review, &s, kept, &[("issue", later.as_str())])
+            .after_step();
+        let review = Slug::parse("review").expect("`review` is a slug");
+        prop_assert_eq!(kept.get(&LAST_REVIEW).and_then(|m| m.get(&later)), Some(&review));
+
+        // 3. message
+        let messaged = facts_of_call(
+            TestStep::Message,
+            &s,
+            kept,
+            &[("issue", later.as_str()), ("reviewed", reviewed.as_str())],
+        );
+        prop_assert_eq!(messaged.get(&REVIEWED), Some(&reviewed));
+        let kept = messaged.after_step();
+        prop_assert_eq!(kept.get(&REVIEWED), None);
+        prop_assert_eq!(kept.get(&ISSUE), Some(&later));
+        prop_assert_eq!(kept.get(&STYLES).and_then(|m| m.get(&later)), Some(&style));
+        prop_assert_eq!(kept.get(&LAST_REVIEW).and_then(|m| m.get(&later)), Some(&review));
+
+        // 4. open
+        // A unit other than the waiting one shows that the unit the call
+        // names wins over the one the stage would derive.
+        let other = unit.wrapping_add(1);
+        let named = parse_call::<TestStage>(
+            Target::Open,
+            &call(&[("unit", &other.to_text())]),
+        )
+        .expect("a test sends a valid call");
+        let opened = call_facts::<TestStage>(Target::Open, &s, kept.clone(), named);
+        prop_assert_eq!(opened.get(&ISSUE), None);
+        prop_assert_eq!(opened.get(&STYLES), None);
+        prop_assert_eq!(opened.get(&LAST_REVIEW), None);
+        prop_assert_eq!(opened.get(&UNIT), Some(&other));
+        let derived = call_facts::<TestStage>(Target::Open, &s, kept, Facts::default());
+        prop_assert_eq!(derived.get(&UNIT), Some(&unit));
     }
 }
