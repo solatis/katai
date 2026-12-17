@@ -350,9 +350,10 @@ impl fmt::Display for CallError {
 
 impl Error for CallError {}
 
-/// A defect of a stage's table, which the table finds while it answers.
+/// A defect of a stage's definition, which the step engine finds while it
+/// answers.
 #[derive(Debug, PartialEq, Eq)]
-pub enum TableError {
+pub enum StageDefinitionError {
     /// No step from `from` to the end of the stage's steps has a guard that
     /// the run passes.
     NoEnabledStep {
@@ -361,7 +362,7 @@ pub enum TableError {
     },
     /// A destination or the initial step names a step that the stage's list
     /// of steps lacks.
-    NotListed {
+    UnlistedStep {
         stage: &'static str,
         step: &'static str,
     },
@@ -375,14 +376,14 @@ pub enum TableError {
     },
 }
 
-impl fmt::Display for TableError {
+impl fmt::Display for StageDefinitionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoEnabledStep { stage, from } => write!(
                 f,
                 "no step of the stage `{stage}` from `{from}` on has a guard that the run passes"
             ),
-            Self::NotListed { stage, step } => write!(
+            Self::UnlistedStep { stage, step } => write!(
                 f,
                 "the stage `{stage}` leads to the step `{step}`, which its list of steps lacks"
             ),
@@ -398,7 +399,7 @@ impl fmt::Display for TableError {
     }
 }
 
-impl Error for TableError {}
+impl Error for StageDefinitionError {}
 
 // The table
 
@@ -420,7 +421,7 @@ pub trait Stage: Sized + 'static {
     /// skipped step on to the next one in this order. Rust gives no list of
     /// an enum's values, so a step that this list lacks is found only where
     /// a destination or the initial step leads to it, as
-    /// `TableError::NotListed`.
+    /// `StageDefinitionError::UnlistedStep`.
     const STEPS: &'static [Self::Step];
 
     /// The options that a call of `open` accepts.
@@ -643,13 +644,13 @@ pub fn parse_call<S: Stage>(
 /// Returns step `s` where its guard passes for the context, and else the
 /// first step after it, in the order of `S::STEPS`, whose guard passes. A
 /// step without a guard always passes.
-/// Fails with `NotListed` where `S::STEPS` lacks `s`, and with
+/// Fails with `UnlistedStep` where `S::STEPS` lacks `s`, and with
 /// `NoEnabledStep` where no step from `s` on passes.
-fn first_enabled<S: Stage>(s: S::Step, cx: &Context<S>) -> Result<S::Step, TableError> {
+fn first_enabled<S: Stage>(s: S::Step, cx: &Context<S>) -> Result<S::Step, StageDefinitionError> {
     let at = S::STEPS
         .iter()
         .position(|x| *x == s)
-        .ok_or(TableError::NotListed {
+        .ok_or(StageDefinitionError::UnlistedStep {
             stage: S::NAME,
             step: S::definition(s).name,
         })?;
@@ -657,7 +658,7 @@ fn first_enabled<S: Stage>(s: S::Step, cx: &Context<S>) -> Result<S::Step, Table
         .iter()
         .copied()
         .find(|x| S::definition(*x).guard.is_none_or(|guard| guard(cx)))
-        .ok_or(TableError::NoEnabledStep {
+        .ok_or(StageDefinitionError::NoEnabledStep {
             stage: S::NAME,
             from: S::definition(s).name,
         })
@@ -665,7 +666,7 @@ fn first_enabled<S: Stage>(s: S::Step, cx: &Context<S>) -> Result<S::Step, Table
 
 /// Returns the step that a run starts at: the stage's initial step, or the
 /// first step after it whose guard passes. Fails as `first_enabled` does.
-pub fn first_step<S: Stage>(cx: &Context<S>) -> Result<S::Step, TableError> {
+pub fn first_step<S: Stage>(cx: &Context<S>) -> Result<S::Step, StageDefinitionError> {
     first_enabled(S::initial(cx), cx)
 }
 
@@ -699,14 +700,14 @@ fn fill_options<S: Stage>(
     t: &StepTransition<S>,
     params: &[Parameter],
     carried: &RunState,
-) -> Result<Vec<NextOption>, TableError> {
+) -> Result<Vec<NextOption>, StageDefinitionError> {
     let mut options = Vec::new();
     // Only the options that the command shows are checked. A command that
     // leaves out an option its target requires fails at the next call, in
     // `parse_call`.
     for shown in t.options {
         if !params.iter().any(|p| p.key.name == shown.key.name) {
-            return Err(TableError::OptionNotAccepted {
+            return Err(StageDefinitionError::OptionNotAccepted {
                 stage: S::NAME,
                 transition: t.label,
                 option: shown.key.name,
@@ -761,13 +762,13 @@ impl<S: Stage> PartialEq for NextCommand<S> {
 
 /// Returns the command of transition `t` for the context, or `None` where
 /// its values leave it out.
-/// Fails with the `TableError` of a target that `S::STEPS` lacks, of a
-/// destination from which no step has a guard that passes, or of an option
-/// that the command shows and the target does not accept.
+/// Fails with the `StageDefinitionError` of a target that `S::STEPS` lacks,
+/// of a destination from which no step has a guard that passes, or of an
+/// option that the command shows and the target does not accept.
 fn next_command<S: Stage>(
     t: &StepTransition<S>,
     cx: &Context<S>,
-) -> Result<Option<NextCommand<S>>, TableError> {
+) -> Result<Option<NextCommand<S>>, StageDefinitionError> {
     // A transition's command is found from its values: the run state that
     // they carry decides where the command leads and fills its options.
     //
@@ -839,8 +840,11 @@ impl<S: Stage> PartialEq for StepContent<S> {
 /// Returns the content of step `s` for the context: its title, the
 /// templates that its definition gives for the run state and the
 /// capabilities, and the command of each transition that the run offers.
-/// Fails with the first `TableError` of a transition.
-pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> Result<StepContent<S>, TableError> {
+/// Fails with the first `StageDefinitionError` of a transition.
+pub fn content<S: Stage>(
+    s: S::Step,
+    cx: &Context<S>,
+) -> Result<StepContent<S>, StageDefinitionError> {
     let definition = S::definition(s);
     let next = definition
         .transitions

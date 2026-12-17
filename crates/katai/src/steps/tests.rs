@@ -10,8 +10,8 @@ use super::test_stage::{
 };
 use super::{
     CallError, Choices, CommandOption, Context, Destination, Need, NextCommand, NextOption,
-    OptionValue, Parameter, RunState, Source, Stage, StateKey, StateValue, StepContent,
-    StepDefinition, StepTransition, TableError, Target, Visibility, call_state, content,
+    OptionValue, Parameter, RunState, Source, Stage, StageDefinitionError, StateKey, StateValue,
+    StepContent, StepDefinition, StepTransition, Target, Visibility, call_state, content,
     first_step, parse_call, parse_target, step_named,
 };
 use crate::adapter::{Capabilities, Capability};
@@ -625,11 +625,11 @@ impl Stage for BrokenStage {
 
 #[test]
 fn table_defects_are_reported() {
-    let no_enabled_step = TableError::NoEnabledStep {
+    let no_enabled_step = StageDefinitionError::NoEnabledStep {
         stage: "broken",
         from: "gated",
     };
-    let not_listed = TableError::NotListed {
+    let unlisted_step = StageDefinitionError::UnlistedStep {
         stage: "broken",
         step: "unlisted",
     };
@@ -647,7 +647,7 @@ fn table_defects_are_reported() {
             "an initial step that the list of steps lacks",
             BrokenStep::Unlisted,
             None,
-            &not_listed,
+            &unlisted_step,
         ),
         (
             "a destination from which no step has a passing guard",
@@ -668,13 +668,13 @@ fn table_defects_are_reported() {
             "a destination that the list of steps lacks",
             BrokenStep::ToGated,
             Some(BrokenStep::ToUnlisted),
-            &not_listed,
+            &unlisted_step,
         ),
         (
             "an option that the target does not accept",
             BrokenStep::ToGated,
             Some(BrokenStep::ToMismatch),
-            &TableError::OptionNotAccepted {
+            &StageDefinitionError::OptionNotAccepted {
                 stage: "broken",
                 transition: "go",
                 option: "word",
