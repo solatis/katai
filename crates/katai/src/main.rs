@@ -1,7 +1,7 @@
 // Temporary: some modules below have functions that no command calls yet,
 // such as those that append an event, change a settings key, claim a
-// thread, resolve a checkout, read the calling session or read the
-// capabilities of a session. Each such module carries a pair of attributes
+// thread, resolve a checkout, read the calling session, read the
+// capabilities of a session or ask the table of steps. Each such module carries a pair of attributes
 // that allows its dead code. The appends of the running logs, and the write that a check of
 // the state comes before, carry an attribute of their own that expects dead
 // code outside the tests, in `src/running.rs` and `src/running/messages.rs`.
@@ -68,6 +68,12 @@ mod settings;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod state;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no command asks the table of steps yet")
+)]
+#[cfg_attr(test, allow(dead_code))]
+mod steps;
 
 use std::error::Error;
 use std::io::{self, Write as _};
