@@ -1,7 +1,8 @@
-"""Tests of step.py, with States that the tests build."""
+"""Tests of step.py, with RepoStates that the tests build."""
 
 import contextlib
 import io
+import json
 import os
 import shlex
 import shutil
@@ -11,36 +12,36 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import step  # noqa: E402
-from state import (RECORD_FILE, UNITS_UNREAD, State, Stop, is_full_draft,  # noqa: E402
+from state import (RECORD_FILE, UNITS_UNREAD, RepoState, Stop, is_full_draft,  # noqa: E402
                    lessons_of, read_file, unit_files)
 
 
-def a_state(waiting=(), candidates=None, rule_pulls=(), units="/h/units", tools=None,
-            unit_statuses=None, folders=None, full_drafts=()):
-    """Return a State as `state_or_stop` would read it: the values that the
-    steps decide on from the arguments, and the checkout, the repository and
-    the ownership as fixed lines. waiting holds the units whose record reads
-    `Status: waiting`, by which the build marks a unit for its postmortem, and
-    candidates maps a unit to the state of its candidates file. units is the
-    path of the units folder. tools maps an agent to its handover tool, and
-    by default no agent has one. unit_statuses maps a unit to the statuses of
-    its plans, and by default no unit has a plan. folders maps each unit to
-    its folder, and by default each unit of waiting, candidates and
-    unit_statuses has the folder `0001-<unit>` in units. full_drafts holds
-    the units whose draft is saved."""
+def a_repo_state(waiting=(), candidates=None, rule_pulls=(), units="/h/units", tools=None,
+                 unit_statuses=None, folders=None, full_drafts=()):
+    """Return a RepoState as `repo_state_or_stop` would read it: the values
+    that the steps decide on from the arguments, and the checkout, the
+    repository and the ownership as fixed lines. waiting holds the units whose
+    record reads `Status: waiting`, by which the build marks a unit for its
+    postmortem, and candidates maps a unit to the state of its candidates
+    file. units is the path of the units folder. tools maps an agent to its
+    handover tool, and by default no agent has one. unit_statuses maps a unit
+    to the statuses of its plans, and by default no unit has a plan. folders
+    maps each unit to its folder, and by default each unit of waiting,
+    candidates and unit_statuses has the folder `0001-<unit>` in units.
+    full_drafts holds the units whose draft is saved."""
     if folders is None:
         named = list(waiting) + list(candidates or {}) + list(unit_statuses or {})
         folders = {u: os.path.join(units, "0001-" + u) for u in named}
     by_label = {"checkout": ["/r (main)"], "main": ["/r"], "github": ["owner/repo"],
                 "owner": ["own"], "units": [units]}
-    return State(by_label, dict(folders), list(waiting), dict(candidates or {}),
-                 list(rule_pulls), tools or {}, dict(unit_statuses or {}), list(full_drafts))
+    return RepoState(by_label, dict(folders), list(waiting), dict(candidates or {}),
+                     list(rule_pulls), tools or {}, dict(unit_statuses or {}), list(full_drafts))
 
 
-def unread(state):
-    """Return state with the line that a failed read of the unit folders
+def unread(repo_state):
+    """Return repo_state with the line that a failed read of the unit folders
     gives, `units unread: unknown (<reason>)`, here with the reason x."""
-    return state._replace(by_label={**state.by_label, UNITS_UNREAD: ["unknown (x)"]})
+    return repo_state._replace(by_label={**repo_state.by_label, UNITS_UNREAD: ["unknown (x)"]})
 
 
 def heading(name):
@@ -51,14 +52,14 @@ def heading(name):
 
 def next_commands(text):
     """Return the commands of the section `## Next` of a printed step, by
-    the words of their outcome, or {} where the step has no such section."""
+    the label of their transition, or {} where the step has no such section."""
     if "\n## Next\n" not in text:
         return {}
     commands = {}
     for line in text.split("\n## Next\n", 1)[1].splitlines():
         if line.startswith("- "):
-            words, _, command = line[2:].partition(": `")
-            commands[words] = command.rstrip("`")
+            label, _, command = line[2:].partition(": `")
+            commands[label] = command.rstrip("`")
     return commands
 
 
@@ -68,85 +69,99 @@ def argv_of(command):
     return ["x" if w.startswith("<") else w for w in shlex.split(command)[2:]]
 
 
-# Each row holds a situation by name: its State and its facts, the values
-# that the run file, the file where `open` keeps what it read, holds for a
-# call, such as its unit. A row without `last_step` stands for the first step
-# of a run. The tests of the texts in test_texts.py render every step in
+def read_json(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+def write_json(path, data):
+    with open(path, "w") as f:
+        json.dump(data, f)
+
+
+# Each row holds a context by name: its RepoState and its run state, the
+# values that the run file, the file where `open` keeps what it read, holds
+# for a call, such as its unit. A row without `last_step` stands for the first
+# step of a run. The tests of the texts in test_texts.py render every step in
 # every row.
-SITUATIONS = {
-    "a unit without candidates": (a_state(["u"]), {"unit": "u"}),
-    "candidates without the owner's answer": (a_state(["u"], {"u": "unanswered"}),
+CONTEXTS = {
+    "a unit without candidates": (a_repo_state(["u"]), {"unit": "u"}),
+    "candidates without the owner's answer": (a_repo_state(["u"], {"u": "unanswered"}),
                                               {"unit": "u"}),
-    "candidates with the owner's answer": (a_state(["u"], {"u": "picked"}), {"unit": "u"}),
-    "two waiting units": (a_state(["u", "w"]), {"unit": "u"}),
-    "a later step of a run": (a_state(["u"]), {"unit": "u", "last_step": "candidates"}),
+    "candidates with the owner's answer": (a_repo_state(["u"], {"u": "picked"}),
+                                           {"unit": "u"}),
+    "two waiting units": (a_repo_state(["u", "w"]), {"unit": "u"}),
+    "a later step of a run": (a_repo_state(["u"]), {"unit": "u", "last_step": "candidates"}),
     # The run read the waiting record of u at `open`, and the step `record`
     # wrote it as recorded since. The step `handover` follows `after`.
-    "after the record": (a_state(["u"]), {"unit": "u", "last_step": "after"}),
-    "after the record with a handover tool": (a_state(["u"], tools={"claude": "tool-h"}),
+    "after the record": (a_repo_state(["u"]), {"unit": "u", "last_step": "after"}),
+    "after the record with a handover tool": (a_repo_state(["u"], tools={"claude": "tool-h"}),
                                               {"unit": "u", "last_step": "after"}),
 }
 
 
 class StepsTest(unittest.TestCase):
-    def test_every_outcome_names_a_step_and_its_command_is_taken(self):
+    def test_every_transition_names_a_step_and_its_command_is_taken(self):
         for name, s in step.STEPS.items():
-            for o in s.outcomes:
-                with self.subTest(step=name, outcome=o.words):
-                    # `open` is no row of STEPS, and an outcome may lead to
-                    # it, as the outcome of the question which unit does.
-                    self.assertIn(o.step, list(step.STEPS) + ["open"])
-                    argv = argv_of(step.command("s.py", o.step, o.options))
-                    self.assertEqual(step.parse_args(argv)[0], o.step)
+            for o in s.transitions:
+                with self.subTest(step=name, transition=o.label):
+                    # `open` is no step of STEPS, and a transition may lead to
+                    # it, as the transition of the question which unit does.
+                    self.assertIn(o.to, list(step.STEPS) + ["open"])
+                    argv = argv_of(step.command("s.py", o.to, o.options))
+                    self.assertEqual(step.parse_args(argv)[0], o.to)
 
     def test_a_step_that_only_open_prints_is_refused(self):
-        # `candidates` is a row of STEPS, and `open` prints it as the first
-        # step of a unit, but no outcome leads to it.
+        # `candidates` is a step of STEPS, and `open` prints it as the first
+        # step of a unit, but no transition leads to it.
         for name in ("stop", "unit", "candidates", "nothing"):
             with self.subTest(name):
                 with self.assertRaises(step.StepError):
                     step.parse_args([name, "--unit", "u"])
 
     def test_open_prints_the_step_that_the_files_of_the_unit_folders_call_for(self):
-        # Each row holds a State, the facts of `open` and the step it prints.
+        # Each row holds a RepoState, the run state of `open` and the step it
+        # prints.
         cases = {
             "a Stop of the read": (Stop("no GitHub origin"), {}, "stop"),
-            "one waiting unit": (a_state(["u"]), {}, "candidates"),
+            "one waiting unit": (a_repo_state(["u"]), {}, "candidates"),
             "candidates without the owner's answer": (
-                a_state(["u"], {"u": "unanswered"}), {}, "pick"),
-            "candidates with the owner's answer": (a_state(["u"], {"u": "picked"}), {},
+                a_repo_state(["u"], {"u": "unanswered"}), {}, "pick"),
+            "candidates with the owner's answer": (a_repo_state(["u"], {"u": "picked"}), {},
                                                    "draft"),
-            "an answer that picks no lesson": (a_state(["u"], {"u": "picked none"}), {},
+            "an answer that picks no lesson": (a_repo_state(["u"], {"u": "picked none"}), {},
                                                "record"),
-            "two waiting units without one named": (a_state(["u", "w"]), {}, "unit"),
-            "two waiting units with one named": (a_state(["u", "w"], {"w": "unanswered"}),
+            "two waiting units without one named": (a_repo_state(["u", "w"]), {}, "unit"),
+            "two waiting units with one named": (a_repo_state(["u", "w"], {"w": "unanswered"}),
                                                  {"unit": "w"}, "pick"),
             # A unit without a waiting record had its postmortem or never
             # asked for one, so the stage opens its merge.
             "a named unit without a waiting record or candidates": (
-                a_state(["u"], folders={"u": "/h/units/0001-u", "x": "/h/units/0002-x"}),
+                a_repo_state(["u"], folders={"u": "/h/units/0001-u", "x": "/h/units/0002-x"}),
                 {"unit": "x"}, "handover"),
             # Every step of a unit names files in its folder.
-            "a named unit without a folder": (a_state(["u"]), {"unit": "x"}, "stop"),
+            "a named unit without a folder": (a_repo_state(["u"]), {"unit": "x"}, "stop"),
             "a named unit without a waiting record whose plans are reviewed": (
-                a_state(unit_statuses={"x": ["reviewed", "reviewed"]}), {"unit": "x"},
+                a_repo_state(unit_statuses={"x": ["reviewed", "reviewed"]}), {"unit": "x"},
                 "handover"),
             # The build of x is not done, so its next stage is the build, and
             # the merge would only stop the approved plan as not reviewed.
             "a named unit without a waiting record whose plan is approved": (
-                a_state(unit_statuses={"x": ["reviewed", "approved"]}), {"unit": "x"}, "stop"),
+                a_repo_state(unit_statuses={"x": ["reviewed", "approved"]}), {"unit": "x"},
+                "stop"),
             "a named unit without a waiting record and unread unit folders": (
-                unread(a_state(unit_statuses={"x": ["reviewed"]})), {"unit": "x"}, "stop"),
+                unread(a_repo_state(unit_statuses={"x": ["reviewed"]})), {"unit": "x"}, "stop"),
             # The unit u has a candidates file and no waiting record, so no
             # unit waits.
-            "candidates without a waiting record": (a_state([], {"u": "picked"}), {}, "stop"),
-            "no waiting unit": (a_state(), {}, "stop"),
+            "candidates without a waiting record": (a_repo_state([], {"u": "picked"}), {},
+                                                    "stop"),
+            "no waiting unit": (a_repo_state(), {}, "stop"),
             "unit folders that cannot be read": (
-                unread(a_state(["u"])), {}, "stop"),
+                unread(a_repo_state(["u"])), {}, "stop"),
         }
-        for name, (state, facts, expected) in cases.items():
+        for name, (repo_state, run_state, expected) in cases.items():
             with self.subTest(name):
-                self.assertEqual(step.first_step(state, facts), expected)
+                self.assertEqual(step.first_step(repo_state, run_state), expected)
 
     def test_a_saved_draft_resumes_at_the_record(self):
         # Each row holds whether the unit's draft is saved, and the step that
@@ -154,8 +169,8 @@ class StepsTest(unittest.TestCase):
         rows = {"draft saved": (["u"], "record"), "no draft": ([], "draft")}
         for name, (saved, expected) in rows.items():
             with self.subTest(name):
-                state = a_state(["u"], {"u": "picked"}, full_drafts=saved)
-                self.assertEqual(step.first_step(state, {}), expected)
+                repo_state = a_repo_state(["u"], {"u": "picked"}, full_drafts=saved)
+                self.assertEqual(step.first_step(repo_state, {}), expected)
 
     def test_a_one_line_draft_is_no_full_draft(self):
         # Each row holds the text of the saved draft, None for none, and
@@ -168,20 +183,20 @@ class StepsTest(unittest.TestCase):
                 self.assertEqual(is_full_draft(text), expected)
 
     def test_a_unit_whose_build_is_not_done_stops_with_the_build_s_command(self):
-        state = a_state(unit_statuses={"x": ["approved"]})
-        self.assertIn("kt-build x", step.stop_reason(state, {"unit": "x"}))
+        repo_state = a_repo_state(unit_statuses={"x": ["approved"]})
+        self.assertIn("kt-build x", step.stop_reason(repo_state, {"unit": "x"}))
 
     def test_the_handover_carries_the_line_of_after_only_after_it(self):
         # A run that went through `after` hands over its line, and a run that
         # `open` started at `handover` says that the unit has no postmortem
-        # waiting. Each row holds the facts and whether the message names the
-        # step `after`.
+        # waiting. Each row holds the run state and whether the message names
+        # the step `after`.
         rows = {"after the record": ({"unit": "u", "last_step": "after"}, True),
                 "opened at the handover": ({"unit": "u"}, False)}
-        for name, (facts, after) in rows.items():
+        for name, (run_state, after) in rows.items():
             with self.subTest(name):
-                message = step.handover_values(a_state(["u"]),
-                                               {**facts, "script": "s.py"})["message"]
+                message = step.handover_values(a_repo_state(["u"]),
+                                               {**run_state, "script": "s.py"})["message"]
                 self.assertEqual("step `after`" in message, after)
 
     def test_the_handover_names_the_resolved_merge_script(self):
@@ -192,8 +207,8 @@ class StepsTest(unittest.TestCase):
         for name, with_tool in (("after the record with a handover tool", True),
                                 ("after the record", False)):
             with self.subTest(name):
-                state, facts = SITUATIONS[name]
-                text = step.render_step("handover", state, facts, texts, script)
+                repo_state, run_state = CONTEXTS[name]
+                text = step.render_step("handover", repo_state, run_state, texts, script)
                 # The texts of the step add `open --unit` and the unit after
                 # each path of the merge's script.
                 here = 'python3 "/s/kt-build/../kt-postmortem/../kt-merge/scripts/step.py" ' \
@@ -204,22 +219,23 @@ class StepsTest(unittest.TestCase):
                 self.assertEqual("tool-h" in text, with_tool)
 
     def test_the_rules_print_above_the_first_step_of_a_run_and_no_later_one(self):
-        # A parts function gives the names of the files of `steps/` that the
-        # step prints, in order: `rules`, the text that says the postmortem
-        # changes no rule file, and the step's own part. The frame is no part, and
-        # `printed` puts it above the first step itself.
+        # A templates function gives the names of the files of `steps/` that
+        # the step prints, in order: `rules`, the text that says the
+        # postmortem changes no rule file, and the step's own template. The
+        # frame is no template of a step, and `printed` puts it above the
+        # first step itself.
         for name in ("candidates", "pick", "draft", "record"):
             with self.subTest(name):
-                first, facts = SITUATIONS["a unit without candidates"]
-                self.assertEqual(step.STEPS[name].parts(first, facts), ["rules", name])
-                later, facts = SITUATIONS["a later step of a run"]
-                self.assertEqual(step.STEPS[name].parts(later, facts), [name])
+                first, run_state = CONTEXTS["a unit without candidates"]
+                self.assertEqual(step.STEPS[name].templates(first, run_state), ["rules", name])
+                later, run_state = CONTEXTS["a later step of a run"]
+                self.assertEqual(step.STEPS[name].templates(later, run_state), [name])
 
 
 class MainTest(unittest.TestCase):
-    # A State that the test builds from the units folder of the test stands
-    # for the read of the repository, and the run files lie in a home folder
-    # of the test.
+    # A RepoState that the test builds from the units folder of the test
+    # stands for the read of the repository, and the run files lie in a home
+    # folder of the test.
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="kt-postmortem-")
         self.addCleanup(shutil.rmtree, self.root)
@@ -237,12 +253,12 @@ class MainTest(unittest.TestCase):
             f.write("Status: waiting\nUnit: %s\nDate: 2026-12-07\n" % unit)
 
     def read(self, cwd, home):
-        """Return the State of the units folder of the test, as `open` reads it."""
+        """Return the RepoState of the units folder of the test, as `open` reads it."""
         # The test made the folders, so their read gives no reason.
         folders, files, _ = unit_files(self.units)
         waiting, candidates = lessons_of(
             files, lambda u, n: read_file(os.path.join(folders[u], n)))
-        return a_state(waiting, candidates, units=self.units, folders=folders)
+        return a_repo_state(waiting, candidates, units=self.units, folders=folders)
 
     def call(self, *argv):
         out, err = io.StringIO(), io.StringIO()
@@ -251,19 +267,19 @@ class MainTest(unittest.TestCase):
         return status, out.getvalue(), err.getvalue()
 
     def walk(self, out, path):
-        """Run the command of each outcome of path in turn, from the step that
-        out printed, check that each call succeeds, and return what the last
-        one printed."""
-        for words in path:
-            status, out, _ = self.call(*argv_of(next_commands(out)[words]))
+        """Run the command of each transition of path in turn, from the step
+        that out printed, check that each call succeeds, and return what the
+        last one printed."""
+        for label in path:
+            status, out, _ = self.call(*argv_of(next_commands(out)[label]))
             self.assertEqual(status, 0, out)
         return out
 
     def test_the_printed_commands_of_one_path_lead_to_its_last_step(self):
         # Each row is the path of the postmortem of one unit from `open`, by
-        # the words of the outcomes. The owner picks no lesson in the first,
-        # and the reader of the draft answers one line in the second. Both
-        # end at `handover`, which opens the merge of the unit and has no
+        # the labels of the transitions. The owner picks no lesson in the
+        # first, and the reader of the draft answers one line in the second.
+        # Both end at `handover`, which opens the merge of the unit and has no
         # command of its own.
         rows = {
             "no lesson picked": ["the reader returned candidates",
@@ -355,6 +371,21 @@ class MainTest(unittest.TestCase):
         status, out, err = self.call("pick", "--unit", "other")
         self.assertEqual(status, 2)
         self.assertEqual(out, "")
+        self.assertIn("open", err)
+
+    def test_a_run_file_of_the_earlier_version_names_open(self):
+        # `open --unit u` starts a run only for a unit whose record waits.
+        self.hand("u")
+        self.call("open", "--unit", "u")
+        path = step.run_path(self.root, "u", self.home)
+        run = read_json(path)
+        # The file holds what `open` wrote, under the keys `state` and
+        # `facts` that a run file of the earlier version has.
+        write_json(path, {"state": run["repo_state"], "facts": run["run_state"]})
+        # The same call prints its step on the file as `open` wrote it, so
+        # the exit status follows from the keys alone.
+        status, _, err = self.call("pick", "--unit", "u")
+        self.assertEqual((status, len(err.splitlines())), (2, 1))
         self.assertIn("open", err)
 
 

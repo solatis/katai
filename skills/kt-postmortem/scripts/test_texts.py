@@ -1,6 +1,6 @@
-"""Tests of the texts of `kt-postmortem` against the table of steps, against
-the scripts of the stages that write a unit's files and through the task
-script."""
+"""Tests of the texts of `kt-postmortem` against the stage's definition,
+against the scripts of the stages that write a unit's files and through the
+task script."""
 
 import contextlib
 import io
@@ -13,9 +13,9 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postmortem_task  # noqa: E402
-import state as postmortem_state  # noqa: E402
+import state as postmortem_repo_state  # noqa: E402
 import step  # noqa: E402
-from test_step import SITUATIONS, a_state  # noqa: E402
+from test_step import CONTEXTS, a_repo_state  # noqa: E402
 
 SKILLS = os.path.dirname(step.SKILL)
 
@@ -47,28 +47,29 @@ def constant_in(skill, name):
 
 
 class StepTextsTest(unittest.TestCase):
-    # The table of steps is checked against the files of `steps/` on disk,
+    # The stage's definition is checked against the files of `steps/` on disk,
     # where a missing file would otherwise show only when a session reaches
     # that step.
     def setUp(self):
         self.texts = step.read_texts(step.STEPS_FOLDER)
 
-    def test_every_step_fills_in_every_state(self):
-        for situation, (state, facts) in SITUATIONS.items():
+    def test_every_step_fills_in_every_context(self):
+        for context, (repo_state, run_state) in CONTEXTS.items():
             for name in step.STEPS:
                 # "s.py" stands for the path that the step script ran by. The
                 # commands show it, and this test checks only that each
                 # placeholder gets a value: `render_step` raises StepError
                 # for a placeholder without one, which fails the test.
-                with self.subTest(situation=situation, step=name):
-                    self.assertTrue(step.render_step(name, state, facts, self.texts, "s.py"))
+                with self.subTest(context=context, step=name):
+                    self.assertTrue(step.render_step(name, repo_state, run_state, self.texts,
+                                                     "s.py"))
 
-    def test_every_file_of_steps_is_a_part_of_some_step(self):
-        # The frame prints above the first step and is no part of a step.
+    def test_every_file_of_steps_is_a_template_of_some_step(self):
+        # The frame prints above the first step and is no template of a step.
         used = {"frame"}
-        for state, facts in SITUATIONS.values():
+        for repo_state, run_state in CONTEXTS.values():
             for s in step.STEPS.values():
-                used |= set(s.parts(state, facts))
+                used |= set(s.templates(repo_state, run_state))
         self.assertEqual(set(self.texts) - used, set())
 
     def test_no_text_names_a_plugin_skill_or_a_path_variable(self):
@@ -85,7 +86,7 @@ class StepTextsTest(unittest.TestCase):
     def test_the_handover_in_this_session_lifts_the_rule_of_the_frame(self):
         # The frame forbids the writes that the merge makes. A session that
         # goes on into the merge without a handover still holds the frame,
-        # so the part quotes the frame's rule to lift it.
+        # so the template quotes the frame's rule to lift it.
         rule = re.search(r"It (changes no tracked file,[^.]*)\.", self.texts["frame"])
         quoted = " ".join(self.texts["handover-here"].split())
         self.assertIn('"%s"' % " ".join(rule.group(1).split()), quoted)
@@ -129,7 +130,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 "UNITS_FOLDER": "kt-start", "UNIT_FOLDER_NAME": "kt-start"}
         for name, home in rows.items():
             with self.subTest(name):
-                own = getattr(postmortem_state, name)
+                own = getattr(postmortem_repo_state, name)
                 self.assertEqual(constant_in(home, name), getattr(own, "pattern", own))
 
     def test_each_copied_status_equals_the_status_its_writer_uses(self):
@@ -139,21 +140,21 @@ class TextsOfTheCloneTest(unittest.TestCase):
         rows = {"WAITING_STATUS": "kt-build", "MERGED_STATUS": "kt-merge"}
         for name, home in rows.items():
             with self.subTest(name):
-                self.assertEqual(constant_in(home, name), getattr(postmortem_state, name))
+                self.assertEqual(constant_in(home, name), getattr(postmortem_repo_state, name))
 
     def run_task(self, which):
         """Return the text of the task that `postmortem_task.main` writes for
-        the pass that which names, `candidates` or `draft`. It reads the State
-        from the run file of the postmortem stage and the model of the judge
-        role from the file of models, so the test writes both. Each call
-        checks the `model:` line, because that line is part of what each pass
-        prints."""
-        state = a_state(["u"], rule_pulls=["#9 (rules-x)"])
+        the pass that which names, `candidates` or `draft`. It reads the
+        RepoState from the run file of the postmortem stage and the model of
+        the judge role from the file of models, so the test writes both. Each
+        call checks the `model:` line, because that line is part of what each
+        pass prints."""
+        repo_state = a_repo_state(["u"], rule_pulls=["#9 (rules-x)"])
         # The folder of the test stands for both the checkout and the home.
         path = step.run_path(self.root, "u", self.root)
-        step.write_run(path, state, {"unit": "u"})
+        step.write_run(path, repo_state, {"unit": "u"})
         # The script writes the task wherever `--out` names, so the path
-        # need not be the State's unit folder. It lies in a checks folder
+        # need not be the RepoState's unit folder. It lies in a checks folder
         # that does not exist yet, which the script creates.
         out = os.path.join(self.root, "0001-u", "checks", "postmortem-task.md")
         write_models(self.root)
@@ -169,7 +170,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
             return f.read()
 
     def test_a_file_of_models_that_cannot_be_read_writes_no_task(self):
-        step.write_run(step.run_path(self.root, "u", self.root), a_state(["u"]),
+        step.write_run(step.run_path(self.root, "u", self.root), a_repo_state(["u"]),
                        {"unit": "u"})
         write_models(self.root)
         # A list where the object of agents goes is refused, although it is
@@ -198,7 +199,7 @@ class TextsOfTheCloneTest(unittest.TestCase):
                 self.assertNotIn("{{", task)
                 self.assertIn("#9 (rules-x)", task)
 
-    def test_a_pass_holds_only_its_part(self):
+    def test_a_pass_holds_only_its_template(self):
         candidates, draft = self.run_task("candidates"), self.run_task("draft")
         self.assertIn("### The `candidates` pass", candidates)
         self.assertNotIn("### The `draft` pass", candidates)

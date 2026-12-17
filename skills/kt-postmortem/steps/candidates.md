@@ -20,7 +20,7 @@ line `Unit: {{unit}}` and the reader's `no record` line. The unit then no
 longer waits for its postmortem. Delete no file. The task and `asked.md` in
 {{unit_folder}}, which lists the rule changes the owner asked for during the
 unit, stay in the unit's folder. Keep the reader's `no record` line for the
-step `after`, and go on with the command of the outcome "the reader answered
+step `after`, and go on with the command of the transition "the reader answered
 `no record`" below.
 
 Otherwise write the candidates as they came into {{candidates_file}}. The

@@ -1,10 +1,11 @@
 # The postmortem stage of katai
 
 This text holds what every step of this stage rests on. It is printed once,
-above the first step of a run. The step script prints each step with the
-values it read, and each step ends with the command of each way it can end.
-Run the command of the way the step ended, and nothing else decides the next
-step.
+above the first step of a run. The repository state is what the step script
+read from git, GitHub and katai's folders. The step script prints each step
+with the values of the repository state, and each step ends with its
+transitions. A transition is the command of one way the step can end. Run the
+command of the way the step ended, and nothing else decides the next step.
 
 The checkout is {{checkout}}, the repository is {{github}}, and it is
 {{owner}}: `own` where the repository is the owner's, `shared` where it
@@ -39,7 +40,7 @@ repository. No stage deletes a file there, so the record's `Status:` line
 says where the postmortem stands: `waiting` from the build's mark, and
 `recorded` once this stage wrote the record.
 
-The state comes from the unit folders and GitHub, never from the
+The repository state comes from the unit folders and GitHub, never from the
 conversation. The stage writes only the files its steps name in the unit's
 folder, and only its step `handover` may add to a plan a fact that the merge
 needs. It changes no tracked file, writes no rule file, makes no

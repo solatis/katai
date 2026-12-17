@@ -1,22 +1,23 @@
 #!/usr/bin/env python3
-"""Read what the postmortem stage of katai acts on, for the step script of
-`kt-postmortem`.
+"""Read the repository state of the postmortem stage of katai, for the step
+script of `kt-postmortem`.
 
 The postmortem stage is the part of katai's workflow, opened by the skill
-`kt-postmortem`, that records the lessons of a reviewed unit of work. Its
-values come from git, from GitHub through `gh`, from the install's manifest
-and from the repository's units folder. The units folder lies outside every
-checkout and holds one folder per unit of work, with the unit's plans and
-the record of its postmortem. `state_or_stop` returns them as a State, or a
-Stop where the stage
+`kt-postmortem`, that records the lessons of a reviewed unit of work. The
+repository state is what the stage acts on: values from git, from GitHub
+through `gh`, from the install's manifest and from the repository's units
+folder. The units folder lies outside every checkout and holds one folder per
+unit of work, with the unit's plans and the record of its postmortem.
+`repo_state_or_stop` returns it as a RepoState, or a Stop where the stage
 cannot run here: a folder in no git checkout, a checkout whose top folder is
 the home folder, as where git keeps the whole home folder and every project
 below it, a bare main checkout, an origin on no GitHub host, or a failure of
 the read itself. The read changes no file and writes nothing to git. It
 keeps the text that GitHub returns, such as branch names, as data that it
-never runs. The State holds the single values as `<label>: <value>` lines, a
-value that it cannot read as `<label>: unknown (<reason>)`, and the lists
-and maps of the read, such as the waiting units, in fields of their own.
+never runs. The RepoState holds the single values as `<label>: <value>`
+lines, a value that it cannot read as `<label>: unknown (<reason>)`, and the
+lists and maps of the read, such as the waiting units, in fields of their
+own.
 """
 
 import json
@@ -40,8 +41,8 @@ NO_REPOSITORY = "no repository of its own"
 BARE_MAIN = "no main checkout (bare)"
 NO_GITHUB = "no GitHub origin"
 # The label of the reason a stage stops on when the read itself fails. The
-# step `stop` prints the line `state: unknown (<reason>)`.
-FAILURE = "state"
+# step `stop` prints the line `repository state: unknown (<reason>)`.
+FAILURE = "repository state"
 # One call of git or GitHub may take this long, and a call that takes longer
 # is cut off and its value is unknown.
 CALL_SECONDS = 20
@@ -139,9 +140,9 @@ Worktree = namedtuple("Worktree", "path bare")
 Stop = namedtuple("Stop", "reason")
 # The label of the line that says why the units folder or a unit folder
 # could not be read. The stop of the step script names it. It differs from
-# the label `units` of the folder's path, which every State holds.
+# the label `units` of the folder's path, which every RepoState holds.
 UNITS_UNREAD = "units unread"
-# What the postmortem stage decides on.
+# The repository state of the postmortem stage, what it decides on.
 # - by_label maps a label, such as "checkout", "main", "github", "owner" or
 #   "units", to its values in the order they were read. "main" is the folder
 #   of the main checkout, which the reader opens.
@@ -161,8 +162,8 @@ UNITS_UNREAD = "units unread"
 #   of each of its plans, in the order of their files.
 # - full_drafts holds the units whose checks folder holds a saved draft of
 #   the record, and not a one-line answer.
-State = namedtuple("State", "by_label unit_folders waiting candidates rule_pulls"
-                   " handover_tools unit_statuses full_drafts")
+RepoState = namedtuple("RepoState", "by_label unit_folders waiting candidates rule_pulls"
+                       " handover_tools unit_statuses full_drafts")
 
 
 # ---------------------------------------------------------------------------
@@ -566,7 +567,7 @@ def unit_files(units):
 
 
 # ---------------------------------------------------------------------------
-# The State
+# The repository state
 # ---------------------------------------------------------------------------
 
 def owner_line(login, repo):
@@ -593,16 +594,17 @@ def label_values(lines):
     return values
 
 
-def read_state(call, checkout, github, home):
-    """Read what the postmortem acts on and return it as a State.
+def read_repo_state(call, checkout, github, home):
+    """Read the repository state of the postmortem stage and return it as a
+    RepoState.
 
     github is (host, "owner/repo") of origin.
     """
     host, repo = github
     # A manifest of another shape means a broken install. Its HandoverError
-    # opens with the manifest's path, and `state_or_stop` turns it into a Stop
-    # whose reason, cut at REASON_CHARS, still holds that path, so a broken
-    # install shows before the postmortem's work.
+    # opens with the manifest's path, and `repo_state_or_stop` turns it into a
+    # Stop whose reason, cut at REASON_CHARS, still holds that path, so a
+    # broken install shows before the postmortem's work.
     tools = handover_tools.read_handover_tools(home)
     units = os.path.join(state_dir(home, host, repo), UNITS_FOLDER)
     folders, files, units_reason = unit_files(units)
@@ -623,12 +625,12 @@ def read_state(call, checkout, github, home):
              + [unknown(label, reason) for label, reason in
                 ((UNITS_UNREAD, units_reason), ("rule pull requests", rules_reason))
                 if reason])
-    return State(label_values(lines), folders, waiting, candidates, rules, tools, statuses,
-                 drafts)
+    return RepoState(label_values(lines), folders, waiting, candidates, rules, tools, statuses,
+                     drafts)
 
 
-def state_or_stop(cwd, home, execute=run):
-    """Return the State of the repository that cwd is in, or the Stop that
+def repo_state_or_stop(cwd, home, execute=run):
+    """Return the RepoState of the repository that cwd is in, or the Stop that
     says why the stage cannot run or the read failed."""
     # The host is known only once `read_github` returns it, so the first two
     # reads run without one.
@@ -639,18 +641,19 @@ def state_or_stop(cwd, home, execute=run):
         github = read_github(runner(cwd, execute=execute))
         if github is None:
             return Stop(NO_GITHUB)
-        return read_state(runner(cwd, host=github[0], execute=execute), checkout, github, home)
+        return read_repo_state(runner(cwd, host=github[0], execute=execute), checkout, github,
+                               home)
     # The stage prints the reason as the step `stop`, the only step of a
     # Stop, where a traceback would reach the model as text to act on.
     except Exception as e:
         return Stop(failure("%s: %s" % (type(e).__name__, e)))
 
 
-def to_json(state):
-    """Return the State as a mapping that `json` can write."""
-    return state._asdict()
+def to_json(repo_state):
+    """Return the RepoState as a mapping that `json` can write."""
+    return repo_state._asdict()
 
 
 def from_json(data):
-    """Return the State that `to_json` wrote."""
-    return State(**data)
+    """Return the RepoState that `to_json` wrote."""
+    return RepoState(**data)

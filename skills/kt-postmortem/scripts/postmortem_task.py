@@ -3,13 +3,13 @@
 
     postmortem_task.py UNIT candidates|draft --out FILE
 
-The task is put together from the parts in `tasks/` of this skill: the part
-both passes share, the part of the pass, and the end. The values of the
-repository, such as the unit's folder and whether the repository is the
+The task is put together from the templates in `tasks/` of this skill: the
+template both passes share, the template of the pass, and the end. The values
+of the repository, such as the unit's folder and whether the repository is the
 owner's own, come from the run file of the postmortem stage for the unit
 in this checkout, the file in katai's state folder where the stage's `open`
-keeps what it read. The command therefore holds the unit, the pass and the file
-only.
+keeps what it read. The command therefore holds the unit, the pass and the
+file only.
 
 The script then prints four lines, which start the reader with a fresh
 context:
@@ -51,26 +51,26 @@ PASSES = ("candidates", "draft")
 ROLE = "judge"
 
 
-def parts_of(pass_name):
-    """Return the part files of the postmortem's task for the pass."""
-    # The shared part comes first in both passes, because it names the rule
-    # file that the reader sorts and drafts by.
+def templates_of(pass_name):
+    """Return the template files of the postmortem's task for the pass."""
+    # The shared template comes first in both passes, because it names the
+    # rule file that the reader sorts and drafts by.
     return ["postmortem.md", "postmortem-%s.md" % pass_name, "postmortem-end.md"]
 
 
-def values_of(state, unit, pass_name):
-    """Return the values of the task's placeholders, from the State of the
+def values_of(repo_state, unit, pass_name):
+    """Return the values of the task's placeholders, from the RepoState of the
     postmortem's run file."""
     # The rules pull requests are the owner's open pull requests whose branch
     # starts with `rules-`, which carry a change of a rule. Where the read
-    # could not list them, `read_state` put `unknown (<reason>)` under the
-    # label `rule pull requests`, and the task gives that line, so that the
-    # reader does not take the list as empty.
-    rules = (", ".join(state.rule_pulls) or "none") if state.rule_pulls is not None \
-        else labelled(state, "rule pull requests")
-    return {"unit": unit, "pass": pass_name, "owner": labelled(state, "owner"),
-            "main_checkout": labelled(state, "main"),
-            "unit_folder": state.unit_folders[unit], "standards": STANDARDS,
+    # could not list them, `read_repo_state` put `unknown (<reason>)` under
+    # the label `rule pull requests`, and the task gives that line, so that
+    # the reader does not take the list as empty.
+    rules = (", ".join(repo_state.rule_pulls) or "none") if repo_state.rule_pulls is not None \
+        else labelled(repo_state, "rule pull requests")
+    return {"unit": unit, "pass": pass_name, "owner": labelled(repo_state, "owner"),
+            "main_checkout": labelled(repo_state, "main"),
+            "unit_folder": repo_state.unit_folders[unit], "standards": STANDARDS,
             "rule_pulls": rules}
 
 
@@ -88,19 +88,19 @@ def main(argv=None, cwd=None, home=None):
     `--out`, print what starts the reader, and return the exit status.
 
     Returns 2 with one line on stderr when the run file, the file of models
-    or the parts of the task cannot be read, or the task cannot be filled or
-    written.
+    or the templates of the task cannot be read, or the task cannot be filled
+    or written.
     """
     args = parse_args(sys.argv[1:] if argv is None else argv)
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
     try:
-        state, _ = read_run(run_path(checkout_top(cwd), args.unit, home))
+        repo_state, _ = read_run(run_path(checkout_top(cwd), args.unit, home))
         text = ""
-        for name in parts_of(args.pass_name):
+        for name in templates_of(args.pass_name):
             with open(os.path.join(TASKS, name), encoding="utf-8") as f:
                 text += f.read().strip("\n") + "\n\n"
-        text = fill(text.rstrip("\n") + "\n", values_of(state, args.unit, args.pass_name))
+        text = fill(text.rstrip("\n") + "\n", values_of(repo_state, args.unit, args.pass_name))
         lines = dispatch_lines(SUBAGENT, read_model_line(ROLE, home), args.out)
         # The unit's `checks/` folder does not exist before the unit's first
         # reader runs.

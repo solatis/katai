@@ -35,7 +35,7 @@ def isolated(args, cwd, seconds, env):
 
 
 class FakeGh:
-    """Answers the gh calls of `state_or_stop`, the read under test, from
+    """Answers the gh calls of `repo_state_or_stop`, the read under test, from
     fixed data: a login and the owner's open pull requests that `prs` holds.
 
     Every other command runs for real, with the user's git configuration left
@@ -193,7 +193,7 @@ class LessonsTest(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("git"), "git is not on PATH")
-class ReadStateTest(unittest.TestCase):
+class ReadRepoStateTest(unittest.TestCase):
     # git runs for real in a repository that the test creates and removes,
     # whose origin names a GitHub address that no command reaches.
     def setUp(self):
@@ -224,7 +224,7 @@ class ReadStateTest(unittest.TestCase):
 
     def test_the_read_gives_the_lines_of_the_repository(self):
         prs = [{"number": 3, "headRefName": "rules-steps"}]
-        s = state.state_or_stop(self.work, self.home, FakeGh(prs).execute)
+        s = state.repo_state_or_stop(self.work, self.home, FakeGh(prs).execute)
         self.assertEqual(s.by_label["github"], ["owner/repo"])
         self.assertEqual(s.by_label["owner"], ["own"])
         self.assertEqual(s.by_label["units"], [self.units()])
@@ -234,12 +234,12 @@ class ReadStateTest(unittest.TestCase):
 
     def test_the_read_holds_the_statuses_of_the_plans(self):
         self.make_units({"0001-u": ["a-plan.md"]})
-        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertEqual(s.unit_statuses, {"u": ["reviewed"]})
 
     def test_the_read_finds_the_saved_drafts_in_the_checks_folder(self):
         self.make_units({"0001-a": {"checks/postmortem-draft.md": "Unit: a\nPicked: L1\n"}})
-        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertEqual(s.full_drafts, ["a"])
 
     def test_the_postmortem_takes_the_unit_folder_from_its_read(self):
@@ -249,7 +249,7 @@ class ReadStateTest(unittest.TestCase):
         self.make_units({"0001-a": {"postmortem.md": "Status: recorded\n"},
                          "0003-a": {"postmortem.md": "Status: waiting\n",
                                     "x-plan.md": "Status: merged\n"}})
-        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
         values = step.unit_values(s, {"unit": "a", "script": "s.py"})
         self.assertEqual(s.waiting, ["a"])
         self.assertEqual(s.unit_statuses, {})
@@ -269,21 +269,21 @@ class ReadStateTest(unittest.TestCase):
         # fields so that the manifest is one that an install leaves.
         self.write_manifest(json.dumps({"files": {}, "agents": {
             "claude": {"handover_tool": "tool-h", "written_keys": []}}}))
-        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertEqual(s.handover_tools, {"claude": "tool-h"})
 
     def test_a_manifest_of_another_shape_stops_the_stage_with_its_path(self):
         # The agent's entry lacks `handover_tool`, which every entry of an
         # install's manifest holds.
         path = self.write_manifest('{"agents": {"claude": {}}}')
-        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertIsInstance(s, state.Stop)
         self.assertIn(path, s.reason)
 
     def test_an_origin_on_no_github_host_is_a_stop(self):
         # gh has no login for the host, as FakeGh answers.
         git_in(self.work, "remote", "set-url", "origin", "git@gitlab.example:owner/repo.git")
-        s = state.state_or_stop(self.work, self.home, FakeGh().execute)
+        s = state.repo_state_or_stop(self.work, self.home, FakeGh().execute)
         self.assertEqual(s, state.Stop(state.NO_GITHUB))
 
 
