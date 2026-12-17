@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Print one step of the merge stage of katai per call.
 
-    step.py open [--selection WORDS] [--unit SLUG]
+    step.py open [--selection WORDS] [--unit SLUG] [--overrule VALUE]
     step.py <step> --work-item SLUG [--merge-style STYLE] [--kept yes]
     step.py worktree | unit-completed --unit SLUG
     step.py wait | closing
@@ -19,7 +19,7 @@ requests of the run in landing order, each ready, waiting or stopped with its
 reason, or a stop. Every later call names the step that the last one ended
 with and the work item or the unit it is for, and prints that step. `wait` and
 `closing` act on the whole run, the work items that `open` recorded and the
-units that the run completed, so they take neither a work item nor a unit. A
+units that the run completed, so they need neither a work item nor a unit. A
 step's text is put together from its templates, the files in `steps/`, and it
 ends with the command of each transition. A step whose guard fails for the
 work item, such as the release lines of a plan that lands on the base alone,
@@ -890,8 +890,9 @@ WORKTREE_PREFIX = "unit-"
 def unit_worktree(repo_state, run_state):
     """Return `<worktrees>/unit-<slug>` of the unit, or None where git lists
     no worktree there."""
-    # `first_enabled` tests the guard of every step after a step of a work
-    # item, also this one, and the run state of a work item holds no unit.
+    # A run that `open` started without `--unit` holds no unit in its run
+    # state until a transition names one. The prefix is then the bare
+    # `unit-`, which names no worktree that git lists.
     prefix = WORKTREE_PREFIX + (run_state.get("unit") or "")
     path = os.path.join(labelled(repo_state, "worktrees"), prefix)
     listed_paths = {os.path.realpath(w) for w in repo_state.worktrees or []}
@@ -1141,7 +1142,7 @@ STEPS = {
 }
 OPEN_OPTIONS = (KEEP_SELECTION, KEEP_UNIT, KEEP_OVERRULE)
 # The steps of a completed unit take the unit, the steps that act on the
-# whole run take neither, and every other later step takes the work item.
+# whole run need neither, and every other later step takes the work item.
 UNIT_STEPS = ("worktree", "unit-completed")
 RUN_STEPS = ("wait", "closing")
 
@@ -1371,8 +1372,10 @@ def parse_args(argv):
         if name[2:] not in allowed:
             raise StepError("the step %s takes no option %s" % (target, name))
         call_run_state[key_of(name[2:])] = value
-    # A step of a unit needs `--unit` and any other step needs `--work-item`,
-    # and the run state is asked by the key of that name.
+    # A step of a unit needs `--unit`, and every other step needs
+    # `--work-item`, apart from `open` and the steps of the whole run, which
+    # need neither. The run state keeps an option's value under the key that `key_of` gives
+    # the option's name, so the test reads that key.
     needed = UNIT.name if target in UNIT_STEPS else WORK_ITEM.name
     if (target != "open" and target not in RUN_STEPS
             and not call_run_state.get(key_of(needed))):

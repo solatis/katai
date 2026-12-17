@@ -14,8 +14,8 @@ handover to a fresh session. The postmortem stage runs the step script with
 `--unit <slug>`, which takes the pull requests of that unit. The owner's
 argument, where the owner gave one, names the pull requests to merge by
 ticket, pull request number or branch. Without an argument they are the open
-pull requests of the plans, with the plans whose pull request merged outside
-the stages.
+pull requests of the plans. A plan whose pull request merged outside the
+stages is of the run only where the argument names it.
 
 Run this command. Where the argument names pull requests, add
 `--selection "<the ticket, number or branch words>"` after `open`:

@@ -32,8 +32,8 @@ these.
   one pull request. This stage lands the pull request of each work item.
 - A ticket is the tracker's entry for a work item, such as a GitHub issue.
   A work item has one ticket, or none where the repository uses no tracker.
-- A unit is the set of work items that one seed started together. Its plans
-  lie in the unit's folder.
+- A unit is the set of work items that one seed, the first stage of katai,
+  started together. Its plans lie in the unit's folder.
 
 ## What this stage does
 
