@@ -176,8 +176,8 @@ command. The stages on the web make those three changes later.
 - A type of its own for the options of one call and for the values that a
   transition passes, beside the run state. Rejected by the owner
   (2026-12-17), who kept the one type as it was proposed: the three hold
-  values of the same keys in the same form, and the step engine's one
-  operation on them lays one over the other.
+  values of the same keys in the same form, and the step engine lays one
+  over the other.
 - A guard of a transition beside its values, as a step has its guard.
   Rejected by the owner (2026-12-17), who kept the one function as it was
   proposed: one lookup cannot disagree with itself about whether the
