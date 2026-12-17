@@ -15,21 +15,21 @@ which lives on `main` until the switch
 A path marked here exists on this branch, and a path marked planned does
 not exist yet.
 
-| Path                  | What it holds                                                                                                                                                                                                                                                                                              | State   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `doc/`                | The overview, the architecture, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                                                                                                                            | here    |
-| `Cargo.toml`          | The Cargo workspace: its members, the fields that every crate shares, and the lints                                                                                                                                                                                                                        | here    |
-| `Cargo.lock`          | The exact version of every dependency, which each command that builds reads with `--locked`                                                                                                                                                                                                                | here    |
-| `rust-toolchain.toml` | The Rust version, which rustup installs for every command in the workspace                                                                                                                                                                                                                                 | here    |
-| `deny.toml`           | The licences that `cargo deny` allows                                                                                                                                                                                                                                                                      | here    |
-| `crates/katai-doc/`   | The document model. `crates/katai-doc/AGENTS.md` says what it holds                                                                                                                                                                                                                                        | here    |
-| `crates/katai/`       | The binary. `crates/katai/AGENTS.md` says what it holds                                                                                                                                                                                                                                                    | here    |
-| `stages/<stage>/`     | The texts of one stage: `frame.md`, `steps/<part>.md`, `tasks/<task>.md`. Each is a template that cargo compiles into the binary, with values and loops and no `if`, so a case gets a file of its own ([0010](doc/adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-ported-files.md)) | planned |
-| `skills/`             | What `katai install` writes into an agent: the skills that the owner types, the skill on posting a message, the standards, the github skill, the subagents, and the plugin that hands a reply to a session                                                                                                 | planned |
-| `web/`                | The templates, the styles and the scripts of the pages                                                                                                                                                                                                                                                     | planned |
-| `.github/workflows/`  | CI, and the release workflow, which is planned. `.github/workflows/AGENTS.md` says what each workflow checks and why a workflow copies a pin or a runner's label                                                                                                                                           | here    |
-| `.gitignore`          | `/target`, where cargo builds                                                                                                                                                                                                                                                                              | here    |
-| `LICENSE`             | The MIT licence                                                                                                                                                                                                                                                                                            | here    |
+| Path                  | What it holds                                                                                                                                                                                                                                                                                                  | State   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `doc/`                | The overview, the architecture, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                                                                                                                                | here    |
+| `Cargo.toml`          | The Cargo workspace: its members, the fields that every crate shares, and the lints                                                                                                                                                                                                                            | here    |
+| `Cargo.lock`          | The exact version of every dependency, which each command that builds reads with `--locked`                                                                                                                                                                                                                    | here    |
+| `rust-toolchain.toml` | The Rust version, which rustup installs for every command in the workspace                                                                                                                                                                                                                                     | here    |
+| `deny.toml`           | The licences that `cargo deny` allows                                                                                                                                                                                                                                                                          | here    |
+| `crates/katai-doc/`   | The document model. `crates/katai-doc/AGENTS.md` says what it holds                                                                                                                                                                                                                                            | here    |
+| `crates/katai/`       | The binary. `crates/katai/AGENTS.md` says what it holds                                                                                                                                                                                                                                                        | here    |
+| `stages/<stage>/`     | The texts of one stage: `frame.md`, `steps/<template>.md`, `tasks/<task>.md`. Each is a template that cargo compiles into the binary, with values and loops and no `if`, so a case gets a file of its own ([0010](doc/adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-ported-files.md)) | planned |
+| `skills/`             | What `katai install` writes into an agent: the skills that the owner types, the skill on posting a message, the standards, the github skill, the subagents, and the plugin that hands a reply to a session                                                                                                     | planned |
+| `web/`                | The templates, the styles and the scripts of the pages                                                                                                                                                                                                                                                         | planned |
+| `.github/workflows/`  | CI, and the release workflow, which is planned. `.github/workflows/AGENTS.md` says what each workflow checks and why a workflow copies a pin or a runner's label                                                                                                                                               | here    |
+| `.gitignore`          | `/target`, where cargo builds                                                                                                                                                                                                                                                                                  | here    |
+| `LICENSE`             | The MIT licence                                                                                                                                                                                                                                                                                                | here    |
 
 ## Where each kind of knowledge lives
 
@@ -43,11 +43,11 @@ not exist yet.
   `AGENTS.md` of its own, and its files are rows of the part's
   `AGENTS.md`. Where such a folder holds a kind of document with rules of
   its own, as `doc/adr/` does, the part's `AGENTS.md` links an `AGENTS.md`
-  of that folder. The issue that makes a part's folder writes its `AGENTS.md`,
-  and turns the folder's row in the layout from planned to here, or adds
-  the row where the layout has none. An issue that adds a file adds the
-  file's row to the `AGENTS.md` of its part, or to the layout above where
-  the file lies at the root.
+  of that folder. The work item that makes a part's folder writes its
+  `AGENTS.md`, and turns the folder's row in the layout from planned to
+  here, or adds the row where the layout has none. A work item that adds a
+  file adds the file's row to the `AGENTS.md` of its part, or to the layout
+  above where the file lies at the root.
 - What a part of the program is and how it talks to the others is in
   `doc/architecture.md`.
 - What the owner requires is a line of `doc/requirements.md`.
@@ -67,13 +67,13 @@ repository could use it unchanged.
   repositories are named only where a file needs them: the copyright line
   of `LICENSE`, the install lines of `README.md`, and a plugin of a coding
   agent that the installer offers.
-- No tracker product other than GitHub, and no id of a real item.
+- No tracker product other than GitHub, and no id of a real ticket.
 - No product for asking the user or showing a review. katai asks and shows
   on its own pages. Where a record has to speak of the tool that the first
   katai left, it says "the outside tool".
 - No coding agent by name in a stage text, a rule file or a subagent's
   text. A coding agent is named in the adapter of that agent, in `doc/` and
-  in `README.md`. A stage text speaks of what every agent has, and a part
+  in `README.md`. A stage text speaks of what every agent has, and a template
   of a step is printed only for a session that has the capability it needs
   (`doc/adr/0003-katai-serves-two-agents-and-adapts-to-each.md`).
 - No outside skill by name.
@@ -127,8 +127,8 @@ that repository's instruction file.
 - A stage text that is ported from the first katai changes only where a
   record of this branch asks for it.
 - The records of the first katai are inspiration and are not copied.
-  `doc/adr/0016-the-records-of-the-first-katai.md` lists each. The issue
-  that builds a stage writes a record from scratch for each of the stage's
+  `doc/adr/0016-the-records-of-the-first-katai.md` lists each. The work
+  item that builds a stage writes a record from scratch for each of the stage's
   subjects that still applies.
 - Commit messages are one line: `type(scope): subject`, imperative and
   lowercase, with no body.
