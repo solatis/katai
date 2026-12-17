@@ -16,9 +16,11 @@ its merge. `architecture.md` says how the program does it, and
   katai does not check who answers there ("Reading from another device").
 - **A session** is one conversation of a coding agent, in a terminal.
   katai serves Claude Code and Codex.
-- **An issue** is one piece of work that can merge on its own: one branch,
-  one pull request, one plan.
-- **A unit** is the set of issues that the owner chose to do in one go.
+- **A work item** is one piece of work that can merge on its own: one
+  branch, one pull request, one plan.
+- **A ticket** is the entry of a work item in the tracker, such as a GitHub
+  issue, and a work item has one ticket or none.
+- **A unit** is the set of work items that the owner chose to do in one go.
 - **A stage** is one of seed, plan, build, postmortem and merge. A stage
   runs as steps, and katai prints one step at a time into the session.
 - **A message** is one document that a session posts for the owner. It
@@ -49,7 +51,7 @@ katai is one program, `katai`.
    such as `katai-start add paging to the feed`. A skill is typed as
    `/katai-start` in Claude Code and as `$katai-start` in Codex.
 2. **The seed reads and asks.** The session reads the repository and shapes
-   the work into issues. Then it asks the owner each choice that the code
+   the work into work items. Then it asks the owner each choice that the code
    would rest on. It writes the questions of one subject as a document,
    posts it as a message, and ends its turn.
 3. **The owner replies on the web.** The list "What waits for you" names
@@ -60,11 +62,11 @@ katai is one program, `katai`.
    as its next prompt and starts its next turn. It names the reply and
    the command that prints it, and the session reads the reply with that
    command. The seed writes its report and opens the plan stage.
-5. **The plan stage writes a plan per issue**, has each plan attacked and
+5. **The plan stage writes a plan per work item**, has each plan attacked and
    audited, and posts the plans for review. The owner approves on the web,
    or remarks on single passages and proposals and asks for changes.
-6. **The build writes the code** of each issue on its branch, opens a pull
-   request, and explains how the change works by following one input
+6. **The build writes the code** of each work item on its branch, opens a
+   pull request, and explains how the change works by following one input
    through the new code. The owner reviews that explanation and then the
    pull request's diff, each as a message, with comments on any line.
 7. **The postmortem records** what went right and wrong in the unit, from
@@ -72,8 +74,8 @@ katai is one program, `katai`.
 8. **The merge lands** each pull request of the unit.
 
 Between two replies the owner can look at the view of a unit. It shows the
-unit's thread, with its messages and replies in order, the issues of the
-unit, the step that the session is at, and a trail of what happened. The
+unit's thread, with its messages and replies in order, the work items of
+the unit, the step that the session is at, and a trail of what happened. The
 owner can also write into a thread without being asked, and those words
 reach the session as a reply does.
 
