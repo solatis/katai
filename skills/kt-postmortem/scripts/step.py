@@ -9,8 +9,9 @@ definition of that step, a StepDefinition, which holds the templates of its
 text and its transitions. The rest of the script is the step engine, which
 answers a call from that definition.
 
-`open` reads the repository state, keeps it with the run state in a run file
-of the unit and prints the first step that the unit folders call for. A unit
+`open` reads the repository state and keeps it in a run file of the unit,
+together with the run state: the unit the run is for and the step printed
+last. It then prints the first step that the unit folders call for. A unit
 folder is the folder outside every checkout where katai keeps the files of
 one unit of the repository, and the files there say whether the unit waits
 for its postmortem and how far it got. `first_step` picks one of four:
@@ -77,10 +78,11 @@ Option = namedtuple("Option", "name value optional")
 # returns the values of those options, or None where the transition is not
 # offered.
 StepTransition = namedtuple("StepTransition", "label to options values")
-# The definition of one step: its title, `templates`, the function that gives
-# the names of the templates of its text in order, `template_values`, the
-# function that gives the value of each placeholder in them, and its
-# transitions. A step that prints no transition ends the stage's turn.
+# The definition of one step. `title` is its heading. `templates` is a
+# function that returns the names of the templates that make up its text, in
+# the order they print. `template_values` is a function that returns the value
+# of each placeholder in those templates. `transitions` lists its
+# StepTransitions. A step that prints no transition ends the stage's turn.
 StepDefinition = namedtuple("StepDefinition", "title templates template_values transitions")
 
 
@@ -405,8 +407,10 @@ def command(script, target, options):
 
 
 def transition_lines(step, repo_state, run_state, script):
-    """Return the line of each transition of a step whose option values
-    function offers it, with the command of the step it leads to."""
+    """Return one line for each transition of a step that its option values
+    function offers, which is a transition whose function returns values and
+    not None. The line holds the transition's label and the command that
+    prints the step the transition leads to."""
     lines = []
     for transition in step.transitions:
         values = transition.values(repo_state, run_state)
@@ -613,8 +617,8 @@ def main(argv=None, cwd=None, home=None, read=repo_state_or_stop):
     #    `opening_templates` prints the template `rules` above the first step
     #    of a run and above no later one.
     # 5. We print the step only after the run file is written. The commands
-    #    that a step prints read that run file, so a step is never printed
-    #    without it, and a call that was refused prints nothing.
+    #    that a step with a run file prints read that file, and a call that
+    #    was refused prints nothing.
     cwd = cwd or os.getcwd()
     home = home or os.path.expanduser("~")
     script = invoked_path(sys.argv[0], cwd)
@@ -637,8 +641,8 @@ def main(argv=None, cwd=None, home=None, read=repo_state_or_stop):
         name, text = printed(target, repo_state, run_state, read_texts(STEPS_FOLDER), script)
 
         # 3. keep the versions
-        # The RepoState comes from the run file of an earlier call, so the
-        # owner may have removed the folder since.
+        # A RepoState that comes from the run file of an earlier call may
+        # name a folder that the owner has removed since.
         folder = (None if isinstance(repo_state, Stop)
                   else repo_state.unit_folders.get(run_state.get("unit")))
         if folder and os.path.isdir(folder):

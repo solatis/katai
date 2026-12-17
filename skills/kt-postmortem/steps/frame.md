@@ -40,9 +40,9 @@ repository. No stage deletes a file there, so the record's `Status:` line
 says where the postmortem stands: `waiting` from the build's mark, and
 `recorded` once this stage wrote the record.
 
-The repository state comes from the unit folders and GitHub, never from the
-conversation. The stage writes only the files its steps name in the unit's
-folder, and only its step `handover` may add to a plan a fact that the merge
+The repository state comes from git, GitHub and katai's folders, never from
+the conversation. The stage writes only the files its steps name in the
+unit's folder, and only its step `handover` may add to a plan a fact that the merge
 needs. It changes no tracked file, writes no rule file, makes no
 commit, and posts nothing on GitHub.
 

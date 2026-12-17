@@ -79,10 +79,10 @@ def write_json(path, data):
         json.dump(data, f)
 
 
-# Each row holds a context by name: its RepoState and its run state, the
-# values that the run file, the file where `open` keeps what it read, holds
-# for a call, such as its unit. A row without `last_step` stands for the first
-# step of a run. The tests of the texts in test_texts.py render every step in
+# Each row has a name and holds a RepoState and a run state. The run state is
+# what the run file holds besides the RepoState, such as the unit, and `open`
+# writes the run file to keep what it read. A row without `last_step` stands
+# for the first step of a run. The tests of the texts in test_texts.py render every step in
 # every row.
 CONTEXTS = {
     "a unit without candidates": (a_repo_state(["u"]), {"unit": "u"}),
@@ -103,13 +103,13 @@ CONTEXTS = {
 class StepsTest(unittest.TestCase):
     def test_every_transition_names_a_step_and_its_command_is_taken(self):
         for name, s in step.STEPS.items():
-            for o in s.transitions:
-                with self.subTest(step=name, transition=o.label):
+            for transition in s.transitions:
+                with self.subTest(step=name, transition=transition.label):
                     # `open` is no step of STEPS, and a transition may lead to
                     # it, as the transition of the question which unit does.
-                    self.assertIn(o.to, list(step.STEPS) + ["open"])
-                    argv = argv_of(step.command("s.py", o.to, o.options))
-                    self.assertEqual(step.parse_args(argv)[0], o.to)
+                    self.assertIn(transition.to, list(step.STEPS) + ["open"])
+                    argv = argv_of(step.command("s.py", transition.to, transition.options))
+                    self.assertEqual(step.parse_args(argv)[0], transition.to)
 
     def test_a_step_that_only_open_prints_is_refused(self):
         # `candidates` is a step of STEPS, and `open` prints it as the first
@@ -120,8 +120,8 @@ class StepsTest(unittest.TestCase):
                     step.parse_args([name, "--unit", "u"])
 
     def test_open_prints_the_step_that_the_files_of_the_unit_folders_call_for(self):
-        # Each row holds a RepoState, the run state of `open` and the step it
-        # prints.
+        # Each row holds what the read returned, a RepoState or a Stop, the
+        # run state of the call to `open` and the step that `open` prints.
         cases = {
             "a Stop of the read": (Stop("no GitHub origin"), {}, "stop"),
             "one waiting unit": (a_repo_state(["u"]), {}, "candidates"),
@@ -382,8 +382,9 @@ class MainTest(unittest.TestCase):
         # The file holds what `open` wrote, under the keys `state` and
         # `facts` that a run file of the earlier version has.
         write_json(path, {"state": run["repo_state"], "facts": run["run_state"]})
-        # The same call prints its step on the file as `open` wrote it, so
-        # the exit status follows from the keys alone.
+        # On the run file as `open` wrote it, the same call prints its step
+        # and exits 0, so the exit status 2 of this test comes from the keys
+        # alone.
         status, _, err = self.call("pick", "--unit", "u")
         self.assertEqual((status, len(err.splitlines())), (2, 1))
         self.assertIn("open", err)
