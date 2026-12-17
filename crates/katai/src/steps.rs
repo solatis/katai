@@ -10,8 +10,15 @@
 
 use std::any::Any;
 use std::collections::BTreeMap;
+use std::error::Error;
 use std::fmt;
 use std::marker::PhantomData;
+
+use crate::adapter::Capabilities;
+
+pub mod test_stage;
+#[cfg(test)]
+mod tests;
 
 // Facts and their keys
 
@@ -222,4 +229,315 @@ impl Facts {
     fn text_of(&self, name: &str) -> Option<String> {
         self.0.get(name).map(|(_, v)| v.to_text())
     }
+}
+
+// What a call accepts and what a command shows
+
+/// Whether a call must carry an option that it accepts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Need {
+    Required,
+    Optional,
+}
+
+/// One option that a call of a step, or of `open`, accepts.
+pub struct Parameter {
+    pub key: &'static KeySpec,
+    pub need: Need,
+}
+
+/// Who fills an option that an outcome's command shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// The run fills the option from the facts that the outcome's pick
+    /// carries. A command whose pick carries no value leaves the option
+    /// out, as a command that reports no reviewed issue.
+    Run,
+    /// The session fills the option, as this outcome needs it. The step
+    /// after a question requires the answer, and the same step takes it as
+    /// optional on a path that asked nothing.
+    Session(Need),
+}
+
+/// One option that an outcome's command shows, and who fills it.
+pub struct CommandOption {
+    pub key: &'static KeySpec,
+    pub source: Source,
+}
+
+/// Why the table refuses what a session's call sent. Each case carries the
+/// name and the value that caused it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum CallError {
+    /// The call names a step that the stage does not have, or one that only
+    /// the entry of a run prints.
+    NoStep { stage: &'static str, name: String },
+    /// The step takes no option of that name.
+    NotTaken {
+        step: &'static str,
+        option: String,
+        value: String,
+    },
+    /// The call gives one option twice.
+    Repeated { option: String, value: String },
+    /// The call leaves out an option that the step requires.
+    Missing { option: &'static str },
+    /// The value is no value of the key's type. `choices` holds the words
+    /// that a session may send, and is empty for a type without listed
+    /// words.
+    BadValue {
+        option: &'static str,
+        value: String,
+        choices: Vec<&'static str>,
+    },
+}
+
+impl fmt::Display for CallError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoStep { stage, name } => {
+                write!(
+                    f,
+                    "the stage `{stage}` has no step `{name}` that a call may name"
+                )
+            }
+            Self::NotTaken {
+                step,
+                option,
+                value,
+            } => write!(
+                f,
+                "the step `{step}` takes no option `--{option}`, which the call gives as `{value}`"
+            ),
+            Self::Repeated { option, value } => write!(
+                f,
+                "the call gives `--{option}` twice, the second time as `{value}`"
+            ),
+            Self::Missing { option } => write!(
+                f,
+                "the call leaves out `--{option}`, which the step requires"
+            ),
+            Self::BadValue {
+                option,
+                value,
+                choices,
+            } if choices.is_empty() => write!(f, "`--{option}` takes no value `{value}`"),
+            Self::BadValue {
+                option,
+                value,
+                choices,
+            } => write!(
+                f,
+                "`--{option}` takes no value `{value}`, and takes one of {}",
+                choices.join(", ")
+            ),
+        }
+    }
+}
+
+impl Error for CallError {}
+
+/// A defect of a stage's table, which the table finds while it answers.
+#[derive(Debug, PartialEq, Eq)]
+pub enum TableError {
+    /// No step from `from` to the end of the stage's steps applies to the
+    /// run.
+    NoStepApplies {
+        stage: &'static str,
+        from: &'static str,
+    },
+    /// A destination or the entry names a step that the stage's list of
+    /// steps lacks.
+    NotListed {
+        stage: &'static str,
+        step: &'static str,
+    },
+    /// An outcome's command shows an option that its target does not
+    /// accept.
+    NotAccepted {
+        stage: &'static str,
+        outcome: &'static str,
+        option: &'static str,
+    },
+}
+
+impl fmt::Display for TableError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoStepApplies { stage, from } => write!(
+                f,
+                "no step of the stage `{stage}` from `{from}` on applies to the run"
+            ),
+            Self::NotListed { stage, step } => write!(
+                f,
+                "the stage `{stage}` leads to the step `{step}`, which its list of steps lacks"
+            ),
+            Self::NotAccepted {
+                stage,
+                outcome,
+                option,
+            } => write!(
+                f,
+                "the outcome `{outcome}` of the stage `{stage}` shows `--{option}`, which its target does not accept"
+            ),
+        }
+    }
+}
+
+impl Error for TableError {}
+
+// The table
+
+/// The table of one stage: its steps in the order that a run passes them,
+/// the row of each step, the options of `open`, the step that a run enters,
+/// and the facts that the stage's code derives (ADR-10).
+/// What the run read is the stage's own type, `Situation`, so the table
+/// requires no unit, no issue and no repository.
+pub trait Stage: Sized + 'static {
+    type Step: Copy + Eq + fmt::Debug + 'static;
+    type Situation;
+
+    /// The stage's name, as `katai step <stage>` carries it.
+    const NAME: &'static str;
+
+    /// Every step, in the order that a run passes them. A run passes a
+    /// skipped step on to the next one in this order.
+    const STEPS: &'static [Self::Step];
+
+    /// The options that a call of `open` accepts.
+    const OPEN_PARAMS: &'static [Parameter];
+
+    /// Returns the row of step `s`.
+    fn row(s: Self::Step) -> StepRow<Self>;
+
+    /// Returns the step that a run enters, before the steps that do not
+    /// apply are skipped.
+    fn entry(r: &Run<Self>) -> Self::Step;
+
+    /// Returns the facts that a call of `t` sees and that the run keeps,
+    /// from what the run read and from the facts `f`, which are the run's
+    /// facts with the call's laid over them. A stage derives here, as the
+    /// unit that `open` finds where only one waits.
+    fn derive_facts(t: Target<Self>, situation: &Self::Situation, f: Facts) -> Facts;
+}
+
+/// What a question to the table reads: what the run read, the run's facts
+/// and the capabilities of the calling session, which decide the parts that
+/// a step shows.
+pub struct Run<'a, S: Stage> {
+    pub situation: &'a S::Situation,
+    pub facts: &'a Facts,
+    pub capabilities: &'a Capabilities,
+}
+
+/// Where an outcome leads.
+pub enum Destination<S: Stage> {
+    /// Always to this step.
+    Fixed(S::Step),
+    /// To the step that the function gives for the run, such as the review
+    /// that the run showed last.
+    Computed(fn(&Run<S>) -> S::Step),
+    /// To the run's entry again, which the next call computes.
+    Open,
+}
+
+/// One way a step ends: the label that the session matches, where it leads,
+/// the options that its command shows, and the pick. The pick returns the
+/// facts that the outcome's command carries, or `None` where the outcome
+/// does not apply in the run.
+pub struct Outcome<S: Stage> {
+    pub label: &'static str,
+    pub to: Destination<S>,
+    pub shows: &'static [CommandOption],
+    pub pick: fn(&Run<S>) -> Option<Facts>,
+}
+
+/// Whether a call may name a step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Visibility {
+    Public,
+    /// Only `open` prints the step, as the step that says that nothing is
+    /// left to do.
+    EntryOnly,
+}
+
+/// One step of a stage: its name as a command line and the log carry it,
+/// its title, whether a call may name it, the options that a call of it
+/// accepts, the parts of its text for a run, its outcomes, and the test of
+/// whether it applies, which is `None` for a step that always applies
+/// (ADR-10).
+pub struct StepRow<S: Stage> {
+    pub name: &'static str,
+    pub title: &'static str,
+    pub visibility: Visibility,
+    pub params: &'static [Parameter],
+    pub parts: fn(&Run<S>) -> Vec<&'static str>,
+    pub outcomes: Vec<Outcome<S>>,
+    pub applies: Option<fn(&Run<S>) -> bool>,
+}
+
+/// Where a call leads: a step of the stage, or `open`, the run's entry.
+pub enum Target<S: Stage> {
+    Step(S::Step),
+    Open,
+}
+
+// The impls below bound only `S::Step`. A derive would bound `S` itself,
+// and a stage is a type that holds no value.
+impl<S: Stage> Clone for Target<S> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<S: Stage> Copy for Target<S> {}
+
+impl<S: Stage> fmt::Debug for Target<S> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Step(s) => f.debug_tuple("Step").field(s).finish(),
+            Self::Open => f.write_str("Open"),
+        }
+    }
+}
+
+impl<S: Stage> PartialEq for Target<S> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Step(a), Self::Step(b)) => a == b,
+            (Self::Open, Self::Open) => true,
+            _ => false,
+        }
+    }
+}
+
+impl<S: Stage> Eq for Target<S> {}
+
+// Asking the table
+
+/// The name by which a call names the entry of a run, as
+/// `katai step <stage> open`.
+const OPEN: &str = "open";
+
+/// Returns the step of `S` named `name`, public or entry-only, as the log
+/// may carry the step that a run printed, or `None` where `S` has no such
+/// step.
+pub fn step_named<S: Stage>(name: &str) -> Option<S::Step> {
+    S::STEPS.iter().copied().find(|s| S::row(*s).name == name)
+}
+
+/// Returns the target that a call names by `name`: `open`, or a public step
+/// of `S`. Fails with `CallError::NoStep` for any other name, the name of
+/// an entry-only step included.
+pub fn parse_target<S: Stage>(name: &str) -> Result<Target<S>, CallError> {
+    if name == OPEN {
+        return Ok(Target::Open);
+    }
+    step_named::<S>(name)
+        .filter(|s| S::row(*s).visibility == Visibility::Public)
+        .map(Target::Step)
+        .ok_or_else(|| CallError::NoStep {
+            stage: S::NAME,
+            name: name.to_owned(),
+        })
 }
