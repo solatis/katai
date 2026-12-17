@@ -61,7 +61,8 @@ crosses the system, as the opening of `names.md` draws it, whatever kind of
 thing the name is for (owner, 2026-12-17). A name that stays inside one
 function or one file is held to the other three. A name that a change takes
 over from a ticket, from the words of a decision or from code that it ports
-is a new name, and the owner's answer to a design question settles a name
+is a new name where the code of the tree does not carry it for the thing,
+and the owner's answer to a design question settles a name
 only where the question put the name to the owner.
 
 `code.md` also asks that a call shows what
@@ -162,8 +163,8 @@ A build runs two more audits, and a plan stage two. Each reads one or two
 rule files and the lines of one change. The answer of each code audit is
 longer by one line per new name that crosses the system, and each plan
 review by one line per new concept. Nothing forces the
-audit to write its list, and a missing list shows to the session that closes
-the audit's rows.
+audit to write its list, and a missing list shows only to who reads the saved
+answer.
 
 The form check cannot tell whether a named kind is the right one. That is
 for the audits, the attack of record 0006 and the owner.

@@ -70,7 +70,8 @@ it is never dropped.
    option of a command or a key of a stored file gets a row as a type does.
    A name that the plan takes over from the ticket, from a decision record,
    from the words of an owner's answer or from code that the change ports
-   is new. One row may hold a type with its cases and its constructors, and
+   is new where the code of the tree does not carry it for the thing. One
+   row may hold a type with its cases and its constructors, and
    it then says of each what the row of a name says. The row of a new name
    says what kind of thing it names and what the field calls a thing of
    that kind, or that the field has no term for it, and then what sets the

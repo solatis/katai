@@ -55,7 +55,8 @@ there.
   piece that rule 15 of `code.md` ends is part of the change that
   supersedes it, and that is no such repair.
 - Names: the names the change introduces, also a name that it takes over
-  from a ticket, from the words of a decision or from code that it ports.
+  from a ticket, from the words of a decision or from code that it ports,
+  where the code of the tree does not carry it for the thing.
 
 How the language spells a rule, such as the library that draws test inputs
 or the lint that carries a rule for code, is read from the tree. A fact of
@@ -246,7 +247,8 @@ changes. A session that repairs code writes each section as changes made.
   `<name> | <the kind of thing it names> | <the field's term for that kind, or "no term"> | ok`.
   The last cell reads `finding` where a row of `Code` holds the name against
   a rule of `names.md`, and `no row` where a plan is the scope or is named
-  and its Rationale has no row for the name.
+  and its Rationale has no row for the name. It reads `finding, no row`
+  where both hold.
 - Code, Tests: with `focus: code` or `focus: tests`, one row per line that
   breaks a rule, as `<path>:<line> | <rule file> rule <n> | <what is
 there> | <the change, or the question>`. A line that breaks no rule the

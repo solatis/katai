@@ -3,7 +3,7 @@
 With `focus: code` or `focus: tests` you read:
 
 1. `{{standards}}/SKILL.md`, the sections "Where a
-   repository departs from a rule" and "What a change is held to".
+   repository departs from a rule", "What a change is held to" and "Report".
 2. For `code`: `{{standards}}/code.md` and
    `{{standards}}/names.md`. For `tests`:
    `{{standards}}/tests.md`.
@@ -23,14 +23,15 @@ each rule of `code.md`, and each new name against each rule of `names.md`.
 Before you judge a name, list the new names that cross the system, as the
 opening of `names.md` draws them. Read each sketch of a plan, or each added
 or rewritten line of a range, for the names it declares, and keep each name
-that crosses the system. A name is new also where the plan or the change
-took it over from a ticket, from the words of a decision or from code that
-it ports. A case of an enum and a constructor each get a line of their own.
-Say of each listed name what kind of thing it names and what the field
-calls a thing of that kind, or that the field has no term for it, and then
-hold the name against rule 1. Where a plan is the scope, or is named after
-`plan:`, mark a listed name `no row` where no row of the plan's Rationale
-names it.
+that is new and crosses the system. A name that the code of the tree carried
+for the thing before the change is not new. A name is new also where the
+plan or the change took it over from a ticket, from the words of a decision
+or from code that it ports. A case of an enum and a constructor each get a
+line of their own. Say of each listed name what kind of thing it names and
+what the field calls a thing of that kind, or that the field has no term for
+it, and then hold the name against rule 1. Where a plan is the scope, or is
+named after `plan:`, read its Rationale and mark a listed name `no row`
+where no row of it names the name.
 
 For `tests`, hold each added or rewritten test against each rule of
 `tests.md`. Say for each test what it touches, and from that which kind it
