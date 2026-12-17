@@ -42,6 +42,8 @@ pub enum SettingsKey {
 }
 
 impl SettingsKey {
+    // `UnknownKey` lists the keys in this order, and a conflict names its
+    // keys in the same order.
     const ALL: [SettingsKey; 3] = [
         SettingsKey::Bind,
         SettingsKey::PublicUrl,
