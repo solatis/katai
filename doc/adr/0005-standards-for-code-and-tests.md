@@ -56,13 +56,13 @@ piece stays beside new code, as record 0013 decides.
 `names.md` holds what a name owes its reader: the field's term where the
 field has one and else what sets the thing apart, one name for a concept, a
 verb that says what the function does, and a short local name where the
-function's name gives the role. The field's term is asked of each name that
-crosses the system, as the opening of `names.md` draws it, whatever kind of
-thing the name is for (owner, 2026-12-17). A name that stays inside one
-function or one file is held to the other three. A name that a change takes
-over from a ticket, from the words of a decision or from code that it ports
-is a new name where the code of the tree does not carry it for the thing,
-and the owner's answer to a design question settles a name
+function's name gives the role. Rule 1 of `names.md`, the field's term,
+holds for each name that crosses the system, as the opening of `names.md`
+draws it, whatever kind of thing the name is for (owner, 2026-12-17). A name
+that stays inside one function or one file is held to rules 2 to 4. A name
+that a change takes over from a ticket, from the words of a decision or from
+code that it ports is a new name where the code of the tree does not carry
+it for the thing. The owner's answer to a design question settles a name
 only where the question put the name to the owner.
 
 `code.md` also asks that a call shows what
@@ -139,6 +139,14 @@ with their sources.
 - The audit of names with no list in its answer. Rejected by the owner on
   2026-12-17: its task already asked for each new name, and nothing showed
   the names that it passed over.
+- "Public name" or "exported name" for a name that crosses the system.
+  "Public name" already means a name that code outside the repository
+  reaches, in rule 14 of `code.md`, and "exported" leaves out an option of a
+  command, a key of a stored file and a term of a document.
+- An owner's answer that binds its words as names, and a port that keeps
+  the names of its source because the code carried them. Names that
+  described a choice, or that came from another program, reached the tree
+  that way without a check for the field's term.
 - An error passed up unchanged, a function that does input or output with
   no branch, and no global at all, not even for logging. Rejected by the
   owner on 2026-12-13: each forbade ordinary code, such as wrapping an
@@ -161,10 +169,12 @@ place before it is checked again.
 
 A build runs two more audits, and a plan stage two. Each reads one or two
 rule files and the lines of one change. The answer of each code audit is
-longer by one line per new name that crosses the system, and each plan
-review by one line per new name, with a type and its cases on one line. No
-script checks that the audit wrote
-its list, and a missing list shows only to who reads the saved answer.
+longer by one line per new name that crosses the system. Each plan review is
+longer by one line per new name, and a type with its cases takes one line.
+No script checks that the audit wrote its list, and a missing list shows
+only to a reader of the saved answer. A build that adds no code runs no code
+audit, so it writes no list, also where it adds a key of a stored file or a
+term of a document.
 
 The form check cannot tell whether a named kind is the right one. That is
 for the audits, the attack of record 0006 and the owner.

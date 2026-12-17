@@ -31,7 +31,7 @@ line of their own. Say of each listed name what kind of thing it names and
 what the field calls a thing of that kind, or that the field has no term for
 it, and then hold the name against rule 1. Where a plan is the scope, or is
 named after `plan:`, read its Rationale and mark a listed name `no row`
-where no row of it names the name.
+where no row of the Rationale names it.
 
 For `tests`, hold each added or rewritten test against each rule of
 `tests.md`. Say for each test what it touches, and from that which kind it

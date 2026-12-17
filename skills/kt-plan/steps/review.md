@@ -29,10 +29,9 @@ delivers, then five labeled lists, in this order.
   overrule: the decision, what it gains and what it costs, such as a copy,
   more memory or a guarantee given up, then "instead of <alternative>,
   because <reason>", so the owner rules on it here and not at the code.
-  These are the proposal rows of the Rationale, apart from the rows of new
-  names that cross the system, which stand under "New names:", and the
-  decisions that the plan keeps although a check found against them, each
-  where the owner has not settled it:
+  These are the proposal rows of the Rationale, and the decisions that the
+  plan keeps although a check found against them, each where the owner has
+  not settled it:
   - a `kept beside` row of the Design's table, with its ground: "<piece>
     stays beside the new code", instead of ending it;
   - a piece kept after a finding of the attack, and a rule, list of cases or
@@ -42,6 +41,9 @@ delivers, then five labeled lists, in this order.
     the alternative and the `path:line` that refutes it as the why;
   - a row of the audits that was declined, with the rule as the alternative
     and the reason as the why.
+
+  A row of a new name that crosses the system stands under "New names:" and
+  not here.
 
   Any line of this list or of "New names:" that adds a type, an interface
   or a memory layout also gets, under it, the sentence that "Output" in the
@@ -70,9 +72,10 @@ missing, one line after the lists names that check as not run.
 Correct: the attack listed ten findings; nine changed the plan and one was
 declined. The review gives the issue's line, two names under "New names:",
 the first as "What tries a failed upload again is `UploadRetrier`. The field
-has no term for it, and the name says what it does" and the second the
-renamed `MaxBodyBytes`, one owner row under "Settled by
-you:", four proposals under "Proposed here:", among them the declined
+has no term for it, and the name says what it does" and the second as "The
+largest body that a request may send is `MaxBodyBytes`. The field says
+maximum for an upper limit", one owner row under "Settled by you:", four
+proposals under "Proposed here:", among them the declined
 finding as "Reads the body after the token check. The attacker's case was a
 body read before it; `handler.go:88` checks the token first", and one
 "Removed or renamed:" line: "`maxBodyBytes` becomes `MaxBodyBytes`; its one

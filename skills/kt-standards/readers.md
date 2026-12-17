@@ -51,9 +51,9 @@ and the attack.
   `--focus` it audits comments and documents. With `--focus code` it holds
   the scope against `code.md` and `names.md`, and its report lists under
   `New names` each new name that crosses the system. With `--focus tests` it
-  holds the scope against `tests.md`. Each runs on its own, so that no run
-  reads every rule file. The scope of those two is a range held to `--lines`, or the
-  path of a plan, whose Design and Tests part are then audited before any
+  holds the scope against `tests.md`. The two audits run apart, so that no
+  run reads every rule file. The scope of each is a range held to `--lines`,
+  or the path of a plan, whose Design and Tests part are then audited before any
   code exists.
 - `attack-build` takes the range of a change that is committed. It returns
   one row per finding, then under "Held" each claim it could not break with

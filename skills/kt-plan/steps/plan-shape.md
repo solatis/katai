@@ -65,8 +65,8 @@ it is never dropped.
    owner is asked about it before the review. Every new type, route, table,
    column or module the owner did not name is a row marked `proposal`, so
    no choice hides in a sketch. So is every new name that crosses the
-   system, as the opening of `names.md` of the standards draws it, of
-   whatever kind: a case of an enum, a constructor, a constant, a field, an
+   system, as the opening of `names.md` of the standards draws it, whatever
+   its kind. A case of an enum, a constructor, a constant, a field, an
    option of a command or a key of a stored file gets a row as a type does.
    A name that the plan takes over from the ticket, from a decision record,
    from the words of an owner's answer or from code that the change ports
