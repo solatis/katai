@@ -20,7 +20,7 @@ choice per question, adds a note, accepts or overrules a proposal, comments
 on any passage, writes words of his own, and gives a "Looks good" or "Needs
 changes" where the message asks for it. He sends all of it as one reply. He
 can also write into a thread unasked. The view of a unit shows its thread
-with its issues, the step its session is at, its documents and a trail of
+with its work items, the step its session is at, its documents and a trail of
 what happened. Everything on the web changes by itself when the state
 changes.
 
@@ -56,7 +56,7 @@ for each system.
       drafts/                            the owner's replies that he has not sent
     threads/0041/                        a unit, which is a thread
       events.jsonl                       what happened in the unit, one event per line
-      seed.md, <issue>-plan.md, ...      what the stages wrote
+      seed.md, <work-item>-plan.md, ...  what the stages wrote
       drafts/                            the owner's replies that he has not sent
       checks/                            the tasks and answers of the readers
       messages/m-<id>-plan-review.md     a message as the owner saw it
@@ -149,7 +149,7 @@ Every command names a thing first and what is done to it second (owner,
 | `katai status`                                                        | anyone               | Prints the server that it reached, with its address, katai version, API version and data folder, and where each unit of the repository stands |
 | `katai models set <agent> <role>=<model>`                             | a session            | Records the model of a subagent's role, which the seed asks for once                                                                          |
 | `katai session next`, `now`, `ack`, `nack`, `changed`                 | an adapter           | Asks for what is due for a session, and tells the server what became of it and of the session                                                 |
-| `katai state set ...`                                                 | the owner            | Sets the state of a unit or an issue that is wrong, in a terminal                                                                             |
+| `katai state set ...`                                                 | the owner            | Sets the state of a unit or a work item that is wrong, in a terminal                                                                          |
 | `katai install <agent>...`, `katai uninstall <agent>...`              | the user             | Writes or removes what katai needs in an agent                                                                                                |
 | `katai serve`                                                         | the user             | Runs the server in the foreground, until the user stops it                                                                                    |
 
