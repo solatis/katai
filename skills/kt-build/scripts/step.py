@@ -9,14 +9,16 @@ definition of that step, a StepDefinition, which holds the templates of its
 text, its transitions and, for a step that a run may skip, a guard. The rest
 of the script is the step engine, which answers a call from the definition.
 
-`open` reads the repository state, keeps it with the run state in a run file
-of the unit and prints the issues of the run in landing order, each with
-where its build starts, or a stop. Where the plans of the run name several
-units, it asks which one and keeps no run file. Every later call names the
-step that the last one ended with and the issue it is for, and prints that
-step. A step's text is put together from its templates, the files in
-`steps/`, and it ends with the command of each transition, each for the issue
-it leads to. A step whose guard fails for the issue, such as the question for
+`open` reads the repository state and keeps it, with the run state, in a run
+file of the unit. The run state is what a run keeps from call to call: the
+options that its calls gave, and what the script records after a step. `open`
+then prints the issues of the run in landing order, each with where its build
+starts, or a stop. Where the plans of the run name several units, it asks
+which one and keeps no run file. Every
+later call names the step that the last one ended with and the issue it is
+for, and prints that step. A step's text is put together from its templates,
+the files in `steps/`, and it ends with the command of each transition, each
+for the issue it leads to. A step whose guard fails for the issue, such as the question for
 the merge style of a plan that names one, is left out, and the command names
 the first enabled step after it.
 
@@ -108,8 +110,9 @@ class StepError(Exception):
 
 
 # One option of the command of a transition. A value of None stands for one
-# that the run fills in, such as the issue's slug, and an optional option may
-# be left out.
+# that the run fills in, such as the issue's slug, or one that the session
+# fills in, which `command` prints as `<name>`. An optional option may be left
+# out.
 Option = namedtuple("Option", "name value optional")
 # One way a step can end: `label` is the text that the session matches against
 # how the step ended, `to` the step it leads to or `open`, `options` the
@@ -181,8 +184,8 @@ def keep_unit_versions(repo_state, run_state, target):
     folder, or None where the call kept none. Raises OSError where a file
     cannot be read or copied."""
     folder = folder_of_unit(repo_state, unit_of_run(repo_state, run_state))
-    # The RepoState comes from the run file of an earlier call, so the owner
-    # may have removed the folder since.
+    # A RepoState that comes from the run file of an earlier call may name a
+    # folder that the owner has removed since.
     if folder is None or not os.path.isdir(folder):
         return None
     return unit_versions.keep_versions(folder, STAGE, target)
@@ -1035,15 +1038,17 @@ def filled_option(opt, issue, run_state):
 
 
 def transition_lines(step, repo_state, run_state, script):
-    """Return the line of each transition of a step whose function names an
-    issue, with the command of the first enabled step, for that issue, from
-    the step that the transition leads to on.
+    """Return one line for each transition of the step whose function names an
+    issue. The line holds the transition's label and a command for that issue.
+    The command prints the transition's step, or the first enabled step after
+    it where that step's guard fails.
 
     Every command that leads to a step of an issue carries the run's unit,
     and none is printed while the run has no unit.
     """
     lines = []
-    # A stop has no transition, and its RepoState is a Stop that holds no plans.
+    # A stop has no transition, and its repository state may be a Stop, which
+    # holds no plans to name a unit.
     unit = unit_of_run(repo_state, run_state) if step.transitions else None
     for t in step.transitions:
         issue = t.issue(repo_state, run_state)
@@ -1073,8 +1078,8 @@ def render_step(name, repo_state, run_state, texts, script):
     a placeholder that the step gives no value.
     """
     step = STEPS[name]
-    # The step `handover` builds the merge's path from the path this script
-    # ran by.
+    # The step `handover` builds the postmortem's path from the path this
+    # script ran by.
     template_values = step.template_values(repo_state, {**run_state, "script": script})
     templates = step.templates(repo_state, run_state)
     missing = [template for template in templates if template not in texts]
@@ -1595,7 +1600,8 @@ def main(argv=None, cwd=None, home=None, read=repo_state_or_stop, fresh=fresh_pu
                 raise StepError(reason)
 
         # 4. keep the versions
-        # A stop of `open` holds no plans, so it has no unit folder.
+        # The repository state of a stop of `open` may be a Stop, which holds
+        # no plans and so has no unit folder.
         if isinstance(repo_state, RepoState):
             keep_unit_versions(repo_state, run_state, target)
 

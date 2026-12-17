@@ -3,7 +3,8 @@
 of `kt-build`.
 
 The repository state is what the build stage acts on: values from git, from
-GitHub through `gh`, and from the plans in the repository's unit folders.
+GitHub through `gh`, from the plans in the repository's unit folders, and the
+handover tools that the install's manifest records.
 `repo_state_or_stop` returns it as a RepoState, or a Stop where the stage
 cannot run here: a folder that is no repository of its own, a bare main
 checkout, an origin on no GitHub host, or a failure of the read itself. The
@@ -13,9 +14,10 @@ origin's commits and moves the remote-tracking branches, because the build
 cuts its branches from them. It keeps the text that GitHub returns, such as
 titles and branch names, as data that it never runs.
 
-Once it knows the repository's GitHub host, the read runs `git fetch` and
-each `gh` call for the repository's data side by side, and gives each of
-them CALL_SECONDS. A value that it cannot read is `unknown (<reason>)` under
+Once it knows the repository's GitHub host, the read starts `git fetch` and
+the `gh` calls for the login and the pull requests side by side. It reads
+the base alone, because the read of the merged pull requests takes the base.
+It gives each call CALL_SECONDS. A value that it cannot read is `unknown (<reason>)` under
 its label. `read_pulls` reads the owner's open pull requests alone, for a
 step that judges them as they are on GitHub now.
 """

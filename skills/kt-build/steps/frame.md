@@ -3,10 +3,10 @@
 This text holds what every step of this stage rests on. It is printed once,
 above the first step of a run. The step script prints each step with the
 values of the repository state, which is what the step script read from git,
-GitHub and katai's folders. Each step ends with its transitions, and a
-transition is the command of one way the step can end, for the issue it leads
-to. Run the command of the way the step ended, and nothing else decides the
-next step.
+GitHub and katai's folders. Each step ends with its transitions. A transition
+is the command for one way the step can end, and it names the issue that the
+next step is for. Run the command of the way the step ended, and nothing else
+decides the next step.
 
 The checkout is {{checkout}}, the repository is {{github}}, and it is
 {{owner}}: `own` where the repository is the owner's, `shared` where it

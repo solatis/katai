@@ -89,8 +89,8 @@ CONTEXTS = {
                         {"issue": "b"}),
     "a handover tool recorded": (a_repo_state(plans=[plan("a")], tools={"claude": "tool-h"}),
                                  {"issue": "a"}),
-    # The step `message` found the unit's record, so the postmortem already
-    # ran.
+    # The step `message` found the unit's record reading `recorded`, so the
+    # postmortem already ran.
     "a recorded unit": (a_repo_state(plans=[plan("a", status="reviewed")]),
                         {"issue": "a", "recorded": "yes"}),
 }
@@ -1104,8 +1104,8 @@ class MainTest(unittest.TestCase):
     def test_a_run_file_of_the_earlier_version_names_open(self):
         # The file that the test writes back holds what `open` wrote, under
         # the keys `state` and `facts` of the earlier version. The same call
-        # prints its step on the file as `open` wrote it, so the exit status
-        # follows from the keys alone.
+        # prints its step and exits 0 on the run file as `open` wrote it, so
+        # the exit status 2 of this test comes from the keys alone.
         self.call("open", "--unit", "u")
         path = step.run_path(self.root, "u", self.home)
         with open(path) as f:
