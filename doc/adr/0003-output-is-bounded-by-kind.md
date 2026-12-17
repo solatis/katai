@@ -61,9 +61,9 @@ reason.
   their messages, and the text between tool calls is the same in each.
 - A review that shows every finding of each check with its closure, the
   last line of each step check and the counts of each reader round, so that
-  the review proves the checks ran. Rejected: the owner reviews the
-  decisions under "Settled by you" and "Proposed here" and reads past the
-  rest, and the saved answers already prove the checks ran, since a check
+  the review proves the checks ran. Rejected: the owner reviews the names
+  under "New names" and the decisions under "Settled by you" and "Proposed
+  here" and reads past the rest, and the saved answers already prove the checks ran, since a check
   counts as run only when its saved answer exists.
 - No rule, on the ground that the fixed forms are enough. Rejected: the
   fixed forms bound the messages and leave the narration unbounded.

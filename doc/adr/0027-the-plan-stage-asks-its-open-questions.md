@@ -29,8 +29,8 @@ review sat under a line that it did not illustrate.
   2026-12-06).
 - The step asks only where the planner is unsure and the choices differ in
   what the issue delivers or costs. Every other choice is a Rationale row
-  marked `proposal`, which the review shows under "Proposed here" and the
-  approval settles. A plan has no section of open questions, and the review
+  marked `proposal`, which the review shows under "Proposed here", or under
+  "New names" where it is the row of a new name, and the approval settles. A plan has no section of open questions, and the review
   has no list of them (owner, 2026-12-06).
 - A question about the work that the owner skips, in the seed or in the plan
   stage, is asked again in the next round until the owner answers it (owner,

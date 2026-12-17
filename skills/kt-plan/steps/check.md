@@ -73,7 +73,10 @@ python3 "{{standards}}/scripts/reader_task.py" audit "{{unit_folder}}/<slug>-pla
 
 Each row is closed in one of three ways: a change to the plan, a Rationale
 row marked `proposal` that names the rule the plan departs from and why, so
-that the owner rules on it in the review, or a decline with its reason. A
+that the owner rules on it in the review, or a decline with its reason. The
+answer of the code audit lists under `New names` each new name that crosses
+the system. A name that the list marks `no row` gets its row in the plan's
+Rationale. A
 row that a piece is left beside the new code is declined as rule 15 of
 `code.md` says. Save each answer verbatim as `<slug>-plan-audit-code.md` and
 `<slug>-plan-audit-tests.md` in {{checks_folder}}, and append one line per
