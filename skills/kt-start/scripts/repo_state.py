@@ -91,7 +91,7 @@ SEARCH_LIMIT = 1000
 # An item key of a tracker, such as "ABC-123", in a branch name or a title.
 ITEM_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Za-z]{2,})-[0-9]+")
 
-PLAN_KEYS = ("Status", "Item", "Branch", "Base")
+PLAN_KEYS = ("Status", "Ticket", "Branch", "Base")
 # A plan's header lines come first in the file, so a key further down is text.
 PLAN_HEADER_LINES = 20
 
@@ -129,10 +129,10 @@ def unit_folder_name(number, unit):
     number, in the form that `UNIT_FOLDER_NAME` reads."""
     return "%04d-%s" % (number, unit)
 
-# The heading of the seed report's section of issues, and the slug of an
-# issue in it, as the step `report` asks for them.
-ISSUES_HEADING = "# Issues"
-ISSUE_SLUG = re.compile(r"\bslug: (\S+)")
+# The heading of the seed report's section of work items, and the slug of a
+# work item in it, as the step `report` asks for them.
+WORK_ITEMS_HEADING = "# Work items"
+WORK_ITEM_SLUG = re.compile(r"\bslug: (\S+)")
 
 Checkout = namedtuple("Checkout", "top main worktrees")
 # The local note of the main checkout. Its text is None where the file does not
@@ -152,7 +152,7 @@ Stop = namedtuple("Stop", "reason")
 #   order they were read.
 # - plans holds one mapping per plan in flight with its unit, its file, its
 #   path and its header keys, and seed_reports one mapping per seed report in
-#   flight with its unit, its status and the slugs of its issues.
+#   flight with its unit, its status and the slugs of its work items.
 # - branches holds one mapping per local branch other than the base, and one
 #   per plan's branch that is gone from this clone: its name, the state and
 #   the number of its pull request, the worktree that holds it, whether it is
@@ -549,17 +549,17 @@ def plan_of(unit, folder, name, text):
 def seed_report_of(unit, text):
     """Return the seed report of the unit as a mapping of the unit's slug,
     the report's status, which is None where it has no `Status:` line, and
-    the slugs of the issues in its Issues section."""
+    the slugs of the work items in its Work items section."""
     status = plan_header(text).get("Status")
     lines = text.split("\n")
-    if ISSUES_HEADING not in lines:
-        return {"unit": unit, "Status": status, "issues": []}
-    start = lines.index(ISSUES_HEADING) + 1
+    if WORK_ITEMS_HEADING not in lines:
+        return {"unit": unit, "Status": status, "work_items": []}
+    start = lines.index(WORK_ITEMS_HEADING) + 1
     # The section ends at the next heading of its level.
     end = next((i for i in range(start, len(lines)) if lines[i].startswith("# ")), len(lines))
     return {"unit": unit, "Status": status,
-            "issues": [m.group(1) for line in lines[start:end] for m in [ISSUE_SLUG.search(line)]
-                       if m]}
+            "work_items": [m.group(1) for line in lines[start:end]
+                           for m in [WORK_ITEM_SLUG.search(line)] if m]}
 
 
 def in_flight_files(plans, reports):

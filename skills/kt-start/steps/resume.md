@@ -74,7 +74,7 @@ unit folders, GitHub and the skills that cover a step. Nothing comes from an
 earlier conversation.
 
 Correct: the argument is `#12`, the plan `retry-uploads-plan.md` says
-`Item: #12` and `Status: approved`, and no branch `retry-uploads` exists. You
+`Ticket: #12` and `Status: approved`, and no branch `retry-uploads` exists. You
 report the build stage waiting and name `kt-build #12`. Or: the plan says
 `Status: reviewed`, its pull request is open with a head whose runs still go,
 and its unit has no waiting record. You report the merge stage waiting and name

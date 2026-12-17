@@ -54,7 +54,7 @@ delivers, then five labeled lists, in this order.
 - "Removed or renamed:" one line per `ended`, `merged into`, `renamed to` or
   `moved to` row of the Design's table: the existing piece, what happens to
   it, and where its callers and tests go.
-- "Where:" the values of `Item:`, `Lands on:`, `Reviewer:`, `Steps:` and the
+- "Where:" the values of `Ticket:`, `Lands on:`, `Reviewer:`, `Steps:` and the
   merge style. Those that the local note or an instruction file holds share
   one line, "as recorded". Each other value gets a line with its source: a
   value of the repository state or the covering skill. A wrong value meets the

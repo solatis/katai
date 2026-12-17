@@ -193,7 +193,7 @@ def keep_unit_versions(repo_state, run_state, target):
 
 def item_of(plan):
     """Return the item of a plan without the word `existing`, or None."""
-    item = (plan.get("Item") or "none").replace(" existing", "")
+    item = (plan.get("Ticket") or "none").replace(" existing", "")
     return None if item == "none" else item
 
 

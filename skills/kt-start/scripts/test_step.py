@@ -39,18 +39,18 @@ def a_repo_state(note=NOTE, milestones="0 open", plans=(), seed_reports=(), bran
 
 
 # The Issues section of a seed report, as the step `report` asks for it.
-ISSUES = ("# Issues\n\n1. Retry uploads   (new)\n     slug: retry   branch: retry   base: main\n\n")
+WORK_ITEMS = ("# Work items\n\n1. Retry uploads   (new)\n     slug: retry   branch: retry   base: main\n\n")
 
 
 def plan(name, status="approved", branch=None, base="main", unit="u", item="none"):
     return {"unit": unit, "file": name + "-plan.md", "path": "/h/units/0001-%s/%s-plan.md"
-            % (unit, name), "Status": status, "Item": item, "Branch": branch or name,
+            % (unit, name), "Status": status, "Ticket": item, "Branch": branch or name,
             "Base": base}
 
 
-def report(unit, issues=()):
+def report(unit, work_items=()):
     """Return a seed report as the RepoState holds it."""
-    return {"unit": unit, "issues": list(issues)}
+    return {"unit": unit, "work_items": list(work_items)}
 
 
 def branch(name, state="no pull request", number=None, commits=0, worktree=None):
@@ -207,7 +207,7 @@ class StageOfTest(unittest.TestCase):
 
     def test_the_command_names_the_item_or_the_slug(self):
         cases = {
-            "an item on the Item line": (plan("a", item="#12 existing"), "kt-build #12"),
+            "a ticket on the Ticket line": (plan("a", item="#12 existing"), "kt-build #12"),
             "no item": (plan("a"), "kt-build a"),
         }
         for name, (p, expected) in cases.items():
@@ -279,8 +279,8 @@ class InFlightAndLeftoversTest(unittest.TestCase):
                 self.assertEqual([e[0] for e in step.in_flight(s)], in_flight)
                 self.assertEqual(step.leftovers(s), leftovers)
 
-    def test_the_slugs_in_flight_hold_units_issues_and_plans(self):
-        # The issue retry has only a seed report, so no plan or branch holds
+    def test_the_slugs_in_flight_hold_units_work_items_and_plans(self):
+        # The work item retry has only a seed report, so no plan or branch holds
         # its slug yet.
         s = a_repo_state(seed_reports=[report("x", ["retry"])], plans=[plan("a-x", unit="a")],
                     waiting=["w"])
@@ -327,8 +327,8 @@ class StepTextsTest(unittest.TestCase):
         self.texts = step.read_texts(step.STEPS_FOLDER)
 
     # The step `handover` reads the Issues section of the seed report, which
-    # no context writes, so the read returns the section of ISSUES.
-    @mock.patch.object(step, "written_issues", lambda path: ISSUES)
+    # no context writes, so the read returns the section of WORK_ITEMS.
+    @mock.patch.object(step, "written_work_items", lambda path: WORK_ITEMS)
     def test_every_step_fills_in_every_context(self):
         for name in step.STEPS:
             contexts = ({"a Stop": (Stop("no GitHub origin"), {})} if name == "stop"
@@ -548,13 +548,13 @@ class MainTest(unittest.TestCase):
         with open(step.run_path(self.root, self.home)) as f:
             return json.load(f)["run_state"]
 
-    def write_report(self, issues=ISSUES):
+    def write_report(self, work_items=WORK_ITEMS):
         """Write the seed report into the unit's folder that the run claimed."""
         with open(os.path.join(self.run_state_of_run()["unit_folder"], "seed.md"), "w") as f:
             f.write("# Where\n\ninvoked: none\n\n# Brief\n\nB.\n\n%s# Decisions\n\nnone\n"
-                    % issues)
+                    % work_items)
 
-    def test_the_handover_shows_the_issues_and_names_the_resolved_plan_script(self):
+    def test_the_handover_shows_the_work_items_and_names_the_resolved_plan_script(self):
         # Each row holds the handover tools that the install recorded, and
         # whether the step prints the handover.
         cases = {"a tool recorded": ({"claude": "tool-h"}, True), "no tool": ({}, False)}
@@ -586,10 +586,10 @@ class MainTest(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertIn("report", err)
         self.assertEqual(out, "")
-        self.write_report(issues="")
+        self.write_report(work_items="")
         status, _, err = self.call("handover", "--unit", "u")
         self.assertEqual(status, 2)
-        self.assertIn("# Issues", err)
+        self.assertIn("# Work items", err)
 
     def test_a_call_without_open_names_open(self):
         status, out, err = self.call("shape")

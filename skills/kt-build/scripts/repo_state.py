@@ -85,7 +85,7 @@ PR_LIST_LIMIT = 200
 OPEN_PR_LIMIT = 50
 
 # The header lines of a plan that the build acts on.
-PLAN_KEYS = ("Status", "Item", "Branch", "Base", "PR title", "Reviewer",
+PLAN_KEYS = ("Status", "Ticket", "Branch", "Base", "PR title", "Reviewer",
              "Merge style", "Commit checks", "PR body", "Steps")
 # A plan's header lines come first in the file, so a key further down is text.
 PLAN_HEADER_LINES = 20

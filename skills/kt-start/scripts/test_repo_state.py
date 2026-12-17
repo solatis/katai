@@ -204,7 +204,7 @@ class UnitFoldersTest(unittest.TestCase):
 
     def test_the_units_folder_gives_each_plan_its_unit_and_path(self):
         units = make_units(self.root, {
-            "0001-a": {"seed.md": "# Issues\n\n1. X   (new)\n     slug: x   branch: x\n",
+            "0001-a": {"seed.md": "# Work items\n\n1. X   (new)\n     slug: x   branch: x\n",
                        "x-plan.md": "Status: approved\n"},
             "0002-b": ["y-plan.md"]})
         plans, reports, reason = repo_state.read_plans(units)
@@ -212,7 +212,7 @@ class UnitFoldersTest(unittest.TestCase):
         self.assertEqual([(p["unit"], p["file"], p["path"]) for p in plans],
                          [("a", "x-plan.md", os.path.join(units, "0001-a", "x-plan.md")),
                           ("b", "y-plan.md", os.path.join(units, "0002-b", "y-plan.md"))])
-        self.assertEqual(reports, [{"unit": "a", "Status": None, "issues": ["x"]}])
+        self.assertEqual(reports, [{"unit": "a", "Status": None, "work_items": ["x"]}])
 
     def test_a_merged_plan_in_a_unit_folder_is_read_as_gone(self):
         units = make_units(self.root, {"0001-u": {"x-plan.md": "Status: merged\n",

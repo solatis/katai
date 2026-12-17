@@ -22,7 +22,7 @@ ISOLATED = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
 ADDRESS = "git@github.com:owner/repo.git"
 # A plan with every header line that the build acts on.
 PLAN = """Status: approved
-Item: none
+Ticket: none
 Branch: gone
 Base: main
 PR title: feat(x): add y

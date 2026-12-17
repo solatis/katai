@@ -39,9 +39,9 @@ Both passes open their answer with the same header lines, from `Unit:` to
 `Review channel:`. They serve a later analysis across units, so each takes
 its value from the unit's files and not from memory:
 
-- `Issues:` takes each issue's slug, item and branch from the header lines
-  of its plan in the unit's folder, and its pull request and head from
-  GitHub.
+- `Work items:` takes each work item's slug, ticket and branch from the
+  header lines of its plan in the unit's folder, and its pull request and
+  head from GitHub.
 - `Seeded:` and `Plans approved:` take their dates from the lines of the
   same names in the seed report, `seed.md`, and `Reviewed:` takes the
   `Date:` line of the waiting record, `postmortem.md`. A line that is

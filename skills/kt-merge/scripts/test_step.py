@@ -43,7 +43,7 @@ def plan(name, base="main", unit="u", style="squash", item="none", lands="main",
          steps="tracker none, pull requests kt-github, CI none, merge kt-github",
          reviewer=None, status="reviewed"):
     p = {"unit": unit, "file": name + "-plan.md",
-         "path": "/h/units/0001-%s/%s-plan.md" % (unit, name), "Status": status, "Item": item,
+         "path": "/h/units/0001-%s/%s-plan.md" % (unit, name), "Status": status, "Ticket": item,
          "Branch": name, "Base": base, "PR title": "feat(x): " + name, "Lands on": lands,
          "Steps": steps}
     lines = {"Merge style": style, "Reviewer": reviewer}

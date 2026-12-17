@@ -121,7 +121,7 @@ MERGE_STEP = re.compile(r"\bmerge\s+([^,\s]+)")
 TRACKER_STEP = re.compile(r"\btracker\s+([^,\s]+)")
 PULLS_STEP = re.compile(r"\bpull requests\s+([^,\s]+)")
 CI_STEP = re.compile(r"\bCI\s+([^,\s]+)")
-# A GitHub issue on a plan's `Item:` line: `#<n>` or a bare number.
+# A GitHub issue on a plan's `Ticket:` line: `#<n>` or a bare number.
 GITHUB_ITEM = re.compile(r"#?([0-9]+)")
 
 
@@ -186,7 +186,7 @@ def listed(run_state, key):
 def item_of(plan):
     """Return the plan's item without the word `existing`, which marks an
     item the unit did not make, or None."""
-    item = (plan.get("Item") or "none").replace(" existing", "")
+    item = (plan.get("Ticket") or "none").replace(" existing", "")
     return None if item == "none" else item
 
 
@@ -862,7 +862,7 @@ def issue_values(repo_state, run_state):
         "merge_skill": merge.group(1) if merge else "kt-github",
         "tracker_skill": skill_of(TRACKER_STEP, plan) or "none",
         "item": item_of(plan) or "none",
-        "existing": "yes" if "existing" in (plan.get("Item") or "") else "no",
+        "existing": "yes" if "existing" in (plan.get("Ticket") or "") else "no",
         "release_lines": ", ".join(release_lines(plan, repo_state)) or "none",
         "commit_checks": plan.get("Commit checks") or "none",
         "merged_status": MERGED_STATUS,

@@ -27,7 +27,7 @@ then a blank line, then the sections:
 
 ```
 Status: draft
-Item: #42
+Ticket: #42
 Branch: cache-metrics
 Base: cache-expiry
 PR title: feat(cache): count hits and misses per region

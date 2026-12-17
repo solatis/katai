@@ -40,13 +40,13 @@ Orientation section is omitted the same way where the seed gathered none.
   it leaves beside the new code; how it fits the milestone's goals where
   there is one and what is in flight, why it comes now, and which features
   it leaves for later. Written for a reader who has not opened the sources.
-- `# Issues` -- one block per issue, in landing order:
+- `# Work items` -- one block per work item, in landing order:
 
   ```
-  <n>. <Item title>   (<item> existing, or "new", or "no item")
+  <n>. <Ticket title>   (<ticket> existing, or "new", or "no ticket")
        slug: <slug>   branch: <branch>   base: <base> | <branch it stacks on>
        PR title: <PR title>
-       <one line: what the issue delivers>
+       <one line: what the work item delivers>
   ```
 
   Each branch name was checked free in this clone and on origin, as

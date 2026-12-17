@@ -41,7 +41,7 @@ def plan(name, base="main", status="approved", unit="u", steps="CI none", style=
     the folder of number 1."""
     p = {"unit": unit, "file": name + "-plan.md",
          "path": os.path.join(units, "0001-" + unit, name + "-plan.md"),
-         "Status": status, "Item": "none",
+         "Status": status, "Ticket": "none",
          "Branch": name, "Base": base, "PR title": "feat(x): " + name,
          "Steps": "tracker none, pull requests kt-github, %s, merge kt-github" % steps}
     return {**p, "Merge style": style} if style else p
@@ -242,9 +242,9 @@ class StatusTest(unittest.TestCase):
                 self.assertEqual({k: v for k, v in changes.items() if v}, expected)
 
     def test_the_status_line_of_the_header_changes_and_no_other(self):
-        text = "Status: approved\nItem: none\n\n# 4. Design\n\nStatus: draft | approved\n"
+        text = "Status: approved\nTicket: none\n\n# 4. Design\n\nStatus: draft | approved\n"
         self.assertEqual(step.with_status(text, "reviewed"),
-                         "Status: reviewed\nItem: none\n\n# 4. Design\n\nStatus: draft | approved\n")
+                         "Status: reviewed\nTicket: none\n\n# 4. Design\n\nStatus: draft | approved\n")
 
     def test_a_status_change_writes_the_plan_at_its_path(self):
         root = tempfile.mkdtemp(prefix="kt-build-status-")

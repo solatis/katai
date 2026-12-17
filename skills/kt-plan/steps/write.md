@@ -8,9 +8,9 @@ later stage finds an issue's item, branch, base, title and state.
 
 ```
 Status: draft | approved | reviewed | merged
-Item: <item> | <item> existing | none
+Ticket: <ticket> | <ticket> existing | none
 Branch: <branch>
-Base: <base> | <branch of the issue it stacks on>
+Base: <base> | <branch of the work item it stacks on>
 PR title: <PR title>
 Lands on: <base>, <release line>, ...
 Reviewer: <login>
@@ -31,9 +31,9 @@ Steps: tracker <skill | none>, pull requests <skill>, CI <skill | none>, merge <
   third, and sets it back to `approved` when it shows that build review
   again. It does so only where the checks of the head read red, which takes
   the issue back to its CI and its review. The later stages read the line.
-- `Item:` the item that the step which creates items made; `existing` and
-  the item, for an item the unit did not make; or `none`, where the
-  repository uses no tracker and the plan is the item.
+- `Ticket:` the ticket that the step which creates tickets made; `existing`
+  and the ticket, for a ticket the unit did not make; or `none`, where the
+  repository uses no tracker and the plan is the ticket.
 - `Branch:`, `Base:` and `PR title:` as the seed report fixed them.
 - `Lands on:` the base, then each release line that takes this issue: a line
   that the instruction files, the seed report's answers or a covering skill

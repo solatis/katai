@@ -8,7 +8,7 @@ by number and the `draft` pass keeps the numbers:
 ```
 Unit: <unit>
 Repository: <host>/<owner>/<repo>, <own | shared>
-Issues: <slug> (<item>, branch <branch>, #<n> at <head sha>); ...
+Work items: <slug> (<ticket>, branch <branch>, #<n> at <head sha>); ...
 Seeded: <the `Seeded:` line of the seed report>
 Plans approved: <the `Plans approved:` line of the seed report>
 Reviewed: <the `Date:` line of the waiting record>

@@ -15,7 +15,7 @@ order:
    issues opened or closed in the last 90 days. The plan stage makes one
    GitHub issue per issue that has none.
 3. No tracker: the evidence shows neither. No item is made, the plan is the
-   item, and its `Item:` line says `none`.
+   item, and its `Ticket:` line says `none`.
 
 katai creates a GitHub issue nowhere else, so that a wrong reading of the
 tracker cannot create a stray item.

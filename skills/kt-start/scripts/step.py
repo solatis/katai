@@ -33,8 +33,8 @@ import subprocess
 import sys
 from collections import namedtuple
 
-from repo_state import (ISSUES_HEADING, LAST_UNIT_NUMBER, NOTE_PATH, PLAN_SUFFIX,
-                        SEED_FILE, STANDARDS, STATE_FOLDER, UNIT_FOLDER_NAME, RepoState, Stop,
+from repo_state import (LAST_UNIT_NUMBER, NOTE_PATH, PLAN_SUFFIX, SEED_FILE, STANDARDS,
+                        STATE_FOLDER, UNIT_FOLDER_NAME, WORK_ITEMS_HEADING, RepoState, Stop,
                         from_json, listed, next_number, note_case, repo_state_or_stop,
                         to_json, unit_folder_name)
 # `repo_state` puts the scripts folder of kt-standards on the path.
@@ -106,7 +106,7 @@ def slug_of(plan):
 def item_of(plan):
     """Return the item that a command names for a plan: its item without the
     word `existing`, or the plan's slug where it has none."""
-    item = (plan.get("Item") or "none").replace(" existing", "")
+    item = (plan.get("Ticket") or "none").replace(" existing", "")
     return slug_of(plan) if item == "none" else item
 
 
@@ -333,15 +333,15 @@ def fixed_templates(*names):
 
 def slugs_in_flight(repo_state):
     """Return the slugs in flight in the repository, sorted: the units of the
-    plans, the seed reports and the waiting records, the issues of each seed
-    report and the slugs of the plans. The step `names` prints them, and a
-    new slug of the unit or of an issue must be none of them."""
+    plans, the seed reports and the waiting records, the work items of each
+    seed report and the slugs of the plans. The step `names` prints them, and
+    a new slug of the unit or of a work item must be none of them."""
     # A waiting unit keeps its slug, because `kt-postmortem <slug>` takes the
     # newest folder of the slug, and a new unit of that slug would hide it.
     return sorted({unit_of_plan(p) for p in repo_state.plans}
                   | {r["unit"] for r in repo_state.seed_reports}
                   | set(repo_state.waiting or [])
-                  | {i for r in repo_state.seed_reports for i in r["issues"]}
+                  | {i for r in repo_state.seed_reports for i in r["work_items"]}
                   | {slug_of(p) for p in repo_state.plans})
 
 
@@ -420,12 +420,12 @@ def report_section(text, heading):
     return "\n".join(lines[start:end]).strip("\n")
 
 
-def written_issues(path):
-    """Return the Issues section of the seed report at path.
+def written_work_items(path):
+    """Return the Work items section of the seed report at path.
 
     Raises StepError that names the step `report` where the report is not
-    written or has no Issues section, because the handover shows what the
-    report holds.
+    written or has no Work items section, because the handover shows what
+    the report holds.
     """
     try:
         with open(path) as f:
@@ -433,11 +433,11 @@ def written_issues(path):
     except OSError as e:
         raise StepError("no seed report at %s (%s); write it as the step report says"
                         % (path, e.strerror))
-    issues = report_section(text, ISSUES_HEADING)
-    if not issues:
+    work_items = report_section(text, WORK_ITEMS_HEADING)
+    if not work_items:
         raise StepError("the seed report %s has no section %s; write it as the step report says"
-                        % (path, ISSUES_HEADING))
-    return issues
+                        % (path, WORK_ITEMS_HEADING))
+    return work_items
 
 
 def handover_templates(repo_state, run_state):
@@ -450,7 +450,7 @@ def handover_templates(repo_state, run_state):
 
 def handover_values(repo_state, run_state):
     """Return the values of the step `handover`: those of `in_flight_values`,
-    the seed report's path and its issues, the handover tools, and the plan
+    the seed report's path and its work items, the handover tools, and the plan
     stage's step script in two forms.
 
     The session runs `plan_script` by the path the seed ran by, which the
@@ -462,7 +462,7 @@ def handover_values(repo_state, run_state):
     report = os.path.join(values["unit_folder"], SEED_FILE)
     script = plan_script(run_state["script"])
     return {**values, "checkout": labelled(repo_state, "checkout"), "seed_report": report,
-            "issues": written_issues(report),
+            "issues": written_work_items(report),
             "handover_tools": handover_tools.tools_entry(repo_state.handover_tools),
             "plan_script": script, "resolved_plan_script": os.path.normpath(script)}
 
