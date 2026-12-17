@@ -1,7 +1,7 @@
 // Temporary: some modules below have items that no command uses yet, such
 // as the functions that append an event, change a settings key, claim a
-// thread, resolve a checkout, read the calling session or ask the table of
-// steps, and the capabilities of a session. Each such module carries a pair
+// thread, resolve a checkout, read the calling session or ask the step
+// engine, and the capabilities of a session. Each such module carries a pair
 // of attributes that allows its dead code. The functions that append to the
 // running logs, and the write that follows a check of the state, carry an
 // attribute of their own that expects dead code outside the tests, in
@@ -12,7 +12,7 @@
     not(test),
     expect(
         dead_code,
-        reason = "only the read of the calling session asks the adapters, no command calls that read yet, and no command passes the capabilities of a session to the table of steps yet"
+        reason = "only the read of the calling session asks the adapters, no command calls that read yet, and no command passes the capabilities of a session to the step engine yet"
     )
 )]
 // In the test build the tests may call every item of a module, so an
@@ -70,7 +70,7 @@ mod settings;
 mod state;
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "no command asks the table of steps yet")
+    expect(dead_code, reason = "no command asks the step engine yet")
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod steps;

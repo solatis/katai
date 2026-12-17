@@ -1,6 +1,6 @@
-//! The tests of the table of steps, on the table of test steps. No caller
-//! of the table exists yet, and the table is the logic of a state machine,
-//! so the tests are unit tests of its functions.
+//! The tests of the step engine, on the test stage. No caller of the step
+//! engine exists yet, and the engine answers from a stage's definition and
+//! prints nothing, so the tests are unit tests of its functions.
 
 use proptest::prelude::*;
 
@@ -189,7 +189,7 @@ fn names_round_trip() {
     assert_eq!(parse_target::<TestStage>("open"), Ok(Target::Open));
 }
 
-// The answers of the test table
+// The answers of the step engine on the test stage
 
 /// Returns the slug `t`.
 fn slug_of(t: &str) -> Slug {
@@ -251,13 +251,13 @@ const NEXT_WORK_ITEM: &str = "the owner approved, and a work item follows";
 const CHANGES: &str = "the owner asked for changes";
 const LAST_WORK_ITEM: &str = "the owner approved the last work item";
 
-/// What a case of `the_table_answers_each_shape` asks the table.
+/// What a case of `the_step_engine_answers_each_shape` asks the step engine.
 enum Ask {
     Initial,
     Content(TestStep),
 }
 
-/// What the table answers a case.
+/// What the step engine answers a case.
 #[derive(Debug, PartialEq)]
 enum Answer {
     Initial(TestStep),
@@ -295,7 +295,7 @@ fn show_content(templates: Vec<&'static str>) -> Answer {
     })
 }
 
-/// Checks one case per shape of the test table. A shape is one kind of
+/// Checks one case per shape of the test stage. A shape is one kind of
 /// behavior that a stage's step has, such as a skipped step, a transition
 /// that its values leave out or a template that a capability adds. The
 /// values of a transition are the run state that it passes to the next call,
@@ -304,9 +304,9 @@ fn show_content(templates: Vec<&'static str>) -> Answer {
 #[test]
 #[expect(
     clippy::too_many_lines,
-    reason = "one table holds a case per shape of the test table"
+    reason = "one table holds a case per shape of the test stage"
 )]
-fn the_table_answers_each_shape() {
+fn the_step_engine_answers_each_shape() {
     let words = vec!["first", "second", "third"];
     let to_first = || {
         command(
@@ -490,7 +490,7 @@ fn the_table_answers_each_shape() {
     }
 }
 
-// A table with a defect in each step that leads somewhere
+// A stage whose definition has a defect in each step that leads somewhere
 
 /// The steps of `BrokenStage`. Each step whose name starts with `To` holds
 /// one defect, and the others are the steps it leads to. The list of steps
@@ -506,8 +506,8 @@ enum BrokenStep {
     Unlisted,
 }
 
-/// A stage whose table holds a defect in each step that leads somewhere,
-/// and whose repository state is the initial step of a run.
+/// A stage whose definition holds a defect in each step that leads
+/// somewhere, and whose repository state is the initial step of a run.
 struct BrokenStage;
 
 const WORD: StateKey<String> = StateKey::for_run("word");
@@ -624,7 +624,7 @@ impl Stage for BrokenStage {
 }
 
 #[test]
-fn table_defects_are_reported() {
+fn stage_definition_defects_are_reported() {
     let no_enabled_step = StageDefinitionError::NoEnabledStep {
         stage: "broken",
         from: "gated",

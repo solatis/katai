@@ -1,7 +1,7 @@
-//! The table of test steps: a small stage with one step for each kind of
-//! behavior that katai's stages need, such as a step that a run skips, a
+//! The test stage: a small stage whose definition has one step for each kind
+//! of behavior that katai's stages need, such as a step that a run skips, a
 //! destination computed from the run, a transition back to `open` and a
-//! template that a capability adds. The tests of the table run on it.
+//! template that a capability adds. The tests of the step engine run on it.
 //! Its steps stand for no step of a real stage: each one is named for what
 //! it does in the run.
 //! It is part of the binary and not of the tests, because the server,
@@ -343,7 +343,7 @@ fn last_shown(cx: &Context<TestStage>) -> TestStep {
 
 /// Returns the templates of a step named `base` that shows the owner the
 /// work, with the template on the handover after it for a session that can
-/// be handed over. `Preview` and `Show` are the steps of this table whose
+/// be handed over. `Preview` and `Show` are the steps of this stage whose
 /// text has a template that a capability adds.
 fn show_templates(base: &'static str, cx: &Context<TestStage>) -> Vec<&'static str> {
     let mut templates = vec![base];

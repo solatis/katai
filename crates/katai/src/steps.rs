@@ -1,14 +1,16 @@
-//! The typed table of steps that every stage declares (ADR-10). A stage
-//! names its steps as one enum and declares each option that a session
-//! reports as a typed key. For each step it gives the templates that make up
-//! the step's text, its transitions, which are the ways the step can end,
-//! each with the command that the session runs next, and a guard that makes
-//! a run skip the step where the guard fails.
+//! The step engine, and the types by which a stage declares its definition
+//! (ADR-10). A stage's definition is a state machine, and the step engine is
+//! the code that reads it and answers a call.
+//! A stage names its steps as one enum and declares each option that a
+//! session reports as a typed key. For each step it gives the templates that
+//! make up the step's text, its transitions, which are the ways the step can
+//! end, each with the command that the session runs next, and a guard that
+//! makes a run skip the step where the guard fails.
 //! A call names a step, or `open`, which starts a run at the initial step
 //! that the stage computes for it.
-//! The table answers which templates a step takes and which commands end it,
-//! for the run state and the capabilities of the calling session, and it
-//! prints nothing.
+//! The step engine answers which templates a step takes and which commands
+//! end it, for the run state and the capabilities of the calling session,
+//! and it prints nothing.
 //! A run keeps each value under the name of its key, in a map of the same
 //! form, `RunState`, whatever its stage. A key is declared once with its name
 //! and its type, and a read through the key gives the value back as that
@@ -33,7 +35,7 @@ mod tests;
 /// `None` where the text is no value of the type. The caller builds the
 /// error with the option's name.
 /// `to_text` gives the text that `parse` turns back into the same value.
-/// `choices` lists the words that a session picks from, and is empty for a
+/// `choices` lists the words that the agent picks from, and is empty for a
 /// type without listed words.
 pub trait StateValue: Any + Clone + fmt::Debug + Send + Sync {
     fn parse(text: &str) -> Option<Self>;
@@ -43,8 +45,8 @@ pub trait StateValue: Any + Clone + fmt::Debug + Send + Sync {
     }
 }
 
-/// An enum whose values a session picks by listed words, such as the
-/// test stage's choice named `first` or `second`. `ALL` lists every value, and
+/// An enum whose values the agent picks by listed words, such as the test
+/// stage's choice named `first` or `second`. `ALL` lists every value, and
 /// `word` names each value in a `match`. The enum of the settings file's
 /// keys, `settings::SettingsKey`, has the same form with its own `ALL` and
 /// `name`, and does not implement this trait.
@@ -173,7 +175,10 @@ impl<T: StateValue> StateKey<T> {
 }
 
 /// The run state: the typed value of each key that a call reported or that
-/// the stage's code derived, with the key's scope.
+/// the stage's code derived, with the key's scope. The options of one call,
+/// once `parse_call` has checked them, and the values that a transition
+/// passes to the next call are partial run states of this type, and the step
+/// engine lays each over the run's with `with_call`.
 #[derive(Debug, Default)]
 pub struct RunState(BTreeMap<&'static str, (Scope, Box<dyn AnyStateValue>)>);
 
@@ -235,8 +240,8 @@ impl RunState {
 
     /// Returns the text of the value named `name`, as an option carries it,
     /// or `None` where the run state has no such value. An option of a
-    /// command holds only the untyped part of its key, so the table fills the
-    /// option's value by the key's name.
+    /// command holds only the untyped part of its key, so the step engine
+    /// fills the option's value by the key's name.
     fn text_of(&self, name: &str) -> Option<String> {
         self.0.get(name).map(|(_, v)| v.to_text())
     }
@@ -278,8 +283,8 @@ pub struct CommandOption {
     pub source: Source,
 }
 
-/// Why the table refuses what a session's call sent. Each case carries the
-/// name that caused it, and the value where the call sent one.
+/// Why the step engine refuses what a session's call sent. Each case
+/// carries the name that caused it, and the value where the call sent one.
 #[derive(Debug, PartialEq, Eq)]
 pub enum CallError {
     /// The call names a step that the stage does not have, or an internal
@@ -402,15 +407,15 @@ impl fmt::Display for StageDefinitionError {
 
 impl Error for StageDefinitionError {}
 
-// The table
+// A stage's definition
 
-/// The table of one stage: its steps in the order that a run passes them,
-/// the definition of each step, the options of `open`, the initial step of a
-/// run, and the values of the run state that the stage's code derives
-/// (ADR-10).
+/// The definition of one stage: its steps in the order that a run passes
+/// them, the definition of each step, the options of `open`, the initial
+/// step of a run, and the values of the run state that the stage's code
+/// derives (ADR-10).
 /// `RepoState` is what the stage read from the repository for a call, such
-/// as the work items of a unit. It is the stage's own type, so the table
-/// requires no unit, no work item and no repository.
+/// as the work items of a unit. It is the stage's own type, so the step
+/// engine requires no unit, no work item and no repository.
 pub trait Stage: Sized + 'static {
     type Step: Copy + Eq + fmt::Debug + 'static;
     type RepoState;
@@ -444,10 +449,10 @@ pub trait Stage: Sized + 'static {
     fn derive_state(t: Target<Self>, repo: &Self::RepoState, state: RunState) -> RunState;
 }
 
-/// What `first_step`, `content` and the other questions to the table read
-/// of a run: what the stage read from the repository, the run state and the
-/// capabilities of the calling session, which decide the templates that a
-/// step shows.
+/// What `first_step`, `content` and the other functions of the step engine
+/// read of a run: what the stage read from the repository, the run state and
+/// the capabilities of the calling session, which decide the templates that
+/// a step shows.
 pub struct Context<'a, S: Stage> {
     pub repo: &'a S::RepoState,
     pub state: &'a RunState,
@@ -459,7 +464,7 @@ pub enum Destination<S: Stage> {
     /// Always to this step.
     Fixed(S::Step),
     /// To the step that the function gives for the context, such as the
-    /// review that the run showed last.
+    /// step that the run showed last.
     Computed(fn(&Context<S>) -> S::Step),
     /// To the initial step of the run again, which the next call computes.
     Open,
@@ -541,7 +546,7 @@ impl<S: Stage> PartialEq for Target<S> {
 
 impl<S: Stage> Eq for Target<S> {}
 
-// Asking the table
+// The step engine
 
 /// The name by which a call names `open`, as `katai step <stage> open`.
 const OPEN: &str = "open";
@@ -675,15 +680,15 @@ pub fn first_step<S: Stage>(cx: &Context<S>) -> Result<S::Step, StageDefinitionE
 /// The value of one option of a transition's command.
 #[derive(Debug, PartialEq, Eq)]
 pub enum OptionValue {
-    /// The transition's value, which the session copies into its call.
+    /// The transition's value, which the agent copies into its call.
     Filled(String),
-    /// The session fills the value in where the need is `Required`, and may
+    /// The agent fills the value in where the need is `Required`, and may
     /// where it is `Optional`.
     Unfilled(Need),
 }
 
 /// One option of a transition's command: its name, its value, and the words
-/// that the session picks from, which are empty for a type without listed
+/// that the agent picks from, which are empty for a type without listed
 /// words.
 #[derive(Debug, PartialEq, Eq)]
 pub struct NextOption {
@@ -815,8 +820,9 @@ fn next_command<S: Stage>(
     }))
 }
 
-/// What the table answers for a step: its title, the names of its templates
-/// in order, and the command of each transition that the run offers.
+/// What the step engine answers for a step: its title, the names of its
+/// templates in order, and the command of each transition that the run
+/// offers.
 pub struct StepContent<S: Stage> {
     pub title: &'static str,
     pub templates: Vec<&'static str>,
@@ -874,8 +880,9 @@ pub fn call_state<S: Stage>(
     call: RunState,
 ) -> RunState {
     let seen = match t {
-        // The recorded state is dropped, so that a stale work item or merge
-        // style cannot steer the initial step of the new run and its skips.
+        // The recorded state is dropped, so that a stale work item or the
+        // choices of an earlier run cannot steer the initial step of the new
+        // run and its skips.
         Target::Open => call,
         Target::Step(_) => recorded.with_call(call),
     };
