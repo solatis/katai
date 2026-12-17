@@ -444,6 +444,7 @@ enum BrokenStep {
     ToGated,
     ToUnlisted,
     ToMismatch,
+    ToComputed,
     Accepting,
     Gated,
     Unlisted,
@@ -487,6 +488,32 @@ fn broken_row(
     }
 }
 
+/// Returns `Gated` where the run's `word` is `gated`, and else `Accepting`.
+fn gated_by_word(r: &Run<BrokenStage>) -> BrokenStep {
+    if r.facts.get(&WORD).is_some_and(|w| w == "gated") {
+        BrokenStep::Gated
+    } else {
+        BrokenStep::Accepting
+    }
+}
+
+/// Returns the row of `ToComputed`, whose outcome carries the word `gated`
+/// to a destination computed from it.
+fn to_computed_row() -> StepRow<BrokenStage> {
+    let mut row = broken_row("to-computed", None, &[], None);
+    row.outcomes.push(Outcome {
+        label: "go",
+        to: Destination::Computed(gated_by_word),
+        shows: &[],
+        pick: |_| {
+            let mut f = Facts::default();
+            f.insert(&WORD, "gated".to_owned());
+            Some(f)
+        },
+    });
+    row
+}
+
 impl Stage for BrokenStage {
     type Step = BrokenStep;
     type Situation = BrokenStep;
@@ -498,6 +525,7 @@ impl Stage for BrokenStage {
         BrokenStep::ToGated,
         BrokenStep::ToUnlisted,
         BrokenStep::ToMismatch,
+        BrokenStep::ToComputed,
         BrokenStep::Accepting,
         BrokenStep::Gated,
     ];
@@ -514,6 +542,7 @@ impl Stage for BrokenStage {
             BrokenStep::ToMismatch => {
                 broken_row("to-mismatch", Some(BrokenStep::Accepting), SHOWS_WORD, None)
             }
+            BrokenStep::ToComputed => to_computed_row(),
             BrokenStep::Accepting => broken_row("accepting", None, &[], None),
             BrokenStep::Gated => broken_row("gated", None, &[], Some(|_| false)),
             BrokenStep::Unlisted => broken_row("unlisted", None, &[], None),
@@ -556,6 +585,14 @@ fn table_defects_are_reported() {
             "a destination from which no step applies",
             BrokenStep::ToGated,
             Some(BrokenStep::ToGated),
+            &no_step_applies,
+        ),
+        // The run holds no word, so only a destination computed from the
+        // carried word leads to `Gated`, and only its skip finds no step.
+        (
+            "a computed destination from which no step applies",
+            BrokenStep::ToGated,
+            Some(BrokenStep::ToComputed),
             &no_step_applies,
         ),
         (
