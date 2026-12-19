@@ -38,4 +38,7 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
 
 ## Consequences
 
-- The one review costs rework in 2 units of 13.
+- The one review costs rework in 2 of the 13 units of the first katai that
+  had both messages. In those 2, the owner sent the explanation back more
+  than once, and under one review each such round shows the chapters of
+  the diff again.
