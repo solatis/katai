@@ -120,7 +120,7 @@ The files below `<data>` are laid out the same on each system.
   ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - **The step engine** answers each call of a step from the definition that
   the stage declares, with the texts of the stage
-  ([0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-ported-files.md)).
+  ([0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - **The document model** parses a document, places a comment and checks a
   reply ([0008](adr/0008-a-document-is-markdown-with-marked-parts.md)).
 - **The web view** is HTML that the server renders: the threads with the

@@ -59,7 +59,7 @@ server).
   actual prompts [...] and steps we currently have are good, there's nothing
   wrong with that. so those should be ported to the new system" (owner,
   2026-12-08). Everything that runs them is designed again
-  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-ported-files.md)).
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - The outside tool is a source of examples for how to solve communication,
   and it is no model: "Look at [it] to see examples of how it solved
   communication things, but _don't be_ [it]" (owner, 2026-12-08). katai

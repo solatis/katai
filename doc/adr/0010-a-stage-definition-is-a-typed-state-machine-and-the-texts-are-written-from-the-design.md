@@ -1,4 +1,4 @@
-# 0010. A stage's definition is a typed state machine in the program, and the texts are the ported files
+# 0010. A stage's definition is a typed state machine in the program, and the texts are templates written from the design of the stages
 
 Date: 2026-12-08
 
