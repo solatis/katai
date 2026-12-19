@@ -33,10 +33,11 @@ which only the seed read, or it was asked again and kept nowhere:
   repository's in the repository's settings and the local note, the unit's
   in `brief.md`, and the work item's in the header of its plan.
 - **Each stage declares the typed settings that it reads.** `start` checks
-  them, and runs the stage `setup` first where one is missing at every
-  scope.
+  those that are asked at `setup`, and runs the stage `setup` first where
+  one of them is missing at every scope.
 - **A setting that a step finds it needs in the middle of a stage is asked
-  at that step**, with the shared template `setting`.
+  at that step**, with the shared template `setting`. `start` does not
+  check such a setting.
 - **A question is asked once.** Its answer is kept at the scope that it
   holds for, and a later question with the same answer is not asked.
 - **The merge style, whether a CI checks pull requests, how tickets are
