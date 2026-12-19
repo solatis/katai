@@ -4,7 +4,8 @@ katai is a staged workflow for coding agents: one program that runs the
 steps of each stage, keeps the state of every unit and serves a web view on
 which the owner replies to the messages that sessions post, such as
 questions and reviews. `doc/overview.md` says what
-it does for a user. This file is for agents that change katai itself.
+it does for a user and what its words mean, such as a unit and a work
+item. This file is for agents that change katai itself.
 
 This branch is the second katai, built from scratch beside the first one,
 which lives on `main` until the switch
@@ -17,7 +18,7 @@ not exist yet.
 
 | Path                  | What it holds                                                                                                                                                                                                                                                                                                  | State   |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `doc/`                | The overview, the architecture, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                                                                                                                                | here    |
+| `doc/`                | The overview, the architecture, the stages document, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                                                                                                           | here    |
 | `Cargo.toml`          | The Cargo workspace: its members, the fields that every crate shares, and the lints                                                                                                                                                                                                                            | here    |
 | `Cargo.lock`          | The exact version of every dependency, which each command that builds reads with `--locked`                                                                                                                                                                                                                    | here    |
 | `rust-toolchain.toml` | The Rust version, which rustup installs for every command in the workspace                                                                                                                                                                                                                                     | here    |
@@ -29,6 +30,7 @@ not exist yet.
 | `web/`                | The templates, the styles and the scripts of the pages                                                                                                                                                                                                                                                         | planned |
 | `.github/workflows/`  | CI, and the release workflow, which is planned. `.github/workflows/AGENTS.md` says what each workflow checks and why a workflow copies a pin or a runner's label                                                                                                                                               | here    |
 | `.gitignore`          | `/target`, where cargo builds                                                                                                                                                                                                                                                                                  | here    |
+| `README.md`           | How a user installs katai                                                                                                                                                                                                                                                                                      | planned |
 | `LICENSE`             | The MIT licence                                                                                                                                                                                                                                                                                                | here    |
 
 ## Where each kind of knowledge lives
@@ -50,6 +52,9 @@ not exist yet.
   above where the file lies at the root.
 - What a part of the program is and how it talks to the others is in
   `doc/architecture.md`.
+- Which stages there are and what each step does, reads, writes and asks
+  is in `doc/stages.md`, which also lists each question to the owner with
+  the step that asks it.
 - What the owner requires is a line of `doc/requirements.md`.
 - A rule that a stage follows lives in the texts of that stage, in
   `stages/<stage>/`, or in a rule file of the standards.

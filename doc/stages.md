@@ -1,0 +1,341 @@
+# The stages of katai
+
+This document says which stages katai has and in which order, what each
+stage takes in and hands on, what each step does, reads, writes and asks,
+in which ways each step can end, and where each question to the owner is
+asked.
+
+The words owner, session, unit, work item, ticket, message, reply and
+thread are those of `overview.md`, "The words", which also says how katai
+asks the owner on the web. The stages are those of the map below. This
+document adds these words:
+
+- **A run** is the series of calls of `katai step` that a session makes
+  for one stage and one unit. In the merge, one run covers every unit that
+  the owner named.
+- **The run state** is the values that a run keeps between its calls.
+- **The landing order** of a unit's work items is the order in which the
+  brief lists them, and their pull requests land in that order. A work
+  item that needs the code of another one comes after it.
+- **The local note** is a repository's note of the facts of its workflow,
+  which the agent edits freely. `architecture.md` shows where it lies.
+- **The linter** is the command `katai lint`. It reads a plan, a Markdown
+  document or the comments of a change, and reports each place that breaks
+  a rule which a program can check, such as the form of a plan's sections
+  or the numbering of the steps in a comment.
+
+## The map
+
+The program holds this table once. It is the pipeline: the order of the
+stages, and for each status of a unit the stage that the unit waits for.
+
+| #   | Stage           | Purpose                                                                                          | Starts when                                                                                           | Hands to the next stage                                                               |
+| --- | --------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| 0   | `setup`         | Records the settings that the stages read: the repository's, once, and a user's that is missing. | A stage starts and a setting that it declares is missing. Or the owner types it.                      | The settings. It then goes back to the stage that was started.                        |
+| 1   | `seed`          | Turns the owner's words into work items whose open choices are settled.                          | The owner types `katai-start` with a piece of work, or `katai-start-next` for work from the backlog.  | The brief, `brief.md`, with the status `seeded`.                                      |
+| 2   | `plan`          | Writes one plan per work item, checks it, and gets the owner's approval.                         | The brief is `seeded`.                                                                                | One plan per work item with the status `approved`. The brief is `planned`.            |
+| 3   | `build`         | Builds each work item on its branch, opens its pull request, and gets the owner's review.        | Every work item is `approved` or `reviewed`, and one of them is not yet `reviewed` with a green head. | One pull request per work item, `reviewed`, with green CI. The lessons are `waiting`. |
+| 4   | `retrospective` | Records the lessons of the unit from the owner's remarks on its reviews.                         | The lessons are `waiting`, and every work item is `reviewed` with a green head.                       | `lessons.md` with the status `recorded`.                                              |
+| 5   | `merge`         | Lands each pull request, backports it, and closes its ticket.                                    | Every work item is `reviewed` or `merged`, one is not yet `merged`, and the lessons do not wait.      | Every work item is `merged`. Nothing follows.                                         |
+
+```
+setup (once per repository, and again where a setting is missing)
+  |
+seed --> plan --> build --> retrospective --> merge
+ brief    plans    pull requests   lessons      merged
+```
+
+A stage ends by the transition "next stage". The program reads from the
+pipeline which stage that is and prints `handover`, the one step that
+every stage shares (below). No stage text names another stage. Where a
+text has to say which stage a unit waits for, the program fills it in from
+the table. For example, a unit whose work items are all `reviewed` and one
+of whose heads is red waits for the build. The merge says so for that pull
+request.
+
+The owner types one of seven skills, one per stage and one more for the
+backlog: `katai-setup`, `katai-start`, `katai-start-next`, `katai-plan`,
+`katai-build`, `katai-retrospective` and `katai-merge`. Each runs
+`katai step <stage> start`. `katai-start-next` runs it with `--next yes`.
+The owner starts work with `katai-start`, which runs the stage `seed`.
+From the seed on, each stage starts the next one by itself, so the owner
+types a later skill only to pick a unit up again.
+
+`start` is also the command word that begins a run of any stage, or picks
+it up. Only a session types it. It computes the first step from the status
+of the unit, its files and its events:
+
+- With no unit named, the seed starts a new unit. A later stage finds the
+  unit that waits for it. Where several wait, it lists them with the
+  command of each, and the owner may name one, several or all.
+- Where the stage cannot run, it refuses with one line that gives the
+  reason and the stage that the unit waits for. A refusal is not a step.
+- Where a setting that the stage declares is missing, it runs `setup`
+  first.
+- Where a review of the run waits for the owner or has his reply, it goes
+  to that `review` step.
+
+## The contract of each stage
+
+In the tables, "reads" and "writes" name files of the unit's folder,
+statuses, settings, and git or GitHub. The program writes every status,
+when the step that earns it is called. No session writes one. What else
+each call of a step does is in `architecture.md`, "One step, from the call
+to the print". The tables do not repeat that.
+
+The unit's folder is open to every stage. Each stage has to write its
+required output, which is its "Output" below. Beyond that a stage may
+write any other file into the folder, and every later stage may read and
+change every file there, also one that an earlier stage wrote. The program
+keeps each version, and the event of the step call says which stage
+changed it. So the "reads" and "writes" of the tables are what a step
+needs, and they forbid nothing.
+
+The frame of a stage is printed once per run. It has two parts: one that
+every stage shares, written once, and one that only that stage has.
+
+A transition is written as `label -> destination`. Where several labels
+of a step could hold, the first one in the cell that holds is the one
+offered. A step with a guard is skipped where the guard fails, and the run
+goes to the next step in the order of the table.
+
+Two templates are shared by every stage and written once:
+
+- `setting`: how a step asks for one setting that is missing, and how the
+  answer is kept at the scope that it holds for (the questions to the
+  owner, below).
+- `delegate`: how a step gives its work to a skill that the owner invoked
+  or that the settings name, with the values in words.
+
+Until the stages ask on the web, a step says "ask the owner" and "show
+this for review", and the session takes the transition that fits his
+answer. Nothing below depends on the web, because `review` takes the
+owner's reply the same way whether it arrives on the web or in the
+session.
+
+### setup
+
+| Step      | Does                                                                                                                               | Reads                                              | Writes                                          | Asks the owner                                       | Transitions                                                                    |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `detect`  | Reads what the repository itself says about each setting.                                                                          | git, GitHub, the instruction files, the local note | run state: what was found                       | nothing                                              | `read -> confirm`                                                              |
+| `confirm` | Shows what was found and asks for each setting that could not be read: the values first, then the skills that take a kind of step. | run state                                          | the settings, each at its scope; the local note | each setting that is asked at `setup` and is missing | `recorded, a stage was started -> that stage`; `recorded, typed alone -> ends` |
+
+- Input: a repository, and the settings that the started stage declares.
+- Output: the settings, which every later stage reads.
+- Handover: none. The run goes back to the `start` that led here.
+
+### seed
+
+| Step        | Does                                                                                                                                                                            | Reads                                                                                    | Writes                                                                                 | Asks the owner                                                                                                                                                                          | Transitions                                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `intake`    | Reads what the owner typed and decides what it names: a description, tickets, or work in flight. For work in flight, and with nothing typed, it reports where each unit stands. | the argument, the statuses of the units, GitHub                                          | run state: the kind of the unit, and the skill that his words name                     | whether his words name work in flight or new work, where they fit both; which skill, where his words name none or two; what to work on, where nothing is typed and nothing is in flight | `a description -> research`; `tickets -> research`; `work in flight and new tickets -> research`; `only work in flight, or nothing typed -> ends`    |
+| `backlog`   | Finds candidate work in the lowest open milestone, or in the open tickets. It closes a milestone that is met, as the setting says.                                              | GitHub milestones and tickets, the settings                                              | run state: the candidates and their source; a closed milestone                         | the order of the milestones, where no setting gives it; whether to close a met milestone, where the setting says to ask; what to work on, where it finds nothing                        | `the last open milestone was closed -> backlog`; `goals of a milestone -> research`; `tickets -> triage`; `nothing found, he named work -> research` |
+| `triage`    | Sizes the candidates and drops those that cannot start.                                                                                                                         | run state: the candidates; the code                                                      | run state                                                                              | nothing                                                                                                                                                                                 | `ready -> select`                                                                                                                                    |
+| `select`    | The owner chooses which candidates form the unit.                                                                                                                               | run state: the candidates                                                                | run state: the chosen work                                                             | which candidates form the unit                                                                                                                                                          | `goals chosen -> breakdown`; `tickets chosen -> research`; `the source was wrong -> backlog`                                                         |
+| `research`  | Loads what the unit rests on: the tickets, the code, and what subagents find where the session sends them.                                                                      | run state: the kind and the chosen work; tickets; the code; the settings; the local note | run state: what was loaded                                                             | the title and the ask of a ticket that cannot be read                                                                                                                                   | `loaded, for goals of a milestone -> triage`; `loaded -> breakdown`                                                                                  |
+| `breakdown` | Cuts the work into work items, each with its end state and the pieces of code that it meets.                                                                                    | run state: what was loaded                                                               | run state: the work items                                                              | nothing                                                                                                                                                                                 | `cut -> clarify`                                                                                                                                     |
+| `clarify`   | Puts each open choice to the owner, with what it costs and what it gives.                                                                                                       | run state: the work items                                                                | run state: the decisions and who settled each; a setting that he answers, at its scope | the design choices of the unit; a setting that the unit needs and that is missing                                                                                                       | `a new direction -> breakdown`; `settled -> brief`                                                                                                   |
+| `brief`     | Writes the brief.                                                                                                                                                               | run state                                                                                | `brief.md`, status `seeded`; the unit's folder                                         | nothing                                                                                                                                                                                 | `written -> next stage`                                                                                                                              |
+
+- `backlog` is the first step where the owner typed `katai-start-next`.
+- Input: the owner's words, or the backlog.
+- Output: `brief.md`: the work items, the decisions with who settled each,
+  the code that the work meets, the skill that he invoked, and the
+  settings that hold for this unit only. The owner does not review the
+  brief. It stays on disk.
+- Handover: to `plan`.
+
+### plan
+
+| Step      | Does                                                                                                                                                                                                        | Reads                                                      | Writes                                                                                                           | Asks the owner                                                           | Transitions                                                                                                                                                                |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tickets` | Creates the ticket of each work item that has none. Guard: the settings name a tracker.                                                                                                                     | `brief.md`, the settings, GitHub                           | tickets; their numbers in `brief.md`                                                                             | nothing                                                                  | `created -> rules`                                                                                                                                                         |
+| `rules`   | Reads the rule files of the standards and the repository's own rules, and notes where they disagree.                                                                                                        | the rule files, the instruction files                      | run state: the conflicts                                                                                         | nothing                                                                  | `read -> clarify`                                                                                                                                                          |
+| `clarify` | Asks what the planner is unsure of. It is reached before the plans are written, and again after each pass of the checks.                                                                                    | `brief.md`, the plans, `checks/`, run state: the conflicts | his answers in `brief.md` or in a plan; a ruled conflict as a setting                                            | open questions of the brief, rule conflicts, choices that differ in cost | `a work item was added -> tickets`; `a work item has no plan -> draft`; `the shape changes -> draft`; `a plan is not checked -> verify`; `every plan is checked -> review` |
+| `draft`   | Writes one plan per work item. Where the brief asks for a change to the repository's own documents, such as the orientation in its root instruction file, the first plan carries it as a commit of its own. | `brief.md`, the code, the rule files                       | `<work-item>-plan.md`, status `draft`; a setting of the work item in the plan's header                           | nothing                                                                  | `written -> verify`                                                                                                                                                        |
+| `verify`  | Runs the checks of a plan and closes their rows.                                                                                                                                                            | the plans                                                  | `checks/`; the plans                                                                                             | nothing here: what a check leaves open goes to `clarify`                 | `rows closed -> clarify`                                                                                                                                                   |
+| `review`  | Shows all plans of the unit in one message, after one cold read of that message. When the owner has replied, it takes the reply.                                                                            | the plans, `checks/`, the owner's reply                    | the review message; `checks/plan-review-read.md`; status `approved` for each plan, on an approval with no remark | the plan review                                                          | `approved -> report`; `approved with remarks -> revise`; `changes requested -> revise`; `a question is open -> clarify`                                                    |
+| `revise`  | Applies the owner's remarks to the plans.                                                                                                                                                                   | the reply, the plans                                       | the plans; a setting, where a remark corrects one; status `approved`, where he had approved with remarks         | nothing                                                                  | `applied, he had approved -> report`; `a work item was added -> tickets`; `the design changed -> verify`; `no design change -> review`                                     |
+| `report`  | Tells the owner what was approved.                                                                                                                                                                          | the plans                                                  | a message; the brief becomes `planned`                                                                           | nothing                                                                  | `reported -> next stage`                                                                                                                                                   |
+
+- Input: `brief.md`, `seeded`.
+- Output: one `approved` plan per work item, and its ticket.
+- Handover: to `build`.
+- The review message leads with the new names of each plan, then what the
+  owner settled, then what the plan proposes with its tradeoff. It carries
+  no open question: `clarify` asks those first.
+- The session picks the transition of `review` from what the reply says.
+  An approval whose remark reopens the design is `changes requested`. So
+  `approved with remarks` never changes the design, and needs no second
+  review.
+- A review that changes the design runs the checks of that plan again in
+  full.
+
+### build
+
+`implement` to `ci` run per work item, in landing order, for every work
+item before the first review. `review` and `revise` then run per pull
+request, in the same order.
+
+| Step          | Does                                                                                                                                                                                    | Reads                                 | Writes                                                                                                                      | Asks the owner                                                                                                                           | Transitions                                                                                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `queue`       | Lists the work items of the run in landing order, with where each one starts.                                                                                                           | the plans, git, GitHub, the settings  | the unit's worktree, made where it is missing; run state: the start of each work item                                       | what to do with changes in the worktree that no commit holds                                                                             | `the first one starts at its commits -> implement`; `at CI -> ci`; `none to build, a review waits -> review`; `all reviewed -> report`                                                |
+| `implement`   | Cuts the branch and writes the plan's commits, with their comments and documents.                                                                                                       | the plan, the code, the rule files    | the branch and its commits, in the unit's worktree                                                                          | a deviation from the plan, before its commit; a reason that it would have to invent; a fake of a subsystem that no row of the plan names | `committed -> verify`                                                                                                                                                                 |
+| `verify`      | Runs the checks of the change and closes their rows.                                                                                                                                    | the commits, the plan                 | `checks/`; commits                                                                                                          | the rows that only he can close, in one message per work item                                                                            | `rows closed -> open-pr`                                                                                                                                                              |
+| `open-pr`     | Pushes the branch and opens the pull request.                                                                                                                                           | the branch, the settings              | the pull request                                                                                                            | nothing                                                                                                                                  | `opened -> ci`                                                                                                                                                                        |
+| `ci`          | Starts or watches the checks of the pushed head, repairs a red head, and puts the branches above it back on top.                                                                        | the pull request, the settings        | commits; the heads of the branches above                                                                                    | what to do where the base is red, CI has an outage or a rebase conflicts                                                                 | `the next work item starts at its commits -> implement`; `the next one starts at CI -> ci`; `a review waits or was sent back -> review`; `every pull request is reviewed -> report`   |
+| `review`      | Shows one review of the pull request in one message: how the change works, after one cold read of that part, then the diff in chapters. When the owner has replied, it takes the reply. | the diff, the plan, the owner's reply | `<work-item>-review.md`; `checks/<work-item>-review-read.md`; the message; status `reviewed`, on an approval with no remark | the review of the pull request; what to do with each comment of another reviewer                                                         | `a rule has to change -> rule-change`; `approved with remarks -> revise`; `changes requested -> revise`; `approved, another review waits -> review`; `approved, none waits -> report` |
+| `revise`      | Applies the owner's remarks: commits, the linter, the push.                                                                                                                             | the reply, the code                   | commits; status `reviewed`, where he had approved with remarks and the head is pushed                                       | nothing                                                                                                                                  | `applied -> ci`                                                                                                                                                                       |
+| `rule-change` | Changes a rule of the repository, as the owner's remark asks, or notes one that lies outside the repository.                                                                            | the reply, the rule files             | a commit, or a line in `rule-changes.md`                                                                                    | nothing                                                                                                                                  | `changed in the repository -> ci`; `noted for outside -> review`                                                                                                                      |
+| `report`      | Tells the owner where each pull request of the run stands, and where its reviews are.                                                                                                   | the pull requests, the plans          | a message; `lessons.md` with status `waiting`, once every work item is `reviewed`                                           | nothing                                                                                                                                  | `every work item is reviewed and green -> next stage`; `otherwise -> ends`                                                                                                            |
+
+- Input: the `approved` plans.
+- Output: one pull request per work item, `reviewed` and green, and
+  `lessons.md` with the status `waiting`.
+- Handover: to `retrospective`.
+- After `revise`, `ci` leads back to `review` where he asked for changes.
+  Where he had approved with remarks it leads on: to the next review, or
+  to `report`. No check of `verify` runs again after a review. Only the
+  linter does.
+- A work item whose pull request is already merged counts as built and
+  reviewed.
+
+### retrospective
+
+| Step      | Does                                                                        | Reads                                                                   | Writes                               | Asks the owner                                | Transitions                                               |
+| --------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------ | --------------------------------------------- | --------------------------------------------------------- |
+| `collect` | A reader gathers candidate lessons from the owner's remarks on the reviews. | the unit's thread, the plans, the reviews, `checks/`, `rule-changes.md` | `lesson-candidates.md`               | nothing                                       | `candidates found -> select`; `none found -> record`      |
+| `select`  | The owner chooses the lessons to keep.                                      | `lesson-candidates.md`                                                  | his choice in `lesson-candidates.md` | which lessons to keep, with no recommendation | `some chosen -> draft`; `none chosen -> record`           |
+| `draft`   | The reader drafts the lessons that he chose.                                | `lesson-candidates.md`, the thread                                      | `checks/lessons-draft.md`            | nothing                                       | `drafted -> record`; `the reader gave no draft -> report` |
+| `record`  | Writes the lessons.                                                         | the draft; `lesson-candidates.md`, where no lesson was chosen           | `lessons.md`, status `recorded`      | nothing                                       | `recorded -> report`                                      |
+| `report`  | Tells the owner how the retrospective ended.                                | `lessons.md`                                                            | a message                            | nothing                                       | `recorded -> next stage`; `still waiting -> ends`         |
+
+- Input: `lessons.md` with the status `waiting`, and the unit's thread.
+- Output: `lessons.md` with the status `recorded`. The owner does not
+  review it.
+- Handover: to `merge`.
+- The stage changes no rule. A chosen lesson waits in the unit's folder
+  for a later session that improves the rules.
+- `start` picks the step from the files: `select` where the candidates
+  have no choice yet, `draft` where they have one, `record` where a draft
+  is saved. A unit whose lessons do not wait goes straight to the next
+  stage.
+
+### merge
+
+`land` to `complete` run per pull request, in landing order, for each one
+that is ready.
+
+| Step              | Does                                                                                                                       | Reads                                       | Writes                            | Asks the owner                                     | Transitions                                                                                                                                                           |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `queue`           | Lists the pull requests of the run in landing order, and says for each whether it is ready, waits, or is stopped, and why. | the plans, GitHub, the settings, the linter | run state: the order              | nothing. He may overrule a stop in his own words.  | `he overruled a stop -> start`; `he picked some -> start`; `the first one is ready -> land`; `none is ready, one waits -> wait`; `none waits -> report`               |
+| `land`            | Lands the pull request by the merge style of its setting. Where it is already merged, it says so and goes on.              | the pull request, read again; the settings  | the merge                         | nothing                                            | `landed -> backport`; `it was merged outside the stages -> close-ticket`; `stopped or waiting, another is ready -> land`; `one waits -> wait`; `none waits -> report` |
+| `backport`        | Cherry-picks the merge onto each release line of the work item. Guard: it has release lines.                               | the plan, the settings                      | commits on the release lines      | what to do where a cherry-pick conflicts or fails  | `done -> trigger-ci`                                                                                                                                                  |
+| `trigger-ci`      | Makes sure that the builds of what landed are started, on the base and on each release line.                               | the settings                                | nothing in the unit               | nothing                                            | `done -> close-ticket`                                                                                                                                                |
+| `close-ticket`    | Closes the ticket, or reports on it. Guard: the work item has a ticket.                                                    | the ticket, the settings                    | the ticket                        | nothing                                            | `closed -> close-milestone`                                                                                                                                           |
+| `close-milestone` | Closes the milestone where this was its last open ticket. Guard: the ticket has a milestone.                               | the milestone, the settings                 | the milestone                     | whether to close it, where the setting says to ask | `done -> complete`                                                                                                                                                    |
+| `complete`        | Says what was done for the work item and what was left.                                                                    | the pull request, the events of the run     | status `merged` for the work item | nothing                                            | `another is ready -> land`; `a unit is complete and has a worktree -> remove-worktree`; `one waits -> wait`; `none waits -> report`                                   |
+| `remove-worktree` | Removes the worktree of a unit that is complete, and its local branches.                                                   | git                                         | removes the worktree              | nothing                                            | `another complete unit has a worktree -> remove-worktree`; `one waits -> wait`; `none waits -> report`                                                                |
+| `wait`            | Reports what landed so far and starts the watches of the pull requests that wait.                                          | the pull requests                           | a message; the watches            | nothing                                            | `a watch reported -> start`; `he overruled a stop -> start`                                                                                                           |
+| `report`          | Tells the owner what landed, what waits, and what is stopped.                                                              | the pull requests, the plans                | a message                         | nothing                                            | `he overruled a stop -> start`; `otherwise -> ends`                                                                                                                   |
+
+- Input: the `reviewed` work items of one unit, of several, or of all that
+  wait.
+- Output: each work item `merged`, its ticket closed, the worktree gone.
+- Handover: none. The merge is the last stage.
+- `complete` has no guard, so every work item reaches it, whichever of
+  the steps before it are skipped. A work item is `merged` only there.
+  Until then a pull request that GitHub shows as merged is landed, and its
+  work item is still in flight. A run that ended in between goes on after
+  the last step that the unit's events hold for that work item.
+- The merge asks no question about a row of a check. Those are settled in
+  the build.
+
+### The handover
+
+The handover is one step, defined once and used at each of the four
+boundaries. All four
+start a fresh session where the agent can hand over.
+
+| Step       | Does                                                                                                                                                                                                                   | Reads            | Writes                                                | Asks the owner | Transitions                                       |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------- | -------------- | ------------------------------------------------- |
+| `handover` | Has the session write a handover note for the next session: what it learned that no file of the unit holds. It then starts the next stage, in a fresh session where the agent can hand over, and else in the same one. | the unit's files | the handover note; the thread goes to the new session | nothing        | none: the text ends with the next stage's `start` |
+
+The next session reads the handover note as its first prompt. What only
+one boundary needs is done in the last step of the stage before it. The
+seed completes the brief in `brief`. The build's `report` names where the
+reviews of the unit are.
+
+## The questions to the owner
+
+A question is asked once, at the step that the tables below name. Where a
+row names two steps, a case reaches one of them: a run of the seed begins
+at `intake` or at `backlog`, and a milestone is met at one step. The
+answer is kept at the scope that it holds for, and a later question with
+the same answer is not asked.
+
+### Settings
+
+A setting has a scope. Where two scopes give a value, the narrower one
+wins: the work item, then the unit, then the repository, then the user.
+
+| Scope      | Kept in                                      |
+| ---------- | -------------------------------------------- |
+| user       | the user's settings file                     |
+| repository | the repository's settings and the local note |
+| unit       | `brief.md`                                   |
+| work item  | the header of its plan                       |
+
+Each stage declares the typed settings that it reads. `start` checks them
+and runs `setup` first where one is missing at every scope. A setting that
+a step only finds it needs in the middle of a stage is asked at that step,
+with the `setting` template. The table says which is which, in "asked at".
+
+| Setting                                                                             | Type                                              | Scopes                      | Asked at                                                                | Read by            |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------- | ------------------ |
+| the model of each role of a subagent                                                | a model per agent and role                        | user                        | the install, or `setup`                                                 | every stage        |
+| the base                                                                            | a branch                                          | repository, unit, work item | `setup`; seed `clarify` for a unit; set by plan `draft` for a work item | plan, build, merge |
+| the merge style                                                                     | squash, fast-forward, merge commit, or by a skill | repository                  | `setup`                                                                 | build, merge       |
+| the release lines, and when a work item lands on them                               | a list of branches; per work item, which of them  | repository, work item       | `setup`; set by plan `draft` for a work item                            | plan, merge        |
+| whether a CI checks pull requests, and how it is started                            | watched, run locally, by a skill, or none         | repository                  | `setup`                                                                 | build, merge       |
+| how tickets are made                                                                | GitHub, by a skill, another tracker, or none      | repository                  | `setup`                                                                 | seed, plan, merge  |
+| whether a met milestone is closed                                                   | always, ask, or never                             | repository                  | `setup`                                                                 | seed, merge        |
+| the reviewer, the form of names, the text of a pull request, the checks of a commit | prose                                             | repository                  | `setup`                                                                 | plan, build, merge |
+| the skill that takes a tracker, pull-request, CI or merge step                      | a skill per kind of step                          | repository, unit            | `setup`; seed `intake` for a unit, from the skill that his words name   | plan, build, merge |
+| the order of the milestones                                                         | prose                                             | repository                  | seed `backlog`                                                          | seed               |
+| which rule wins where the repository's rules and katai's disagree                   | prose, one ruling per conflict                    | repository                  | plan `clarify`                                                          | plan, build        |
+| who outside the repository uses a public piece of the code                          | prose, one answer per piece                       | repository                  | seed `clarify`                                                          | seed, plan         |
+
+The merge style is a setting of the repository. No step asks for it per
+work item.
+
+### Questions about a unit
+
+| Question                                                  | Step                       | Asked                                                        |
+| --------------------------------------------------------- | -------------------------- | ------------------------------------------------------------ |
+| whether the owner's words name work in flight or new work | seed `intake`              | once per run, where the words fit both                       |
+| which skill his words name                                | seed `intake`              | once per run, where they name none or two                    |
+| what to work on                                           | seed `intake` or `backlog` | once per run, where nothing is typed or nothing is found     |
+| which candidates form the unit                            | seed `select`              | once per unit                                                |
+| the title and the ask of a ticket that cannot be read     | seed `research`            | per ticket                                                   |
+| the design choices of the work                            | seed `clarify`             | once per unit, one question per choice                       |
+| what the planner is unsure of                             | plan `clarify`             | per unit, before the plans and after each pass of the checks |
+| the plan review                                           | plan `review`              | once per unit, and again after changes that he asked for     |
+| which lessons to keep                                     | retrospective `select`     | once per unit                                                |
+| which unit, where several wait and none is named          | `start` of a stage         | once per run                                                 |
+
+### Questions about a work item or a pull request
+
+| Question                                                                 | Step                                    | Asked                                                            |
+| ------------------------------------------------------------------------ | --------------------------------------- | ---------------------------------------------------------------- |
+| what to do with changes in the worktree that no commit holds             | build `queue`                           | once per run                                                     |
+| a deviation from the plan, a missing reason, or a fake that no row names | build `implement`                       | per case, before the commit                                      |
+| the rows of the checks that only he can close                            | build `verify`                          | one message per work item                                        |
+| a red base, an outage, a rebase that conflicts                           | build `ci`                              | per case                                                         |
+| what to do with another reviewer's comment                               | build `review`                          | per comment, before the review is shown                          |
+| the review of the pull request                                           | build `review`                          | once per pull request, and again after changes that he asked for |
+| a cherry-pick that conflicts or fails                                    | merge `backport`                        | per case                                                         |
+| whether to close a met milestone, where the setting says to ask          | seed `backlog`, merge `close-milestone` | per milestone, at the step that meets it                         |
+
+The owner is never asked whether to merge. He may overrule a stopped pull
+request in his own words, at `queue`, `wait` and `report` of the merge.
