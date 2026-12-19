@@ -5,14 +5,22 @@ stage takes in and hands on, what each step does, reads, writes and asks,
 in which ways each step can end, and where each question to the owner is
 asked.
 
-The words owner, session, unit, work item, ticket and message are those of
-`overview.md`, "The words", and the stages are those of the map below. A
-**run** is the calls that a session makes of the steps of one stage for
-one unit, or in the merge for the units that the owner named. The **local
-note** is the note of a repository that `architecture.md` names. The
-**linter** is the command `katai lint`, which reads a plan, a Markdown
-document or the comments of a change and reports each place that breaks a
-rule of form.
+The words owner, session, unit, work item, ticket, message, reply and
+thread are those of `overview.md`, "The words", which also says how katai
+asks the owner on the web. The stages are those of the map below. This
+document adds these words:
+
+- **A run** is the calls that a session makes of the steps of one stage
+  for one unit, or in the merge for the units that the owner named.
+- **The run state** is the values that a run keeps between its calls.
+- **The landing order** of a unit's work items is the order in which their
+  pull requests land. A work item whose branch is cut from the branch of
+  another one lands after it.
+- **The local note** is the note of a repository that `architecture.md`
+  names.
+- **The linter** is the command `katai lint`, which reads a plan, a
+  Markdown document or the comments of a change and reports each place
+  that breaks a rule of form.
 
 ## The map
 
