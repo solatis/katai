@@ -9,18 +9,23 @@ printed one step, put together from templates in the stage's `steps/`
 folder with the repository state that the script had read. Each step ended
 with the command of each transition, which is a way the step can end. A
 step took a template only where the repository state called for it. The
-owner calls the prompts and the steps good, and they are ported
+owner calls the prompts and the steps of the first katai good
 ([0001](0001-katai-is-one-program-with-a-web-view.md)).
 
-What ran them had a cost that the port can end. The stages shared no code,
-by the owner's decision of the time, so five scripts each held the reads of
-git and GitHub, the reader of a plan's header and the same constants. The
-seed decided a second time what the build and the merge decide about where
-a work item stands. Every value was a line of text with a label, and a step
-found a value by searching that text. Each stage's tests printed every step
-with each repository state and run state that they listed, so that a
-missing template and a misspelled placeholder failed a test and no user's
-call.
+A design of the stages, made from measurements of the units that the first
+katai ran, keeps what the owner sees and answers there. It changes the
+steps, their names, the checks and what the stages share. The owner
+approved it (owner, 2026-12-18).
+
+What ran the steps had a cost that one program can end. The stages shared
+no code, by the owner's decision of the time, so five scripts each held the
+reads of git and GitHub, the reader of a plan's header and the same
+constants. The seed decided a second time what the build and the merge
+decide about where a work item stands. Every value was a line of text with
+a label, and a step found a value by searching that text. Each stage's
+tests printed every step with each repository state and run state that
+they listed, so that a missing template and a misspelled placeholder
+failed a test and no user's call.
 
 The first katai named no coding agent in a stage text, and a step printed a
 template for the handover where any installed agent had a handover tool. The
@@ -39,10 +44,57 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
 
 ## Decision
 
-- **The texts are files of the repository**, one folder per stage:
-  `stages/<stage>/frame.md`, `stages/<stage>/steps/<template>.md` and
-  `stages/<stage>/tasks/<task>.md`. They are the texts of the first katai,
-  moved, with the changes that this design asks for and no other.
+- **The texts are files of the repository.** Each of the six stages has
+  one folder, with `stages/<stage>/frame.md`,
+  `stages/<stage>/steps/<template>.md` and
+  `stages/<stage>/tasks/<task>.md`. One more folder, `stages/shared/`,
+  holds what the stages share.
+- **The texts are written for the steps of the stages document**
+  ([stages.md](../stages.md)), and they are not the first katai's texts
+  moved (owner, 2026-12-18). The design of the stages is, on this branch,
+  the stages document and the records
+  [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md),
+  [0019](0019-a-setting-has-a-scope.md) and
+  [0020](0020-a-pull-request-gets-one-review.md).
+- **What the owner sees or answers in the first katai stays, unless a
+  decision record drops it** (owner, 2026-12-18). The table says where
+  each kept behaviour is:
+
+  | In the first katai                                                 | Where it is now                                              |
+  | ------------------------------------------------------------------ | ------------------------------------------------------------ |
+  | the project seed asks the repository's values, then the skills     | `setup`: `confirm`                                           |
+  | the seed with nothing typed reports the work in flight             | seed `intake`                                                |
+  | the seed of the backlog (`kt-start-next`)                          | `katai-start-next`: `backlog`, `triage`, `select`            |
+  | the seed of the backlog closes a milestone that is met             | seed `backlog`                                               |
+  | the seed's questions, one per design choice                        | seed `clarify`                                               |
+  | the brief is written and not reviewed                              | seed `brief`                                                 |
+  | the plan's questions before the plans and after the checks         | plan `clarify`, reached twice                                |
+  | the plan review with new names, settled and proposed               | plan `review`                                                |
+  | a remark that corrects a value of the repository is kept           | plan `revise`, as a setting                                  |
+  | an approval with remarks needs no second review                    | `approved with remarks -> revise`, in the plan and the build |
+  | a deviation, a missing reason or an unnamed fake is asked first    | build `implement`                                            |
+  | the owner decides on each comment of another reviewer              | build `review`, before it is shown                           |
+  | a remark that asks for a rule change                               | build `rule-change`                                          |
+  | the stage's last message                                           | `report`, in four stages                                     |
+  | the pick of the lessons, with no recommendation                    | retrospective `select`                                       |
+  | the lessons are written and not reviewed                           | retrospective `record`                                       |
+  | the merge asks nothing, and the owner may overrule a stop          | merge `queue`, `wait`, `report`                              |
+  | a pull request that was merged outside the stages                  | merge `land` finds it merged                                 |
+  | a met milestone is closed, with his word where the repository asks | merge `close-milestone`                                      |
+  | a stage in a fresh session, with a note from the one before        | `handover`                                                   |
+  | "which unit" where several wait, and "all of them"                 | `start`                                                      |
+  | every version of each file of a unit is kept                       | each step call                                               |
+
+  What changed and what was dropped stands in the record that decides it:
+  the checks in record 0018, the settings in record 0019, the one review
+  in record 0020, and the `stop` steps below.
+
+- **The stages share one part of the frame, one step and two templates**
+  (owner, 2026-12-18). The frame of a stage has a part that every stage
+  shares, written once, and a part that only that stage has. The step
+  `handover` is defined once. The templates `setting` and `delegate` are
+  written once. The sentences that stood word for word in every frame of
+  the first katai go into the shared part.
 - **Each text is a template of the engine that draws the web**, and the
   build puts it into the binary (owner, 2026-12-08)
   ([0002](0002-the-program-is-written-in-rust.md)). A text may name a
@@ -50,7 +102,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   list, such as one line per pull request. A text holds no condition
   (owner, 2026-12-08). Which case holds is decided in the stage's
   definition, which names one template per case, as the first katai did:
-  the build's step on CI prints `where.md`, then one of `ci-skill.md`,
+  its build's step on CI printed `where.md`, then one of `ci-skill.md`,
   `ci-watch.md`, `ci-local.md` and `ci-unknown.md`, then `ci.md`.
 - **A stage's definition is a state machine, written in Rust**, one module
   per stage, in which a run moves from step to step by the transitions that
@@ -64,10 +116,12 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   leads to is a value of that enum (owner, 2026-12-16).
 - A command line and the log name a step by its text, and the program turns
   that text into the step where the text enters the program.
-- A step has a name, a title, whether a call may name it, the options that
-  a call of it accepts, the function that gives its templates for a run,
-  its transitions, and a guard, which makes a run skip the step where it
-  fails.
+- A step has a name, a title, the options that a call of it accepts, the
+  function that gives its templates for a run, its transitions, and a
+  guard, which makes a run skip the step where it fails.
+- **A call names `start` or a step that a transition of the run's current
+  step leads to**, and the program refuses any other call (owner,
+  2026-12-19).
 - A transition has a label, the step it leads to, the options of its
   command and its values. A transition's `values` is the one function that
   says whether the run offers the transition and gives the values that
@@ -76,10 +130,31 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   2026-12-17).
 - The values that fill the placeholders of a step's templates are the
   step's template values.
-- `katai step <stage> <step>` prints a step as before: the frame above the
-  first step of a run, the templates, and under "Next" the command of each
+- `katai step <stage> <step>` prints a step: the frame above the first
+  step of a run, the templates, and under "Next" the command of each
   transition
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+- **`start` is the command word that begins a run of a stage or picks it
+  up** (owner, 2026-12-18). It computes the first step from the status of
+  the unit, its files, its events and a review that waits.
+- **The first step of a run is a step or a refusal.** Where the stage
+  cannot run, `start` answers with one line that gives the reason and the
+  stage that the unit waits for. A refusal is no step.
+- **A `start` for a unit whose run of the stage is not finished picks that
+  run up and begins no new one.** It drops the recorded run state. So the
+  step that the run picks up at is computed from the unit's events and
+  files, and the values per work item are derived again.
+- **The program holds the pipeline once**: one table of the stages in
+  order, with the status of a unit that each waits for.
+- "Next stage" is a destination of a transition. It leads to the step
+  `handover` of the pipeline, and no stage text names another stage.
+- "The stage that was started" is the destination of the last step of
+  `setup`. It leads back to the `start` that led to `setup`.
+- A stage declares the typed settings that it reads, and `start` runs
+  `setup` first where one is missing
+  ([0019](0019-a-setting-has-a-scope.md)).
+- A value of the run state per work item is a shape of the engine, because
+  the build and the merge both need it.
 - **The repository state and the run state are typed.** What a stage read
   from the repository for a call, its repository state, is a value of a
   Rust type, and what a session reports with an option of a command is
@@ -88,7 +163,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   call's options once they are parsed and of a transition's values (owner,
   2026-12-17). The step engine lays a transition's values
   and the options of a call of a step over the run's state. The options of
-  a call of `open` start the state of a new run. A stage declares each key
+  a call of `start` start the state of a new run. A stage declares each key
   once, with its name, its
   type and its scope, which is the run or the one step that the call names
   (owner, 2026-12-16). No step searches a text for a value of the run
@@ -113,13 +188,23 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   adds that its next prompt names the reply and the command that prints
   it. No text names an agent, and no text
   exists per agent.
-- **The stages keep the names that the owner types.** The stages are
-  `seed`, `plan`, `build`, `postmortem` and `merge`. The owner's commands
-  are the skills `katai-start` and `katai-start-next`, which run
-  `katai step seed open` and `katai step seed open --next yes`, and
-  `katai-plan`,
-  `katai-build`, `katai-postmortem` and `katai-merge`.
-- **The codebase analysis is ported too** (owner, 2026-12-15). It is the
+- **The stages are named for what they do, and the skills for what the
+  owner types** (owner, 2026-12-18). The stages are `setup`, `seed`,
+  `plan`, `build`, `retrospective` and `merge`. The owner types one of
+  seven skills: `katai-setup`, `katai-start`, `katai-start-next`,
+  `katai-plan`, `katai-build`, `katai-retrospective` and `katai-merge`.
+  Each skill runs `katai step <stage> start`, and `katai-start-next` runs
+  `katai step seed start --next yes`.
+- The names of the steps, the files and the statuses are those of the
+  stages document ([stages.md](../stages.md)). Names that two stages share
+  name the same act in both: `clarify`, `verify`, `review`, `revise`,
+  `report`, `queue`, `select`. `draft` is in the plan and in the
+  retrospective: in both, the first version of the stage's document is
+  written.
+- There is no status `landed`. A pull request that is merged while its
+  work item is not yet `merged` is read from GitHub and from the unit's
+  events.
+- **The codebase analysis is ported** (owner, 2026-12-15). It is the
   skill `katai-codebase-analysis`, which runs when the owner types it or
   asks for it, also outside a stage, with its steps as
   `katai step codebase-analysis <step>` and its subagent
@@ -128,40 +213,45 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   git and GitHub, one reads a plan's header, and one decides where a work
   item stands and whether its pull request may merge. Each stage's module
   holds what is the stage's own: its definition and its conditions.
-- **A stage opens the next stage of its unit** with the command
-  `katai step <next stage> open --unit <unit>`, in a fresh session where the
-  session has the handover and else in the same one. The unit's thread
+- **A stage hands its unit to the next stage by the one shared step
+  `handover`.** The step has the session write a handover note for the
+  next session, with what it learned that no file of the unit holds. It
+  then starts the next stage with
+  `katai step <next stage> start --unit <unit>`, in a fresh session where
+  the session has the handover and else in the same one. The unit's thread
   comes along with the handover, which is a clear, and a session that the
-  owner started by hand takes it with its `open`
+  owner started by hand takes it with its `start`
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - **The other scripts of the first katai become commands of the program**
-  when their stage is ported: the writers of a reader's task, the check of
-  a pull request's steps, the list of a change's parts, the watchers of
+  when their stage is built: the writers of a reader's task, the linter,
+  which is `katai lint`, the list of a change's parts, the watches of
   checks and reviews, and the command that records the model of a
-  subagent's role, which becomes `katai models set` and writes a key of the
+  subagent's role, which is `katai models set` and writes a key of the
   settings file
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - **The rule files of the standards stay files that a session opens.** The
   installer writes them into each agent as a skill, as before, and a step
   names the rule files it reads by their paths.
+- **A stage is built for parity first**
+  ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)). Until the
+  stages ask on the web, a step says "ask the owner" and "show this for
+  review", and the session takes the transition that fits the owner's
+  answer. On the web, the program also checks that the latest message of
+  the review holds the owner's approval before it writes `approved` or
+  `reviewed`.
 
-The texts change in these places, and each change belongs to a record of
-this design. A stage is ported first for parity with the first katai
-([0014](0014-the-new-katai-is-built-beside-the-old-one.md)), with every
-change of the table except the two rows of record 0008 and the row on
-resuming a review from the channel: its asking and its reviews stay the
-first katai's, "ask the owner" and "show this for review", and the session
-reports the owner's answer and approval by the options of the step's
-command. The stages on the web make those three changes later.
+The table says what a text of this branch holds, with the record that
+decides each row. The stages on the web bring the first, the third and the
+fifth row.
 
-| Text                                                                        | Change                                                                | Record                                                                             |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| The part of each frame on asking, and each text that names a review channel | A question and a review are a message, posted by `katai message post` | [0008](0008-a-document-is-markdown-with-marked-parts.md)                           |
-| Each text that tells the session to write a `Status:` line                  | The program writes the state when the step is called                  | [0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md) |
-| Each text that says which reply approves                                    | The decision of the owner's reply says it                             | [0008](0008-a-document-is-markdown-with-marked-parts.md)                           |
-| Each command under "Next"                                                   | `katai step <stage> <step>`                                           | [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)                |
-| Each text on resuming a review from the channel                             | The program reads the message's state and prints the step that fits   | [0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md) |
-| The names of the skills and subagents                                       | `katai-<name>` where the first katai wrote `kt-<name>`                | [0014](0014-the-new-katai-is-built-beside-the-old-one.md)                          |
+| Text                                  | What it says                                                                                     | Record                                                                             |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| A question and a review               | Each is a message, posted by `katai message post`                                                | [0008](0008-a-document-is-markdown-with-marked-parts.md)                           |
+| A status                              | The program writes the state when the step is called, and no text tells the session to write one | [0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md) |
+| Which reply approves                  | The decision of the owner's reply says it                                                        | [0008](0008-a-document-is-markdown-with-marked-parts.md)                           |
+| Each command under "Next"             | `katai step <stage> <step>`                                                                      | [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)                |
+| A review that waits                   | The program reads the message's state and prints the step that fits                              | [0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md) |
+| The names of the skills and subagents | `katai-<name>`                                                                                   | [0014](0014-the-new-katai-is-built-beside-the-old-one.md)                          |
 
 ## Rejected alternatives
 
@@ -173,17 +263,41 @@ command. The stages on the web make those three changes later.
   template would show at a user's call again.
 - Conditions inside the texts, with one file per step that holds every
   case. Rejected by the owner: it mixes logic with templates. The first
-  katai chose a template per case for the same reason, and the port keeps
-  it.
+  katai chose a template per case for the same reason, and this branch
+  keeps one file per case.
 - No template engine, and a function of katai's own that fills `{{name}}`.
   Rejected by the owner, who asked for the engine of the web. What it would
   have kept: a text that can be tried without a build.
 - A stage's definition as data, such as a TOML file per stage. Rejected:
   the templates of a step are chosen by conditions, which are code, and the
   types of the run state and of the repository state would be lost.
+- The texts of the first katai, moved, with the changes that this branch
+  asks for and no other, which this record held. Rejected by the owner
+  (owner, 2026-12-18): the design renames, merges and drops steps, so a
+  text is written for a step of the design.
 - Stages that share nothing, as the first katai had it. Rejected for the
-  code: one program has one reader of git and of a plan. It stays for the
-  texts: a sentence that several stages follow stands in the frame of each.
+  code: one program has one reader of git and of a plan. Rejected for the
+  texts by the owner (owner, 2026-12-18), after this record had kept it
+  for them: the sentences that every frame repeated are written once.
+- A step of its own in each stage that hands the unit on. Rejected with
+  the design (owner, 2026-12-18): one step of the pipeline does it, and
+  what only one boundary needs is done in the last step of the stage
+  before it.
+- The five `stop` steps of the first katai. Rejected with the design
+  (owner, 2026-12-18): the owner sees the same line as a refusal, and a
+  refusal is not a step.
+- A flag of a step for whether a call may name it. Rejected with the
+  design (owner, 2026-12-18): the program refuses a call of a step that no
+  transition of the run's current step leads to, so no step needs a flag
+  of its own.
+- A step that is reached only through a skipped guard, and a template that
+  is printed only above the first step of a run. Rejected with the design
+  (owner, 2026-12-18): the one such step went, and such a template belongs
+  in the frame.
+- A block of steps that runs once per work item. Tried in the design and
+  failed: a revise goes back to CI, a restack sends the work items above
+  back to CI and to a new review, and the merge lands what is ready in
+  another order than the planned one.
 - A text per agent, or an agent named in a text. Rejected, as before.
 - The names of the steps as text, as the first katai had them, with a test
   that every step a transition leads to exists. Rejected by the owner: a
@@ -224,6 +338,84 @@ command. The stages on the web make those three changes later.
   that wrote this record, with no decision of the owner on the word:
   `Context` names the repository state, the run state and the capabilities
   that a step is printed for, and the code and the record share one word.
+- The names of the first katai. Rejected by the owner with the design
+  (owner, 2026-12-18): a name is the field's term for its thing, or it
+  says what the step does. The three tables give each name of the first
+  katai, the name here and the reason.
+
+The stages and the commands:
+
+| The first katai                              | Here                                       | Reason                                                                                                                                                                                        |
+| -------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the project seed (the seed's step `project`) | the stage `setup`, `katai-setup`           | The field's word for configuring something once. It is a stage of its own in the map.                                                                                                         |
+| `start` beside "the seed"                    | the stage `seed`; the skill `katai-start`  | The owner's choice. The stage is named for what it does. The skill is what he types to start work.                                                                                            |
+| `kt-start-next`                              | `katai-start-next`                         | The owner's choice. Its own skill, because what follows `katai-start` is read as a description of work.                                                                                       |
+| `postmortem`, `kt-postmortem`                | `retrospective`, `katai-retrospective`     | The owner's choice. The field's word for the look back at finished work. A postmortem follows a failure.                                                                                      |
+| `kt-plan`, `kt-build`, `kt-merge`            | `katai-plan`, `katai-build`, `katai-merge` | The stages keep their names. The prefix is that of this branch.                                                                                                                               |
+| `open`                                       | `start`                                    | The owner's choice. The word an engineer expects for the first call of a run. It means one act with the skill `katai-start`: to start. He starts work, and a session starts a run of a stage. |
+| `handover` (a step in four stages)           | `handover` (one step of the pipeline)      | The word stays for what it is: the session is handed over.                                                                                                                                    |
+
+The steps:
+
+| The first katai                                                                                                          | Stage            | Here                | Reason                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------ | ---------------- | ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `stop`                                                                                                                   | all              | none                | A refusal with its reason is not a step.                                                                        |
+| `models`                                                                                                                 | seed             | none                | A setting of the user.                                                                                          |
+| `project`                                                                                                                | seed             | `detect`, `confirm` | What the two steps of `setup` do: read what the repository says, then have the owner confirm and fill the rest. |
+| `argument`                                                                                                               | seed             | `intake`            | The field's word for taking in a request and deciding what it is.                                               |
+| `resume`                                                                                                                 | seed             | none                | It resumed nothing. `intake` reports the work in flight.                                                        |
+| `candidates`                                                                                                             | seed             | `backlog`           | The field's word for work that is not started.                                                                  |
+| `triage`                                                                                                                 | seed             | `triage`            | The field's word. It stays.                                                                                     |
+| `ask`                                                                                                                    | seed             | `select`            | The owner selects the work.                                                                                     |
+| `context`, `scouts`                                                                                                      | seed             | `research`          | The field's word for reading before a plan. `Context` is a type of the engine.                                  |
+| `shape`                                                                                                                  | seed             | `breakdown`         | The field's word for cutting work into pieces. "Shape" meant three things.                                      |
+| `challenge` (seed), `questions` (plan)                                                                                   | seed, plan       | `clarify`           | One name for one act in two stages: the field says clarification of requirements.                               |
+| `report`                                                                                                                 | seed             | `brief`             | It writes the brief.                                                                                            |
+| `unit`                                                                                                                   | plan, postmortem | none                | `start` lists the units that wait.                                                                              |
+| `write`                                                                                                                  | plan             | `draft`             | It writes plans whose status is `draft`.                                                                        |
+| `answers`                                                                                                                | plan             | none                | The program keeps a setting when it is answered. The rows for the first plan are part of `draft`.               |
+| `check` (plan), `checks` (build)                                                                                         | plan, build      | `verify`            | One name in both. "Checks" is also GitHub's word for the results of CI.                                         |
+| `answer` (plan), `how-it-works-answer`, `answer` (build)                                                                 | plan, build      | none                | `review` takes the reply, and the transition says how it ended.                                                 |
+| `redirect`                                                                                                               | plan, build      | `revise`            | It applies the changes that a review asked for.                                                                 |
+| `approve`                                                                                                                | plan             | none                | The program writes the status. The message is `report`.                                                         |
+| `work-items`                                                                                                             | build            | `queue`             | It lists the items of the run in landing order with where each stands, as the merge's `queue` does.             |
+| `merge-style`                                                                                                            | build, merge     | none                | A setting of the repository.                                                                                    |
+| `branch`, `commits`                                                                                                      | build            | `implement`         | It writes the code of the plan.                                                                                 |
+| `push`                                                                                                                   | build            | `open-pr`           | It opens the pull request.                                                                                      |
+| `how-it-works`, `review`                                                                                                 | build            | `review`            | One review per pull request. Its first part keeps the title "How it works".                                     |
+| `message` (build), `closing` (merge), `after` (postmortem), the "plan-stage message", the "closing lines"                | four stages      | `report`            | The stage reports to the owner. `summary` is taken on this branch by a thread's summary.                        |
+| `candidates`                                                                                                             | postmortem       | `collect`           | The reader collects candidate lessons.                                                                          |
+| `pick`                                                                                                                   | postmortem       | `select`            | The owner selects the lessons, as he selects the work in the seed.                                              |
+| `pulls`                                                                                                                  | merge            | `queue`             | The field says merge queue.                                                                                     |
+| `outside`                                                                                                                | merge            | none                | `land` finds the pull request merged and goes on.                                                               |
+| `release-lines`                                                                                                          | merge            | `backport`          | The field's word for bringing a merge to a release branch.                                                      |
+| `builds`                                                                                                                 | merge            | `trigger-ci`        | It makes sure the builds are started and watches nothing, so it is not the build's `ci`.                        |
+| `ticket`                                                                                                                 | merge            | `close-ticket`      | It closes the ticket. The plan's `tickets` creates them.                                                        |
+| `milestone`                                                                                                              | merge            | `close-milestone`   | It closes the milestone.                                                                                        |
+| `cleanup`                                                                                                                | merge            | `complete`          | It completes the work item: the status `merged`. It deleted nothing.                                            |
+| `after`                                                                                                                  | merge            | none                | It only routed. `complete` routes on from a step that has work.                                                 |
+| `worktree`                                                                                                               | merge            | `remove-worktree`   | It removes the worktree.                                                                                        |
+| `unit-completed`                                                                                                         | merge            | none                | An event of the program.                                                                                        |
+| `tickets`, `rules`, `review` (plan); `ci`, `rule-change` (build); `draft`, `record` (postmortem); `land`, `wait` (merge) | their stages     | unchanged           | Each says what its step does. `record` is the verb; the noun that meant two things is gone.                     |
+
+The templates, the files and the statuses:
+
+| The first katai                                                                                    | Here                              | Reason                                                                                             |
+| -------------------------------------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------- |
+| the template `handing`                                                                             | `delegate`                        | The field's word for giving work to another. It no longer sits beside a step `handover` per stage. |
+| `plan-shape.md`                                                                                    | `plan-format.md`                  | The form that a plan has. "Template" is the engine's word for a step's text.                       |
+| `facts.md`, `asked-once.md`, "value asked once", "workflow fact"                                   | the template `setting`; "setting" | One word, the one that this branch uses for what a user sets. A setting has a scope.               |
+| the seed report, `seed.md`                                                                         | the brief, `brief.md`             | The field's word for what tells the next person what to do and why.                                |
+| `<work-item>-how-it-works.md`                                                                      | `<work-item>-review.md`           | The review of a pull request is one document.                                                      |
+| `candidates.md`                                                                                    | `lesson-candidates.md`            | "Candidates" also meant candidate work in the seed.                                                |
+| `postmortem.md`, "the unit's record"                                                               | `lessons.md`, "the lessons"       | It holds lessons. "Record" also meant a decision record.                                           |
+| `checks/postmortem-draft.md`                                                                       | `checks/lessons-draft.md`         | It follows the file that it drafts.                                                                |
+| `asked.md`                                                                                         | `rule-changes.md`                 | It lists the rule changes that a unit asked for.                                                   |
+| `<work-item>-audit.md`                                                                             | `<work-item>-reconcile.md`        | What stays of that audit is the reconcile.                                                         |
+| "the step check", `check_steps.py`                                                                 | the linter, `katai lint`          | It is a linter.                                                                                    |
+| "the entry check" of a pull request                                                                | the readiness of a pull request   | It says whether the pull request is ready to land.                                                 |
+| `--reviewed`, `--kept`, `--kept-worktree`                                                          | none                              | The transition says it, and the program writes the status.                                         |
+| the statuses `seeded`, `planned`, `draft`, `approved`, `reviewed`, `merged`, `waiting`, `recorded` | unchanged                         | They are the states of the events on this branch.                                                  |
 
 ## Consequences
 
@@ -236,8 +428,6 @@ command. The stages on the web make those three changes later.
   steps.
 - The template engine itself allows a condition in a template. Only the
   test above keeps one out of a step text.
-- The placeholders of the first katai's texts have the template engine's
-  form, so a text is ported without a change to them.
 - The run's state, a call's options and a transition's values have one
   type, so a function that takes two of them, such as the one that returns
   the run state that a call sees, tells them apart only by the names of its
@@ -245,13 +435,17 @@ command. The stages on the web make those three changes later.
 - A transition has no guard of its own, so a reader who knows a step's
   guard finds the condition of a transition only in what its `values`
   returns.
-- The port of a stage is a definition written again in Rust and texts
-  moved. The first katai's tests print each step in each context and check
-  single phrases of it. The port takes over their contexts and prints each
-  step with the first katai's script for the first snapshot. The review of
-  that port reads each difference between that print and the new one.
+- A stage is a definition written in Rust and texts written from its
+  table in the stages document. No print of the first katai is compared
+  with the new one. That what the owner sees or answers stays rests on the
+  table of what is kept and on the review of each stage.
 - The record of the first katai that each stage shares nothing with another
-  ends for the code.
+  ends, for the code and for the texts.
+- The code differs from this record until the work item that changes the
+  step engine lands. The code says `open`, and an `open` always begins a
+  new run. A step has a flag for whether a call may name it, and no call
+  is held against the transitions of the run's current step. The value per
+  work item is in the test stage.
 - The program still trusts the session on how a step ended.
 - The compiler does not prove that a value of the run state is present at
   a step, so each read of a value handles the case of a missing one.
@@ -267,3 +461,51 @@ command. The stages on the web make those three changes later.
 - The worktree of a unit is named by the number of the unit's thread, as
   `unit-0041`, so two units never share a worktree, whatever they are
   called.
+- Four things happened in units of the first katai and belong to no
+  stage: a ticket of katai opened in the middle of a unit, an approval for
+  a whole session, a design deck inside a plan review, and a standing
+  preference that reached neither the local note nor a rule.
+- The design of the stages leaves these cases open (owner, 2026-12-19).
+  The work item that builds the step engine, or the one that builds the
+  stage, decides each:
+  - A run of `setup` that the owner typed alone, or that runs before the
+    seed made its unit, serves no unit. Where the event of each of its
+    steps is written is not designed.
+  - A seed that is started with nothing typed makes a unit, and its step
+    `intake` then ends, which leaves a unit with no brief.
+  - The retrospective's step `collect` reads the owner's remarks from the
+    unit's thread, which holds none before the stages ask on the web.
+  - Which transition a step offers where several labels hold. The stages
+    document says the first one in the cell, and it has the session pick
+    the transition of `review` from the owner's reply. The step engine
+    prints every transition that holds.
+  - A reply to the build's `review` that asks for a rule change leads to
+    `rule-change` and back to `review`, which takes the same reply again.
+    No step on that path writes `reviewed`.
+  - A unit with recorded lessons, every work item reviewed and one red
+    head meets what the build starts on and what the merge starts on. The
+    stages document says that it waits for the build. Which rule of the
+    pipeline's table decides that is not designed.
+  - Only the build's `report` writes the lessons as waiting. A session
+    that ends after the last approval and before `report` leaves a unit
+    that the build refuses and the merge takes, so its retrospective never
+    runs.
+  - After the owner chose no lesson at the retrospective's `select`, a new
+    `start` goes to `draft`, which has nothing to draft, and the lessons
+    stay waiting.
+  - A merge run that ends after `land` was printed and before the pull
+    request merged goes on after `land`. `complete` then writes `merged`
+    for a pull request that is not merged.
+  - A pull request that was merged outside the stages skips `backport`,
+    also where its work item has release lines.
+  - The seed's `intake` asks which skill is meant where the owner's words
+    name none, also where the repository holds that setting.
+- These names concern the stages and are not settled: "the frame"; "the
+  guide" for two things; the plan sections "Knowledge" and "Where";
+  "mark" beside "remark"; "finding", "row" and "stop" for one thing;
+  "reader" for a subagent and for a script; `Invoked:`; and "owner",
+  "user" and "person" for one human.
+- "Scope" names two things until the step engine's enum of that name is
+  renamed: the level at which a setting holds
+  ([0019](0019-a-setting-has-a-scope.md)), and how long a value of the run
+  state holds.
