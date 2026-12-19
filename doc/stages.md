@@ -297,10 +297,11 @@ wins: the work item, then the unit, then the repository, then the user.
 | unit       | `brief.md`                                   |
 | work item  | the header of its plan                       |
 
-Each stage declares the typed settings that it reads. `start` checks them
-and runs `setup` first where one is missing at every scope. A setting that
-a step only finds it needs in the middle of a stage is asked at that step,
-with the `setting` template. The table says which is which, in "asked at".
+Each stage declares the typed settings that it reads. `start` checks
+those that the table gives as asked at `setup`, and runs `setup` first
+where one of them is missing at every scope. A setting that a step only
+finds it needs in the middle of a stage is asked at that step, with the
+`setting` template, and `start` does not check it.
 
 | Setting                                                                             | Type                                              | Scopes                      | Asked at                                                                | Read by            |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------- | ------------------ |
