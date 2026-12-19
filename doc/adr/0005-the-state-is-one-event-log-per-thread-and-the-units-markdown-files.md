@@ -5,7 +5,7 @@ Date: 2026-12-08
 ## Context
 
 The first katai kept its state in files. Each unit had a numbered folder
-with its seed report, its plans and the files of its checks. The stage of a
+with its brief, its plans and the files of its checks. The stage of a
 unit was read from `Status:` lines at the top of those files, which the
 owner chose over reading it from which files exist (owner, 2026-12-07:
 "Status lines"). A session wrote most status lines by hand, and a script
@@ -78,12 +78,12 @@ startup) that applies events by reading and another that applies events
 What happened is an event, and the events are the truth. A text is a
 Markdown file. There is no database.
 
-| What                                                                                                                            | Who reads it                             | Home                                                                           |
-| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
-| A text that a session or a reader wrote: the seed report, a plan, "How it works", a message for the owner, a reader's answer    | a model or a person, as text             | a Markdown file in the folder of the unit or of the thread                     |
-| What happened: a step, a post, a reply with what the owner picked, a reply that was delivered or read, a state that was reached | the program, and a model or a person too | one line of the log of its thread, `events.jsonl` in the folder of that thread |
-| What the owner replied and remarked, as he would read it back                                                                   | a model or a person, as text             | a Markdown file beside the message, which the program writes from the event    |
-| Where everything stands now                                                                                                     | the program alone                        | the server's memory, which is built from the logs                              |
+| What                                                                                                                                 | Who reads it                             | Home                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | ------------------------------------------------------------------------------ |
+| A text that a session or a reader wrote: the brief, a plan, the review of a pull request, a message for the owner, a reader's answer | a model or a person, as text             | a Markdown file in the folder of the unit or of the thread                     |
+| What happened: a step, a post, a reply with what the owner picked, a reply that was delivered or read, a state that was reached      | the program, and a model or a person too | one line of the log of its thread, `events.jsonl` in the folder of that thread |
+| What the owner replied and remarked, as he would read it back                                                                        | a model or a person, as text             | a Markdown file beside the message, which the program writes from the event    |
+| Where everything stands now                                                                                                          | the program alone                        | the server's memory, which is built from the logs                              |
 
 One rule says where a thing goes. A fact of the workflow is an event in
 the log of what it belongs to. What someone wrote is a file at a path.
@@ -159,8 +159,8 @@ forgotten at a restart is in the server's memory alone.
   | In the log of             | Events                                                                                                                                                                                                                                                                                                                                                                        |
   | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | a thread                  | the thread was made; it got its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the idempotency key of its form, each answer, each comment and its anchors with their places |
-  | a thread, for delivery    | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, an `open`, the owner or a clear, or let go by its session for another thread                           |
-  | a thread that is a unit's | a run was opened, with its stage and its checkout; a step was given, with the options that the session reported in its call, the documents as they stood and whether its text held the frame; a run ended; a work item joined the unit, with its name and, where it has one, its ticket                                                                                       |
+  | a thread, for delivery    | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, a `start`, the owner or a clear, or let go by its session for another thread                           |
+  | a thread that is a unit's | a run was started, with its stage and its checkout; a step was given, with the options that the session reported in its call, the documents as they stood and whether its text held the frame; a run ended; a work item joined the unit, with its name and, where it has one, its ticket                                                                                      |
   | a thread that is a unit's | a unit or a work item reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                          |
   | the root log              | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                       |
 
@@ -210,7 +210,7 @@ forgotten at a restart is in the server's memory alone.
 - **An event has an id**, a UUID version 7, which the server makes from
   the event's time. The order of the events of one log is the order of
   its lines. Across logs only the time in the id orders, to the
-  millisecond. A run is named by the id of the event that opened it
+  millisecond. A run is named by the id of the event that started it
   (owner, 2026-12-11).
 - **A thread's number comes from what is on the disk, and an event, a
   message and a reply have an id.** The server is the only writer of a
@@ -360,11 +360,17 @@ forgotten at a restart is in the server's memory alone.
 
 ### The files
 
-- **What a session or a reader writes is a Markdown file.** The seed report,
-  the plans, "How it works", the candidates, the record of the postmortem,
-  the tasks and answers of the readers and the messages that a session
-  posts for the owner lie in the unit's folder, with the readers' files
-  in `checks/`. A unit keeps every file, and no stage deletes one.
+- **What a session or a reader writes is a Markdown file.** The brief, the
+  plans, the review of each pull request, the candidate lessons, the
+  lessons, the tasks and answers of the readers and the messages that a
+  session posts for the owner lie in the unit's folder, with the readers'
+  files in `checks/`. A unit keeps every file, and no stage deletes one.
+- **The unit's folder is open to every stage** (owner, 2026-12-18). A
+  stage has to write its required output and may write any other file
+  there. Every later stage may read and change every file, also one that
+  an earlier stage wrote. The program tracks every file of the folder and
+  no fixed list of names, and the event of a step's call says which stage
+  changed a file.
 - **A thread's folder is its number, for life.** It lies below the folder
   of its repository, as `<data>/repos/feed-518cce/threads/0041/`, and it
   is made with the thread and never moved or renamed. A unit is a thread,
@@ -402,7 +408,7 @@ forgotten at a restart is in the server's memory alone.
 - **The owner's reply to a message is also written as a Markdown file**
   into `messages/` of the thread's folder, beside the document as he saw
   it. The event holds the typed reply that the program acts on. The file
-  holds the same reply as text, for the postmortem's reader and for a
+  holds the same reply as text, for the retrospective's reader and for a
   search across units. The file is derived: the server writes it after the
   event, from the event and the message, with the same code that makes
   the text that is pushed to a session. At its start it writes the file
@@ -479,8 +485,10 @@ forgotten at a restart is in the server's memory alone.
   next call goes on from a pull request that reads as merged.
 - **What a user sets is a key of the settings file**
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)),
-  also what a stage asks for, such as the model of each subagent's role,
-  which the seed asks for once. The server writes the file, so a command
+  also a setting of the user that a stage reads, such as the model of
+  each subagent's role. A setting has a scope, and the settings file
+  holds the scope of the user
+  ([0019](0019-a-setting-has-a-scope.md)). The server writes the file, so a command
   in a sandbox can set a key.
 
 ### What the events say
@@ -488,8 +496,8 @@ forgotten at a restart is in the server's memory alone.
 - **The state of a work item is an event, and no line of its plan.** A work
   item is the piece of a unit that gets one plan, one branch and one pull
   request, and its ticket is its entry in the tracker (owner, 2026-12-17).
-  A work item is `draft`, `approved`, `reviewed` or `merged`, a seed report
-  `seeded` or `planned`, and a postmortem `waiting` or `recorded`, at the
+  A work item is `draft`, `approved`, `reviewed` or `merged`, a brief
+  `seeded` or `planned`, and the lessons `waiting` or `recorded`, at the
   same moments as before. The program writes the event when the step that
   earns the state is called, and it writes `approved` and `reviewed` only
   where, for the unit's run of that stage, the latest message of the review
@@ -504,25 +512,26 @@ forgotten at a restart is in the server's memory alone.
   its thread, which it has from its first command. Every command that a
   step prints names it by that number, `--unit 41`, so a session that
   holds two seeds reaches each, and so does a session that follows
-  another after a clear. An `open` that names no unit is what the
-  owner types. For the seed it makes a new thread and starts its run. For
+  another after a clear. A `start` that names no unit is what the
+  skill that the owner types runs. For the seed it makes a new thread and starts its run. For
   a later stage it finds the unit that waits for that stage, and where
   several wait, it prints them with the command of each. Where the
   checkout has an unfinished seed, the first step names it with the
-  command that takes it up, `katai step seed open --unit 41`. That
+  command that takes it up, `katai step seed start --unit 41`. That
   command binds the thread to the session that calls and prints the
   replies that wait in it
-  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). A
-  number reaches its unit for good. A run
-  that
-  is finished answers `open` with one line that says so and names the
-  stage that the unit is in. A call that names the step that the run is
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). A `start` that names a unit whose run of the stage is not finished
+  picks that run up and writes no event that starts a run
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+  A number reaches its unit for good. Where the stage cannot run for the
+  unit, `start` answers with a refusal: one line that gives the reason and
+  names the stage that the unit waits for, as record 0010 says. A call that names the step that the run is
   already at, with the same options, prints what the first call printed,
   with the frame where that held it, and writes no event. So a command
   whose answer was lost can be run again. The event of a step says that
   its text was given, and not that a session read it.
 - **A thread is bound to one session, and each change of that is an
-  event**, with its time and with what made it: a post, the open of a
+  event**, with its time and with what made it: a post, the start of a
   stage, the owner's assignment or a clear of the session that held it.
   So the web and the thread's own log can say
   who held a thread when
@@ -531,15 +540,16 @@ forgotten at a restart is in the server's memory alone.
   is its log, one line of text per event, in the order of its lines
   ([0009](0009-pages-are-rendered-on-the-server.md),
   [0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
-- **The record of the postmortem keeps its header for an analysis across
-  units.** The program writes the lines `Unit:`, `Repository:`, `Work items:`,
+- **The lessons keep their header for an analysis across units.** The
+  program writes the lines `Unit:`, `Repository:`, `Work items:`,
   `Seeded:`, `Plans approved:`, `Reviewed:` and `Recorded:` from its state
-  when the record is written, and the line `Messages:` with the file of
-  each message of the unit, where the first katai's record named the
+  when `lessons.md` is written, and the line `Messages:` with the file of
+  each message of the unit, where the first katai's lessons named the
   conversations of a review channel.
 - **A plan's header stays in the plan.** Its lines, such as `Branch:` and
-  `Merge style:`, are what the plan stage decided, and the session writes
-  them. One reader in the program checks them, where five scripts each read
+  `Base:`, are what the plan stage decided, and the session writes
+  them. The header holds the settings of the work item
+  ([0019](0019-a-setting-has-a-scope.md)). One reader in the program checks them, where five scripts each read
   their own set of keys.
 
 ## Rejected alternatives
@@ -715,7 +725,7 @@ forgotten at a restart is in the server's memory alone.
   user meets yet.
 - The folder of a unit holds its whole history: its documents, each
   version of them, the owner's replies as text, and the log of what
-  happened. A person, a session and the postmortem read it with any tool.
+  happened. A person, a session and the retrospective read it with any tool.
 - The form of an event is read by more than the program. A session that
   reads a log by itself depends on that form, and a release can change
   it. The skills name the commands that view a thread as the way to read
@@ -800,7 +810,7 @@ forgotten at a restart is in the server's memory alone.
   of each frame that tells a session to edit a status. The owner decided
   status lines one day before this record, against reading the stage from
   which files exist, and approved the exact header lines of the
-  postmortem's record. This record moves the states out of the files and
+  lessons. This record moves the states out of the files and
   renames one of those lines. Asked, he picked the program as the home of
   the state (owner, 2026-12-08).
 - The folders of threads are numbers. Someone who lists a repository's
@@ -810,7 +820,7 @@ forgotten at a restart is in the server's memory alone.
 - Two seeds in one checkout each have a thread and a run of their own,
   where the first katai's second seed overwrote the first one's run file.
 - A Codex session that was cleared in the middle of a seed has a new id
-  that the program cannot tie to the old one. Its `open` starts a new run
+  that the program cannot tie to the old one. Its `start` begins a new run
   and names the unfinished one, and the session takes that up by the
   command that the step prints. Any session of that checkout gets the same
   command, and the thread goes to the one that runs it.
