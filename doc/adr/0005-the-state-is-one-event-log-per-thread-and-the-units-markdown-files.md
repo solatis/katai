@@ -371,9 +371,10 @@ forgotten at a restart is in the server's memory alone.
   file there. Every later stage may read every file and change every
   document, also one that an earlier stage wrote. A posted message, a kept
   version and the log are not changed. The program tracks every document
-  of the folder and no fixed list of names. The events say which stage
-  changed a document: where a document differs between the events of two
-  calls, the stage of the earlier call changed it.
+  of the folder and no fixed list of names. The events say in which
+  stage a document changed: the event of each call of a step names every
+  document as it stood, so a document that differs between two such events
+  changed after the earlier call.
 - **A thread's folder is its number, for life.** It lies below the folder
   of its repository, as `<data>/repos/feed-518cce/threads/0041/`, and it
   is made with the thread and never moved or renamed. A unit is a thread,
@@ -491,8 +492,8 @@ forgotten at a restart is in the server's memory alone.
   also a setting of the user that a stage reads, such as the model of
   each subagent's role. A setting has one of four scopes, and the settings
   file holds the settings of the user's scope. Record
-  [0019](0019-a-setting-has-a-scope.md) says where a setting of the
-  repository, of a unit or of a work item lies. The server writes the file, so a command
+  [0019](0019-a-setting-has-a-scope.md) holds the other three scopes: the
+  repository, the unit and the work item. The server writes the file, so a command
   in a sandbox can set a key.
 
 ### What the events say
