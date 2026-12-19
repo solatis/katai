@@ -27,12 +27,14 @@ which only the seed read, or it was asked again and kept nowhere:
 - **A setting has a scope, and where two scopes give a value the narrower
   one wins**: the work item, then the unit, then the repository, then the
   user (owner, 2026-12-18).
-- **Each scope has one place.** The user's settings are in the user's
+- **Each scope has its place.** The user's settings are in the user's
   settings file
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)), the
   repository's in the repository's settings and the local note, the unit's
   in `brief.md`, and the work item's in the header of its plan.
-- **Each stage declares the typed settings that it reads.** `start` checks
+- **Each stage declares the typed settings that it reads.** A typed
+  setting has a type for its value, such as a branch or one of a list of
+  words, which the table of the stages document gives. `start` checks
   those that are asked at `setup`, and runs the stage `setup` first where
   one of them is missing at every scope.
 - **A setting that a step finds it needs in the middle of a stage is asked
@@ -77,6 +79,7 @@ which only the seed read, or it was asked again and kept nowhere:
 - The local note stays where record
   [0014](0014-the-new-katai-is-built-beside-the-old-one.md) has it, in the
   repository's folder of the data folder.
-- A stage reads a setting only where it declared it. A stage that needs a
-  value of the repository in a step that nobody foresaw asks it there and
-  keeps it.
+- A stage reads only the settings that it declared, and those include the
+  ones that a step of it asks. A step that needs a value of the repository
+  which no stage declared asks the owner for it there, and the answer is
+  kept at the scope of the repository.
