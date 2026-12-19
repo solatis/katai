@@ -10,17 +10,19 @@ thread are those of `overview.md`, "The words", which also says how katai
 asks the owner on the web. The stages are those of the map below. This
 document adds these words:
 
-- **A run** is the calls that a session makes of the steps of one stage
-  for one unit, or in the merge for the units that the owner named.
+- **A run** is the series of calls of `katai step` that a session makes
+  for one stage and one unit. In the merge, one run covers every unit that
+  the owner named.
 - **The run state** is the values that a run keeps between its calls.
-- **The landing order** of a unit's work items is the order in which their
-  pull requests land. A work item whose branch is cut from the branch of
-  another one lands after it.
-- **The local note** is the note of a repository that `architecture.md`
-  names.
-- **The linter** is the command `katai lint`, which reads a plan, a
-  Markdown document or the comments of a change and reports each place
-  that breaks a rule of form.
+- **The landing order** of a unit's work items is the order in which the
+  brief lists them, and their pull requests land in that order. A work
+  item that needs the code of another one comes after it.
+- **The local note** is a repository's note of the facts of its workflow,
+  which the agent edits freely. `architecture.md` shows where it lies.
+- **The linter** is the command `katai lint`. It reads a plan, a Markdown
+  document or the comments of a change, and reports each place that breaks
+  a rule which a program can check, such as the form of a plan's sections
+  or the numbering of the steps in a comment.
 
 ## The map
 
@@ -44,20 +46,20 @@ seed --> plan --> build --> retrospective --> merge
 ```
 
 A stage ends by the transition "next stage". The program reads from the
-pipeline which stage that is and prints the one shared step (the step
-`handover`, below). No stage text names another stage. Where a text has to
-say which stage a unit waits for, the program fills it in from the table: a
-unit whose work items are all `reviewed` and one of whose heads is red
-waits for the build, and the merge says so for that pull request.
+pipeline which stage that is and prints `handover`, the one step that
+every stage shares (below). No stage text names another stage. Where a
+text has to say which stage a unit waits for, the program fills it in from
+the table. For example, a unit whose work items are all `reviewed` and one
+of whose heads is red waits for the build. The merge says so for that pull
+request.
 
 The owner types one of seven skills, one per stage and one more for the
 backlog: `katai-setup`, `katai-start`, `katai-start-next`, `katai-plan`,
 `katai-build`, `katai-retrospective` and `katai-merge`. Each runs
 `katai step <stage> start`. `katai-start-next` runs it with `--next yes`.
-The owner starts work with `katai-start`, which runs the stage `seed`: the
-stage is named for what it does, and the skill for what he does. From the
-seed on, each stage starts the next one by itself, so the owner types a
-later skill only to pick a unit up again.
+The owner starts work with `katai-start`, which runs the stage `seed`.
+From the seed on, each stage starts the next one by itself, so the owner
+types a later skill only to pick a unit up again.
 
 `start` is also the command word that begins a run of any stage, or picks
 it up. Only a session types it. It computes the first step from the status
@@ -75,12 +77,11 @@ of the unit, its files and its events:
 
 ## The contract of each stage
 
-In the tables: "reads" and "writes" name files of the unit's folder,
+In the tables, "reads" and "writes" name files of the unit's folder,
 statuses, settings, and git or GitHub. The program writes every status,
-when the step that earns it is called. No session writes one. Each call of
-a step also writes one event to the unit's log, with the run state after
-the step, and keeps a version of each file of the unit that changed. The
-tables do not repeat that.
+when the step that earns it is called. No session writes one. What else
+each call of a step does is in `architecture.md`, "One step, from the call
+to the print". The tables do not repeat that.
 
 The unit's folder is open to every stage. Each stage has to write its
 required output, which is its "Output" below. Beyond that a stage may
@@ -91,7 +92,7 @@ changed it. So the "reads" and "writes" of the tables are what a step
 needs, and they forbid nothing.
 
 The frame of a stage is printed once per run. It has two parts: one that
-every stage shares, written once, and one of the stage.
+every stage shares, written once, and one that only that stage has.
 
 A transition is written as `label -> destination`. Where several labels
 of a step could hold, the first one in the cell that holds is the one
@@ -108,8 +109,9 @@ Two templates are shared by every stage and written once:
 
 Until the stages ask on the web, a step says "ask the owner" and "show
 this for review", and the session takes the transition that fits his
-answer. Nothing below depends on the web: `review` takes the reply in
-both.
+answer. Nothing below depends on the web, because `review` takes the
+owner's reply the same way whether it arrives on the web or in the
+session.
 
 ### setup
 
@@ -251,7 +253,8 @@ that is ready.
 
 ### The handover
 
-One step, defined once and used at each of the four boundaries. All four
+The handover is one step, defined once and used at each of the four
+boundaries. All four
 start a fresh session where the agent can hand over.
 
 | Step       | Does                                                                                                                                                                                                                   | Reads            | Writes                                                | Asks the owner | Transitions                                       |
@@ -259,9 +262,9 @@ start a fresh session where the agent can hand over.
 | `handover` | Has the session write a handover note for the next session: what it learned that no file of the unit holds. It then starts the next stage, in a fresh session where the agent can hand over, and else in the same one. | the unit's files | the handover note; the thread goes to the new session | nothing        | none: the text ends with the next stage's `start` |
 
 The next session reads the handover note as its first prompt. What only
-one boundary needs is done in the last step of the stage before it: the
-seed completes the brief in `brief`, and the build's `report` names where
-the reviews of the unit are.
+one boundary needs is done in the last step of the stage before it. The
+seed completes the brief in `brief`. The build's `report` names where the
+reviews of the unit are.
 
 ## The questions to the owner
 
