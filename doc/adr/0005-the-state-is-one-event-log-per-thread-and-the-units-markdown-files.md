@@ -366,11 +366,14 @@ forgotten at a restart is in the server's memory alone.
   session posts for the owner lie in the unit's folder, with the readers'
   files in `checks/`. A unit keeps every file, and no stage deletes one.
 - **The unit's folder is open to every stage** (owner, 2026-12-18). A
-  stage has to write its required output and may write any other file
-  there. Every later stage may read and change every file, also one that
-  an earlier stage wrote. The program tracks every file of the folder and
-  no fixed list of names, and the event of a step's call says which stage
-  changed a file.
+  stage has to write its required output, which the stages document gives
+  as its "Output" ([stages.md](../stages.md)), and may write any other
+  file there. Every later stage may read every file and change every
+  document, also one that an earlier stage wrote. A posted message, a kept
+  version and the log are not changed. The program tracks every document
+  of the folder and no fixed list of names. The events say which stage
+  changed a document: where a document differs between the events of two
+  calls, the stage of the earlier call changed it.
 - **A thread's folder is its number, for life.** It lies below the folder
   of its repository, as `<data>/repos/feed-518cce/threads/0041/`, and it
   is made with the thread and never moved or renamed. A unit is a thread,
@@ -486,9 +489,10 @@ forgotten at a restart is in the server's memory alone.
 - **What a user sets is a key of the settings file**
   ([0007](0007-one-server-per-user-is-started-by-the-user.md)),
   also a setting of the user that a stage reads, such as the model of
-  each subagent's role. A setting has a scope, and the settings file
-  holds the scope of the user
-  ([0019](0019-a-setting-has-a-scope.md)). The server writes the file, so a command
+  each subagent's role. A setting has one of four scopes, and the settings
+  file holds the settings of the user's scope. Record
+  [0019](0019-a-setting-has-a-scope.md) says where a setting of the
+  repository, of a unit or of a work item lies. The server writes the file, so a command
   in a sandbox can set a key.
 
 ### What the events say
@@ -497,8 +501,8 @@ forgotten at a restart is in the server's memory alone.
   item is the piece of a unit that gets one plan, one branch and one pull
   request, and its ticket is its entry in the tracker (owner, 2026-12-17).
   A work item is `draft`, `approved`, `reviewed` or `merged`, a brief
-  `seeded` or `planned`, and the lessons `waiting` or `recorded`, at the
-  same moments as before. The program writes the event when the step that
+  `seeded` or `planned`, and the lessons `waiting` or `recorded`, each
+  at the step that the stages document names ([stages.md](../stages.md)). The program writes the event when the step that
   earns the state is called. Once the stages ask on the web
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
   it writes `approved` and `reviewed` only
@@ -813,7 +817,7 @@ forgotten at a restart is in the server's memory alone.
   status lines one day before this record, against reading the stage from
   which files exist, and approved the exact header lines of the
   lessons. This record moves the states out of the files and
-  renames one of those lines. Asked, he picked the program as the home of
+  renames one of those lines, `Review channel:`, to `Messages:`. Asked, he picked the program as the home of
   the state (owner, 2026-12-08).
 - The folders of threads are numbers. Someone who lists a repository's
   folder sees numbers, and `katai thread list` says which number is which
