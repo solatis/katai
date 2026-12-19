@@ -80,5 +80,6 @@ which only the seed read, or it was asked again and kept nowhere:
   [0014](0014-the-new-katai-is-built-beside-the-old-one.md) has it, in the
   repository's folder of the data folder.
 - A stage reads only the settings that it declared, and those include the
-  ones that a step of it asks. So a setting that nobody foresaw needs a
-  change of the stage's definition before a step can ask for it.
+  ones that a step of it asks. A setting that is not asked at `setup` is
+  asked at the step that needs it, so the owner meets such a question in
+  the middle of a stage.
