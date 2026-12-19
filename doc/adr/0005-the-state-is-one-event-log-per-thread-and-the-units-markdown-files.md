@@ -372,7 +372,7 @@ forgotten at a restart is in the server's memory alone.
   document, also one that an earlier stage wrote. A posted message, a kept
   version and the log are not changed. The program tracks every document
   of the folder and no fixed list of names. The events say in which
-  stage a document changed: the event of each call of a step names every
+  stage a document changed. The event of each call of a step names every
   document as it stood, so a document that differs between two such events
   changed after the earlier call.
 - **A thread's folder is its number, for life.** It lies below the folder
@@ -493,8 +493,8 @@ forgotten at a restart is in the server's memory alone.
   each subagent's role. A setting has one of four scopes, and the settings
   file holds the settings of the user's scope. Record
   [0019](0019-a-setting-has-a-scope.md) holds the other three scopes: the
-  repository, the unit and the work item. The server writes the file, so a command
-  in a sandbox can set a key.
+  repository, the unit and the work item. The server writes the file, so a
+  command in a sandbox can set a key.
 
 ### What the events say
 
@@ -503,8 +503,9 @@ forgotten at a restart is in the server's memory alone.
   request, and its ticket is its entry in the tracker (owner, 2026-12-17).
   A work item is `draft`, `approved`, `reviewed` or `merged`, a brief
   `seeded` or `planned`, and the lessons `waiting` or `recorded`, each
-  at the step that the stages document names ([stages.md](../stages.md)). The program writes the event when the step that
-  earns the state is called. Once the stages ask on the web
+  at the step that the stages document names ([stages.md](../stages.md)).
+  The program writes the event when the step that earns the state is
+  called. Once the stages ask on the web
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
   it writes `approved` and `reviewed` only
   where, for the unit's run of that stage, the latest message of the review
@@ -520,7 +521,8 @@ forgotten at a restart is in the server's memory alone.
   step prints names it by that number, `--unit 41`, so a session that
   holds two seeds reaches each, and so does a session that follows
   another after a clear. A `start` that names no unit is what the
-  skill that the owner types runs. For the seed it makes a new thread and starts its run. For
+  skill that the owner types runs. For the seed it makes a new thread and
+  starts its run. For
   a later stage it finds the unit that waits for that stage, and where
   several wait, it prints them with the command of each. Where the
   checkout has an unfinished seed, the first step names it with the
@@ -532,7 +534,8 @@ forgotten at a restart is in the server's memory alone.
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
   A number reaches its unit for good. Where the stage cannot run for the
   unit, `start` answers with a refusal: one line that gives the reason and
-  names the stage that the unit waits for, as record 0010 says. A call that names the step that the run is
+  names the stage that the unit waits for, as record 0010 says. A call
+  that names the step that the run is
   already at, with the same options, prints what the first call printed,
   with the frame where that held it, and writes no event. So a command
   whose answer was lost can be run again. The event of a step says that
@@ -818,8 +821,8 @@ forgotten at a restart is in the server's memory alone.
   status lines one day before this record, against reading the stage from
   which files exist, and approved the exact header lines of the
   lessons. This record moves the states out of the files and
-  renames one of those lines, `Review channel:`, to `Messages:`. Asked, he picked the program as the home of
-  the state (owner, 2026-12-08).
+  renames one of those lines, `Review channel:`, to `Messages:`. Asked, he
+  picked the program as the home of the state (owner, 2026-12-08).
 - The folders of threads are numbers. Someone who lists a repository's
   folder sees numbers, and `katai thread list` says which number is which
   thread. Nothing in the storage rests on a link or on another feature of
