@@ -166,13 +166,14 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   call's options once they are parsed and of a transition's values (owner,
   2026-12-17). The step engine lays a transition's values
   and the options of a call of a step over the run's state. The options of
-  a call of `start` start the state of a new run. A stage declares each key
+  a call of `start` start the run state, of a new run or of a run that it
+  picks up. A stage declares each key
   once, with its name, its
   type and its scope, which is the run or the one step that the call names
   (owner, 2026-12-16). No step searches a text for a value of the run
   state.
-- **The build of the binary checks every text.** A text that names a value which its
-  step does not give, and a template that a stage's definition names and
+- **The build of the binary checks every text.** A text that names a value
+  which its step does not give, and a template that a stage's definition names and
   that has no file, stop the build, where the first katai found both by a
   test. A test still prints every step of every stage in each context, as
   the first katai's tests did. A context is what a step is printed for: the
@@ -296,13 +297,17 @@ this for review", as the bullet on parity says.
   of its own.
 - A step that is reached only through a skipped guard, and a template that
   is printed only above the first step of a run. Rejected with the design
-  (owner, 2026-12-18): the one such step went, and such a template belongs
-  in the frame.
+  (owner, 2026-12-18): the merge's `after` was the only such step, and
+  `complete` is also reached by a transition. Such a template belongs in
+  the frame.
 - A block of steps that runs once per work item. Tried in the design and
   failed: a revise goes back to CI, a restack sends the work items above
   back to CI and to a new review, and the merge lands what is ready in
   another order than the planned one.
-- A text per agent, or an agent named in a text. Rejected, as before.
+- A text per agent, or an agent named in a text. Rejected by the owner's
+  requirement 30 ([requirements.md](../requirements.md)), which the first
+  katai held too: no stage text names a coding agent, and no text exists
+  per agent.
 - The names of the steps as text, as the first katai had them, with a test
   that every step a transition leads to exists. Rejected by the owner: a
   typo then shows in a test and not in the build.
@@ -349,15 +354,15 @@ this for review", as the bullet on parity says.
 
 The stages and the commands:
 
-| The first katai                              | Here                                       | Reason                                                                                                                                                                                        |
-| -------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| the project seed (the seed's step `project`) | the stage `setup`, `katai-setup`           | The field's word for configuring something once. It is a stage of its own in the map of the stages document.                                                                                  |
-| `start` beside "the seed"                    | the stage `seed`; the skill `katai-start`  | The owner's choice. The stage is named for what it does. The skill is what he types to start work.                                                                                            |
-| `kt-start-next`                              | `katai-start-next`                         | The owner's choice. Its own skill, because what follows `katai-start` is read as a description of work.                                                                                       |
-| `postmortem`, `kt-postmortem`                | `retrospective`, `katai-retrospective`     | The owner's choice. The field's word for the look back at finished work. A postmortem follows a failure.                                                                                      |
-| `kt-plan`, `kt-build`, `kt-merge`            | `katai-plan`, `katai-build`, `katai-merge` | The stages keep their names. The prefix is that of this branch.                                                                                                                               |
-| `open`                                       | `start`                                    | The owner's choice. The word an engineer expects for the first call of a run. It means one act with the skill `katai-start`: to start. He starts work, and a session starts a run of a stage. |
-| `handover` (a step in four stages)           | `handover` (one step of the pipeline)      | The word stays for what it is: the session is handed over.                                                                                                                                    |
+| The first katai                              | Here                                         | Reason                                                                                                                                                                                        |
+| -------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the project seed (the seed's step `project`) | the stage `setup`, `katai-setup`             | The field's word for configuring something once. It is a stage of its own in the map of the stages document.                                                                                  |
+| `start` beside "the seed"                    | the stage `seed` and the skill `katai-start` | The owner's choice. The stage is named for what it does. The skill is what he types to start work.                                                                                            |
+| `kt-start-next`                              | `katai-start-next`                           | The owner's choice. Its own skill, because what follows `katai-start` is read as a description of work.                                                                                       |
+| `postmortem`, `kt-postmortem`                | `retrospective`, `katai-retrospective`       | The owner's choice. The field's word for the look back at finished work. A postmortem follows a failure.                                                                                      |
+| `kt-plan`, `kt-build`, `kt-merge`            | `katai-plan`, `katai-build`, `katai-merge`   | The stages keep their names. The prefix is that of this branch.                                                                                                                               |
+| `open`                                       | `start`                                      | The owner's choice. The word an engineer expects for the first call of a run. It means one act with the skill `katai-start`: to start. He starts work, and a session starts a run of a stage. |
+| `handover` (a step in four stages)           | `handover` (one step of the pipeline)        | The word stays for what it is: the session is handed over.                                                                                                                                    |
 
 The steps:
 
@@ -400,26 +405,26 @@ The steps:
 | `after`                                                                                                                  | merge            | none                | It only routed. `complete` routes on from a step that has work.                                                                                                          |
 | `worktree`                                                                                                               | merge            | `remove-worktree`   | It removes the worktree.                                                                                                                                                 |
 | `unit-completed`                                                                                                         | merge            | none                | An event of the program.                                                                                                                                                 |
-| `tickets`, `rules`, `review` (plan); `ci`, `rule-change` (build); `draft`, `record` (postmortem); `land`, `wait` (merge) | their stages     | unchanged           | Each says what its step does. `record` is the verb; the noun that meant two things is gone.                                                                              |
+| `tickets`, `rules`, `review` (plan); `ci`, `rule-change` (build); `draft`, `record` (postmortem); `land`, `wait` (merge) | their stages     | unchanged           | Each says what its step does. `record` is the verb. The noun "record", which meant two things, is gone.                                                                  |
 
 The templates, the files and the statuses:
 
-| The first katai                                                                                    | Here                              | Reason                                                                                                                                         |
-| -------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| the template `handing`                                                                             | `delegate`                        | The field's word for giving work to another. It no longer sits beside a step `handover` per stage.                                             |
-| `plan-shape.md`                                                                                    | `plan-format.md`                  | The form that a plan has. "Template" is the engine's word for a step's text.                                                                   |
-| `facts.md`, `asked-once.md`, "value asked once", "workflow fact"                                   | the template `setting`; "setting" | One word, the one that this branch uses for what a user sets. A setting has a scope.                                                           |
-| the seed report, `seed.md`                                                                         | the brief, `brief.md`             | The field's word for what tells the next person what to do and why.                                                                            |
-| `<work-item>-how-it-works.md`                                                                      | `<work-item>-review.md`           | The review of a pull request is one document.                                                                                                  |
-| `candidates.md`                                                                                    | `lesson-candidates.md`            | "Candidates" also meant candidate work in the seed.                                                                                            |
-| `postmortem.md`, "the unit's record"                                                               | `lessons.md`, "the lessons"       | It holds lessons. "Record" also meant a decision record.                                                                                       |
-| `checks/postmortem-draft.md`                                                                       | `checks/lessons-draft.md`         | It follows the file that it drafts.                                                                                                            |
-| `asked.md`                                                                                         | `rule-changes.md`                 | It lists the rule changes that a unit asked for.                                                                                               |
-| `<work-item>-audit.md`                                                                             | `<work-item>-reconcile.md`        | What stays of that audit is the reconcile.                                                                                                     |
-| "the step check", `check_steps.py`                                                                 | the linter, `katai lint`          | It is a linter.                                                                                                                                |
-| "the entry check" of a pull request                                                                | the readiness of a pull request   | It says whether the pull request is ready to land.                                                                                             |
-| `--reviewed`, `--kept`, `--kept-worktree`                                                          | none                              | The transition says it, and the program writes the status.                                                                                     |
-| the statuses `seeded`, `planned`, `draft`, `approved`, `reviewed`, `merged`, `waiting`, `recorded` | unchanged                         | They are the states that an event records on this branch ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)). |
+| The first katai                                                                                    | Here                                          | Reason                                                                                                                                         |
+| -------------------------------------------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| the template `handing`                                                                             | `delegate`                                    | The field's word for giving work to another. It no longer sits beside a step `handover` per stage.                                             |
+| `plan-shape.md`                                                                                    | `plan-format.md`                              | The form that a plan has. "Template" is the engine's word for a step's text.                                                                   |
+| `facts.md`, `asked-once.md`, "value asked once", "workflow fact"                                   | the template `setting` and the word "setting" | One word, the one that this branch uses for what a user sets. A setting has a scope.                                                           |
+| the seed report, `seed.md`                                                                         | the brief, `brief.md`                         | The field's word for what tells the next person what to do and why.                                                                            |
+| `<work-item>-how-it-works.md`                                                                      | `<work-item>-review.md`                       | The review of a pull request is one document.                                                                                                  |
+| `candidates.md`                                                                                    | `lesson-candidates.md`                        | "Candidates" also meant candidate work in the seed.                                                                                            |
+| `postmortem.md`, "the unit's record"                                                               | `lessons.md`, "the lessons"                   | It holds lessons. "Record" also meant a decision record.                                                                                       |
+| `checks/postmortem-draft.md`                                                                       | `checks/lessons-draft.md`                     | It follows the file that it drafts.                                                                                                            |
+| `asked.md`                                                                                         | `rule-changes.md`                             | It lists the rule changes that a unit asked for.                                                                                               |
+| `<work-item>-audit.md`                                                                             | `<work-item>-reconcile.md`                    | What stays of that audit is the reconcile.                                                                                                     |
+| "the step check", `check_steps.py`                                                                 | the linter, `katai lint`                      | It is a linter.                                                                                                                                |
+| "the entry check" of a pull request                                                                | the readiness of a pull request               | It says whether the pull request is ready to land.                                                                                             |
+| `--reviewed`, `--kept`, `--kept-worktree`                                                          | none                                          | The transition says it, and the program writes the status.                                                                                     |
+| the statuses `seeded`, `planned`, `draft`, `approved`, `reviewed`, `merged`, `waiting`, `recorded` | unchanged                                     | They are the states that an event records on this branch ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)). |
 
 ## Consequences
 
@@ -441,10 +446,10 @@ The templates, the files and the statuses:
   returns.
 - A stage is a definition written in Rust and texts written from its
   table in the stages document. No print of the first katai is compared
-  with the new one. That what the owner sees or answers stays rests on the
-  table of what is kept and on the review of each stage.
-- The record of the first katai that each stage shares nothing with another
-  ends, for the code and for the texts.
+  with the new one. The table of what is kept and the review of each stage
+  are then the only check that what the owner sees or answers stays.
+- The first katai's record that says that no stage shares anything with
+  another does not hold on this branch, for the code or for the texts.
 - The code differs from this record until the work item that changes the
   step engine lands. The code says `open`, and an `open` always begins a
   new run. A step has a flag for whether a call may name it, and no call
@@ -472,9 +477,10 @@ The templates, the files and the statuses:
   stage: a ticket of katai opened in the middle of a unit, an approval for
   a whole session, a design deck inside a plan review, and a standing
   preference that reached neither the local note nor a rule.
-- The design of the stages leaves these cases open (owner, 2026-12-19).
-  The work item that builds the step engine, or the one that builds the
-  stage, decides each:
+- The design of the stages leaves these cases open. The checks of the
+  plans found the first three, and the owner had the others listed as open
+  (owner, 2026-12-19). The work item that builds the step engine, or the
+  one that builds the stage, decides each:
   - A run of `setup` that the owner typed alone, or that runs before the
     seed made its unit, serves no unit. Where the event of each of its
     steps is written is not designed.
@@ -508,11 +514,15 @@ The templates, the files and the statuses:
     also where its work item has release lines.
   - The seed's `intake` asks which skill is meant where the owner's words
     name none, also where the repository holds that setting.
-- These names concern the stages and are not settled: "the frame"; "the
-  guide" for two things; the plan sections "Knowledge" and "Where";
-  "mark" beside "remark"; "finding", "row" and "stop" for one thing;
-  "reader" for a subagent and for a script; `Invoked:`; and "owner",
-  "user" and "person" for one human.
+- These names concern the stages and are not settled:
+  - "the frame"
+  - "the guide" for two things
+  - the plan sections "Knowledge" and "Where"
+  - "mark" beside "remark"
+  - "finding", "row" and "stop" for one thing
+  - "reader" for a subagent and for a script
+  - `Invoked:`
+  - "owner", "user" and "person" for one human
 - "Scope" names two things until the step engine's enum of that name is
   renamed: the level at which a setting holds
   ([0019](0019-a-setting-has-a-scope.md)), and how long a value of the run
