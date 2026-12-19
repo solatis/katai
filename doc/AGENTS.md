@@ -16,6 +16,7 @@ stages document say how katai is. A record says why, and what was
 rejected. Where the architecture needs a reason, it links the record and
 does not repeat it.
 
-`architecture.md` and `stages.md` describe the program as this branch
-intends it. The root `AGENTS.md` says when a part's row in its layout
-turns from planned to here.
+`architecture.md` and `stages.md` describe the program that this branch is
+building, including the parts that it has not built yet. The layout of the
+root `AGENTS.md` marks such a part planned, and that file says when the
+part's row turns from planned to here.
