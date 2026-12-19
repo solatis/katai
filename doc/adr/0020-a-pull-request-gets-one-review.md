@@ -1,0 +1,41 @@
+# 0020. A pull request gets one review with one approval, and its first part says how the change works
+
+Date: 2026-12-18
+
+## Context
+
+In the first katai the build showed the owner two messages per pull
+request. The first, "How it works", followed one input through the new
+code. After the owner had approved it, the second showed the diff, and
+the owner approved that too.
+
+The approval of "How it works" passed with no remark in 81% of 27 rounds.
+
+## Decision
+
+- **The build shows one review of a pull request in one message**: how the
+  change works, then the diff in chapters. The owner gives one approval
+  (owner, 2026-12-18).
+- **The first part keeps the title "How it works".**
+- **That part gets one cold read before the message is shown.** In 18 runs
+  such a read found 11 statements that the code contradicts and 65 that no
+  snippet bears out. Record
+  [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md) holds
+  the measurement.
+- **The review of a work item is one document**,
+  `<work-item>-review.md` in the unit's folder. The answer of its cold
+  read is `checks/<work-item>-review-read.md`.
+- **An approval with remarks needs no second review.** The build applies
+  the remarks. Where the owner asked for changes, the review is shown
+  again.
+
+## Rejected alternatives
+
+- **Two messages with two approvals**, the explanation first and the diff
+  after its approval, as the first katai had it. Rejected by the owner
+  with the design of the stages (owner, 2026-12-18): 20 review messages
+  become 12 in the four units that the design replayed.
+
+## Consequences
+
+- The one review costs rework in 2 units of 13.
