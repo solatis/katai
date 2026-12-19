@@ -17,7 +17,7 @@ not exist yet.
 
 | Path                  | What it holds                                                                                                                                                                                                                                                                                                  | State   |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `doc/`                | The overview, the architecture, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                                                                                                                                | here    |
+| `doc/`                | The overview, the architecture, the stages, the requirements and the decision records. `doc/AGENTS.md` says what each holds                                                                                                                                                                                    | here    |
 | `Cargo.toml`          | The Cargo workspace: its members, the fields that every crate shares, and the lints                                                                                                                                                                                                                            | here    |
 | `Cargo.lock`          | The exact version of every dependency, which each command that builds reads with `--locked`                                                                                                                                                                                                                    | here    |
 | `rust-toolchain.toml` | The Rust version, which rustup installs for every command in the workspace                                                                                                                                                                                                                                     | here    |
@@ -50,6 +50,8 @@ not exist yet.
   above where the file lies at the root.
 - What a part of the program is and how it talks to the others is in
   `doc/architecture.md`.
+- Which stages there are, what each step does, reads, writes and asks, and
+  where each question to the owner is asked is in `doc/stages.md`.
 - What the owner requires is a line of `doc/requirements.md`.
 - A rule that a stage follows lives in the texts of that stage, in
   `stages/<stage>/`, or in a rule file of the standards.
