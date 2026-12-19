@@ -33,8 +33,8 @@ table below.
 - **From scratch**: its subject is a rule of a stage or of the standards,
   which no record of this branch decides yet, or of which a record decides
   only the part that the row names. Where the subject, or the rest of it,
-  still applies when its stage is built on this branch, the work item that builds
-  the stage writes a record for it from scratch: it asks what the decision
+  still applies when its stage is built on this branch, the work item that
+  builds the stage writes a record for it from scratch: it asks what the decision
   is in the new katai, with the old record as one source, and takes over no
   sentence unexamined. Where the subject no longer applies, no record is
   written, and this table says so then. That the work item of the stage
