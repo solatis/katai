@@ -499,7 +499,9 @@ forgotten at a restart is in the server's memory alone.
   A work item is `draft`, `approved`, `reviewed` or `merged`, a brief
   `seeded` or `planned`, and the lessons `waiting` or `recorded`, at the
   same moments as before. The program writes the event when the step that
-  earns the state is called, and it writes `approved` and `reviewed` only
+  earns the state is called. Once the stages ask on the web
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
+  it writes `approved` and `reviewed` only
   where, for the unit's run of that stage, the latest message of the review
   that the step asked for holds the owner's approval
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). No session
