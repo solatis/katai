@@ -103,7 +103,8 @@ Three checks of the first katai go:
 - **The gate of the merge on the audit's file.** It moves into the build
   with the reconcile, where the rows are closed before the review.
 
-The two checks that go take 5.3 to 8.7 minutes off the median build pass
+The second cold read and the audit of the wording, which are the two that
+ran as readers, take 5.3 to 8.7 minutes off the median build pass
 of 21.5 minutes per work item, less the time of the reconcile that stays.
 
 Six options were tried and failed:
