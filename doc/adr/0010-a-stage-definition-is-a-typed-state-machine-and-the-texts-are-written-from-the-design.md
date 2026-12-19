@@ -151,7 +151,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
 - "The stage that was started" is the destination of the last step of
   `setup`. It leads back to the `start` that led to `setup`.
 - A stage declares the typed settings that it reads, and `start` runs
-  `setup` first where one is missing
+  `setup` first where one that is asked at `setup` is missing
   ([0019](0019-a-setting-has-a-scope.md)).
 - A value of the run state per work item is a shape of the engine, because
   the build and the merge both need it.
