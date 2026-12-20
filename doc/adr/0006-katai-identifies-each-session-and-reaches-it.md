@@ -147,9 +147,10 @@ Then run: katai step plan start --unit 41
 - **In the thread of a unit the text ends with one line, the command that
   resumes the unit**: `katai step <stage> start --unit <number>`. The
   stage is the one that the unit is in when the text is leased, also where
-  the reply answers a message of an earlier stage or is the owner's own words. A unit with no
-  run in flight gets no such line. The command prints the step that the
-  run is at, and it prints the stage's frame first where the program
+  the reply answers a message of an earlier stage or is the owner's own
+  words. A unit with no run in flight gets no such line. The command
+  prints the step that the run is at, and it prints the stage's frame
+  first where the program
   cannot tell that this conversation still holds it: for a session that is
   new to the run, after a compaction that the adapter reported, and each
   time for a session of an agent whose adapter reports no compaction,
