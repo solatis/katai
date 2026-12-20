@@ -5,8 +5,8 @@ Date: 2026-12-08
 ## Context
 
 katai is a staged workflow for coding agents: setup, seed, plan, build,
-retrospective and merge. Its first form was stage texts, one Python step script per stage
-and an installer. A stage said "ask the owner" and "show this for review",
+retrospective and merge. Its first form was stage texts, one Python step script per stage but
+setup, which was a step of the seed, and an installer. A stage said "ask the owner" and "show this for review",
 and an outside tool that the owner's own configuration named did both. So
 katai decided neither how a question looks nor what the owner can answer nor
 what comes back. A session read the owner's reply as prose and judged
