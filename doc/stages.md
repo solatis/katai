@@ -39,14 +39,14 @@ pull request.
 The program holds this table once. It is the pipeline: the order of the
 stages, and for each status of a unit the stage that the unit waits for.
 
-| #   | Stage           | Purpose                                                                                          | Starts when                                                                                           | Hands to the next stage                                                               |
-| --- | --------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| 0   | `setup`         | Records the settings that the stages read: the repository's, once, and a user's that is missing. | A stage starts and a setting that it declares is missing. Or the owner types it.                      | The settings. It then goes back to the stage that was started.                        |
-| 1   | `seed`          | Turns the owner's words into work items whose open choices are settled.                          | The owner types `katai-start` with a piece of work, or `katai-start-next` for work from the backlog.  | The brief, `brief.md`, with the status `seeded`.                                      |
-| 2   | `plan`          | Writes one plan per work item, checks it, and gets the owner's approval.                         | The brief is `seeded`.                                                                                | One plan per work item with the status `approved`. The brief is `planned`.            |
-| 3   | `build`         | Builds each work item on its branch, opens its pull request, and gets the owner's review.        | Every work item is `approved` or `reviewed`, and one of them is not yet `reviewed` with a green head. | One pull request per work item, `reviewed`, with green CI. The lessons are `waiting`. |
-| 4   | `retrospective` | Records the lessons of the unit from the owner's remarks on its reviews.                         | The lessons are `waiting`, and every work item is `reviewed` with a green head.                       | `lessons.md` with the status `recorded`.                                              |
-| 5   | `merge`         | Lands each pull request, backports it, and closes its ticket.                                    | Every work item is `reviewed` or `merged`, one is not yet `merged`, and the lessons do not wait.      | Every work item is `merged`. Nothing follows.                                         |
+| #   | Stage           | Purpose                                                                                          | Starts when                                                                                                                               | Hands to the next stage                                                               |
+| --- | --------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| 0   | `setup`         | Records the settings that the stages read: the repository's, once, and a user's that is missing. | A stage starts and a setting that it declares is missing. Or the owner types it.                                                          | The settings. It then goes back to the stage that was started.                        |
+| 1   | `seed`          | Turns the owner's words into work items whose open choices are settled.                          | The owner types `katai-start` with a piece of work, or `katai-start-next` for work from the backlog.                                      | The brief, `brief.md`, with the status `seeded`.                                      |
+| 2   | `plan`          | Writes one plan per work item, checks it, and gets the owner's approval.                         | The brief is `seeded`.                                                                                                                    | One plan per work item with the status `approved`. The brief is `planned`.            |
+| 3   | `build`         | Builds each work item on its branch, opens its pull request, and gets the owner's review.        | Every work item is `approved` or `reviewed`, and one of them is not yet `reviewed` with a green head, or the lessons are not written yet. | One pull request per work item, `reviewed`, with green CI. The lessons are `waiting`. |
+| 4   | `retrospective` | Records the lessons of the unit from the owner's remarks on its reviews.                         | The lessons are `waiting`, and every work item is `reviewed` with a green head.                                                           | `lessons.md` with the status `recorded`.                                              |
+| 5   | `merge`         | Lands each pull request, backports it, and closes its ticket.                                    | Every work item is `reviewed` or `merged`, one is not yet `merged`, and the lessons are `recorded`.                                       | Every work item is `merged`. Nothing follows.                                         |
 
 ```
 setup (once per repository, and again where a setting is missing)
@@ -59,9 +59,12 @@ A stage ends by the transition "next stage". The program reads from the
 pipeline which stage that is and prints `handover`, the one step that
 every stage shares (below). No stage text names another stage. Where a
 text has to say which stage a unit waits for, the program fills it in from
-the table. For example, a unit whose work items are all `reviewed` and one
-of whose heads is red waits for the build. The merge says so for that pull
-request.
+the table. Where the conditions of two stages hold for a unit, it waits
+for the earlier one. For example, a unit whose work items are all
+`reviewed` and one of whose heads is red waits for the build. The merge
+says so for that pull request. A unit whose session ended before the
+build's `report` has no lessons yet, so it waits for the build, which
+writes them as `waiting`.
 
 The owner types one of seven skills, one per stage and one more for the
 backlog: `katai-setup`, `katai-start`, `katai-start-next`, `katai-plan`,
@@ -104,9 +107,10 @@ needs, and they forbid nothing.
 The frame of a stage is printed once per run. It has two parts: one that
 every stage shares, written once, and one that only that stage has.
 
-A transition is written as `label -> destination`. Where several labels
-of a step could hold, the first one in the cell that holds is the one
-offered. A step with a guard is skipped where the guard fails, and the run
+A transition is written as `label -> destination`. The program prints
+each transition of a step whose condition holds, in the order of the cell,
+and the session takes the first one that fits how the step ended. A step
+with a guard is skipped where the guard fails, and the run
 goes to the next step in the order of the table.
 
 Two templates are shared by every stage and written once:
@@ -136,16 +140,16 @@ session.
 
 ### seed
 
-| Step        | Does                                                                                                                                                                            | Reads                                                                                    | Writes                                                                                 | Asks the owner                                                                                                                                                                          | Transitions                                                                                                                                          |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `intake`    | Reads what the owner typed and decides what it names: a description, tickets, or work in flight. For work in flight, and with nothing typed, it reports where each unit stands. | the argument, the statuses of the units, GitHub                                          | run state: the kind of the unit, and the skill that his words name                     | whether his words name work in flight or new work, where they fit both; which skill, where his words name none or two; what to work on, where nothing is typed and nothing is in flight | `a description -> research`; `tickets -> research`; `work in flight and new tickets -> research`; `only work in flight, or nothing typed -> ends`    |
-| `backlog`   | Finds candidate work in the lowest open milestone, or in the open tickets. It closes a milestone that is met, as the setting says.                                              | GitHub milestones and tickets, the settings                                              | run state: the candidates and their source; a closed milestone                         | the order of the milestones, where no setting gives it; whether to close a met milestone, where the setting says to ask; what to work on, where it finds nothing                        | `the last open milestone was closed -> backlog`; `goals of a milestone -> research`; `tickets -> triage`; `nothing found, he named work -> research` |
-| `triage`    | Sizes the candidates and drops those that cannot start.                                                                                                                         | run state: the candidates; the code                                                      | run state                                                                              | nothing                                                                                                                                                                                 | `ready -> select`                                                                                                                                    |
-| `select`    | The owner chooses which candidates form the unit.                                                                                                                               | run state: the candidates                                                                | run state: the chosen work                                                             | which candidates form the unit                                                                                                                                                          | `goals chosen -> breakdown`; `tickets chosen -> research`; `the source was wrong -> backlog`                                                         |
-| `research`  | Loads what the unit rests on: the tickets, the code, and what subagents find where the session sends them.                                                                      | run state: the kind and the chosen work; tickets; the code; the settings; the local note | run state: what was loaded                                                             | the title and the ask of a ticket that cannot be read                                                                                                                                   | `loaded, for goals of a milestone -> triage`; `loaded -> breakdown`                                                                                  |
-| `breakdown` | Cuts the work into work items, each with its end state and the pieces of code that it meets.                                                                                    | run state: what was loaded                                                               | run state: the work items                                                              | nothing                                                                                                                                                                                 | `cut -> clarify`                                                                                                                                     |
-| `clarify`   | Puts each open choice to the owner, with what it costs and what it gives.                                                                                                       | run state: the work items                                                                | run state: the decisions and who settled each; a setting that he answers, at its scope | the design choices of the unit; a setting that the unit needs and that is missing                                                                                                       | `a new direction -> breakdown`; `settled -> brief`                                                                                                   |
-| `brief`     | Writes the brief.                                                                                                                                                               | run state                                                                                | `brief.md`, status `seeded`; the unit's folder                                         | nothing                                                                                                                                                                                 | `written -> next stage`                                                                                                                              |
+| Step        | Does                                                                                                                                                                            | Reads                                                                                    | Writes                                                                                 | Asks the owner                                                                                                                                                                                                         | Transitions                                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `intake`    | Reads what the owner typed and decides what it names: a description, tickets, or work in flight. For work in flight, and with nothing typed, it reports where each unit stands. | the argument, the statuses of the units, GitHub                                          | run state: the kind of the unit, and the skill that his words name                     | whether his words name work in flight or new work, where they fit both; which skill, where his words name two, or name none and no setting gives one; what to work on, where nothing is typed and nothing is in flight | `a description -> research`; `tickets -> research`; `work in flight and new tickets -> research`; `only work in flight, or nothing typed -> ends`    |
+| `backlog`   | Finds candidate work in the lowest open milestone, or in the open tickets. It closes a milestone that is met, as the setting says.                                              | GitHub milestones and tickets, the settings                                              | run state: the candidates and their source; a closed milestone                         | the order of the milestones, where no setting gives it; whether to close a met milestone, where the setting says to ask; what to work on, where it finds nothing                                                       | `the last open milestone was closed -> backlog`; `goals of a milestone -> research`; `tickets -> triage`; `nothing found, he named work -> research` |
+| `triage`    | Sizes the candidates and drops those that cannot start.                                                                                                                         | run state: the candidates; the code                                                      | run state                                                                              | nothing                                                                                                                                                                                                                | `ready -> select`                                                                                                                                    |
+| `select`    | The owner chooses which candidates form the unit.                                                                                                                               | run state: the candidates                                                                | run state: the chosen work                                                             | which candidates form the unit                                                                                                                                                                                         | `goals chosen -> breakdown`; `tickets chosen -> research`; `the source was wrong -> backlog`                                                         |
+| `research`  | Loads what the unit rests on: the tickets, the code, and what subagents find where the session sends them.                                                                      | run state: the kind and the chosen work; tickets; the code; the settings; the local note | run state: what was loaded                                                             | the title and the ask of a ticket that cannot be read                                                                                                                                                                  | `loaded, for goals of a milestone -> triage`; `loaded -> breakdown`                                                                                  |
+| `breakdown` | Cuts the work into work items, each with its end state and the pieces of code that it meets.                                                                                    | run state: what was loaded                                                               | run state: the work items                                                              | nothing                                                                                                                                                                                                                | `cut -> clarify`                                                                                                                                     |
+| `clarify`   | Puts each open choice to the owner, with what it costs and what it gives.                                                                                                       | run state: the work items                                                                | run state: the decisions and who settled each; a setting that he answers, at its scope | the design choices of the unit; a setting that the unit needs and that is missing                                                                                                                                      | `a new direction -> breakdown`; `settled -> brief`                                                                                                   |
+| `brief`     | Writes the brief.                                                                                                                                                               | run state                                                                                | `brief.md`, status `seeded`; the unit's folder                                         | nothing                                                                                                                                                                                                                | `written -> next stage`                                                                                                                              |
 
 - `backlog` is the first step where the owner typed `katai-start-next`.
 - Input: the owner's words, or the backlog.
@@ -209,6 +213,9 @@ request, in the same order.
   linter does.
 - A work item whose pull request is already merged counts as built and
   reviewed.
+- A reply that asks for a rule change leads to `rule-change` once. Back at
+  `review`, the program no longer offers that transition for the same
+  reply, and the session takes the reply's approval or its changes.
 
 ### retrospective
 
@@ -226,9 +233,13 @@ request, in the same order.
 - Handover: to `merge`.
 - The stage changes no rule. A chosen lesson waits in the unit's folder
   for a later session that improves the rules.
-- `start` picks the step from the files: `select` where the candidates
-  have no choice yet, `draft` where they have one, `record` where a draft
-  is saved. A unit whose lessons do not wait goes straight to the next
+- Until the stages ask on the web, the unit's thread holds no remark, and
+  the session gives the reader of `collect` the owner's remarks from where
+  it showed the reviews.
+- `start` picks the step from the files: `record` where the reader found
+  no candidate, where the owner chose none or where a draft is saved,
+  `select` where the candidates have no choice yet, and `draft` where he
+  chose some. A unit whose lessons do not wait goes straight to the next
   stage.
 
 ### merge
@@ -256,8 +267,12 @@ that is ready.
 - `complete` has no guard, so every work item reaches it, whichever of
   the steps before it are skipped. A work item is `merged` only there.
   Until then a pull request that GitHub shows as merged is landed, and its
-  work item is still in flight. A run that ended in between goes on after
-  the last step that the unit's events hold for that work item.
+  work item is still in flight. A run that ended in between is picked up
+  at the last step that the unit's events hold for that work item, and
+  that step is printed again, because the event of a step says that its
+  text was given and not that its work was done. `land` reads the pull
+  request again, so `complete` never writes `merged` for a pull request
+  that is still open.
 - The merge asks no question about a row of a check. Those are settled in
   the build
   ([0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
@@ -323,18 +338,18 @@ work item.
 
 ### Questions about a unit
 
-| Question                                                  | Step                       | Asked                                                        |
-| --------------------------------------------------------- | -------------------------- | ------------------------------------------------------------ |
-| whether the owner's words name work in flight or new work | seed `intake`              | once per run, where the words fit both                       |
-| which skill his words name                                | seed `intake`              | once per run, where they name none or two                    |
-| what to work on                                           | seed `intake` or `backlog` | once per run, where nothing is typed or nothing is found     |
-| which candidates form the unit                            | seed `select`              | once per unit                                                |
-| the title and the ask of a ticket that cannot be read     | seed `research`            | per ticket                                                   |
-| the design choices of the work                            | seed `clarify`             | once per unit, one question per choice                       |
-| what the planner is unsure of                             | plan `clarify`             | per unit, before the plans and after each pass of the checks |
-| the plan review                                           | plan `review`              | once per unit, and again after changes that he asked for     |
-| which lessons to keep                                     | retrospective `select`     | once per unit                                                |
-| which unit, where several wait and none is named          | `start` of a stage         | once per run                                                 |
+| Question                                                  | Step                       | Asked                                                                    |
+| --------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------ |
+| whether the owner's words name work in flight or new work | seed `intake`              | once per run, where the words fit both                                   |
+| which skill his words name                                | seed `intake`              | once per run, where they name two, or name none and no setting gives one |
+| what to work on                                           | seed `intake` or `backlog` | once per run, where nothing is typed or nothing is found                 |
+| which candidates form the unit                            | seed `select`              | once per unit                                                            |
+| the title and the ask of a ticket that cannot be read     | seed `research`            | per ticket                                                               |
+| the design choices of the work                            | seed `clarify`             | once per unit, one question per choice                                   |
+| what the planner is unsure of                             | plan `clarify`             | per unit, before the plans and after each pass of the checks             |
+| the plan review                                           | plan `review`              | once per unit, and again after changes that he asked for                 |
+| which lessons to keep                                     | retrospective `select`     | once per unit                                                            |
+| which unit, where several wait and none is named          | `start` of a stage         | once per run                                                             |
 
 ### Questions about a work item or a pull request
 
