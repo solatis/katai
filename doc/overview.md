@@ -51,8 +51,9 @@ katai is one program, `katai`.
    repository, the owner types the seed's skill with what the work is,
    such as `katai-start add paging to the feed`. A skill is typed as
    `/katai-start` in Claude Code and as `$katai-start` in Codex. Where a
-   setting that a stage needs before it starts is missing, as in a repository that katai
-   sees for the first time, the stage setup runs first. It reads what the
+   setting that a stage needs before it starts is missing, as in a
+   repository that katai sees for the first time, the stage setup runs
+   first. It reads what the
    repository says of its settings and asks the owner for the rest.
 2. **The seed reads and asks.** The session reads the repository and shapes
    the work into work items. Then it asks the owner each choice that the code
