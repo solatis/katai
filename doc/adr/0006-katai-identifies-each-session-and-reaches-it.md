@@ -468,8 +468,8 @@ replies in full, each with the path of its file.
 - Every milestone before the one on the agents works by views alone,
   because the push is not built yet.
 - `katai step <stage> start` is how a session takes up a run, so it binds
-  the thread of the unit, or of the run before a unit exists, to the
-  session that calls. The replies that wait come along with the thread,
+  the thread of the unit to the session that calls. A run that has no
+  unit yet has no thread, and its `start` binds none. The replies that wait come along with the thread,
   and the command prints each as new, which is the read by that session.
   As with a view, the command tells the server after the print. A
   command that is killed in between leaves the replies waiting for the
