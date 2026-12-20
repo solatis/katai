@@ -78,7 +78,9 @@ types a later skill only to pick a unit up again.
 it up. Only a session types it. It computes the first step from the status
 of the unit, its files and its events:
 
-- With no unit named, the seed starts a new unit. A later stage finds the
+- With no unit named, the seed starts a run, and makes the unit once it
+  has work. Until then, and in a run of `setup` that serves no unit, the
+  events go to the root log. A later stage finds the
   unit that waits for it. Where several wait, it lists them with the
   command of each, and the owner may name one, several or all.
 - Where the stage cannot run, it refuses with one line that gives the
