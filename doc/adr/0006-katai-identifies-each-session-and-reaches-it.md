@@ -468,12 +468,15 @@ replies in full, each with the path of its file.
   no reply.
 - Every milestone before the one on the agents works by views alone,
   because the push is not built yet.
-- `katai step <stage> start` is how a session takes up a run, so it binds
-  the thread of the unit to the session that calls. A run that has no
-  unit yet has no thread, so its `start` binds none, and the session keeps
-  the thread that it holds. The replies that wait come along with the
-  thread,
-  and the command prints each as new, which is the read by that session.
+- `katai step <stage> start` is how a session takes up a run, so a
+  `start` that begins or picks up a run binds the run's thread to the
+  session that calls. The thread that the session held is let go
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+  so typing `katai-start` in a session that waits on another unit leaves
+  that unit's replies waiting until a session takes it up. A `start` that
+  is refused, or that lists several waiting units, begins no run and binds
+  no thread, and the session keeps the thread that it holds. The replies
+  that wait come along with the thread, and the command prints each as new, which is the read by that session.
   As with a view, the command tells the server after the print. A
   command that is killed in between leaves the replies waiting for the
   session that now holds the thread. It also prints each reply that
