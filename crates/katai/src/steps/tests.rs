@@ -12,7 +12,7 @@ use super::{
     CallError, CommandOption, Context, Destination, Need, NextCommand, NextOption, OptionValue,
     Parameter, RunState, Source, Stage, StageDefinitionError, StateKey, StateValue, StepContent,
     StepDefinition, StepTransition, Target, ValueEnum, Visibility, call_state, content, first_step,
-    parse_call, parse_target, step_named,
+    params_of, parse_call, parse_target, step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 
@@ -24,6 +24,21 @@ fn slug() -> impl Strategy<Value = Slug> {
 /// Draws a choice.
 fn choice() -> impl Strategy<Value = Choice> {
     proptest::sample::select(Choice::ALL)
+}
+
+/// Draws the target of a call, `start` or a public step of the test stage,
+/// with the word that a call names it by.
+fn target() -> impl Strategy<Value = (Target<TestStage>, &'static str)> {
+    let steps = TestStage::STEPS
+        .iter()
+        .map(|s| (*s, TestStage::definition(*s)))
+        .filter(|(_, d)| d.visibility == Visibility::Public)
+        .map(|(s, d)| (Target::Step(s), d.name));
+    proptest::sample::select(
+        std::iter::once((Target::Start, "start"))
+            .chain(steps)
+            .collect::<Vec<_>>(),
+    )
 }
 
 /// Returns the options of a call, each a name and the text of its value.
@@ -100,19 +115,22 @@ proptest! {
     #[test]
     fn unknown_names_are_refused(
         name in "[a-z-]{1,20}",
+        (target, target_name) in target(),
         option in "[a-z-]{1,20}",
         value in ".*",
     ) {
         // `parse_target` takes `start` as the start of a run.
         prop_assume!(step_named::<TestStage>(&name).is_none() && name != "start");
-        prop_assume!(!TestStage::definition(TestStep::Work).params.iter().any(|p| p.key.name == option));
+        prop_assume!(!params_of(target).iter().any(|p| p.key.name == option));
         prop_assert_eq!(
             parse_target::<TestStage>(&name).unwrap_err(),
             CallError::UnknownStep { stage: "test", name: name.clone() }
         );
+        // The refusal names the target by the word that a call names it by,
+        // `start` or the step's name.
         prop_assert_eq!(
-            parse_call(WORK, &call(&[(&option, &value)])).unwrap_err(),
-            CallError::UnknownOption { target: "work", option: option.clone(), value: value.clone() }
+            parse_call(target, &call(&[(&option, &value)])).unwrap_err(),
+            CallError::UnknownOption { target: target_name, option: option.clone(), value: value.clone() }
         );
     }
 
@@ -145,13 +163,21 @@ proptest! {
 
 #[test]
 fn wrong_calls_are_refused() {
-    let cases: [(&str, Result<(), CallError>, CallError); 2] = [
+    let cases: [(&str, Result<(), CallError>, CallError); 3] = [
         (
             "an internal step by name",
             parse_target::<TestStage>("list").map(|_| ()),
             CallError::UnknownStep {
                 stage: "test",
                 name: "list".to_owned(),
+            },
+        ),
+        (
+            "open, the word of the first katai",
+            parse_target::<TestStage>("open").map(|_| ()),
+            CallError::UnknownStep {
+                stage: "test",
+                name: "open".to_owned(),
             },
         ),
         (
