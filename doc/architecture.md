@@ -210,7 +210,7 @@ A later stage's `start` finds the unit that waits for it, and where
 several wait, it lists them and begins no run. Where the `start` of a
 stage led to `setup`, `setup` runs in that stage's thread, and its last
 step leads back to that `start`. `katai-setup` typed alone makes a thread
-of its own, and its run ends there. The program archives the thread of a
+of its own, and its run stays in that thread. The program archives the thread of a
 run that ended without work: a seed without a brief, and `setup` typed
 alone. Such a run ends at its last step, or before it when its session
 starts or picks up another run.
@@ -241,7 +241,8 @@ starts or picks up another run.
    it appends one event to the log of the run's thread, with the run state
    that the run keeps after the step and each state that the step earned,
    and applies it to its state. A call of the step that the run is at
-   writes no event, and a call of the codebase analysis writes neither.
+   writes no event, and a call of the codebase analysis keeps no version
+   and writes no event.
 5. It puts the step's text together: the templates that the repository
    state, the run state and the session's capabilities call for, with the
    values filled in, and the command of each transition.
