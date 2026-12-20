@@ -146,8 +146,8 @@ Then run: katai step plan start --unit 41
   the reply is queued, so its last line fits where the unit stands then.
 - **In the thread of a unit the text ends with one line, the command that
   resumes the unit**: `katai step <stage> start --unit <number>`. The
-  stage is the one that the unit is in when the text is leased, also where the reply answers a
-  message of an earlier stage or is the owner's own words. A unit with no
+  stage is the one that the unit is in when the text is leased, also where
+  the reply answers a message of an earlier stage or is the owner's own words. A unit with no
   run in flight gets no such line. The command prints the step that the
   run is at, and it prints the stage's frame first where the program
   cannot tell that this conversation still holds it: for a session that is
@@ -597,8 +597,8 @@ take`. Rejected by the owner: "an agent can never take over a thread
   stage has said nothing to the owner yet. Rejected by the owner, who
   found it odd that a session starts a stage and does not own the thread:
   "to me it seems like they should be identical" (owner, 2026-12-08).
-- A `start` that hands the queued replies to the session that calls
-  and leaves the thread with another session, which this record had
+- A `start` that hands the queued replies to the calling session and
+  leaves the thread with another session, which this record had
   beside the rule that a reply goes to the holder and to no other.
   Rejected after a review of the design: the holder would miss a reply
   and get the next one, and the session that got the first would get
@@ -752,9 +752,7 @@ take`. Rejected by the owner: "an agent can never take over a thread
   this is an acceptable limitation", with the bound on a reply (owner,
   2026-12-08).
 - Two sessions that call steps of one run can cross, and the thread goes
-  back and forth between them with each post and each `start`. The view of
-  the unit names the session that holds the thread and the session that called the last
-  step.
+  back and forth between them with each post and each `start`.
 - Codex calls a conversation a thread. In this record "the thread of
   Codex" is that, and "a thread" alone is katai's.
 - Nothing proves an id. Whatever reaches the server can call as any
