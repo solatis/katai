@@ -110,8 +110,8 @@ proptest! {
         first in choice(),
         second in choice(),
         // `junk` holds no `,` or `=`, so each text built from it splits into
-        // the pairs the test means. Its one character outside a slug is
-        // then the only reason that `junk` is no slug and no choice.
+        // the pairs the test means. Its one character outside a slug makes
+        // sure that `junk` is neither a slug nor a word of a choice.
         junk in "[a-z0-9-]*[^a-z0-9,=-][a-z0-9-]*",
         assignments in proptest::collection::vec((slug(), "[a-z]{1,4}=[a-z]{1,4}"), 0..5),
     ) {
@@ -119,8 +119,8 @@ proptest! {
             .into_iter()
             .fold(PerWorkItem::default(), |m, (i, v)| m.with(i, v));
         prop_assert_eq!(PerWorkItem::parse(&choices.to_text()), Some(choices));
-        // The value of a step shown last is the name of a step, which has
-        // the form of a slug.
+        // `LAST_SHOWN` keeps the name of a step per work item, and a step's
+        // name has the form of a slug.
         let shown = shown
             .into_iter()
             .fold(PerWorkItem::default(), |m, (i, v)| m.with(i, v));
@@ -132,9 +132,7 @@ proptest! {
         prop_assert_eq!(Slug::parse(&junk), None);
         prop_assert_eq!(Slug::parse(""), None);
 
-        // Each text is refused whole. A work item given twice is refused as
-        // an option given twice is, and `junk` is neither a slug nor a word
-        // of a choice.
+        // Each text is refused whole.
         let w = work_item.as_str();
         let refused = [
             (
