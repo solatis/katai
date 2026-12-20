@@ -84,7 +84,8 @@ of the unit, its files and its events:
   keeps its thread, and the program archives it. `setup` typed alone
   makes a thread in the same way, which the program archives when its run
   ends, and a `setup` that another stage led to runs in that stage's
-  thread. A later stage finds the unit that waits for it. Where several
+  thread. A seed run without a brief, and a run of `setup` typed alone,
+  also end when their session starts or picks up another run. A later stage finds the unit that waits for it. Where several
   wait, it lists them with the command of each and begins no run. The
   owner may name one, several or all, and the session runs the `start` of
   each in turn, each a run of its own.
