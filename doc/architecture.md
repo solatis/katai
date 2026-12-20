@@ -215,9 +215,13 @@ owner typed `katai-setup` alone.
    calling session to `POST /api/v1/agent/step`.
 3. The server checks that a transition leads to the step and that each
    option has the type the step takes. Where the step earns a state, such as
-   `approved`, it checks what the state rests on, which is the owner's
-   decision on the latest message that the step's definition names, posted
-   for the unit's run of that stage. It also compares what that message showed
+   `approved`, and the stages ask on the web, it checks what the state
+   rests on, which is the owner's decision on the latest message that the
+   step's definition names, posted for the unit's run of that stage. Until
+   the stages ask on the web, no message is posted, and the session reports
+   the approval by the transition that it takes
+   ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+   It also compares what that message showed
    with what stands now, and the step names each difference.
 4. It keeps a version of each changed file of the unit. Then it appends
    one event to the unit's log, with the run state that the run keeps after
