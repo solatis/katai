@@ -478,7 +478,7 @@ replies in full, each with the path of its file.
   alone, that run ends instead and its thread is archived. A `start` that
   is refused, or that lists several waiting units, begins no run and binds
   no thread, and the session keeps the thread that it holds. The replies
-  that wait come along with the thread, and the command prints each as new, which is the read by that session.
+  that wait in the thread that a `start` binds come along with it, and the command prints each as new, which is the read by that session.
   As with a view, the command tells the server after the print. A
   command that is killed in between leaves the replies waiting for the
   session that now holds the thread. It also prints each reply that
