@@ -105,8 +105,8 @@ go to that session. It is the session that posted into the thread last,
 so a session that asks gets its answer. A session that starts a stage of a
 unit takes the unit's thread too. A session holds one thread at a time:
 when it takes another one, it lets go of the first, whose replies then
-wait. A seed that wrote no brief yet ends when its session starts other
-work, and its thread is archived. The owner can also give a thread
+wait. A seed that wrote no brief yet ends when its session starts another
+run of a stage, and its thread is archived. The owner can also give a thread
 to another session of the same repository, on the web. A session reads
 the threads of every repository and posts only into those of its own.
 
