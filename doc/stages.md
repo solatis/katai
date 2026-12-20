@@ -41,7 +41,7 @@ stages, and for each status of a unit the stage that the unit waits for.
 
 | #   | Stage           | Purpose                                                                                          | Starts when                                                                                                                               | Hands to the next stage                                                               |
 | --- | --------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| 0   | `setup`         | Records the settings that the stages read: the repository's, once, and a user's that is missing. | A stage starts and a setting that it declares is missing. Or the owner types it.                                                          | The settings. It then goes back to the stage that was started.                        |
+| 0   | `setup`         | Records the settings that the stages read: the repository's, once, and a user's that is missing. | A stage starts and a setting that is asked at `setup` is missing. Or the owner types it.                                                  | The settings. It then goes back to the stage that was started.                        |
 | 1   | `seed`          | Turns the owner's words into work items whose open choices are settled.                          | The owner types `katai-start` with a piece of work, or `katai-start-next` for work from the backlog.                                      | The brief, `brief.md`, with the status `seeded`.                                      |
 | 2   | `plan`          | Writes one plan per work item, checks it, and gets the owner's approval.                         | The brief is `seeded`.                                                                                                                    | One plan per work item with the status `approved`. The brief is `planned`.            |
 | 3   | `build`         | Builds each work item on its branch, opens its pull request, and gets the owner's review.        | Every work item is `approved` or `reviewed`, and one of them is not yet `reviewed` with a green head, or the lessons are not written yet. | One pull request per work item, `reviewed`, with green CI. The lessons are `waiting`. |
@@ -83,7 +83,7 @@ of the unit, its files and its events:
   command of each, and the owner may name one, several or all.
 - Where the stage cannot run, it refuses with one line that gives the
   reason and the stage that the unit waits for. A refusal is not a step.
-- Where a setting that the stage declares is missing, it runs `setup`
+- Where a setting that is asked at `setup` is missing, it runs `setup`
   first.
 - Where a review of the run waits for the owner or has his reply, it goes
   to that `review` step.
@@ -213,6 +213,11 @@ request, in the same order.
   linter does.
 - A work item whose pull request is already merged counts as built and
   reviewed.
+- A restack gives each work item above a new head and takes no approval
+  back: a `reviewed` work item stays `reviewed`, and only its CI runs
+  again. Whether a new head needs a new review is a rule of the host of
+  the pull requests, and katai checks none a second time
+  ([0020](adr/0020-a-pull-request-gets-one-review.md)).
 - A reply that asks for a rule change leads to `rule-change` once. Back at
   `review`, the program no longer offers that transition for the same
   reply, and the session takes the reply's approval or its changes.
@@ -239,26 +244,26 @@ request, in the same order.
 - `start` picks the step from the files: `record` where the reader found
   no candidate, where the owner chose none or where a draft is saved,
   `select` where the candidates have no choice yet, and `draft` where he
-  chose some. A unit whose lessons do not wait goes straight to the next
-  stage.
+  chose some. For a unit whose lessons do not wait, `start` refuses and
+  names the stage that the unit waits for, as it does for every stage.
 
 ### merge
 
 `land` to `complete` run per pull request, in landing order, for each one
 that is ready.
 
-| Step              | Does                                                                                                                       | Reads                                       | Writes                            | Asks the owner                                     | Transitions                                                                                                                                                           |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `queue`           | Lists the pull requests of the run in landing order, and says for each whether it is ready, waits, or is stopped, and why. | the plans, GitHub, the settings, the linter | run state: the order              | nothing. He may overrule a stop in his own words.  | `he overruled a stop -> start`; `he picked some -> start`; `the first one is ready -> land`; `none is ready, one waits -> wait`; `none waits -> report`               |
-| `land`            | Lands the pull request by the merge style of its setting. Where it is already merged, it says so and goes on.              | the pull request, read again; the settings  | the merge                         | nothing                                            | `landed -> backport`; `it was merged outside the stages -> close-ticket`; `stopped or waiting, another is ready -> land`; `one waits -> wait`; `none waits -> report` |
-| `backport`        | Cherry-picks the merge onto each release line of the work item. Guard: it has release lines.                               | the plan, the settings                      | commits on the release lines      | what to do where a cherry-pick conflicts or fails  | `done -> trigger-ci`                                                                                                                                                  |
-| `trigger-ci`      | Makes sure that the builds of what landed are started, on the base and on each release line.                               | the settings                                | nothing in the unit               | nothing                                            | `done -> close-ticket`                                                                                                                                                |
-| `close-ticket`    | Closes the ticket, or reports on it. Guard: the work item has a ticket.                                                    | the ticket, the settings                    | the ticket                        | nothing                                            | `closed -> close-milestone`                                                                                                                                           |
-| `close-milestone` | Closes the milestone where this was its last open ticket. Guard: the ticket has a milestone.                               | the milestone, the settings                 | the milestone                     | whether to close it, where the setting says to ask | `done -> complete`                                                                                                                                                    |
-| `complete`        | Says what was done for the work item and what was left.                                                                    | the pull request, the events of the run     | status `merged` for the work item | nothing                                            | `another is ready -> land`; `a unit is complete and has a worktree -> remove-worktree`; `one waits -> wait`; `none waits -> report`                                   |
-| `remove-worktree` | Removes the worktree of a unit that is complete, and its local branches.                                                   | git                                         | removes the worktree              | nothing                                            | `another complete unit has a worktree -> remove-worktree`; `one waits -> wait`; `none waits -> report`                                                                |
-| `wait`            | Reports what landed so far and starts the watches of the pull requests that wait.                                          | the pull requests                           | a message; the watches            | nothing                                            | `a watch reported -> start`; `he overruled a stop -> start`                                                                                                           |
-| `report`          | Tells the owner what landed, what waits, and what is stopped.                                                              | the pull requests, the plans                | a message                         | nothing                                            | `he overruled a stop -> start`; `otherwise -> ends`                                                                                                                   |
+| Step              | Does                                                                                                                       | Reads                                       | Writes                            | Asks the owner                                              | Transitions                                                                                                                                                       |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `queue`           | Lists the pull requests of the run in landing order, and says for each whether it is ready, waits, or is stopped, and why. | the plans, GitHub, the settings, the linter | run state: the order              | nothing. He may overrule a stop in his own words.           | `he overruled a stop -> start`; `he picked some -> start`; `the first one is ready -> land`; `none is ready, one waits -> wait`; `none waits -> report`           |
+| `land`            | Lands the pull request by the merge style of its setting. Where it is already merged, it says so and goes on.              | the pull request, read again; the settings  | the merge                         | nothing                                                     | `landed -> backport`; `it was merged outside the stages -> backport`; `stopped or waiting, another is ready -> land`; `one waits -> wait`; `none waits -> report` |
+| `backport`        | Cherry-picks the merge onto each release line of the work item. Guard: it has release lines.                               | the plan, the settings                      | commits on the release lines      | what to do where a cherry-pick conflicts, fails or is empty | `done -> trigger-ci`                                                                                                                                              |
+| `trigger-ci`      | Makes sure that the builds of what landed are started, on the base and on each release line.                               | the settings                                | nothing in the unit               | nothing                                                     | `done -> close-ticket`                                                                                                                                            |
+| `close-ticket`    | Closes the ticket, or reports on it. Guard: the work item has a ticket.                                                    | the ticket, the settings                    | the ticket                        | nothing                                                     | `closed -> close-milestone`                                                                                                                                       |
+| `close-milestone` | Closes the milestone where this was its last open ticket. Guard: the ticket has a milestone.                               | the milestone, the settings                 | the milestone                     | whether to close it, where the setting says to ask          | `done -> complete`                                                                                                                                                |
+| `complete`        | Says what was done for the work item and what was left.                                                                    | the pull request, the events of the run     | status `merged` for the work item | nothing                                                     | `another is ready -> land`; `a unit is complete and has a worktree -> remove-worktree`; `one waits -> wait`; `none waits -> report`                               |
+| `remove-worktree` | Removes the worktree of a unit that is complete, and its local branches.                                                   | git                                         | removes the worktree              | nothing                                                     | `another complete unit has a worktree -> remove-worktree`; `one waits -> wait`; `none waits -> report`                                                            |
+| `wait`            | Reports what landed so far and starts the watches of the pull requests that wait.                                          | the pull requests                           | a message; the watches            | nothing                                                     | `a watch reported -> start`; `he overruled a stop -> start`                                                                                                       |
+| `report`          | Tells the owner what landed, what waits, and what is stopped.                                                              | the pull requests, the plans                | a message                         | nothing                                                     | `he overruled a stop -> start`; `otherwise -> ends`                                                                                                               |
 
 - Input: the `reviewed` work items of one unit, of several, or of all that
   wait.
@@ -273,6 +278,9 @@ that is ready.
   text was given and not that its work was done. `land` reads the pull
   request again, so `complete` never writes `merged` for a pull request
   that is still open.
+- A pull request that was merged outside the stages is backported like one
+  that `land` merged. A cherry-pick that is already on the release line is
+  empty, and `backport` asks the owner.
 - The merge asks no question about a row of a check. Those are settled in
   the build
   ([0018](adr/0018-the-stages-run-the-checks-that-a-measurement-kept.md)).
