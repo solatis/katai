@@ -86,8 +86,8 @@ The web has these in its first version:
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The thread names
   the session that holds it, which got it by a post, by the start of a
   stage of its unit, by the owner's assignment or by a clear of the
-  session that held it, or says that no session holds it,
-  where its session took another thread, with a
+  session that held it. Where its session took another thread, it says
+  that no session holds it. In both cases it shows a
   control by which the owner assigns it to another session of the
   thread's repository (owner, 2026-12-08)
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The
