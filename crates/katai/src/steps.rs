@@ -381,8 +381,9 @@ pub enum StageDefinitionError {
         step: &'static str,
     },
     /// A transition's command shows an option that its target does not
-    /// accept. The target is the step that the transition leads to after the
-    /// skips, also where the step is computed, or `start`.
+    /// accept. The target is `start`, or the step that the transition leads
+    /// to once the steps whose guard fails are skipped, also where the
+    /// destination computes the step from the run.
     OptionNotAccepted {
         stage: &'static str,
         transition: &'static str,
@@ -573,7 +574,8 @@ pub fn step_named<S: Stage>(name: &str) -> Option<S::Step> {
 /// Returns the target that a call names by `name`: `start`, or a public step
 /// of `S`. Fails with `CallError::UnknownStep` for any other name, the name
 /// of an internal step included. No other name stands for `start`, so
-/// `open` gets that error too where `S` has no public step of that name.
+/// `open`, the first katai's word for `start`, gets that error too where
+/// `S` has no public step of that name.
 pub fn parse_target<S: Stage>(name: &str) -> Result<Target<S>, CallError> {
     if name == START {
         return Ok(Target::Start);
