@@ -531,16 +531,16 @@ forgotten at a restart is in the server's memory alone.
   run ends without a brief keeps its thread and its number, and the
   program archives the thread when the run ends (owner, 2026-12-20). The
   thread then stands only among the archived threads, until the owner
-  takes it back. `setup` typed alone, which is the owner's typing of the
-  skill of `setup` where no other stage led to it, makes a thread in the
+  takes it back. `setup` typed alone, which means that the owner typed the
+  skill of `setup` and no other stage led to it, makes a thread in the
   same way, and the program archives it when its run ends (owner,
   2026-12-20). That thread is no unit and holds no work item, and `--unit`
   names it by its number within its own run. A seed run without a brief, and a run of
   `setup` typed alone, also end before their last step when their session
   starts or picks up another run, as a session does after it was cleared,
-  and the program archives their thread (owner, 2026-12-20). A post into
-  another thread, or the owner's giving another thread to the session,
-  ends neither run. A seed whose run ended without a brief is no unit in
+  and the program archives their thread (owner, 2026-12-20). Neither run
+  ends when the session posts into another thread or when the owner gives
+  the session another thread. A seed whose run ended without a brief is no unit in
   flight and no unfinished seed. An unfinished seed is a seed run without
   a brief that has not ended. A `start` of a stage that names the thread of
   `setup` typed alone is refused. A seed's `start` that names an archived
