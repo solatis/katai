@@ -532,14 +532,16 @@ forgotten at a restart is in the server's memory alone.
   program archives the thread when the run ends (owner, 2026-12-20). The
   thread then stands only among the archived threads, until the owner
   takes it back. `setup` typed alone makes a thread in the same way, and
-  the program archives it when its run ends (owner, 2026-12-20). A seed
-  run without a brief, and a run of `setup` typed alone, also end before
-  their last step when their session starts or picks up another run, as a
-  session does after it was cleared, and the program archives their
-  thread (owner, 2026-12-20). A post into another thread, or the owner's
-  giving another thread to the session, ends neither run. Such a seed is
-  no unit in flight and no unfinished seed. `--unit` names that thread within its own run, and the
-  thread holds no work item. A `start` of a stage that names the thread of
+  the program archives it when its run ends (owner, 2026-12-20). `--unit`
+  names the thread of `setup` typed alone within its own run, and that
+  thread holds no work item. A seed run without a brief, and a run of
+  `setup` typed alone, also end before their last step when their session
+  starts or picks up another run, as a session does after it was cleared,
+  and the program archives their thread (owner, 2026-12-20). A post into
+  another thread, or the owner's giving another thread to the session,
+  ends neither run. A seed whose run ended without a brief is no unit in
+  flight and no unfinished seed. An unfinished seed is a seed run without
+  a brief that has not ended. A `start` of a stage that names the thread of
   `setup` typed alone is refused. A seed's `start` that names an archived
   seed thread without a brief begins a new seed run there. A `setup` that
   the `start` of another stage led to runs in that stage's thread. The
@@ -800,8 +802,9 @@ forgotten at a restart is in the server's memory alone.
   file each (owner, 2026-12-12). A process on macOS may hold 256 files by
   default, so a data folder near 250 threads brings back a server that
   raises that limit at its start or closes the logs of idle threads. Each
-  seed that ends without work adds a thread, so such seeds bring that
-  limit nearer.
+  seed that ends without work adds a thread, which the program archives,
+  so such seeds bring that limit nearer unless the server closes the logs
+  of archived threads.
 - Two events of one millisecond in two logs have no order, and a clock
   that steps back orders a later event first. Where a rule asks which of
   two events in two logs came first, as
@@ -863,8 +866,8 @@ forgotten at a restart is in the server's memory alone.
   the command that the step prints. Taking it up ends the new seed run,
   and the program archives that run's thread. Any session of that checkout gets the same
   command, and the thread goes to the one that runs it. A `setup` typed
-  alone that such a session left is listed nowhere, and its thread stays
-  open until the owner archives it.
+  alone that such a session left is no unfinished seed, so no first step
+  names it, and its thread stays open until the owner archives it.
 - A session can still write a state on purpose, with `katai state set` in
   an environment that it emptied.
 - A run no longer belongs to a checkout's path alone. Two sessions that call
