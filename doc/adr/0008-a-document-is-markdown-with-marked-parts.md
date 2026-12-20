@@ -5,8 +5,8 @@ Date: 2026-12-08
 ## Context
 
 A session shows the owner things of several sorts: questions, such as the
-rounds of the seed, reviews, such as the plans of a unit, "How it works"
-and the walk through a pull request, and reports. In the first katai each
+rounds of the seed, reviews, such as the plans of a unit and the review of
+a pull request, and reports. In the first katai each
 was a message for an outside tool, and the answer came back as prose.
 
 The owner decided the form: "Must be relatively 'simple', markdown-centric
@@ -245,7 +245,7 @@ is.
   another repository. A worktree of a repository is that repository. A
   thread of a folder that is no repository belongs to that folder in the
   same way. Reading stays open: a session lists and views the threads of
-  every repository, which a postmortem across several of them needs.
+  every repository, which a retrospective across several of them needs.
 - **A session that starts a stage of a unit takes the unit's thread.**
   `katai step <stage> start` binds the thread to the session that calls,
   as a post does. The owner picked "Open takes the thread": "A thread and

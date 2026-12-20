@@ -155,10 +155,11 @@ katai status                                     the server that it reached, wit
   thread with `--thread`, or the message starts one
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
 - A step ends with the command of each way it can end, as in the first
-  katai. The command is `katai step plan answer --unit <unit>`, where the
-  first katai has `python3 "<path>/step.py" answer --unit <unit>`. The word `step`
-  stands in front, because `katai plan answer` read as a command that
-  answers something, where it prints the plan stage's step named `answer`.
+  katai. The command is `katai step plan review --unit <unit>`, where the
+  first katai has `python3 "<path>/step.py" review --unit <unit>`. The
+  word `step` stands in front, because `katai plan review` read as a
+  command that reviews something, where it prints the plan stage's step
+  named `review`.
 - A call that the program refuses exits 2 with one line `katai: <reason>`
   on standard error, and changes nothing. A mistake on the command line,
   such as an unknown command, gets the parser's own lines with the usage

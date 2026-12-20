@@ -4,14 +4,14 @@ Date: 2026-12-08
 
 ## Context
 
-katai is a staged workflow for coding agents: seed, plan, build, postmortem
-and merge. Its first form was stage texts, one Python step script per stage
+katai is a staged workflow for coding agents: setup, seed, plan, build,
+retrospective and merge. Its first form was stage texts, one Python step script per stage
 and an installer. A stage said "ask the owner" and "show this for review",
 and an outside tool that the owner's own configuration named did both. So
 katai decided neither how a question looks nor what the owner can answer nor
 what comes back. A session read the owner's reply as prose and judged
 whether the words approved. No step script received an answer, except the
-postmortem's, which read the owner's pick of lessons from a file that the
+retrospective's, which read the owner's pick of lessons from a file that the
 session had written. A review had no identity on disk.
 
 The owner asked for katai to own this: "the core problem we're solving is to
@@ -100,6 +100,6 @@ server).
 - Every stage text that names the owner's review channel changes when its
   stage is ported. 24 texts of the first katai name it.
 - The owner's remarks on a unit's reviews lie in katai's state and in the
-  unit's folder, where the postmortem reads them.
+  unit's folder, where the retrospective reads them.
 - The web view also lists threads that belong to no unit
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).

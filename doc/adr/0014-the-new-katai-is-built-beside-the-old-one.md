@@ -78,7 +78,7 @@ switch at parity (owner, 2026-12-15).
   that both need, such as the network access of Codex's sandbox, which the
   first katai's installer wrote and recorded as its own. Each keeps its
   own local note of a repository, the facts of the repository's workflow
-  that the seed writes. The first katai keeps it in `.katai/AGENTS.md` of
+  that `setup` writes. The first katai keeps it in `.katai/AGENTS.md` of
   the main checkout, and the new one keeps it in its data folder. The new
   katai starts
   with no note and never reads the first one's: "no (forced) backwards
@@ -88,8 +88,8 @@ switch at parity (owner, 2026-12-15).
   in one repository, one in each katai, must not use one branch name, and
   nothing checks it, because neither reads the other's state.
 - **The names of the new katai stay after the switch.** The owner types
-  `katai-start`, `katai-start-next`, `katai-plan`, `katai-build`,
-  `katai-postmortem` and `katai-merge`, so that the switch renames nothing
+  `katai-setup`, `katai-start`, `katai-start-next`, `katai-plan`,
+  `katai-build`, `katai-retrospective` and `katai-merge`, so that the switch renames nothing
   that a user learned in between.
 - **The binary before the switch** is built from the worktree at first, and
   comes from a release of the branch `next` once the release is set up
@@ -97,8 +97,8 @@ switch at parity (owner, 2026-12-15).
 - **The test of the switch** is one unit that the new katai runs from seed
   to merge in a real repository:
   - a unit of two work items, one stacked on the other, in Claude Code;
-  - through the seed, the plan stage, the build with "How it works" and the
-    review of each pull request, the postmortem and the merge;
+  - through `setup`, the seed, the plan stage, the build with the one
+    review of each pull request, the retrospective and the merge;
   - with every question and review answered as the owner answers the
     first katai's;
   - with one session cleared while a review waits, and one handover;
@@ -124,8 +124,8 @@ switch at parity (owner, 2026-12-15).
 - A prefix that an option of the installer sets, such as `kt` after the
   switch and another before it. Rejected: the texts name the subagents,
   and a name that an option changes would be a placeholder in every text.
-- Copying the first katai's local note at the new katai's first seed in a
-  repository, or sharing one note until the switch. Rejected by the
+- Copying the first katai's local note at the new katai's first `setup` in
+  a repository, or sharing one note until the switch. Rejected by the
   owner, who picked separate notes from the start.
 - Reading the first katai's units into the new state. Rejected: the first
   katai moved its own files once by hand for the same reason, that only its
@@ -166,7 +166,7 @@ switch at parity (owner, 2026-12-15).
 - Between the uninstall of the first katai and the second `katai install`,
   katai does not work in Codex where the owner let the uninstall take its
   settings back.
-- The project seed of the new katai runs once more in each repository,
+- The stage `setup` of the new katai runs once more in each repository,
   because the new katai finds no note there.
 - The history of `main` ends at the switch as the history of the first
   katai, and stays in the repository.
