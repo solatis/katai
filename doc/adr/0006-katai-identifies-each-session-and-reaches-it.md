@@ -475,7 +475,7 @@ replies in full, each with the path of its file.
   so typing `katai-start` in a session that waits on another unit leaves
   that unit's replies waiting until a session takes it up. Where the
   session held a seed run without a brief, or a run of `setup` typed
-  alone, that run ends instead and its thread is archived. A `start` that
+  alone, that run ends, and the program archives its thread. A `start` that
   is refused, or that lists several waiting units, begins no run and binds
   no thread, and the session keeps the thread that it holds. The replies
   that wait in the thread that a `start` binds go to the session that
