@@ -219,8 +219,8 @@ is.
   - So a session that goes on to other work does not get the replies of
     the work that it left.
   - A session that asks a side question in a second thread holds that
-    one. It gets a reply in the first again after the `start` of a stage of its unit,
-    which the last line of each pushed text of a unit asks for.
+    one. It gets a reply in the first again after the `start` of a stage
+    of its unit, which the last line of each pushed text of a unit asks for.
 - **The session that posted into a thread last holds it.** "When any
   coding agent posts in a thread / replies to a message / whatever, it
   assumes ownership of that thread and be the next target for a response"
@@ -238,8 +238,8 @@ is.
 - **A thread belongs to one repository, and no session of another one
   touches it.** The owner expects that "an agent in the katai repo can
   never take over a thread of an agent in the rest api repo" (owner,
-  2026-12-09). A session posts into, starts a stage in and holds only the threads of
-  the repository that its command runs in, also where it names a thread
+  2026-12-09). A session posts into, starts a stage in and holds only the
+  threads of the repository that its command runs in, also where it names a thread
   by its number, and a command that names a thread of another repository
   is a fault that says so. The owner's control offers no session of
   another repository. A worktree of a repository is that repository. A
