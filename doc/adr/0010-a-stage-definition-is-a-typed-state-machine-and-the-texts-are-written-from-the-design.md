@@ -478,11 +478,11 @@ The templates, the files and the statuses:
   are then the only check that what the owner sees or answers stays.
 - The first katai's record that says that no stage shares anything with
   another does not hold on this branch, for the code or for the texts.
-- The code differs from this record until the work item that changes the
-  step engine lands. The code says `open`, and so does
-  `crates/katai/AGENTS.md`, which describes the code. An `open` always
-  begins a new run. A step has a flag for whether a call may name it, and no call
-  is held against the transitions of the run's current step. The value per
+- The code differs from this record until the work items that change the
+  step engine land. A `start` always begins a new run, where this record
+  has it pick an unfinished run up. A step has a flag for whether a call
+  may name it, and no call is held against the transitions of the run's
+  current step. The value per
   work item is in the stage that the step engine's tests define, and not
   in the engine.
 - The program still trusts the session on how a step ended.
