@@ -109,6 +109,9 @@ proptest! {
         work_item in slug(),
         first in choice(),
         second in choice(),
+        // `junk` holds no `,` or `=`, so a text built from it splits into
+        // the pairs the test means, and its byte outside a slug alone
+        // refuses it.
         junk in "[a-z0-9-]*[^a-z0-9,=-][a-z0-9-]*",
         assignments in proptest::collection::vec((slug(), "[a-z]{1,4}=[a-z]{1,4}"), 0..5),
     ) {
@@ -239,8 +242,9 @@ fn wrong_calls_are_refused() {
 fn names_round_trip_and_each_is_a_slug() {
     for s in TestStage::STEPS {
         let definition = TestStage::definition(*s);
-        // The run state keeps a step's name as a slug, which the test stage
-        // builds without parsing it.
+        // The test stage keeps the name of the step it showed last as a
+        // slug, which `derive_state` builds as `Slug(...)` without parsing
+        // the name.
         assert!(
             Slug::parse(definition.name).is_some(),
             "{}",
