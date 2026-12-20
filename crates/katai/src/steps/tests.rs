@@ -86,12 +86,13 @@ proptest! {
     }
 
     #[test]
-    fn values_per_work_item_round_trip(
+    fn values_per_work_item_round_trip_and_malformed_texts_are_refused(
         choices in proptest::collection::vec((slug(), choice()), 0..5),
         shown in proptest::collection::vec((slug(), slug()), 0..5),
         work_item in slug(),
         first in choice(),
         second in choice(),
+        junk in "[a-z0-9-]*[^a-z0-9,=-][a-z0-9-]*",
     ) {
         let choices = choices
             .into_iter()
@@ -112,6 +113,19 @@ proptest! {
             second.to_text()
         );
         prop_assert_eq!(PerWorkItem::<Choice>::parse(&twice), None);
+
+        // A text with a byte outside a slug, and the empty text, are no
+        // slug. A stage also reads a slug alone as the value of an option,
+        // such as the work item of a call.
+        prop_assert_eq!(Slug::parse(&junk), None);
+        prop_assert_eq!(Slug::parse(""), None);
+
+        // A pair without `=` is refused.
+        let unsplit = format!("{0}=first,{0}", work_item.as_str());
+        prop_assert_eq!(PerWorkItem::<Choice>::parse(&unsplit), None);
+
+        // A pair whose slug is no slug is refused.
+        prop_assert_eq!(PerWorkItem::<Choice>::parse(&format!("{junk}=first")), None);
     }
 
     #[test]
