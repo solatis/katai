@@ -220,8 +220,8 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   asks for it, also outside a stage, with its steps as
   `katai step codebase-analysis <step>` and its subagent
   `katai-explorer`. It stands outside the katai workflow: it runs without
-  a unit, makes no thread, writes no event and keeps no state (owner,
-  2026-12-20). The program answers each of its step calls from the step's
+  a unit, makes no thread, writes no event, also none for a session that
+  the program has not seen, and keeps no state (owner, 2026-12-20). The program answers each of its step calls from the step's
   definition alone, with no check against a run, and prints its frame
   with its first step (owner, 2026-12-20). Its texts lie in
   `stages/codebase-analysis/`, a folder of its own beside those of the
@@ -520,10 +520,10 @@ The templates, the files and the statuses:
   (owner, 2026-12-20): a `start` for a unit that waits for another stage
   is refused, also the retrospective's, a restack takes no approval back
   ([0020](0020-a-pull-request-gets-one-review.md)), a pull request that
-  was merged outside the stages is still backported, and every run has a
+  was merged outside the stages is still backported, every run has a
   thread from its `start`
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
-  The skill `katai-setup` stays.
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+  and the skill `katai-setup` stays.
 - These names concern the stages and are not settled:
   - "the frame"
   - "the guide" for two things
