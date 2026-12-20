@@ -220,10 +220,12 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   asks for it, also outside a stage, with its steps as
   `katai step codebase-analysis <step>` and its subagent
   `katai-explorer`. It stands outside the katai workflow: it runs without
-  a unit, makes no thread, writes no event, also none for a session that
-  the program has not seen, and keeps no state (owner, 2026-12-20). The program answers each of its step calls from the step's
-  definition alone, with no check against a run, and prints its frame
-  with its first step (owner, 2026-12-20). Its texts lie in
+  a unit, makes no thread, writes no event, not even the root log's event
+  of a session that the program sees for the first time, and keeps no
+  state (owner, 2026-12-20). The program answers each of its step calls
+  from the step's definition alone, with no check against a run, and
+  prints its frame with the step that its definition lists first (owner,
+  2026-12-20). Its texts lie in
   `stages/codebase-analysis/`, a folder of its own beside those of the
   six stages.
 - **The stages share the code that reads.** One module reads the checkout,
