@@ -109,9 +109,9 @@ proptest! {
         work_item in slug(),
         first in choice(),
         second in choice(),
-        // `junk` holds no `,` or `=`, so a text built from it splits into
-        // the pairs the test means, and its byte outside a slug alone
-        // refuses it.
+        // `junk` holds no `,` or `=`, so each text built from it splits into
+        // the pairs the test means. Its one character outside a slug is
+        // then the only reason that `junk` is no slug and no choice.
         junk in "[a-z0-9-]*[^a-z0-9,=-][a-z0-9-]*",
         assignments in proptest::collection::vec((slug(), "[a-z]{1,4}=[a-z]{1,4}"), 0..5),
     ) {
