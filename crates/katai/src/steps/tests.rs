@@ -527,14 +527,21 @@ fn the_step_engine_answers_each_shape() {
 
 /// The steps of `BrokenStage`. Each step whose name starts with `To` holds
 /// one defect, and the others are the steps it leads to. The list of steps
-/// lacks `Unlisted`.
+/// lacks `Unlisted`, `Internal` is internal and `NamedStart` is public and
+/// named `start`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BrokenStep {
     ToGated,
     ToUnlisted,
     ToMismatch,
     ToComputed,
+    ToInternal,
+    ToSkipped,
+    ToNamedStart,
     Accepting,
+    Skipped,
+    Internal,
+    NamedStart,
     Gated,
     Unlisted,
 }
@@ -617,12 +624,19 @@ impl Stage for BrokenStage {
     const NAME: &'static str = "broken";
 
     // `Gated` comes last, so no step from it on has a guard that passes.
+    // `Internal` follows `Skipped`, so a run that skips `Skipped` lands on it.
     const STEPS: &'static [BrokenStep] = &[
         BrokenStep::ToGated,
         BrokenStep::ToUnlisted,
         BrokenStep::ToMismatch,
         BrokenStep::ToComputed,
+        BrokenStep::ToInternal,
+        BrokenStep::ToSkipped,
+        BrokenStep::ToNamedStart,
         BrokenStep::Accepting,
+        BrokenStep::Skipped,
+        BrokenStep::Internal,
+        BrokenStep::NamedStart,
         BrokenStep::Gated,
     ];
 
@@ -644,7 +658,22 @@ impl Stage for BrokenStage {
                 None,
             ),
             BrokenStep::ToComputed => to_computed_definition(),
+            BrokenStep::ToInternal => {
+                broken_definition("to-internal", Some(BrokenStep::Internal), &[], None)
+            }
+            BrokenStep::ToSkipped => {
+                broken_definition("to-skipped", Some(BrokenStep::Skipped), &[], None)
+            }
+            BrokenStep::ToNamedStart => {
+                broken_definition("to-named-start", Some(BrokenStep::NamedStart), &[], None)
+            }
             BrokenStep::Accepting => broken_definition("accepting", None, &[], None),
+            BrokenStep::Skipped => broken_definition("skipped", None, &[], Some(|_| false)),
+            BrokenStep::Internal => StepDefinition {
+                visibility: Visibility::Internal,
+                ..broken_definition("internal", None, &[], None)
+            },
+            BrokenStep::NamedStart => broken_definition("start", None, &[], None),
             BrokenStep::Gated => broken_definition("gated", None, &[], Some(|_| false)),
             BrokenStep::Unlisted => broken_definition("unlisted", None, &[], None),
         }
@@ -669,6 +698,12 @@ fn stage_definition_defects_are_reported() {
         stage: "broken",
         step: "unlisted",
     };
+    let internal_target = StageDefinitionError::InternalTarget {
+        stage: "broken",
+        transition: "go",
+        step: "internal",
+    };
+    let named_start = StageDefinitionError::PublicStepNamedStart { stage: "broken" };
     // Each case is a name, the initial step, the step whose content it asks
     // for, or `None` where it asks for the first step, and the defect.
     let cases = [
@@ -716,6 +751,32 @@ fn stage_definition_defects_are_reported() {
                 transition: "go",
                 option: "word",
             },
+        ),
+        (
+            "a destination that is an internal step",
+            BrokenStep::ToGated,
+            Some(BrokenStep::ToInternal),
+            &internal_target,
+        ),
+        // This case fails where the internal step is looked for at the
+        // destination in place of the step after the skip.
+        (
+            "a destination whose skip lands on an internal step",
+            BrokenStep::ToGated,
+            Some(BrokenStep::ToSkipped),
+            &internal_target,
+        ),
+        (
+            "a destination that is a public step named start",
+            BrokenStep::ToGated,
+            Some(BrokenStep::ToNamedStart),
+            &named_start,
+        ),
+        (
+            "a public step named start",
+            BrokenStep::ToGated,
+            Some(BrokenStep::NamedStart),
+            &named_start,
         ),
     ];
     let none = Capabilities::default();

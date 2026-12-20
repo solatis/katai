@@ -389,6 +389,17 @@ pub enum StageDefinitionError {
         transition: &'static str,
         option: &'static str,
     },
+    /// A transition leads to an internal step, which no call may name. The
+    /// step is the one that the transition leads to once the steps whose
+    /// guard fails are skipped.
+    InternalTarget {
+        stage: &'static str,
+        transition: &'static str,
+        step: &'static str,
+    },
+    /// A public step is named `start`, which a call names as the start of a
+    /// run, so no call can name the step.
+    PublicStepNamedStart { stage: &'static str },
 }
 
 impl fmt::Display for StageDefinitionError {
@@ -409,6 +420,18 @@ impl fmt::Display for StageDefinitionError {
             } => write!(
                 f,
                 "the transition `{transition}` of the stage `{stage}` shows `--{option}`, which its target does not accept"
+            ),
+            Self::InternalTarget {
+                stage,
+                transition,
+                step,
+            } => write!(
+                f,
+                "the transition `{transition}` of the stage `{stage}` leads to the internal step `{step}`, which no call may name"
+            ),
+            Self::PublicStepNamedStart { stage } => write!(
+                f,
+                "the stage `{stage}` has a public step named `start`, which a call names as the start of a run"
             ),
         }
     }
@@ -682,6 +705,35 @@ fn first_enabled<S: Stage>(s: S::Step, cx: &Context<S>) -> Result<S::Step, Stage
         })
 }
 
+/// Fails with `PublicStepNamedStart` where step `s` is public and named
+/// `start`, which no call can name.
+fn check_name<S: Stage>(s: S::Step) -> Result<(), StageDefinitionError> {
+    let d = S::definition(s);
+    if d.visibility == Visibility::Public && d.name == START {
+        return Err(StageDefinitionError::PublicStepNamedStart { stage: S::NAME });
+    }
+    Ok(())
+}
+
+/// Returns step `s` as the target of transition `t`.
+/// Fails with `InternalTarget` where `s` is internal, and as `check_name`
+/// does.
+fn step_target<S: Stage>(
+    t: &StepTransition<S>,
+    s: S::Step,
+) -> Result<Target<S>, StageDefinitionError> {
+    let d = S::definition(s);
+    if d.visibility == Visibility::Internal {
+        return Err(StageDefinitionError::InternalTarget {
+            stage: S::NAME,
+            transition: t.label,
+            step: d.name,
+        });
+    }
+    check_name::<S>(s)?;
+    Ok(Target::Step(s))
+}
+
 /// Returns the step that a run starts at: the stage's initial step, or the
 /// first step after it whose guard passes. Fails as `first_enabled` does.
 pub fn first_step<S: Stage>(cx: &Context<S>) -> Result<S::Step, StageDefinitionError> {
@@ -782,8 +834,9 @@ impl<S: Stage> PartialEq for NextCommand<S> {
 /// Returns the command of transition `t` for the context, or `None` where
 /// its values leave it out.
 /// Fails with the `StageDefinitionError` of a target that `S::STEPS` lacks,
-/// of a destination from which no step has a guard that passes, or of an
-/// option that the command shows and the target does not accept.
+/// of a destination from which no step has a guard that passes, of a target
+/// that no call can name, or of an option that the command shows and the
+/// target does not accept.
 fn next_command<S: Stage>(
     t: &StepTransition<S>,
     cx: &Context<S>,
@@ -819,8 +872,8 @@ fn next_command<S: Stage>(
     // 3. find the target
     let target = match t.to {
         Destination::Start => Target::Start,
-        Destination::Fixed(s) => Target::Step(first_enabled(s, &next)?),
-        Destination::Computed(to) => Target::Step(first_enabled(to(&next), &next)?),
+        Destination::Fixed(s) => step_target(t, first_enabled(s, &next)?)?,
+        Destination::Computed(to) => step_target(t, first_enabled(to(&next), &next)?)?,
     };
 
     // 4. fill the options
@@ -860,11 +913,13 @@ impl<S: Stage> PartialEq for StepContent<S> {
 /// Returns the content of step `s` for the context: its title, the
 /// templates that its definition gives for the run state and the
 /// capabilities, and the command of each transition that the run offers.
-/// Fails with the first `StageDefinitionError` of a transition.
+/// Fails as `check_name` does for `s`, and else with the first
+/// `StageDefinitionError` of a transition.
 pub fn content<S: Stage>(
     s: S::Step,
     cx: &Context<S>,
 ) -> Result<StepContent<S>, StageDefinitionError> {
+    check_name::<S>(s)?;
     let definition = S::definition(s);
     let next = definition
         .transitions
