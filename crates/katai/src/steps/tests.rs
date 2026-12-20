@@ -371,7 +371,7 @@ fn the_step_engine_answers_each_shape() {
             Answer::FirstStep(TestStep::List),
         ),
         (
-            "the transition to startleaves out the owner's selection where its values hold none, although the run holds an earlier one",
+            "the transition to start leaves out the owner's selection where its values hold none, although the run holds an earlier one",
             repo_state(&["a", "b"], &[1, 2], None),
             earlier_selection,
             &none,
@@ -382,7 +382,7 @@ fn the_step_engine_answers_each_shape() {
             ]),
         ),
         (
-            "the transition to startshows the owner's selection where its values hold it",
+            "the transition to start shows the owner's selection where its values hold it",
             repo_state(&["a", "b"], &[1, 2], Some("a and b")),
             RunState::default(),
             &none,
@@ -399,7 +399,7 @@ fn the_step_engine_answers_each_shape() {
         // With one waiting unit the owner has no unit to choose, so
         // `selection_values` leaves the transition out.
         (
-            "the transition to startis left out with one unit",
+            "the transition to start is left out with one unit",
             repo_state(&["a", "b"], &[1], Some("a and b")),
             RunState::default(),
             &none,
