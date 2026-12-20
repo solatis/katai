@@ -312,7 +312,7 @@ this for review", as the bullet on parity says.
   the frame.
 - A block of steps that runs once per work item. Tried in the design and
   failed: a revise goes back to CI, a restack sends the work items above
-  back to CI and to a new review, and the merge lands what is ready in
+  back to CI, and the merge lands what is ready in
   another order than the planned one.
 - A text per agent, or an agent named in a text. Rejected by the owner's
   requirement 30 ([requirements.md](../requirements.md)), which the first
@@ -489,8 +489,12 @@ The templates, the files and the statuses:
   preference that reached neither the local note nor a rule.
 - The checks of the design's documents found sixteen cases that the
   design of the stages left open. The owner asked that each be decided
-  where it can be (owner, 2026-12-20), and the session decided eleven of
-  them in the stages document ([stages.md](../stages.md)). These stay
+  where it can be (owner, 2026-12-20). The session decided eleven of them
+  in the stages document ([stages.md](../stages.md)), and the owner three
+  (owner, 2026-12-20): a `start` for a unit that waits for another stage
+  is refused, also the retrospective's, a restack takes no approval back
+  ([0020](0020-a-pull-request-gets-one-review.md)), and a pull request
+  that was merged outside the stages is still backported. These stay
   open, and the work item that builds the step engine, or the one that
   builds the stage, decides each:
   - A run of `setup` that the owner typed alone, or that runs before the
@@ -498,14 +502,6 @@ The templates, the files and the statuses:
     steps is written is not designed.
   - A seed that is started with nothing typed makes a unit, and its step
     `intake` then ends, which leaves a unit with no brief.
-  - A pull request that was merged outside the stages skips `backport`,
-    also where its work item has release lines.
-  - The owner types `katai-retrospective` for a unit whose lessons do not
-    wait. The stages document sends it straight to the next stage, and
-    the rule on `start` refuses a stage that cannot run for the unit.
-  - A restack gives each work item above a new head. No transition leads
-    a `reviewed` work item back to `review`, and whether the owner's
-    approval holds for the new head is not designed.
 - These names concern the stages and are not settled:
   - "the frame"
   - "the guide" for two things
