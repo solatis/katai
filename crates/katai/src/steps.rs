@@ -96,8 +96,9 @@ impl StateValue for u32 {
 }
 
 /// A slug: a text of one or more lowercase ASCII letters, digits and
-/// hyphens, as `retry-backoff`. `PerWorkItem` below keeps the value of each
-/// work item under the work item's slug, and a stage may also keep another
+/// hyphens, as `retry-backoff`. A work item is one piece of work with its
+/// own branch and pull request, and `PerWorkItem` below keeps a value for
+/// each work item under the work item's slug. A stage may also keep another
 /// name of this form in a slug, such as the name of a step.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Slug(String);
