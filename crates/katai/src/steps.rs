@@ -706,7 +706,8 @@ fn first_enabled<S: Stage>(s: S::Step, cx: &Context<S>) -> Result<S::Step, Stage
 }
 
 /// Fails with `ReservedStepName` where step `s` is public and named
-/// `start`, which no call can name.
+/// `start`, because a call of `start` starts a run, so no call can reach
+/// the step.
 fn check_name<S: Stage>(s: S::Step) -> Result<(), StageDefinitionError> {
     let d = S::definition(s);
     if d.visibility == Visibility::Public && d.name == START {
@@ -836,10 +837,10 @@ impl<S: Stage> PartialEq for NextCommand<S> {
 
 /// Returns the command of transition `t` for the context, or `None` where
 /// its values leave it out.
-/// Fails with the `StageDefinitionError` of a target that `S::STEPS` lacks,
-/// of a destination from which no step has a guard that passes, of a target
-/// that no call can name, or of an option that the command shows and the
-/// target does not accept.
+/// Fails with `UnlistedStep` or `NoEnabledStep` for the destination's step,
+/// with `InternalTarget` or `ReservedStepName` for a target that no call can
+/// name, and with `OptionNotAccepted` for an option that the command shows
+/// and the target does not accept.
 fn next_command<S: Stage>(
     t: &StepTransition<S>,
     cx: &Context<S>,
@@ -854,7 +855,8 @@ fn next_command<S: Stage>(
     //    for. The values are therefore computed before the destination is
     //    found.
     // 3. We find the target: `start`, or the first step from the
-    //    destination's step on whose guard passes.
+    //    destination's step on whose guard passes, which has to be a step
+    //    that a call can name.
     // 4. We give each option that the command shows the transition's value
     //    or the need that it declares, against the options that the target
     //    accepts.
