@@ -399,7 +399,7 @@ pub enum StageDefinitionError {
     },
     /// A public step is named `start`, which a call names as the start of a
     /// run, so no call can name the step.
-    PublicStepNamedStart { stage: &'static str },
+    ReservedStepName { stage: &'static str },
 }
 
 impl fmt::Display for StageDefinitionError {
@@ -429,7 +429,7 @@ impl fmt::Display for StageDefinitionError {
                 f,
                 "the transition `{transition}` of the stage `{stage}` leads to the internal step `{step}`, which no call may name"
             ),
-            Self::PublicStepNamedStart { stage } => write!(
+            Self::ReservedStepName { stage } => write!(
                 f,
                 "the stage `{stage}` has a public step named `start`, which a call names as the start of a run"
             ),
@@ -705,12 +705,12 @@ fn first_enabled<S: Stage>(s: S::Step, cx: &Context<S>) -> Result<S::Step, Stage
         })
 }
 
-/// Fails with `PublicStepNamedStart` where step `s` is public and named
+/// Fails with `ReservedStepName` where step `s` is public and named
 /// `start`, which no call can name.
 fn check_name<S: Stage>(s: S::Step) -> Result<(), StageDefinitionError> {
     let d = S::definition(s);
     if d.visibility == Visibility::Public && d.name == START {
-        return Err(StageDefinitionError::PublicStepNamedStart { stage: S::NAME });
+        return Err(StageDefinitionError::ReservedStepName { stage: S::NAME });
     }
     Ok(())
 }
@@ -735,9 +735,12 @@ fn step_target<S: Stage>(
 }
 
 /// Returns the step that a run starts at: the stage's initial step, or the
-/// first step after it whose guard passes. Fails as `first_enabled` does.
+/// first step after it whose guard passes. Fails as `first_enabled` does,
+/// and as `check_name` does for that step.
 pub fn first_step<S: Stage>(cx: &Context<S>) -> Result<S::Step, StageDefinitionError> {
-    first_enabled(S::initial(cx), cx)
+    let s = first_enabled(S::initial(cx), cx)?;
+    check_name::<S>(s)?;
+    Ok(s)
 }
 
 /// The value of one option of a transition's command.
@@ -913,13 +916,11 @@ impl<S: Stage> PartialEq for StepContent<S> {
 /// Returns the content of step `s` for the context: its title, the
 /// templates that its definition gives for the run state and the
 /// capabilities, and the command of each transition that the run offers.
-/// Fails as `check_name` does for `s`, and else with the first
-/// `StageDefinitionError` of a transition.
+/// Fails with the first `StageDefinitionError` of a transition.
 pub fn content<S: Stage>(
     s: S::Step,
     cx: &Context<S>,
 ) -> Result<StepContent<S>, StageDefinitionError> {
-    check_name::<S>(s)?;
     let definition = S::definition(s);
     let next = definition
         .transitions

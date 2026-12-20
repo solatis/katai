@@ -536,6 +536,7 @@ enum BrokenStep {
     ToMismatch,
     ToComputed,
     ToInternal,
+    ToComputedInternal,
     ToSkipped,
     ToNamedStart,
     Accepting,
@@ -631,6 +632,7 @@ impl Stage for BrokenStage {
         BrokenStep::ToMismatch,
         BrokenStep::ToComputed,
         BrokenStep::ToInternal,
+        BrokenStep::ToComputedInternal,
         BrokenStep::ToSkipped,
         BrokenStep::ToNamedStart,
         BrokenStep::Accepting,
@@ -660,6 +662,16 @@ impl Stage for BrokenStage {
             BrokenStep::ToComputed => to_computed_definition(),
             BrokenStep::ToInternal => {
                 broken_definition("to-internal", Some(BrokenStep::Internal), &[], None)
+            }
+            BrokenStep::ToComputedInternal => {
+                let mut definition = broken_definition("to-computed-internal", None, &[], None);
+                definition.transitions.push(StepTransition {
+                    label: "go",
+                    to: Destination::Computed(|_| BrokenStep::Internal),
+                    options: &[],
+                    values: |_| Some(RunState::default()),
+                });
+                definition
             }
             BrokenStep::ToSkipped => {
                 broken_definition("to-skipped", Some(BrokenStep::Skipped), &[], None)
@@ -703,7 +715,7 @@ fn stage_definition_defects_are_reported() {
         transition: "go",
         step: "internal",
     };
-    let named_start = StageDefinitionError::PublicStepNamedStart { stage: "broken" };
+    let reserved_name = StageDefinitionError::ReservedStepName { stage: "broken" };
     // Each case is a name, the initial step, the step whose content it asks
     // for, or `None` where it asks for the first step, and the defect.
     let cases = [
@@ -718,6 +730,12 @@ fn stage_definition_defects_are_reported() {
             BrokenStep::Unlisted,
             None,
             &unlisted_step,
+        ),
+        (
+            "an initial step that is a public step named start",
+            BrokenStep::NamedStart,
+            None,
+            &reserved_name,
         ),
         // From this case on, each case asks for a content and gives
         // `ToGated` as its initial step, which `content` does not read.
@@ -758,8 +776,8 @@ fn stage_definition_defects_are_reported() {
             Some(BrokenStep::ToInternal),
             &internal_target,
         ),
-        // This case fails where the internal step is looked for at the
-        // destination in place of the step after the skip.
+        // `Skipped` itself is public, so this case passes only where the
+        // engine checks the step after the skip.
         (
             "a destination whose skip lands on an internal step",
             BrokenStep::ToGated,
@@ -767,16 +785,16 @@ fn stage_definition_defects_are_reported() {
             &internal_target,
         ),
         (
+            "a computed destination that is an internal step",
+            BrokenStep::ToGated,
+            Some(BrokenStep::ToComputedInternal),
+            &internal_target,
+        ),
+        (
             "a destination that is a public step named start",
             BrokenStep::ToGated,
             Some(BrokenStep::ToNamedStart),
-            &named_start,
-        ),
-        (
-            "a public step named start",
-            BrokenStep::ToGated,
-            Some(BrokenStep::NamedStart),
-            &named_start,
+            &reserved_name,
         ),
     ];
     let none = Capabilities::default();
