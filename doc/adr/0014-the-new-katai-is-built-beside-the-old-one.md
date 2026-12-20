@@ -168,8 +168,9 @@ switch at parity (owner, 2026-12-15).
 - Between the uninstall of the first katai and the second `katai install`,
   katai does not work in Codex where the owner let the uninstall take its
   settings back.
-- The stage `setup` of the new katai runs once more in each repository,
-  because the new katai finds no note there.
+- The owner answers `setup` of the new katai in each repository where the
+  first katai already asked the same, because the new katai finds no note
+  there.
 - The history of `main` ends at the switch as the history of the first
   katai, and stays in the repository.
 - The records of the first katai are not on the new branch. One record of
