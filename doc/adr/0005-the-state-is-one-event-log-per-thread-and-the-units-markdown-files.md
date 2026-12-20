@@ -531,11 +531,14 @@ forgotten at a restart is in the server's memory alone.
   run ends without a brief keeps its thread and its number, and the
   program archives the thread when the run ends (owner, 2026-12-20). The
   thread then stands only among the archived threads, until the owner
-  takes it back. A seed run without a brief also ends, and its thread is
-  archived, when its session takes another thread. Such a seed is no unit
-  in flight and no unfinished seed. `setup` typed alone makes a thread in
-  the same way, and the program archives it when its run ends (owner,
-  2026-12-20). `--unit` names that thread within its own run, and the
+  takes it back. `setup` typed alone makes a thread in the same way, and
+  the program archives it when its run ends (owner, 2026-12-20). A seed
+  run without a brief, and a run of `setup` typed alone, also end before
+  their last step when their session starts or picks up another run, as a
+  session does after it was cleared, and the program archives their
+  thread (owner, 2026-12-20). A post into another thread, or the owner's
+  giving another thread to the session, ends neither run. Such a seed is
+  no unit in flight and no unfinished seed. `--unit` names that thread within its own run, and the
   thread holds no work item. A `start` of a stage that names the thread of
   `setup` typed alone is refused. A seed's `start` that names an archived
   seed thread without a brief begins a new seed run there. A `setup` that
@@ -859,7 +862,9 @@ forgotten at a restart is in the server's memory alone.
   thread and names the unfinished seed, and the session takes that up by
   the command that the step prints. Taking it up ends the new seed run,
   and the program archives that run's thread. Any session of that checkout gets the same
-  command, and the thread goes to the one that runs it.
+  command, and the thread goes to the one that runs it. A `setup` typed
+  alone that such a session left is listed nowhere, and its thread stays
+  open until the owner archives it.
 - A session can still write a state on purpose, with `katai state set` in
   an environment that it emptied.
 - A run no longer belongs to a checkout's path alone. Two sessions that call
