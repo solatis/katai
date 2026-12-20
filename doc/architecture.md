@@ -211,7 +211,8 @@ stage led to `setup`, `setup` runs in that stage's thread, and its last
 step leads back to that `start`. `katai-setup` typed alone makes a thread
 of its own, and its run ends there. The program archives the thread of a
 run that ended without work: a seed without a brief, and `setup` typed
-alone.
+alone. Such a run ends at its last step, or before it when its session
+starts or picks up another run.
 
 ## One step, from the call to the print
 
