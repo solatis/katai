@@ -150,22 +150,21 @@ forgotten at a restart is in the server's memory alone.
 - **One more log, the root log, holds what belongs to no thread**,
   `<data>/events.jsonl`:
   a repository that a command first ran in, and a session that the program
-  first saw, that was cleared into another one, or that ended. A run that
-  has no unit writes the events of its steps there too (owner,
-  2026-12-20): a run of `setup` that the owner typed alone or that runs
-  before the seed has its unit, and a run of the seed until it has work.
+  first saw, that was cleared into another one, or that ended. It holds
+  no event of a run, because every run has a thread from its `start`
+  (owner, 2026-12-20).
   `<data>` is katai's own data folder, which `architecture.md` lists for
   each system and below `--home`.
 - **An event has a kind from a closed list and a type in Rust.** The work
   item that builds each part makes the list exact. What it holds:
 
-  | In the log of             | Events                                                                                                                                                                                                                                                                                                                                                                        |
-  | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | a thread                  | the thread was made; it got its title, from a session or from the owner; the owner archived it or took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the idempotency key of its form, each answer, each comment and its anchors with their places |
-  | a thread, for delivery    | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, a `start`, the owner or a clear, or let go by its session for another thread                           |
-  | a thread that is a unit's | a run was started, with its stage and its checkout; a step was given, with the options that the session reported in its call, the documents as they stood and whether its text held the frame; a run ended; a work item joined the unit, with its name and, where it has one, its ticket                                                                                      |
-  | a thread that is a unit's | a unit or a work item reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                                                          |
-  | the root log              | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                       |
+  | In the log of          | Events                                                                                                                                                                                                                                                                                                                                                                                                  |
+  | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | a thread               | the thread was made; it got its title, from a session or from the owner; the owner or the program archived it, or the owner took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the idempotency key of its form, each answer, each comment and its anchors with their places |
+  | a thread, for delivery | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the thread was bound to a session by a post, a `start`, the owner or a clear, or let go by its session for another thread                                                     |
+  | the thread of a run    | a run was started, with its stage and its checkout; a step was given, with the options that the session reported in its call, the documents as they stood and whether its text held the frame; a run ended                                                                                                                                                                                              |
+  | a unit's thread        | a work item joined the unit, with its name and, where it has one, its ticket; a unit or a work item reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                      |
+  | the root log           | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                                                 |
 
   The first two kinds that the program has are `repository_seen` and
   `thread_started` (owner,
@@ -482,7 +481,8 @@ forgotten at a restart is in the server's memory alone.
   event names, because the server ended in between, is left and counts
   for nothing: the next call compares with what the last event named.
 - **What a command reads from git and GitHub is the repository state of a
-  run**, kept as a file of the run that the step's event names, and read
+  run**, kept as a file of the run from its first call, which the step's
+  event names, and read
   again at the steps that judge a pull request. It is derived, and the
   page that shows it says when it was read. A read that failed is kept as
   failed with its
@@ -524,11 +524,26 @@ forgotten at a restart is in the server's memory alone.
   step prints names it by that number, `--unit 41`, so a session that
   holds two seeds reaches each, and so does a session that follows
   another after a clear. A `start` that names no unit is what the
-  skill that the owner types runs. For the seed it starts a run, which makes
-  a new thread once it has work, so a seed that only reports what is in
-  flight leaves no empty unit. For
-  a later stage it finds the unit that waits for that stage, and where
-  several wait, it prints them with the command of each. Where the
+  skill that the owner types runs. For the seed it starts a run and makes
+  the unit's thread at once, with a number and no title, and the session
+  titles it at the step where the work is understood
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). A seed whose
+  run ends without a brief keeps its thread and its number, and the
+  program archives the thread when the run ends (owner, 2026-12-20). The
+  thread then stands only among the archived threads, until the owner
+  takes it back. A seed run without a brief also ends, and its thread is
+  archived, when its session takes another thread. Such a seed is no unit
+  in flight and no unfinished seed. `setup` typed alone makes a thread in
+  the same way, and the program archives it when its run ends (owner,
+  2026-12-20). `--unit` names that thread within its own run, and the
+  thread holds no work item. A `start` of a stage that names the thread of
+  `setup` typed alone is refused. A seed's `start` that names an archived
+  seed thread without a brief begins a new seed run there. A `setup` that
+  the `start` of another stage led to runs in that stage's thread. The
+  codebase analysis makes no thread and keeps no state (owner,
+  2026-12-20). For a later stage, `start` finds the unit that waits for
+  that stage. Where several wait, it prints them with the command of each
+  and begins no run. Where the
   checkout has an unfinished seed, the first step names it with the
   command that takes it up, `katai step seed start --unit 41`. That
   command binds the thread to the session that calls and prints the
@@ -781,7 +796,9 @@ forgotten at a restart is in the server's memory alone.
 - The server keeps the log of every thread that stands open, one open
   file each (owner, 2026-12-12). A process on macOS may hold 256 files by
   default, so a data folder near 250 threads brings back a server that
-  raises that limit at its start or closes the logs of idle threads.
+  raises that limit at its start or closes the logs of idle threads. Each
+  seed that ends without work adds a thread, so such seeds bring that
+  limit nearer.
 - Two events of one millisecond in two logs have no order, and a clock
   that steps back orders a later event first. Where a rule asks which of
   two events in two logs came first, as
@@ -819,7 +836,8 @@ forgotten at a restart is in the server's memory alone.
 - The frozen type of each old version of a kind, and its conversion into
   the next version, stay in the program for as long as a log may hold
   such an event, which is for good.
-- A thread that the owner archived keeps its log, its documents and what
+- A thread that the owner or the program archived keeps its log, its
+  documents and what
   is on its way to a session
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
   Nothing removes a thread's folder.
@@ -837,9 +855,10 @@ forgotten at a restart is in the server's memory alone.
 - Two seeds in one checkout each have a thread and a run of their own,
   where the first katai's second seed overwrote the first one's run file.
 - A Codex session that was cleared in the middle of a seed has a new id
-  that the program cannot tie to the old one. Its `start` begins a new run
-  and names the unfinished one, and the session takes that up by the
-  command that the step prints. Any session of that checkout gets the same
+  that the program cannot tie to the old one. Its `start` makes a new seed
+  thread and names the unfinished seed, and the session takes that up by
+  the command that the step prints. Taking it up ends the new seed run,
+  and the program archives that run's thread. Any session of that checkout gets the same
   command, and the thread goes to the one that runs it.
 - A session can still write a state on purpose, with `katai state set` in
   an environment that it emptied.
