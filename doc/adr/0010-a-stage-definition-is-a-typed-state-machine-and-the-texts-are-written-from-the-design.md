@@ -499,10 +499,12 @@ The templates, the files and the statuses:
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
   which holds for `setup` typed alone and for a seed that has no work
   yet. The skill `katai-setup` stays.
-- A run that has no unit has no thread. How its step calls name it, where
-  every other step call names a unit, and how such a run asks the owner
-  once the stages ask on the web, are for the work item that builds the
-  step engine and the one that brings the stages to the web.
+- A run that has no unit has no thread. Three things about it are left to
+  the work item that builds the step engine, the one that builds the seed
+  and the one that brings the stages to the web: how its step calls name
+  it, where every other step call names a unit, at which step a seed has
+  work and makes its unit, and how such a run asks the owner once the
+  stages ask on the web.
 - These names concern the stages and are not settled:
   - "the frame"
   - "the guide" for two things
