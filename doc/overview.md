@@ -2,7 +2,7 @@
 
 katai is a staged workflow for coding agents. A person, whom katai calls
 the owner, describes a piece of work to a coding agent. katai takes that
-work through five stages, and at each point where a person has to decide
+work through its stages, and at each point where a person has to decide
 something, it asks the owner on the web and waits.
 
 This document says what the owner does and sees from the start of a unit to
@@ -21,7 +21,8 @@ its merge. `architecture.md` says how the program does it, and
 - **A ticket** is the entry of a work item in the tracker, such as a GitHub
   issue. A work item has one ticket or none.
 - **A unit** is the set of work items that the owner chose to do in one go.
-- **A stage** is one of seed, plan, build, postmortem and merge. A stage
+- **A stage** is one of setup, seed, plan, build, retrospective and merge.
+  A stage
   runs as steps, and katai prints one step at a time into the session.
 - **A message** is one document that a session posts for the owner. It
   holds any mix of prose, code, diffs, figures, questions and proposals,
@@ -49,7 +50,10 @@ katai is one program, `katai`.
 1. **The owner starts a unit.** In a session of a coding agent, in a
    repository, the owner types the seed's skill with what the work is,
    such as `katai-start add paging to the feed`. A skill is typed as
-   `/katai-start` in Claude Code and as `$katai-start` in Codex.
+   `/katai-start` in Claude Code and as `$katai-start` in Codex. Where a
+   setting that a stage needs is missing, as in a repository that katai
+   sees for the first time, the stage setup runs first. It reads what the
+   repository says of its settings and asks the owner for the rest.
 2. **The seed reads and asks.** The session reads the repository and shapes
    the work into work items. Then it asks the owner each choice that the code
    would rest on. It writes the questions of one subject as a document,
@@ -61,16 +65,18 @@ katai is one program, `katai`.
 4. **The session goes on by itself.** A short text arrives in the session
    as its next prompt and starts its next turn. It names the reply and
    the command that prints it, and the session reads the reply with that
-   command. The seed writes its report and opens the plan stage.
+   command. The seed writes the brief and hands the unit to the plan
+   stage.
 5. **The plan stage writes a plan per work item**, has each plan attacked and
    audited, and posts the plans for review. The owner approves on the web,
    or remarks on single passages and proposals and asks for changes.
 6. **The build writes the code** of each work item on its branch, opens a
-   pull request, and explains how the change works by following one input
-   through the new code. The owner reviews that explanation and then the
-   pull request's diff, each as a message, with comments on any line.
-7. **The postmortem records** what went right and wrong in the unit, from
-   the owner's remarks on its reviews.
+   pull request, and shows one review of it as one message. The review
+   first says how the change works by following one input through the new
+   code, and then shows the diff. The owner approves it once, with comments
+   on any line.
+7. **The retrospective records** the lessons of the unit, from the owner's
+   remarks on its reviews.
 8. **The merge lands** each pull request of the unit.
 
 Between two replies the owner can look at the view of a unit. It shows the
@@ -95,7 +101,7 @@ session does this.
 
 A thread belongs to one session at a time, and the owner's replies in it
 go to that session. It is the session that posted into the thread last,
-so a session that asks gets its answer, and a session that opens a stage
+so a session that asks gets its answer, and a session that starts a stage
 of a unit takes the unit's thread. A session holds one thread at a time:
 when it takes another one, it lets go of the first, whose replies then
 wait. The owner can also give a thread
@@ -111,7 +117,7 @@ the threads of every repository and posts only into those of its own.
   thread. A unit is a thread. Its folder is named after its number and
   never moves, and a file beside the folders says what each
   thread is called. It holds
-  the unit's seed report, its plans, its other documents, the messages, the
+  the unit's brief, its plans, its other documents, the messages, the
   owner's replies as text, every version of each file, and the log of
   what happened in the unit, one event per line. There is no database:
   everything is a file that a person and a session can read.
