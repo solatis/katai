@@ -119,9 +119,14 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
 - A step has a name, a title, the options that a call of it accepts, the
   function that gives its templates for a run, its transitions, and a
   guard, which makes a run skip the step where it fails.
-- **A call names `start` or a step that a transition of the run's current
-  step leads to**, and the program refuses any other call (owner,
-  2026-12-19).
+- **A call names `start`, the step that the run is at, or a step that a
+  transition of that step leads to**, and the program refuses any other
+  call (owner, 2026-12-19). A call of the step that the run is at prints
+  its text again and writes no event
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+  so a command whose answer was lost can be run again. The owner kept that
+  call, because the stages are to stay somewhat dynamic (owner,
+  2026-12-20).
 - A transition has a label, the step it leads to, the options of its
   command and its values. A transition's `values` is the one function that
   says whether the run offers the transition and gives the values that
@@ -292,8 +297,9 @@ this for review", as the bullet on parity says.
   (owner, 2026-12-18): the owner sees the same line as a refusal, and a
   refusal is not a step.
 - A flag of a step for whether a call may name it. Rejected with the
-  design (owner, 2026-12-18): the program refuses a call of a step that no
-  transition of the run's current step leads to, so no step needs a flag
+  design (owner, 2026-12-18): the program refuses a call of a step that is
+  neither the run's current step nor one that a transition of it leads
+  to, so no step needs a flag
   of its own.
 - A step that is reached only through a skipped guard, and a template that
   is printed only above the first step of a run. Rejected with the design
