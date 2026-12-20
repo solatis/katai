@@ -490,18 +490,19 @@ The templates, the files and the statuses:
 - The checks of the design's documents found sixteen cases that the
   design of the stages left open. The owner asked that each be decided
   where it can be (owner, 2026-12-20). The session decided eleven of them
-  in the stages document ([stages.md](../stages.md)), and the owner three
+  in the stages document ([stages.md](../stages.md)), and the owner five
   (owner, 2026-12-20): a `start` for a unit that waits for another stage
   is refused, also the retrospective's, a restack takes no approval back
-  ([0020](0020-a-pull-request-gets-one-review.md)), and a pull request
-  that was merged outside the stages is still backported. These stay
-  open, and the work item that builds the step engine, or the one that
-  builds the stage, decides each:
-  - A run of `setup` that the owner typed alone, or that runs before the
-    seed made its unit, serves no unit. Where the event of each of its
-    steps is written is not designed.
-  - A seed that is started with nothing typed makes a unit, and its step
-    `intake` then ends, which leaves a unit with no brief.
+  ([0020](0020-a-pull-request-gets-one-review.md)), a pull request that
+  was merged outside the stages is still backported, and a run that has
+  no unit writes its events into the root log
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+  which holds for `setup` typed alone and for a seed that has no work
+  yet. The skill `katai-setup` stays.
+- A run that has no unit has no thread. How its step calls name it, where
+  every other step call names a unit, and how such a run asks the owner
+  once the stages ask on the web, are for the work item that builds the
+  step engine and the one that brings the stages to the web.
 - These names concern the stages and are not settled:
   - "the frame"
   - "the guide" for two things
