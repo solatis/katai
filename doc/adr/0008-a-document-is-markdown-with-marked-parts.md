@@ -239,13 +239,15 @@ is.
   touches it.** The owner expects that "an agent in the katai repo can
   never take over a thread of an agent in the rest api repo" (owner,
   2026-12-09). A session posts into, starts a stage in and holds only the
-  threads of the repository that its command runs in, also where it names a thread
-  by its number, and a command that names a thread of another repository
+  threads of the repository that its command runs in, also where it names
+  a thread by its number, and a command that names a thread of another repository
   is a fault that says so. The owner's control offers no session of
   another repository. A worktree of a repository is that repository. A
   thread of a folder that is no repository belongs to that folder in the
   same way. Reading stays open: a session lists and views the threads of
-  every repository, which a retrospective across several of them needs.
+  every repository, which an analysis across the units of several of them
+  needs
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - **A session that starts a stage of a unit takes the unit's thread.**
   `katai step <stage> start` binds the thread to the session that calls,
   as a post does. The owner picked "Open takes the thread": "A thread and
@@ -569,7 +571,8 @@ The owner picked it: "A comment stays on the revision that you read"
 ## Consequences
 
 - A stage's text says how its message is written, and the part of each
-  frame on asking is rewritten for it when the stage is built.
+  frame on asking is rewritten for it when the stages ask on the web
+  ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
 - The form of a section's braces is one that not every viewer of Markdown
   draws. Such a viewer shows the braces as text at the end of the heading.
 - A comment shows in the margin of a revision only while its part is
