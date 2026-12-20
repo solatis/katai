@@ -123,19 +123,19 @@ impl StateValue for Slug {
     }
 }
 
-/// A value of the run state whose text holds no `,`, such as a slug or a
-/// listed word, so that a value per work item can join the texts of its
-/// values with commas and split them again. The text may hold `=`, because
-/// each pair splits at its first `=` and a slug holds none.
+/// A value of the run state whose text has no comma, such as a slug or a
+/// listed word. `PerWorkItem` joins the texts of its values with commas and
+/// splits them there again. A text may contain `=`, because each pair splits
+/// at its first `=` and a slug has none.
 pub trait Token: StateValue {}
 
 impl Token for Slug {}
 
 /// A value of the run state that keeps one value per work item, under the
 /// slug of the work item. Its text is `<slug>=<value>` per work item, joined
-/// by commas, as `a=first,b=second`, and the empty text holds no work item.
-/// The step engine holds the type, because the build and the merge both keep
-/// such values, and no stage defines it for itself (ADR-10).
+/// by commas, as `a=first,b=second`, and the empty text has no work item.
+/// The type lives in the step engine, because the build and the merge both
+/// keep such values, and no stage defines it for itself (ADR-10).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PerWorkItem<T>(BTreeMap<Slug, T>);
 
