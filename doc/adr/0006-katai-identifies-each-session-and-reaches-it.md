@@ -469,7 +469,9 @@ replies in full, each with the path of its file.
   because the push is not built yet.
 - `katai step <stage> start` is how a session takes up a run, so it binds
   the thread of the unit to the session that calls. A run that has no
-  unit yet has no thread, and its `start` binds none. The replies that wait come along with the thread,
+  unit yet has no thread, so its `start` binds none, and the session keeps
+  the thread that it holds. The replies that wait come along with the
+  thread,
   and the command prints each as new, which is the read by that session.
   As with a view, the command tells the server after the print. A
   command that is killed in between leaves the replies waiting for the
