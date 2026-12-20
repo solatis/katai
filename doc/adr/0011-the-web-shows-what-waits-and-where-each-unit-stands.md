@@ -51,7 +51,9 @@ The web has these in its first version:
   for nothing, which are reports. Below those stand the units in flight.
 - **A thread that the owner gave up is archived.** The view of a thread
   has a button that archives it and one that takes it back, each as one
-  event (owner, 2026-12-09: "Yes, archive and restore"). An archived
+  event (owner, 2026-12-09: "Yes, archive and restore"). The program
+  archives the thread of a run that ended without work: a seed that wrote
+  no brief, and `setup` typed alone (owner, 2026-12-20). An archived
   thread leaves the list of what waits and the units in flight, and
   stands in a list of its own. It keeps everything: its messages stay
   open as they were, and a reply of it that is on its way to a session is
