@@ -5,8 +5,9 @@ Date: 2026-12-08
 ## Context
 
 katai is a staged workflow for coding agents: setup, seed, plan, build,
-retrospective and merge. Its first form was stage texts, an installer and one Python step script
-per stage. Setup had no script of its own: it was a step of the seed. A stage said "ask the owner" and "show this for review",
+retrospective and merge. Its first form was stage texts, an installer and
+one Python step script per stage. Setup was a step of the seed and had no
+script of its own. A stage said "ask the owner" and "show this for review",
 and an outside tool that the owner's own configuration named did both. So
 katai decided neither how a question looks nor what the owner can answer nor
 what comes back. A session read the owner's reply as prose and judged
@@ -78,12 +79,13 @@ server).
 
 ## Rejected alternatives
 
-- The prompts and the steps of the first katai, ported, which this record
-  held: "all the actual prompts [...] and steps we currently have are good,
-  there's nothing wrong with that. so those should be ported to the new
-  system" (owner, 2026-12-08). Rejected by the owner with the design of the
-  stages (owner, 2026-12-18): the design renames, merges and drops steps,
-  so a text is written for a step of the design.
+- Porting the prompts and the steps of the first katai to the new program,
+  which this record held: "all the actual prompts [...] and steps we
+  currently have are good, there's nothing wrong with that. so those
+  should be ported to the new system" (owner, 2026-12-08). Rejected by the
+  owner with the design of the stages (owner, 2026-12-18). The design
+  renames, merges and drops steps, so each text is written for a step of
+  the design.
 - A server beside the Python step scripts, which the first design proposed.
   Rejected by the owner: a web view of a running workflow needs the program
   that prints the steps to know where each unit stands.
@@ -103,8 +105,10 @@ server).
 - katai becomes a compiled program with a long-lived server, a state of its own and
   a network port, where it was texts and scripts that a clone held.
 - A user needs a browser to answer katai.
-- Every stage text that names the owner's review channel changes when its
-  stage is built. 24 texts of the first katai name it.
+- Every stage text that names the owner's review channel is written again
+  when the stages ask on the web
+  ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)). The first
+  katai has 24 texts that name it.
 - The owner's remarks on a unit's reviews lie in katai's state and in the
   unit's folder, where the retrospective reads them.
 - The web view also lists threads that belong to no unit
