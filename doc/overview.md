@@ -101,8 +101,8 @@ session does this.
 
 A thread belongs to one session at a time, and the owner's replies in it
 go to that session. It is the session that posted into the thread last,
-so a session that asks gets its answer, and a session that starts a stage
-of a unit takes the unit's thread. A session holds one thread at a time:
+so a session that asks gets its answer. A session that starts a stage of a
+unit takes the unit's thread too. A session holds one thread at a time:
 when it takes another one, it lets go of the first, whose replies then
 wait. The owner can also give a thread
 to another session of the same repository, on the web. A session reads
@@ -115,8 +115,8 @@ the threads of every repository and posts only into those of its own.
   runs until the user stops it.
 - A data folder, with one folder per repository and in it one folder per
   thread. A unit is a thread. Its folder is named after its number and
-  never moves, and a file beside the folders says what each
-  thread is called. It holds
+  never moves, and the thread's log says what the thread is called. It
+  holds
   the unit's brief, its plans, its other documents, the messages, the
   owner's replies as text, every version of each file, and the log of
   what happened in the unit, one event per line. There is no database:
