@@ -473,7 +473,9 @@ replies in full, each with the path of its file.
   session that calls. The thread that the session held is let go
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
   so typing `katai-start` in a session that waits on another unit leaves
-  that unit's replies waiting until a session takes it up. A `start` that
+  that unit's replies waiting until a session takes it up. Where the
+  session held a seed run without a brief, or a run of `setup` typed
+  alone, that run ends instead and its thread is archived. A `start` that
   is refused, or that lists several waiting units, begins no run and binds
   no thread, and the session keeps the thread that it holds. The replies
   that wait come along with the thread, and the command prints each as new, which is the read by that session.
