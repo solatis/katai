@@ -1,6 +1,6 @@
 //! The test stage: a small stage whose definition has one step for each kind
 //! of behavior that katai's stages need, such as a step that a run skips, a
-//! destination computed from the run, a transition back to `open` and a
+//! destination computed from the run, a transition back to `start` and a
 //! template that a capability adds. The tests of the step engine run on it.
 //! Its steps stand for no step of a real stage. Each one is named for what
 //! it does in the run.
@@ -166,7 +166,7 @@ pub enum TestStep {
 // `const` item, because a list written inside `definition` would borrow the
 // temporary that `untyped_key()` returns.
 
-const OPEN_PARAMS: &[Parameter] = &[
+const START_PARAMS: &[Parameter] = &[
     Parameter {
         key: UNIT.untyped_key(),
         need: Need::Optional,
@@ -394,7 +394,7 @@ fn list_definition() -> StepDefinition<TestStage> {
             },
             StepTransition {
                 label: "the owner named the unit",
-                to: Destination::Open,
+                to: Destination::Start,
                 options: UNIT_OPTIONS,
                 values: selection_values,
             },
@@ -451,7 +451,7 @@ impl Stage for TestStage {
         TestStep::Report,
     ];
 
-    const OPEN_PARAMS: &'static [Parameter] = OPEN_PARAMS;
+    const START_PARAMS: &'static [Parameter] = START_PARAMS;
 
     fn definition(s: TestStep) -> StepDefinition<Self> {
         match s {
@@ -536,13 +536,13 @@ impl Stage for TestStage {
         }
     }
 
-    /// Derives the unit of a call of `open` where only one unit waits. For a
+    /// Derives the unit of a call of `start` where only one unit waits. For a
     /// call of a step, it keeps the call's choice under the call's work
     /// item, and records `Preview` or `Show` as the step shown last for the
     /// work item.
     fn derive_state(t: Target<Self>, repo: &RepoState, mut state: RunState) -> RunState {
         match t {
-            Target::Open => {
+            Target::Start => {
                 // With one waiting unit, the owner need not name it.
                 if let ([u], None) = (repo.units.as_slice(), state.get(&UNIT)) {
                     state.insert(&UNIT, *u);

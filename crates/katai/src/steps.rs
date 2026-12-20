@@ -2,13 +2,13 @@
 //! (ADR-10). A stage's definition is a state machine, and the step engine is
 //! the code that reads it and answers a call.
 //! A run is the calls that a session makes of the steps of one stage, from a
-//! call of `open` on.
+//! call of `start` on.
 //! A stage names its steps as one enum and declares each option that a
 //! session reports as a typed key. For each step it gives the templates that
 //! make up the step's text, its transitions, which are the ways the step can
 //! end, each with the command that the session runs next, and a guard that
 //! makes a run skip the step where the guard fails.
-//! A call names a step, or `open`, which starts a run at the initial step
+//! A call names a step, or `start`, which starts a run at the initial step
 //! that the stage computes for it.
 //! The step engine answers which templates a step takes and which commands
 //! end it, for the run state and the capabilities of the calling session,
@@ -185,7 +185,7 @@ impl<T: StateValue> StateKey<T> {
 /// once `parse_call` has checked them, and a transition's values are partial
 /// run states of this type. With `with_call`, the step engine lays a
 /// transition's values and the options of a call of a step over the run's
-/// state. The options of a call of `open` start the state of a new run.
+/// state. The options of a call of `start` are the first state of a new run.
 #[derive(Debug, Default)]
 pub struct RunState(BTreeMap<&'static str, (Scope, Box<dyn AnyStateValue>)>);
 
@@ -263,7 +263,7 @@ pub enum Need {
     Optional,
 }
 
-/// One option that a call of a step, or of `open`, accepts.
+/// One option that a call of a step, or of `start`, accepts.
 pub struct Parameter {
     pub key: &'static UntypedKey,
     pub need: Need,
@@ -295,10 +295,10 @@ pub struct CommandOption {
 #[derive(Debug, PartialEq, Eq)]
 pub enum CallError {
     /// The call names a step that the stage does not have, or an internal
-    /// step, which only `open` reaches.
+    /// step, which only `start` reaches.
     UnknownStep { stage: &'static str, name: String },
-    /// A call of the step, or of `open`, takes no option of that name.
-    /// `target` is the name of the step that the call names, or `open`.
+    /// A call of the step, or of `start`, takes no option of that name.
+    /// `target` is the name of the step that the call names, or `start`.
     UnknownOption {
         target: &'static str,
         option: String,
@@ -381,7 +381,7 @@ pub enum StageDefinitionError {
     },
     /// A transition's command shows an option that its target does not
     /// accept. The target is the step that the transition leads to after the
-    /// skips, also where the step is computed, or `open`.
+    /// skips, also where the step is computed, or `start`.
     OptionNotAccepted {
         stage: &'static str,
         transition: &'static str,
@@ -417,7 +417,7 @@ impl Error for StageDefinitionError {}
 // A stage's definition
 
 /// The definition of one stage: its steps in the order that a run passes
-/// them, the definition of each step, the options of `open`, the initial
+/// them, the definition of each step, the options of `start`, the initial
 /// step of a run, and the values of the run state that the stage's code
 /// derives (ADR-10).
 /// `RepoState` is what the stage read from the repository for a call, such
@@ -437,8 +437,8 @@ pub trait Stage: Sized + 'static {
     /// `StageDefinitionError::UnlistedStep`.
     const STEPS: &'static [Self::Step];
 
-    /// The options that a call of `open` accepts.
-    const OPEN_PARAMS: &'static [Parameter];
+    /// The options that a call of `start` accepts.
+    const START_PARAMS: &'static [Parameter];
 
     /// Returns the definition of step `s`.
     fn definition(s: Self::Step) -> StepDefinition<Self>;
@@ -450,8 +450,8 @@ pub trait Stage: Sized + 'static {
     /// Returns `state` with the values that the stage derives for a call of
     /// `t` from `state` and from what the stage read. `state` is the run
     /// state that the call sees before the stage derives: the run's state
-    /// with the call's laid over it, or the call's alone for `open`. A stage
-    /// derives, for example, the unit of a call of `open` where only one unit
+    /// with the call's laid over it, or the call's alone for `start`. A stage
+    /// derives, for example, the unit of a call of `start` where only one unit
     /// waits.
     fn derive_state(t: Target<Self>, repo: &Self::RepoState, state: RunState) -> RunState;
 }
@@ -473,8 +473,9 @@ pub enum Destination<S: Stage> {
     /// To the step that the function gives for the context, such as the
     /// step that the run showed last.
     Computed(fn(&Context<S>) -> S::Step),
-    /// To the initial step of the run again, which the next call computes.
-    Open,
+    /// To the initial step of the run again, which the next call, a call of
+    /// `start`, computes.
+    Start,
 }
 
 /// One way a step ends: its label, where it leads, the options that its
@@ -494,7 +495,7 @@ pub struct StepTransition<S: Stage> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Visibility {
     Public,
-    /// Only `open` reaches the step, as the step that says that nothing is
+    /// Only `start` reaches the step, as the step that says that nothing is
     /// left to do.
     Internal,
 }
@@ -515,10 +516,10 @@ pub struct StepDefinition<S: Stage> {
     pub guard: Option<fn(&Context<S>) -> bool>,
 }
 
-/// Where a call leads: a step of the stage, or `open`, which starts a run.
+/// Where a call leads: a step of the stage, or `start`, which starts a run.
 pub enum Target<S: Stage> {
     Step(S::Step),
-    Open,
+    Start,
 }
 
 // A derive would require the stage type `S` itself to be `Clone`, `Debug`
@@ -536,7 +537,7 @@ impl<S: Stage> fmt::Debug for Target<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Step(s) => f.debug_tuple("Step").field(s).finish(),
-            Self::Open => f.write_str("Open"),
+            Self::Start => f.write_str("Start"),
         }
     }
 }
@@ -545,7 +546,7 @@ impl<S: Stage> PartialEq for Target<S> {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Step(a), Self::Step(b)) => a == b,
-            (Self::Open, Self::Open) => true,
+            (Self::Start, Self::Start) => true,
             _ => false,
         }
     }
@@ -555,8 +556,8 @@ impl<S: Stage> Eq for Target<S> {}
 
 // The step engine
 
-/// The name by which a call names `open`, as `katai step <stage> open`.
-const OPEN: &str = "open";
+/// The name by which a call names `start`, as `katai step <stage> start`.
+const START: &str = "start";
 
 /// Returns the step of `S` named `name`, public or internal, as the log may
 /// carry the step that a run printed, or `None` where `S` has no such step.
@@ -567,12 +568,14 @@ pub fn step_named<S: Stage>(name: &str) -> Option<S::Step> {
         .find(|s| S::definition(*s).name == name)
 }
 
-/// Returns the target that a call names by `name`: `open`, or a public step
+/// Returns the target that a call names by `name`: `start`, or a public step
 /// of `S`. Fails with `CallError::UnknownStep` for any other name, the name
-/// of an internal step included.
+/// of an internal step included. `open` gets that error too, as any name
+/// that is no public step of `S` does, because no other name stands for
+/// `start`.
 pub fn parse_target<S: Stage>(name: &str) -> Result<Target<S>, CallError> {
-    if name == OPEN {
-        return Ok(Target::Open);
+    if name == START {
+        return Ok(Target::Start);
     }
     step_named::<S>(name)
         .filter(|s| S::definition(*s).visibility == Visibility::Public)
@@ -587,7 +590,7 @@ pub fn parse_target<S: Stage>(name: &str) -> Result<Target<S>, CallError> {
 fn target_name<S: Stage>(t: Target<S>) -> &'static str {
     match t {
         Target::Step(s) => S::definition(s).name,
-        Target::Open => OPEN,
+        Target::Start => START,
     }
 }
 
@@ -595,7 +598,7 @@ fn target_name<S: Stage>(t: Target<S>) -> &'static str {
 fn params_of<S: Stage>(t: Target<S>) -> &'static [Parameter] {
     match t {
         Target::Step(s) => S::definition(s).params,
-        Target::Open => S::OPEN_PARAMS,
+        Target::Start => S::START_PARAMS,
     }
 }
 
@@ -731,7 +734,7 @@ fn fill_options<S: Stage>(
             Source::Agent(need) => OptionValue::Unfilled(need),
             // The value comes from the transition's values alone. A value
             // that an earlier call left in the run stays out of the command,
-            // because the next call of a step sees it in the run, and `open`
+            // because the next call of a step sees it in the run, and `start`
             // drops it.
             Source::Transition => match values.text_of(command_option.key.name) {
                 Some(text) => OptionValue::Filled(text),
@@ -751,7 +754,7 @@ fn fill_options<S: Stage>(
 }
 
 /// The command of one transition that the run offers: its label, the step
-/// that it leads to after the skipped steps, or `open`, and its options.
+/// that it leads to after the skipped steps, or `start`, and its options.
 pub struct NextCommand<S: Stage> {
     pub label: &'static str,
     pub target: Target<S>,
@@ -794,7 +797,7 @@ fn next_command<S: Stage>(
     //    the guards see them, such as the work item that the transition is
     //    for. The values are therefore computed before the destination is
     //    found.
-    // 3. We find the target: `open`, or the first step from the
+    // 3. We find the target: `start`, or the first step from the
     //    destination's step on whose guard passes.
     // 4. We give each option that the command shows the transition's value
     //    or the need that it declares, against the options that the target
@@ -815,7 +818,7 @@ fn next_command<S: Stage>(
 
     // 3. find the target
     let target = match t.to {
-        Destination::Open => Target::Open,
+        Destination::Start => Target::Start,
         Destination::Fixed(s) => Target::Step(first_enabled(s, &next)?),
         Destination::Computed(to) => Target::Step(first_enabled(to(&next), &next)?),
     };
@@ -879,7 +882,7 @@ pub fn content<S: Stage>(
 
 /// Returns the run state that a call of target `t` sees. For a step it is
 /// the `recorded` run state, which is what the run kept after its last step,
-/// with the state of `call` laid over it. For `open`, which starts a new
+/// with the state of `call` laid over it. For `start`, which starts a new
 /// run, it is the state of `call` alone. The stage then adds what it derives
 /// from that state and from `repo`. After the step,
 /// `RunState::after_step` gives what the run keeps.
@@ -893,7 +896,7 @@ pub fn call_state<S: Stage>(
         // The recorded state is dropped, so that a stale work item or the
         // choices of an earlier run cannot steer the initial step of the new
         // run and its skips.
-        Target::Open => call,
+        Target::Start => call,
         Target::Step(_) => recorded.with_call(call),
     };
     S::derive_state(t, repo, seen)

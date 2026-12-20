@@ -45,13 +45,13 @@ proptest! {
         work_item in slug(),
         junk in "[^0-9]{1,8}",
     ) {
-        let open = parse_call::<TestStage>(
-            Target::Open,
+        let started = parse_call::<TestStage>(
+            Target::Start,
             &call(&[("unit", &unit.to_text()), ("selection", &selection)]),
         )
         .unwrap();
-        prop_assert_eq!(open.get(&UNIT), Some(&unit));
-        prop_assert_eq!(open.get(&SELECTION), Some(&selection));
+        prop_assert_eq!(started.get(&UNIT), Some(&unit));
+        prop_assert_eq!(started.get(&SELECTION), Some(&selection));
 
         let work = parse_call(
             WORK,
@@ -63,7 +63,7 @@ proptest! {
 
         // A text without a digit is no number.
         prop_assert_eq!(
-            parse_call::<TestStage>(Target::Open, &call(&[("unit", &junk)])).unwrap_err(),
+            parse_call::<TestStage>(Target::Start, &call(&[("unit", &junk)])).unwrap_err(),
             CallError::InvalidValue { option: "unit", value: junk.clone(), choices: Vec::new() }
         );
     }
@@ -103,8 +103,8 @@ proptest! {
         option in "[a-z-]{1,20}",
         value in ".*",
     ) {
-        // `parse_target` takes `open` as the start of a run.
-        prop_assume!(step_named::<TestStage>(&name).is_none() && name != "open");
+        // `parse_target` takes `start` as the start of a run.
+        prop_assume!(step_named::<TestStage>(&name).is_none() && name != "start");
         prop_assume!(!TestStage::definition(TestStep::Work).params.iter().any(|p| p.key.name == option));
         prop_assert_eq!(
             parse_target::<TestStage>(&name).unwrap_err(),
@@ -186,7 +186,7 @@ fn names_round_trip() {
             );
         }
     }
-    assert_eq!(parse_target::<TestStage>("open"), Ok(Target::Open));
+    assert_eq!(parse_target::<TestStage>("start"), Ok(Target::Start));
 }
 
 // The answers of the step engine on the test stage
@@ -315,8 +315,8 @@ fn the_step_engine_answers_each_shape() {
             vec![filled("work-item", "a")],
         )
     };
-    // The transition to `open` needs the unit that the owner named, although
-    // `open` also takes a call without one.
+    // The transition to `start` needs the unit that the owner named, although
+    // `start` also takes a call without one.
     let unit_option = || NextOption {
         name: "unit",
         value: OptionValue::Unfilled(Need::Required),
@@ -345,18 +345,18 @@ fn the_step_engine_answers_each_shape() {
             Answer::FirstStep(TestStep::List),
         ),
         (
-            "the transition to open leaves out the owner's selection where its values hold none, although the run holds an earlier one",
+            "the transition to startleaves out the owner's selection where its values hold none, although the run holds an earlier one",
             repo_state(&["a", "b"], &[1, 2], None),
             earlier_selection,
             &none,
             Query::Content(TestStep::List),
             list_content(vec![
                 to_first(),
-                command(NAMED_UNIT, Target::Open, vec![unit_option()]),
+                command(NAMED_UNIT, Target::Start, vec![unit_option()]),
             ]),
         ),
         (
-            "the transition to open shows the owner's selection where its values hold it",
+            "the transition to startshows the owner's selection where its values hold it",
             repo_state(&["a", "b"], &[1, 2], Some("a and b")),
             RunState::default(),
             &none,
@@ -365,7 +365,7 @@ fn the_step_engine_answers_each_shape() {
                 to_first(),
                 command(
                     NAMED_UNIT,
-                    Target::Open,
+                    Target::Start,
                     vec![unit_option(), filled("selection", "a and b")],
                 ),
             ]),
@@ -373,7 +373,7 @@ fn the_step_engine_answers_each_shape() {
         // With one waiting unit the owner has no unit to choose, so
         // `selection_values` leaves the transition out.
         (
-            "the transition to open is left out with one unit",
+            "the transition to startis left out with one unit",
             repo_state(&["a", "b"], &[1], Some("a and b")),
             RunState::default(),
             &none,
@@ -597,7 +597,7 @@ impl Stage for BrokenStage {
         BrokenStep::Gated,
     ];
 
-    const OPEN_PARAMS: &'static [Parameter] = &[];
+    const START_PARAMS: &'static [Parameter] = &[];
 
     fn definition(s: BrokenStep) -> StepDefinition<Self> {
         match s {
@@ -730,7 +730,7 @@ proptest! {
         unit: u32,
     ) {
         // A run passes Work, Preview, Show and Report, and then a call of
-        // `open` starts a new run.
+        // `start` starts a new run.
         //
         // 1. Work reports `later`, a work item other than the run's, and its
         //    choice. The choice of a call has step scope, so the run keeps
@@ -739,7 +739,7 @@ proptest! {
         //    last for the work item.
         // 3. Report reports a work item as approved, which holds for that
         //    step only.
-        // 4. `open` keeps none of the run's state, and with one waiting unit
+        // 4. `start` keeps none of the run's state, and with one waiting unit
         //    it derives the unit that the call does not name.
 
         // A work item equal to the run's could not show that the call
@@ -791,21 +791,21 @@ proptest! {
         prop_assert_eq!(kept.get(&CHOICES).and_then(|m| m.get(&later)), Some(&choice));
         prop_assert_eq!(kept.get(&LAST_SHOWN).and_then(|m| m.get(&later)), Some(&show));
 
-        // 4. open
+        // 4. start
         // A unit other than the waiting one shows that the unit the call
         // names wins over the one the stage would derive.
         let other = unit.wrapping_add(1);
         let named = parse_call::<TestStage>(
-            Target::Open,
+            Target::Start,
             &call(&[("unit", &other.to_text())]),
         )
         .expect("a test sends a valid call");
-        let opened = call_state::<TestStage>(Target::Open, &repo, kept.clone(), named);
-        prop_assert_eq!(opened.get(&WORK_ITEM), None);
-        prop_assert_eq!(opened.get(&CHOICES), None);
-        prop_assert_eq!(opened.get(&LAST_SHOWN), None);
-        prop_assert_eq!(opened.get(&UNIT), Some(&other));
-        let derived = call_state::<TestStage>(Target::Open, &repo, kept, RunState::default());
+        let started = call_state::<TestStage>(Target::Start, &repo, kept.clone(), named);
+        prop_assert_eq!(started.get(&WORK_ITEM), None);
+        prop_assert_eq!(started.get(&CHOICES), None);
+        prop_assert_eq!(started.get(&LAST_SHOWN), None);
+        prop_assert_eq!(started.get(&UNIT), Some(&other));
+        let derived = call_state::<TestStage>(Target::Start, &repo, kept, RunState::default());
         prop_assert_eq!(derived.get(&UNIT), Some(&unit));
     }
 }
