@@ -185,7 +185,8 @@ impl<T: StateValue> StateKey<T> {
 /// once `parse_call` has checked them, and a transition's values are partial
 /// run states of this type. With `with_call`, the step engine lays a
 /// transition's values and the options of a call of a step over the run's
-/// state. The options of a call of `start` are the first state of a new run.
+/// state. The options of a call of `start` begin the state of a new run, and
+/// the stage adds to them what it derives.
 #[derive(Debug, Default)]
 pub struct RunState(BTreeMap<&'static str, (Scope, Box<dyn AnyStateValue>)>);
 
@@ -295,7 +296,7 @@ pub struct CommandOption {
 #[derive(Debug, PartialEq, Eq)]
 pub enum CallError {
     /// The call names a step that the stage does not have, or an internal
-    /// step, which only `start` reaches.
+    /// step, which no call may name.
     UnknownStep { stage: &'static str, name: String },
     /// A call of the step, or of `start`, takes no option of that name.
     /// `target` is the name of the step that the call names, or `start`.
@@ -473,7 +474,7 @@ pub enum Destination<S: Stage> {
     /// To the step that the function gives for the context, such as the
     /// step that the run showed last.
     Computed(fn(&Context<S>) -> S::Step),
-    /// To the initial step of the run again, which the next call, a call of
+    /// To the initial step of a new run, which the next call, a call of
     /// `start`, computes.
     Start,
 }
@@ -495,8 +496,9 @@ pub struct StepTransition<S: Stage> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Visibility {
     Public,
-    /// Only `start` reaches the step, as the step that says that nothing is
-    /// left to do.
+    /// No call may name the step. A run reaches it as the initial step that
+    /// `start` computes, such as the step that says that nothing is left to
+    /// do.
     Internal,
 }
 
@@ -570,9 +572,8 @@ pub fn step_named<S: Stage>(name: &str) -> Option<S::Step> {
 
 /// Returns the target that a call names by `name`: `start`, or a public step
 /// of `S`. Fails with `CallError::UnknownStep` for any other name, the name
-/// of an internal step included. `open` gets that error too, as any name
-/// that is no public step of `S` does, because no other name stands for
-/// `start`.
+/// of an internal step included. No other name stands for `start`, so
+/// `open` gets that error too where `S` has no public step of that name.
 pub fn parse_target<S: Stage>(name: &str) -> Result<Target<S>, CallError> {
     if name == START {
         return Ok(Target::Start);
