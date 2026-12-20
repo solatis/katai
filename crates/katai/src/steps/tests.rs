@@ -50,7 +50,7 @@ struct Assignment(String);
 
 impl StateValue for Assignment {
     fn parse(text: &str) -> Option<Self> {
-        (!text.contains(',')).then(|| Self(text.to_owned()))
+        (text.contains('=') && !text.contains(',')).then(|| Self(text.to_owned()))
     }
 
     fn to_text(&self) -> String {
@@ -123,31 +123,28 @@ proptest! {
             .fold(PerWorkItem::default(), |m, (i, v)| m.with(i, v));
         prop_assert_eq!(PerWorkItem::parse(&shown.to_text()), Some(shown));
 
-        // One work item given twice is refused, as an option given twice is.
-        let twice = format!(
-            "{0}={1},{0}={2}",
-            work_item.as_str(),
-            first.to_text(),
-            second.to_text()
-        );
-        prop_assert_eq!(PerWorkItem::<Choice>::parse(&twice), None);
-
         // A text with a byte outside a slug, and the empty text, are no
         // slug. A stage also reads a slug alone as the value of an option,
         // such as the work item of a call.
         prop_assert_eq!(Slug::parse(&junk), None);
         prop_assert_eq!(Slug::parse(""), None);
 
-        // A pair without `=` is refused.
-        prop_assert_eq!(PerWorkItem::<Choice>::parse(work_item.as_str()), None);
-
-        // A pair whose slug is no slug is refused.
-        prop_assert_eq!(PerWorkItem::<Choice>::parse(&format!("{junk}=first")), None);
-
-        // A pair whose value is no choice is refused. `junk` holds a byte
-        // outside a slug, so it is none of the words of a choice.
-        let unchosen = format!("{}={junk}", work_item.as_str());
-        prop_assert_eq!(PerWorkItem::<Choice>::parse(&unchosen), None);
+        // Each text is refused whole. A work item given twice is refused as
+        // an option given twice is, and `junk` is neither a slug nor a word
+        // of a choice.
+        let w = work_item.as_str();
+        let refused = [
+            (
+                "one work item given twice",
+                format!("{w}={},{w}={}", first.to_text(), second.to_text()),
+            ),
+            ("a pair without `=`", w.to_owned()),
+            ("a pair whose slug is no slug", format!("{junk}=first")),
+            ("a pair whose value is no choice", format!("{w}={junk}")),
+        ];
+        for (name, text) in refused {
+            prop_assert_eq!(PerWorkItem::<Choice>::parse(&text), None, "{}", name);
+        }
 
         // A value whose text holds `=` reads back, because each pair splits
         // at its first `=`.
