@@ -327,8 +327,9 @@ fn show_content(templates: Vec<&'static str>) -> Answer {
 /// behavior that a stage's step has, such as a skipped step, a transition
 /// that its values leave out or a template that a capability adds. The
 /// values of a transition decide where its command leads and fill the
-/// options that the command shows. `state_at` gives the choices and the steps shown last as
-/// `<work item>=<value>`, where the value of a step shown last is its name.
+/// options that the command shows. `state_at` gives the choices and the
+/// steps shown last as `<work item>=<value>`, where the value of a step shown
+/// last is its name.
 #[test]
 #[expect(
     clippy::too_many_lines,
