@@ -199,11 +199,10 @@ unit.
 
 A run of a unit is found by its unit and its stage. Each command that a
 step prints for a unit names it by the number of its thread, `--unit 41`.
-A `start` that names no unit is
-what the skill that the owner types runs: the seed's starts its run, and
-makes a new thread once it has work, which it binds to the session that
-calls, and a later stage's finds the unit
-that waits for it
+A `start` that names no unit is what the skill that the owner types runs.
+The seed's `start` begins its run, makes a new thread once it has work and
+binds that thread to the calling session. A later stage's `start` finds
+the unit that waits for it
 ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 A run of `setup` has no unit of its own. Where the `start` of a stage led
 to it, its last step leads back to that `start`, and where the owner typed
@@ -290,16 +289,16 @@ The owner's own words in a thread, which answer no message, take steps 5 to
 A session is the pair of an agent and the agent's own id of the
 conversation. The table says where each fact comes from.
 
-| Fact                                | Claude Code                                                                                                    | Codex                                                                      |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| The id, at a command                | `CLAUDE_CODE_SESSION_ID`                                                                                       | `CODEX_SESSION_ID`                                                         |
-| Where a command has both ids        | the command is refused, because it cannot tell which session calls                                             | the same                                                                   |
-| The start and the end               | the plugin's module tells the server                                                                           | the first command; the end is not known                                    |
-| The successor after a clear         | the module names the id before and after                                                                       | not known                                                                  |
-| Idle and reachable                  | the module asks for what is due                                                                                | idle is never known; reachable is assumed while the thread of Codex exists |
-| A reply into the session            | the module submits the text that names it as a prompt, and the hook gives a reply sent now to the running turn | the server runs `codex queue`                                              |
-| The session file, for a later trail | its name is the session's id (read)                                                                            | found by the thread's id where Codex keeps one (read)                      |
-| Handover                            | where the handover plugin is installed                                                                         | none                                                                       |
+| Fact                                | Claude Code                                                                                                    | Codex                                                                          |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| The id, at a command                | `CLAUDE_CODE_SESSION_ID`                                                                                       | `CODEX_SESSION_ID`                                                             |
+| Where a command has both ids        | the command is refused, because it cannot tell which session calls                                             | the same                                                                       |
+| The start and the end               | the plugin's module tells the server                                                                           | the first command, and the end is not known                                    |
+| The successor after a clear         | the module names the id before and after                                                                       | not known                                                                      |
+| Idle and reachable                  | the module asks for what is due                                                                                | idle is never known, and reachable is assumed while the thread of Codex exists |
+| A reply into the session            | the module submits the text that names it as a prompt, and the hook gives a reply sent now to the running turn | the server runs `codex queue`                                                  |
+| The session file, for a later trail | its name is the session's id (read)                                                                            | found by the thread's id where Codex keeps one (read)                          |
+| Handover                            | where the handover plugin is installed                                                                         | none                                                                           |
 
 In Claude Code katai installs a plugin with one module of plain JavaScript
 and one hook. The module runs `katai session next` in a loop, with a pause
@@ -328,8 +327,8 @@ the session that holds the thread printed it. The replies of one thread
 are delivered in the order in which they were sent. The server leases a
 reply again where no report of its delivery reached it within a minute, so a
 pushed text can arrive twice and names the reply's id in its first
-line. A `start` binds the unit's thread to the session that calls and
-prints the replies that wait, which is their read. A `start` that is
+line. A `start` binds the unit's thread to the calling session, and
+prints the replies that wait, which counts as their read. A `start` that is
 refused changes nothing, so it binds no thread. The list of what waits
 names a reply as not delivered until the agent takes it and as not read until
 it is read, and every reply that was delivered or read can be queued again
