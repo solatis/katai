@@ -6,7 +6,8 @@ Date: 2026-12-08
 
 The design of one program
 ([0001](0001-katai-is-one-program-with-a-web-view.md)) replaces everything
-of the first katai except its texts. The first katai is in daily use, and
+of the first katai and keeps what the owner sees or answers there. The
+first katai is in daily use, and
 its units are in flight in several repositories.
 
 The owner decided how the two meet. He picked "Beside, then switch" over a
@@ -152,7 +153,8 @@ switch at parity (owner, 2026-12-15).
 ## Consequences
 
 - Two katais exist until parity, and a fix of a stage text on `main` has
-  to reach the text of the same step on this branch.
+  to reach the text on this branch that says the same, where the design
+  kept it.
 - The part of each stage text on asking and on reviews is written twice:
   once as the first katai's, at parity, and once as messages, in the
   stages on the web.
