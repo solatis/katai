@@ -342,6 +342,7 @@ fn last_shown(cx: &Context<TestStage>) -> TestStep {
         .get(&WORK_ITEM)
         .and_then(|i| cx.state.get(&LAST_SHOWN).and_then(|l| l.get(i)))
         .and_then(|s| step_named::<TestStage>(s.as_str()))
+        .filter(|s| matches!(s, TestStep::Preview | TestStep::Show))
         .unwrap_or(TestStep::Show)
 }
 
