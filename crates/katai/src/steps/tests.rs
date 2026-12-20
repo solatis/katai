@@ -12,7 +12,7 @@ use super::{
     CallError, CommandOption, Context, Destination, Need, NextCommand, NextOption, OptionValue,
     Parameter, RunState, Source, Stage, StageDefinitionError, StateKey, StateValue, StepContent,
     StepDefinition, StepTransition, Target, ValueEnum, Visibility, call_state, content, first_step,
-    params_of, parse_call, parse_target, step_named,
+    parse_call, parse_target, step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 
@@ -27,15 +27,17 @@ fn choice() -> impl Strategy<Value = Choice> {
 }
 
 /// Draws the target of a call, `start` or a public step of the test stage,
-/// with the word that a call names it by.
-fn target() -> impl Strategy<Value = (Target<TestStage>, &'static str)> {
+/// with the word that a call names it by and the names of the options that
+/// it accepts.
+fn target() -> impl Strategy<Value = (Target<TestStage>, &'static str, Vec<&'static str>)> {
+    let names = |ps: &[Parameter]| ps.iter().map(|p| p.key.name).collect::<Vec<_>>();
     let steps = TestStage::STEPS
         .iter()
         .map(|s| (*s, TestStage::definition(*s)))
         .filter(|(_, d)| d.visibility == Visibility::Public)
-        .map(|(s, d)| (Target::Step(s), d.name));
+        .map(|(s, d)| (Target::Step(s), d.name, names(d.params)));
     proptest::sample::select(
-        std::iter::once((Target::Start, "start"))
+        std::iter::once((Target::Start, "start", names(TestStage::START_PARAMS)))
             .chain(steps)
             .collect::<Vec<_>>(),
     )
@@ -115,13 +117,13 @@ proptest! {
     #[test]
     fn unknown_names_are_refused(
         name in "[a-z-]{1,20}",
-        (target, target_name) in target(),
+        (target, target_name, accepted) in target(),
         option in "[a-z-]{1,20}",
         value in ".*",
     ) {
         // `parse_target` takes `start` as the start of a run.
         prop_assume!(step_named::<TestStage>(&name).is_none() && name != "start");
-        prop_assume!(!params_of(target).iter().any(|p| p.key.name == option));
+        prop_assume!(!accepted.contains(&option.as_str()));
         prop_assert_eq!(
             parse_target::<TestStage>(&name).unwrap_err(),
             CallError::UnknownStep { stage: "test", name: name.clone() }
