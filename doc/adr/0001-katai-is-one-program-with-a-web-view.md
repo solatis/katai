@@ -55,10 +55,10 @@ server).
   outside tool are what katai leaves behind
   ([0008](0008-a-document-is-markdown-with-marked-parts.md),
   [0009](0009-pages-are-rendered-on-the-server.md)).
-- The prompts and the steps of the first katai are ported, because "all the
-  actual prompts [...] and steps we currently have are good, there's nothing
-  wrong with that. so those should be ported to the new system" (owner,
-  2026-12-08). Everything that runs them is designed again
+- The texts of the stages are written from the design of the stages, and
+  what the owner sees or answers in the first katai stays, unless a
+  decision record drops it (owner, 2026-12-18). Everything that runs them
+  is designed again
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - The outside tool is a source of examples for how to solve communication,
   and it is no model: "Look at [it] to see examples of how it solved
@@ -78,6 +78,12 @@ server).
 
 ## Rejected alternatives
 
+- The prompts and the steps of the first katai, ported, which this record
+  held: "all the actual prompts [...] and steps we currently have are good,
+  there's nothing wrong with that. so those should be ported to the new
+  system" (owner, 2026-12-08). Rejected by the owner with the design of the
+  stages (owner, 2026-12-18): the design renames, merges and drops steps,
+  so a text is written for a step of the design.
 - A server beside the Python step scripts, which the first design proposed.
   Rejected by the owner: a web view of a running workflow needs the program
   that prints the steps to know where each unit stands.
@@ -98,7 +104,7 @@ server).
   a network port, where it was texts and scripts that a clone held.
 - A user needs a browser to answer katai.
 - Every stage text that names the owner's review channel changes when its
-  stage is ported. 24 texts of the first katai name it.
+  stage is built. 24 texts of the first katai name it.
 - The owner's remarks on a unit's reviews lie in katai's state and in the
   unit's folder, where the retrospective reads them.
 - The web view also lists threads that belong to no unit

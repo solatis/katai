@@ -142,7 +142,7 @@ switch at parity (owner, 2026-12-15).
 - The web view before the stages, with the switch after it. It was the
   order of the parts until 2026-12-15. Rejected by the owner, who wants
   parity with the first katai first. Its gain was that each stage text is
-  ported once, with messages, where parity ports the asking twice.
+  written once, with messages, where parity writes the asking twice.
 - Threads and messages in the parity phase, answered by a command in a
   terminal. Rejected by the owner: the first katai asks through the
   owner's own configuration, and parity keeps that.
@@ -152,7 +152,7 @@ switch at parity (owner, 2026-12-15).
 ## Consequences
 
 - Two katais exist until parity, and a fix of a stage text on `main` has
-  to reach the port of that text.
+  to reach the text of the same step on this branch.
 - The part of each stage text on asking and on reviews is written twice:
   once as the first katai's, at parity, and once as messages, in the
   stages on the web.

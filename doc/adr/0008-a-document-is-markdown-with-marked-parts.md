@@ -569,7 +569,7 @@ The owner picked it: "A comment stays on the revision that you read"
 ## Consequences
 
 - A stage's text says how its message is written, and the part of each
-  frame on asking is rewritten for it when the stage is ported.
+  frame on asking is rewritten for it when the stage is built.
 - The form of a section's braces is one that not every viewer of Markdown
   draws. Such a viewer shows the braces as text at the end of the heading.
 - A comment shows in the margin of a revision only while its part is
