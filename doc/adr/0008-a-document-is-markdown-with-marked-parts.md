@@ -240,8 +240,8 @@ is.
   never take over a thread of an agent in the rest api repo" (owner,
   2026-12-09). A session posts into, starts a stage in and holds only the
   threads of the repository that its command runs in, also where it names
-  a thread by its number, and a command that names a thread of another repository
-  is a fault that says so. The owner's control offers no session of
+  a thread by its number, and a command that names a thread of another
+  repository is a fault that says so. The owner's control offers no session of
   another repository. A worktree of a repository is that repository. A
   thread of a folder that is no repository belongs to that folder in the
   same way. Reading stays open: a session lists and views the threads of
