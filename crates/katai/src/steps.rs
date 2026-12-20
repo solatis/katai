@@ -95,10 +95,10 @@ impl StateValue for u32 {
     }
 }
 
-/// A slug: lowercase ASCII letters, digits and hyphens, and at least one of
-/// them, as `retry-backoff`. A value per work item is keyed by the slug of
-/// its work item, and a stage may also keep another name of this form in a
-/// slug, such as the name of a step.
+/// A slug: a text of one or more lowercase ASCII letters, digits and
+/// hyphens, as `retry-backoff`. `PerWorkItem` below keeps the value of each
+/// work item under the work item's slug, and a stage may also keep another
+/// name of this form in a slug, such as the name of a step.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Slug(String);
 
