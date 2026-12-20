@@ -28,6 +28,12 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
 - **An approval with remarks needs no second review.** The build applies
   the remarks. Where the owner asked for changes, the review is shown
   again.
+- **A restack takes no approval back.** A work item above a changed one
+  gets a new head, stays `reviewed`, and has its CI run again. The rules of
+  the host of the pull requests decide whether a new head needs a new
+  review: "If someone wants to re-require a review, it should be a rule in
+  such a system, not katai", because katai would otherwise check a thing
+  twice (owner, 2026-12-20).
 
 ## Rejected alternatives
 
