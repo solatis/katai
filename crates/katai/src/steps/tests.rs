@@ -5,14 +5,14 @@
 use proptest::prelude::*;
 
 use super::test_stage::{
-    APPROVED, CHOICE, CHOICES, Choice, LAST_SHOWN, PerWorkItem, RepoState, SELECTION, Slug,
-    TestStage, TestStep, UNIT, WORK_ITEM,
+    APPROVED, CHOICE, CHOICES, Choice, LAST_SHOWN, RepoState, SELECTION, TestStage, TestStep, UNIT,
+    WORK_ITEM,
 };
 use super::{
     CallError, CommandOption, Context, Destination, Need, NextCommand, NextOption, OptionValue,
-    Parameter, RunState, Source, Stage, StageDefinitionError, StateKey, StateValue, StepContent,
-    StepDefinition, StepTransition, Target, ValueEnum, Visibility, call_state, content, first_step,
-    parse_call, parse_target, step_named,
+    Parameter, PerWorkItem, RunState, Slug, Source, Stage, StageDefinitionError, StateKey,
+    StateValue, StepContent, StepDefinition, StepTransition, Target, ValueEnum, Visibility,
+    call_state, content, first_step, parse_call, parse_target, step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 

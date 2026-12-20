@@ -8,99 +8,12 @@
 //! `katai serve`, is to offer it to a person who tries the steps by hand.
 //! No command reaches it until `katai step` serves a stage.
 
-use std::collections::BTreeMap;
-
 use super::{
-    CommandOption, Context, Destination, Need, Parameter, RunState, Source, Stage, StateKey,
-    StateValue, StepDefinition, StepTransition, Target, ValueEnum, Visibility, step_named,
+    CommandOption, Context, Destination, Need, Parameter, PerWorkItem, RunState, Slug, Source,
+    Stage, StateKey, StepDefinition, StepTransition, Target, Token, ValueEnum, Visibility,
+    step_named,
 };
 use crate::adapter::Capability;
-
-/// The slug of a work item: lowercase ASCII letters, digits and hyphens,
-/// and at least one of them, as `retry-backoff`.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Slug(String);
-
-impl Slug {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl StateValue for Slug {
-    fn parse(text: &str) -> Option<Self> {
-        let valid = !text.is_empty()
-            && text
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-        valid.then(|| Self(text.to_owned()))
-    }
-
-    fn to_text(&self) -> String {
-        self.0.clone()
-    }
-}
-
-/// A value whose text holds no `,` and no `=`, such as a slug or the word of
-/// a choice, so that a value per work item can join the texts of its values
-/// and split them again.
-pub trait Token: StateValue {}
-
-impl Token for Slug {}
-
-/// A value per work item, such as the choice of each work item. Its text is
-/// `<slug>=<value>` per work item, joined by commas, as `a=first,b=second`,
-/// and the empty text holds no work item.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PerWorkItem<T>(BTreeMap<Slug, T>);
-
-impl<T> Default for PerWorkItem<T> {
-    fn default() -> Self {
-        Self(BTreeMap::new())
-    }
-}
-
-impl<T: Token> PerWorkItem<T> {
-    /// Returns the value of work item `i`, or `None` where it has none.
-    pub fn get(&self, i: &Slug) -> Option<&T> {
-        self.0.get(i)
-    }
-
-    /// Returns these values with `v` as the value of work item `i`.
-    #[must_use]
-    pub fn with(mut self, i: Slug, v: T) -> Self {
-        self.0.insert(i, v);
-        self
-    }
-}
-
-impl<T: Token> StateValue for PerWorkItem<T> {
-    fn parse(text: &str) -> Option<Self> {
-        let mut values = BTreeMap::new();
-        if text.is_empty() {
-            return Some(Self(values));
-        }
-        // A pair that does not split at `=`, or whose slug or value does not
-        // parse, refuses the whole text.
-        for pair in text.split(',') {
-            let (i, v) = pair.split_once('=')?;
-            // A second value of one work item would replace the first
-            // without a word, so the text is refused instead.
-            if values.insert(Slug::parse(i)?, T::parse(v)?).is_some() {
-                return None;
-            }
-        }
-        Some(Self(values))
-    }
-
-    fn to_text(&self) -> String {
-        self.0
-            .iter()
-            .map(|(i, v)| format!("{}={}", i.0, v.to_text()))
-            .collect::<Vec<_>>()
-            .join(",")
-    }
-}
 
 /// The owner's answer to `Ask`, given once per work item: one of three
 /// listed words.
