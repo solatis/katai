@@ -150,7 +150,10 @@ forgotten at a restart is in the server's memory alone.
 - **One more log, the root log, holds what belongs to no thread**,
   `<data>/events.jsonl`:
   a repository that a command first ran in, and a session that the program
-  first saw, that was cleared into another one, or that ended.
+  first saw, that was cleared into another one, or that ended. A run that
+  has no unit writes the events of its steps there too (owner,
+  2026-12-20): a run of `setup` that the owner typed alone or that runs
+  before the seed has its unit, and a run of the seed until it has work.
   `<data>` is katai's own data folder, which `architecture.md` lists for
   each system and below `--home`.
 - **An event has a kind from a closed list and a type in Rust.** The work
@@ -521,8 +524,9 @@ forgotten at a restart is in the server's memory alone.
   step prints names it by that number, `--unit 41`, so a session that
   holds two seeds reaches each, and so does a session that follows
   another after a clear. A `start` that names no unit is what the
-  skill that the owner types runs. For the seed it makes a new thread and
-  starts its run. For
+  skill that the owner types runs. For the seed it starts a run, which makes
+  a new thread once it has work, so a seed that only reports what is in
+  flight leaves no empty unit. For
   a later stage it finds the unit that waits for that stage, and where
   several wait, it prints them with the command of each. Where the
   checkout has an unfinished seed, the first step names it with the
