@@ -293,6 +293,10 @@ this for review", as the bullet on parity says.
 - A stage's definition as data, such as a TOML file per stage. Rejected by
   the session that wrote this record: the templates of a step are chosen by conditions, which are code, and the
   types of the run state and of the repository state would be lost.
+- A value per work item that is generic over its key. Rejected by the
+  session that moved the type into the step engine: a run is for one unit,
+  also in the merge (owner, 2026-12-20), so two work items of one run never
+  share a slug, and no requirement asks for another key.
 - The texts of the first katai, moved, with the changes that this branch
   asks for and no other, which this record held. Rejected by the owner
   (owner, 2026-12-18): the design renames, merges and drops steps, so a
