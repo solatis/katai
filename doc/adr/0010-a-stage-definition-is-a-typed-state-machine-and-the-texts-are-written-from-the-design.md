@@ -217,7 +217,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   skill `katai-codebase-analysis`, which runs when the owner types it or
   asks for it, also outside a stage, with its steps as
   `katai step codebase-analysis <step>` and its subagent
-  `katai-explorer`. It belongs to no unit.
+  `katai-explorer`. It belongs to no unit. Its texts lie in
+  `stages/codebase-analysis/`, a folder of its own beside those of the
+  six stages.
 - **The stages share the code that reads.** One module reads the checkout,
   git and GitHub, one reads a plan's header, and one decides where a work
   item stands and whether its pull request may merge. Each stage's module
@@ -265,10 +267,12 @@ this for review", as the bullet on parity says.
 
 ## Rejected alternatives
 
-- The texts as strings in Rust. Rejected in the first katai for its script
-  and for the same reason here: a formatter, the prose rules and a reviewer
+- The texts as strings in Rust. Rejected in the first katai for its
+  script, and here by the session that wrote this record for the same
+  reason: a formatter, the prose rules and a reviewer
   read a Markdown file as they read every other text.
-- The texts in a folder beside the binary, read at each call. Rejected: a
+- The texts in a folder beside the binary, read at each call. Rejected by
+  the session that wrote this record: a
   binary and a folder of texts of two versions could meet, and a missing
   template would show at a user's call again.
 - Conditions inside the texts, with one file per step that holds every
@@ -278,8 +282,8 @@ this for review", as the bullet on parity says.
 - No template engine, and a function of katai's own that fills `{{name}}`.
   Rejected by the owner, who asked for the engine of the web. What it would
   have kept: a text that can be tried without a build.
-- A stage's definition as data, such as a TOML file per stage. Rejected:
-  the templates of a step are chosen by conditions, which are code, and the
+- A stage's definition as data, such as a TOML file per stage. Rejected by
+  the session that wrote this record: the templates of a step are chosen by conditions, which are code, and the
   types of the run state and of the repository state would be lost.
 - The texts of the first katai, moved, with the changes that this branch
   asks for and no other, which this record held. Rejected by the owner
@@ -483,43 +487,25 @@ The templates, the files and the statuses:
   stage: a ticket of katai opened in the middle of a unit, an approval for
   a whole session, a design deck inside a plan review, and a standing
   preference that reached neither the local note nor a rule.
-- The design of the stages leaves these cases open. The checks of the
-  plans found the first three, and the owner had the others listed as open
-  (owner, 2026-12-19). The work item that builds the step engine, or the
-  one that builds the stage, decides each:
+- The checks of the design's documents found sixteen cases that the
+  design of the stages left open. The owner asked that each be decided
+  where it can be (owner, 2026-12-20), and the session decided eleven of
+  them in the stages document ([stages.md](../stages.md)). These stay
+  open, and the work item that builds the step engine, or the one that
+  builds the stage, decides each:
   - A run of `setup` that the owner typed alone, or that runs before the
     seed made its unit, serves no unit. Where the event of each of its
     steps is written is not designed.
   - A seed that is started with nothing typed makes a unit, and its step
     `intake` then ends, which leaves a unit with no brief.
-  - The retrospective's step `collect` reads the owner's remarks from the
-    unit's thread, which holds none before the stages ask on the web.
-  - Which transition a step offers where the conditions of several are
-    met. The stages document says the first one that its table lists for
-    the step, and it has the session pick the transition of `review` from
-    the owner's reply. The step engine
-    prints every transition that holds.
-  - A reply to the build's `review` that asks for a rule change leads to
-    `rule-change` and back to `review`, which takes the same reply again.
-    No step on that path writes `reviewed`.
-  - A unit with recorded lessons, every work item reviewed and one red
-    head meets what the build starts on and what the merge starts on. The
-    stages document says that it waits for the build. Which rule of the
-    pipeline's table decides that is not designed.
-  - Only the build's `report` writes the lessons as waiting. A session
-    that ends after the last approval and before `report` leaves a unit
-    that the build refuses and the merge takes, so its retrospective never
-    runs.
-  - After the owner chose no lesson at the retrospective's `select`, a new
-    `start` goes to `draft`, which has nothing to draft, and the lessons
-    stay waiting.
-  - A merge run that ends after `land` was printed and before the pull
-    request merged goes on after `land`. `complete` then writes `merged`
-    for a pull request that is not merged.
   - A pull request that was merged outside the stages skips `backport`,
     also where its work item has release lines.
-  - The seed's `intake` asks which skill is meant where the owner's words
-    name none, also where the repository holds that setting.
+  - The owner types `katai-retrospective` for a unit whose lessons do not
+    wait. The stages document sends it straight to the next stage, and
+    the rule on `start` refuses a stage that cannot run for the unit.
+  - A restack gives each work item above a new head. No transition leads
+    a `reviewed` work item back to `review`, and whether the owner's
+    approval holds for the new head is not designed.
 - These names concern the stages and are not settled:
   - "the frame"
   - "the guide" for two things
