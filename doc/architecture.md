@@ -146,7 +146,7 @@ Every command names a thing first and what is done to it second (owner,
 | `katai thread list [--all]`                                           | any session             | Prints the threads of this repository, or of all, with what is open in each                                                                                                                                                                                                                                                                                               |
 | `katai thread view (<thread> \| --unit <unit>)`                       | any session             | Prints a thread's messages and replies in order                                                                                                                                                                                                                                                                                                                           |
 | `katai step <stage> start [--unit <unit>] [--<option> <value>]...`    | a session in a stage    | Reads the repository, begins the run or picks it up, and prints the step that it computes from the unit's status, its files and its events. Where a setting that is asked at `setup` is missing, it prints the first step of `setup`. Where several units wait and none is named, it lists them with the command of each. Where the stage cannot run, the call is refused |
-| `katai step <stage> <step> --unit <unit> [--<option> <value>]...`     | a session in a stage    | Records how the last step ended and what the session reported, prints the step                                                                                                                                                                                                                                                                                            |
+| `katai step <stage> <step> [--unit <unit>] [--<option> <value>]...`   | a session in a stage    | Records how the last step ended and what the session reported, prints the step. A run that has no unit names none                                                                                                                                                                                                                                                         |
 | `katai status`                                                        | anyone                  | Prints the server that it reached, with its address, katai version, API version and data folder, and where each unit of the repository stands                                                                                                                                                                                                                             |
 | `katai models set <agent> <role>=<model>`                             | a session, or the owner | Records the model of a subagent's role, which is a setting of the user                                                                                                                                                                                                                                                                                                    |
 | `katai session next`, `now`, `ack`, `nack`, `changed`                 | an adapter              | Asks for what is due for a session, and tells the server what became of it and of the session                                                                                                                                                                                                                                                                             |
@@ -197,16 +197,22 @@ stages, the skill `katai-codebase-analysis` runs the steps of an analysis
 of a codebase, `katai step codebase-analysis <step>`, which belongs to no
 unit.
 
-A run is found by its unit and its stage. Each command that a step prints
-names the unit by the number of its thread, `--unit 41`. A `start` that names no unit is
+A run of a unit is found by its unit and its stage. Each command that a
+step prints for a unit names it by the number of its thread, `--unit 41`.
+A `start` that names no unit is
 what the skill that the owner types runs: the seed's starts its run, and
-makes a new thread once it has work, and a later stage's finds the unit
+makes a new thread once it has work, which it binds to the session that
+calls, and a later stage's finds the unit
 that waits for it
 ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 A run of `setup` has no unit of its own. Where the `start` of a stage led
 to it, its last step leads back to that `start`, and where the owner typed
 `katai-setup` alone, it ends there. A run that has no unit, or none yet,
-writes its events into the root log.
+writes its events into the root log, and they stay there when a seed makes
+its unit. Record
+[0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)
+leaves to later work how a call names such a run and at which step a seed
+has work.
 
 ## One step, from the call to the print
 
@@ -223,9 +229,10 @@ writes its events into the root log.
    also compares what that message showed with what stands now, and the
    step names each difference. Until the stages ask on the web, which is the
    second phase of the build of the new katai
-   ([0014](adr/0014-the-new-katai-is-built-beside-the-old-one.md)), no
-   message is posted, so the server does neither, and the session reports the
-   approval by the transition that it takes
+   ([0014](adr/0014-the-new-katai-is-built-beside-the-old-one.md)), a
+   stage posts no message. The server then neither checks a decision nor
+   compares, and the session reports the approval by the transition that
+   it takes
    ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 4. It keeps a version of each changed file of the unit. Then it appends
    one event to the unit's log, with the run state that the run keeps after
@@ -283,16 +290,16 @@ The owner's own words in a thread, which answer no message, take steps 5 to
 A session is the pair of an agent and the agent's own id of the
 conversation. The table says where each fact comes from.
 
-| Fact                                | Claude Code                                                                                | Codex                                                             |
-| ----------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| The id, at a command                | `CLAUDE_CODE_SESSION_ID`                                                                   | `CODEX_SESSION_ID`                                                |
-| Where a command has both ids        | the command is refused, because it cannot tell which session calls                         | the same                                                          |
-| The start and the end               | the plugin's module tells the server                                                       | the first command; the end is not known                           |
-| The successor after a clear         | the module names the id before and after                                                   | not known                                                         |
-| Idle and reachable                  | the module asks for what is due                                                            | idle is never known; reachable is assumed while the thread exists |
-| A reply into the session            | the module submits it as a prompt, and the hook gives a reply sent now to the running turn | the server runs `codex queue`                                     |
-| The session file, for a later trail | its name is the session's id (read)                                                        | found by the thread's id where Codex keeps one (read)             |
-| Handover                            | where the handover plugin is installed                                                     | none                                                              |
+| Fact                                | Claude Code                                                                                                    | Codex                                                                      |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| The id, at a command                | `CLAUDE_CODE_SESSION_ID`                                                                                       | `CODEX_SESSION_ID`                                                         |
+| Where a command has both ids        | the command is refused, because it cannot tell which session calls                                             | the same                                                                   |
+| The start and the end               | the plugin's module tells the server                                                                           | the first command; the end is not known                                    |
+| The successor after a clear         | the module names the id before and after                                                                       | not known                                                                  |
+| Idle and reachable                  | the module asks for what is due                                                                                | idle is never known; reachable is assumed while the thread of Codex exists |
+| A reply into the session            | the module submits the text that names it as a prompt, and the hook gives a reply sent now to the running turn | the server runs `codex queue`                                              |
+| The session file, for a later trail | its name is the session's id (read)                                                                            | found by the thread's id where Codex keeps one (read)                      |
+| Handover                            | where the handover plugin is installed                                                                         | none                                                                       |
 
 In Claude Code katai installs a plugin with one module of plain JavaScript
 and one hook. The module runs `katai session next` in a loop, with a pause
