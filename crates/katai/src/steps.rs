@@ -382,8 +382,8 @@ pub enum StageDefinitionError {
     },
     /// A transition's command shows an option that its target does not
     /// accept. The target is `start`, or the step that the transition leads
-    /// to once the steps whose guard fails are skipped, also where the
-    /// destination computes the step from the run.
+    /// to once the steps whose guard fails are skipped. This also holds for
+    /// a destination that computes the step from the run.
     OptionNotAccepted {
         stage: &'static str,
         transition: &'static str,
@@ -450,11 +450,11 @@ pub trait Stage: Sized + 'static {
     fn initial(cx: &Context<Self>) -> Self::Step;
 
     /// Returns `state` with the values that the stage derives for a call of
-    /// `t` from `state` and from what the stage read. `state` is the run
-    /// state that the call sees before the stage derives: the run's state
-    /// with the call's laid over it, or the call's alone for `start`. A stage
-    /// derives, for example, the unit of a call of `start` where only one unit
-    /// waits.
+    /// `t` from `state` and from what the stage read. `state` is what the
+    /// call sees before the stage adds to it: the run's state with the
+    /// call's options laid over it, or the call's options alone for `start`.
+    /// A stage derives, for example, the unit of a call of `start` where only
+    /// one unit waits.
     fn derive_state(t: Target<Self>, repo: &Self::RepoState, state: RunState) -> RunState;
 }
 
@@ -573,9 +573,7 @@ pub fn step_named<S: Stage>(name: &str) -> Option<S::Step> {
 
 /// Returns the target that a call names by `name`: `start`, or a public step
 /// of `S`. Fails with `CallError::UnknownStep` for any other name, the name
-/// of an internal step included. No other name stands for `start`, so
-/// `open`, the first katai's word for `start`, gets that error too where
-/// `S` has no public step of that name.
+/// of an internal step included.
 pub fn parse_target<S: Stage>(name: &str) -> Result<Target<S>, CallError> {
     if name == START {
         return Ok(Target::Start);
@@ -735,10 +733,9 @@ fn fill_options<S: Stage>(
         }
         let value = match command_option.source {
             Source::Agent(need) => OptionValue::Unfilled(need),
-            // The value comes from the transition's values alone. A value
-            // that an earlier call left in the run stays out of the command,
-            // because the next call of a step sees it in the run, and `start`
-            // drops it.
+            // Only the transition's values fill the option. A value that an
+            // earlier call left in the run stays out, because a call of a
+            // step sees it in the run and `start` drops it.
             Source::Transition => match values.text_of(command_option.key.name) {
                 Some(text) => OptionValue::Filled(text),
                 // An option that the transition's values hold nothing for is
