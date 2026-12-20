@@ -211,15 +211,15 @@ is.
 - **A session holds one thread at a time.** "each thread can be assigned
   to only a single agent, and a single agent can hold only a single
   thread" (owner, 2026-12-09, who picked it as the "Simplest design"). A
-  session that takes a thread, by a post, by the open of a stage or by
+  session that takes a thread, by a post, by the start of a stage or by
   the owner's assignment, lets go of the thread that it held.
   - A thread that was let go has no holder. Its replies wait, nothing is
     pushed, and the web says that no session holds it, until a session
-    posts into it or opens its unit, or the owner assigns it.
+    posts into it or starts a stage of its unit, or the owner assigns it.
   - So a session that goes on to other work does not get the replies of
     the work that it left.
   - A session that asks a side question in a second thread holds that
-    one. It gets a reply in the first again after the `open` of its unit,
+    one. It gets a reply in the first again after the `start` of a stage of its unit,
     which the last line of each pushed text of a unit asks for.
 - **The session that posted into a thread last holds it.** "When any
   coding agent posts in a thread / replies to a message / whatever, it
@@ -238,7 +238,7 @@ is.
 - **A thread belongs to one repository, and no session of another one
   touches it.** The owner expects that "an agent in the katai repo can
   never take over a thread of an agent in the rest api repo" (owner,
-  2026-12-09). A session posts into, opens and holds only the threads of
+  2026-12-09). A session posts into, starts a stage in and holds only the threads of
   the repository that its command runs in, also where it names a thread
   by its number, and a command that names a thread of another repository
   is a fault that says so. The owner's control offers no session of
@@ -246,8 +246,8 @@ is.
   thread of a folder that is no repository belongs to that folder in the
   same way. Reading stays open: a session lists and views the threads of
   every repository, which a postmortem across several of them needs.
-- **A session that opens a stage of a unit takes the unit's thread.**
-  `katai step <stage> open` binds the thread to the session that calls,
+- **A session that starts a stage of a unit takes the unit's thread.**
+  `katai step <stage> start` binds the thread to the session that calls,
   as a post does. The owner picked "Open takes the thread": "A thread and
   steps are somewhat the same. If, at any point, we capture full trace
   logs and progress logs of steps, those would be collected under the
@@ -259,7 +259,7 @@ is.
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - A reply on its way belongs to the thread and goes to whichever session
   holds the thread when it is delivered. The thread's view names each
-  session that held it, with when and by what: a post, the open of a
+  session that held it, with when and by what: a post, the start of a
   stage, the owner's assignment or a clear, and when a session let go of
   it for another thread.
 
@@ -439,7 +439,7 @@ the commit or the checkout is gone
   and `katai thread view` prints them. The pushed text holds that first
   line and the command that prints the reply. In the thread of a unit it
   ends with one more line, the command that resumes the unit where it
-  stands then: `katai step <stage> open --unit <number>`
+  stands then: `katai step <stage> start --unit <number>`
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). It
   prints the step that the run is at, so that a session that was compacted
   or cleared can go on. A session that nothing was pushed to reads a
@@ -509,13 +509,13 @@ The owner picked it: "A comment stays on the revision that you read"
   threads can come with a need for it.
 - A command with which a session takes a thread over. Rejected by the
   owner: "an agent can never take over a thread themselves". A post is
-  what moves a thread to its poster, and the open of a stage moves the
-  unit's thread to the session that opens.
+  what moves a thread to its poster, and the start of a stage moves the
+  unit's thread to the session that starts it.
 - A thread that stays with the session that made it until the owner
   assigns it, also when another session posts into it, which this record
   held for a day. Rejected by the owner, who picked "To whoever posted":
   the session that asked would not get its answer.
-- A thread that only a post moves, so that a session which opened a stage
+- A thread that only a post moves, so that a session which started a stage
   held the unit's thread from its first post there, which this record
   held for some hours. Rejected by the owner: "to me it seems like they
   should be identical" (owner, 2026-12-08).

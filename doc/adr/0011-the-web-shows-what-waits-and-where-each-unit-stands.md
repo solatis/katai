@@ -55,7 +55,7 @@ The web has these in its first version:
   thread leaves the list of what waits and the units in flight, and
   stands in a list of its own. It keeps everything: its messages stay
   open as they were, and a reply of it that is on its way to a session is
-  still delivered. A session that posts into an archived thread, or opens
+  still delivered. A session that posts into an archived thread, or starts
   a stage of its unit, takes it back, because there is something new for
   the owner. Nothing deletes a thread.
 
@@ -85,7 +85,7 @@ The web has these in its first version:
   earlier comments
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The thread names
   the session that holds it, which is the one that posted into it or
-  opened a stage of its unit last, or says that no session holds it,
+  started a stage of its unit last, or says that no session holds it,
   where its session took another thread, with a
   control by which the owner assigns it to another session of the
   thread's repository (owner, 2026-12-08)

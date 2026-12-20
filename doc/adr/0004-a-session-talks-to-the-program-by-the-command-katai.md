@@ -99,7 +99,7 @@ reached by mistake
 the number of a thread outside a stage, and a `<unit>` is the number of a
 unit's thread. Nothing else names a thread: it has a title for the owner,
 which no command takes. A session holds a
-thread from its post into it, and the thread of a unit from its `open` of
+thread from its post into it, and the thread of a unit from its `start` of
 a stage of that unit. No command exists only to take one or to
 hand one on: the owner assigns a thread on the web
 ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
@@ -107,7 +107,7 @@ hand one on: the owner assigns a thread on the web
 Steps, which only the stages use:
 
 ```
-katai step <stage> open [--unit <unit>] [--<option> <value>]...
+katai step <stage> start [--unit <unit>] [--<option> <value>]...
                                                  start or resume a run, and print the step that it is at
 katai step <stage> <step> --unit <unit> [--<option> <value>]...
                                                  print that step, as the command of a transition names it

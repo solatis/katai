@@ -131,7 +131,7 @@ first line names the reply, the message that it answers and the thread
 ```
 katai: reply 01a25549-5698-7c3a-9d41-5e0b6f2a8c17 to message 01a2553e-2010-7b22-8f03-2d9c41a7e650, "The cursor of the feed", in the thread of unit 41, "Paging for the feed"
 Read it: katai message view 01a2553e-2010-7b22-8f03-2d9c41a7e650
-Then run: katai step plan open --unit 41
+Then run: katai step plan start --unit 41
 ```
 
 - **The second line is the command that prints the reply.** For a reply to
@@ -145,7 +145,7 @@ Then run: katai step plan open --unit 41
   to one request of the adapter for at most a minute (below), and not when
   the reply is queued, so its last line fits where the unit stands then.
 - **In the thread of a unit the text ends with one line, the command that
-  resumes the unit**: `katai step <stage> open --unit <number>`. The stage is the one that the
+  resumes the unit**: `katai step <stage> start --unit <number>`. The stage is the one that the
   unit is in when the text is leased, also where the reply answers a
   message of an earlier stage or is the owner's own words. A unit with no
   run in flight gets no such line. The command prints the step that the
@@ -167,9 +167,9 @@ Then run: katai step plan open --unit 41
   that posted into a thread last holds it: "When any coding agent posts in
   a thread / replies to a message / whatever, it assumes ownership of that
   thread and be the next target for a response" (owner, 2026-12-08). The
-  session that opens a stage of a unit, with `katai step <stage> open`,
+  session that starts a stage of a unit, with `katai step <stage> start`,
   takes the unit's thread in the same way: asked whether a session that
-  opens a stage takes the thread, the owner picked "Open takes the
+  starts a stage takes the thread, the owner picked "Open takes the
   thread", because "a thread and steps are somewhat the same" (owner,
   2026-12-08). The owner can also assign a thread to another session on
   the web, also to one of the other agent, and only to one that works in
@@ -467,7 +467,7 @@ replies in full, each with the path of its file.
   no reply.
 - Every milestone before the one on the agents works by views alone,
   because the push is not built yet.
-- `katai step <stage> open` is how a session takes up a run, so it binds
+- `katai step <stage> start` is how a session takes up a run, so it binds
   the thread of the unit, or of the run before a unit exists, to the
   session that calls. The replies that wait come along with the thread,
   and the command prints each as new, which is the read by that session.
@@ -476,11 +476,11 @@ replies in full, each with the path of its file.
   session that now holds the thread. It also prints each reply that
   another session read, where that session called no step and posted
   nothing since, under a line that says so and names that session,
-  because that session may still act on it. An `open` by the session
+  because that session may still act on it. A `start` by the session
   that already holds the thread, as the last line of a pushed text asks
   for, moves nothing.
 - No command that views moves a binding, and no step of a stage other
-  than `open`.
+  than `start`.
 
 ### A session that was cleared, closed or replaced
 
@@ -491,7 +491,7 @@ replies in full, each with the path of its file.
   Codex the program does not learn of the clear (read). A reply is delivered
   to the thread of Codex that was left, and it waits there. The session
   that follows holds katai's thread from its next post, or from its next
-  `open` of a stage.
+  `start` of a stage.
 - **Closed.** In Claude Code a reply for an ended session stays queued. A
   session that is resumed keeps its id and gets it (read). In Codex the
   program does not learn that a session was closed, so the reply is
@@ -501,7 +501,7 @@ replies in full, each with the path of its file.
   little time at the session's end, and a process that is killed tells
   nothing. The thread then stays with a session that is gone, and its
   replies are named as not delivered. The next post of the session that
-  follows takes the thread, or its next `open` of a stage, or the owner
+  follows takes the thread, or its next `start` of a stage, or the owner
   assigns it.
 - **Never reached.** A reply is in the state whatever happens to its
   delivery, and the list of what waits names it as not delivered
@@ -509,9 +509,9 @@ replies in full, each with the path of its file.
   The owner assigns the thread to a session that lives, and that session
   gets it.
 - **Two sessions of one unit.** Both write one run. The thread is with the
-  one that posted or opened a stage last, and a reply goes there.
-- **A session that opened a stage and has not posted there yet.** It
-  holds the unit's thread from its `open`, so a reply that the owner sends
+  one that posted or started a stage last, and a reply goes there.
+- **A session that started a stage and has not posted there yet.** It
+  holds the unit's thread from its `start`, so a reply that the owner sends
   before its first post reaches it.
 - **The handover between two stages.** In Claude Code the handover
   replaces the conversation in its process, which is a clear, so every
@@ -586,16 +586,16 @@ replies in full, each with the path of its file.
   act on one approval.
 - A command with which a session takes a thread over, `katai thread
 take`. Rejected by the owner: "an agent can never take over a thread
-  themselves". A session gets a thread by posting into it or by opening a
+  themselves". A session gets a thread by posting into it or by starting a
   stage of its unit, which he decided afterwards, and by no command that
   exists only to take one.
-- A thread that only a post moves, so that a session which opens a stage
+- A thread that only a post moves, so that a session which starts a stage
   holds the unit's thread from its first post there. This record held it
-  for some hours, with the reason that a session which only opened a
+  for some hours, with the reason that a session which only started a
   stage has said nothing to the owner yet. Rejected by the owner, who
-  found it odd that a session opens a step and does not own the thread:
+  found it odd that a session starts a stage and does not own the thread:
   "to me it seems like they should be identical" (owner, 2026-12-08).
-- A step `open` that hands the queued replies to the session that calls
+- A `start` that hands the queued replies to the session that calls
   and leaves the thread with another session, which this record had
   beside the rule that a reply goes to the holder and to no other.
   Rejected after a review of the design: the holder would miss a reply
@@ -694,7 +694,7 @@ take`. Rejected by the owner: "an agent can never take over a thread
   passes, a clear, a resume and the handover.
 - Whether a module's command finds `katai` on its `PATH` in the desktop
   application and in the editor extension was not run.
-- A session of Codex gets the frame of its stage with every `open`,
+- A session of Codex gets the frame of its stage with every `start`,
   because the program does not learn of a compaction there. That costs
   the frame's length at each reply.
 - The interface of such a module exists from Claude Code 2.1.287. Its
@@ -750,7 +750,7 @@ take`. Rejected by the owner: "an agent can never take over a thread
   this is an acceptable limitation", with the bound on a reply (owner,
   2026-12-08).
 - Two sessions that call steps of one run can cross, and the thread goes
-  back and forth between them with each post and each `open`. The view of the unit names
+  back and forth between them with each post and each `start`. The view of the unit names
   the session that holds the thread and the session that called the last
   step.
 - Codex calls a conversation a thread. In this record "the thread of
@@ -762,7 +762,7 @@ take`. Rejected by the owner: "an agent can never take over a thread
   A report that finds no server is kept in a file, so a report is lost
   only where its command is killed before it reaches a server or writes
   its file.
-- A session that opens a stage of a unit takes the unit's thread, also
+- A session that starts a stage of a unit takes the unit's thread, also
   from a session that still works on that unit. The view of the unit
   names the session that holds the thread and the session that called the
   last step.

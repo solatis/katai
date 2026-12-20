@@ -41,12 +41,12 @@ the capability. A session without it gets the base text, so katai goes
 without the capability there, and no text is chosen by an agent's name
 ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 
-| Capability         | What a step uses it for                                            | Claude Code                                                                                                  | Codex                                                         |
-| ------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| wake               | the session ends its turn, and the owner's reply starts the next   | where the plugin's module runs in the session ([0006](0006-katai-identifies-each-session-and-reaches-it.md)) | yes: run with 0.174.0, and the outside tool asks for 0.149    |
-| handover           | the stage replaces the conversation before it opens the next stage | where the handover plugin is installed                                                                       | no: the stage goes on in the same session                     |
-| background command | a watch runs beside the work and its end wakes the session         | yes                                                                                                          | no: the session reads the running command again until it ends |
-| subagent model     | the session passes a model when it starts a subagent               | yes                                                                                                          | where the user turned the feature on                          |
+| Capability         | What a step uses it for                                             | Claude Code                                                                                                  | Codex                                                         |
+| ------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| wake               | the session ends its turn, and the owner's reply starts the next    | where the plugin's module runs in the session ([0006](0006-katai-identifies-each-session-and-reaches-it.md)) | yes: run with 0.174.0, and the outside tool asks for 0.149    |
+| handover           | the stage replaces the conversation before it starts the next stage | where the handover plugin is installed                                                                       | no: the stage goes on in the same session                     |
+| background command | a watch runs beside the work and its end wakes the session          | yes                                                                                                          | no: the session reads the running command again until it ends |
+| subagent model     | the session passes a model when it starts a subagent                | yes                                                                                                          | where the user turned the feature on                          |
 
 The program knows the first capability per session, from the module's
 calls. It knows the other three per install: that a plugin is installed
