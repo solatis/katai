@@ -145,8 +145,8 @@ Then run: katai step plan start --unit 41
   to one request of the adapter for at most a minute (below), and not when
   the reply is queued, so its last line fits where the unit stands then.
 - **In the thread of a unit the text ends with one line, the command that
-  resumes the unit**: `katai step <stage> start --unit <number>`. The stage is the one that the
-  unit is in when the text is leased, also where the reply answers a
+  resumes the unit**: `katai step <stage> start --unit <number>`. The
+  stage is the one that the unit is in when the text is leased, also where the reply answers a
   message of an earlier stage or is the owner's own words. A unit with no
   run in flight gets no such line. The command prints the step that the
   run is at, and it prints the stage's frame first where the program
@@ -750,8 +750,8 @@ take`. Rejected by the owner: "an agent can never take over a thread
   this is an acceptable limitation", with the bound on a reply (owner,
   2026-12-08).
 - Two sessions that call steps of one run can cross, and the thread goes
-  back and forth between them with each post and each `start`. The view of the unit names
-  the session that holds the thread and the session that called the last
+  back and forth between them with each post and each `start`. The view of
+  the unit names the session that holds the thread and the session that called the last
   step.
 - Codex calls a conversation a thread. In this record "the thread of
   Codex" is that, and "a thread" alone is katai's.
