@@ -483,9 +483,9 @@ The templates, the files and the statuses:
   which step a call may name. Until then a `start` always begins a new
   run. A step has a flag for whether a call may name it, and the engine
   does not check that a call names the run's current step or a step that
-  one of its transitions leads to. The value per
-  work item is in the stage that the step engine's tests define, and not
-  in the engine.
+  one of its transitions leads to.
+- The value per work item is keyed by the slug of a work item. A stage that
+  needs another key for such values changes the type.
 - The program still trusts the session on how a step ended.
 - The compiler does not prove that a value of the run state is present at
   a step, so each read of a value handles the case of a missing one.
