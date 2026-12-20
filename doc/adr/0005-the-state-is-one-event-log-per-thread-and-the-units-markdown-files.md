@@ -555,7 +555,10 @@ forgotten at a restart is in the server's memory alone.
   `Seeded:`, `Plans approved:`, `Reviewed:` and `Recorded:` from its state
   when `lessons.md` is written, and the line `Messages:` with the file of
   each message of the unit, where the first katai's lessons named the
-  conversations of a review channel.
+  conversations of a review channel. The program writes the file with its
+  header when the lessons start to wait, and writes the header again when
+  they are recorded. The session writes the body below the header, at the
+  retrospective's step `record`.
 - **A plan's header stays in the plan.** Its lines, such as `Branch:` and
   `Base:`, are what the plan stage decided, and the session writes
   them. The header holds the settings of the work item
