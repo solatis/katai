@@ -144,7 +144,7 @@ impl<T> Default for PerWorkItem<T> {
     }
 }
 
-impl<T: Token> PerWorkItem<T> {
+impl<T> PerWorkItem<T> {
     /// Returns the value of work item `i`, or `None` where it has none.
     pub fn get(&self, i: &Slug) -> Option<&T> {
         self.0.get(i)
