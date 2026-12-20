@@ -175,7 +175,8 @@ owner can change it on the web. A `<thread>` is the number of a thread
 outside a stage. The thread of a unit, and the thread of `setup` typed
 alone within its own run, are named only by `--unit <unit>`, with the
 number of the thread, and a `<thread>` that would reach either is a
-fault. A post is inside a stage exactly where its command names a stage or the
+fault. After its run, the thread of `setup` typed alone is a thread
+outside a stage. A post is inside a stage exactly where its command names a stage or the
 request of a review. `--revises` names the message that a post outside a
 stage revises. A review that a step asks for is posted with
 `--for-review <id>`, the id of that request, and a second post
@@ -221,8 +222,9 @@ starts or picks up another run.
    a step that judges a pull request the pull requests again.
 2. It sends the stage, the step, the options, the repository state and the
    calling session to `POST /api/v1/agent/step`.
-3. For a stage, the server checks that a transition leads to the step,
-   and a call of the codebase analysis skips that check. For both, it
+3. For a stage, the server checks that the call names `start`, the step
+   that the run is at, or a step that one of that step's transitions
+   leads to, and a call of the codebase analysis skips that check. For both, it
    checks that each option has the type the step takes. Where the step earns a state, such as
    `approved`, and the stages ask on the web, it checks what the state
    rests on, which is the owner's decision on the latest message that the
@@ -238,8 +240,8 @@ starts or picks up another run.
 4. For a stage, it keeps a version of each changed file of the unit. Then
    it appends one event to the log of the run's thread, with the run state
    that the run keeps after the step and each state that the step earned,
-   and applies it to its state. A call of the codebase analysis writes
-   neither.
+   and applies it to its state. A call of the step that the run is at
+   writes no event, and a call of the codebase analysis writes neither.
 5. It puts the step's text together: the templates that the repository
    state, the run state and the session's capabilities call for, with the
    values filled in, and the command of each transition.
