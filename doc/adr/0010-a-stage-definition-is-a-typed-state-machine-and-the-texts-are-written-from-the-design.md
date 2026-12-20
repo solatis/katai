@@ -119,9 +119,11 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
 - A step has a name, a title, the options that a call of it accepts, the
   function that gives its templates for a run, its transitions, and a
   guard, which makes a run skip the step where it fails.
-- **A call names `start`, the step that the run is at, or a step that a
-  transition of that step leads to**, and the program refuses any other
-  call (owner, 2026-12-19). A call of the step that the run is at prints
+- **A call of a stage names `start`, the step that the run is at, or a
+  step that a transition of that step leads to**, and the program refuses
+  any other call (owner, 2026-12-19). A call of the codebase analysis is
+  answered from its step's definition alone, because the analysis keeps
+  no run (owner, 2026-12-20). A call of the step that the run is at prints
   its text again and writes no event
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
   so a command whose answer was lost can be run again. The owner kept that
@@ -217,7 +219,11 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   skill `katai-codebase-analysis`, which runs when the owner types it or
   asks for it, also outside a stage, with its steps as
   `katai step codebase-analysis <step>` and its subagent
-  `katai-explorer`. It belongs to no unit. Its texts lie in
+  `katai-explorer`. It stands outside the katai workflow: it runs without
+  a unit, makes no thread, writes no event and keeps no state (owner,
+  2026-12-20). The program answers each of its step calls from the step's
+  definition alone, with no check against a run, and prints its frame
+  with its first step (owner, 2026-12-20). Its texts lie in
   `stages/codebase-analysis/`, a folder of its own beside those of the
   six stages.
 - **The stages share the code that reads.** One module reads the checkout,
@@ -357,6 +363,16 @@ this for review", as the bullet on parity says.
   that wrote this record, with no decision of the owner on the word:
   `Context` names the repository state, the run state and the capabilities
   that a step is printed for, and the code and the record share one word.
+- A run that has no unit writes the events of its steps into the root
+  log, for `setup` typed alone and for a seed that has no work yet, which
+  the owner decided in the morning of 2026-12-20. Rejected by the owner
+  the same day, who gave every run a thread from its `start` instead. With
+  it went three points that such a run left open: how its step calls name
+  it, at which step a seed makes its unit, and how it asks the owner on
+  the web.
+- A codebase analysis whose skill carries its steps as its own text and
+  calls no katai command. Rejected by the owner (owner, 2026-12-20), who
+  kept the port with its steps as `katai step codebase-analysis <step>`.
 - The names of the first katai. Rejected by the owner with the design
   (owner, 2026-12-18): a name is the field's term for its thing, or it
   says what the step does. The three tables give each name of the first
@@ -470,6 +486,15 @@ The templates, the files and the statuses:
 - The program still trusts the session on how a step ended.
 - The compiler does not prove that a value of the run state is present at
   a step, so each read of a value handles the case of a missing one.
+- A `start` that picks an unfinished run up drops the recorded run state.
+  The seed keeps its candidates and the owner's answers in the run state
+  until it writes the brief, so a seed that is picked up after a cleared
+  session begins again, as in the first katai (owner, 2026-12-20).
+  Answers that the owner gave on the web stay as replies of the thread,
+  and the `start` that picks the seed up prints those that wait
+  ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
+- A call of the codebase analysis that names a wrong step is not refused,
+  because no run says which step is current.
 - The keys of one stage must have different names, because the run keeps
   each value under its key's name. A read through a key of the wrong type
   stops the program. Nothing checks the names yet. The events that store
@@ -495,17 +520,10 @@ The templates, the files and the statuses:
   (owner, 2026-12-20): a `start` for a unit that waits for another stage
   is refused, also the retrospective's, a restack takes no approval back
   ([0020](0020-a-pull-request-gets-one-review.md)), a pull request that
-  was merged outside the stages is still backported, and a run that has
-  no unit writes its events into the root log
-  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
-  which holds for `setup` typed alone and for a seed that has no work
-  yet. The skill `katai-setup` stays.
-- A run that has no unit has no thread. Three things about it are left to
-  the work item that builds the step engine, the one that builds the seed
-  and the one that brings the stages to the web: how its step calls name
-  it, where every other step call names a unit, at which step a seed has
-  work and makes its unit, and how such a run asks the owner once the
-  stages ask on the web.
+  was merged outside the stages is still backported, and every run has a
+  thread from its `start`
+  ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  The skill `katai-setup` stays.
 - These names concern the stages and are not settled:
   - "the frame"
   - "the guide" for two things

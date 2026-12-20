@@ -208,10 +208,7 @@ A run of `setup` has no unit of its own. Where the `start` of a stage led
 to it, its last step leads back to that `start`, and where the owner typed
 `katai-setup` alone, it ends there. A run that has no unit, or none yet,
 writes its events into the root log, and they stay there when a seed makes
-its unit. Record
-[0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)
-leaves to later work how a call names such a run and at which step a seed
-has work.
+its unit.
 
 ## One step, from the call to the print
 
