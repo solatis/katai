@@ -133,8 +133,8 @@ impl Token for Slug {}
 /// A value of the run state that keeps one value per work item, under the
 /// slug of the work item. Its text is `<slug>=<value>` per work item, joined
 /// by commas, as `a=first,b=second`, and the empty text holds no work item.
-/// The step engine holds the type because more than one stage keeps such
-/// values (ADR-10).
+/// The step engine holds the type, so that no stage defines it for itself
+/// (ADR-10).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PerWorkItem<T>(BTreeMap<Slug, T>);
 
