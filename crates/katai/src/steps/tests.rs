@@ -11,7 +11,7 @@ use super::test_stage::{
 use super::{
     CallError, CommandOption, Context, Destination, Need, NextCommand, NextOption, OptionValue,
     Parameter, PerWorkItem, RunState, Slug, Source, Stage, StageDefinitionError, StateKey,
-    StateValue, StepContent, StepDefinition, StepTransition, Target, ValueEnum, Visibility,
+    StateValue, StepContent, StepDefinition, StepTransition, Target, Token, ValueEnum, Visibility,
     call_state, content, first_step, parse_call, parse_target, step_named,
 };
 use crate::adapter::{Capabilities, Capability};
@@ -42,6 +42,23 @@ fn target() -> impl Strategy<Value = (Target<TestStage>, &'static str, Vec<&'sta
             .collect::<Vec<_>>(),
     )
 }
+
+/// A value whose text holds `=`, as `x=y`. No value of the test stage has
+/// such a text, and a value per work item still has to read it back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Assignment(String);
+
+impl StateValue for Assignment {
+    fn parse(text: &str) -> Option<Self> {
+        (!text.contains(',')).then(|| Self(text.to_owned()))
+    }
+
+    fn to_text(&self) -> String {
+        self.0.clone()
+    }
+}
+
+impl Token for Assignment {}
 
 /// Returns the options of a call, each a name and the text of its value.
 fn call(options: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -93,6 +110,7 @@ proptest! {
         first in choice(),
         second in choice(),
         junk in "[a-z0-9-]*[^a-z0-9,=-][a-z0-9-]*",
+        assignments in proptest::collection::vec((slug(), "[a-z]{1,4}=[a-z]{1,4}"), 0..5),
     ) {
         let choices = choices
             .into_iter()
@@ -121,11 +139,22 @@ proptest! {
         prop_assert_eq!(Slug::parse(""), None);
 
         // A pair without `=` is refused.
-        let unsplit = format!("{0}=first,{0}", work_item.as_str());
-        prop_assert_eq!(PerWorkItem::<Choice>::parse(&unsplit), None);
+        prop_assert_eq!(PerWorkItem::<Choice>::parse(work_item.as_str()), None);
 
         // A pair whose slug is no slug is refused.
         prop_assert_eq!(PerWorkItem::<Choice>::parse(&format!("{junk}=first")), None);
+
+        // A pair whose value is no choice is refused. `junk` holds a byte
+        // outside a slug, so it is none of the words of a choice.
+        let unchosen = format!("{}={junk}", work_item.as_str());
+        prop_assert_eq!(PerWorkItem::<Choice>::parse(&unchosen), None);
+
+        // A value whose text holds `=` reads back, because each pair splits
+        // at its first `=`.
+        let assignments = assignments
+            .into_iter()
+            .fold(PerWorkItem::default(), |m, (i, v)| m.with(i, Assignment(v)));
+        prop_assert_eq!(PerWorkItem::parse(&assignments.to_text()), Some(assignments));
     }
 
     #[test]
@@ -210,9 +239,16 @@ fn wrong_calls_are_refused() {
 }
 
 #[test]
-fn names_round_trip() {
+fn names_round_trip_and_each_is_a_slug() {
     for s in TestStage::STEPS {
         let definition = TestStage::definition(*s);
+        // The run state keeps a step's name as a slug, which the test stage
+        // builds without parsing it.
+        assert!(
+            Slug::parse(definition.name).is_some(),
+            "{}",
+            definition.name
+        );
         assert_eq!(
             step_named::<TestStage>(definition.name),
             Some(*s),
