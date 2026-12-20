@@ -84,8 +84,9 @@ The web has these in its first version:
   the margin where their part is unchanged, and the others in a list of
   earlier comments
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The thread names
-  the session that holds it, which is the one that posted into it or
-  started a stage of its unit last, or says that no session holds it,
+  the session that holds it, which got it by a post, by the start of a
+  stage of its unit, by the owner's assignment or by a clear of the
+  session that held it, or says that no session holds it,
   where its session took another thread, with a
   control by which the owner assigns it to another session of the
   thread's repository (owner, 2026-12-08)
