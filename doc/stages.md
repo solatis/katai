@@ -12,8 +12,8 @@ document adds these words:
 
 - **A run** is the series of calls of `katai step` that a session makes
   for one stage and one unit. In the merge, the run merges every work item
-  of its unit, and units that the owner names together are merged one
-  after another, one run each.
+  of its unit. Units that the owner names together are merged one after
+  another, because the session runs the `start` of each in turn.
 - **The run state** is the values that a run keeps between its calls.
 - **The landing order** of a unit's work items is the order in which the
   brief lists them, and their pull requests land in that order. A work
@@ -85,12 +85,14 @@ of the unit, its files and its events:
   makes a thread in the same way, which the program archives when its run
   ends, and a `setup` that another stage led to runs in that stage's
   thread. A later stage finds the unit that waits for it. Where several
-  wait, it lists them with the command of each and begins no run, and the
-  owner may name one, several or all, each a run of its own.
+  wait, it lists them with the command of each and begins no run. The
+  owner may name one, several or all, and the session runs the `start` of
+  each in turn, each a run of its own.
 - Where the stage cannot run, it refuses with one line that gives the
   reason and the stage that the unit waits for. A refusal is not a step.
 - Where a setting that is asked at `setup` is missing, it runs `setup`
-  first.
+  first. A `start` that lists several waiting units runs no `setup`, and
+  the `start` that then names one unit runs it in that unit's thread.
 - Where a review of the run waits for the owner or has his reply, it goes
   to that `review` step.
 
@@ -266,14 +268,14 @@ that is ready.
 | `trigger-ci`      | Makes sure that the builds of what landed are started, on the base and on each release line.                               | the settings                                | nothing in the unit               | nothing                                                     | `done -> close-ticket`                                                                                                                                            |
 | `close-ticket`    | Closes the ticket, or reports on it. Guard: the work item has a ticket.                                                    | the ticket, the settings                    | the ticket                        | nothing                                                     | `closed -> close-milestone`                                                                                                                                       |
 | `close-milestone` | Closes the milestone where this was its last open ticket. Guard: the ticket has a milestone.                               | the milestone, the settings                 | the milestone                     | whether to close it, where the setting says to ask          | `done -> complete`                                                                                                                                                |
-| `complete`        | Says what was done for the work item and what was left.                                                                    | the pull request, the events of the run     | status `merged` for the work item | nothing                                                     | `another is ready -> land`; `a unit is complete and has a worktree -> remove-worktree`; `one waits -> wait`; `none waits -> report`                               |
-| `remove-worktree` | Removes the worktree of a unit that is complete, and its local branches.                                                   | git                                         | removes the worktree              | nothing                                                     | `another complete unit has a worktree -> remove-worktree`; `one waits -> wait`; `none waits -> report`                                                            |
+| `complete`        | Says what was done for the work item and what was left.                                                                    | the pull request, the events of the run     | status `merged` for the work item | nothing                                                     | `another is ready -> land`; `the unit is complete and has a worktree -> remove-worktree`; `one waits -> wait`; `none waits -> report`                             |
+| `remove-worktree` | Removes the worktree of the unit, which is complete, and its local branches.                                               | git                                         | removes the worktree              | nothing                                                     | `one waits -> wait`; `none waits -> report`                                                                                                                       |
 | `wait`            | Reports what landed so far and starts the watches of the pull requests that wait.                                          | the pull requests                           | a message; the watches            | nothing                                                     | `a watch reported -> start`; `he overruled a stop -> start`                                                                                                       |
 | `report`          | Tells the owner what landed, what waits, and what is stopped.                                                              | the pull requests, the plans                | a message                         | nothing                                                     | `he overruled a stop -> start`; `otherwise -> ends`                                                                                                               |
 
 - Input: the `reviewed` work items of one unit. Where the owner named
-  several units, or all that wait, each is a run of its own, one after
-  another.
+  several units, or all that wait, the session runs the `start` of each in
+  turn, each a run of its own.
 - Output: each work item `merged`, its ticket closed, the worktree gone.
 - Handover: none. The merge is the last stage.
 - `complete` has no guard, so every work item reaches it, whichever of
