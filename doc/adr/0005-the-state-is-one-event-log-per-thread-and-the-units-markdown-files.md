@@ -559,8 +559,8 @@ forgotten at a restart is in the server's memory alone.
   picks that run up and writes no event that starts a run
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
   A number reaches its unit for good. Where the stage cannot run for the
-  unit, `start` answers with a refusal: one line that gives the reason and
-  names the stage that the unit waits for, as record 0010 says. A call
+  unit, `start` answers with a refusal, a template that gives the reason
+  and names the stage that the unit waits for, as record 0010 says. A call
   that names the step that the run is
   already at, with the same options, prints what the first call printed,
   with the frame where that held it, and writes no event. So a command

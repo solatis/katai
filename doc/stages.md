@@ -89,8 +89,9 @@ of the unit, its files and its events:
   wait, it lists them with the command of each and begins no run. The
   owner may name one, several or all, and the session runs the `start` of
   each in turn, each a run of its own.
-- Where the stage cannot run, it refuses with one line that gives the
-  reason and the stage that the unit waits for. A refusal is not a step.
+- Where the stage cannot run, it refuses with a template of its refusals,
+  which gives the reason and the stage that the unit waits for. A refusal
+  is not a step.
 - Where a setting that is asked at `setup` is missing, it runs `setup`
   first. A `start` that lists several waiting units runs no `setup`, and
   the `start` that then names one unit runs it in that unit's thread.

@@ -160,8 +160,10 @@ katai status                                     the server that it reached, wit
   word `step` stands in front, because `katai plan review` read as a
   command that reviews something, where it prints the plan stage's step
   named `review`.
-- A call that the program refuses exits 2 with one line `katai: <reason>`
-  on standard error, and changes nothing. A mistake on the command line,
+- A call that the program refuses exits 2 with its reason on standard
+  error, and changes nothing. The reason is the template of a refusal
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
+  or a line `katai: <reason>` that the code writes. A mistake on the command line,
   such as an unknown command, gets the parser's own lines with the usage
   text, and exits 2 too (owner, 2026-12-15). A call whose answer is lost on
   the way back may have done its work

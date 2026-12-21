@@ -46,9 +46,11 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
 
 - **The texts are files of the repository.** Each of the six stages has
   one folder, with `stages/<stage>/frame.md`,
-  `stages/<stage>/steps/<template>.md` and
-  `stages/<stage>/tasks/<task>.md`. One more folder, `stages/shared/`,
-  holds what the stages share.
+  `stages/<stage>/steps/<template>.md`,
+  `stages/<stage>/tasks/<task>.md` and
+  `stages/<stage>/refusals/<refusal>.md`. One more folder,
+  `stages/shared/`, holds what the stages share, and its folder `errors/`
+  holds the errors that any stage gives a session.
 - **The texts are written for the steps of the stages document**
   ([stages.md](../stages.md)), and they are not the first katai's texts
   moved (owner, 2026-12-18). The design of the stages is, on this branch,
@@ -104,6 +106,22 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   definition, which names one template per case, as the first katai did:
   its build's step on CI printed `where.md`, then one of `ci-skill.md`,
   `ci-watch.md`, `ci-local.md` and `ci-unknown.md`, then `ci.md`.
+- **Every text that a stage gives a session is such a template**, a
+  refusal included (owner, 2026-12-21). The code names the template and
+  gives its values, and never builds the sentence. Only a hard, unexpected
+  failure, such as a defect of a stage's definition, is a sentence that
+  the code writes. The step engine panics with it, because a defect is a
+  fault of katai's code that no session can mend (owner, 2026-12-21).
+- **A stage's refusals are templates in `stages/<stage>/refusals/`**, and
+  the errors of a wrong call, which any stage gives a session, such as the
+  error of a call that the run does not offer, are templates in
+  `stages/shared/errors/` (owner, 2026-12-21). A stage's own refusal says
+  that the stage cannot run for the unit, and an error says that the
+  session called wrongly. A call whose step or options do not parse gets
+  an error of the call before any stage answers it, and its template is in
+  `stages/shared/errors/` too. A refusal carries the values with which its
+  text tells the session how to recover, such as the step that the run is
+  at and each call that the run offers (owner, 2026-12-21).
 - **A stage's definition is a state machine, written in Rust**, one module
   per stage, in which a run moves from step to step by the transitions that
   each step offers (owner, 2026-12-17). The step engine is the code that
@@ -144,9 +162,11 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
 - **`start` is the command word that begins a run of a stage or picks it
   up** (owner, 2026-12-18). It computes the first step from the status of
   the unit, its files, its events and a review that waits.
-- **The first step of a run is a step or a refusal.** Where the stage
-  cannot run, `start` answers with one line that gives the reason and the
-  stage that the unit waits for. A refusal is no step.
+- **Every call answers with a step or a refusal** (owner, 2026-12-21). A
+  refusal is the reason why the stage says no to the call, and names its
+  template. Where the stage cannot run for the unit, `start` answers with a
+  refusal of the stage, whose template gives the reason and the stage that
+  the unit waits for. A refusal is no step.
 - **A `start` for a unit whose run of the stage is not finished picks that
   run up and begins no new one.** It writes no event that starts a run, so
   the run keeps its id and its events. It drops only the recorded run
@@ -310,7 +330,7 @@ this for review", as the bullet on parity says.
   what only one boundary needs is done in the last step of the stage
   before it.
 - The five `stop` steps of the first katai. Rejected with the design
-  (owner, 2026-12-18): the owner sees the same line as a refusal, and a
+  (owner, 2026-12-18): the owner sees the same text as a refusal, and a
   refusal is not a step.
 - A flag of a step for whether a call may name it. Rejected with the
   design (owner, 2026-12-18): the program refuses a call of a step that is
@@ -488,6 +508,12 @@ The templates, the files and the statuses:
   run. A step has a flag for whether a call may name it, and the engine
   does not check that a call names the run's current step or a step that
   one of its transitions leads to.
+- The errors of a call are sentences that the code writes, and a call of a
+  step is answered with the step that it names, until the work items that
+  print a step and hold a call against the run's step land.
+- The refusal at `start` names its template and carries no values until
+  the pipeline lands, so until then its template cannot name the stage
+  that the unit waits for.
 - The value per work item is keyed by the slug of a work item. A stage that
   needs another key for such values changes the type.
 - The program still trusts the session on how a step ended.
