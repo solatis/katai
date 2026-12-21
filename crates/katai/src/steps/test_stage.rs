@@ -9,8 +9,8 @@
 //! No command reaches it until `katai step` serves a stage.
 
 use super::{
-    CommandOption, Context, Destination, Need, Parameter, PerWorkItem, RunState, Slug, Source,
-    Stage, StateKey, StepDefinition, StepTransition, Target, Token, ValueEnum, Visibility,
+    CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState, Slug,
+    Source, Stage, StateKey, StepDefinition, StepTransition, Target, Token, ValueEnum, Visibility,
     step_named,
 };
 use crate::adapter::Capability;
@@ -444,11 +444,11 @@ impl Stage for TestStage {
         }
     }
 
-    fn initial(cx: &Context<Self>) -> TestStep {
+    fn initial(cx: &Context<Self>) -> Result<TestStep, Refusal> {
         if cx.repo.work_items.is_empty() {
-            TestStep::Stop
+            Ok(TestStep::Stop)
         } else {
-            TestStep::List
+            Ok(TestStep::List)
         }
     }
 

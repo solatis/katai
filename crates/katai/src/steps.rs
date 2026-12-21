@@ -8,8 +8,10 @@
 //! make up the step's text, its transitions, which are the ways the step can
 //! end, each with the command that the session runs next, and a guard that
 //! makes a run skip the step where the guard fails.
-//! A call names a step, or `start`, which starts a run at the initial step
-//! that the stage computes for it.
+//! A call names a step, or `start`, which starts a run, and answers with a
+//! step or with a refusal, the reason why the stage says no to it. A call
+//! of `start` answers with the step that a run starts at, which the stage
+//! computes.
 //! The step engine answers which templates a step takes and which commands
 //! end it, for the run state and the capabilities of the calling session,
 //! and it prints nothing.
@@ -532,9 +534,9 @@ impl fmt::Display for StageDefect {
 // A stage's definition
 
 /// The definition of one stage: its steps in the order that a run passes
-/// them, the definition of each step, the options of `start`, the initial
-/// step of a run, and the values of the run state that the stage's code
-/// derives (ADR-10).
+/// them, the definition of each step, the options of `start`, the step that
+/// a run starts at or its refusal, and the values of the run state that the
+/// stage's code derives (ADR-10).
 /// `RepoState` is what the stage read from the repository for a call, such
 /// as the work items of a unit. It is the stage's own type, so the step
 /// engine requires no unit, no work item and no repository.
@@ -559,8 +561,9 @@ pub trait Stage: Sized + 'static {
     fn definition(s: Self::Step) -> StepDefinition<Self>;
 
     /// Returns the step that a run starts at, before the steps whose guard
-    /// fails are skipped.
-    fn initial(cx: &Context<Self>) -> Self::Step;
+    /// fails are skipped, or the stage's refusal where it cannot run for
+    /// what it read.
+    fn initial(cx: &Context<Self>) -> Result<Self::Step, Refusal>;
 
     /// Returns `state` with the values that the stage derives for a call of
     /// `t` from `state` and from what the stage read. `state` is what the
@@ -571,7 +574,7 @@ pub trait Stage: Sized + 'static {
     fn derive_state(t: Target<Self>, repo: &Self::RepoState, state: RunState) -> RunState;
 }
 
-/// What `first_step`, `content` and the other functions of the step engine
+/// What `answer_call`, `content` and the other functions of the step engine
 /// read of a run: what the stage read from the repository, the run state and
 /// the capabilities of the calling session, which decide the templates that
 /// a step shows.
@@ -588,8 +591,8 @@ pub enum Destination<S: Stage> {
     /// To the step that the function gives for the context, such as the
     /// step that the run showed last.
     Computed(fn(&Context<S>) -> S::Step),
-    /// To the initial step of a new run, which the next call, a call of
-    /// `start`, computes.
+    /// To what the next call, a call of `start`, answers: the initial step
+    /// of a new run, or the stage's refusal.
     Start,
 }
 
@@ -669,6 +672,14 @@ impl<S: Stage> PartialEq for Target<S> {
 }
 
 impl<S: Stage> Eq for Target<S> {}
+
+/// The reason why a stage says no to a call, which the call gets in place
+/// of a step (ADR-10). It names the template that gives the reason. A
+/// refusal is no step: it has no templates of a step and no transitions.
+#[derive(Debug, PartialEq)]
+pub struct Refusal {
+    pub template: &'static str,
+}
 
 // The step engine
 
@@ -829,13 +840,26 @@ fn step_target<S: Stage>(t: &StepTransition<S>, s: S::Step) -> Target<S> {
     Target::Step(s)
 }
 
-/// Returns the step that a run starts at: the stage's initial step, or the
-/// first step after it whose guard passes. Panics as `first_enabled` does,
-/// and as `check_name` does for that step.
-pub fn first_step<S: Stage>(cx: &Context<S>) -> S::Step {
-    let s = first_enabled(S::initial(cx), cx);
-    check_name::<S>(s);
-    s
+/// Returns what a call of target `t` answers: a step or the stage's
+/// refusal (ADR-10). A call of `start` gets the stage's refusal, or the
+/// stage's initial step or the first step after it whose guard passes. A
+/// call of a step gets that step.
+/// Panics as `first_enabled` does, and as `check_name` does for the step
+/// of `start`.
+pub fn answer_call<S: Stage>(t: Target<S>, cx: &Context<S>) -> Result<S::Step, Refusal> {
+    match t {
+        // Temporary: a call of a step gets the step that it names, because
+        // no check holds the call against the step that the run is at. That
+        // check replaces this arm once `answer_call` takes the run's step.
+        Target::Step(s) => Ok(s),
+        Target::Start => {
+            // `?` passes a refusal through: it has no guard and no name, so
+            // the skips and the check of the name do not apply to it.
+            let s = first_enabled(S::initial(cx)?, cx);
+            check_name::<S>(s);
+            Ok(s)
+        }
+    }
 }
 
 /// The value of one option of a transition's command.

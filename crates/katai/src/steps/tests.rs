@@ -12,9 +12,9 @@ use super::test_stage::{
 };
 use super::{
     CallError, CommandOption, Context, Destination, Need, NextCommand, NextOption, OptionValue,
-    Parameter, PerWorkItem, RunState, Slug, Source, Stage, StageDefect, StateKey, StateValue,
-    StepContent, StepDefinition, StepTransition, Target, Token, ValueEnum, Visibility, call_state,
-    content, first_step, parse_call, parse_target, step_named,
+    Parameter, PerWorkItem, Refusal, RunState, Slug, Source, Stage, StageDefect, StateKey,
+    StateValue, StepContent, StepDefinition, StepTransition, Target, Token, ValueEnum, Visibility,
+    answer_call, call_state, content, parse_call, parse_target, step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 
@@ -204,6 +204,31 @@ proptest! {
             }
         );
     }
+
+    #[test]
+    fn a_call_of_a_step_answers_that_step(
+        (target, _, _) in target().prop_filter("a step", |(t, _, _)| *t != Target::Start),
+        work_items in proptest::collection::vec(slug(), 1..4),
+        units in proptest::collection::vec(any::<u32>(), 0..3),
+        current in any::<proptest::sample::Index>(),
+        choices in proptest::collection::vec(proptest::option::of(choice()), 4),
+    ) {
+        // A work item with a choice makes the guard of `Ask` fail, so the
+        // draws where the run's work item has one reach a step that a run
+        // would skip.
+        let run_choices = work_items
+            .iter()
+            .zip(&choices)
+            .filter_map(|(i, c)| c.map(|c| (i.clone(), c)))
+            .fold(PerWorkItem::default(), |m, (i, c)| m.with(i, c));
+        let mut state = RunState::default();
+        state.insert(&WORK_ITEM, current.get(&work_items).clone());
+        state.insert(&CHOICES, run_choices);
+        let repo = RepoState { work_items, units, selection: None };
+        let none = Capabilities::default();
+        let cx = Context { repo: &repo, state: &state, capabilities: &none };
+        prop_assert_eq!(answer_call(target, &cx).map(Target::Step), Ok(target));
+    }
 }
 
 #[test]
@@ -332,14 +357,14 @@ const LAST_WORK_ITEM: &str = "the owner approved the last work item";
 
 /// What a case of `the_step_engine_answers_each_shape` asks the step engine.
 enum Query {
-    FirstStep,
+    Call(Target<TestStage>),
     Content(TestStep),
 }
 
 /// What the step engine answers a case.
 #[derive(Debug, PartialEq)]
 enum Answer {
-    FirstStep(TestStep),
+    Call(Result<TestStep, Refusal>),
     Content(StepContent<TestStage>),
 }
 
@@ -409,20 +434,20 @@ fn the_step_engine_answers_each_shape() {
 
     let cases: Vec<(&str, RepoState, RunState, &Capabilities, Query, Answer)> = vec![
         (
-            "the first step is Stop without work items",
+            "start without work items answers Stop",
             repo_state(&[], &[1, 2], None),
             RunState::default(),
             &none,
-            Query::FirstStep,
-            Answer::FirstStep(TestStep::Stop),
+            Query::Call(Target::Start),
+            Answer::Call(Ok(TestStep::Stop)),
         ),
         (
-            "the first step is List with work items",
+            "start with work items answers List",
             repo_state(&["a", "b"], &[1, 2], None),
             RunState::default(),
             &none,
-            Query::FirstStep,
-            Answer::FirstStep(TestStep::List),
+            Query::Call(Target::Start),
+            Answer::Call(Ok(TestStep::List)),
         ),
         (
             "the transition to start leaves out the owner's selection where its values hold none, although the run holds an earlier one",
@@ -567,7 +592,7 @@ fn the_step_engine_answers_each_shape() {
             capabilities,
         };
         let actual = match query {
-            Query::FirstStep => Answer::FirstStep(first_step(&cx)),
+            Query::Call(t) => Answer::Call(answer_call(t, &cx)),
             Query::Content(s) => Answer::Content(content(s, &cx)),
         };
         assert_eq!(actual, expected, "{name}");
@@ -742,8 +767,8 @@ impl Stage for BrokenStage {
         }
     }
 
-    fn initial(cx: &Context<Self>) -> BrokenStep {
-        *cx.repo
+    fn initial(cx: &Context<Self>) -> Result<BrokenStep, Refusal> {
+        Ok(*cx.repo)
     }
 
     fn derive_state(_: Target<Self>, _: &BrokenStep, state: RunState) -> RunState {
@@ -772,7 +797,7 @@ fn stage_defects_panic() {
     };
     let reserved_name = StageDefect::ReservedStepName { stage: "broken" };
     // Each case is a name, the initial step, the step whose content it asks
-    // for, or `None` where it asks for the first step, and the defect.
+    // for, or `None` where it asks what `start` answers, and the defect.
     let cases = [
         (
             "an initial step from which no step has a passing guard",
@@ -864,7 +889,7 @@ fn stage_defects_panic() {
         // The case expects a panic, so it never reads what a call returns.
         let panic = catch_unwind(AssertUnwindSafe(|| match step {
             None => {
-                let _ = first_step(&cx);
+                let _ = answer_call(Target::Start, &cx);
             }
             Some(s) => {
                 let _ = content(s, &cx);
@@ -877,6 +902,19 @@ fn stage_defects_panic() {
             "{name}"
         );
     }
+}
+
+#[test]
+fn start_skips_to_the_first_step_whose_guard_passes() {
+    // The guard of `Skipped` fails, and `Internal` follows it in the list of
+    // steps.
+    let initial = BrokenStep::Skipped;
+    let cx = Context::<BrokenStage> {
+        repo: &initial,
+        state: &RunState::default(),
+        capabilities: &Capabilities::default(),
+    };
+    assert_eq!(answer_call(Target::Start, &cx), Ok(BrokenStep::Internal));
 }
 
 // The run state from one step to the next
