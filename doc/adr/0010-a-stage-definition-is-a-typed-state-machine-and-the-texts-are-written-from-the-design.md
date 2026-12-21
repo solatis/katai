@@ -50,7 +50,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   `stages/<stage>/tasks/<task>.md` and
   `stages/<stage>/refusals/<refusal>.md`. One more folder,
   `stages/shared/`, holds what the stages share, and its folder `errors/`
-  holds the errors that any stage gives a session.
+  holds the texts of a wrong call that any stage gives a session.
 - **The texts are written for the steps of the stages document**
   ([stages.md](../stages.md)), and they are not the first katai's texts
   moved (owner, 2026-12-18). The design of the stages is, on this branch,
@@ -111,7 +111,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   gives its values, and never builds the sentence. Only a hard, unexpected
   failure is a sentence that the code writes. Such a failure is a fault of
   katai's own code that no session can mend, such as a defect of a stage's
-  definition, and the step engine panics with its sentence (owner,
+  definition. The step engine panics with the sentence of a defect (owner,
   2026-12-21).
 - **A stage's refusals are templates in `stages/<stage>/refusals/`**, and
   the texts of a wrong call, which any stage gives a session, are
@@ -335,6 +335,17 @@ this for review", as the bullet on parity says.
 - The five `stop` steps of the first katai. Rejected with the design
   (owner, 2026-12-18): a refusal gives the owner the text that a `stop`
   step gave, and a refusal is not a step.
+- A refusal as one line that the code writes. Rejected by the owner
+  (owner, 2026-12-21): every text that a stage gives a session goes
+  through a template.
+- The rule that every text is a template for every text that a session
+  reads, the errors of the client included. Rejected by the owner (owner,
+  2026-12-21): the errors of a command that finds no server stay one line
+  `katai: <reason>` that the code writes, and no work item plans to change
+  them.
+- A template for each defect of a stage's definition. Rejected by the
+  owner (owner, 2026-12-21): only a katai developer reads that text, so it
+  stays a sentence that the code writes.
 - A flag of a step for whether a call may name it. Rejected with the
   design (owner, 2026-12-18): the program refuses a call of a step that is
   neither the run's current step nor one that a transition of it leads
@@ -518,6 +529,10 @@ The templates, the files and the statuses:
 - The refusal at `start` names its template and carries no values until
   the pipeline lands, so until then its template cannot name the stage
   that the unit waits for.
+- A refusal shows nothing to the session until the work items that put
+  the templates into the binary and print a step land.
+- A session reads two forms of error text: the template of a stage, and
+  the line of a command that failed.
 - The value per work item is keyed by the slug of a work item. A stage that
   needs another key for such values changes the type.
 - The program still trusts the session on how a step ended.
