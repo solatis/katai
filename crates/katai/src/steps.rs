@@ -460,7 +460,8 @@ impl fmt::Display for CallError {
 impl Error for CallError {}
 
 /// A defect of a stage's definition, which the step engine finds while it
-/// answers, and panics with by `panic_with_defect` (ADR-10).
+/// answers a call. The engine then panics with it through
+/// `panic_with_defect` (ADR-10).
 #[derive(Debug)]
 pub enum StageDefect {
     /// No step from `from` to the end of the stage's steps has a guard that
@@ -678,6 +679,11 @@ impl<S: Stage> Eq for Target<S> {}
 /// refusal is no step: it has no templates of a step and no transitions.
 #[derive(Debug, PartialEq)]
 pub struct Refusal {
+    /// The path of the template without `.md`. A stage's own refusal names
+    /// it from the stage's folder, as `refusals/no-work-item`, and a refusal
+    /// that any stage gives names it from `stages/shared/`, as
+    /// `errors/<error>`, so the first word of the path says which folder
+    /// holds it.
     pub template: &'static str,
 }
 
