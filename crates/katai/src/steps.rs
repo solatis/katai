@@ -457,9 +457,9 @@ impl fmt::Display for CallError {
 impl Error for CallError {}
 
 /// A defect of a stage's definition, which the step engine finds while it
-/// answers.
+/// answers, and panics with by `panic_with_defect` (ADR-10).
 #[derive(Debug, PartialEq, Eq)]
-pub enum StageDefinitionError {
+pub enum StageDefect {
     /// No step from `from` to the end of the stage's steps has a guard that
     /// the run passes.
     NoEnabledStep {
@@ -494,7 +494,7 @@ pub enum StageDefinitionError {
     ReservedStepName { stage: &'static str },
 }
 
-impl fmt::Display for StageDefinitionError {
+impl fmt::Display for StageDefect {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoEnabledStep { stage, from } => write!(
@@ -529,8 +529,6 @@ impl fmt::Display for StageDefinitionError {
     }
 }
 
-impl Error for StageDefinitionError {}
-
 // A stage's definition
 
 /// The definition of one stage: its steps in the order that a run passes
@@ -550,8 +548,8 @@ pub trait Stage: Sized + 'static {
     /// Every step, in the order that a run passes them. A run passes a
     /// skipped step on to the next one in this order. Rust gives no list of
     /// an enum's values, so a step that this list lacks is found only where
-    /// a destination or the initial step leads to it, as
-    /// `StageDefinitionError::UnlistedStep`.
+    /// a destination or the initial step leads to it, and the step engine
+    /// then panics with `StageDefect::UnlistedStep`.
     const STEPS: &'static [Self::Step];
 
     /// The options that a call of `start` accepts.
@@ -774,66 +772,70 @@ pub fn parse_call<S: Stage>(
     Ok(state)
 }
 
+/// Stops the program with the sentence of defect `e`. A defect of a stage's
+/// definition is a fault of katai's code, which no session can mend, so no
+/// caller handles it (ADR-10).
+fn panic_with_defect(e: &StageDefect) -> ! {
+    panic!("{e}")
+}
+
 /// Returns step `s` where its guard passes for the context, and else the
 /// first step after it, in the order of `S::STEPS`, whose guard passes. A
 /// step without a guard always passes.
-/// Fails with `UnlistedStep` where `S::STEPS` lacks `s`, and with
+/// Panics with `UnlistedStep` where `S::STEPS` lacks `s`, and with
 /// `NoEnabledStep` where no step from `s` on passes.
-fn first_enabled<S: Stage>(s: S::Step, cx: &Context<S>) -> Result<S::Step, StageDefinitionError> {
-    let at = S::STEPS
-        .iter()
-        .position(|x| *x == s)
-        .ok_or(StageDefinitionError::UnlistedStep {
+fn first_enabled<S: Stage>(s: S::Step, cx: &Context<S>) -> S::Step {
+    let Some(at) = S::STEPS.iter().position(|x| *x == s) else {
+        panic_with_defect(&StageDefect::UnlistedStep {
             stage: S::NAME,
             step: S::definition(s).name,
-        })?;
+        })
+    };
     S::STEPS[at..]
         .iter()
         .copied()
         .find(|x| S::definition(*x).guard.is_none_or(|guard| guard(cx)))
-        .ok_or(StageDefinitionError::NoEnabledStep {
-            stage: S::NAME,
-            from: S::definition(s).name,
+        .unwrap_or_else(|| {
+            panic_with_defect(&StageDefect::NoEnabledStep {
+                stage: S::NAME,
+                from: S::definition(s).name,
+            })
         })
 }
 
-/// Fails with `ReservedStepName` where step `s` is public and named
+/// Panics with `ReservedStepName` where step `s` is public and named
 /// `start`, because a call of `start` starts a run, so no call can reach
 /// the step.
-fn check_name<S: Stage>(s: S::Step) -> Result<(), StageDefinitionError> {
+fn check_name<S: Stage>(s: S::Step) {
     let d = S::definition(s);
     if d.visibility == Visibility::Public && d.name == START {
-        return Err(StageDefinitionError::ReservedStepName { stage: S::NAME });
+        panic_with_defect(&StageDefect::ReservedStepName { stage: S::NAME });
     }
-    Ok(())
 }
 
 /// Returns step `s` as the target of transition `t`.
-/// Fails with `InternalTarget` where `s` is internal, and as `check_name`
+/// Panics with `InternalTarget` where `s` is internal, and as `check_name`
 /// does.
-fn step_target<S: Stage>(
-    t: &StepTransition<S>,
-    s: S::Step,
-) -> Result<Target<S>, StageDefinitionError> {
+fn step_target<S: Stage>(t: &StepTransition<S>, s: S::Step) -> Target<S> {
     let d = S::definition(s);
     if d.visibility == Visibility::Internal {
-        return Err(StageDefinitionError::InternalTarget {
+        panic_with_defect(&StageDefect::InternalTarget {
             stage: S::NAME,
             transition: t.label,
             step: d.name,
         });
     }
-    check_name::<S>(s)?;
-    Ok(Target::Step(s))
+    check_name::<S>(s);
+    Target::Step(s)
 }
 
 /// Returns the step that a run starts at: the stage's initial step, or the
-/// first step after it whose guard passes. Fails as `first_enabled` does,
+/// first step after it whose guard passes. Panics as `first_enabled` does,
 /// and as `check_name` does for that step.
-pub fn first_step<S: Stage>(cx: &Context<S>) -> Result<S::Step, StageDefinitionError> {
-    let s = first_enabled(S::initial(cx), cx)?;
-    check_name::<S>(s)?;
-    Ok(s)
+pub fn first_step<S: Stage>(cx: &Context<S>) -> S::Step {
+    let s = first_enabled(S::initial(cx), cx);
+    check_name::<S>(s);
+    s
 }
 
 /// The value of one option of a transition's command.
@@ -861,19 +863,19 @@ pub struct NextOption {
 /// `Agent` option that it shows, with the need that the transition declares.
 /// `params` are the options that the command's target accepts, and `values`
 /// is the run state that the transition's `values` returned.
-/// Fails with `OptionNotAccepted` for an option that `params` lack.
+/// Panics with `OptionNotAccepted` for an option that `params` lack.
 fn fill_options<S: Stage>(
     t: &StepTransition<S>,
     params: &[Parameter],
     values: &RunState,
-) -> Result<Vec<NextOption>, StageDefinitionError> {
+) -> Vec<NextOption> {
     let mut options = Vec::new();
     // Only the options that the command shows are checked. A command that
     // leaves out an option its target requires fails at the next call, in
     // `parse_call`.
     for command_option in t.options {
         if !params.iter().any(|p| p.key.name == command_option.key.name) {
-            return Err(StageDefinitionError::OptionNotAccepted {
+            panic_with_defect(&StageDefect::OptionNotAccepted {
                 stage: S::NAME,
                 transition: t.label,
                 option: command_option.key.name,
@@ -898,7 +900,7 @@ fn fill_options<S: Stage>(
             choices: (command_option.key.choices)(),
         });
     }
-    Ok(options)
+    options
 }
 
 /// The command of one transition that the run offers: its label, the step
@@ -929,14 +931,11 @@ impl<S: Stage> PartialEq for NextCommand<S> {
 
 /// Returns the command of transition `t` for the context, or `None` where
 /// its values leave it out.
-/// Fails with `UnlistedStep` or `NoEnabledStep` for the destination's step,
+/// Panics with `UnlistedStep` or `NoEnabledStep` for the destination's step,
 /// with `InternalTarget` or `ReservedStepName` for a target that no call can
 /// name, and with `OptionNotAccepted` for an option that the command shows
 /// and the target does not accept.
-fn next_command<S: Stage>(
-    t: &StepTransition<S>,
-    cx: &Context<S>,
-) -> Result<Option<NextCommand<S>>, StageDefinitionError> {
+fn next_command<S: Stage>(t: &StepTransition<S>, cx: &Context<S>) -> Option<NextCommand<S>> {
     // A transition's command is found from its values: they decide where the
     // command leads and fill its options.
     //
@@ -954,9 +953,7 @@ fn next_command<S: Stage>(
     //    accepts.
 
     // 1. ask for the values
-    let Some(values) = (t.values)(cx) else {
-        return Ok(None);
-    };
+    let values = (t.values)(cx)?;
 
     // 2. lay the values over the run state
     let state = cx.state.clone().with_call(values.clone());
@@ -969,17 +966,17 @@ fn next_command<S: Stage>(
     // 3. find the target
     let target = match t.to {
         Destination::Start => Target::Start,
-        Destination::Fixed(s) => step_target(t, first_enabled(s, &next)?)?,
-        Destination::Computed(to) => step_target(t, first_enabled(to(&next), &next)?)?,
+        Destination::Fixed(s) => step_target(t, first_enabled(s, &next)),
+        Destination::Computed(to) => step_target(t, first_enabled(to(&next), &next)),
     };
 
     // 4. fill the options
-    let options = fill_options(t, params_of(target), &values)?;
-    Ok(Some(NextCommand {
+    let options = fill_options(t, params_of(target), &values);
+    Some(NextCommand {
         label: t.label,
         target,
         options,
-    }))
+    })
 }
 
 /// What the step engine answers for a step: its title, the names of its
@@ -1010,24 +1007,20 @@ impl<S: Stage> PartialEq for StepContent<S> {
 /// Returns the content of step `s` for the context: its title, the
 /// templates that its definition gives for the run state and the
 /// capabilities, and the command of each transition that the run offers.
-/// Fails with the first `StageDefinitionError` of a transition.
-pub fn content<S: Stage>(
-    s: S::Step,
-    cx: &Context<S>,
-) -> Result<StepContent<S>, StageDefinitionError> {
+/// Panics with the `StageDefect` of the first transition that has one.
+pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
     let definition = S::definition(s);
+    // A transition whose values leave it out gives no command.
     let next = definition
         .transitions
         .iter()
-        // A transition whose values leave it out gives no command, and the
-        // first error of a transition ends the answer.
-        .filter_map(|t| next_command(t, cx).transpose())
-        .collect::<Result<_, _>>()?;
-    Ok(StepContent {
+        .filter_map(|t| next_command(t, cx))
+        .collect();
+    StepContent {
         title: definition.title,
         templates: (definition.templates)(cx),
         next,
-    })
+    }
 }
 
 /// Returns the run state that a call of target `t` sees. For a step it is

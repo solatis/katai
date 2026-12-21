@@ -2,6 +2,8 @@
 //! engine exists yet, and the engine answers from a stage's definition and
 //! prints nothing, so the tests are unit tests of its functions.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use proptest::prelude::*;
 
 use super::test_stage::{
@@ -10,9 +12,9 @@ use super::test_stage::{
 };
 use super::{
     CallError, CommandOption, Context, Destination, Need, NextCommand, NextOption, OptionValue,
-    Parameter, PerWorkItem, RunState, Slug, Source, Stage, StageDefinitionError, StateKey,
-    StateValue, StepContent, StepDefinition, StepTransition, Target, Token, ValueEnum, Visibility,
-    call_state, content, first_step, parse_call, parse_target, step_named,
+    Parameter, PerWorkItem, RunState, Slug, Source, Stage, StageDefect, StateKey, StateValue,
+    StepContent, StepDefinition, StepTransition, Target, Token, ValueEnum, Visibility, call_state,
+    content, first_step, parse_call, parse_target, step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 
@@ -565,10 +567,10 @@ fn the_step_engine_answers_each_shape() {
             capabilities,
         };
         let actual = match query {
-            Query::FirstStep => first_step(&cx).map(Answer::FirstStep),
-            Query::Content(s) => content(s, &cx).map(Answer::Content),
+            Query::FirstStep => Answer::FirstStep(first_step(&cx)),
+            Query::Content(s) => Answer::Content(content(s, &cx)),
         };
-        assert_eq!(actual, Ok(expected), "{name}");
+        assert_eq!(actual, expected, "{name}");
     }
 }
 
@@ -750,21 +752,25 @@ impl Stage for BrokenStage {
 }
 
 #[test]
-fn stage_definition_defects_are_reported() {
-    let no_enabled_step = StageDefinitionError::NoEnabledStep {
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table holds a case per defect of a stage's definition"
+)]
+fn stage_defects_panic() {
+    let no_enabled_step = StageDefect::NoEnabledStep {
         stage: "broken",
         from: "gated",
     };
-    let unlisted_step = StageDefinitionError::UnlistedStep {
+    let unlisted_step = StageDefect::UnlistedStep {
         stage: "broken",
         step: "unlisted",
     };
-    let internal_target = StageDefinitionError::InternalTarget {
+    let internal_target = StageDefect::InternalTarget {
         stage: "broken",
         transition: "go",
         step: "internal",
     };
-    let reserved_name = StageDefinitionError::ReservedStepName { stage: "broken" };
+    let reserved_name = StageDefect::ReservedStepName { stage: "broken" };
     // Each case is a name, the initial step, the step whose content it asks
     // for, or `None` where it asks for the first step, and the defect.
     let cases = [
@@ -813,7 +819,7 @@ fn stage_definition_defects_are_reported() {
             "an option that the target does not accept",
             BrokenStep::ToGated,
             Some(BrokenStep::ToMismatch),
-            &StageDefinitionError::OptionNotAccepted {
+            &StageDefect::OptionNotAccepted {
                 stage: "broken",
                 transition: "go",
                 option: "word",
@@ -854,11 +860,22 @@ fn stage_definition_defects_are_reported() {
             state: &state,
             capabilities: &none,
         };
-        let actual = match step {
-            None => first_step(&cx).err(),
-            Some(s) => content(s, &cx).err(),
-        };
-        assert_eq!(actual.as_ref(), Some(expected), "{name}");
+        // The closure only reads the context, which a panic leaves as it was.
+        // The case expects a panic, so it never reads what a call returns.
+        let panic = catch_unwind(AssertUnwindSafe(|| match step {
+            None => {
+                let _ = first_step(&cx);
+            }
+            Some(s) => {
+                let _ = content(s, &cx);
+            }
+        }))
+        .expect_err(name);
+        assert_eq!(
+            panic.downcast_ref::<String>(),
+            Some(&expected.to_string()),
+            "{name}"
+        );
     }
 }
 
