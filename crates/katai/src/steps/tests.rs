@@ -434,12 +434,15 @@ fn the_step_engine_answers_each_shape() {
 
     let cases: Vec<(&str, RepoState, RunState, &Capabilities, Query, Answer)> = vec![
         (
-            "start without work items answers Stop",
+            "a run without work items is refused",
             repo_state(&[], &[1, 2], None),
             RunState::default(),
             &none,
             Query::Call(Target::Start),
-            Answer::Call(Ok(TestStep::Stop)),
+            // The template is written out, so that the case pins its name.
+            Answer::Call(Err(Refusal {
+                template: "refusals/no-work-item",
+            })),
         ),
         (
             "start with work items answers List",

@@ -614,8 +614,7 @@ pub struct StepTransition<S: Stage> {
 pub enum Visibility {
     Public,
     /// No call may name the step. A run reaches it as the initial step that
-    /// `start` computes, such as the step that says that nothing is left to
-    /// do.
+    /// `start` computes, such as the list of a run's work items.
     Internal,
 }
 
