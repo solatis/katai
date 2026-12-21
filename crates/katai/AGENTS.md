@@ -87,10 +87,12 @@ crate names the capabilities of a session.
   2026-12-15).
 - A refusal names its template by its path from the stage's folder or from
   `stages/shared/`, as `refusals/no-work-item`, and a step names its
-  templates by a bare name, until #105 settles one form for both. This
+  templates by a bare name, until the repository's GitHub issue #105, which
+  compiles the templates into the binary, settles one form for both. This
   departs from rule 10 of `code.md` of the standards, one convention per
-  concern, because a refusal's template lies in one of two folders, and no
-  lookup tells a bare name in the two apart yet (owner, 2026-12-21).
+  concern. The path of a refusal's template says whether the stage's folder
+  or `stages/shared/` holds it, and the lookup of a bare name in the two
+  folders, which #105 defines, does not exist yet (owner, 2026-12-21).
 
 Run its tests with `cargo test -p katai --locked`, which runs the
 end-to-end tests too. `cargo test -p katai --locked --bins` runs only the
