@@ -2,7 +2,7 @@
 //! of behavior that katai's stages need, such as a step that a run skips, a
 //! destination computed from the run, a transition back to `start` and a
 //! template that a capability adds. It also refuses a run for a unit that
-//! has no work item, as a stage refuses a run that it cannot do.
+//! has no work item.
 //! The tests of the step engine run on it.
 //! Its steps stand for no step of a real stage. Each one is named for what
 //! it does in the run.
@@ -64,8 +64,8 @@ pub const CHOICES: StateKey<PerWorkItem<Choice>> = StateKey::for_run("choices");
 pub const LAST_SHOWN: StateKey<PerWorkItem<Slug>> = StateKey::for_run("last-shown");
 pub const APPROVED: StateKey<Slug> = StateKey::for_step("approved");
 
-/// The refusal of a run for a unit that has no work item for the stage, so
-/// that the stage has nothing to work on.
+/// The refusal of a run for a unit that has no work item for the stage,
+/// which leaves the stage nothing to work on.
 pub const NO_WORK_ITEM_REFUSAL: Refusal = Refusal {
     template: "refusals/no-work-item",
 };
