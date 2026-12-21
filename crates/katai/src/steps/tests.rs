@@ -213,9 +213,11 @@ proptest! {
         current in any::<proptest::sample::Index>(),
         choices in proptest::collection::vec(proptest::option::of(choice()), 4),
     ) {
-        // A work item with a choice makes the guard of `Ask` fail, so the
-        // draws where the run's work item has one reach a step that a run
-        // would skip.
+        // The repository state and the run state are drawn whole, the units
+        // included, because the answer to a call of a step reads none of
+        // them. A work item with a choice makes the guard of `Ask` fail, so
+        // the draws where the run's work item has one reach a step that a
+        // run would skip.
         let run_choices = work_items
             .iter()
             .zip(&choices)
@@ -799,8 +801,9 @@ fn stage_defects_panic() {
         step: "internal",
     };
     let reserved_name = StageDefect::ReservedStepName { stage: "broken" };
-    // Each case is a name, the initial step, the step whose content it asks
-    // for, or `None` where it asks what `start` answers, and the defect.
+    // Each case holds a name, the initial step, the step whose content the
+    // case asks for, and the defect that it expects. The step is `None`
+    // where the case asks what `start` answers.
     let cases = [
         (
             "an initial step from which no step has a passing guard",
