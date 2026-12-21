@@ -213,11 +213,9 @@ proptest! {
         current in any::<proptest::sample::Index>(),
         choices in proptest::collection::vec(proptest::option::of(choice()), 4),
     ) {
-        // The repository state and the run state are drawn whole, the units
-        // included, because the answer to a call of a step reads none of
-        // them. A work item with a choice makes the guard of `Ask` fail, so
-        // the draws where the run's work item has one reach a step that a
-        // run would skip.
+        // A work item with a choice makes the guard of `Ask` fail, so the
+        // draws where the run's work item has one reach a step that a run
+        // would skip.
         let run_choices = work_items
             .iter()
             .zip(&choices)
@@ -226,6 +224,8 @@ proptest! {
         let mut state = RunState::default();
         state.insert(&WORK_ITEM, current.get(&work_items).clone());
         state.insert(&CHOICES, run_choices);
+        // The repository state is drawn whole, the units included, because
+        // the answer to a call of a step reads none of it.
         let repo = RepoState { work_items, units, selection: None };
         let none = Capabilities::default();
         let cx = Context { repo: &repo, state: &state, capabilities: &none };
