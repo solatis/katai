@@ -8,10 +8,11 @@
 //! make up the step's text, its transitions, which are the ways the step can
 //! end, each with the command that the session runs next, and a guard that
 //! makes a run skip the step where the guard fails.
-//! A call names a step, or `start`, which starts a run, and answers with a
-//! step or with a refusal, the reason why the stage says no to it. A call
-//! of `start` answers with the step that a run starts at, which the stage
-//! computes.
+//! A call names a step, or `start`, which starts a run. A call whose step
+//! and options parse answers with a step or with a refusal, the reason why
+//! the stage says no to it, and any other call fails with a `CallError`. A
+//! call of `start` answers with the step that a run starts at, which the
+//! stage computes.
 //! The step engine answers which templates a step takes and which commands
 //! end it, for the run state and the capabilities of the calling session,
 //! and it prints nothing.
@@ -1030,7 +1031,9 @@ impl<S: Stage> PartialEq for StepContent<S> {
 /// Returns the content of step `s` for the context: its title, the
 /// templates that its definition gives for the run state and the
 /// capabilities, and the command of each transition that the run offers.
-/// Panics with the `StageDefect` of the first transition that has one.
+/// Panics with the `StageDefect` of the first transition that the run
+/// offers and that has one. A transition that the run does not offer is not
+/// checked.
 pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
     let definition = S::definition(s);
     // A transition whose values leave it out gives no command.
