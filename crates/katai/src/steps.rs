@@ -460,7 +460,7 @@ impl Error for CallError {}
 
 /// A defect of a stage's definition, which the step engine finds while it
 /// answers, and panics with by `panic_with_defect` (ADR-10).
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum StageDefect {
     /// No step from `from` to the end of the stage's steps has a guard that
     /// the run passes.
