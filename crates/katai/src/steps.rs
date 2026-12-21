@@ -789,7 +789,7 @@ pub fn parse_call<S: Stage>(
     Ok(state)
 }
 
-/// Stops the program with the sentence of defect `e`. A defect of a stage's
+/// Panics with the sentence of defect `e`. A defect of a stage's
 /// definition is a fault of katai's code, which no session can mend, so no
 /// caller handles it (ADR-10).
 fn panic_with_defect(e: &StageDefect) -> ! {
@@ -859,8 +859,9 @@ pub fn answer_call<S: Stage>(t: Target<S>, cx: &Context<S>) -> Result<S::Step, R
         // check replaces this arm once `answer_call` takes the run's step.
         Target::Step(s) => Ok(s),
         Target::Start => {
-            // `?` passes a refusal through: it has no guard and no name, so
-            // the skips and the check of the name do not apply to it.
+            // `?` passes a refusal through. A refusal has no guard and no
+            // name, so the skips and the check of the name do not apply to
+            // it.
             let s = first_enabled(S::initial(cx)?, cx);
             check_name::<S>(s);
             Ok(s)
