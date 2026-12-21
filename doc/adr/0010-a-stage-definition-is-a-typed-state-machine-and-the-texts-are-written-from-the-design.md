@@ -112,7 +112,10 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   failure is a sentence that the code writes. Such a failure is a fault of
   katai's own code that no session can mend, such as a defect of a stage's
   definition. The step engine panics with the sentence of a defect (owner,
-  2026-12-21).
+  2026-12-21). The call then ends as a crash of katai: the session reads
+  the sentence on standard error, and the exit code is not the 2 of a
+  refused call. A defect is a bug of katai, so a crash is the right end,
+  and no session tries to recover from it (owner, 2026-12-22).
 - **A stage's refusals are templates in `stages/<stage>/refusals/`**, and
   the texts of a wrong call, which any stage gives a session, are
   templates in `stages/shared/errors/` (owner, 2026-12-21). A stage's own
