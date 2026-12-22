@@ -58,12 +58,13 @@ pub struct Run {
     pub ended: bool,
 }
 
-/// A status with the time of the event that first showed it.
+/// A status with the time from which it held.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TimedStatus<S> {
     pub status: S,
-    /// The status held from this time on. A later event that repeats the
-    /// status leaves the time as it is.
+    /// The time of the event that changed the status to this one. A later
+    /// event that repeats the status leaves the time as it is, and one that
+    /// returns to it after another status gives a second `TimedStatus`.
     pub since: Timestamp,
 }
 
@@ -72,8 +73,9 @@ pub struct TimedStatus<S> {
 pub struct WorkItemState {
     pub slug: Slug,
     pub ticket: Option<String>,
-    /// The statuses that it went through, the latest last, and none before
-    /// its plan.
+    /// The statuses that it went through, the latest last. An event that
+    /// lists the work item without a status, or leaves it out of the list,
+    /// clears them.
     pub statuses: Vec<TimedStatus<WorkItemStatus>>,
 }
 
