@@ -48,8 +48,8 @@ impl From<RunStarted> for Event {
 /// or read it (ADR-5).
 /// A stage declares a key for each value of its run state
 /// (`steps::StateKey`), and the event holds each value as text under the
-/// name of its key. `run_values` is enough to restore the run after a
-/// restart, and `step_values` holds the values that only this call had.
+/// name of its key. `step` and `run_values` are enough to restore the run
+/// after a restart, and `step_values` holds the values that only this call had.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StepInvoked {
@@ -68,8 +68,9 @@ pub struct StepInvoked {
     /// approved.
     pub step_values: BTreeMap<String, String>,
     /// Whether the server puts the frame, the text that a run prints once,
-    /// into the text of this call. A repeated call of the step prints the
-    /// frame again where this is true (ADR-5).
+    /// into the text of this call. A repeated call of the step
+    /// writes no event, and prints the frame again where this is true
+    /// (ADR-5).
     pub with_frame: bool,
 }
 
