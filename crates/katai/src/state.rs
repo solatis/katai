@@ -176,8 +176,8 @@ impl Folds for WorkUnitLog {
             // of the unit's runs, also where a run of its stage has not
             // ended. A run that starts before any event started the unit
             // is dropped, because the state has no unit that could hold
-            // it. Every unit's log begins with the event of the unit's
-            // start, so no log that katai wrote has such a run.
+            // it. The event of the unit's start is the first that a unit's
+            // log gets, so only a log without that event has such a run.
             Event::RunStarted(r) => {
                 if let Some(u) = &mut s {
                     u.runs.push(Run {
