@@ -2,13 +2,13 @@
 // as the functions that change a settings key, resolve a checkout, read
 // the calling session, collect the versions of a unit's artifacts or ask
 // the step engine, and the capabilities of a session. Each such module
-// carries a pair of attributes that allows its dead code. The functions of the running
-// logs that append an event of the root log or start a unit, and the write
-// that follows a check of the state, carry an attribute of their own that
-// expects dead code outside the tests, in `src/running.rs` and
-// `src/running/messages.rs`. Once the commands use the
-// rest of a module or item, its `expect` finds no dead code and warns,
-// clippy's `-D warnings` fails the build, and its attributes go.
+// carries a pair of attributes that allows its dead code. The functions of
+// the running logs that append an event of the root log or start a unit,
+// and the write that follows a check of the state, carry an attribute of
+// their own that expects dead code outside the tests, in `src/running.rs`
+// and `src/running/messages.rs`. Once the commands use the rest of a module
+// or item, its `expect` finds no dead code and warns, clippy's
+// `-D warnings` fails the build, and its attributes go.
 #[cfg_attr(
     not(test),
     expect(
