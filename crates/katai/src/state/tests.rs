@@ -671,7 +671,7 @@ fn next_unit_number_at_its_boundaries() {
 }
 
 #[test]
-fn claim_unit_takes_the_number_after_the_highest_known_on_disk() {
+fn claim_unit_takes_the_number_after_the_highest_known_in_units_on_disk() {
     let tmp = TempDir::new().unwrap();
     // Units 1 and 2 are known, and the disk holds no folder of them, so
     // a claim that started at 1 would return unit 1.
@@ -682,6 +682,8 @@ fn claim_unit_takes_the_number_after_the_highest_known_on_disk() {
     let t = claim_unit(tmp.path(), &known, "feed-518cce").unwrap();
     assert_eq!(t, unit_of_feed(4));
     assert!(unit_folder(tmp.path(), &t).is_dir());
+    // The path is written out, so that it pins the stored folder `units/`,
+    // which `unit_folder` would agree with whatever its name.
     assert!(tmp.path().join("repos/feed-518cce/units/0004").is_dir());
 }
 

@@ -637,7 +637,7 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   "some overall index of historical threads" (owner, 2026-12-08), and
   this record held them for some days. Rejected by the owner
   (2026-12-14), who expects every reader to go through the `katai`
-  command: `threads.jsonl` follows from the files `thread.json`, and a
+  command: `units.jsonl` follows from the files `unit.json`, and a
   summary is wrong exactly when the state that it writes out has a fault,
   which is when someone reads beside the server. Because they would be
   written again at each start, they can come later without a migration.
