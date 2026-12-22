@@ -25,10 +25,11 @@ fn fold<L: Folds>(c: LogCursor<L>, s: L::State) -> (LogCursor<L>, L::State, Opti
 /// the log to its end, folds the new lines into the state and publishes the
 /// offset. It answers each query of its mailbox with `Folds::answer`. It
 /// ends once every sender of the synced offset is gone, it read after the
-/// last publish, and its mailbox is closed and empty. A read after the last
-/// publish that failed stays the last, so the state may then end short of
-/// the last synced offset, which the next start reads. It leaves no
-/// warning.
+/// last publish, and its mailbox is closed and empty. Where the read after
+/// the last publish fails, the task does not read again, so the state may
+/// end short of the last synced offset, which the next start reads. Every
+/// task of the logs ends with the warning it leaves, and a projection
+/// leaves none, so it returns `None`.
 pub async fn run_projection<L: Folds>(
     mut cursor: LogCursor<L>,
     mut state: L::State,
