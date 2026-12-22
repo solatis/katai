@@ -466,8 +466,8 @@ impl fmt::Display for CallError {
 impl Error for CallError {}
 
 /// Why a recorded value cannot be read back for a stage. A log that an
-/// older build wrote can hold such a value, so it is no defect of the
-/// stage, and the caller decides what follows.
+/// older build wrote can hold such a value, so the read returns an error
+/// and does not panic, and the caller decides what follows.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RecordedValueError {
     /// No key of the stage's `STATE_KEYS` has this name. A key that the
@@ -484,9 +484,10 @@ pub enum RecordedValueError {
         name: &'static str,
         text: String,
     },
-    /// The value stands in the map of the scope that the key of this name
-    /// does not have, as where a build gave the key another scope after the
-    /// event was written.
+    /// The key of this name has one scope, and the value was recorded
+    /// among the values of the other. `scope` is the one it was recorded
+    /// in. A build that changed the key's scope after the value was
+    /// recorded gives this error.
     WrongScope {
         stage: &'static str,
         name: &'static str,
@@ -966,10 +967,10 @@ pub fn parse_run_state<S: Stage>(
                     name: name.clone(),
                     text: text.clone(),
                 })?;
-            // A value keeps the scope of the map that held it only where
-            // its key has that scope. With the map's scope, a value of one
-            // call would stay in every later step, or the run would drop a
-            // value that it keeps.
+            // The read refuses a value whose map and key differ in scope.
+            // If it took the map's scope, a value of one call would stay
+            // in every later step, or the run would drop a value that it
+            // keeps.
             if key.scope != scope {
                 return Err(RecordedValueError::WrongScope {
                     stage: S::NAME,
