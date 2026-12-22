@@ -204,6 +204,7 @@ fn drawn_run_id() -> impl proptest::strategy::Strategy<Value = RunId> {
 /// Draws a `StepInvoked` event of any run.
 #[cfg(test)]
 pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInvoked> {
+    use super::work_item::{drawn_brief_status, drawn_lessons_status, drawn_work_items};
     use proptest::prelude::*;
     (
         drawn_run_id(),
@@ -212,15 +213,9 @@ pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInv
         drawn_values(),
         drawn_values(),
         any::<bool>(),
-        prop::option::of(super::work_item::drawn_work_items()),
-        prop::option::of(prop::sample::select(vec![
-            BriefStatus::Seeded,
-            BriefStatus::Planned,
-        ])),
-        prop::option::of(prop::sample::select(vec![
-            LessonsStatus::Waiting,
-            LessonsStatus::Recorded,
-        ])),
+        prop::option::of(drawn_work_items()),
+        prop::option::of(drawn_brief_status()),
+        prop::option::of(drawn_lessons_status()),
     )
         .prop_map(
             |(

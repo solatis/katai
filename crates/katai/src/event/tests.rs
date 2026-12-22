@@ -5,7 +5,9 @@ use super::repository::drawn_repository_seen;
 pub(crate) use super::run::{
     drawn_run_ended, drawn_run_started, drawn_step_invoked, drawn_value_text,
 };
-pub(crate) use super::work_item::WorkItem;
+pub(crate) use super::work_item::{
+    WorkItem, drawn_brief_status, drawn_lessons_status, drawn_work_item_status,
+};
 use super::work_item::{drawn_work_item, drawn_work_items};
 pub(crate) use super::work_unit::drawn_work_unit_started;
 use super::*;

@@ -4,8 +4,9 @@
 
 use super::*;
 use crate::event::tests::{
-    WorkItem, a_recorded, a_resolved_path, a_work_unit_key, drawn_root_event, drawn_run_ended,
-    drawn_step_invoked, drawn_work_unit_started, work_unit_of_feed,
+    WorkItem, a_recorded, a_resolved_path, a_work_unit_key, drawn_brief_status,
+    drawn_lessons_status, drawn_root_event, drawn_run_ended, drawn_step_invoked,
+    drawn_work_item_status, drawn_work_unit_started, work_unit_of_feed,
 };
 use crate::event::{FilePath, FileRef, Meta, RunEnded, RunStarted, Sha256Hex, WorkUnitStarted};
 use crate::folders::work_unit_folder;
@@ -400,6 +401,8 @@ const MAX_SPANS: usize = 4;
 /// How many steps a span covers at most. A row of the most spans is as
 /// long as the longest history.
 const MAX_SPAN_STEPS: usize = MAX_HISTORY_STEPS / MAX_SPANS;
+/// The position of the first step of a history.
+const FIRST_STEP: usize = 0;
 /// The slugs of the drawn work items, one each.
 const WORK_ITEM_SLUGS: [&str; 4] = ["a", "b", "c", "d"];
 
@@ -507,14 +510,16 @@ impl DrawnHistory {
             .iter()
             .filter_map(|i| {
                 let w = self.work_items.get(*i)?;
-                let status = match value_at(&w.listings, step)? {
+                let listing = value_at(&w.listings, step);
+                let ticket = value_at(&w.tickets, step);
+                let status = match listing.expect("the first listing holds from step 0") {
                     Listing::LeftOut => return None,
                     Listing::WithoutStatus => None,
                     Listing::With(s) => Some(*s),
                 };
                 let item = WorkItem {
                     slug: work_item_slug(*i),
-                    ticket: value_at(&w.tickets, step)?.clone(),
+                    ticket: ticket.expect("the first ticket holds from step 0").clone(),
                     status,
                 };
                 Some((*i, item))
@@ -589,12 +594,10 @@ impl DrawnHistory {
                 .filter(|_| drawn.in_second_run)
                 .unwrap_or(first_run);
             times.push(record(self.step_at(n, run).into()).at);
-            if n == ends_at
-                && let Some(run) = second_run
-            {
+            if n == ends_at {
                 record(
                     RunEnded {
-                        run,
+                        run: second_run.expect("the second run ends at or after its start"),
                         stage: RUN_STAGES[0].to_owned(),
                     }
                     .into(),
@@ -627,19 +630,16 @@ fn timed_statuses<S: Copy>(spans: &Spans<S>, times: &[Timestamp]) -> Vec<TimedSt
 }
 
 fn drawn_history() -> impl Strategy<Value = DrawnHistory> {
-    let brief = prop::sample::select(vec![BriefStatus::Seeded, BriefStatus::Planned]);
-    let lessons = prop::sample::select(vec![LessonsStatus::Waiting, LessonsStatus::Recorded]);
-    let listing = prop::sample::select(vec![
-        Listing::LeftOut,
-        Listing::WithoutStatus,
-        Listing::With(WorkItemStatus::Draft),
-        Listing::With(WorkItemStatus::Approved),
-        Listing::With(WorkItemStatus::Reviewed),
-        Listing::With(WorkItemStatus::Merged),
-    ]);
+    // Most spans have a status, so that a work item often goes through
+    // several in a row.
+    let listing = prop_oneof![
+        1 => Just(Listing::LeftOut),
+        1 => Just(Listing::WithoutStatus),
+        4 => drawn_work_item_status().prop_map(Listing::With),
+    ];
     let work_item = (
-        drawn_spans(listing, 0),
-        drawn_spans(prop::option::of("#[0-9]{1,4}"), 0),
+        drawn_spans(listing, FIRST_STEP),
+        drawn_spans(prop::option::of("#[0-9]{1,4}"), FIRST_STEP),
     )
         .prop_map(|(listings, tickets)| DrawnWorkItem { listings, tickets });
     let order = Just((0..WORK_ITEM_SLUGS.len()).collect::<Vec<_>>()).prop_shuffle();
@@ -658,10 +658,10 @@ fn drawn_history() -> impl Strategy<Value = DrawnHistory> {
             },
         );
     (
-        drawn_spans(brief, MAX_HISTORY_STEPS),
-        drawn_spans(lessons, MAX_HISTORY_STEPS),
+        drawn_spans(drawn_brief_status(), MAX_HISTORY_STEPS),
+        drawn_spans(drawn_lessons_status(), MAX_HISTORY_STEPS),
         prop::collection::vec(work_item, 0..=WORK_ITEM_SLUGS.len()),
-        drawn_spans(order, 0),
+        drawn_spans(order, FIRST_STEP),
         prop::collection::vec(step, 1..=MAX_HISTORY_STEPS),
         any::<(Index, Index)>(),
     )
