@@ -19,7 +19,7 @@ that the first thing to work is a round of the seed's questions.
 He then asked for one general thing in place of a form per sort, which
 "can have different types of rich content -- code snippets, questions, an
 'accepted' / 'looks good', etc. they should be general purpose" (owner,
-2026-12-08). He picked its words: a session posts a message into a thread,
+2026-12-08). He picked its words: a session posts a message into a unit,
 and the owner replies (owner, 2026-12-08, "Thread, message, reply")
 ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
 
@@ -45,7 +45,7 @@ like the end of a question block ends the block, also inside a sample; and a
 choice's label ends at the first hyphen with a space on each side. It also
 gave what the owner wants kept: a note on every question, the reason for a
 recommendation shown beside it, which he calls "very useful", one draft
-that collects a whole reply, and a place to write into a thread unasked
+that collects a whole reply, and a place to write into a unit unasked
 (owner, 2026-12-08).
 
 The Markdown parser of the program reads an id and a kind in braces after a
@@ -57,10 +57,9 @@ with a line of three colons
 
 ### The words
 
-- **A thread** holds the messages and the replies of one piece of work. A
-  unit is a thread by itself.
+- **A unit** holds the messages and the replies of one piece of work.
 - **A message** is one Markdown document that a session posts into a
-  thread.
+  unit.
 - **A reply** is what the owner sends back on one message.
 
 There are no kinds of message. What a document holds decides what the
@@ -161,109 +160,109 @@ is.
   does not hold, and for a diff a path that neither of its commits holds.
   Each fault is one line with the file's line.
 
-### The thread
+### The unit
 
-- **A thread has a number and a title, and nothing else names it.** The
+- **A unit has a number and a title, and nothing else names it.** The
   number is its own for life. It is what a command names and what the
-  thread's folder is called
+  unit's folder is called
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
   The title, as "Paging for the feed", is for the owner on the web and
-  for whoever reads a list of threads. A unit is a thread, and its number
-  is the number of its thread.
-- **A thread starts with its number alone, and the session gives it a
+  for whoever reads a list of units.
+- **A unit starts with its number alone, and the session gives it a
   title when it knows enough.** A seed titles its unit at the step where
   the work is understood, as a value that the session reports at that
   step, and not at its first command: "someone could say 'ticket 1234'
   which isn't known to the agent then, and it would have a much better
   name if it's one or two steps further in the process" (owner,
-  2026-12-09). A thread outside a
+  2026-12-09). A unit outside a
   stage takes the title of the message that makes it.
 - **The owner can change a title, on the web**, at any time: "users
   should be able to rename it" (owner, 2026-12-09). It is an event, so
-  the log says what a thread was called when. No command and no path
+  the log says what a unit was called when. No command and no path
   holds a title, so a rename breaks nothing.
-- **A unit's thread is reached through the unit.** A step of a stage
-  prints the command that posts, and that command names the stage and the
-  unit: `katai message post <file> --stage plan --unit 41`. The message
-  goes into the thread of that unit and belongs to the run of that stage.
-  So a post is inside a stage exactly where its command names one, and
-  the program guesses nothing from what else the session has open.
-- **A thread outside a stage is reached by its number.**
-  `katai message post notes.md` starts a thread, titled by the message's
-  title, and prints its number. Later messages of that session without
-  `--thread` join it, and `--thread 44` posts into it from another
-  session, after a clear, and from the other agent. A session that does
-  not know the number finds the thread by its title in
-  `katai thread list`.
-- **The two kinds are addressed apart.** `--unit <number>` stands in a
-  `<thread>`'s place for the thread of a unit, in `katai thread view`. A
-  number of a unit's thread is a fault where a command takes a
-  `<thread>`, and so is the number of a thread outside a stage where a
-  command takes a unit. So a session reaches a unit's thread only by
-  naming the unit.
-- These are faults: `--thread` together with `--stage` or `--unit`; and,
-  for a post, `--unit` without `--stage`.
-- **A thread is bound to one session at a time.** The owner's replies in
-  the thread go to that session and to no other. A thread can be handed
+- **A unit inside a stage is reached through the stage and the unit.** A
+  step of a stage prints the command that posts, and that command names
+  the stage and the unit:
+  `katai message post <file> --stage plan --unit 41`. The message goes
+  into that unit and belongs to the run of that stage. So a post is
+  inside a stage exactly where its command names one, and the program
+  guesses nothing from what else the session has open.
+- **A post names the unit that it goes into, or starts one.**
+  `katai message post notes.md` starts a unit, titled by the message's
+  title, and prints its number. Each post without `--unit` starts a new
+  unit, also a later post of the same session (owner, 2026-12-22).
+  `--unit 44` posts into unit 44, from the session that started it, from
+  another session, after a clear, and from the other agent.
+- **One option names a unit in every command that names one**,
+  `--unit <number>`, whether the unit holds work items or not (owner,
+  2026-12-22). `katai unit view --unit 41` prints a unit with work items as
+  it prints any other.
+- For a post, these are faults: `--stage` without `--unit`, and `--unit`
+  of a unit that holds a run of a stage without `--stage`, also a seed
+  without a brief or `setup` typed alone, because a post binds its unit to
+  the session that posts, and a post outside a stage would take the
+  owner's replies in such a unit away from the stage's session.
+- **A unit is bound to one session at a time.** The owner's replies in
+  the unit go to that session and to no other. A unit can be handed
   from one session to another, also of the other agent: "a thread can be
   handed over from one agent to another, but it is 'bound' to a single
   agent (i.e. responses only go to a single agent)" (owner, 2026-12-08).
-- **A session holds one thread at a time.** "each thread can be assigned
+- **A session holds one unit at a time.** "each thread can be assigned
   to only a single agent, and a single agent can hold only a single
   thread" (owner, 2026-12-09, who picked it as the "Simplest design"). A
-  session that takes a thread, by a post, by the start of a stage or by
-  the owner's assignment, lets go of the thread that it held.
-  - A thread that was let go has no holder. Its replies wait, nothing is
+  session that takes a unit, by a post, by the start of a stage or by
+  the owner's assignment, lets go of the unit that it held.
+  - A unit that was let go has no holder. Its replies wait, nothing is
     pushed, and the web says that no session holds it, until a session
     posts into it or starts a stage of its unit, or the owner assigns it.
   - So a session that goes on to other work does not get the replies of
     the work that it left.
-  - A session that asks a side question in a second thread holds that
+  - A session that asks a side question in a second unit holds that
     one. It gets a reply in the first again after the `start` of a stage
-    of its unit, which the last line of each pushed text of a unit asks for.
-- **The session that posted into a thread last holds it.** "When any
+    of the first, which the last line of each pushed text of a unit asks for.
+- **The session that posted into a unit last holds it.** "When any
   coding agent posts in a thread / replies to a message / whatever, it
   assumes ownership of that thread and be the next target for a response"
   (owner, 2026-12-08, who picked "To whoever posted" and called it the
   simplest). So a session that posts a question gets the reply, with no
   word of the owner's in between. Where session A posts a question, and
-  session B posts into the same thread before the owner answers, his reply
+  session B posts into the same unit before the owner answers, his reply
   to A's question goes to B. Its first line names the message that it
   answers. The owner read that case and marked it "Looks good"
   (2026-12-08).
-- **The owner can assign a thread to another session, on the web.** "It
+- **The owner can assign a unit to another session, on the web.** "It
   is driven by the UI / user, the user can assign different agents to a
-  thread" (owner, 2026-12-08). The thread's view names the session that
-  holds it and offers the sessions of the thread's repository.
-- **A thread belongs to one repository, and no session of another one
+  thread" (owner, 2026-12-08). The unit's view names the session that
+  holds it and offers the sessions of the unit's repository.
+- **A unit belongs to one repository, and no session of another one
   touches it.** The owner expects that "an agent in the katai repo can
   never take over a thread of an agent in the rest api repo" (owner,
   2026-12-09). A session posts into, starts a stage in and holds only the
-  threads of the repository that its command runs in, also where it names
-  a thread by its number, and a command that names a thread of another
+  units of the repository that its command runs in, also where it names
+  a unit by its number, and a command that names a unit of another
   repository is a fault that says so. The owner's control offers no session of
   another repository. A worktree of a repository is that repository. A
-  thread of a folder that is no repository belongs to that folder in the
-  same way. Reading stays open: a session lists and views the threads of
-  every repository, which an analysis across the units of several of them
+  unit of a folder that is no repository belongs to that folder in the
+  same way. Reading stays open: a session lists and views the units of
+  every repository, which an analysis across several of them
   needs
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
-- **A session that starts a stage of a unit takes the unit's thread.**
-  `katai step <stage> start` binds the thread to the session that calls,
+- **A session that starts a stage of a unit takes the unit.**
+  `katai step <stage> start` binds the unit to the session that calls,
   as a post does. The owner picked "Open takes the thread": "A thread and
   steps are somewhat the same. If, at any point, we capture full trace
   logs and progress logs of steps, those would be collected under the
   same thread" (owner, 2026-12-08).
-- **Nothing else that a session runs moves a thread.** A command that
+- **Nothing else that a session runs moves a unit.** A command that
   views moves none, and neither does any other step of a stage. A clear
-  moves a thread without a post, because the session that follows is the
+  moves a unit without a post, because the session that follows is the
   same conversation going on
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
-- A reply on its way belongs to the thread and goes to whichever session
-  holds the thread when it is delivered. The thread's view names each
+- A reply on its way belongs to the unit and goes to whichever session
+  holds the unit when it is delivered. The unit's view names each
   session that held it, with when and by what: a post, the start of a
   stage, the owner's assignment or a clear, and when a session let go of
-  it for another thread.
+  it for another unit.
 
 ### The message
 
@@ -281,11 +280,11 @@ the commit or the checkout is gone
   cannot be skipped. A closed tab changes nothing (owner, 2026-12-08).
 - **A message can be revised.** A revision is a new message that names
   the one it revises, with `--revises <message>`, which takes that
-  message's id. Two files of one name in one thread are two messages
+  message's id. Two files of one name in one unit are two messages
   unless the second says so. Inside a stage
   no session adds that option: a post for a review's request that
   already holds a message revises that message (below). The
-  message that is revised has to be in the same thread and not replaced
+  message that is revised has to be in the same unit and not replaced
   already, or the post is a fault. So a message has one revision at most,
   and the revisions of a review are one chain. A message that is revised
   is `replaced`, whether it was still open or the owner had answered all
@@ -369,10 +368,10 @@ the commit or the checkout is gone
   list of what waits names a message while an item or a decision of it has
   no answer and no skip in any reply. An approval is the latest decision
   that any reply gave on the message.
-- **The owner can write first.** He writes into a thread without a message
+- **The owner can write first.** He writes into a unit without a message
   that asks, and his words are a reply to no message (owner, 2026-12-08,
   who picked "You write first"). They go to the session that holds the
-  thread.
+  unit.
 - **A reply is at most 128 kilobytes**, and the web refuses to send a
   longer one: "let's be strict until we have a reason not to" (owner,
   2026-12-08). The bound is 128,000 bytes of the reply as a command
@@ -382,7 +381,7 @@ the commit or the checkout is gone
   checks it against the document:
 
   ```
-  reply      01a25549-5698-7c3a-9d41-5e0b6f2a8c17, to message 01a2553e-2010-7b22-8f03-2d9c41a7e650 in the thread of unit 41, sent at 2026-12-08T14:31Z
+  reply      01a25549-5698-7c3a-9d41-5e0b6f2a8c17, to message 01a2553e-2010-7b22-8f03-2d9c41a7e650 in unit 41, sent at 2026-12-08T14:31Z
   decision   approve | request_changes        (where the document names decisions)
   answers    cursor-form: picked ["The last item's id"], note "..."
              another-item: skipped       (an item that the reply does not name stays as it was)
@@ -411,7 +410,7 @@ the commit or the checkout is gone
   command prints the reply under its first line:
 
   ```markdown
-  katai: reply 01a25549-5698-7c3a-9d41-5e0b6f2a8c17 to message 01a2553e-2010-7b22-8f03-2d9c41a7e650, "The cursor of the feed", in the thread of unit 41, "Paging for the feed"
+  katai: reply 01a25549-5698-7c3a-9d41-5e0b6f2a8c17 to message 01a2553e-2010-7b22-8f03-2d9c41a7e650, "The cursor of the feed", in unit 41, "Paging for the feed"
 
   ## The form of the cursor (cursor-form)
 
@@ -433,13 +432,13 @@ the commit or the checkout is gone
   ```
 
   An item that the owner skipped reads "Skipped." The first line names a
-  thread by its number and its title, as
-  `in thread 44, "Review server"`, and with the number alone where the
-  thread has no title yet. The
+  unit by its number and its title, as
+  `in unit 44, "Review server"`, and with the number alone where the
+  unit has no title yet. The
   owner's own words have a first line of their own,
-  `katai: reply 01a2a1c4-0e88-7d15-b6a2-93f04c1e7b28, the owner's own words in thread 44, "Review server"`,
-  and `katai thread view` prints them. The pushed text holds that first
-  line and the command that prints the reply. In the thread of a unit it
+  `katai: reply 01a2a1c4-0e88-7d15-b6a2-93f04c1e7b28, the owner's own words in unit 44, "Review server"`,
+  and `katai unit view` prints them. The pushed text holds that first
+  line and the command that prints the reply. In a unit with a stage it
   ends with one more line, the command that resumes the unit where it
   stands then: `katai step <stage> start --unit <number>`
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). It
@@ -479,6 +478,15 @@ The owner picked it: "A comment stays on the revision that you read"
 
 ## Rejected alternatives
 
+- Later posts of a session without `--unit` joining the unit of its
+  earlier post. Rejected by the owner (2026-12-22): it guesses the unit
+  that the session did not name. What he gives up: a session that posts
+  again without `--unit` starts a second unit.
+- Two ways to address a unit, `--unit` for a unit with work items and a
+  bare number for any other, each a fault where the other was meant.
+  Rejected by the owner, who picked one option (2026-12-22). What he gives
+  up: a post outside a stage that gives another number by mistake reaches
+  that unit, unless the unit holds a run of a stage.
 - A JSON document of typed blocks. Rejected by the owner: the session would
   write prose inside JSON strings.
 - Every anchor placed again on every revision, as exact, moved, outdated
@@ -499,26 +507,26 @@ The owner picked it: "A comment stays on the revision that you read"
   offers only what is open. Rejected by the owner: the program is not to
   judge whether a reply changes an earlier one.
 - A slug beside the number, as `feed-paging`, that a command names and
-  that a post can find or make a thread by, which this record held.
+  that a post can find or make a unit by, which this record held.
   Rejected by the owner once the folder no longer carried it: "is there
   still a reason to have the slug, if the title can be changed and it's
   not in the directory? why not let it refer to the id instead?" (owner,
   2026-12-09). With it went its format and its faults, the rule that an
-  earlier slug still reaches its thread, and the faults for a slug that
+  earlier slug still reaches its unit, and the faults for a slug that
   fits two units or equals a unit's. What it gave up: a post can no
-  longer join a thread by a name that the session picked. "It will be
+  longer join a unit by a name that the session picked. "It will be
   mainly LLMs invoking these commands anyway", and a search across
-  threads can come with a need for it.
-- A command with which a session takes a thread over. Rejected by the
+  units can come with a need for it.
+- A command with which a session takes a unit over. Rejected by the
   owner: "an agent can never take over a thread themselves". A post is
-  what moves a thread to its poster, and the start of a stage moves the
-  unit's thread to the session that starts it.
-- A thread that stays with the session that made it until the owner
+  what moves a unit to its poster, and the start of a stage moves the
+  unit to the session that starts it.
+- A unit that stays with the session that made it until the owner
   assigns it, also when another session posts into it, which this record
   held for a day. Rejected by the owner, who picked "To whoever posted":
   the session that asked would not get its answer.
-- A thread that only a post moves, so that a session which started a stage
-  held the unit's thread from its first post there, which this record
+- A unit that only a post moves, so that a session which started a stage
+  held the unit from its first post there, which this record
   held for some hours. Rejected by the owner: "to me it seems like they
   should be identical" (owner, 2026-12-08).
 - A form that starts with what the owner picked last. Rejected after
@@ -528,7 +536,7 @@ The owner picked it: "A comment stays on the revision that you read"
   of the choices would be offered as the answers, with no fault.
 - The word "round" for what a session posts, and then the word "page".
   Both rejected by the owner, the second with "maybe 'page' is also not the
-  best idea". The words are thread, message and reply.
+  best idea". The words are unit, message and reply.
 - A marked block that opens and closes with a line of three colons, the
   form of the outside tool, in which the owner first saw the marked blocks.
   Rejected: the Markdown parser does not read it, so katai would hold a
@@ -557,10 +565,10 @@ The owner picked it: "A comment stays on the revision that you read"
   run's step does not name, which an earlier draft of this record had.
   Rejected: the owner wants no restriction, and the check of an approval
   needs only that the stage's definition names the message it reads.
-- A reply to several sessions at once. Rejected by the owner: a thread is
+- A reply to several sessions at once. Rejected by the owner: a unit is
   bound to one session.
 - Files that the owner attaches to a reply, and a mark for what is new in
-  a thread since he last looked. The owner left both out of the first
+  a unit since he last looked. The owner left both out of the first
   version (2026-12-08). Each comes back with a reply where he misses it.
 - A reply above 128 kilobytes. Every reply is now read by a command, so
   no command line holds the bound any more
@@ -570,6 +578,8 @@ The owner picked it: "A comment stays on the revision that you read"
 
 ## Consequences
 
+- A session that posts again without `--unit` starts a new unit, and the
+  owner sees its words in two units.
 - A stage's text says how its message is written, and the part of each
   frame on asking is rewritten for it when the stages ask on the web
   ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)).
@@ -608,20 +618,20 @@ The owner picked it: "A comment stays on the revision that you read"
   message with five questions can bring several replies. A stage's step
   says whether it goes on with a part of the answers or waits for the
   rest.
-- A session that posts into a thread which another session holds takes
-  the thread from it, and the earlier holder gets no further reply there,
+- A session that posts into a unit which another session holds takes
+  the unit from it, and the earlier holder gets no further reply there,
   also none to a question of its own. It posts again, or the owner assigns
-  the thread back.
+  the unit back.
 - An approval can stand beside a question that is still open in the same
   message, and a later reply can take an approval back. The step that
   follows an approval checks the latest decision at the moment it is
   called, and a state that it wrote stays written.
 - A reply to a message of a stage that the unit has left, and one to a
   message of a unit that is merged, reach the session that holds the
-  thread as every reply does. What it changes is for that session to
+  unit as every reply does. What it changes is for that session to
   judge, and no state that a step wrote is taken back.
 - A session that passes `--stage` and `--unit` by its own choice posts
-  into that unit's thread, and holds it from then on.
+  into that unit, and holds it from then on.
 - A post of a stage that is run again, because its answer was lost, is
   one message: where the latest message of the same request holds the
   same bytes, the command gets the id of that message again.

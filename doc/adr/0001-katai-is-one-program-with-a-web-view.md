@@ -69,11 +69,11 @@ server).
   posts, inside a stage or outside one: "it can be called ad-hoc, no
   restrictions" (owner, 2026-12-08)
   ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
-  Messages and the owner's replies stand in threads, and a unit is a thread
-  by itself (owner, 2026-12-08)
+  Messages and the owner's replies stand in units, and a unit may have no
+  work item (owner, 2026-12-08)
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The brief of
   this design had said that katai is no inbox for every agent and project,
-  and has no threads. His answers replace both.
+  and has no units outside a stage. His answers replace both.
 - katai may hold any dependency it needs (owner, 2026-12-08: "It can hold
   any dependency it needs/wants").
 
@@ -111,5 +111,5 @@ server).
   katai has 24 texts that name it.
 - The owner's remarks on a unit's reviews lie in katai's state and in the
   unit's folder, where the retrospective reads them.
-- The web view also lists threads that belong to no unit
+- The web view also lists units that have no work item
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).

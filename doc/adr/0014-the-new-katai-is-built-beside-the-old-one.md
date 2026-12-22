@@ -58,7 +58,7 @@ switch at parity (owner, 2026-12-15).
     the owner's own configuration does it. A session reports the owner's
     answer and approval with the options of a step's command, and the
     program writes the state from them.
-  - The web view: the document model, threads and messages, the web view,
+  - The web view: the document model, units and messages, the web view,
     the sessions of the two agents, and the stages on the web, which
     turns each stage's asking and reviews into messages
     ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
@@ -144,7 +144,7 @@ switch at parity (owner, 2026-12-15).
   order of the parts until 2026-12-15. Rejected by the owner, who wants
   parity with the first katai first. Its gain was that each stage text is
   written once, with messages, where parity writes the asking twice.
-- Threads and messages in the parity phase, answered by a command in a
+- Units and messages in the parity phase, answered by a command in a
   terminal. Rejected by the owner: the first katai asks through the
   owner's own configuration, and parity keeps that.
 - The switch after the web view. Rejected by the owner: at parity, the

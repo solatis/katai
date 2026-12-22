@@ -84,12 +84,12 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   | a pull request that was merged outside the stages                                   | merge `land` finds it merged                                      |
   | a met milestone is closed, with his word where the repository asks                  | merge `close-milestone`                                           |
   | a stage in a fresh session, with a note from the one before                         | `handover`                                                        |
-  | "which unit" where several wait, and "all of them"                                  | `start`                                                           |
   | every version of each file of a unit is kept                                        | each step call                                                    |
 
   What changed and what was dropped stands in the record that decides it:
   the checks in record 0018, the settings in record 0019, the one review
-  in record 0020, and the `stop` steps below.
+  in record 0020, the `stop` steps below, and the question "which unit"
+  with its answer "all of them" in record 0004 (owner, 2026-12-22).
 
 - **The stages share one part of the frame, one step and two templates**
   (owner, 2026-12-18). The frame of a stage has a part that every stage
@@ -123,7 +123,10 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   one of two texts from `stages/shared/errors/`. A call that the run does
   not offer gets a refusal, which names its template there. A call whose
   step or options do not parse gets an error of the call before any stage
-  answers it. A refusal or an error carries the values with which its
+  answers it. So does a call that lacks an option that it requires, such
+  as a later stage's `start` without `--unit`, whose error tells the
+  session to pass the number that it was given (owner, 2026-12-22). A
+  refusal or an error carries the values with which its
   text tells the session how to recover, such as the step that the run is
   at and each call that the run offers (owner, 2026-12-21).
 - **A stage's definition is a state machine, written in Rust**, one module
@@ -231,7 +234,8 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   types one of seven skills: `katai-setup`, `katai-start`, `katai-start-next`,
   `katai-plan`, `katai-build`, `katai-retrospective` and `katai-merge`.
   Each skill runs `katai step <stage> start`, and `katai-start-next` runs
-  `katai step seed start --next yes`.
+  `katai step seed start --next yes`. The skill of a later stage runs it
+  with `--unit <unit>`, which the session fills (owner, 2026-12-22).
 - The names of the steps, the files and the statuses are those of the
   stages document ([stages.md](../stages.md)). Names that two stages share
   name the same act in both: `clarify`, `verify`, `review`, `revise`,
@@ -246,7 +250,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   asks for it, also outside a stage, with its steps as
   `katai step codebase-analysis <step>` and its subagent
   `katai-explorer`. It stands outside the katai workflow: it runs without
-  a unit, makes no thread, writes no event, not even the root log's event
+  a unit, writes no event, not even the root log's event
   of a session that the program sees for the first time, and keeps no
   state (owner, 2026-12-20). The program answers each of its step calls
   from the step's definition alone, with no check against a run, and
@@ -263,7 +267,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   next session, with what it learned that no file of the unit holds. It
   then starts the next stage with
   `katai step <next stage> start --unit <unit>`, in a fresh session where
-  the session has the handover and else in the same one. The unit's thread
+  the session has the handover and else in the same one. The unit
   comes along with the handover, which is a clear, and a session that the
   owner started by hand takes it with its `start`
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
@@ -409,7 +413,7 @@ this for review", as the bullet on parity says.
 - A run that has no unit writes the events of its steps into the root
   log, for `setup` typed alone and for a seed that has no work yet, which
   the owner decided in the morning of 2026-12-20. Rejected by the owner
-  the same day, who gave every run a thread from its `start` instead. With
+  the same day, who gave every run a unit from its `start` instead. With
   it went three points that such a run left open: how its step calls name
   it, at which step a seed makes its unit, and how it asks the owner on
   the web.
@@ -449,7 +453,7 @@ The steps:
 | `shape`                                                                                                                  | seed             | `breakdown`         | The field's word for cutting work into pieces. "Shape" meant three things.                                                                                               |
 | `challenge` (seed), `questions` (plan)                                                                                   | seed, plan       | `clarify`           | One name for one act in two stages: the field says clarification of requirements.                                                                                        |
 | `report`                                                                                                                 | seed             | `brief`             | It writes the brief.                                                                                                                                                     |
-| `unit`                                                                                                                   | plan, postmortem | none                | `start` lists the units that wait.                                                                                                                                       |
+| `unit`                                                                                                                   | plan, postmortem | none                | The session names the unit with `--unit`, and `start` lists no unit (owner, 2026-12-22).                                                                                 |
 | `write`                                                                                                                  | plan             | `draft`             | It writes plans whose status is `draft`.                                                                                                                                 |
 | `answers`                                                                                                                | plan             | none                | The program keeps a setting when it is answered. A change to the repository's own documents that the brief asks for is a commit of the first plan, which `draft` writes. |
 | `check` (plan), `checks` (build)                                                                                         | plan, build      | `verify`            | One name in both. "Checks" is also GitHub's word for the results of CI.                                                                                                  |
@@ -461,7 +465,7 @@ The steps:
 | `branch`, `commits`                                                                                                      | build            | `implement`         | It writes the code of the plan.                                                                                                                                          |
 | `push`                                                                                                                   | build            | `open-pr`           | It opens the pull request.                                                                                                                                               |
 | `how-it-works`, `review`                                                                                                 | build            | `review`            | One review per pull request. Its first part keeps the title "How it works".                                                                                              |
-| `message` (build), `closing` (merge), `after` (postmortem), the "plan-stage message", the "closing lines"                | four stages      | `report`            | The stage reports to the owner. `summary` is taken on this branch by a thread's summary.                                                                                 |
+| `message` (build), `closing` (merge), `after` (postmortem), the "plan-stage message", the "closing lines"                | four stages      | `report`            | The stage reports to the owner. `summary` is taken on this branch by a unit's summary.                                                                                   |
 | `candidates`                                                                                                             | postmortem       | `collect`           | The reader collects candidate lessons.                                                                                                                                   |
 | `pick`                                                                                                                   | postmortem       | `select`            | The owner selects the lessons, as he selects the work in the seed.                                                                                                       |
 | `pulls`                                                                                                                  | merge            | `queue`             | The field says merge queue.                                                                                                                                              |
@@ -497,6 +501,10 @@ The templates, the files and the statuses:
 
 ## Consequences
 
+- The unit is no option of a stage, and no stage declares an option named
+  `unit`. The command layer resolves `--unit` to its run before the step
+  engine answers, and each printed command carries `--unit` from the print
+  of a step on.
 - A change to a text needs a build to be seen, also while katai itself is
   worked on, because the template engine reads a text when the program is
   compiled.
@@ -545,7 +553,7 @@ The templates, the files and the statuses:
   The seed keeps its candidates and the owner's answers in the run state
   until it writes the brief, so a seed that is picked up after a cleared
   session begins again, as in the first katai (owner, 2026-12-20).
-  Answers that the owner gave on the web stay as replies of the thread,
+  Answers that the owner gave on the web stay as replies of the unit,
   and the `start` that picks the seed up prints those that wait
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - A call of the codebase analysis that names a wrong step is not refused,
@@ -561,7 +569,7 @@ The templates, the files and the statuses:
   to a session that cannot follow it. The template on the handover still
   tells the session to go on in the same session where it finds no such
   tool.
-- The worktree of a unit is named by the number of the unit's thread, as
+- The worktree of a unit is named by the number of the unit, as
   `unit-0041`, so two units never share a worktree, whatever they are
   called.
 - Four things happened in units of the first katai and belong to no
@@ -576,7 +584,7 @@ The templates, the files and the statuses:
   is refused, also the retrospective's, a restack takes no approval back
   ([0020](0020-a-pull-request-gets-one-review.md)), a pull request that
   was merged outside the stages is still backported, every run has a
-  thread from its `start`
+  unit from its `start`
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
   and the skill `katai-setup` stays.
 - These names concern the stages and are not settled:

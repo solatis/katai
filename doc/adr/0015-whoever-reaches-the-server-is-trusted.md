@@ -20,7 +20,7 @@ please follow my directions" (owner, 2026-12-08).
 ## Decision
 
 This iteration has no authentication (owner, 2026-12-08). Whoever can
-reach the server at an address that it knows reads every thread, can reply
+reach the server at an address that it knows reads every unit, can reply
 as the owner, and can call every route, also the ones that the command
 `katai` uses.
 

@@ -91,10 +91,10 @@ log's state (owner, 2026-12-16: "Yes, this design").
 - **A request answers once the projection has folded past its event.**
   Where the projection's read fails, the request fails, and the writer
   makes the projection read once more before its next write.
-- **A new thread's writer loads its log at its first message**, through
-  the function that the start loads a thread's log with, or makes the log
+- **A new unit's writer loads its log at its first message**, through
+  the function that the start loads a unit's log with, or makes the log
   where a claim left none, and hands the projection its state. A load that
-  cannot read the log damages the thread, as at the start.
+  cannot read the log damages the unit, as at the start.
 - **After a failed write or sync, the writer truncates the log to the
   synced offset**, in the same blocking call. Where the truncation fails,
   the writer tries it again at its next message, and once more at the
@@ -105,12 +105,12 @@ log's state (owner, 2026-12-16: "Yes, this design").
 
 ### The reads
 
-A thread's projection answers the queries of one thread: its summary, its
+A unit's projection answers the queries of one unit: its summary, its
 view, one message, and what waits for delivery. The root log's projection
 answers the queries of the sessions and the repositories. An index task
-keeps every thread's summary for the lists across threads (owner,
+keeps every unit's summary for the lists across units (owner,
 2026-12-16: "an index task keeps every thread's summary for the lists").
-After a fold, a projection sends its thread's new summary to the index
+After a fold, a projection sends its unit's new summary to the index
 before the request of the write learns that the fold is done. So a list
 that a request reads after its write shows the write. Each query lands with the route that reads it, and the index task with the first list that reads it.
 
@@ -121,7 +121,7 @@ that a request reads after its write shows the write. Each query lands with the 
   approach if we are using a Task / Actor with a message box".
 - A published snapshot of the state that readers take. Rejected by the
   owner, 2026-12-16: "No locks on the state, and no snapshots". A deep copy
-  of a thread's state took 149 us at 1,000 messages and 1.6 ms at 10,000
+  of a unit's state took 149 us at 1,000 messages and 1.6 ms at 10,000
   (this Mac, release build, 2026-12-16).
 - One writer task that owns every log, projection and state. Rejected by
   the owner, 2026-12-15: "that seems suboptimal".
@@ -142,7 +142,7 @@ that a request reads after its write shows the write. Each query lands with the 
 - Keeping a whole line after a failed sync and syncing it again. Rejected
   by the session that wrote the record: a handle opened after a failed
   sync may not see the error, so the second sync may not reach the disk.
-- A request that loads a thread's log before the thread's tasks start.
+- A request that loads a unit's log before the unit's tasks start.
   Rejected by the session that wrote the record: two requests would both
   load the log, and the open of one would truncate the event of the other.
 - The offset alone as what a projection publishes, with the error of its
@@ -168,7 +168,7 @@ that a request reads after its write shows the write. Each query lands with the 
   until the log's next message or the stop, which tries the truncation
   again and warns where it fails. A kill, a closed console or a crash in that time leaves the
   line without a warning, and the next start reads it.
-- What a new thread's load truncates, finds missing or finds damaged is
+- What a new unit's load truncates, finds missing or finds damaged is
   reported at the stop, because each task keeps its warnings and returns
   them when it ends.
 - The start still reads the logs one after another. A start that takes

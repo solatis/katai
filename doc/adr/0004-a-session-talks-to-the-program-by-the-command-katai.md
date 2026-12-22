@@ -56,6 +56,20 @@ can explore anything. existing threads, list threads, list responses,
 read, etc." He found the name `show` ambiguous beside such commands
 (owner, 2026-12-08).
 
+Shown a `start` of a later stage that found the unit that waits for it
+and listed several, and two ways to name a unit, `--unit` and a bare
+number, he chose one way: "the LLM agent should always provide a unit in
+its parameters. the unit is 'managed' in the agent's state ... even when
+you list all units, the implication still is that the LLM somehow 'knows'
+which one is his. you overcomplicated this and did not choose the simple
+solution" (owner, 2026-12-22). On how the owner names a unit: "The user
+shouldn't have to track this manually, it's on the LLM to know this"
+(owner, 2026-12-22). On a session that crashed: "The user will provide
+enough context about what to restart, and/or resumes the agent session
+with the exact same context. Katai should maybe have some commands to list
+active units etc which the LLM can use to gather more information" (owner,
+2026-12-22).
+
 ## Decision
 
 A session talks to the program by one shell command, `katai`, which is on
@@ -76,32 +90,40 @@ Every command names a thing first and what is done to it second, as `gh`
 does (owner, 2026-12-08, who picked "Thing first"). The commands of a
 session are two groups.
 
-Messages and threads, which are general purpose (owner, 2026-12-08, who
+Messages and units, which are general purpose (owner, 2026-12-08, who
 picked the words "Thread, message, reply"):
 
 ```
-katai message post <file.md> [--thread <thread>] [--revises <message>]
+katai message post <file.md> [--unit <unit>] [--revises <message>]
                                                   realtime: post, print the message's id, return
 katai message post <file.md> --stage <stage> --unit <unit>
                                                   the same inside a stage, as a step prints it
 katai message post <file.md> --for-review <id>
                                                   a review that a step asked for, as the step prints it
 katai message view <message>                      manual: one message and each reply to it
-katai thread list [--all]                         manual: the threads of this repository, or of all
-katai thread view (<thread> | --unit <unit>)
-                                                  manual: a thread's messages and replies, in order
+katai unit list [--all] [--ended]                 manual: the active units of this repository, or of all,
+                                                  with title, stage and step; --ended adds the units whose runs ended
+katai unit view --unit <unit>
+                                                  manual: a unit's messages and replies, in order
 ```
 
 The owner picked the four commands by their names. The options were added
-after two attacks on the design, because a unit's thread must not be
+after two attacks on the design, because a unit must not be
 reached by mistake
-([0008](0008-a-document-is-markdown-with-marked-parts.md)). A `<thread>` is
-the number of a thread outside a stage, and a `<unit>` is the number of a
-unit's thread. Nothing else names a thread: it has a title for the owner,
-which no command takes. A session holds a
-thread from its post into it, and the thread of a unit from its `start` of
+([0008](0008-a-document-is-markdown-with-marked-parts.md)). One option
+names a unit in every command that names one, `--unit <unit>`, with the
+unit's number, whether or not the unit holds work items (owner,
+2026-12-22). A command that names a message or a review's request,
+`katai message view <message>` and `--for-review <id>`, names it by its
+id, and the server finds its unit. Nothing else names a unit: it has a
+title for the owner, which no command takes. The session always names the
+unit that a call works on, and katai never finds, lists, derives or
+guesses it (owner, 2026-12-22). Only the calls that make a unit name none:
+the seed's `start`, the `start` of `setup` typed alone, and a post without
+`--unit`. `katai step codebase-analysis <step>` has no unit. A session holds a
+unit from its post into it, and from its `start` of
 a stage of that unit. No command exists only to take one or to
-hand one on: the owner assigns a thread on the web
+hand one on: the owner assigns a unit on the web
 ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 
 Steps, which only the stages use:
@@ -123,12 +145,13 @@ katai status                                     the server that it reached, wit
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)), as
   the owner picked it (2026-12-09).
 - **Manual.** The other commands let a session explore what is there: the
-  threads, the messages of a thread, and one message with its replies. A
-  session uses them where nothing was pushed to it: a new session that
-  picks up old work, and a session that the program cannot reach. The
-  commands that view change no thread and no message. A view is how the
+  units, the messages of a unit, and one message with its replies. A
+  session uses them where nothing was pushed to it: a new session that the
+  owner told in words what to restart, and a session that the program
+  cannot reach. The
+  commands that view change no unit and no message. A view is how the
   text of a reply reaches a session, pushed to or not: for the session
-  that holds the thread it prints each reply that waits as new, and
+  that holds the unit it prints each reply that waits as new, and
   after the print it tells the server that those replies are read
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)).
 - A message is one Markdown file. What it holds decides what the owner can
@@ -143,16 +166,17 @@ katai status                                     the server that it reached, wit
   ad-hoc, no restrictions. [...] one of the principles of katai is to
   dynamically adapt to the environment it's run in, and don't be too rigid
   or create friction" (owner, 2026-12-08).
-- A message goes into a thread. A step of a stage prints the command that
+- A message goes into a unit. A step of a stage prints the command that
   posts, with the stage and the unit, as
   `katai message post <file> --stage plan --unit 41`, and the
-  message goes into the unit's thread. A review that a step asks for is
+  message goes into the unit. A review that a step asks for is
   posted with the id of that request,
   `katai message post <file> --for-review 01a2553e-29b8-7c3a-9d41-5e0b6f2a8c17`,
   from which the server
   knows the stage and the unit. A post is inside a stage exactly where
-  its command names a stage or such a request. Outside a stage the session names the
-  thread with `--thread`, or the message starts one
+  its command names a stage or such a request. Outside a stage the session
+  names the unit with `--unit`, and a post without it starts a new unit,
+  also a later post of the same session (owner, 2026-12-22)
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
 - A step ends with the command of each way it can end, as in the first
   katai. The command is `katai step plan review --unit <unit>`, where the
@@ -169,6 +193,19 @@ katai status                                     the server that it reached, wit
   text, and exits 2 too (owner, 2026-12-15). A call whose answer is lost on
   the way back may have done its work
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+- A later stage's `start` without `--unit` is an error of the call, which
+  exits 2 and changes nothing
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+  The owner types the skill, the session passes the number, and the owner
+  tracks none (owner, 2026-12-22). A fresh session has the number from what
+  it was given: a handover note, the last line of a pushed text, or a
+  command that a step printed, and a resumed session from its own context.
+  After a crash, the owner tells a new session in words what to restart,
+  and the session looks the unit up with `katai unit list`, which by
+  default lists the active units with their title, stage and step, and
+  `katai unit view` (owner, 2026-12-22). The session chooses; katai chooses
+  nothing. No `start` lists the units that wait or asks "which unit", and
+  with it goes the first katai's answer "all of them" (owner, 2026-12-22).
 - The owner types a skill by its name, as `/katai-start` in Claude Code
   and as `$katai-start` in Codex, because a skill that a model must not
   open by itself is opened in each agent's own way (read).
@@ -216,12 +253,12 @@ katai status                                     the server that it reached, wit
   and a command that reads the answer has no place where the answer is
   pushed. He named "render" and "post-message" as directions. "Render"
   reads as output in the terminal, and "post" is the usual word for
-  putting a message into a thread.
-- Short verbs, `katai post`, `katai threads`. Rejected by the owner for
+  putting a message into a unit.
+- Short verbs, `katai post`, `katai units`. Rejected by the owner for
   one pattern in every command.
-- `katai thread take`, with which a session binds a thread to itself.
+- `katai unit take`, with which a session binds a unit to itself.
   Rejected by the owner: "an agent can never take over a thread
-  themselves". A post is what gives a session a thread.
+  themselves". A post is what gives a session a unit.
 - A post only inside a stage, and refused elsewhere. Rejected by the
   owner. What he gives up: the narrow scope of the first brief, in which
   katai's web view served katai's units and nothing else
@@ -237,8 +274,28 @@ katai status                                     the server that it reached, wit
   the first line of the parser's message. Rejected by the owner, who
   picked "Keep the parser's block" (2026-12-15): its usage text helps the
   person who mistyped.
+- Two ways to name a unit, `--unit` for a unit with work items beside a
+  bare `<thread>` for any other, each a fault where the other was meant,
+  and "thread" for the container beside "unit" for a thread with work
+  items. Rejected by the owner, who picked one option and then "Docs and
+  code" for the one word "unit" (2026-12-22). What he gives up: no command
+  refuses a number where the session meant another unit, except a post
+  outside a stage into a unit of a stage.
+- A later stage's `start` that finds the unit that waits for that stage,
+  derives it where one waits, and lists several with the command of each.
+  Rejected by the owner (2026-12-22). What he gives up: the question "which
+  unit" and the answer "all of them", and a session without a number and
+  without the owner's words cannot start a later stage.
+- A resume line on each unit's web page, which the owner pastes into a new
+  session after a crash. Rejected by the owner (2026-12-22), who tells the
+  session in words instead. What he gives up: a crash recovery that needs
+  no words.
 
 ## Consequences
+
+- A session that holds no number of its unit, and that the owner told
+  nothing, cannot start a later stage of it, and its `start` fails with an
+  error of the call.
 
 - One permission rule approves every command of katai in Claude Code, where
   the first katai wrote a rule per script path
@@ -247,7 +304,7 @@ katai status                                     the server that it reached, wit
   folder by a path.
 - A session outside a stage has to learn the form of a message from
   somewhere. The installer writes one skill that holds the form and the
-  commands of messages and threads, which a model loads when it wants to show or ask the
+  commands of messages and units, which a model loads when it wants to show or ask the
   owner something
   ([0012](0012-katai-installs-itself-into-each-agent-from-its-binary.md)).
   Whether a session outside a stage asks the owner through katai at all is

@@ -48,16 +48,16 @@ page.
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). A message
   can be answered on a phone, and a failed script costs comfort and no
   reply.
-- **A thread is drawn as a conversation.** Each message that still asks
+- **A unit is drawn as a conversation.** Each message that still asks
   something stands in full, with the form of its reply, and so does the
   newest message. The others stand as one line each, with each question
   and what the owner picked. Each message names the agent and the session that posted it. Below the last one the owner can write into the
-  thread unasked
+  unit unasked
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
 - **Every page follows the state, and the server sends the HTML.** A part
   that shows state is a region of the page with an id: a list, a state,
   a notice. The page opens one stream of server-sent events for what it
-  shows, such as one thread or the list of what waits. When the stream
+  shows, such as one unit or the list of what waits. When the stream
   opens, the server sends the HTML of each region as it stands. After
   each change that a region is about, it sends that region's HTML again,
   on the same stream, and the page puts it in place by its id. A change

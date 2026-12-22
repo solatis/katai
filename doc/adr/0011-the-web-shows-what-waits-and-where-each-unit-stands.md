@@ -1,4 +1,4 @@
-# 0011. The web shows what waits for the owner and where each unit stands, and the trail is the thread's events first
+# 0011. The web shows what waits for the owner and where each unit stands, and the trail is the unit's events first
 
 Date: 2026-12-08
 
@@ -43,23 +43,23 @@ for it.
 The web has these in its first version:
 
 - **What waits for you.** One list names every open message, by
-  repository and then by thread, the oldest first, each with its title and
-  how long it waits. A thread stands with its number and its title, and the
-  thread of a unit with its stage as well
+  repository and then by unit, the oldest first, each with its title and
+  how long it waits. A unit stands with its number and its title, and a
+  unit with a work item with its stage as well
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). Below them
   the list names each reply that no agent took yet, as not delivered. Apart from what waits it names the messages that ask
   for nothing, which are reports. Below those stand the units in flight.
-- **A thread that the owner gave up is archived.** The view of a thread
+- **A unit that the owner gave up is archived.** The view of a unit
   has a button that archives it and one that takes it back, each as one
   event (owner, 2026-12-09: "Yes, archive and restore"). The program
-  archives the thread of a run that ended without work: a seed that wrote
+  archives the unit of a run that ended without work: a seed that wrote
   no brief, and `setup` typed alone (owner, 2026-12-20). An archived
-  thread leaves the list of what waits and the units in flight, and
+  unit leaves the list of what waits and the units in flight, and
   stands in a list of its own. It keeps everything: its messages stay
   open as they were, and a reply of it that is on its way to a session is
-  still delivered. A session that posts into an archived thread, or starts
-  a stage of its unit, takes it back, because there is something new for
-  the owner. Nothing deletes a thread.
+  still delivered. A session that posts into an archived unit, or starts
+  a stage of it, takes it back, because there is something new for
+  the owner. Nothing deletes a unit.
 
   ```
   What waits for you
@@ -71,7 +71,7 @@ The web has these in its first version:
     Tidy the shell profile               One question                  1 h
   ```
 
-- **A thread.** Its messages and the owner's replies in order, as a
+- **A unit.** Its messages and the owner's replies in order, as a
   conversation: each message that still asks something in full with the
   form of its reply, and the others as one line each, with each question
   and what he picked. Each message names the agent and the session that
@@ -85,23 +85,23 @@ The web has these in its first version:
   revision of a message shows the comments of the message before it in
   the margin where their part is unchanged, and the others in a list of
   earlier comments
-  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The thread names
+  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The unit names
   the session that holds it, which got it by a post, by the start of a
-  stage of its unit, by the owner's assignment or by a clear of the
-  session that held it. Where its session took another thread, it says
+  stage of it, by the owner's assignment or by a clear of the
+  session that held it. Where its session took another unit, it says
   that no session holds it. In both cases it shows a
   control by which the owner assigns it to another session of the
-  thread's repository (owner, 2026-12-08)
+  unit's repository (owner, 2026-12-08)
   ([0006](0006-katai-identifies-each-session-and-reaches-it.md)). The
   control offers no session that works in another repository
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). The owner
   can write into
-  the thread without a message that asks (owner, 2026-12-08, "You write
+  the unit without a message that asks (owner, 2026-12-08, "You write
   first").
-- **The view of a unit.** The unit's thread, and above it the unit's
+- **The view of a unit.** The unit's conversation, and above it the unit's
   work items with the state of each, its stage and the last step that
   was printed, the session that called that step and the session that holds
-  the thread, each named as that and with when it last called a step or posted, its
+  the unit, each named as that and with when it last called a step or posted, its
   documents, and its trail.
 - **The settings.** The address that the server binds, the address that
   links are printed with, and the names that the server answers under,
@@ -115,13 +115,13 @@ Each of them follows the events
 ([0009](0009-pages-are-rendered-on-the-server.md)), so a step that a
 session takes shows on the view of its unit without a reload.
 
-The trail of a unit is the log of its thread
+The trail of a unit is the unit's log
 ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
 in order, one line per event: a step with its title, a message with its
 title, a reply with its decision and whether it arrived in its session, a
-thread that passed to another session, also by a clear. That the session
-which holds the thread ended is no event of the thread, and the view
-shows it from the state. The view of a thread shows it as one timeline: the messages and
+unit that passed to another session, also by a clear. That the session
+which holds the unit ended is no event of the unit, and the view
+shows it from the state. The view of a unit shows it as one timeline: the messages and
 the replies in full, and each other event as its line between them. The
 owner asked for that: "A thread and steps are somewhat the same. If, at
 any point, we capture full trace logs and progress logs of steps, those
@@ -135,7 +135,7 @@ the first version (owner, 2026-12-08). The design carries it in two steps,
 each with the evidence that brings it up:
 
 1. The hooks of the agents report each tool call to the program, as an
-   event of a kind of its own in the log of the unit's thread. In Claude Code the interface of a
+   event of a kind of its own in the log of the unit. In Claude Code the interface of a
    plugin's module has an event for a tool call as well, which was read in
    another plugin and not run. This step comes with a unit where the owner
    says that he could not tell whether a session still worked.
@@ -169,17 +169,17 @@ page can add finished HTML for each new event.
 
 ## Consequences
 
-- A unit's thread that the owner assigns to a session of another
+- A unit that the owner assigns to a session of another
   repository gets its replies there, and that session's commands for the
   unit fault, because they look for the unit in their own repository. The
   control says so before he assigns.
 - A message has the time of its post and a reply the time of its send,
-  and a thread is drawn in the order of those times.
-- The thread is what groups, as the owner asked: "we still want to be
+  and a unit is drawn in the order of those times.
+- The unit is what groups, as the owner asked: "we still want to be
   able to 'group' things together visually" (owner, 2026-12-08). A session
   groups nothing, because its id changes at a clear.
-- A mark for what is new in a thread since the owner last looked is left
-  out of the first version, by his pick. It comes back with a thread that
+- A mark for what is new in a unit since the owner last looked is left
+  out of the first version, by his pick. It comes back with a unit that
   grew long enough for him to lose his place.
 - The trail of the first version has one event per step, so a step that takes
   an hour shows nothing for an hour. Step 1 above answers that.
