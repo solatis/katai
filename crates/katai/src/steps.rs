@@ -470,7 +470,9 @@ impl Error for CallError {}
 /// stage, and the caller decides what follows.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RecordedValueError {
-    /// No key of the stage has this name.
+    /// No key of the stage's `STATE_KEYS` has this name. A key that the
+    /// stage leaves out of that list gives this error too, for a value that
+    /// the same build recorded.
     UnknownKey {
         stage: &'static str,
         name: String,
@@ -527,7 +529,8 @@ impl fmt::Display for RecordedValueError {
 impl Error for RecordedValueError {}
 
 /// A defect of a stage's definition, which the step engine finds while it
-/// answers a call. The engine then panics with it through
+/// answers a call or reads a recorded run state back. The engine then
+/// panics with it through
 /// `panic_with_defect` (ADR-10).
 #[derive(Debug)]
 pub enum StageDefect {
