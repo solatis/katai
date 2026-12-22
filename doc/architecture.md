@@ -9,18 +9,21 @@ says what the owner does and sees.
 **What the owner types.** In a session of a coding agent, in a repository:
 `katai-start add paging to the feed`. Later stages start by themselves, and
 the owner types the skill of a later stage only to pick a unit up again,
-or `katai-setup` to run `setup` by hand.
+in a resumed session or with words that say which, or `katai-setup` to run
+`setup` by hand. The session passes the unit's number, which it has from
+what it was given or finds from the owner's words, and the owner tracks no
+number.
 
 **What the owner sees and does on the web.** One address, on any device. It
-opens on a list of what waits for him, by repository and thread, the oldest
-first, and of the units in flight. A thread shows its messages and his
+opens on a list of what waits for him, by repository and unit, the oldest
+first, and of the units in flight. A unit shows its messages and his
 replies in order: each message that still asks something in full, and the
 others as one line each.
 A message is a document that a session wrote, with a form: he picks a
 choice per question, adds a note, accepts or overrules a proposal, comments
 on any passage, writes words of his own, and gives a "Looks good" or "Needs
 changes" where the message asks for it. He sends all of it as one reply. He
-can also write into a thread unasked. The view of a unit shows its thread
+can also write into a unit unasked. The view of a unit shows its messages
 with its work items, the step its session is at, its documents and a trail of
 what happened. Everything on the web changes by itself when the state
 changes.
@@ -34,8 +37,8 @@ receives a short text as its next prompt, which names the reply and the
 command that prints it, `katai message view` with the id of the
 message. It runs that command and goes on. A session outside a stage posts
 with the same command. A session that nothing was pushed to reads with the
-same commands, and explores with `katai thread list` and
-`katai thread view`.
+same commands, and explores with `katai unit list` and
+`katai unit view`.
 
 **What lies on disk.** `<data>` is katai's data folder, and
 `<settings file>` is its settings file. The table after the tree lists both
@@ -43,19 +46,19 @@ for each system.
 
 ```
 <data>/
-  events.jsonl                           the root log, what belongs to no thread: repositories and sessions
+  events.jsonl                           the root log, what belongs to no unit: repositories and sessions
   server.json                            the server that started last: its process, address and version
   server.json.lock                       the lock that keeps a second server from the data folder, which is never removed
   install.json                           what `katai install` wrote, with a hash per file
   spool/                                 what an adapter told while no server took it
   repos/feed-518cce/                     a repository: the name of its main checkout's folder and six hex characters of the SHA-256 of that checkout's resolved path
     note.md                              the local note of the repository: the facts of its workflow, which the agent edits freely
-    threads/0044/                        a thread outside a stage: its number, for life
+    threads/0044/                        a unit outside a stage: its number, for life
       events.jsonl                       what happened in it, one event per line
       messages/m-<id>-notes.md           a message as the owner saw it
-      messages/r-<id>.md                 a reply to it, or the owner's own words in the thread, as text
+      messages/r-<id>.md                 a reply to it, or the owner's own words in the unit, as text
       drafts/                            the owner's replies that he has not sent
-    threads/0041/                        a unit, which is a thread
+    threads/0041/                        a unit with work items
       events.jsonl                       what happened in the unit, one event per line
       brief.md, <work-item>-plan.md, ... what the stages wrote
       drafts/                            the owner's replies that he has not sent
@@ -88,7 +91,7 @@ The files below `<data>` are laid out the same on each system.
 
 ```
  a session of an agent                        the owner's browser
-   |  runs                                        |  HTTP: threads, forms,
+   |  runs                                        |  HTTP: units, forms,
    v                                              v        one event stream
  katai message post, katai step ...            +----------------------+
    |  reads the checkout with git and gh        |  katai serve         |
@@ -116,15 +119,15 @@ The files below `<data>` are laid out the same on each system.
   from the first line at the start and from where it stopped after each
   append. While the server runs, a projection task owns each log's state,
   and a writer task writes the log
-  ([0017](adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). There is one log per thread, which lies in the folder of the
-  thread or the unit beside its documents. There is no database
+  ([0017](adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). There is one log per unit, which lies in the folder of the
+  unit beside its documents. There is no database
   ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - **The step engine** answers each call of a step from the definition that
   the stage declares, with the texts of the stage
   ([0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
 - **The document model** parses a document, places a comment and checks a
   reply ([0008](adr/0008-a-document-is-markdown-with-marked-parts.md)).
-- **The web view** is HTML that the server renders: the threads with the
+- **The web view** is HTML that the server renders: the units with the
   messages that sessions post, each message in a layout, and the lists
   ([0009](adr/0009-pages-are-rendered-on-the-server.md)).
 - **An adapter** per agent knows how a session of that agent is told apart
@@ -137,24 +140,24 @@ The files below `<data>` are laid out the same on each system.
 Every command names a thing first and what is done to it second (owner,
 2026-12-08, "Thing first").
 
-| Command                                                               | Who runs it             | What it does                                                                                                                                                                                                                                                                                                                                                                                |
-| --------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `katai message post <file> [--thread <thread>] [--revises <message>]` | any session             | Checks the document, reads its embeds from git, posts it into a thread, prints its id, returns                                                                                                                                                                                                                                                                                              |
-| `katai message post <file> --stage <stage> --unit <unit>`             | a session in a stage    | The same, into the thread that `--unit` names, which is the thread of a unit or of `setup` typed alone, for the run of that stage. A step prints this command                                                                                                                                                                                                                               |
-| `katai message post <file> --for-review <id>`                         | a session in a stage    | The same, for a review that a step asked for, which the approval is then read from                                                                                                                                                                                                                                                                                                          |
-| `katai message view <message>`                                        | any session             | Prints one message and each reply to it                                                                                                                                                                                                                                                                                                                                                     |
-| `katai thread list [--all]`                                           | any session             | Prints the threads of this repository, or of all, with what is open in each                                                                                                                                                                                                                                                                                                                 |
-| `katai thread view (<thread> \| --unit <unit>)`                       | any session             | Prints the messages and replies of a thread in order: of `<thread>`, or of the thread that `--unit` names, which is the thread of a unit or of `setup` typed alone                                                                                                                                                                                                                          |
-| `katai step <stage> start [--unit <unit>] [--<option> <value>]...`    | a session in a stage    | Reads the repository, begins the run or picks it up, and prints the step that it computes from the unit's status, its files and its events. Where a setting that is asked at `setup` is missing, it prints the first step of `setup`. Where several units wait and none is named, it lists them with the command of each and begins no run. Where the stage cannot run, the call is refused |
-| `katai step <stage> <step> [--unit <unit>] [--<option> <value>]...`   | a session in a stage    | Records how the last step ended and what the session reported, prints the step. A call of `katai step codebase-analysis <step>` records nothing and prints the step                                                                                                                                                                                                                         |
-| `katai status`                                                        | anyone                  | Prints the server that it reached, with its address, katai version, API version and data folder, and where each unit of the repository stands                                                                                                                                                                                                                                               |
-| `katai models set <agent> <role>=<model>`                             | a session, or the owner | Records the model of a subagent's role, which is a setting of the user                                                                                                                                                                                                                                                                                                                      |
-| `katai session next`, `now`, `ack`, `nack`, `changed`                 | an adapter              | Asks for what is due for a session, and tells the server what became of it and of the session                                                                                                                                                                                                                                                                                               |
-| `katai state set ...`                                                 | the owner               | Sets the state of a unit or a work item that is wrong, in a terminal                                                                                                                                                                                                                                                                                                                        |
-| `katai install <agent>...`, `katai uninstall <agent>...`              | the user                | Writes or removes what katai needs in an agent                                                                                                                                                                                                                                                                                                                                              |
-| `katai serve`                                                         | the user                | Runs the server in the foreground, until the user stops it                                                                                                                                                                                                                                                                                                                                  |
+| Command                                                             | Who runs it             | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `katai message post <file> [--unit <unit>] [--revises <message>]`   | any session             | Checks the document, reads its embeds from git, posts it into the unit that `--unit` names, or into a new unit where it names none, prints its id, returns                                                                                                                                                                                                                                                                                                                 |
+| `katai message post <file> --stage <stage> --unit <unit>`           | a session in a stage    | The same, into the unit that `--unit` names, for the run of that stage. A step prints this command                                                                                                                                                                                                                                                                                                                                                                         |
+| `katai message post <file> --for-review <id>`                       | a session in a stage    | The same, for a review that a step asked for, which the approval is then read from                                                                                                                                                                                                                                                                                                                                                                                         |
+| `katai message view <message>`                                      | any session             | Prints one message and each reply to it                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `katai unit list [--all] [--ended]`                                 | any session             | Prints the active units of this repository, or of all, with their title, stage and step and what is open in each. `--ended` adds the units whose runs ended                                                                                                                                                                                                                                                                                                                |
+| `katai unit view --unit <unit>`                                     | any session             | Prints the messages and replies of the unit that `--unit` names, in order, whether it holds work items or not                                                                                                                                                                                                                                                                                                                                                              |
+| `katai step <stage> start [--unit <unit>] [--<option> <value>]...`  | a session in a stage    | Reads the repository, begins the run or picks it up, and prints the step that it computes from the unit's status, its files and its events. Where a setting that is asked at `setup` is missing, it prints the first step of `setup`. Without `--unit` only the seed's `start` and the `start` of `setup` typed alone are a call, and each makes a unit. A later stage's `start` without `--unit` is an error of the call. Where the stage cannot run, the call is refused |
+| `katai step <stage> <step> [--unit <unit>] [--<option> <value>]...` | a session in a stage    | Records how the last step ended and what the session reported, prints the step. A call of a stage's step names its unit with `--unit`. A call of `katai step codebase-analysis <step>` records nothing and prints the step                                                                                                                                                                                                                                                 |
+| `katai status`                                                      | anyone                  | Prints the server that it reached, with its address, katai version, API version and data folder, and where each unit of the repository stands                                                                                                                                                                                                                                                                                                                              |
+| `katai models set <agent> <role>=<model>`                           | a session, or the owner | Records the model of a subagent's role, which is a setting of the user                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `katai session next`, `now`, `ack`, `nack`, `changed`               | an adapter              | Asks for what is due for a session, and tells the server what became of it and of the session                                                                                                                                                                                                                                                                                                                                                                              |
+| `katai state set ...`                                               | the owner               | Sets the state of a unit or a work item that is wrong, in a terminal                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `katai install <agent>...`, `katai uninstall <agent>...`            | the user                | Writes or removes what katai needs in an agent                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `katai serve`                                                       | the user                | Runs the server in the foreground, until the user stops it                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
-The commands of messages and threads are general purpose. Any session runs
+The commands of messages and units are general purpose. Any session runs
 them, inside a stage or outside one, in any repository or folder, and a
 stage has no other command for a question or a review (owner, 2026-12-08).
 They work in two ways, as the owner described them:
@@ -163,20 +166,21 @@ They work in two ways, as the owner described them:
   returns at once with its id. When the owner replies, a short text
   is pushed into the session, which names the reply and the command that
   prints it.
-- **Manual.** `katai thread list`, `katai thread view` and
+- **Manual.** `katai unit list`, `katai unit view` and
   `katai message view` let a session explore what is there. A session
-  uses them also where nothing was pushed to it: a new session that
-  picks up old work, and a session that katai cannot reach. A view is
+  uses them also where nothing was pushed to it: a new session that the
+  owner told in words what to restart, and a session that katai cannot
+  reach. A view is
   how the text of a reply reaches every session.
 
-A thread has a number for life, which a command names, and a title for
-the owner. The session gives the title when it knows enough, and the
-owner can change it on the web. A `<thread>` is the number of a thread
-outside a stage. The thread of a unit, and the thread of `setup` typed
-alone within its own run, are named only by `--unit <unit>`, with the
-number of the thread, and a `<thread>` that would reach either is a
-fault. After its run, the thread of `setup` typed alone is a thread
-outside a stage. A post is inside a stage exactly where its command names a stage or the
+A unit has a number for life, which `--unit <unit>` names in every command
+that names a unit, and a title for the owner. The session always names the
+unit that a call works on, and katai never finds, lists, derives or
+guesses it. Three calls make a unit and name none: the seed's `start`, the
+`start` of `setup` typed alone, and a post without `--unit`. A command
+that names a message or a review's request names it by its id, and the
+server finds its unit. The session gives the title when it knows enough, and the
+owner can change it on the web. A post is inside a stage exactly where its command names a stage or the
 request of a review. `--revises` names the message that a post outside a
 stage revises. A review that a step asks for is posted with
 `--for-review <id>`, the id of that request, and a second post
@@ -194,23 +198,27 @@ The stages are `setup`, `seed`, `plan`, `build`, `retrospective` and
 skill: `katai-setup` for `setup`, `katai-start` and `katai-start-next` for
 the seed, and `katai-plan`, `katai-build`, `katai-retrospective` and
 `katai-merge`. Each
-skill holds one command, such as `katai step seed start`. Beside the
+skill holds one command, such as `katai step seed start`. The skill of a
+later stage holds `katai step <stage> start --unit <unit>`, where the
+session puts the unit's number. Beside the
 stages, the skill `katai-codebase-analysis` runs the steps of an analysis
 of a codebase, `katai step codebase-analysis <step>`. It names no unit,
-makes no thread and keeps no state, and the program answers each of its
+makes no unit and keeps no state, and the program answers each of its
 calls from the step alone.
 
-A run is found by its unit and its stage. Each command that a step prints
-names it by the number of its thread, `--unit 41`. A `start` that names no
-unit is what the skill that the owner types runs. The seed's `start`
-begins its run, makes its unit's thread at once and binds that thread to
+A run is found by its unit and its stage. Each call of a stage's step
+names the unit with `--unit 41`, and so does each command that a step
+prints. The seed's `start` without `--unit` is what `katai-start` runs. It
+begins its run, makes its unit at once and binds that unit to
 the calling session
 ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
-A later stage's `start` finds the unit that waits for it, and where
-several wait, it lists them and begins no run. Where the `start` of a
-stage led to `setup`, `setup` runs in that stage's thread, and its last
-step leads back to that `start`. `katai-setup` typed alone makes a thread
-of its own, and its run stays in that thread. The program archives the thread of a
+A later stage's `start` without `--unit` is an error of the call, and
+katai looks for no unit that waits
+([0004](adr/0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+Where the `start` of a
+stage led to `setup`, `setup` runs in that stage's unit, and its last
+step leads back to that `start`. `katai-setup` typed alone makes a unit
+of its own, and its run stays in that unit. The program archives the unit of a
 run that ended without work: a seed without a brief, and `setup` typed
 alone. The [stages document](stages.md) says when such a run ends.
 
@@ -237,7 +245,7 @@ alone. The [stages document](stages.md) says when such a run ends.
    it takes
    ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 4. For a stage, it keeps a version of each changed file of the unit. Then
-   it appends one event to the log of the run's thread, with the run state
+   it appends one event to the log of the run's unit, with the run state
    that the run keeps after the step and each state that the step earned,
    and applies it to its state. A call of the step that the run is at
    writes no event, and a call of the codebase analysis keeps no version
@@ -256,37 +264,37 @@ alone. The [stages document](stages.md) says when such a run ends.
    the bytes of each figure, and sends them. The server parses the
    document. A fault comes back as a line with the file's line, and nothing
    is posted.
-3. The server finds the thread: the unit's where the command names a
-   stage, and else the one that the command names or a new one. It stores
+3. The server finds the unit that `--unit` or the review's request names,
+   or makes a new one where the command names neither. It stores
    the document as posted, with what the command read for each embed, as
-   files, and appends one event to the thread's log. That event binds the
-   thread to the calling session and marks an earlier message that this
+   files, and appends one event to the unit's log. That event binds the
+   unit to the calling session and marks an earlier message that this
    one revises as replaced. The
    command prints the message's id and address. A session in a stage
    ends its turn.
 4. Every page that is open in a browser gets the HTML of its changed
    region on its stream. A message that asks something stands in the
    list of what waits, and a report apart from it.
-5. The owner opens the thread. Each change of his reply is saved as a
+5. The owner opens the unit. Each change of his reply is saved as a
    draft, which is a file and no event. He sends.
 6. The server checks the reply against the document and appends one event
-   to the thread's log, which holds the reply as it was sent and queues it
-   for the thread. After that it
+   to the unit's log, which holds the reply as it was sent and queues it
+   for the unit. After that it
    writes the reply's text as a file of its own into the folder of the
-   thread, and at its start it writes the file of each reply that has
+   unit, and at its start it writes the file of each reply that has
    none.
-7. The adapter delivers a short text to the session that holds the thread,
+7. The adapter delivers a short text to the session that holds the unit,
    as a prompt, which starts a turn. The text names the reply with its
    id and the id of the message that it answers, then the command
-   that prints it, `katai message view <message>`, and in the thread of a
-   unit the command that resumes the unit where it stands then,
+   that prints it, `katai message view <message>`, and in a
+   unit that a stage runs the command that resumes it where it stands then,
    `katai step <stage> start --unit <unit>`. The delivery is an event.
 8. The session runs the command, which prints the reply as Markdown and
    then tells the server, and the server writes the event that the reply
    was read. The session goes on from the reply, and its next step or
    post shows that it acted.
 
-The owner's own words in a thread, which answer no message, take steps 5 to
+The owner's own words in a unit, which answer no message, take steps 5 to
 8 in the same way.
 
 ## The sessions
@@ -314,28 +322,28 @@ which gives the running turn a reply that the owner sent now. The plugin
 knows the names of five commands and nothing of the server, decides nothing
 and holds no state.
 
-A thread is bound to one session at a time, and the owner's replies in it
-go to that session. The session that posted into a thread last holds it, and
-a session that starts a stage of a unit takes the unit's thread.
-A session holds one thread at a time: it lets go of the one that it held
-when it takes another, and a thread without a holder keeps its replies
+A unit is bound to one session at a time, and the owner's replies in it
+go to that session. The session that posted into a unit last holds it, and
+a session that starts a stage of a unit takes the unit.
+A session holds one unit at a time: it lets go of the one that it held
+when it takes another, and a unit without a holder keeps its replies
 until a session takes it.
 The owner can assign it to another session of its repository on the web,
-no session touches a thread of another repository, and the binding
+no session touches a unit of another repository, and the binding
 follows a session over a clear. No command that views and no other step
-of a stage moves it. A reply on its way belongs to the thread and goes to the
-session that holds the thread when it is delivered. What is pushed is a
+of a stage moves it. A reply on its way belongs to the unit and goes to the
+session that holds the unit when it is delivered. What is pushed is a
 short text that names the reply and the command that prints it, and the
 reply itself is at most 128,000 bytes. A reply is queued, then leased to
 one request of the adapter, then delivered, and then read when a command of
-the session that holds the thread printed it. The replies of one thread
+the session that holds the unit printed it. The replies of one unit
 are delivered in the order in which they were sent. The server leases a
 reply again where no report of its delivery reached it within a minute, so a
 pushed text can arrive twice and names the reply's id in its first
-line. A `start` binds the run's thread to the calling session, and
+line. A `start` binds the run's unit to the calling session, and
 prints the replies that wait, which counts as their read. A `start` that is
-refused, or that lists several waiting units, changes nothing, so it binds
-no thread. The list of what waits
+refused, or that is an error of the call, changes nothing, so it binds
+no unit. The list of what waits
 names a reply as not delivered until the agent takes it and as not read until
 it is read, and every reply that was delivered or read can be queued again
 by the owner.
@@ -354,17 +362,17 @@ it is set up with, and it refuses a browser's request that changes
 something and comes from a page of another name
 ([0015](adr/0015-whoever-reaches-the-server-is-trusted.md)).
 
-| Route                                                                                                                                                                           | What it serves                                                                                              |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `/`                                                                                                                                                                             | The list of what waits for the owner, and of the units in flight                                            |
-| `/threads/<id>`                                                                                                                                                                 | A thread: its messages and replies, and where it is a unit's, the unit                                      |
-| `/messages/<id>`                                                                                                                                                                | One message in its layout, with the form of its reply                                                       |
-| `POST /messages/<id>/draft`, `/reply`, `POST /threads/<id>/draft`, `/reply`                                                                                                     | The draft of a reply and the reply, to a message and of the owner's own words in a thread                   |
-| `POST /threads/<id>/archive`, `/restore`                                                                                                                                        | The owner's archiving of a thread that he gave up, and taking back a thread that he or the program archived |
-| `POST /threads/<id>/assign`, `POST /replies/<id>/queue`                                                                                                                         | The owner's assignment of a thread to another session, and his queueing of a reply again                    |
-| `/settings`, `POST /settings`                                                                                                                                                   | The settings of the server, and a change of them                                                            |
-| `/events`                                                                                                                                                                       | The stream of a page, on which the server sends the HTML of each region that changed                        |
-| `/api/v1/agent/hello`, `/api/v1/agent/step`, `/api/v1/agent/messages`, `/api/v1/agent/threads`, `/api/v1/agent/sessions/<agent>/<id>/next`, `/now`, `/ack`, `/nack`, `/changed` | The command, for a session and for an adapter                                                               |
+| Route                                                                                                                                                                         | What it serves                                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `/`                                                                                                                                                                           | The list of what waits for the owner, and of the units in flight                                        |
+| `/units/<id>`                                                                                                                                                                 | A unit: its messages and replies, its work items and its documents                                      |
+| `/messages/<id>`                                                                                                                                                              | One message in its layout, with the form of its reply                                                   |
+| `POST /messages/<id>/draft`, `/reply`, `POST /units/<id>/draft`, `/reply`                                                                                                     | The draft of a reply and the reply, to a message and of the owner's own words in a unit                 |
+| `POST /units/<id>/archive`, `/restore`                                                                                                                                        | The owner's archiving of a unit that he gave up, and taking back a unit that he or the program archived |
+| `POST /units/<id>/assign`, `POST /replies/<id>/queue`                                                                                                                         | The owner's assignment of a unit to another session, and his queueing of a reply again                  |
+| `/settings`, `POST /settings`                                                                                                                                                 | The settings of the server, and a change of them                                                        |
+| `/events`                                                                                                                                                                     | The stream of a page, on which the server sends the HTML of each region that changed                    |
+| `/api/v1/agent/hello`, `/api/v1/agent/step`, `/api/v1/agent/messages`, `/api/v1/agent/units`, `/api/v1/agent/sessions/<agent>/<id>/next`, `/now`, `/ack`, `/nack`, `/changed` | The command, for a session and for an adapter                                                           |
 
 Everything on the web is HTML from a template. A part that shows state
 names the address of its own HTML. Three scripts in plain JavaScript follow

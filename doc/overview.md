@@ -20,7 +20,11 @@ its merge. `architecture.md` says how the program does it, and
   branch, one pull request, one plan.
 - **A ticket** is the entry of a work item in the tracker, such as a GitHub
   issue. A work item has one ticket or none.
-- **A unit** is the set of work items that the owner chose to do in one go.
+- **A unit** is the numbered container of one piece of work and its
+  conversation. It holds the messages, the owner's replies, the event log and
+  the files, and it holds the work items that the owner chose to do in one
+  go. It may hold no work item: a report that a session posts outside a
+  stage, `setup` typed alone and a seed without a brief are such units.
 - **A stage** is one of setup, seed, plan, build, retrospective and merge.
   A stage
   runs as steps, and katai prints one step at a time into the session.
@@ -31,8 +35,6 @@ its merge. `architecture.md` says how the program does it, and
   outside a stage.
 - **A reply** is what the owner sends back on a message: picks, notes,
   comments on passages, a decision, and words of their own.
-- **A thread** holds the messages and the replies of one piece of work. A
-  unit is a thread by itself.
 
 ## The parts
 
@@ -60,7 +62,7 @@ katai is one program, `katai`.
    would rest on. It writes the questions of one subject as a document,
    posts it as a message, and ends its turn.
 3. **The owner replies on the web.** The list "What waits for you" names
-   the message under its thread. The owner opens it, on any device, reads
+   the message under its unit. The owner opens it, on any device, reads
    each question with its context, picks a choice or writes words of their
    own, and sends the reply.
 4. **The session goes on by itself.** A short text arrives in the session
@@ -81,9 +83,9 @@ katai is one program, `katai`.
 8. **The merge lands** each pull request of the unit.
 
 Between two replies the owner can look at the view of a unit. It shows the
-unit's thread, with its messages and replies in order, the work items of
+unit's messages and replies in order, the work items of
 the unit, the step that the session is at, and a trail of what happened. The
-owner can also write into a thread without being asked, and those words
+owner can also write into a unit without being asked, and those words
 reach the session as a reply does.
 
 Several sessions can work at once, in one repository or in several. Each
@@ -93,23 +95,24 @@ waits for its own replies, and the list of what waits names all of them.
 
 A session that runs no stage can post a message as well: a report, a
 question, a proposal to accept. It writes a Markdown document and runs
-`katai message post <file>`, with the number of a thread where the work
-has one. Word of the owner's reply arrives in that session by itself, with
-the command that prints it. A session that
-picks up old work looks around with `katai thread list`,
-`katai thread view` and `katai message view`. Nothing restricts where a
-session does this.
+`katai message post <file>`, which starts a new unit, or adds
+`--unit <unit>` to post into the unit of that number. Word of the owner's
+reply arrives in that session by itself, with the command that prints it.
+A session reads a unit with `katai unit view --unit <unit>` and
+`katai message view`. `katai unit list` lists the active units, and a
+session that the owner told in words what to pick up finds its number
+there. Nothing restricts where a session does this.
 
-A thread belongs to one session at a time, and the owner's replies in it
-go to that session. It is the session that posted into the thread last,
+A unit belongs to one session at a time, and the owner's replies in it
+go to that session. It is the session that posted into the unit last,
 so a session that asks gets its answer. A session that starts a stage of a
-unit takes the unit's thread too. A session holds one thread at a time:
+unit takes the unit too. A session holds one unit at a time:
 when it takes another one, it lets go of the first, whose replies then
-wait. Where the first thread holds a seed that wrote no brief yet, the seed
-ends instead, and the program archives its thread, as the
-[stages document](stages.md) says. The owner can also give a thread
+wait. Where the first unit holds a seed that wrote no brief yet, the seed
+ends instead, and the program archives its unit, as the
+[stages document](stages.md) says. The owner can also give a unit
 to another session of the same repository, on the web. A session reads
-the threads of every repository and posts only into those of its own.
+the units of every repository and posts only into those of its own.
 
 ## What lies on the owner's machine
 
@@ -117,8 +120,8 @@ the threads of every repository and posts only into those of its own.
 - The server, a process that the user starts with `katai serve` and that
   runs until the user stops it.
 - A data folder, with one folder per repository and in it one folder per
-  thread. A unit is a thread. Its folder is named after its number and
-  never moves, and the thread's log says what the thread is called. It
+  unit. Its folder is named after its number and
+  never moves, and the unit's log says what the unit is called. It
   holds
   the unit's brief, its plans, its other documents, the messages, the
   owner's replies as text, every version of each file, and the log of
@@ -181,5 +184,5 @@ of the server has to pass a stream of events without buffering it.
 
 katai does not show a session's conversation. It does not run a coding
 agent: the owner starts each session. It has no board and no integrations
-with other tools: its web view shows katai's units and the threads that
-sessions post into.
+with other tools: its web view shows katai's units, which sessions post
+into.
