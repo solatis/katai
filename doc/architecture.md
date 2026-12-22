@@ -250,10 +250,11 @@ alone. The [stages document](stages.md) says when such a run ends.
    ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 4. For a stage, it keeps a version of each changed file of the unit. Then
    it appends one event to the log of the run's unit, with the values that
-   the run keeps after the step, the values that held for that call only
-   and each state that the step earned, and applies it to its state. A call of the step that the run is at
-   writes no event, and a call of the codebase analysis keeps no version
-   and writes no event.
+   the run keeps after the step, the values that held for that call only,
+   each state that the step earned and, where the step changed anything
+   about them, all work items of the unit, and applies it to its state. A
+   call of the step that the run is at writes no event, and a call of the
+   codebase analysis keeps no version and writes no event.
 5. It puts the step's text together: the templates that the repository
    state, the run state and the session's capabilities call for, with the
    values filled in, and the command of each transition.

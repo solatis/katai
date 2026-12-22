@@ -175,13 +175,13 @@ forgotten at a restart is in the server's memory alone.
 - **An event has a kind from a closed list and a type in Rust.** The work
   item that builds each part makes the list exact. What it holds:
 
-  | In the log of          | Events                                                                                                                                                                                                                                                                                                                                                                                                             |
-  | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | a unit                 | the unit was made; it got its title, from a session or from the owner; the owner or the program archived it, or the owner or a session took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the idempotency key of its form, each answer, each comment and its anchors with their places |
-  | a unit, for delivery   | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the unit was bound to a session by a post, a `start`, the owner or a clear, or let go by its session for another unit                                                                    |
-  | a unit, for a run      | a run was started, with its stage and its checkout; a step was invoked, with the run and its stage, the step's name, the values that the run keeps after the step, the values that held for that call only, the documents as they stood and whether its text held the frame; a run ended, with the run and its stage                                                                                               |
-  | a unit, for work items | a work item joined the unit, with its name and, where it has one, its ticket; a unit or a work item reached a state, by a step or by the owner's `katai state set`                                                                                                                                                                                                                                                 |
-  | the root log           | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                                                            |
+  | In the log of          | Events                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+  | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | a unit                 | the unit was made; it got its title, from a session or from the owner; the owner or the program archived it, or the owner or a session took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the idempotency key of its form, each answer, each comment and its anchors with their places                                                                                                            |
+  | a unit, for delivery   | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the unit was bound to a session by a post, a `start`, the owner or a clear, or let go by its session for another unit                                                                                                                                                                               |
+  | a unit, for a run      | a run was started, with its stage and its checkout; a step was invoked, with the run and its stage, the step's name, the values that the run keeps after the step, the values that held for that call only, the documents as they stood, whether its text held the frame and, where the step changed them, every work item of the unit in landing order, each with its ticket and its status, and the status of the brief or of the lessons that the step earned (owner, 2026-12-22); a run ended, with the run and its stage |
+  | a unit, for work items | the owner set a status with `katai state set`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+  | the root log           | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                                                                                                                                                                       |
 
   The kinds that the program has are `repository_seen`,
   `work_unit_started`, `run_started`, `step_invoked` and `run_ended`
@@ -199,6 +199,25 @@ forgotten at a restart is in the server's memory alone.
   A run ended carries the run and the stage. The values that the run
   keeps restore a run from its log alone, and the values of the one call
   show what the session passed for that call alone.
+
+  A step invoked also carries what the step changed about the unit:
+  - It carries the whole list of the unit's work items, in landing order,
+    where it changed anything about them, and no list where it changed
+    nothing (owner, 2026-12-22). An empty list says that the unit has no
+    work item.
+  - A work item that the latest list leaves out is no longer part of the
+    unit (owner, 2026-12-22).
+  - A list names each slug once, because the state finds a work item by its
+    slug. A line whose list names a slug twice cannot be read.
+  - A ticket is text, because a tracker other than GitHub has other keys,
+    such as `ABC-12`.
+  - The status of the brief and the status of the lessons are fields beside
+    the list, each there only where the step earned one.
+  - The log holds no time of a status beside the time of its event. The
+    state keeps each status that a work item, the brief and the lessons
+    went through, with the time of the event that first showed it, because
+    the header of the lessons is written from the state. A work item that
+    was dropped and comes back starts without its earlier statuses.
 
   The work item that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
@@ -543,8 +562,9 @@ forgotten at a restart is in the server's memory alone.
   A work item is `draft`, `approved`, `reviewed` or `merged`, a brief
   `seeded` or `planned`, and the lessons `waiting` or `recorded`, each
   at the step that the stages document names ([stages.md](../stages.md)).
-  The program writes the event when the step that earns the state is
-  called. Once the stages ask on the web
+  A work item has no status before the plan stage reaches the step that
+  writes its plan. The status travels in the event of the step that earns
+  it. Once the stages ask on the web
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
   it writes `approved` and `reviewed` only
   where, for the unit's run of that stage, the latest message of the review
@@ -812,6 +832,15 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
 - The event of an invoked step holds only the values that the run keeps
   after the step. Rejected by the owner (2026-12-22). The log then never
   shows what a session passed for a single call.
+- An event of its own for a work item that joins the unit, which this
+  record held. Rejected by the owner (2026-12-22), who picked "The whole
+  list, inside the step's event": a crash between the two events leaves one
+  without the other.
+- A list of only what changed about the work items. Rejected by the owner
+  with the same pick: dropping a work item and changing the order would each
+  need a field.
+- A time beside each status in the list. Rejected by the session: the log
+  already has the time of each event, and the two could differ.
 
 ## Consequences
 
