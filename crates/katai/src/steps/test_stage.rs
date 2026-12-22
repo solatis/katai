@@ -371,7 +371,8 @@ impl Stage for TestStage {
         match s {
             // No transition leads to this step, so within a run only `start`
             // reaches it, and a run at another step refuses a call of
-            // `list`. Where there is no run, a call of `list` answers it.
+            // `list`. Where there is no run, `answer_call` answers a call of
+            // `list` with it.
             TestStep::List => unguarded_definition(
                 "list",
                 "The work items of this run",
@@ -418,9 +419,7 @@ impl Stage for TestStage {
                 }],
             ),
             // The two computed transitions of `Reply` lead to the step that
-            // the run showed last, which is this one or `Show`. A call names
-            // this step only through a command of the run, or as the run's
-            // own step.
+            // the run showed last, which is this one or `Show`.
             TestStep::Preview => unguarded_definition(
                 "preview",
                 "Show a preview",

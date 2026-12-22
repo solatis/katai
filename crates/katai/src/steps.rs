@@ -471,11 +471,10 @@ pub enum StageDefect {
         transition: &'static str,
         option: &'static str,
     },
-    /// Two transitions of `step` lead to one target, which is `start` or the
-    /// step reached once the steps whose guard fails are skipped, and one
-    /// call can match the commands of both by the rule of `call_matches`, so
-    /// a call cannot tell which one the session took. `first` and `second`
-    /// are their labels.
+    /// Two transitions of `step` lead to one target, `start` or the step
+    /// reached after the skipped steps. One call can match the commands of
+    /// both by the rule of `call_matches`, so a call cannot tell which one
+    /// the session took. `first` and `second` are their labels.
     ConflictingTransitions {
         stage: &'static str,
         step: &'static str,
@@ -658,8 +657,8 @@ impl<S: Stage> Eq for Target<S> {}
 /// of a step (ADR-10).
 /// It names the template that gives the reason, the variables that the
 /// template reads, and the commands with which the session can go on, so
-/// that the text tells the session how to recover. A refusal is no step: it
-/// has one template and a list of commands, and no step definition with its
+/// that the text tells the session how to recover. A refusal is no step. It
+/// has one template and a list of commands, and no step definition with
 /// templates and transitions.
 pub struct Refusal<S: Stage> {
     /// The path of the template without `.md`. A stage's own refusal names
@@ -696,11 +695,12 @@ impl<S: Stage> PartialEq for Refusal<S> {
 
 /// The template of the refusal of a call of a step that the run's step
 /// does not offer, among the errors that every stage shares.
-/// Its variables are `stage`, `current_step`, the step that the run is at,
-/// `target`, the step that the call named, which is never `start`, and
-/// `call`, each option of the call that the target accepts, as `--name text`
-/// with the text of the parsed value, in the order of the names. Its
-/// commands are those that the run offers.
+/// Its variables are `stage`, `current_step`, `target` and `call`.
+/// `current_step` is the step that the run is at, and `target` is the step
+/// that the call named, which is never `start`. `call` lists each option of
+/// the call that the target accepts as `--name text`, with the text of the
+/// parsed value, in the order of the names.
+/// Its commands are those that the run offers.
 pub const CALL_NOT_OFFERED: &str = "errors/call-not-offered";
 
 // The step engine
@@ -920,8 +920,8 @@ pub struct NextCommand<S: Stage> {
 }
 
 // `Clone`, `Debug` and `PartialEq` of `NextCommand`, and the impls of
-// `StepContent`, `Answer` and `CurrentStep`, are written by hand for the
-// reason that the impls of `Target` give.
+// `StepContent`, are written by hand for the reason that the impls of
+// `Target` give.
 impl<S: Stage> Clone for NextCommand<S> {
     fn clone(&self) -> Self {
         Self {
@@ -948,8 +948,8 @@ impl<S: Stage> PartialEq for NextCommand<S> {
     }
 }
 
-/// Returns the options that command `c` filled, each its name and its
-/// text, which tell `c` apart from another command to the same target.
+/// Returns the name and the text of each option that command `c` filled.
+/// They tell `c` apart from another command to the same target.
 fn filled_options<S: Stage>(c: &NextCommand<S>) -> BTreeMap<&'static str, String> {
     c.options
         .iter()
@@ -960,8 +960,8 @@ fn filled_options<S: Stage>(c: &NextCommand<S>) -> BTreeMap<&'static str, String
         .collect()
 }
 
-/// Returns the options that command `c` leaves to the agent, each its name
-/// and whether the command requires it.
+/// Returns the name of each option that command `c` leaves to the agent,
+/// with whether `c` requires it.
 fn unfilled_options<S: Stage>(c: &NextCommand<S>) -> BTreeMap<&'static str, Need> {
     c.options
         .iter()
@@ -975,7 +975,8 @@ fn unfilled_options<S: Stage>(c: &NextCommand<S>) -> BTreeMap<&'static str, Need
 /// Says whether a call whose options have the texts `texts` matches command
 /// `c`. It does where the call, leaving out the options that `c` leaves to
 /// the agent, holds exactly the options that `c` filled with the same texts,
-/// and holds each option that `c` requires of the agent.
+/// and holds each option that `c` requires of the agent. A call that carries
+/// an option that `c` neither fills nor leaves to the agent does not match.
 /// It takes texts, not a `RunState`, so that `commands_conflict` can build
 /// a candidate call from the texts of two commands without a value of a
 /// key's type.
@@ -1063,6 +1064,8 @@ pub struct Answer<S: Stage> {
     pub arrival: Arrival,
 }
 
+// `Debug` and `PartialEq` of `Answer` are written by hand for the reason that
+// the impls of `Target` give.
 impl<S: Stage> fmt::Debug for Answer<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Answer")
@@ -1079,13 +1082,15 @@ impl<S: Stage> PartialEq for Answer<S> {
 }
 
 /// The step that a run is at, with the commands that the run offers there,
-/// which `answer_call` holds a call against. `next` is what `content`
-/// returned for the step, whose commands `check_distinct` has checked.
+/// which `answer_call` holds a call against. The caller passes as `next` the
+/// commands that `content` returned for `step`.
 pub struct CurrentStep<'a, S: Stage> {
     pub step: S::Step,
     pub next: &'a [NextCommand<S>],
 }
 
+// `Clone` and `Copy` of `CurrentStep` are written by hand for the reason that
+// the impls of `Target` give.
 impl<S: Stage> Clone for CurrentStep<'_, S> {
     fn clone(&self) -> Self {
         *self
@@ -1097,9 +1102,13 @@ impl<S: Stage> Copy for CurrentStep<'_, S> {}
 /// Returns what a call of target `t` answers: a step with the way that the
 /// call took, or the stage's refusal (ADR-10).
 /// `current_step` is the step that the run is at with its commands, or
-/// `None` where no run holds the call, `call` holds the call's options as
-/// `parse_call` returned them, and `cx` is the context that `call_state`
-/// gives the call.
+/// `None` where no run holds the call.
+/// `call` holds the call's options as `parse_call` returned them.
+/// `cx` is the context of the call, whose run state is what `call_state`
+/// returned for it.
+/// A repeated call of a transition from the run's step to itself is answered
+/// as that transition again, so a caller that keeps the last call compares
+/// with it first.
 /// A call of `start` gets the stage's refusal, or the stage's initial step
 /// or the first step after it whose guard passes. A call of a step gets
 /// that step where it is the run's own step, or where the call holds the
@@ -1128,9 +1137,8 @@ pub fn answer_call<S: Stage>(
     // 3. We answer a step, or refuse it.
 
     // 1. find the matching command
-    // `current_step.next` comes from `content`, which runs `check_distinct`,
-    // so at most one command to a target matches a call and the first match
-    // is the only one.
+    // Where `next` came from `content`, `check_distinct` lets at most one
+    // command to a target match a call, so the first match is the only one.
     // `texts` holds the text of each option of `call` that the target
     // accepts, built once for every command. `RunState` offers a value only
     // by the name of its key, so the target's parameters give the names.
@@ -1159,15 +1167,15 @@ pub fn answer_call<S: Stage>(
             })
         }
         // 3. answer a step
-        // A call of the run's own step prints it again, whatever its
-        // options, because it writes no event (ADR-10). Only a call of
-        // another step has to match a command.
         Target::Step(s) => match (taken, current_step) {
             (Some(arrival), _) => Ok(Answer { step: s, arrival }),
             (None, None) => Ok(Answer {
                 step: s,
                 arrival: Arrival::Stateless,
             }),
+            // A call of the run's own step prints it again, whatever its
+            // options, because it writes no event (ADR-10). Only a call of
+            // another step has to match a command.
             (None, Some(r)) if r.step == s => Ok(Answer {
                 step: s,
                 arrival: Arrival::Repeat,
@@ -1276,7 +1284,7 @@ impl<S: Stage> PartialEq for StepContent<S> {
 /// capabilities, and the command of each transition that the run offers.
 /// Panics with the `StageDefect` of the first transition that the run
 /// offers and that has one, and with `ConflictingTransitions` where two of
-/// its commands cannot be told apart. A transition that the run does not
+/// the step's commands cannot be told apart. A transition that the run does not
 /// offer is not checked.
 pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
     let definition = S::definition(s);

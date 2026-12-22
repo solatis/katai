@@ -645,11 +645,12 @@ fn the_step_engine_answers_each_shape() {
 
 // Calls held against the step that the run is at
 
-/// Returns the call that a session sends for command `c`: each option that
-/// the command filled with its text, and each option that the agent fills
-/// with the first of its words, or with `start_at` where it has none. The
-/// only such option in the test stage is `start-at`, which takes the slug of
-/// a work item, so a drawn slug is a valid text for it.
+/// Returns the call that a session sends for command `c`. It holds each
+/// option that `c` filled, with its text, and each option that `c` leaves to
+/// the agent. The agent's text is the first of the option's choices, or
+/// `start_at` where the option has no choices. The only such option in the
+/// test stage is `start-at`, which takes the slug of a work item, so a drawn
+/// slug is a valid text for it.
 fn call_of(c: &NextCommand<TestStage>, start_at: &Slug) -> RunState {
     let options: Vec<(String, String)> = c
         .options
@@ -715,8 +716,6 @@ proptest! {
         for c in &next {
             let step = match c.target {
                 Target::Step(s) => s,
-                // The initial step of the test stage for non-empty work
-                // items.
                 Target::Start => TestStep::List,
             };
             prop_assert_eq!(
@@ -1314,16 +1313,16 @@ fn stage_defects_panic() {
             Some(BrokenStep::ToMixedConflicting),
             Some(&mixed_conflict),
         ),
+        // The two orders put the transition that fills `word` first and
+        // second, so a check that depends on the order of the two commands
+        // fails one of these cases. Each case expects the labels of both
+        // commands in `content`.
         (
             "two transitions told apart by a value, the one with the value first",
             BrokenStep::ToGated,
             Some(BrokenStep::ToToldApart),
             None,
         ),
-        // The two orders put the transition that fills `word` first and
-        // second, so a check that depends on the order of the two commands
-        // fails one of these cases. Each case expects the labels of both
-        // commands in `content`.
         (
             "the same two transitions in the other order",
             BrokenStep::ToGated,
@@ -1341,8 +1340,7 @@ fn stage_defects_panic() {
         };
         // The closure only reads the context, which a panic leaves as it was.
         // It returns the labels of the commands that `content` answers,
-        // which only a case that expects no defect reads. A case that
-        // expects a defect never reads what a call returns.
+        // which only a case that expects no defect reads.
         let outcome = catch_unwind(AssertUnwindSafe(|| match step {
             None => {
                 let _ = answer_call(None, Target::Start, &RunState::default(), &cx);
