@@ -298,8 +298,9 @@ fn a_cause_names_the_earlier_event_and_the_first_of_its_chain() {
     }
 }
 
-/// How many kinds the list of events has. A kind that is added without a
-/// higher count fails the test, because its index lies outside the row.
+/// How many kinds the list of events has. A kind that the generators draw
+/// and that is added without a higher count fails the test, because its
+/// index lies outside the row.
 const KINDS: usize = 5;
 
 /// Gives each kind its index in a row of `KINDS` flags. The match has no
@@ -819,15 +820,17 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
 fn each_kind_of_a_run_is_written_with_the_names_that_the_record_shows() {
     // This test is an example, because a round trip reads a renamed field
     // back as it wrote it, and only a written-out line shows the stored
-    // names.
+    // names. The record is ADR-5, which names the kinds and says what each
+    // carries.
     let texts = |pairs: &[(&str, &str)]| {
         pairs
             .iter()
             .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
             .collect::<BTreeMap<_, _>>()
     };
-    // Each row holds the kind's name and the object under `data`, written
-    // out by hand, and the test compares those two parts of the line.
+    // Each row holds the kind's name with its version and the object under
+    // `data`, written out by hand, and the test compares those two parts
+    // of the line.
     let rows: [(&str, Event, &str, &str); 3] = [
         (
             "a run started",
