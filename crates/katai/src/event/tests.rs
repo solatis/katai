@@ -242,6 +242,11 @@ fn id(text: &str) -> EventId {
     EventId::try_from(Uuid::parse_str(text).unwrap()).unwrap()
 }
 
+/// Reads the id of a run from its text, as the read of a line does.
+fn run_id(text: &str) -> RunId {
+    serde_json::from_value(Value::String(text.to_owned())).unwrap()
+}
+
 const FIRST_ID: &str = "0193a1e0-7b1c-7000-8000-000000000001";
 const SECOND_ID: &str = "0193a1e0-7b1d-7000-8000-000000000002";
 const THIRD_ID: &str = "0193a1e0-7b1e-7000-8000-000000000003";
@@ -755,6 +760,22 @@ proptest! {
         let later = earlier + jiff::SignedDuration::from_millis(gap);
         prop_assert!(EventId::at(earlier) < EventId::at(later));
     }
+
+    #[test]
+    fn only_the_event_that_starts_a_run_gives_the_runs_id(
+        r in a_recorded(&WorkUnitLog(work_unit_of_feed(1)), drawn_work_unit_event()),
+    ) {
+        let run = RunId::started_by(&r);
+        prop_assert_eq!(run.is_some(), matches!(r.event, Event::RunStarted(_)));
+        // A line holds a run's id as the id of the event that started the
+        // run.
+        if let Some(run) = run {
+            prop_assert_eq!(
+                serde_json::to_value(run).unwrap(),
+                serde_json::to_value(r.id).unwrap()
+            );
+        }
+    }
 }
 
 #[test]
@@ -848,7 +869,7 @@ fn each_kind_of_a_run_is_written_with_the_names_that_the_record_shows() {
         (
             "a step invoked",
             StepInvoked {
-                run: id(SECOND_ID),
+                run: run_id(SECOND_ID),
                 stage: "build".to_owned(),
                 step: "show".to_owned(),
                 run_values: texts(&[("work-item", "retry-backoff")]),
@@ -866,7 +887,7 @@ fn each_kind_of_a_run_is_written_with_the_names_that_the_record_shows() {
         (
             "a run ended",
             RunEnded {
-                run: id(SECOND_ID),
+                run: run_id(SECOND_ID),
                 stage: "build".to_owned(),
             }
             .into(),

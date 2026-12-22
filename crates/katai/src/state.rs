@@ -15,7 +15,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::event::{
-    Event, EventId, LineError, Log, RecordedEvent, RootLog, StepInvoked, WorkUnitLog,
+    Event, EventId, LineError, Log, RecordedEvent, RootLog, RunId, StepInvoked, WorkUnitLog,
 };
 use crate::folders::{
     CheckoutPath, FoldersError, ResolvedPath, WorkUnitKey, claim_work_unit_folder, list_work_units,
@@ -36,8 +36,9 @@ pub struct Repository {
 /// A run of a stage in a unit, as the events of the run built it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
-    /// The id of the event that started the run, which names it (ADR-5).
-    pub id: EventId,
+    /// The run's id, which is the id of the event that started the run
+    /// (ADR-5).
+    pub id: RunId,
     /// The stage's name.
     pub stage: String,
     /// The checkout that the run works in.
@@ -75,9 +76,9 @@ impl WorkUnit {
     }
 }
 
-/// Returns the run of `u` that the event with the id `run` started, or
-/// `None` where `u` holds no such run.
-fn run_mut(u: &mut WorkUnit, run: EventId) -> Option<&mut Run> {
+/// Returns the run of `u` whose id is `run`, or `None` where `u` holds no
+/// such run.
+fn run_mut(u: &mut WorkUnit, run: RunId) -> Option<&mut Run> {
     u.runs.iter_mut().find(|r| r.id == run)
 }
 
@@ -176,11 +177,11 @@ impl Folds for WorkUnitLog {
                 // The event of the unit's start is the first that a unit's
                 // log gets. In a log without it, the state has no unit
                 // that could hold the run, and the run is dropped.
-                if let Some(u) = &mut s {
+                if let (Some(u), Some(id)) = (&mut s, RunId::started_by(e)) {
                     // The id of this event names the run. The run joins
                     // the end also where a run of its stage has not ended.
                     u.runs.push(Run {
-                        id: e.id,
+                        id,
                         stage: r.stage.clone(),
                         checkout: r.checkout.clone(),
                         current_step: None,

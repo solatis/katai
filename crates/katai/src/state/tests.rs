@@ -218,7 +218,7 @@ pub(crate) struct DrawnRun {
 
 impl DrawnRun {
     /// Returns step `s` as a step of this run, whose id is `id`.
-    fn step_of(&self, id: EventId, s: &StepInvoked) -> StepInvoked {
+    fn step_of(&self, id: RunId, s: &StepInvoked) -> StepInvoked {
         StepInvoked {
             run: id,
             stage: self.started.stage.clone(),
@@ -229,7 +229,7 @@ impl DrawnRun {
     /// Returns the events that follow the start of the run, whose id is
     /// `id`, in their order: its steps, its end where it ends, and the
     /// steps after its end.
-    pub(crate) fn events_after_start(&self, id: EventId) -> Vec<Event> {
+    pub(crate) fn events_after_start(&self, id: RunId) -> Vec<Event> {
         let steps = |all: &[StepInvoked]| {
             all.iter()
                 .map(|s| Event::from(self.step_of(id, s)))
@@ -252,7 +252,7 @@ impl DrawnRun {
     /// Returns the run that the state holds once every event of this run
     /// is applied, where `id` is the run's id. The last drawn step is the
     /// step that the run is at, also where it comes after the run's end.
-    pub(crate) fn run(&self, id: EventId) -> Run {
+    pub(crate) fn run(&self, id: RunId) -> Run {
         let last = self.steps_after_end.last().or(self.steps.last());
         Run {
             id,
@@ -340,8 +340,9 @@ proptest! {
         let mut streams = vec![strays.into_iter().map(|e| recorded_of(&u, e)).collect::<Vec<_>>()];
         for r in &runs {
             let started = recorded_of(&u, r.started.clone().into());
-            expected_by_id.insert(started.id, r.run(started.id));
-            let after = r.events_after_start(started.id);
+            let id = RunId::started_by(&started).expect("the event starts a run");
+            expected_by_id.insert(started.id, r.run(id));
+            let after = r.events_after_start(id);
             streams.push(
                 std::iter::once(started)
                     .chain(after.into_iter().map(|e| recorded_of(&u, e)))

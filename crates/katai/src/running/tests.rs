@@ -8,7 +8,7 @@ use super::*;
 #[cfg(unix)]
 use crate::event::FilePath;
 use crate::event::tests::{a_recorded, copy_fixture, work_unit_of_feed};
-use crate::event::{Event, RepositorySeen, WorkUnitStarted};
+use crate::event::{Event, RepositorySeen, RunId, WorkUnitStarted};
 use crate::folders::{root_log_path, work_unit_folder, work_units_folder};
 #[cfg(unix)]
 use crate::log::LogError;
@@ -936,10 +936,11 @@ proptest! {
         let mut expected = Vec::new();
         for r in &runs {
             let started = rt.block_on(append_run_event(&logs, &u, r.started.clone().into()));
-            for e in r.events_after_start(started.id) {
+            let id = RunId::started_by(&started).expect("the event starts a run");
+            for e in r.events_after_start(id) {
                 rt.block_on(append_run_event(&logs, &u, e));
             }
-            expected.push(r.run(started.id));
+            expected.push(r.run(id));
         }
 
         // 2. ask the projection

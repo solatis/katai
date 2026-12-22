@@ -4,8 +4,26 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Event, EventId, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, WorkUnitLog};
+use super::{
+    Event, EventId, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, RecordedEvent, WorkUnitLog,
+};
 use crate::folders::ResolvedPath;
+
+/// The id of a run. A run is named by the id of the event that started it
+/// (ADR-5), and this type keeps that id apart from the id of any other
+/// event, so that the id of a step's event cannot stand for a run. Only
+/// `started_by` and the read of a line build one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct RunId(EventId);
+
+impl RunId {
+    /// Returns the id of the run that the recorded event `e` started, or
+    /// `None` where `e` starts no run.
+    pub fn started_by(e: &RecordedEvent) -> Option<Self> {
+        matches!(e.event, Event::RunStarted(_)).then_some(Self(e.id))
+    }
+}
 
 /// A run of a stage started in the unit of the log. The id of this event
 /// names the run in the events that follow (ADR-5).
@@ -53,8 +71,9 @@ impl From<RunStarted> for Event {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StepInvoked {
-    /// The id of the event that started the run.
-    pub run: EventId,
+    /// The run that the step belongs to. This is not the id of this
+    /// event, which the line holds outside `data`.
+    pub run: RunId,
     /// The run's stage, which the event of the run's start holds too, so
     /// that this line can be read without that one.
     pub stage: String,
@@ -101,8 +120,8 @@ impl From<StepInvoked> for Event {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunEnded {
-    /// The id of the event that started the run.
-    pub run: EventId,
+    /// The run that ended.
+    pub run: RunId,
     /// The run's stage, as in `StepInvoked`.
     pub stage: String,
 }
@@ -160,12 +179,19 @@ pub fn drawn_run_started() -> impl proptest::strategy::Strategy<Value = RunStart
         .prop_map(|(stage, checkout)| RunStarted { stage, checkout })
 }
 
+/// Draws the id of a run that no event started.
+#[cfg(test)]
+fn drawn_run_id() -> impl proptest::strategy::Strategy<Value = RunId> {
+    use proptest::prelude::*;
+    super::tests::an_event_id().prop_map(RunId)
+}
+
 /// Draws a `StepInvoked` event of any run.
 #[cfg(test)]
 pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInvoked> {
     use proptest::prelude::*;
     (
-        super::tests::an_event_id(),
+        drawn_run_id(),
         drawn_name(),
         drawn_name(),
         drawn_values(),
@@ -188,5 +214,5 @@ pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInv
 #[cfg(test)]
 pub fn drawn_run_ended() -> impl proptest::strategy::Strategy<Value = RunEnded> {
     use proptest::prelude::*;
-    (super::tests::an_event_id(), drawn_name()).prop_map(|(run, stage)| RunEnded { run, stage })
+    (drawn_run_id(), drawn_name()).prop_map(|(run, stage)| RunEnded { run, stage })
 }

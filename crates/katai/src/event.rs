@@ -24,7 +24,7 @@ mod work_unit;
 pub(crate) mod tests;
 
 pub use repository::RepositorySeen;
-pub use run::{RunEnded, RunStarted, StepInvoked};
+pub use run::{RunEnded, RunId, RunStarted, StepInvoked};
 pub use work_unit::WorkUnitStarted;
 
 /// Why a UUID is no id of an event.
