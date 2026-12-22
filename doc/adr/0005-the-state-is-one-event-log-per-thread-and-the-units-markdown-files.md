@@ -192,10 +192,13 @@ forgotten at a restart is in the server's memory alone.
   carries its stage and its checkout. A step invoked carries the run, the
   stage, the step's name, the values that the run keeps after the step
   and, in a field of their own, the values that held for that call only
-  (owner, 2026-12-22), each as text by the name of its key, and whether
-  its text held the frame. A run ended carries the run and the stage. The
-  values that the run keeps restore a run from its log alone, and the
-  values of the one call show what the session passed.
+  (owner, 2026-12-22), and whether its text held the frame, the text that
+  a run prints once. Each value is text under the name of the key that
+  the stage declares for it
+  ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)).
+  A run ended carries the run and the stage. The values that the run
+  keeps restore a run from its log alone, and the values of the one call
+  show what the session passed for that call alone.
 
   The work item that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
