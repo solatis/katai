@@ -62,9 +62,9 @@ pub struct Run {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TimedStatus<S> {
     pub status: S,
-    /// The time of the event that changed the status to this one. A later
-    /// event that repeats the status leaves the time as it is, and one that
-    /// returns to it after another status gives a second `TimedStatus`.
+    /// The time of the event that changed the status to this one. Where a
+    /// later event repeats the status, the time stays. Where one returns to
+    /// it after another status, the state gets a second `TimedStatus`.
     pub since: Timestamp,
 }
 
@@ -74,8 +74,9 @@ pub struct WorkItemState {
     pub slug: Slug,
     pub ticket: Option<String>,
     /// The statuses that it went through, the latest last. An event that
-    /// lists the work item without a status, or leaves it out of the list,
-    /// clears them.
+    /// lists the work item without a status clears them. An event that
+    /// leaves the work item out of its list drops it from the state, and it
+    /// has no earlier status where a later event lists it again.
     pub statuses: Vec<TimedStatus<WorkItemStatus>>,
 }
 
@@ -162,9 +163,9 @@ fn work_item_states(
         .collect()
 }
 
-/// Takes what the step `i`, whose event has the time `at`, changed about
-/// the unit `u`: its work items and the statuses of its brief and its
-/// lessons.
+/// Applies to `u` what the step `i` changed about the unit: its work items
+/// and the statuses of its brief and its lessons. `at` is the time of the
+/// step's event.
 fn apply_statuses(u: &mut WorkUnit, i: &StepInvoked, at: Timestamp) {
     // An event without the list says nothing of the work items, so they
     // stay, and an empty list drops them all.
@@ -297,8 +298,9 @@ impl Folds for WorkUnitLog {
                 if let Some(u) = &mut s
                     && let Some(r) = run_mut(u, i.run)
                 {
-                    // The run is at this step from now on, also where the
-                    // run has ended.
+                    // The run is at this step from now on. The fold does
+                    // not check whether the run has ended, because that
+                    // check belongs to the command too.
                     r.current_step = Some(i.clone());
                     apply_statuses(u, i, e.at);
                 }
