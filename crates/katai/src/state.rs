@@ -6,7 +6,8 @@
 //! log's `Folds::apply`, and `Folds::answer` answers a query on the state with a
 //! copy of only what it asks. The server's start is one call of
 //! `load_logs`, which catches each log up from its first line and opens it
-//! for writes. `load_work_unit` does this for one unit, at the start.
+//! for writes. `load_work_unit` does this for one unit, at the server's
+//! start.
 
 use std::collections::BTreeMap;
 use std::error::Error;
