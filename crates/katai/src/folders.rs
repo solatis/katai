@@ -30,6 +30,9 @@ const SETTINGS_FILE: &str = "config.yaml";
 /// lies outside the folder that the coding agents' sessions may write
 /// (ADR-12).
 const DATA_FOLDER: &str = "data";
+/// The name of the folder of a unit's artifacts in the unit's folder. Only
+/// artifacts lie in it, and katai's own files of the unit lie beside it.
+const ARTIFACTS_FOLDER: &str = "artifacts";
 /// The name of the folder of a checkout whose resolved path has no last
 /// component, as `/` or `C:\`, where a session can run too.
 const ROOT_NAME: &str = "root";
@@ -498,23 +501,38 @@ fn work_unit_number_of(name: &str) -> Option<u32> {
         .filter(|n| work_unit_folder_name(*n) == name)
 }
 
+/// Wraps a system error of the read of `path` as `FoldersError::Unreadable`.
+fn unreadable(path: &Path) -> impl FnOnce(io::Error) -> FoldersError + '_ {
+    move |source| FoldersError::Unreadable {
+        path: path.to_path_buf(),
+        source,
+    }
+}
+
+/// Returns the entries of `folder` in the order that the system gives, or
+/// `None` where `folder` is not there. Fails with `Unreadable` where
+/// `folder` is there and cannot be listed, as a file of that name.
+fn folder_entries(folder: &Path) -> Result<Option<Vec<fs::DirEntry>>, FoldersError> {
+    match fs::read_dir(folder) {
+        Ok(entries) => entries
+            .collect::<Result<_, _>>()
+            .map(Some)
+            .map_err(unreadable(folder)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(unreadable(folder)(source)),
+    }
+}
+
 /// Lists the names of the folders that `folder` holds, or returns `None`
 /// where `folder` is not there. Fails with `Unreadable` where `folder` is
 /// there and cannot be listed, as a file of that name, or where an entry
 /// cannot be looked at.
 fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
-    let unreadable = |path: &Path, source| FoldersError::Unreadable {
-        path: path.to_path_buf(),
-        source,
-    };
-    let entries = match fs::read_dir(folder) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => return Err(unreadable(folder, source)),
+    let Some(entries) = folder_entries(folder)? else {
+        return Ok(None);
     };
     let mut names = Vec::new();
     for entry in entries {
-        let entry = entry.map_err(|source| unreadable(folder, source))?;
         // An entry counts as a folder where it is a folder or a link to
         // one. The folders code follows a link wherever it reads a path,
         // as `resolve_checkout` does, and the listing does the same.
@@ -526,7 +544,7 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
             Err(e) if e.kind() == io::ErrorKind::NotFound => false,
             // The listing fails where the disk cannot say what an entry
             // is, so that no unit goes missing without a word.
-            Err(source) => return Err(unreadable(&path, source)),
+            Err(source) => return Err(unreadable(&path)(source)),
         };
         // An entry whose name is not UTF-8 is passed over, because katai
         // writes no such name.
@@ -572,6 +590,60 @@ pub fn list_work_units(data_folder: &Path) -> Result<Vec<WorkUnitKey>, FoldersEr
     // names, which differ from unit 10000 on.
     work_units.sort();
     Ok(work_units)
+}
+
+/// Returns the folder of the artifacts of the unit whose folder is
+/// `work_unit_folder`. An artifact is a file that a stage writes for the
+/// unit, such as a plan.
+pub fn artifacts_folder(work_unit_folder: &Path) -> PathBuf {
+    work_unit_folder.join(ARTIFACTS_FOLDER)
+}
+
+/// Adds the path of each file below `folder`, at every depth, to `found`.
+/// Each path is relative to `folder`, with `prefix` before it, which is
+/// empty or ends with a slash. Fails with `Unreadable` or `PathNotUtf8`.
+fn collect_file_paths(
+    folder: &Path,
+    prefix: &str,
+    found: &mut Vec<String>,
+) -> Result<(), FoldersError> {
+    // A folder that is not there has no files. A unit has no folder of
+    // artifacts before its first artifact, and a folder may be deleted
+    // while the folder that holds it is listed.
+    for entry in folder_entries(folder)?.unwrap_or_default() {
+        let path = entry.path();
+        // This type does not follow a link, so a link is neither a file nor
+        // a folder here and is passed over.
+        let entry_type = entry.file_type().map_err(unreadable(&path))?;
+        if !entry_type.is_file() && !entry_type.is_dir() {
+            continue;
+        }
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| FoldersError::PathNotUtf8 { path: path.clone() })?;
+        if entry_type.is_dir() {
+            collect_file_paths(&path, &format!("{prefix}{name}/"), found)?;
+        } else {
+            found.push(format!("{prefix}{name}"));
+        }
+    }
+    Ok(())
+}
+
+/// Lists the artifacts of the unit whose folder is `work_unit_folder`: the
+/// path of each file in its folder `artifacts`, at every depth and also
+/// where a name starts with a dot. The paths are relative to that folder,
+/// have forward slashes, as `checks/a.md`, and are sorted. Fails with
+/// `Unreadable`, and with `PathNotUtf8` for a name that is not UTF-8,
+/// because a log holds paths as text.
+pub fn list_artifacts(work_unit_folder: &Path) -> Result<Vec<String>, FoldersError> {
+    let mut paths = Vec::new();
+    collect_file_paths(&artifacts_folder(work_unit_folder), "", &mut paths)?;
+    // The system lists a folder in any order, and the sort gives an event
+    // its files in one order at every call.
+    paths.sort();
+    Ok(paths)
 }
 
 /// Syncs a folder's entries to the disk, so that a file renamed into it,
@@ -756,18 +828,14 @@ pub fn read_from(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersErr
     // not read, and only once the projection has applied every line that
     // the writer synced and runs no read. So a reader never meets a
     // truncation.
-    let unreadable = |source| FoldersError::Unreadable {
-        path: path.to_path_buf(),
-        source,
-    };
     let mut f = match File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => return Err(unreadable(source)),
+        Err(source) => return Err(unreadable(path)(source)),
     };
-    f.seek(SeekFrom::Start(offset)).map_err(unreadable)?;
+    f.seek(SeekFrom::Start(offset)).map_err(unreadable(path))?;
     let mut bytes = Vec::new();
-    f.read_to_end(&mut bytes).map_err(unreadable)?;
+    f.read_to_end(&mut bytes).map_err(unreadable(path))?;
     Ok(Some(bytes))
 }
 
