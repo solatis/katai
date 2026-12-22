@@ -186,7 +186,8 @@ that a request reads after its write shows the write. Each query lands with the 
 - A start of a unit waits behind the start before it, with the sync of
   that start's first event.
 - A start of a unit that fails after its claim leaves the claimed folder.
-  The folder takes no append, the next start of the server reports it
-  where it holds no unit, and its number stays unused.
+  Where it failed before the unit's tasks started, the folder takes no
+  append. The next start of the server reports the folder where it holds
+  no unit, and its number stays unused.
 - The start still reads the logs one after another. A start that takes
   long brings back a start that folds the logs in parallel.
