@@ -41,18 +41,18 @@ impl ValueEnum for Choice {
 impl Token for Choice {}
 
 /// What the test stage read for a call: the work items in landing order,
-/// which is the order in which a run works on them, the numbers of the
-/// waiting units, which are the units whose work has not started, and the
-/// owner's selection of work items, in the owner's words, where the owner
-/// gave one. A unit is a set of work items that the owner does in one go.
+/// which is the order in which a run works on them, and the owner's
+/// selection of work items, in the owner's words, where the owner gave one.
+/// The work items of a unit are those that the owner does in one go.
 pub struct RepoState {
     pub work_items: Vec<Slug>,
-    pub units: Vec<u32>,
     pub selection: Option<String>,
 }
 
 pub const WORK_ITEM: StateKey<Slug> = StateKey::for_run("work-item");
-pub const UNIT: StateKey<u32> = StateKey::for_run("unit");
+// The work item that the owner asked the run to begin at. No step reads it,
+// and the transition back to `start` takes it from the session.
+pub const BEGIN_AT: StateKey<Slug> = StateKey::for_run("begin-at");
 pub const SELECTION: StateKey<String> = StateKey::for_run("selection");
 // A call reports the choice of its work item for one step, and
 // `derive_state` keeps it in `choices` under that work item, which the later
@@ -88,7 +88,7 @@ pub enum TestStep {
 
 const START_PARAMS: &[Parameter] = &[
     Parameter {
-        key: UNIT.untyped_key(),
+        key: BEGIN_AT.untyped_key(),
         need: Need::Optional,
     },
     Parameter {
@@ -160,9 +160,9 @@ const CHOICE_OPTIONS: &[CommandOption] = &[
     },
 ];
 
-const UNIT_OPTIONS: &[CommandOption] = &[
+const BEGIN_AT_OPTIONS: &[CommandOption] = &[
     CommandOption {
-        key: UNIT.untyped_key(),
+        key: BEGIN_AT.untyped_key(),
         source: Source::Agent(Need::Required),
     },
     CommandOption {
@@ -226,14 +226,14 @@ fn last_approved_values(cx: &Context<TestStage>) -> Option<RunState> {
         .then(|| state_after_approval(current, current))
 }
 
-/// Returns the owner's selection of work items as the values of a
-/// transition, which are empty where the owner gave none. Returns `None`
-/// where fewer than two units wait, because the owner then has no unit to
-/// choose. No step of the test stage reads the selection. The transition
-/// passes it so that a command has an option that its transition may have
-/// no value for.
-fn selection_values(cx: &Context<TestStage>) -> Option<RunState> {
-    if cx.repo.units.len() < 2 {
+/// Returns the owner's selection of work items as the values of the
+/// transition that picks the work item to begin at, which are empty where
+/// the owner gave none. Returns `None` where fewer than two work items
+/// exist, because the run then has no other work item to begin at. No step
+/// of the test stage reads the selection. The transition passes it so that
+/// a command has an option that its transition may have no value for.
+fn begin_at_values(cx: &Context<TestStage>) -> Option<RunState> {
+    if cx.repo.work_items.len() < 2 {
         return None;
     }
     let mut state = RunState::default();
@@ -316,10 +316,10 @@ fn list_definition() -> StepDefinition<TestStage> {
                 values: first_work_item_values,
             },
             StepTransition {
-                label: "the owner named the unit",
+                label: "the owner picked the work item to begin at",
                 to: Destination::Start,
-                options: UNIT_OPTIONS,
-                values: selection_values,
+                options: BEGIN_AT_OPTIONS,
+                values: begin_at_values,
             },
         ],
         guard: None,
@@ -449,18 +449,15 @@ impl Stage for TestStage {
         }
     }
 
-    /// Derives the unit of a call of `start` where only one unit waits. For a
-    /// call of a step, it keeps the call's choice under the call's work
+    /// For a call of a step, keeps the call's choice under the call's work
     /// item, and records `Preview` or `Show` as the step shown last for the
-    /// work item.
-    fn derive_state(t: Target<Self>, repo: &RepoState, mut state: RunState) -> RunState {
+    /// work item. A call of `start` gets nothing derived.
+    fn derive_state(t: Target<Self>, _repo: &RepoState, mut state: RunState) -> RunState {
         match t {
-            Target::Start => {
-                // With one waiting unit, the owner need not name it.
-                if let ([u], None) = (repo.units.as_slice(), state.get(&UNIT)) {
-                    state.insert(&UNIT, *u);
-                }
-            }
+            // A real stage derives the values per work item again from the
+            // unit's files here. The test stage reads no files, so it has
+            // nothing to derive.
+            Target::Start => {}
             Target::Step(s) => {
                 // The two blocks below each derive one value, and neither
                 // reads what the other wrote, so their order is free.

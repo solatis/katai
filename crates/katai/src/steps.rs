@@ -88,16 +88,6 @@ impl StateValue for String {
     }
 }
 
-impl StateValue for u32 {
-    fn parse(text: &str) -> Option<Self> {
-        text.parse().ok()
-    }
-
-    fn to_text(&self) -> String {
-        self.to_string()
-    }
-}
-
 /// A slug: a text of one or more lowercase ASCII letters, digits and
 /// hyphens, as `retry-backoff`. A work item is one piece of work with its
 /// own branch and pull request, and `PerWorkItem` below keeps a value for
@@ -571,8 +561,8 @@ pub trait Stage: Sized + 'static {
     /// `t` from `state` and from what the stage read. `state` is what the
     /// call sees before the stage adds to it: the run's state with the
     /// call's options laid over it, or the call's options alone for `start`.
-    /// A stage derives, for example, the unit of a call of `start` where only
-    /// one unit waits.
+    /// A stage derives, for example, the values per work item again from the
+    /// unit's files that it read, at a `start` that picks a run up.
     fn derive_state(t: Target<Self>, repo: &Self::RepoState, state: RunState) -> RunState;
 }
 

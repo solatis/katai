@@ -7,8 +7,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use proptest::prelude::*;
 
 use super::test_stage::{
-    APPROVED, CHOICE, CHOICES, Choice, LAST_SHOWN, RepoState, SELECTION, TestStage, TestStep, UNIT,
-    WORK_ITEM,
+    APPROVED, BEGIN_AT, CHOICE, CHOICES, Choice, LAST_SHOWN, RepoState, SELECTION, TestStage,
+    TestStep, WORK_ITEM,
 };
 use super::{
     CallError, CommandOption, Context, Destination, Need, NextCommand, NextOption, OptionValue,
@@ -75,18 +75,18 @@ const WORK: Target<TestStage> = Target::Step(TestStep::Work);
 proptest! {
     #[test]
     fn option_values_round_trip(
-        unit: u32,
+        begin_at in slug(),
         selection in ".*",
         choice in choice(),
         work_item in slug(),
-        junk in "[^0-9]{1,8}",
+        junk in "[A-Z]{1,8}",
     ) {
         let started = parse_call::<TestStage>(
             Target::Start,
-            &call(&[("unit", &unit.to_text()), ("selection", &selection)]),
+            &call(&[("begin-at", &begin_at.to_text()), ("selection", &selection)]),
         )
         .unwrap();
-        prop_assert_eq!(started.get(&UNIT), Some(&unit));
+        prop_assert_eq!(started.get(&BEGIN_AT), Some(&begin_at));
         prop_assert_eq!(started.get(&SELECTION), Some(&selection));
 
         let work = parse_call(
@@ -97,10 +97,10 @@ proptest! {
         prop_assert_eq!(work.get(&WORK_ITEM), Some(&work_item));
         prop_assert_eq!(work.get(&CHOICE), Some(&choice));
 
-        // A text without a digit is no number.
+        // A text with an uppercase letter is no slug.
         prop_assert_eq!(
-            parse_call::<TestStage>(Target::Start, &call(&[("unit", &junk)])).unwrap_err(),
-            CallError::InvalidValue { option: "unit", value: junk.clone(), choices: Vec::new() }
+            parse_call::<TestStage>(Target::Start, &call(&[("begin-at", &junk)])).unwrap_err(),
+            CallError::InvalidValue { option: "begin-at", value: junk.clone(), choices: Vec::new() }
         );
     }
 
@@ -209,7 +209,6 @@ proptest! {
     fn a_call_of_a_step_answers_that_step(
         (target, _, _) in target().prop_filter("a step", |(t, _, _)| *t != Target::Start),
         work_items in proptest::collection::vec(slug(), 1..4),
-        units in proptest::collection::vec(any::<u32>(), 0..3),
         current in any::<proptest::sample::Index>(),
         choices in proptest::collection::vec(proptest::option::of(choice()), 4),
     ) {
@@ -224,9 +223,8 @@ proptest! {
         let mut state = RunState::default();
         state.insert(&WORK_ITEM, current.get(&work_items).clone());
         state.insert(&CHOICES, run_choices);
-        // The repository state is drawn whole, the units included, because
-        // the answer to a call of a step reads none of it.
-        let repo = RepoState { work_items, units, selection: None };
+        // The answer to a call of a step reads none of the repository state.
+        let repo = RepoState { work_items, selection: None };
         let none = Capabilities::default();
         let cx = Context { repo: &repo, state: &state, capabilities: &none };
         prop_assert_eq!(answer_call(target, &cx).map(Target::Step), Ok(target));
@@ -302,12 +300,11 @@ fn slug_of(t: &str) -> Slug {
     Slug::parse(t).expect("a test names a valid slug")
 }
 
-/// Returns a repository state with `work_items` in landing order, the
-/// waiting `units`, and the owner's `selection` of work items.
-fn repo_state(work_items: &[&str], units: &[u32], selection: Option<&str>) -> RepoState {
+/// Returns a repository state with `work_items` in landing order and the
+/// owner's `selection` of work items.
+fn repo_state(work_items: &[&str], selection: Option<&str>) -> RepoState {
     RepoState {
         work_items: work_items.iter().map(|i| slug_of(i)).collect(),
-        units: units.to_vec(),
         selection: selection.map(str::to_owned),
     }
 }
@@ -352,7 +349,7 @@ fn command(
 }
 
 const FIRST_WORK_ITEM: &str = "work on the first work item";
-const NAMED_UNIT: &str = "the owner named the unit";
+const BEGIN_AT_PICKED: &str = "the owner picked the work item to begin at";
 const NEXT_WORK_ITEM: &str = "the owner approved, and a work item follows";
 const CHANGES: &str = "the owner asked for changes";
 const LAST_WORK_ITEM: &str = "the owner approved the last work item";
@@ -422,10 +419,10 @@ fn the_step_engine_answers_each_shape() {
             vec![filled("work-item", "a")],
         )
     };
-    // The transition to `start` needs the unit that the owner named, although
-    // `start` also takes a call without one.
-    let unit_option = || NextOption {
-        name: "unit",
+    // The transition to `start` needs the work item that the owner picked,
+    // although `start` also takes a call without one.
+    let begin_at_option = || NextOption {
+        name: "begin-at",
         value: OptionValue::Unfilled(Need::Required),
         choices: Vec::new(),
     };
@@ -437,7 +434,7 @@ fn the_step_engine_answers_each_shape() {
     let cases: Vec<(&str, RepoState, RunState, &Capabilities, Query, Answer)> = vec![
         (
             "a run without work items is refused",
-            repo_state(&[], &[1, 2], None),
+            repo_state(&[], None),
             RunState::default(),
             &none,
             Query::Call(Target::Start),
@@ -448,7 +445,7 @@ fn the_step_engine_answers_each_shape() {
         ),
         (
             "start with work items answers List",
-            repo_state(&["a", "b"], &[1, 2], None),
+            repo_state(&["a", "b"], None),
             RunState::default(),
             &none,
             Query::Call(Target::Start),
@@ -456,35 +453,35 @@ fn the_step_engine_answers_each_shape() {
         ),
         (
             "the transition to start leaves out the owner's selection where its values hold none, although the run holds an earlier one",
-            repo_state(&["a", "b"], &[1, 2], None),
+            repo_state(&["a", "b"], None),
             earlier_selection,
             &none,
             Query::Content(TestStep::List),
             list_content(vec![
                 to_first(),
-                command(NAMED_UNIT, Target::Start, vec![unit_option()]),
+                command(BEGIN_AT_PICKED, Target::Start, vec![begin_at_option()]),
             ]),
         ),
         (
             "the transition to start shows the owner's selection where its values hold it",
-            repo_state(&["a", "b"], &[1, 2], Some("a and b")),
+            repo_state(&["a", "b"], Some("a and b")),
             RunState::default(),
             &none,
             Query::Content(TestStep::List),
             list_content(vec![
                 to_first(),
                 command(
-                    NAMED_UNIT,
+                    BEGIN_AT_PICKED,
                     Target::Start,
-                    vec![unit_option(), filled("selection", "a and b")],
+                    vec![begin_at_option(), filled("selection", "a and b")],
                 ),
             ]),
         ),
-        // With one waiting unit the owner has no unit to choose, so
-        // `selection_values` leaves the transition out.
+        // With one work item the run has no other work item to begin at, so
+        // `begin_at_values` leaves the transition out.
         (
-            "the transition to start is left out with one unit",
-            repo_state(&["a", "b"], &[1], Some("a and b")),
+            "the transition to start is left out with one work item",
+            repo_state(&["a"], Some("a")),
             RunState::default(),
             &none,
             Query::Content(TestStep::List),
@@ -492,7 +489,7 @@ fn the_step_engine_answers_each_shape() {
         ),
         (
             "the next work item without a choice leads to Ask, although the current work item has one",
-            repo_state(&["a", "b"], &[1], None),
+            repo_state(&["a", "b"], None),
             state_at("a", "a=first", "a=show"),
             &none,
             Query::Content(TestStep::Reply),
@@ -511,7 +508,7 @@ fn the_step_engine_answers_each_shape() {
         ),
         (
             "the next work item with a choice skips Ask, and the changes lead to the step shown last",
-            repo_state(&["a", "b"], &[1], None),
+            repo_state(&["a", "b"], None),
             state_at("a", "a=first,b=second", "a=preview"),
             &none,
             Query::Content(TestStep::Reply),
@@ -530,7 +527,7 @@ fn the_step_engine_answers_each_shape() {
         ),
         (
             "the last work item leaves out the transition to the next work item",
-            repo_state(&["a", "b"], &[1], None),
+            repo_state(&["a", "b"], None),
             state_at("b", "", ""),
             &none,
             Query::Content(TestStep::Reply),
@@ -551,7 +548,7 @@ fn the_step_engine_answers_each_shape() {
         ),
         (
             "Ask requires the choice and lists the words of Choice, although Work takes it as optional",
-            repo_state(&["a", "b"], &[1], None),
+            repo_state(&["a", "b"], None),
             state_at("a", "", ""),
             &none,
             Query::Content(TestStep::Ask),
@@ -574,7 +571,7 @@ fn the_step_engine_answers_each_shape() {
         ),
         (
             "a session with the handover gets the handover template",
-            repo_state(&["a", "b"], &[1], None),
+            repo_state(&["a", "b"], None),
             state_at("a", "", ""),
             &handover,
             Query::Content(TestStep::Show),
@@ -582,7 +579,7 @@ fn the_step_engine_answers_each_shape() {
         ),
         (
             "a session without the handover gets no handover template",
-            repo_state(&["a", "b"], &[1], None),
+            repo_state(&["a", "b"], None),
             state_at("a", "", ""),
             &none,
             Query::Content(TestStep::Show),
@@ -945,7 +942,7 @@ proptest! {
         later in slug(),
         choice in choice(),
         approved in slug(),
-        unit: u32,
+        begin_at in slug(),
     ) {
         // A run passes Work, Preview, Show and Report, and then a call of
         // `start` starts a new run.
@@ -957,13 +954,15 @@ proptest! {
         //    last for the work item.
         // 3. Report reports a work item as approved, which holds for that
         //    step only.
-        // 4. `start` keeps none of the run's state, and with one waiting unit
-        //    it derives the unit that the call does not name.
+        // 4. `start` keeps none of the run's state, derives nothing, and
+        //    keeps the work item to begin at that the call names.
 
         // A work item equal to the run's could not show that the call
         // replaces the run's work item.
         prop_assume!(first != later);
-        let repo = repo_state(&[], &[unit], None);
+        // The repository holds work items and a selection, so that a stage
+        // could derive a value from each at `start`.
+        let repo = repo_state(&[first.as_str(), later.as_str()], Some("first and later"));
         let mut recorded = RunState::default();
         recorded.insert(&WORK_ITEM, first);
 
@@ -1010,20 +1009,25 @@ proptest! {
         prop_assert_eq!(kept.get(&LAST_SHOWN).and_then(|m| m.get(&later)), Some(&show));
 
         // 4. start
-        // A unit other than the waiting one shows that the unit the call
-        // names wins over the one the stage would derive.
-        let other = unit.wrapping_add(1);
         let named = parse_call::<TestStage>(
             Target::Start,
-            &call(&[("unit", &other.to_text())]),
+            &call(&[("begin-at", begin_at.as_str())]),
         )
         .expect("a test sends a valid call");
         let started = call_state::<TestStage>(Target::Start, &repo, kept.clone(), named);
         prop_assert_eq!(started.get(&WORK_ITEM), None);
         prop_assert_eq!(started.get(&CHOICES), None);
         prop_assert_eq!(started.get(&LAST_SHOWN), None);
-        prop_assert_eq!(started.get(&UNIT), Some(&other));
-        let derived = call_state::<TestStage>(Target::Start, &repo, kept, RunState::default());
-        prop_assert_eq!(derived.get(&UNIT), Some(&unit));
+        prop_assert_eq!(started.get(&BEGIN_AT), Some(&begin_at));
+        // A call without options sees no value of any key, so a derivation
+        // of any of them at `start` fails the property.
+        let bare = call_state::<TestStage>(Target::Start, &repo, kept, RunState::default());
+        prop_assert_eq!(bare.get(&WORK_ITEM), None);
+        prop_assert_eq!(bare.get(&BEGIN_AT), None);
+        prop_assert_eq!(bare.get(&SELECTION), None);
+        prop_assert_eq!(bare.get(&CHOICE), None);
+        prop_assert_eq!(bare.get(&CHOICES), None);
+        prop_assert_eq!(bare.get(&LAST_SHOWN), None);
+        prop_assert_eq!(bare.get(&APPROVED), None);
     }
 }
