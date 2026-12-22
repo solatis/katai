@@ -2,6 +2,7 @@
 //! engine exists yet, and the engine answers from a stage's definition and
 //! prints nothing, so the tests are unit tests of its functions.
 
+use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use proptest::prelude::*;
@@ -11,10 +12,11 @@ use super::test_stage::{
     TestStep, WORK_ITEM,
 };
 use super::{
-    CallError, CommandOption, Context, Destination, Need, NextCommand, NextOption, OptionValue,
-    Parameter, PerWorkItem, Refusal, RunState, Slug, Source, Stage, StageDefect, StateKey,
-    StateValue, StepContent, StepDefinition, StepTransition, Target, Token, ValueEnum, Visibility,
-    answer_call, call_state, content, parse_call, parse_target, step_named,
+    Answer, Arrival, CallError, CommandOption, Context, CurrentStep, Destination, Need,
+    NextCommand, NextOption, OptionValue, Parameter, PerWorkItem, Refusal, RunState, Slug, Source,
+    Stage, StageDefect, StateKey, StateValue, StepContent, StepDefinition, StepTransition, Target,
+    Token, ValueEnum, Visibility, answer_call, call_state, content, parse_call, parse_target,
+    step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 
@@ -43,6 +45,28 @@ fn target() -> impl Strategy<Value = (Target<TestStage>, &'static str, Vec<&'sta
             .chain(steps)
             .collect::<Vec<_>>(),
     )
+}
+
+/// Draws any step of the test stage.
+fn step() -> impl Strategy<Value = TestStep> {
+    proptest::sample::select(TestStage::STEPS)
+}
+
+/// Draws the slug of a step that a run shows, `preview` or `show`.
+fn shown_step() -> impl Strategy<Value = Slug> {
+    proptest::sample::select(vec!["preview", "show"])
+        .prop_map(|n| Slug::parse(n).expect("a step's name is a slug"))
+}
+
+/// Returns the values `draws` as the values per work item of the first work
+/// items of `work_items`, one each, and leaves out each work item whose draw
+/// is `None`.
+fn per_work_item<T: Token>(work_items: &[Slug], draws: &[Option<T>]) -> PerWorkItem<T> {
+    work_items
+        .iter()
+        .zip(draws)
+        .filter_map(|(i, d)| d.clone().map(|v| (i.clone(), v)))
+        .fold(PerWorkItem::default(), |m, (i, v)| m.with(i, v))
 }
 
 /// A value whose text holds `=`, as `x=y`. No value of the test stage has
@@ -207,7 +231,7 @@ proptest! {
 
     #[test]
     fn a_call_of_a_step_answers_that_step(
-        (target, _, _) in target().prop_filter("a step", |(t, _, _)| *t != Target::Start),
+        s in step(),
         work_items in proptest::collection::vec(slug(), 1..4),
         selection in proptest::option::of(".*"),
         current in any::<proptest::sample::Index>(),
@@ -229,8 +253,12 @@ proptest! {
         // the run's work item is one of them.
         let repo = RepoState { work_items, selection };
         let none = Capabilities::default();
-        let cx = Context { repo: &repo, state: &state, capabilities: &none };
-        prop_assert_eq!(answer_call(target, &cx).map(Target::Step), Ok(target));
+        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &none };
+        // No run holds the call, so the step that it names is the answer.
+        prop_assert_eq!(
+            answer_call(None, Target::Step(s), &RunState::default(), &cx),
+            Ok(Answer { step: s, arrival: Arrival::Stateless })
+        );
     }
 }
 
@@ -366,14 +394,14 @@ enum Query {
 
 /// What the step engine answers a case.
 #[derive(Debug, PartialEq)]
-enum Answer {
-    Call(Result<TestStep, Refusal>),
+enum Response {
+    Call(Result<Answer<TestStage>, Refusal<TestStage>>),
     Content(StepContent<TestStage>),
 }
 
 /// Returns the content of `List` with `next`.
-fn list_content(next: Vec<NextCommand<TestStage>>) -> Answer {
-    Answer::Content(StepContent {
+fn list_content(next: Vec<NextCommand<TestStage>>) -> Response {
+    Response::Content(StepContent {
         title: "The work items of this run",
         templates: vec!["list"],
         next,
@@ -381,8 +409,8 @@ fn list_content(next: Vec<NextCommand<TestStage>>) -> Answer {
 }
 
 /// Returns the content of `Reply` with `next`.
-fn reply_content(next: Vec<NextCommand<TestStage>>) -> Answer {
-    Answer::Content(StepContent {
+fn reply_content(next: Vec<NextCommand<TestStage>>) -> Response {
+    Response::Content(StepContent {
         title: "Act on the owner's reply",
         templates: vec!["reply"],
         next,
@@ -390,8 +418,8 @@ fn reply_content(next: Vec<NextCommand<TestStage>>) -> Answer {
 }
 
 /// Returns the content of `Show` with `templates`, for work item `a`.
-fn show_content(templates: Vec<&'static str>) -> Answer {
-    Answer::Content(StepContent {
+fn show_content(templates: Vec<&'static str>) -> Response {
+    Response::Content(StepContent {
         title: "Show the work",
         templates,
         next: vec![command(
@@ -435,7 +463,7 @@ fn the_step_engine_answers_each_shape() {
     let handover: Capabilities = [Capability::Handover].into_iter().collect();
     let none = Capabilities::default();
 
-    let cases: Vec<(&str, RepoState, RunState, &Capabilities, Query, Answer)> = vec![
+    let cases: Vec<(&str, RepoState, RunState, &Capabilities, Query, Response)> = vec![
         (
             "a run without work items is refused",
             repo_state(&[], None),
@@ -443,8 +471,10 @@ fn the_step_engine_answers_each_shape() {
             &none,
             Query::Call(Target::Start),
             // The template is written out, so that the case pins its name.
-            Answer::Call(Err(Refusal {
+            Response::Call(Err(Refusal {
                 template: "refusals/no-work-item",
+                variables: BTreeMap::new(),
+                next: Vec::new(),
             })),
         ),
         (
@@ -453,7 +483,10 @@ fn the_step_engine_answers_each_shape() {
             RunState::default(),
             &none,
             Query::Call(Target::Start),
-            Answer::Call(Ok(TestStep::List)),
+            Response::Call(Ok(Answer {
+                step: TestStep::List,
+                arrival: Arrival::Start,
+            })),
         ),
         (
             "the transition to start leaves out the owner's selection where its values hold none, although the run holds an earlier one",
@@ -571,7 +604,7 @@ fn the_step_engine_answers_each_shape() {
             state_at("a", "", ""),
             &none,
             Query::Content(TestStep::Ask),
-            Answer::Content(StepContent {
+            Response::Content(StepContent {
                 title: "Ask for a choice",
                 templates: vec!["ask"],
                 next: vec![command(
@@ -613,9 +646,229 @@ fn the_step_engine_answers_each_shape() {
             capabilities,
         };
         let actual = match query {
-            Query::Call(t) => Answer::Call(answer_call(t, &cx)),
-            Query::Content(s) => Answer::Content(content(s, &cx)),
+            Query::Call(t) => Response::Call(answer_call(None, t, &RunState::default(), &cx)),
+            Query::Content(s) => Response::Content(content(s, &cx)),
         };
+        assert_eq!(actual, expected, "{name}");
+    }
+}
+
+// Calls held against the step that the run is at
+
+/// Returns the call that a session sends for command `c`: each option that
+/// the command filled with its text, and each option that the agent fills
+/// with the first of its words, or with `start_at` where it has none.
+fn call_of(c: &NextCommand<TestStage>, start_at: &Slug) -> RunState {
+    let options: Vec<(String, String)> = c
+        .options
+        .iter()
+        .map(|o| {
+            let text = match &o.value {
+                OptionValue::Filled(text) => text.clone(),
+                OptionValue::Unfilled(_) => o
+                    .choices
+                    .first()
+                    .map_or_else(|| start_at.to_text(), |w| (*w).to_owned()),
+            };
+            (o.name.to_owned(), text)
+        })
+        .collect();
+    parse_call(c.target, &options).expect("a command shows a valid call")
+}
+
+proptest! {
+    #[test]
+    fn each_offered_command_takes_its_transition_and_others_are_refused(
+        at in step(),
+        work_items in proptest::collection::vec(slug(), 1..4),
+        current in any::<proptest::sample::Index>(),
+        start_at in slug(),
+        choices in proptest::collection::vec(proptest::option::of(choice()), 4),
+        shown in proptest::collection::vec(proptest::option::of(shown_step()), 4),
+        named in step(),
+    ) {
+        // The test asks for the content of a drawn step, sends each offered
+        // command back as a call, and then calls a drawn step.
+        //
+        // 1. We build a call from each command and answer it with the run
+        //    at the step. Each takes its own transition, since no two
+        //    commands to one step match one call.
+        // 2. We call `start` with no option, which no command of the test
+        //    stage matches, since "the owner picked the work item to start
+        //    at" requires `start-at`, and the drawn work items give the
+        //    initial step `List`.
+        // 3. We call the drawn step with no option. Each command of the test
+        //    stage fills the work item, so the call matches none. The run's
+        //    own step is answered again by way of `Repeat`, and any other
+        //    step is refused with the stage's name, the run's step, the
+        //    named step and every offered command.
+        let mut state = RunState::default();
+        state.insert(&WORK_ITEM, current.get(&work_items).clone());
+        state.insert(&CHOICES, per_work_item(&work_items, &choices));
+        state.insert(&LAST_SHOWN, per_work_item(&work_items, &shown));
+        let repo = RepoState { work_items, selection: None };
+        let none = Capabilities::default();
+        let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &none };
+        let next = content(at, &cx).next;
+        let current_step = CurrentStep { step: at, next: &next };
+
+        // 1. send each command back
+        for c in &next {
+            let step = match c.target {
+                Target::Step(s) => s,
+                Target::Start => TestStep::List,
+            };
+            prop_assert_eq!(
+                answer_call(Some(current_step), c.target, &call_of(c, &start_at), &cx),
+                Ok(Answer { step, arrival: Arrival::Transition { label: c.label } })
+            );
+        }
+
+        // 2. call start
+        prop_assert_eq!(
+            answer_call(Some(current_step), Target::Start, &RunState::default(), &cx),
+            Ok(Answer { step: TestStep::List, arrival: Arrival::Start })
+        );
+
+        // 3. call the drawn step
+        let expected = if named == at {
+            Ok(Answer { step: at, arrival: Arrival::Repeat })
+        } else {
+            Err(Refusal {
+                template: "errors/call-not-offered",
+                variables: BTreeMap::from([
+                    ("stage", "test".to_owned()),
+                    ("current_step", TestStage::definition(at).name.to_owned()),
+                    ("target", TestStage::definition(named).name.to_owned()),
+                    ("call", String::new()),
+                ]),
+                next: next.clone(),
+            })
+        };
+        prop_assert_eq!(
+            answer_call(Some(current_step), Target::Step(named), &RunState::default(), &cx),
+            expected
+        );
+    }
+}
+
+/// One case of `calls_are_held_against_the_run_step`: its name, the step
+/// that the run is at with the commands that it offers, the step that the
+/// call names with its options, and the answer, where a refusal is the name
+/// of its template.
+type HeldCase = (
+    &'static str,
+    TestStep,
+    Vec<NextCommand<TestStage>>,
+    TestStep,
+    Vec<(String, String)>,
+    Result<Answer<TestStage>, &'static str>,
+);
+
+// The cases that the property above rarely builds or does not assert. The
+// test stage has no transition of a step to itself and no option that a
+// command leaves to the agent as optional, so those rows pass `answer_call`
+// a command that the test builds.
+#[test]
+fn calls_are_held_against_the_run_step() {
+    let repo = repo_state(&["a", "b"], None);
+    let state = state_at("a", "", "");
+    let none = Capabilities::default();
+    let cx = Context::<TestStage> {
+        repo: &repo,
+        state: &state,
+        capabilities: &none,
+    };
+    let refused = || Err("errors/call-not-offered");
+    let review_again = vec![command(
+        "review again",
+        Target::Step(TestStep::Reply),
+        vec![filled("work-item", "a")],
+    )];
+    // The option `approved` is the agent's, and the command does not
+    // require it.
+    let show_with_a_note = vec![command(
+        "show with a note",
+        Target::Step(TestStep::Show),
+        vec![
+            filled("work-item", "a"),
+            NextOption {
+                name: "approved",
+                value: OptionValue::Unfilled(Need::Optional),
+                choices: Vec::new(),
+            },
+        ],
+    )];
+    let transition = |step, label| {
+        Ok(Answer {
+            step,
+            arrival: Arrival::Transition { label },
+        })
+    };
+    let cases: Vec<HeldCase> = vec![
+        (
+            "an offered step with values of no command",
+            TestStep::Reply,
+            content(TestStep::Reply, &cx).next,
+            TestStep::Show,
+            call(&[("work-item", "b")]),
+            refused(),
+        ),
+        (
+            "a call that leaves out the answer that the command requires",
+            TestStep::Ask,
+            content(TestStep::Ask, &cx).next,
+            TestStep::Work,
+            call(&[("work-item", "a")]),
+            refused(),
+        ),
+        (
+            "a transition of the run's step to itself wins over a repeat",
+            TestStep::Reply,
+            review_again.clone(),
+            TestStep::Reply,
+            call(&[("work-item", "a")]),
+            transition(TestStep::Reply, "review again"),
+        ),
+        (
+            "a call of the run's step that matches no transition is a repeat",
+            TestStep::Reply,
+            review_again,
+            TestStep::Reply,
+            call(&[("work-item", "b")]),
+            Ok(Answer {
+                step: TestStep::Reply,
+                arrival: Arrival::Repeat,
+            }),
+        ),
+        (
+            "an option that the command leaves to the agent, given",
+            TestStep::Reply,
+            show_with_a_note.clone(),
+            TestStep::Show,
+            call(&[("work-item", "a"), ("approved", "b")]),
+            transition(TestStep::Show, "show with a note"),
+        ),
+        // A rule that requires an optional option, or compares its text,
+        // fails this case and the one above.
+        (
+            "an option that the command leaves to the agent as optional, left out",
+            TestStep::Reply,
+            show_with_a_note,
+            TestStep::Show,
+            call(&[("work-item", "a")]),
+            transition(TestStep::Show, "show with a note"),
+        ),
+    ];
+    for (name, at, offered, target, options, expected) in cases {
+        let sent = parse_call(Target::<TestStage>::Step(target), &options)
+            .expect("a test sends a valid call");
+        let current_step = CurrentStep {
+            step: at,
+            next: &offered,
+        };
+        let actual = answer_call(Some(current_step), Target::Step(target), &sent, &cx)
+            .map_err(|r| r.template);
         assert_eq!(actual, expected, "{name}");
     }
 }
@@ -927,7 +1180,7 @@ impl Stage for BrokenStage {
         }
     }
 
-    fn initial(cx: &Context<Self>) -> Result<BrokenStep, Refusal> {
+    fn initial(cx: &Context<Self>) -> Result<BrokenStep, Refusal<Self>> {
         Ok(*cx.repo)
     }
 
@@ -1091,7 +1344,7 @@ fn stage_defects_panic() {
         // The case expects a panic, so it never reads what a call returns.
         let outcome = catch_unwind(AssertUnwindSafe(|| match step {
             None => {
-                let _ = answer_call(Target::Start, &cx);
+                let _ = answer_call(None, Target::Start, &RunState::default(), &cx);
             }
             Some(s) => {
                 let _ = content(s, &cx);
@@ -1123,7 +1376,13 @@ fn start_skips_to_the_first_step_whose_guard_passes() {
         state: &RunState::default(),
         capabilities: &Capabilities::default(),
     };
-    assert_eq!(answer_call(Target::Start, &cx), Ok(BrokenStep::Internal));
+    assert_eq!(
+        answer_call(None, Target::Start, &RunState::default(), &cx),
+        Ok(Answer {
+            step: BrokenStep::Internal,
+            arrival: Arrival::Start,
+        })
+    );
 }
 
 // The run state from one step to the next

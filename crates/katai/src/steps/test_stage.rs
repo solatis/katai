@@ -11,6 +11,8 @@
 //! `katai serve`, is to offer it to a person who tries the steps by hand.
 //! No command reaches it until `katai step` serves a stage.
 
+use std::collections::BTreeMap;
+
 use super::{
     CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState, Slug,
     Source, Stage, StateKey, StepDefinition, StepTransition, Target, Token, ValueEnum, Visibility,
@@ -67,8 +69,10 @@ pub const APPROVED: StateKey<Slug> = StateKey::for_step("approved");
 
 /// The refusal of a run for a unit that has no work item for the stage,
 /// which leaves the stage nothing to work on.
-pub const NO_WORK_ITEM_REFUSAL: Refusal = Refusal {
+pub const NO_WORK_ITEM_REFUSAL: Refusal<TestStage> = Refusal {
     template: "refusals/no-work-item",
+    variables: BTreeMap::new(),
+    next: Vec::new(),
 };
 
 /// The steps of the test stage.
@@ -458,7 +462,7 @@ impl Stage for TestStage {
         }
     }
 
-    fn initial(cx: &Context<Self>) -> Result<TestStep, Refusal> {
+    fn initial(cx: &Context<Self>) -> Result<TestStep, Refusal<Self>> {
         if cx.repo.work_items.is_empty() {
             Err(NO_WORK_ITEM_REFUSAL)
         } else {
