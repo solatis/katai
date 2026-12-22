@@ -449,13 +449,12 @@ enum Listing {
     With(WorkItemStatus),
 }
 
-/// A drawn work item: how each step lists it, and its ticket, which it has
-/// from the step `ticket_from` on.
+/// A drawn work item: how each step lists it, and the ticket that it has at
+/// each step, where it has one.
 #[derive(Clone, Debug)]
 struct DrawnWorkItem {
     listings: Spans<Listing>,
-    ticket: String,
-    ticket_from: usize,
+    tickets: Spans<Option<String>>,
 }
 
 /// What a drawn history has for one step beside the unit's work items and
@@ -468,7 +467,8 @@ struct DrawnStep {
     /// Whether the step carries the statuses of the brief and of the
     /// lessons also where they did not change.
     repeats_statuses: bool,
-    /// Whether the step belongs to the second run, where that run is open.
+    /// Whether the step belongs to the second run, where that run has
+    /// started. The step may also come after the end of that run.
     in_second_run: bool,
     /// A step of a run that the unit does not have, which comes before this
     /// one with a list and statuses of its own.
@@ -514,7 +514,7 @@ impl DrawnHistory {
                 };
                 let item = WorkItem {
                     slug: work_item_slug(*i),
-                    ticket: (step >= w.ticket_from).then(|| w.ticket.clone()),
+                    ticket: value_at(&w.tickets, step)?.clone(),
                     status,
                 };
                 Some((*i, item))
@@ -590,7 +590,7 @@ impl DrawnHistory {
                 .unwrap_or(first_run);
             times.push(record(self.step_at(n, run).into()).at);
             if n == ends_at
-                && let Some(run) = second_run.take()
+                && let Some(run) = second_run
             {
                 record(
                     RunEnded {
@@ -639,14 +639,9 @@ fn drawn_history() -> impl Strategy<Value = DrawnHistory> {
     ]);
     let work_item = (
         drawn_spans(listing, 0),
-        "#[0-9]{1,4}",
-        0..=MAX_HISTORY_STEPS,
+        drawn_spans(prop::option::of("#[0-9]{1,4}"), 0),
     )
-        .prop_map(|(listings, ticket, ticket_from)| DrawnWorkItem {
-            listings,
-            ticket,
-            ticket_from,
-        });
+        .prop_map(|(listings, tickets)| DrawnWorkItem { listings, tickets });
     let order = Just((0..WORK_ITEM_SLUGS.len()).collect::<Vec<_>>()).prop_shuffle();
     let step = (
         any::<bool>(),

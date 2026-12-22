@@ -662,6 +662,19 @@ fn lines_whose_kind_does_not_read() -> Vec<UnreadableLine> {
             LineErrorKind::NotTheKindsData,
         ),
         (
+            "a field that a work item of a step invoked does not have",
+            work_unit(41),
+            changed(
+                &a_run_line(
+                    "step_invoked",
+                    r#""run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","run_values":{},"step_values":{},"with_frame":true,"work_items":[{"slug":"retry-backoff"}]"#,
+                ),
+                r#""slug":"retry-backoff""#,
+                r#""slug":"retry-backoff","reason":"x""#,
+            ),
+            LineErrorKind::NotTheKindsData,
+        ),
+        (
             "a field that a run ended does not have",
             work_unit(41),
             a_run_line_with_an_unknown_field(
@@ -713,7 +726,14 @@ proptest! {
         position in any::<prop::sample::Index>(),
     ) {
         let slug = repeated.get(items.as_slice()).slug.clone();
-        let r = RecordedEvent {
+        let second = WorkItem { slug: slug.clone(), ..second };
+        let at = position.index(items.as_slice().len() + 1);
+
+        let mut listed = items.as_slice().to_vec();
+        listed.insert(at, second.clone());
+        prop_assert_eq!(WorkItems::try_from(listed).unwrap_err().slug, slug);
+
+        let r =RecordedEvent {
             event: StepInvoked { work_items: Some(items.clone()), ..step }.into(),
             ..a_work_unit_started(FIRST_ID, None)
         };
@@ -724,8 +744,7 @@ proptest! {
         // work item into the JSON of the line.
         let mut json: Value = serde_json::from_slice(&line).unwrap();
         let listed = json["data"]["work_items"].as_array_mut().unwrap();
-        let at = position.index(listed.len() + 1);
-        listed.insert(at, serde_json::to_value(WorkItem { slug, ..second }).unwrap());
+        listed.insert(at, serde_json::to_value(second).unwrap());
         let got = read_line(json.to_string().as_bytes(), &work_unit(41));
         prop_assert_eq!(
             got.as_ref().map_err(classify_line_error).err(),
@@ -921,7 +940,7 @@ fn lines_of_a_step_invoked() -> Vec<WrittenLine> {
     let work_item = |slug: &str, ticket: Option<&str>, status| WorkItem {
         slug: Slug::try_from(slug.to_owned()).unwrap(),
         ticket: ticket.map(str::to_owned),
-        status: Some(status),
+        status,
     };
     vec![
         (
@@ -935,14 +954,15 @@ fn lines_of_a_step_invoked() -> Vec<WrittenLine> {
             ),
         ),
         (
-            "a step invoked with a work item of each status",
+            "a step invoked with a work item of each status and one without",
             StepInvoked {
                 work_items: Some(
                     WorkItems::try_from(vec![
-                        work_item("a", None, WorkItemStatus::Draft),
-                        work_item("b", Some("#116"), WorkItemStatus::Approved),
-                        work_item("c", Some("#117"), WorkItemStatus::Reviewed),
-                        work_item("d", Some("ABC-12"), WorkItemStatus::Merged),
+                        work_item("a", None, Some(WorkItemStatus::Draft)),
+                        work_item("b", Some("#116"), Some(WorkItemStatus::Approved)),
+                        work_item("c", Some("#117"), Some(WorkItemStatus::Reviewed)),
+                        work_item("d", Some("ABC-12"), Some(WorkItemStatus::Merged)),
+                        work_item("e", Some("#118"), None),
                     ])
                     .unwrap(),
                 ),
@@ -958,7 +978,7 @@ fn lines_of_a_step_invoked() -> Vec<WrittenLine> {
                 r#""with_frame":true,"work_items":[{"slug":"a","status":"draft"},"#,
                 r##"{"slug":"b","ticket":"#116","status":"approved"},"##,
                 r##"{"slug":"c","ticket":"#117","status":"reviewed"},"##,
-                r#"{"slug":"d","ticket":"ABC-12","status":"merged"}],"#,
+                r##"{"slug":"d","ticket":"ABC-12","status":"merged"},{"slug":"e","ticket":"#118"}],"##,
                 r#""brief_status":"seeded","lessons_status":"waiting"}}"#,
             ),
         ),
