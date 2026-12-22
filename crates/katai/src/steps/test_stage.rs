@@ -1,7 +1,8 @@
 //! The test stage: a small stage whose definition has one step for each kind
 //! of behavior that katai's stages need, such as a step that a run skips, a
-//! destination computed from the run, a transition back to `start` and a
-//! template that a capability adds. It also refuses a run for a unit that
+//! destination computed from the run, a transition back to `start`, two
+//! transitions to one step that a value of their commands tells apart, and
+//! a template that a capability adds. It also refuses a run for a unit that
 //! has no work item.
 //! The tests of the step engine run on it.
 //! Its steps stand for no step of a real stage. Each one is named for what
@@ -102,9 +103,9 @@ const WORK_ITEM_ONLY: &[Parameter] = &[Parameter {
     need: Need::Required,
 }];
 
-// The transitions of `Reply` that show `approved` lead to `Ask` and
-// `Report`, and a run that skips `Ask` lands on `Work`. Each of the three
-// accepts `approved`, and `Work` lists it among its own options.
+// The transitions of `Reply` that show `approved` lead to `Ask`, `Report`,
+// `Preview` and `Show`, and a run that skips `Ask` lands on `Work`. Each of
+// them accepts `approved`, and `Work` lists it among its own options.
 const WORK_ITEM_AND_APPROVED: &[Parameter] = &[
     Parameter {
         key: WORK_ITEM.untyped_key(),
@@ -215,6 +216,13 @@ fn state_after_approval(work_item: &Slug, approved: &Slug) -> RunState {
 fn next_work_item_values(cx: &Context<TestStage>) -> Option<RunState> {
     let current = cx.state.get(&WORK_ITEM)?;
     work_item_after(cx, current).map(|next| state_after_approval(next, current))
+}
+
+/// Returns the run's work item as the values of a transition, with that
+/// work item as approved.
+fn approved_with_remarks_values(cx: &Context<TestStage>) -> Option<RunState> {
+    let current = cx.state.get(&WORK_ITEM)?;
+    Some(state_after_approval(current, current))
 }
 
 /// Returns the run's work item as the values of a transition, with that
@@ -347,6 +355,15 @@ fn reply_definition() -> StepDefinition<TestStage> {
                 options: WORK_ITEM_OPTIONS,
                 values: work_item_values,
             },
+            // This transition leads where the one above leads, and its
+            // command differs only by `approved`, which tells a call of the
+            // two apart.
+            StepTransition {
+                label: "the owner approved with remarks",
+                to: Destination::Computed(last_shown),
+                options: WORK_ITEM_AND_APPROVED_OPTIONS,
+                values: approved_with_remarks_values,
+            },
             StepTransition {
                 label: "the owner approved the last work item",
                 to: Destination::Fixed(TestStep::Report),
@@ -409,7 +426,7 @@ impl Stage for TestStage {
             TestStep::Preview => public_definition(
                 "preview",
                 "Show a preview",
-                WORK_ITEM_ONLY,
+                WORK_ITEM_AND_APPROVED,
                 |cx| show_templates("preview", cx),
                 vec![StepTransition {
                     label: "the owner answered",
@@ -421,7 +438,7 @@ impl Stage for TestStage {
             TestStep::Show => public_definition(
                 "show",
                 "Show the work",
-                WORK_ITEM_ONLY,
+                WORK_ITEM_AND_APPROVED,
                 |cx| show_templates("show", cx),
                 vec![StepTransition {
                     label: "the owner answered",

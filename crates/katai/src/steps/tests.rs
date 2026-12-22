@@ -355,6 +355,7 @@ const FIRST_WORK_ITEM: &str = "work on the first work item";
 const START_AT_PICKED: &str = "the owner picked the work item to start at";
 const NEXT_WORK_ITEM: &str = "the owner approved, and a work item follows";
 const CHANGES: &str = "the owner asked for changes";
+const REMARKS: &str = "the owner approved with remarks";
 const LAST_WORK_ITEM: &str = "the owner approved the last work item";
 
 /// What a case of `the_step_engine_answers_each_shape` asks the step engine.
@@ -507,6 +508,11 @@ fn the_step_engine_answers_each_shape() {
                     Target::Step(TestStep::Show),
                     vec![filled("work-item", "a")],
                 ),
+                command(
+                    REMARKS,
+                    Target::Step(TestStep::Show),
+                    vec![filled("work-item", "a"), filled("approved", "a")],
+                ),
             ]),
         ),
         (
@@ -526,6 +532,11 @@ fn the_step_engine_answers_each_shape() {
                     Target::Step(TestStep::Preview),
                     vec![filled("work-item", "a")],
                 ),
+                command(
+                    REMARKS,
+                    Target::Step(TestStep::Preview),
+                    vec![filled("work-item", "a"), filled("approved", "a")],
+                ),
             ]),
         ),
         (
@@ -541,6 +552,11 @@ fn the_step_engine_answers_each_shape() {
                     CHANGES,
                     Target::Step(TestStep::Show),
                     vec![filled("work-item", "b")],
+                ),
+                command(
+                    REMARKS,
+                    Target::Step(TestStep::Show),
+                    vec![filled("work-item", "b"), filled("approved", "b")],
                 ),
                 command(
                     LAST_WORK_ITEM,
