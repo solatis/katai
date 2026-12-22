@@ -3,6 +3,7 @@
 //! recorded event is written as and read from.
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -98,6 +99,21 @@ impl EventId {
     }
 }
 
+/// The id of a kept copy of an artifact: a UUID version 7, so that the
+/// names of an artifact's copies sort by the time of their events. Only the
+/// path of the copy holds it.
+#[derive(Clone, Copy, Debug)]
+pub struct ArtifactVersionId(Uuid);
+
+impl ArtifactVersionId {
+    /// Makes the id of a copy whose event has the time `t`, a new one at
+    /// each call. So a copy that a crash left without an event never has
+    /// the path of a later copy.
+    pub fn at(t: Timestamp) -> Self {
+        Self(uuid_at(t))
+    }
+}
+
 /// How hard an agent was asked to reason, on katai's own scale. The code
 /// that speaks to one coding agent turns that agent's own value into a
 /// step of the scale (ADR-5).
@@ -165,11 +181,17 @@ pub struct Meta {
     pub katai_version: String,
 }
 
+/// The name of the folder in a unit's folder that holds the kept copies of
+/// the unit's artifacts.
+const VERSIONS_FOLDER: &str = "versions";
+
 /// Why a text is no path of an event's file.
 #[derive(Debug)]
 pub struct NotAFilePath {
     pub given: String,
 }
+
+impl Error for NotAFilePath {}
 
 impl fmt::Display for NotAFilePath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -184,8 +206,9 @@ impl fmt::Display for NotAFilePath {
 /// The path of a file that an event names: relative to the folder of the
 /// event's log, with forward slashes on every system, without a colon and
 /// without a part `.` or `..`, so that it stays inside that folder (ADR-5).
-/// Only `try_from` builds one.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// `try_from` checks a text, and `ArtifactPath::version_path` and
+/// `versioned_artifact` build a path from the parts of a checked one.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct FilePath(String);
 
@@ -226,6 +249,57 @@ impl FilePath {
         self.0
             .split('/')
             .fold(folder.to_path_buf(), |path, part| path.join(part))
+    }
+}
+
+/// The path of an artifact, a file that a stage writes for its unit. It is
+/// relative to the folder `artifacts` of the unit, as `checks/a.md`, and
+/// follows the rules of a `FilePath`, which is relative to the folder of
+/// the log.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ArtifactPath(FilePath);
+
+impl TryFrom<String> for ArtifactPath {
+    type Error = NotAFilePath;
+
+    /// Refuses each text that `FilePath` refuses.
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        FilePath::try_from(s).map(Self)
+    }
+}
+
+impl ArtifactPath {
+    /// Returns the path of the copy `id` of this artifact. The copies of one
+    /// artifact lie in one folder, so a listing of it shows how the artifact
+    /// changed. The copy of `checks/a.md` is `versions/checks/a.md/<id>.md`,
+    /// and the copy of `v1.2/notes` is `versions/v1.2/notes/<id>`. A name
+    /// whose only dot is its first character, as `.DS_Store`, has no
+    /// extension either.
+    pub fn version_path(&self, id: ArtifactVersionId) -> FilePath {
+        let Self(FilePath(artifact)) = self;
+        // The copy keeps the extension, so that an editor opens it as it
+        // opens the artifact. `Path::extension` looks at the last part
+        // alone, so the dot in `v1.2` gives none.
+        let extension = Path::new(artifact)
+            .extension()
+            .map_or_default(|e| format!(".{}", e.to_string_lossy()));
+        // The parts of a checked path stay valid below `versions/`, so the
+        // text needs no second check.
+        FilePath(format!("{VERSIONS_FOLDER}/{artifact}/{}{extension}", id.0))
+    }
+}
+
+impl FilePath {
+    /// Returns the artifact that the file at this path is a copy of, as
+    /// `checks/a.md` for `versions/checks/a.md/<id>.md`, or `None` for a
+    /// path that `version_path` does not give, as `messages/a.md`.
+    fn versioned_artifact(&self) -> Option<ArtifactPath> {
+        let (artifact, _) = self
+            .0
+            .strip_prefix(VERSIONS_FOLDER)?
+            .strip_prefix('/')?
+            .rsplit_once('/')?;
+        Some(ArtifactPath(FilePath(artifact.to_owned())))
     }
 }
 
@@ -292,6 +366,19 @@ pub struct FileRef {
     /// The file's length in bytes.
     pub size: u64,
     pub sha256: Sha256Hex,
+}
+
+/// Each artifact of a unit, by its path, with its latest kept copy.
+pub type ArtifactManifest = BTreeMap<ArtifactPath, FileRef>;
+
+/// Returns the artifacts whose copies are among `files`, the files of an
+/// event. A file that is no copy of an artifact, such as the document of a
+/// message, is left out.
+pub fn artifact_manifest_of(files: &[FileRef]) -> ArtifactManifest {
+    files
+        .iter()
+        .filter_map(|f| Some((f.path.versioned_artifact()?, f.clone())))
+        .collect()
 }
 
 /// Which of the two logs: the root log, or a unit's.

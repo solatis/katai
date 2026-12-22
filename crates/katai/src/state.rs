@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 
 use crate::event::{
-    BriefStatus, Event, EventId, LessonsStatus, LineError, Log, RecordedEvent, RootLog, RunId,
-    StepInvoked, WorkItemStatus, WorkItems, WorkUnitLog,
+    ArtifactManifest, BriefStatus, Event, EventId, LessonsStatus, LineError, Log, RecordedEvent,
+    RootLog, RunId, StepInvoked, WorkItemStatus, WorkItems, WorkUnitLog, artifact_manifest_of,
 };
 use crate::folders::{
     CheckoutPath, FoldersError, ResolvedPath, WorkUnitKey, claim_work_unit_folder, list_work_units,
@@ -94,6 +94,9 @@ pub struct WorkUnit {
     pub brief_statuses: Vec<TimedStatus<BriefStatus>>,
     /// The statuses that the lessons went through, the latest last.
     pub lessons_statuses: Vec<TimedStatus<LessonsStatus>>,
+    /// The unit's artifacts as its latest step named them. The next step
+    /// compares the files on the disk with it.
+    pub artifact_manifest: ArtifactManifest,
 }
 
 impl WorkUnit {
@@ -272,6 +275,7 @@ impl Folds for WorkUnitLog {
                     work_items: Vec::new(),
                     brief_statuses: Vec::new(),
                     lessons_statuses: Vec::new(),
+                    artifact_manifest: ArtifactManifest::new(),
                 }));
             }
             Event::RunStarted(r) => {
@@ -303,6 +307,11 @@ impl Folds for WorkUnitLog {
                     // check belongs to the command too.
                     r.current_step = Some(i.clone());
                     apply_statuses(u, i, e.at);
+                    // The artifacts belong to the unit and not to the run,
+                    // because every stage works in one folder. A list per
+                    // run would have the first step of each stage copy
+                    // every artifact again.
+                    u.artifact_manifest = artifact_manifest_of(&e.files);
                 }
             }
             // An event whose run the unit does not have changes nothing, as
