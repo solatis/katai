@@ -294,11 +294,14 @@ fn drawn_events_of_no_run() -> impl Strategy<Value = Vec<Event>> {
             drawn_step_invoked().prop_map(Event::from),
             drawn_run_ended().prop_map(Event::from),
         ],
+        // A few such events are enough, and the bound of a run's steps
+        // serves as "a few".
         0..=MAX_STEPS,
     )
 }
 
-/// Returns `e` as a recorded event of the unit `u`, with an id of its own.
+/// Returns `e` as a recorded event of the unit `u`. Its id is new, because
+/// `a_work_unit_started` makes an id at each call.
 fn recorded_of(u: &WorkUnitKey, e: Event) -> RecordedEvent {
     RecordedEvent {
         event: e,
@@ -313,7 +316,20 @@ proptest! {
         strays in drawn_events_of_no_run(),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
     ) {
+        // The test folds one unit's log of drawn runs and checks the runs
+        // of the state and the answer on the unfinished run of a stage.
+        //
+        // 1. We mix the events of the drawn runs with events that name a
+        //    run which no event started. Those must change nothing, so the
+        //    expected runs are built from the drawn runs alone.
+        // 2. We fold the unit's start and the mix. The state holds the
+        //    expected runs in the order of their starts.
+        // 3. We apply a second start of the unit, which changes nothing.
+        // 4. We ask for the unfinished run of each stage and check the
+        //    answer against the expected runs.
         let u = work_unit_of_feed(1);
+
+        // 1. mix the events
         // Each run is one stream, which begins with the run's start, and
         // the events of no run are one more. The mix keeps the order
         // inside a stream.
@@ -337,19 +353,23 @@ proptest! {
             .filter_map(|e| expected_by_id.get(&e.id).cloned())
             .collect();
 
+        // 2. fold the log
         let start = a_work_unit_started(&u, Vec::new());
         let state = std::iter::once(&start)
             .chain(&mixed)
             .fold(None, WorkUnitLog::apply);
         let unit = state.expect("the first event starts the unit");
         prop_assert_eq!(&unit.runs, &expected);
-        // A second start of the unit changes nothing, so the unit keeps its
-        // id and its runs.
+
+        // 3. start the unit again
+        // The unit keeps its id and its runs.
         let again = WorkUnitLog::apply(Some(unit.clone()), &a_work_unit_started(&u, Vec::new()));
         prop_assert_eq!(again.as_ref(), Some(&unit));
 
-        // The test does not search for the expected run. It checks what
-        // holds of the answer.
+        // 4. ask for the unfinished run of each stage
+        // The test does not search for the expected run, because that
+        // search would be the code under test again. It checks what holds
+        // of the answer.
         for stage in RUN_STAGES {
             let unended_of_stage = |r: &Run| r.stage == stage && !r.ended;
             match unit.unfinished_run(stage) {
