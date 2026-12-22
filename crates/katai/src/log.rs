@@ -193,7 +193,8 @@ pub enum EventFile {
     /// log, and its bytes, which the log writes.
     New { path: FilePath, bytes: Vec<u8> },
     /// A file that an earlier event brought. The append neither writes it
-    /// nor looks whether it is still there.
+    /// nor looks whether it is still there, because only a deletion by hand
+    /// removes it, and the next read of the whole log reports it as missing.
     Existing(FileRef),
 }
 
