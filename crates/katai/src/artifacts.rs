@@ -13,7 +13,7 @@ use jiff::Timestamp;
 use crate::event::{
     ArtifactManifest, ArtifactPath, ArtifactVersionId, FileRef, NotAFilePath, Sha256Hex,
 };
-use crate::folders::{FoldersError, artifacts_folder, list_artifacts, read_from};
+use crate::folders::{FROM_THE_START, FoldersError, artifacts_folder, list_artifacts, read_from};
 use crate::log::EventFile;
 
 #[cfg(test)]
@@ -96,7 +96,8 @@ pub fn collect_artifact_versions(
         })?;
         // The digest and the copy both come from these bytes, so an edit
         // during the call cannot make them disagree.
-        let Some(bytes) = read_from(&disk_path, 0).map_err(ArtifactError::Folders)? else {
+        let Some(bytes) = read_from(&disk_path, FROM_THE_START).map_err(ArtifactError::Folders)?
+        else {
             // The artifact was deleted after the listing, as a file that an
             // editor makes for a moment is. The event does not name it.
             continue;

@@ -12,8 +12,8 @@ use reqwest::StatusCode;
 use reqwest::blocking::{Client, Response};
 
 use crate::folders::{
-    FoldersError, KataiPaths, canonical_or_given, lock_file_of, paths_eq_ignore_case, read_from,
-    server_record_path, try_lock,
+    FROM_THE_START, FoldersError, KataiPaths, canonical_or_given, lock_file_of,
+    paths_eq_ignore_case, read_from, server_record_path, try_lock,
 };
 use crate::log::KATAI_VERSION;
 use crate::server::{API_V1_PREFIX, HELLO_ROUTE, HelloRequest, HelloResponse, ServerRecord};
@@ -231,10 +231,6 @@ fn read_record(data_folder: &Path) -> Result<Option<ServerRecord>, ClientError> 
         .map(Some)
         .map_err(|source| ClientError::RecordUnreadable { path, source })
 }
-
-/// The byte offset at the start of a file, from which `read_record` reads
-/// the whole record.
-const FROM_THE_START: u64 = 0;
 
 /// Takes the lock of the data folder `data_folder` for a moment and gives
 /// it back, where its lock file exists, and returns whether another process

@@ -629,7 +629,8 @@ pub fn read_settings(file: &Path) -> Result<Settings, SettingsError> {
     let path = canonicalize_existing_prefix(file)?;
     // A read takes no lock, because a write replaces the file by a rename.
     // It reads the whole file, from its first byte.
-    let bytes = folders::read_from(&path, 0).map_err(SettingsError::Folders)?;
+    let bytes =
+        folders::read_from(&path, folders::FROM_THE_START).map_err(SettingsError::Folders)?;
     text_of(bytes.as_deref())
         .and_then(settings_of_text)
         .map_err(|error| SettingsError::Parse {

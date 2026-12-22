@@ -816,6 +816,10 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
     Ok(())
 }
 
+/// The byte offset at the start of a file, from which `read_from` reads the
+/// whole file.
+pub const FROM_THE_START: u64 = 0;
+
 /// Reads the file at `path` from the byte `offset` to its end, or returns
 /// `None` where no file is there. Fails with `Unreadable`.
 pub fn read_from(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersError> {
@@ -940,7 +944,7 @@ pub fn lock_for_edit(path: &Path) -> Result<LockedFile, FoldersError> {
     let lock = HeldLock { _file: f };
 
     // 2. read under the lock
-    let bytes = read_from(path, 0)?;
+    let bytes = read_from(path, FROM_THE_START)?;
     Ok(LockedFile {
         path: path.to_path_buf(),
         lock,

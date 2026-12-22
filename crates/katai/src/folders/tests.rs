@@ -564,7 +564,11 @@ fn read_from_the_start_gives_the_bytes_or_none() {
         if let Some(b) = bytes {
             fs::write(&path, b).unwrap();
         }
-        assert_eq!(read_from(&path, 0).unwrap().as_deref(), bytes, "{name}");
+        assert_eq!(
+            read_from(&path, FROM_THE_START).unwrap().as_deref(),
+            bytes,
+            "{name}"
+        );
     }
 }
 
