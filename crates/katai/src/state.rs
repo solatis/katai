@@ -174,10 +174,10 @@ impl Folds for WorkUnitLog {
             }
             // The id of this event names the run, and the run joins the end
             // of the unit's runs, also where a run of its stage has not
-            // ended. Where no event has started the unit yet, the state
-            // stays without a unit and the run is in no state, because a
-            // unit's log begins with the event of its start and the fold
-            // only applies.
+            // ended. A run that starts before any event started the unit
+            // is dropped, because the state has no unit that could hold
+            // it. Every unit's log begins with the event of the unit's
+            // start, so no log that katai wrote has such a run.
             Event::RunStarted(r) => {
                 if let Some(u) = &mut s {
                     u.runs.push(Run {
@@ -190,17 +190,17 @@ impl Folds for WorkUnitLog {
                 }
             }
             // The run is at this step from now on, and the event replaces
-            // the one that the run held. An event that names a run which
-            // the unit does not hold leaves the state. The fold only
-            // applies, and the check that refuses an event belongs to the
-            // command that writes it (ADR-5).
+            // the one that the run held, also where the run has ended. An
+            // event whose run the unit does not have changes nothing. The
+            // fold only applies, and the check that refuses an event
+            // belongs to the command that writes it (ADR-5).
             Event::StepInvoked(i) => {
                 if let Some(r) = s.as_mut().and_then(|u| run_mut(u, i.run)) {
                     r.current_step = Some(i.clone());
                 }
             }
-            // An event that names a run which the unit does not hold leaves
-            // the state, as at `StepInvoked`.
+            // An event whose run the unit does not have changes nothing, as
+            // at `StepInvoked`.
             Event::RunEnded(n) => {
                 if let Some(r) = s.as_mut().and_then(|u| run_mut(u, n.run)) {
                     r.ended = true;
