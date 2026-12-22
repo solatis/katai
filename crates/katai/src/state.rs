@@ -65,9 +65,9 @@ impl WorkUnit {
     /// unit has none.
     pub fn unfinished_run(&self, stage: &str) -> Option<&Run> {
         // The search runs from the end. Where several runs of the stage
-        // have not ended, the one that started last is the run, because
-        // the fold keeps every run that the log starts, and the command
-        // that starts a run checks for an unfinished one.
+        // have not ended, the one that started last is the run. The fold
+        // keeps every run that the log starts, and refusing a second run
+        // of a stage belongs to the command that starts a run (ADR-5).
         self.runs
             .iter()
             .rev()
@@ -191,8 +191,9 @@ impl Folds for WorkUnitLog {
             }
             // The run is at this step from now on, and the event replaces
             // the one that the run held. An event that names a run which
-            // the unit does not hold leaves the state, because the command
-            // that writes an event checks it and the fold only applies.
+            // the unit does not hold leaves the state. The fold only
+            // applies, and the check that refuses an event belongs to the
+            // command that writes it (ADR-5).
             Event::StepInvoked(i) => {
                 if let Some(r) = s.as_mut().and_then(|u| run_mut(u, i.run)) {
                     r.current_step = Some(i.clone());
