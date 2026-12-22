@@ -30,6 +30,7 @@ use std::marker::PhantomData;
 use askama::Template;
 
 use crate::adapter::Capabilities;
+use crate::slug::Slug;
 
 pub mod test_stage;
 #[cfg(test)]
@@ -90,38 +91,15 @@ impl StateValue for String {
     }
 }
 
-/// A slug: a text of one or more lowercase ASCII letters, digits and
-/// hyphens, as `retry-backoff`. A work item is one piece of work with its
-/// own branch and pull request, and `PerWorkItem` below keeps a value for
-/// each work item under the work item's slug. A stage may also keep another
-/// name of this form in a slug, such as the name of a step.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Slug(String);
-
-impl Slug {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-/// Prints the slug as its text, so that a template can name it.
-impl fmt::Display for Slug {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
 impl StateValue for Slug {
     fn parse(text: &str) -> Option<Self> {
-        let valid = !text.is_empty()
-            && text
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-        valid.then(|| Self(text.to_owned()))
+        // The error of a text that is no slug is dropped, because the
+        // caller builds its own error, which names the option.
+        Slug::try_from(text.to_owned()).ok()
     }
 
     fn to_text(&self) -> String {
-        self.0.clone()
+        self.as_str().to_owned()
     }
 }
 
@@ -183,7 +161,7 @@ impl<T: Token> StateValue for PerWorkItem<T> {
     fn to_text(&self) -> String {
         self.0
             .iter()
-            .map(|(i, v)| format!("{}={}", i.0, v.to_text()))
+            .map(|(i, v)| format!("{}={}", i.as_str(), v.to_text()))
             .collect::<Vec<_>>()
             .join(",")
     }

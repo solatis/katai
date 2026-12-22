@@ -60,6 +60,7 @@ mod session;
 )]
 #[cfg_attr(test, allow(dead_code))]
 mod settings;
+mod slug;
 #[cfg_attr(
     not(test),
     expect(

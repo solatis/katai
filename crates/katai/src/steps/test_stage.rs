@@ -15,8 +15,8 @@ use askama::Template;
 
 use super::{
     CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState, Slug,
-    Source, Stage, StateKey, StepDefinition, StepTransition, Target, Token, UntypedKey, ValueEnum,
-    render_text, step_named,
+    Source, Stage, StateKey, StateValue, StepDefinition, StepTransition, Target, Token, UntypedKey,
+    ValueEnum, render_text, step_named,
 };
 use crate::adapter::Capability;
 
@@ -595,7 +595,11 @@ impl Stage for TestStage {
                 // step shown last. That is the step of the two that the run
                 // called last, so the call records it.
                 if let (Some(i), TestStep::Preview | TestStep::Show) = (work_item, s) {
-                    let shown = Slug(Self::definition(s).name.to_owned());
+                    // The parse cannot fail, because the name of each step
+                    // is a slug, which the test
+                    // `names_round_trip_and_each_is_a_slug` pins.
+                    let shown =
+                        Slug::parse(Self::definition(s).name).expect("a step's name is a slug");
                     let last = state.get(&LAST_SHOWN).cloned().unwrap_or_default();
                     state.insert(&LAST_SHOWN, last.with(i, shown));
                 }

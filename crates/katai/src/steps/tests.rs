@@ -23,13 +23,9 @@ use super::{
 };
 use crate::adapter::{Capabilities, Capability};
 use crate::event::tests::drawn_value_text;
+use crate::slug::drawn_slug;
 
 mod stage_templates;
-
-/// Draws the slug of a work item.
-fn slug() -> impl Strategy<Value = Slug> {
-    "[a-z0-9-]{1,16}".prop_map(|t| Slug::parse(&t).expect("the pattern draws a slug"))
-}
 
 /// Draws a choice.
 fn choice() -> impl Strategy<Value = Choice> {
@@ -104,10 +100,10 @@ const WORK: Target<TestStage> = Target::Step(TestStep::Work);
 proptest! {
     #[test]
     fn option_values_round_trip(
-        start_at in slug(),
+        start_at in drawn_slug(),
         selection in ".*",
         choice in choice(),
-        work_item in slug(),
+        work_item in drawn_slug(),
         junk in "[A-Z]{1,8}",
     ) {
         let started = parse_call::<TestStage>(
@@ -135,16 +131,16 @@ proptest! {
 
     #[test]
     fn values_per_work_item_round_trip_and_malformed_texts_are_refused(
-        choices in proptest::collection::vec((slug(), choice()), 0..5),
-        shown in proptest::collection::vec((slug(), slug()), 0..5),
-        work_item in slug(),
+        choices in proptest::collection::vec((drawn_slug(), choice()), 0..5),
+        shown in proptest::collection::vec((drawn_slug(), drawn_slug()), 0..5),
+        work_item in drawn_slug(),
         first in choice(),
         second in choice(),
         // `junk` holds no `,` or `=`, so each text built from it splits into
         // the pairs the test means. Its one character outside a slug makes
         // sure that `junk` is neither a slug nor a word of a choice.
         junk in "[a-z0-9-]*[^a-z0-9,=-][a-z0-9-]*",
-        assignments in proptest::collection::vec((slug(), "[a-z]{1,4}=[a-z]{1,4}"), 0..5),
+        assignments in proptest::collection::vec((drawn_slug(), "[a-z]{1,4}=[a-z]{1,4}"), 0..5),
     ) {
         let choices = choices
             .into_iter()
@@ -211,8 +207,8 @@ proptest! {
     #[test]
     fn duplicate_options_and_unknown_words_are_refused(
         (option, first, second) in prop_oneof![
-            (slug(), slug()).prop_map(|(a, b)| ("work-item", a.to_text(), b.to_text())),
-            (slug(), slug()).prop_map(|(a, b)| ("approved", a.to_text(), b.to_text())),
+            (drawn_slug(), drawn_slug()).prop_map(|(a, b)| ("work-item", a.to_text(), b.to_text())),
+            (drawn_slug(), drawn_slug()).prop_map(|(a, b)| ("approved", a.to_text(), b.to_text())),
             (choice(), choice())
                 .prop_map(|(a, b)| ("choice", a.to_text(), b.to_text())),
         ],
@@ -237,7 +233,7 @@ proptest! {
     #[test]
     fn a_call_of_a_step_answers_that_step(
         s in step(),
-        work_items in proptest::collection::vec(slug(), 1..4),
+        work_items in proptest::collection::vec(drawn_slug(), 1..4),
         selection in proptest::option::of(".*"),
         current in any::<proptest::sample::Index>(),
         choices in proptest::collection::vec(proptest::option::of(choice()), 4),
@@ -296,8 +292,8 @@ fn names_round_trip_and_each_is_a_slug() {
     for s in TestStage::STEPS {
         let definition = TestStage::definition(*s);
         // The test stage keeps the name of the step it showed last as a
-        // slug, which `derive_state` builds as `Slug(...)` without parsing
-        // the name.
+        // slug. `derive_state` parses the name and panics where it is no
+        // slug.
         assert!(
             Slug::parse(definition.name).is_some(),
             "{}",
@@ -842,9 +838,9 @@ proptest! {
     #[test]
     fn each_offered_command_takes_its_transition_and_others_are_refused(
         at in step(),
-        work_items in proptest::collection::vec(slug(), 1..4),
+        work_items in proptest::collection::vec(drawn_slug(), 1..4),
         current in any::<proptest::sample::Index>(),
-        start_at in slug(),
+        start_at in drawn_slug(),
         // Each draw list is longer than the longest list of work items, so
         // that every work item can get a draw, and `per_work_item` drops
         // the surplus.
@@ -1566,11 +1562,11 @@ fn state_of_call(
 proptest! {
     #[test]
     fn a_run_keeps_run_scoped_state_and_drops_step_scoped_state(
-        first in slug(),
-        later in slug(),
+        first in drawn_slug(),
+        later in drawn_slug(),
         choice in choice(),
-        approved in slug(),
-        start_at in slug(),
+        approved in drawn_slug(),
+        start_at in drawn_slug(),
     ) {
         // A run passes Work, Preview, Show and Report, and then a call of
         // `start` starts a new run.
@@ -1688,7 +1684,7 @@ struct TestStageValues {
 fn drawn_per_work_item<T: Token>(
     value: impl Strategy<Value = T>,
 ) -> impl Strategy<Value = PerWorkItem<T>> {
-    prop::collection::btree_map(slug(), value, 0..=3).prop_map(|m| {
+    prop::collection::btree_map(drawn_slug(), value, 0..=3).prop_map(|m| {
         m.into_iter()
             .fold(PerWorkItem::default(), |all, (i, v)| all.with(i, v))
     })
@@ -1697,14 +1693,14 @@ fn drawn_per_work_item<T: Token>(
 /// Draws a value or none for each key of the test stage.
 fn drawn_test_stage_values() -> impl Strategy<Value = TestStageValues> {
     (
-        prop::option::of(slug()),
-        prop::option::of(slug()),
+        prop::option::of(drawn_slug()),
+        prop::option::of(drawn_slug()),
         // A selection is any text.
         prop::option::of(drawn_value_text()),
         prop::option::of(choice()),
         prop::option::of(drawn_per_work_item(choice())),
         prop::option::of(drawn_per_work_item(shown_step())),
-        prop::option::of(slug()),
+        prop::option::of(drawn_slug()),
     )
         .prop_map(
             |(work_item, start_at, selection, choice, choices, last_shown, approved)| {
@@ -1736,13 +1732,13 @@ fn drawn_test_stage_value() -> impl Strategy<Value = (&'static str, Scope, Strin
     // The scope beside each name is written out here and not read from the
     // key, so that a test which uses it does not compute it from the key.
     prop_oneof![
-        slug().prop_map(|v| ("work-item", Scope::Run, v.to_text())),
-        slug().prop_map(|v| ("start-at", Scope::Run, v.to_text())),
+        drawn_slug().prop_map(|v| ("work-item", Scope::Run, v.to_text())),
+        drawn_slug().prop_map(|v| ("start-at", Scope::Run, v.to_text())),
         drawn_value_text().prop_map(|v| ("selection", Scope::Run, v)),
         choice().prop_map(|v| ("choice", Scope::Step, v.to_text())),
         drawn_per_work_item(choice()).prop_map(|v| ("choices", Scope::Run, v.to_text())),
         drawn_per_work_item(shown_step()).prop_map(|v| ("last-shown", Scope::Run, v.to_text())),
-        slug().prop_map(|v| ("approved", Scope::Step, v.to_text())),
+        drawn_slug().prop_map(|v| ("approved", Scope::Step, v.to_text())),
     ]
 }
 
