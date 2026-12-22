@@ -540,7 +540,7 @@ proptest! {
             }
             // The match has no catch-all, so a new kind does not compile
             // until this test records it through its log.
-            let r = match event.clone() {
+            let appended = match event.clone() {
                 // An event of the root log names no file, so
                 // its drawn files go unused.
                 Event::RepositorySeen(k) => {
@@ -548,39 +548,22 @@ proptest! {
                     root = log;
                     prop_assert_eq!(root.end(), fs::metadata(root.path()).unwrap().len());
                     prop_assert_eq!(&r.meta, &meta_expected(None, origin));
-                    in_root.push(r.clone());
-                    r
+                    prop_assert_eq!(r.at, origin.0);
+                    in_root.push(r);
+                    continue;
                 }
-                Event::WorkUnitStarted(k) => {
-                    let (log, r, brought) = append_and_check(work_unit, k, &u, i, origin, files)?;
-                    work_unit = log;
-                    on_disk.extend(brought);
-                    in_work_unit.push(r.clone());
-                    r
-                }
-                Event::RunStarted(k) => {
-                    let (log, r, brought) = append_and_check(work_unit, k, &u, i, origin, files)?;
-                    work_unit = log;
-                    on_disk.extend(brought);
-                    in_work_unit.push(r.clone());
-                    r
-                }
-                Event::StepInvoked(k) => {
-                    let (log, r, brought) = append_and_check(work_unit, k, &u, i, origin, files)?;
-                    work_unit = log;
-                    on_disk.extend(brought);
-                    in_work_unit.push(r.clone());
-                    r
-                }
-                Event::RunEnded(k) => {
-                    let (log, r, brought) = append_and_check(work_unit, k, &u, i, origin, files)?;
-                    work_unit = log;
-                    on_disk.extend(brought);
-                    in_work_unit.push(r.clone());
-                    r
-                }
+                // The append takes a kind and no `Event`, so each kind of a
+                // unit's log is appended as its own type.
+                Event::WorkUnitStarted(k) => append_and_check(work_unit, k, &u, i, origin, files),
+                Event::RunStarted(k) => append_and_check(work_unit, k, &u, i, origin, files),
+                Event::StepInvoked(k) => append_and_check(work_unit, k, &u, i, origin, files),
+                Event::RunEnded(k) => append_and_check(work_unit, k, &u, i, origin, files),
             };
+            let (log, r, brought) = appended?;
+            work_unit = log;
+            on_disk.extend(brought);
             prop_assert_eq!(r.at, origin.0);
+            in_work_unit.push(r);
         }
 
         // 3. read both logs back
