@@ -2,7 +2,8 @@
 
 The texts that every stage shares. The layout in the root `AGENTS.md` lists
 what else belongs here, such as the shared part of the frame, and each of
-those files comes with the work item that prints it.
+those files comes with the work item that prints it. A refusal is what a
+call gets in place of a step where the stage says no to it.
 
 | File                         | What it holds                                                                                                                                                                                           |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
