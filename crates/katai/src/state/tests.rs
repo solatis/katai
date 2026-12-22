@@ -1279,7 +1279,7 @@ pub(crate) fn without_permissions(path: &Path, check: impl FnOnce()) {
     use std::os::unix::fs::PermissionsExt;
     let earlier = fs::metadata(path).unwrap().permissions();
     fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
-    let _rights = PermissionsGuard { path, earlier };
+    let _guard = PermissionsGuard { path, earlier };
     // Unix opens a folder for reading as it opens a file.
     if fs::File::open(path).is_err() {
         check();
