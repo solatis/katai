@@ -1,3 +1,4 @@
-# The line ends of a text are compiled into the binary, so a checkout must
-# not rewrite them.
+# The line ends of a text are compiled into the binary. A checkout must not
+# rewrite them, so that a build on Windows gives a session the same text, and
+# the tests, which compare lines that end in a line feed, pass there.
 *.md -text
