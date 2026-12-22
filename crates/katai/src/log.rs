@@ -267,7 +267,11 @@ pub fn read_after<L: Log>(
     // We read the bytes after the offset and take only the lines that a
     // line feed ends.
     //
-    // 1. We read the file from the offset to its end.
+    // 1. We read the file from the offset to its end. The read takes no lock
+    //    and never meets a truncation. In the server the log's writer task
+    //    truncates only bytes that the projection task has not read, and
+    //    only once that task has applied every synced line and runs no read
+    //    (ADR-17).
     // 2. We split off the end without a line feed and read each whole
     //    line. An end without a line feed is a write in progress or what a
     //    crash left, so the read stops before it, and the next read takes
@@ -500,10 +504,10 @@ impl<L: Log> OpenLog<L> {
         //
         // 1. We write each file that the event brings below the log's
         //    folder. A file that an earlier event brought is there already,
-        //    so the event only names it. A crash or a failure after a file is written leaves a
-        //    file that no event names. The file stays at its path, and
-        //    `FileExists` refuses that path, so a caller that tries the
-        //    event again has to choose another path for its file.
+        //    so the event only names it. A crash or a failure after a file
+        //    is written leaves a file that no event names. The file stays at
+        //    its path, and `FileExists` refuses that path, so a caller that
+        //    tries the event again has to choose another path for its file.
         // 2. We make the event's id from the time that the caller passed,
         //    and fill in what the line holds under `meta`.
         // 3. We append the whole line and have the system write the log to
