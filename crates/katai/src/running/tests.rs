@@ -478,7 +478,7 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     // writer's warning names the offset that the server's start loaded the
     // log to, because no write moved that offset.
     //
-    // 1. It writes the log of a unit before the start, so the start loads
+    // 1. The test writes the log of a unit before the start, so the start loads
     //    it, and starts the running logs.
     // 2. It leaves half a line, lets the log only be read, and makes an
     //    append fail, so the truncation fails and stays pending.
@@ -718,10 +718,10 @@ proptest! {
             Just(Event::WorkUnitStarted(WorkUnitStarted {})),
         ),
     ) {
-        // The test knows each repository's numbers from what it drew: n
-        // starts after a unit `h` take h + 1 to h + n, and 1 to n where the
-        // repository has no unit, in whatever order the unit starter serves
-        // them.
+        // The test knows each repository's numbers from what it drew. In
+        // whatever order the unit starter serves them, n starts after a
+        // unit `h` take h + 1 to h + n, and 1 to n where the repository has
+        // no unit.
         //
         // 1. We write the log of each unit that the disk already holds,
         //    start the server, and start every drawn unit at one moment,
@@ -734,11 +734,9 @@ proptest! {
         //    start returns after the dropped one ended, and it gets the
         //    number after the dropped one's.
         // 3. We append a second event to each unit whose event we hold,
-        //    close, and start once more. The close gives two tasks for the
-        //    root log, the unit starter, and two for each usable unit, the
-        //    dropped start's too. So each append ran on the tasks that the
-        //    unit's start made. We join them, and none panicked or left a
-        //    warning. The start after the close fails with `Stopped`.
+        //    close, and start once more. We join the tasks that the close
+        //    gives, and none panicked or left a warning. The start after
+        //    the close fails with `Stopped`.
         // 4. We read the logs again from the disk. The read finds every
         //    unit, the dropped start's too, each with the id of its first
         //    event where the test holds it, and reports no folder without
@@ -747,15 +745,16 @@ proptest! {
         //    more unit in each repository, which gets the next number. Its
         //    event holds what the caller of the start knew of it.
 
-        // 1. write the units on the disk, start every drawn unit
+        // 1. write the logs, start the units
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let key = |repository: &str, number: u32| WorkUnitKey {
             repository: repository.to_owned(),
             number,
         };
-        // The id that a read of the disk gives for each unit, and `None`
-        // for a damaged one, as `started_ids` returns them.
+        // `expected` holds the id that a read of the disk gives for each
+        // unit, and `None` for a damaged one, as `started_ids` returns
+        // them.
         let mut expected = BTreeMap::new();
         for s in &starts {
             if let Some((number, log)) = s.on_disk {
@@ -833,7 +832,7 @@ proptest! {
         prop_assert_eq!(after_dropped.meta.work_unit.as_ref(), Some(&awaited));
         streams.push((awaited, vec![after_dropped]));
 
-        // 3. append a second event to each, close, join and start once more
+        // 3. append, close, join and start again
         for (u, _) in &streams {
             rt.block_on(logs.append_work_unit(u, WorkUnitStarted {}, an_origin(), Vec::new()))
                 .unwrap();
@@ -843,7 +842,10 @@ proptest! {
             .iter()
             .filter(|s| matches!(s.on_disk, Some((_, LogOnDisk::Started))))
             .count();
-        // `streams` holds every started unit but the dropped start's.
+        // `streams` holds every unit that the test started, except the
+        // dropped start's. The close gives two tasks for the root log, the
+        // unit starter, and two for each usable unit, the dropped start's
+        // too. So each append ran on the tasks that the unit's start made.
         let usable = loaded_at_start + streams.len() + 1;
         prop_assert_eq!(tasks.len(), 3 + 2 * usable);
         let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
@@ -887,19 +889,21 @@ proptest! {
 
 #[test]
 fn a_start_whose_claim_fails_names_the_claim_and_starts_no_tasks_on_disk() {
-    // An example, because no generator draws a disk that refuses a folder.
+    // This test is an example, because no generator draws a disk that
+    // refuses a folder.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
+    let units = work_units_folder(data, "feed-518cce");
+    // The test makes the repository's folder, because the server's start
+    // on an empty data folder makes none.
+    fs::create_dir_all(units.parent().unwrap()).unwrap();
     // The file lies where the folder of the repository's units would be
     // made. A start of a unit claims the unit's number by making its
-    // folder there, and no system makes a folder below a file. The test
-    // makes the repository's folder first, because the server's start on
-    // an empty data folder makes none. The file comes after the server's
-    // start, which could not list the units of such a repository.
-    let units = work_units_folder(data, "feed-518cce");
-    fs::create_dir_all(units.parent().unwrap()).unwrap();
+    // folder there, and no system makes a folder below a file. The file
+    // comes after the server's start, which could not list the units of
+    // such a repository.
     fs::write(&units, b"").unwrap();
     let failed = rt.block_on(logs.start_work_unit("feed-518cce", an_origin()));
     assert!(
@@ -913,7 +917,7 @@ fn a_start_whose_claim_fails_names_the_claim_and_starts_no_tasks_on_disk() {
 
 #[test]
 fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
-    // An example, because the case is one fixed order of steps. The test
+    // This test is an example, because the case is one fixed order of steps. The test
     // calls `serve_work_unit_start` itself and not through the unit
     // starter, because it could not know whether the unit starter has taken
     // the message when it closes.
@@ -960,7 +964,8 @@ fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
         (start.await, tasks)
     });
     assert!(matches!(failed, Err(AppendError::Stopped)), "{failed:?}");
-    // The root log's two tasks and the unit starter.
+    // The close gives the root log's two tasks and the unit starter, so the
+    // start made no task.
     assert_eq!(tasks.len(), 3);
     rt.block_on(join_all_tasks(tasks));
 
