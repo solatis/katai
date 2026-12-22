@@ -117,10 +117,14 @@ unit's number, whether or not the unit holds work items (owner,
 `katai message view <message>` and `--for-review <id>`, names it by its
 id, and the server finds its unit. Nothing else names a unit: it has a
 title for the owner, which no command takes. The session always names the
-unit that a call works on, and katai never finds, lists, derives or
-guesses it (owner, 2026-12-22). Only the calls that make a unit name none:
-the seed's `start`, the `start` of `setup` typed alone, and a post without
-`--unit`. `katai step codebase-analysis <step>` has no unit. A session holds a
+unit that a call works on, by `--unit` or by such an id, and katai never
+picks one for it: no call finds, derives or guesses a unit that the
+session did not name, and no `start` offers a list to pick from (owner,
+2026-12-22). `katai unit list` is a reader that the session runs when it
+wants to look, and the session chooses. Only the calls that make a unit
+name none: the seed's `start`, the `start` of `setup` typed alone, which
+means that the owner typed the skill of `setup` and no other stage led to
+it, and a post without `--unit`. `katai step codebase-analysis <step>` has no unit. A session holds a
 unit from its post into it, and from its `start` of
 a stage of that unit. No command exists only to take one or to
 hand one on: the owner assigns a unit on the web
@@ -176,7 +180,10 @@ katai status                                     the server that it reached, wit
   knows the stage and the unit. A post is inside a stage exactly where
   its command names a stage or such a request. Outside a stage the session
   names the unit with `--unit`, and a post without it starts a new unit,
-  also a later post of the same session (owner, 2026-12-22)
+  also a later post of the same session (owner, 2026-12-22). A post
+  outside a stage into a unit that holds a run of a stage is refused as a
+  fault, because the post would take the unit and its replies away from
+  the stage's session
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
 - A step ends with the command of each way it can end, as in the first
   katai. The command is `katai step plan review --unit <unit>`, where the
@@ -204,8 +211,10 @@ katai status                                     the server that it reached, wit
   and the session looks the unit up with `katai unit list`, which by
   default lists the active units with their title, stage and step, and
   `katai unit view` (owner, 2026-12-22). The session chooses; katai chooses
-  nothing. No `start` lists the units that wait or asks "which unit", and
-  with it goes the first katai's answer "all of them" (owner, 2026-12-22).
+  nothing. The first katai's `start` asked the owner "which unit" where
+  several units waited for the stage, and took the answer "all of them" to
+  run each in turn. No `start` lists the units that wait or asks that
+  question any more (owner, 2026-12-22).
 - The owner types a skill by its name, as `/katai-start` in Claude Code
   and as `$katai-start` in Codex, because a skill that a model must not
   open by itself is opened in each agent's own way (read).
@@ -258,7 +267,8 @@ katai status                                     the server that it reached, wit
   one pattern in every command.
 - `katai unit take`, with which a session binds a unit to itself.
   Rejected by the owner: "an agent can never take over a thread
-  themselves". A post is what gives a session a unit.
+  themselves". A post into the unit, or the `start` of a stage of it, is
+  what gives a session a unit.
 - A post only inside a stage, and refused elsewhere. Rejected by the
   owner. What he gives up: the narrow scope of the first brief, in which
   katai's web view served katai's units and nothing else
