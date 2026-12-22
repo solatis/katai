@@ -94,8 +94,9 @@ pub struct WorkUnit {
     pub brief_statuses: Vec<TimedStatus<BriefStatus>>,
     /// The statuses that the lessons went through, the latest last.
     pub lessons_statuses: Vec<TimedStatus<LessonsStatus>>,
-    /// The unit's artifacts as its latest step named them. The next step
-    /// compares the files on the disk with it.
+    /// The unit's artifacts, the files that its stages write, each with the
+    /// copy by which the latest step named it. The next step compares the
+    /// files on the disk with these copies.
     pub artifact_manifest: ArtifactManifest,
 }
 
