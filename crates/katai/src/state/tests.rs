@@ -475,7 +475,7 @@ struct DrawnStep {
     /// started. The step may also come after the end of that run.
     in_second_run: bool,
     /// A step of a run that the unit does not have, which comes before this
-    /// one with a list and statuses of its own. The state has to ignore it.
+    /// one and may carry a list and statuses. The state has to ignore it.
     stray: Option<StepInvoked>,
 }
 
@@ -561,9 +561,11 @@ impl DrawnHistory {
     }
 
     /// Returns the events of the history in the log of the unit `u`, and
-    /// the time of the event of each step. The unit has two runs of one
-    /// stage, which only the id in a step's event tells apart. The first run starts before every step and does not end. The second one
-    /// starts and ends around the steps that `second_run` picks.
+    /// the time of the event of each step. The first run
+    /// starts before every step and does not end. The second one starts and
+    /// ends around the steps that `second_run` picks, so that steps of two
+    /// runs, and steps of an ended run, change the same unit. Both runs are
+    /// of one stage, which only the id in a step's event tells apart.
     fn events(&self, u: &WorkUnitKey) -> (Vec<RecordedEvent>, Vec<Timestamp>) {
         let start: Timestamp = "2026-12-08T10:41:07Z".parse().unwrap();
         let mut events: Vec<RecordedEvent> = Vec::new();
