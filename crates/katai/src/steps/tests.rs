@@ -606,10 +606,11 @@ fn the_step_engine_answers_each_shape() {
 
 // A stage whose definition has a defect in each step that leads somewhere
 
-/// The steps of `BrokenStage`. Each step whose name starts with `To` holds
-/// one defect, and the others are the steps it leads to. The list of steps
-/// lacks `Unlisted`, `Internal` is internal and `NamedStart` is public and
-/// named `start`.
+/// The steps of `BrokenStage`. Each step whose name starts with `To` leads
+/// somewhere and holds one defect, except `ToToldApart` and
+/// `ToToldApartReversed`, whose transitions can be told apart. The others
+/// are the steps they lead to. The list of steps lacks `Unlisted`,
+/// `Internal` is internal and `NamedStart` is public and named `start`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BrokenStep {
     ToGated,
@@ -620,7 +621,13 @@ enum BrokenStep {
     ToComputedInternal,
     ToSkipped,
     ToNamedStart,
+    ToConflicting,
+    ToStartConflicting,
+    ToMixedConflicting,
+    ToToldApart,
+    ToToldApartReversed,
     Accepting,
+    TakesWord,
     Skipped,
     Internal,
     NamedStart,
@@ -638,6 +645,123 @@ const WORD_OPTIONS: &[CommandOption] = &[CommandOption {
     key: WORD.untyped_key(),
     source: Source::Transition,
 }];
+
+const WORD_FROM_AGENT_OPTIONS: &[CommandOption] = &[CommandOption {
+    key: WORD.untyped_key(),
+    source: Source::Agent(Need::Optional),
+}];
+
+const WORD_PARAMS: &[Parameter] = &[Parameter {
+    key: WORD.untyped_key(),
+    need: Need::Optional,
+}];
+
+/// Returns a transition labeled `label` to `to` that shows `options` and
+/// whose values are empty.
+fn broken_transition(
+    label: &'static str,
+    to: Destination<BrokenStage>,
+    options: &'static [CommandOption],
+) -> StepTransition<BrokenStage> {
+    StepTransition {
+        label,
+        to,
+        options,
+        values: |_| Some(RunState::default()),
+    }
+}
+
+/// Returns a transition labeled `label` to the step `to` that fills `word`
+/// with `x`.
+fn word_transition(label: &'static str, to: BrokenStep) -> StepTransition<BrokenStage> {
+    StepTransition {
+        label,
+        to: Destination::Fixed(to),
+        options: WORD_OPTIONS,
+        values: |_| {
+            let mut state = RunState::default();
+            state.insert(&WORD, "x".to_owned());
+            Some(state)
+        },
+    }
+}
+
+/// Returns the definition named `name` with `transitions`.
+fn definition_with(
+    name: &'static str,
+    transitions: Vec<StepTransition<BrokenStage>>,
+) -> StepDefinition<BrokenStage> {
+    StepDefinition {
+        transitions,
+        ..broken_definition(name, None, &[], None)
+    }
+}
+
+/// Returns the definition of `ToConflicting`. "aside" stands between the two
+/// transitions that conflict, so that a check of neighbours alone misses
+/// them.
+fn to_conflicting_definition() -> StepDefinition<BrokenStage> {
+    let to = |s| Destination::Fixed(s);
+    definition_with(
+        "to-conflicting",
+        vec![
+            broken_transition("go", to(BrokenStep::Accepting), &[]),
+            broken_transition("aside", to(BrokenStep::TakesWord), &[]),
+            broken_transition("go too", to(BrokenStep::Accepting), &[]),
+        ],
+    )
+}
+
+/// Returns the definition of `ToStartConflicting`.
+fn to_start_conflicting_definition() -> StepDefinition<BrokenStage> {
+    definition_with(
+        "to-start-conflicting",
+        vec![
+            broken_transition("go", Destination::Start, &[]),
+            broken_transition("go too", Destination::Start, &[]),
+        ],
+    )
+}
+
+/// Returns the definition of `ToMixedConflicting`. "go" leaves `word` to the
+/// agent and "go too" fills it, so a call that carries `word` matches both.
+fn to_mixed_conflicting_definition() -> StepDefinition<BrokenStage> {
+    definition_with(
+        "to-mixed-conflicting",
+        vec![
+            broken_transition(
+                "go",
+                Destination::Fixed(BrokenStep::TakesWord),
+                WORD_FROM_AGENT_OPTIONS,
+            ),
+            word_transition("go too", BrokenStep::TakesWord),
+        ],
+    )
+}
+
+/// Returns the definition of `ToToldApart`, whose two transitions to one
+/// step differ in `word`, which "go" fills and "go too" does not show.
+fn to_told_apart_definition() -> StepDefinition<BrokenStage> {
+    definition_with(
+        "to-told-apart",
+        vec![
+            word_transition("go", BrokenStep::TakesWord),
+            broken_transition("go too", Destination::Fixed(BrokenStep::TakesWord), &[]),
+        ],
+    )
+}
+
+/// Returns the definition of `ToToldApartReversed`, the transitions of
+/// `ToToldApart` in the other order.
+fn to_told_apart_reversed_definition() -> StepDefinition<BrokenStage> {
+    definition_with(
+        "to-told-apart-reversed",
+        vec![
+            broken_transition("go", Destination::Fixed(BrokenStep::TakesWord), &[]),
+            word_transition("go too", BrokenStep::TakesWord),
+        ],
+    )
+}
 
 /// Returns the definition named `name` with one transition to `to` that
 /// shows `options`, or with none where `to` is `None`. `guard` is the
@@ -716,7 +840,13 @@ impl Stage for BrokenStage {
         BrokenStep::ToComputedInternal,
         BrokenStep::ToSkipped,
         BrokenStep::ToNamedStart,
+        BrokenStep::ToConflicting,
+        BrokenStep::ToStartConflicting,
+        BrokenStep::ToMixedConflicting,
+        BrokenStep::ToToldApart,
+        BrokenStep::ToToldApartReversed,
         BrokenStep::Accepting,
+        BrokenStep::TakesWord,
         BrokenStep::Skipped,
         BrokenStep::Internal,
         BrokenStep::NamedStart,
@@ -760,7 +890,16 @@ impl Stage for BrokenStage {
             BrokenStep::ToNamedStart => {
                 broken_definition("to-named-start", Some(BrokenStep::NamedStart), &[], None)
             }
+            BrokenStep::ToConflicting => to_conflicting_definition(),
+            BrokenStep::ToStartConflicting => to_start_conflicting_definition(),
+            BrokenStep::ToMixedConflicting => to_mixed_conflicting_definition(),
+            BrokenStep::ToToldApart => to_told_apart_definition(),
+            BrokenStep::ToToldApartReversed => to_told_apart_reversed_definition(),
             BrokenStep::Accepting => broken_definition("accepting", None, &[], None),
+            BrokenStep::TakesWord => StepDefinition {
+                params: WORD_PARAMS,
+                ..broken_definition("takes-word", None, &[], None)
+            },
             BrokenStep::Skipped => broken_definition("skipped", None, &[], Some(|_| false)),
             BrokenStep::Internal => StepDefinition {
                 visibility: Visibility::Internal,
@@ -801,27 +940,37 @@ fn stage_defects_panic() {
         step: "internal",
     };
     let reserved_name = StageDefect::ReservedStepName { stage: "broken" };
+    let conflicting = |step, first, second| StageDefect::ConflictingTransitions {
+        stage: "broken",
+        step,
+        first,
+        second,
+    };
+    let conflict = conflicting("to-conflicting", "go", "go too");
+    let start_conflict = conflicting("to-start-conflicting", "go", "go too");
+    let mixed_conflict = conflicting("to-mixed-conflicting", "go", "go too");
     // Each case holds a name, the initial step, the step whose content the
-    // case asks for, and the defect that it expects. The step is `None`
-    // where the case asks what `start` answers.
+    // case asks for, and the defect that it expects, or `None` where the
+    // case expects no panic. The step is `None` where the case asks what
+    // `start` answers.
     let cases = [
         (
             "an initial step from which no step has a passing guard",
             BrokenStep::Gated,
             None,
-            &no_enabled_step,
+            Some(&no_enabled_step),
         ),
         (
             "an initial step that the list of steps lacks",
             BrokenStep::Unlisted,
             None,
-            &unlisted_step,
+            Some(&unlisted_step),
         ),
         (
             "an initial step that is a public step named start",
             BrokenStep::NamedStart,
             None,
-            &reserved_name,
+            Some(&reserved_name),
         ),
         // From this case on, each case asks for a content and gives
         // `ToGated` as its initial step, which `content` does not read.
@@ -829,7 +978,7 @@ fn stage_defects_panic() {
             "a destination from which no step has a passing guard",
             BrokenStep::ToGated,
             Some(BrokenStep::ToGated),
-            &no_enabled_step,
+            Some(&no_enabled_step),
         ),
         // This case fails where the destination is computed from the run's
         // state in place of the transition's values, or where its skip is
@@ -838,29 +987,29 @@ fn stage_defects_panic() {
             "a computed destination from which no step has a passing guard",
             BrokenStep::ToGated,
             Some(BrokenStep::ToComputed),
-            &no_enabled_step,
+            Some(&no_enabled_step),
         ),
         (
             "a destination that the list of steps lacks",
             BrokenStep::ToGated,
             Some(BrokenStep::ToUnlisted),
-            &unlisted_step,
+            Some(&unlisted_step),
         ),
         (
             "an option that the target does not accept",
             BrokenStep::ToGated,
             Some(BrokenStep::ToMismatch),
-            &StageDefect::OptionNotAccepted {
+            Some(&StageDefect::OptionNotAccepted {
                 stage: "broken",
                 transition: "go",
                 option: "word",
-            },
+            }),
         ),
         (
             "a destination that is an internal step",
             BrokenStep::ToGated,
             Some(BrokenStep::ToInternal),
-            &internal_target,
+            Some(&internal_target),
         ),
         // `Skipped` itself is public, so this case passes only where the
         // engine checks the step after the skip.
@@ -868,19 +1017,50 @@ fn stage_defects_panic() {
             "a destination whose skip lands on an internal step",
             BrokenStep::ToGated,
             Some(BrokenStep::ToSkipped),
-            &internal_target,
+            Some(&internal_target),
         ),
         (
             "a computed destination that is an internal step",
             BrokenStep::ToGated,
             Some(BrokenStep::ToComputedInternal),
-            &internal_target,
+            Some(&internal_target),
         ),
         (
             "a destination that is a public step named start",
             BrokenStep::ToGated,
             Some(BrokenStep::ToNamedStart),
-            &reserved_name,
+            Some(&reserved_name),
+        ),
+        (
+            "two transitions to one step that show the same values",
+            BrokenStep::ToGated,
+            Some(BrokenStep::ToConflicting),
+            Some(&conflict),
+        ),
+        (
+            "two transitions back to start that show the same values",
+            BrokenStep::ToGated,
+            Some(BrokenStep::ToStartConflicting),
+            Some(&start_conflict),
+        ),
+        (
+            "a transition that fills a value which the other leaves to the agent",
+            BrokenStep::ToGated,
+            Some(BrokenStep::ToMixedConflicting),
+            Some(&mixed_conflict),
+        ),
+        (
+            "two transitions told apart by a value, the one with the value first",
+            BrokenStep::ToGated,
+            Some(BrokenStep::ToToldApart),
+            None,
+        ),
+        // A check of one direction alone fails one of the two cases.
+        (
+            "the same two transitions in the other order",
+            BrokenStep::ToGated,
+            Some(BrokenStep::ToToldApartReversed),
+            None,
         ),
     ];
     let none = Capabilities::default();
@@ -893,20 +1073,27 @@ fn stage_defects_panic() {
         };
         // The closure only reads the context, which a panic leaves as it was.
         // The case expects a panic, so it never reads what a call returns.
-        let panic = catch_unwind(AssertUnwindSafe(|| match step {
+        let outcome = catch_unwind(AssertUnwindSafe(|| match step {
             None => {
                 let _ = answer_call(Target::Start, &cx);
             }
             Some(s) => {
                 let _ = content(s, &cx);
             }
-        }))
-        .expect_err(name);
-        assert_eq!(
-            panic.downcast_ref::<String>(),
-            Some(&expected.to_string()),
-            "{name}"
-        );
+        }));
+        match (outcome, expected) {
+            (Ok(()), None) => {}
+            (Err(panic), Some(defect)) => assert_eq!(
+                panic.downcast_ref::<String>(),
+                Some(&defect.to_string()),
+                "{name}"
+            ),
+            (Ok(()), Some(_)) => panic!("{name}: expected a panic"),
+            (Err(panic), None) => panic!(
+                "{name}: expected no panic, got {:?}",
+                panic.downcast_ref::<String>()
+            ),
+        }
     }
 }
 

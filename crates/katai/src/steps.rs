@@ -475,6 +475,15 @@ pub enum StageDefect {
         transition: &'static str,
         option: &'static str,
     },
+    /// Two transitions of `step` lead to one target, and one call can match
+    /// the commands of both, so a call cannot tell which one the session
+    /// took. `first` and `second` are their labels.
+    ConflictingTransitions {
+        stage: &'static str,
+        step: &'static str,
+        first: &'static str,
+        second: &'static str,
+    },
     /// A transition leads to an internal step, which no call may name. The
     /// step is the one that the transition leads to once the steps whose
     /// guard fails are skipped.
@@ -506,6 +515,15 @@ impl fmt::Display for StageDefect {
             } => write!(
                 f,
                 "the transition `{transition}` of the stage `{stage}` shows `--{option}`, which its target does not accept"
+            ),
+            Self::ConflictingTransitions {
+                stage,
+                step,
+                first,
+                second,
+            } => write!(
+                f,
+                "the transitions `{first}` and `{second}` of the step `{step}` of the stage `{stage}` lead to one target, and one call can match the commands of both"
             ),
             Self::InternalTarget {
                 stage,
@@ -950,6 +968,98 @@ impl<S: Stage> PartialEq for NextCommand<S> {
     }
 }
 
+/// Returns the options that command `c` filled, each its name and its
+/// text, which tell `c` apart from another command to the same target.
+fn filled_options<S: Stage>(c: &NextCommand<S>) -> BTreeMap<&'static str, String> {
+    c.options
+        .iter()
+        .filter_map(|o| match &o.value {
+            OptionValue::Filled(text) => Some((o.name, text.clone())),
+            OptionValue::Unfilled(_) => None,
+        })
+        .collect()
+}
+
+/// Returns the options that command `c` leaves to the agent, each its name
+/// and whether the command requires it.
+fn unfilled_options<S: Stage>(c: &NextCommand<S>) -> BTreeMap<&'static str, Need> {
+    c.options
+        .iter()
+        .filter_map(|o| match &o.value {
+            OptionValue::Filled(_) => None,
+            OptionValue::Unfilled(need) => Some((o.name, *need)),
+        })
+        .collect()
+}
+
+/// Says whether a call whose options have the texts `texts` holds the
+/// options of command `c`: the options that `c` filled, with their texts,
+/// each option that `c` requires of the agent, and no other option except
+/// those that `c` leaves to the agent.
+/// It takes texts, not a `RunState`, so that `commands_conflict` can build
+/// a candidate call from the texts of two commands without a value of a
+/// key's type.
+fn call_matches<S: Stage>(c: &NextCommand<S>, texts: &BTreeMap<&'static str, String>) -> bool {
+    let unfilled = unfilled_options(c);
+    // An option that the agent fills may hold any value, so its text tells
+    // no two commands apart and is left out of the comparison.
+    let sent: BTreeMap<_, _> = texts
+        .iter()
+        .filter(|(name, _)| !unfilled.contains_key(*name))
+        .map(|(name, text)| (*name, text.clone()))
+        .collect();
+    sent == filled_options(c)
+        && unfilled
+            .iter()
+            .all(|(name, need)| *need == Need::Optional || texts.contains_key(name))
+}
+
+/// Says whether one call can match both `a` and `b`, two commands to the
+/// same target, by the rule of `call_matches`.
+fn commands_conflict<S: Stage>(a: &NextCommand<S>, b: &NextCommand<S>) -> bool {
+    // The call that this builds holds the options that either command
+    // filled, and each option that either requires of the agent, with any
+    // text. Any call that matches both holds at least these, and an added
+    // option only loses a match, so where this call does not match both, no
+    // call does.
+    let mut call = filled_options(a);
+    for (name, text) in filled_options(b) {
+        // Two texts for one option: no call holds both.
+        if call.get(name).is_some_and(|other| *other != text) {
+            return false;
+        }
+        call.insert(name, text);
+    }
+    for c in [a, b] {
+        for (name, need) in unfilled_options(c) {
+            if need == Need::Required {
+                call.entry(name).or_default();
+            }
+        }
+    }
+    call_matches(a, &call) && call_matches(b, &call)
+}
+
+/// Panics with `ConflictingTransitions` where two commands of step `s`
+/// lead to one target and one call can match both.
+/// `next` holds the commands in the order of the step's transitions.
+fn check_distinct<S: Stage>(s: S::Step, next: &[NextCommand<S>]) {
+    // Each command meets each one after it, so the defect names the earlier
+    // transition first.
+    for (i, a) in next.iter().enumerate() {
+        for b in &next[i + 1..] {
+            if a.target == b.target && commands_conflict(a, b) {
+                panic_with_defect(&StageDefect::ConflictingTransitions {
+                    stage: S::NAME,
+                    step: S::definition(s).name,
+                    first: a.label,
+                    second: b.label,
+                });
+            }
+        }
+    }
+}
+
 /// Returns the command of transition `t` for the context, or `None` where
 /// its values leave it out.
 /// Panics with `UnlistedStep` or `NoEnabledStep` for the destination's step,
@@ -1029,16 +1139,18 @@ impl<S: Stage> PartialEq for StepContent<S> {
 /// templates that its definition gives for the run state and the
 /// capabilities, and the command of each transition that the run offers.
 /// Panics with the `StageDefect` of the first transition that the run
-/// offers and that has one. A transition that the run does not offer is not
-/// checked.
+/// offers and that has one, and with `ConflictingTransitions` where two of
+/// its commands cannot be told apart. A transition that the run does not
+/// offer is not checked.
 pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
     let definition = S::definition(s);
     // A transition whose values leave it out gives no command.
-    let next = definition
+    let next: Vec<_> = definition
         .transitions
         .iter()
         .filter_map(|t| next_command(t, cx))
         .collect();
+    check_distinct(s, &next);
     StepContent {
         title: definition.title,
         templates: (definition.templates)(cx),
