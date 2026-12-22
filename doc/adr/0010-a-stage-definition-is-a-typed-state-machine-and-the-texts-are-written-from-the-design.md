@@ -149,7 +149,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   any other call (owner, 2026-12-19). A call of a step that a transition
   leads to carries the options of that transition's command: the values
   that the command fills, and each answer that it requires of the agent.
-  Where two transitions of a step lead to one step, the program tells a
+  Where two transitions of a step lead to one target, a step or `start`, the program tells a
   call of them apart by the values that each command shows, and answers
   which transition the call took. Two such transitions that one call can
   match are a defect of the stage's definition (owner, 2026-12-21). Any
@@ -538,10 +538,12 @@ The templates, the files and the statuses:
   another does not hold on this branch, for the code or for the texts.
 - The code differs from this record until the work items that keep a run
   between its calls and pick an unfinished run up land. Until then a
-  `start` always begins a new run, and no command holds a call against the
-  run's step, although the step engine has the rule.
-- The errors of a call are sentences that the code writes until the work
-  item that prints a step through its templates lands.
+  `start` always begins a new run, and no command refuses a call of a step
+  that the run's step does not offer, although the step engine has the rule.
+- The errors of a call that does not parse, such as an unknown step or an
+  option that its target does not accept, are sentences that the code
+  writes until the work item that prints a step through its templates
+  lands.
 - The refusal at `start` names its template and carries no values until
   the pipeline lands, so until then its template cannot name the stage
   that the unit waits for.
