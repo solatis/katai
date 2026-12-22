@@ -1,6 +1,7 @@
 //! The messages between the running logs and both tasks of each log, and
-//! what else they share: the errors of an append, the messages to a writer
-//! and to a projection, the status that a projection publishes, the
+//! what else they share: the errors of an append, the messages to a writer,
+//! to a projection and to the unit starter, the status that a projection
+//! publishes, the
 //! channels of each task, the warnings that a task ends with, the guard
 //! that reports a panic, the run of a blocking call, and the join of the
 //! tasks. It uses neither task nor the running logs, so the dependencies
@@ -20,11 +21,12 @@ use tokio::task::JoinSet;
 
 use crate::event::RecordedEvent;
 use crate::folders::WorkUnitKey;
-use crate::log::{LogError, OpenLog};
-use crate::state::{Folds, LogTruncation, MissingFileInLog};
+use crate::log::{LogError, OpenLog, Origin};
+use crate::state::{Folds, LogTruncation, MissingFileInLog, StateError};
 
 /// An append that did not happen or whose event the projection could not
-/// read.
+/// read, or the claim of a new unit's number that failed before the unit's
+/// first append.
 #[derive(Debug)]
 pub enum AppendError {
     /// The write, the sync, the open or the truncation failed. After a
@@ -49,7 +51,11 @@ pub enum AppendError {
         work_unit: WorkUnitKey,
         source: io::Error,
     },
-    /// The server stopped before the append.
+    /// The claim of a new unit's number failed, so the unit has no log and
+    /// no event. The source names the folder that could not be made or
+    /// synced, or says that no number is left.
+    Claim(StateError),
+    /// The server stopped before the append or the start of a unit.
     Stopped,
 }
 
@@ -67,6 +73,7 @@ impl fmt::Display for AppendError {
             Self::WorkUnitFolder { work_unit, source } => {
                 write!(f, "cannot look for the folder of {work_unit}: {source}")
             }
+            Self::Claim(e) => write!(f, "{e}"),
             Self::Stopped => write!(f, "the server stopped"),
         }
     }
@@ -78,6 +85,7 @@ impl Error for AppendError {
             Self::Append(e) => Some(e),
             Self::Read(e) => Some(e.as_ref()),
             Self::WorkUnitFolder { source, .. } => Some(source),
+            Self::Claim(e) => Some(e),
             Self::WorkUnitDamaged { .. } | Self::Unclaimed { .. } | Self::Stopped => None,
         }
     }
@@ -151,6 +159,16 @@ pub enum Write<L: Folds> {
 pub struct AppendMessage<L: Folds> {
     pub write: Write<L>,
     pub reply: oneshot::Sender<Result<(RecordedEvent, u64), AppendError>>,
+}
+
+/// A message to the unit starter: the name of the folder of the repository
+/// that gets a new unit, what the caller knows of the unit's first event,
+/// and the oneshot of its reply, the recorded first event. A message whose
+/// caller left still runs to its end, as an append does.
+pub struct StartWorkUnitMessage {
+    pub repository: String,
+    pub origin: Origin,
+    pub reply: oneshot::Sender<Result<RecordedEvent, AppendError>>,
 }
 
 /// What a task of the logs leaves for the user. A new unit's load leaves

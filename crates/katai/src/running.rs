@@ -9,7 +9,9 @@
 //! request appends through the writer and answers once the projection
 //! folded past its event, so the event reaches the state from the disk
 //! first (ADR-5). A unit's first event starts its two tasks, and its
-//! writer loads the log as the server's start does. The stop closes every
+//! writer loads the log as the server's start does. One more task, the unit
+//! starter, makes each new unit's log, starts the unit's two tasks and
+//! appends its first event, one unit at a time. The stop closes every
 //! mailbox. Each writer then ends after the messages before the close, and
 //! each projection once it has read past the writer's last publish.
 
@@ -24,16 +26,18 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
-use crate::event::{RecordedEvent, RootLog, RootLogKind, WorkUnitLog, WorkUnitLogKind};
+use crate::event::{
+    RecordedEvent, RootLog, RootLogKind, WorkUnitLog, WorkUnitLogKind, WorkUnitStarted,
+};
 use crate::folders::{WorkUnitKey, work_unit_folder, work_unit_log_path};
 use crate::log::{EventFile, OpenLog, Origin};
 use crate::state::{
     Folds, LoadedLog, LoadedLogs, LogCursor, LogLoad, LogLoadError, WorkUnitLoad, WorkUnitStatus,
-    load_work_unit, open_caught_up,
+    claim_work_unit, load_work_unit, open_caught_up,
 };
 use messages::{
     AppendError, AppendMessage, PanicGuard, ProjectionChannels, ProjectionStatus, QueryMessage,
-    TaskWarnings, Write, WriterChannels, run_blocking,
+    StartWorkUnitMessage, TaskWarnings, Write, WriterChannels, run_blocking,
 };
 use projection::{ProjectionStart, run_projection};
 use writer::{Loader, WriterLog, run_writer};
@@ -51,11 +55,12 @@ struct LogHandle<L: Folds> {
     folded: watch::Receiver<ProjectionStatus>,
 }
 
-/// The handles of the root log and of every unit, and every task, which
-/// `close` takes out together.
+/// The handles of the root log and of every unit, the mailbox of the unit
+/// starter, and every task, which `close` takes out together.
 struct LogsAndTasks {
     root: LogHandle<RootLog>,
     work_units: BTreeMap<WorkUnitKey, WorkUnitStatus<LogHandle<WorkUnitLog>>>,
+    starts: mpsc::UnboundedSender<StartWorkUnitMessage>,
     tasks: JoinSet<TaskWarnings>,
 }
 
@@ -150,13 +155,15 @@ fn start_log_tasks<L: Folds>(
 }
 
 /// Starts the writer task and the projection task of each log of `l`
-/// through `start_log_tasks`, and returns the running logs of
-/// `data_folder` and the receiver of the notice that a task panicked.
+/// through `start_log_tasks`, and the unit starter, and returns the running
+/// logs of `data_folder` and the receiver of the notice that a task
+/// panicked.
 pub fn start_running(
     l: LoadedLogs,
     data_folder: PathBuf,
 ) -> (Arc<RunningLogs>, mpsc::UnboundedReceiver<()>) {
     let (panicked, notices) = mpsc::unbounded_channel();
+    let (starts, starts_received) = mpsc::unbounded_channel();
     let mut tasks = JoinSet::new();
     let root_path = l.root.open.path().to_path_buf();
     let root = start_log_tasks(
@@ -180,16 +187,27 @@ pub fn start_running(
         };
         work_units.insert(u, running);
     }
-    let logs = RunningLogs {
+    let logs = Arc::new(RunningLogs {
         data_folder,
         logs: Mutex::new(Some(LogsAndTasks {
             root,
             work_units,
+            starts,
             tasks,
         })),
         panicked,
-    };
-    (Arc::new(logs), notices)
+    });
+    // The unit starter holds the running logs, so it is spawned once they
+    // are built. No caller holds the `Arc` yet, so the logs cannot be closed
+    // here, and the case of closed logs has nothing to do.
+    if let Some(l) = logs.locked().as_mut() {
+        l.tasks.spawn(run_work_unit_starter(
+            Arc::clone(&logs),
+            starts_received,
+            PanicGuard(logs.panicked.clone()),
+        ));
+    }
+    (logs, notices)
 }
 
 /// Loads the log of the new unit `u` in `data_folder` through
@@ -219,6 +237,25 @@ fn load_new_work_unit(
         WorkUnitLoad::Loaded(l) => Ok(l),
         WorkUnitLoad::Failed(e) => Err(e),
     }
+}
+
+/// Claims the next number of a new unit of `repository` in `data_folder`
+/// after the `known` units, makes the unit's log and opens it, and returns
+/// the unit's key with its log, which holds no event. Fails with `Claim`
+/// where the number cannot be taken, and with `Append` where the log cannot
+/// be made or opened. The claimed folder then stays.
+fn open_new_work_unit(
+    data_folder: &Path,
+    known: &[WorkUnitKey],
+    repository: &str,
+) -> Result<(WorkUnitKey, LoadedLog<WorkUnitLog>), AppendError> {
+    let u = claim_work_unit(data_folder, known, repository).map_err(AppendError::Claim)?;
+    let cursor = LogCursor::new(work_unit_log_path(data_folder, &u), WorkUnitLog(u.clone()));
+    // The state is `None`, because no event of the new log started the unit
+    // yet. The open made the log, so nothing followed offset 0, and it
+    // reports no truncation.
+    let (log, _) = open_caught_up(cursor, None).map_err(AppendError::Append)?;
+    Ok((u, log))
 }
 
 /// Returns the handles of the unit `u` in `l` where its tasks run, and
@@ -415,10 +452,6 @@ impl RunningLogs {
     /// brings, and returns it once the unit's projection folded it. Fails
     /// with `WorkUnitDamaged`, `Unclaimed`, `WorkUnitFolder`, `Append`, `Read`
     /// or `Stopped`.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no route or command appends an event yet")
-    )]
     pub async fn append_work_unit(
         &self,
         u: &WorkUnitKey,
@@ -433,10 +466,130 @@ impl RunningLogs {
         append(l, write).await
     }
 
+    /// Serves one start of a unit of the repository whose folder is named
+    /// `repository`, for the unit starter: takes the next free number, makes
+    /// the unit's log, starts the unit's two tasks, records the unit's
+    /// first event as `o` describes it, and returns that event. Fails with
+    /// `Claim` where the number cannot be taken, with `Stopped` where the
+    /// server closed, and with `Append` or `Read` as an append does. A
+    /// failure after the claim leaves the claimed folder, which holds no
+    /// unit unless the first event's line reached the disk, as it has after
+    /// `Read`.
+    async fn serve_work_unit_start(
+        &self,
+        repository: String,
+        o: Origin,
+    ) -> Result<RecordedEvent, AppendError> {
+        // We make the unit's folder and log on the disk before its tasks
+        // start, so that the tasks begin with an open log, as the tasks of a
+        // unit that the server's start loaded do.
+        //
+        // 1. We copy the keys of the units that the server knows, under the
+        //    lock. A closed server fails here, before any folder is made.
+        //    The lock is given back before the claim, because no caller
+        //    touches the disk under it. The unit starter serves one start at
+        //    a time, so no other start adds a key meanwhile.
+        // 2. On a blocking thread, we claim the next number after those
+        //    keys and make and open the unit's log.
+        // 3. Under the lock again, we start the unit's two tasks on the open
+        //    log and keep their handles. A server that closed since step 1
+        //    fails here, and the folder stays.
+        // 4. We append the unit's first event through the unit's writer, so
+        //    the event's line is written as every later one is.
+
+        // 1. copy the known keys
+        let known: Vec<WorkUnitKey> = self
+            .locked()
+            .as_ref()
+            .ok_or(AppendError::Stopped)?
+            .work_units
+            .keys()
+            .cloned()
+            .collect();
+
+        // 2. claim the number and open the log
+        let data_folder = self.data_folder.clone();
+        let (u, log) =
+            run_blocking(move || open_new_work_unit(&data_folder, &known, &repository)).await?;
+
+        // 3. start the tasks
+        // The block gives the lock back before the append awaits.
+        {
+            let mut locked = self.locked();
+            let l = locked.as_mut().ok_or(AppendError::Stopped)?;
+            let handle = start_log_tasks(
+                log.open.path().to_path_buf(),
+                WorkUnitLog(u.clone()),
+                LogStart::Loaded(log),
+                &mut l.tasks,
+                &self.panicked,
+            );
+            l.work_units.insert(u.clone(), WorkUnitStatus::Ok(handle));
+        }
+
+        // 4. append the first event
+        self.append_work_unit(&u, WorkUnitStarted {}, o, Vec::new())
+            .await
+    }
+
+    /// Starts a new unit of the repository whose folder is named
+    /// `repository`, with a first event as `o` describes it, and returns
+    /// that event, whose `meta` names the unit. The unit starter serves the
+    /// start, one start at a time, also where this caller leaves. Fails as
+    /// `serve_work_unit_start` does.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no route or command starts a unit yet")
+    )]
+    pub async fn start_work_unit(
+        &self,
+        repository: &str,
+        o: Origin,
+    ) -> Result<RecordedEvent, AppendError> {
+        let (reply, replied) = oneshot::channel();
+        // The message is sent under the lock, where the unit starter's
+        // mailbox lies, and a closed server has none.
+        self.locked()
+            .as_ref()
+            .ok_or(AppendError::Stopped)?
+            .starts
+            .send(StartWorkUnitMessage {
+                repository: repository.to_owned(),
+                origin: o,
+                reply,
+            })
+            .map_err(|_| AppendError::Stopped)?;
+        // A dropped reply means that the unit starter ended before it served
+        // the message, which only a panic of it brings.
+        replied.await.map_err(|_| AppendError::Stopped)?
+    }
+
     /// Takes every handle out of the running logs and returns the set of
     /// every task. Each writer's mailbox closes once no append holds it, and
-    /// a projection's mailbox once its writer ended too.
+    /// a projection's mailbox once its writer ended too. The unit starter's
+    /// mailbox closes at once.
     pub fn close(&self) -> JoinSet<TaskWarnings> {
         self.locked().take().map_or_else(JoinSet::new, |l| l.tasks)
     }
+}
+
+/// Runs the unit starter, the task that starts every unit of the running
+/// logs `logs`. It serves the messages of its mailbox one at a time with
+/// `serve_work_unit_start`, until the mailbox is closed and empty, and
+/// replies to each. It leaves no warning.
+pub async fn run_work_unit_starter(
+    logs: Arc<RunningLogs>,
+    mut starts: mpsc::UnboundedReceiver<StartWorkUnitMessage>,
+    _guard: PanicGuard,
+) -> TaskWarnings {
+    // The task holds the running logs, which hold its mailbox. The close
+    // drops the mailbox, the loop then ends, and the task drops the running
+    // logs.
+    while let Some(m) = starts.recv().await {
+        let started = logs.serve_work_unit_start(m.repository, m.origin).await;
+        // A closed oneshot means the caller left, and the start has done its
+        // work all the same.
+        m.reply.send(started).ok();
+    }
+    TaskWarnings::default()
 }
