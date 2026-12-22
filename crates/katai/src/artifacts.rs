@@ -56,7 +56,8 @@ impl Error for ArtifactError {
 /// at `path`, which holds `bytes`. That is the artifact's latest copy
 /// `latest` where the copy was made from the same bytes, and else a new
 /// copy. `latest` is `None` where the unit's last step did not name the
-/// artifact. Whether the latest copy still lies on the disk is not checked.
+/// artifact. Whether the latest copy still lies on the disk is not checked,
+/// because only a deletion by hand removes it.
 fn choose_artifact_version(
     latest: Option<&FileRef>,
     path: &ArtifactPath,
