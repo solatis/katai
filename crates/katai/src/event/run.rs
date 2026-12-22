@@ -44,8 +44,8 @@ impl From<RunStarted> for Event {
 
 /// A session invoked a step of a run, and the run is at that step from
 /// this event on. The server writes the event before it puts the step's
-/// text together, so the event does not say that a session got the text
-/// or read it (ADR-5).
+/// text together. The event says that the text was given, and not that a
+/// session read it (ADR-5).
 /// A stage declares a key for each value of its run state
 /// (`steps::StateKey`), and the event holds each value as text under the
 /// name of its key. `step` and `run_values` are enough to restore the run
