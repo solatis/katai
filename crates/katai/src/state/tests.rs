@@ -564,11 +564,7 @@ impl DrawnHistory {
     }
 
     /// Returns the events of the history in the log of the unit `u`, and
-    /// the time of the event of each step. The first run starts before every
-    /// step and does not end. The second one starts and ends around the
-    /// steps that `second_run` picks, so that steps of two runs, and steps
-    /// of an ended run, change the same unit. Both runs are of one stage, so
-    /// only the id in a step's event tells them apart.
+    /// the time of the event of each step.
     fn events(&self, u: &WorkUnitKey) -> (Vec<RecordedEvent>, Vec<Timestamp>) {
         let start: Timestamp = "2026-12-08T10:41:07Z".parse().unwrap();
         let mut events: Vec<RecordedEvent> = Vec::new();
@@ -583,9 +579,13 @@ impl DrawnHistory {
             events.push(r.clone());
             r
         };
+        // Both runs are of one stage, so only the id in a step's event tells
+        // them apart.
         let run_started = || {
             Event::from(RunStarted {
                 stage: RUN_STAGES[0].to_owned(),
+                // Only the read of JSON builds a `ResolvedPath`, as the read
+                // of a line does.
                 checkout: serde_json::from_value("/a".into()).unwrap(),
             })
         };
@@ -593,6 +593,9 @@ impl DrawnHistory {
         record(WorkUnitStarted {}.into());
         let first_run = RunId::started_by(&record(run_started())).unwrap();
         let mut second_run = None;
+        // The first run starts before every step and does not end. The second
+        // one starts and ends around the steps that `second_run` picks, so
+        // steps of two runs, and steps of an ended run, change the same unit.
         let opens_at = self.second_run.0.index(self.steps.len());
         let ends_at = opens_at + self.second_run.1.index(self.steps.len() - opens_at);
         let mut times = Vec::new();
@@ -645,7 +648,8 @@ fn timed_statuses<S: Copy>(spans: &Spans<S>, times: &[Timestamp]) -> Vec<TimedSt
 
 /// Draws a history of one or more steps. The brief and the lessons may get
 /// their first status late or, where it starts after the last step, never.
-/// A work item has a listing and the unit an order from the first step on.
+/// From the first step on, each work item has a listing and the unit has an
+/// order.
 fn drawn_history() -> impl Strategy<Value = DrawnHistory> {
     // Most spans have a status, so that a work item often goes through
     // several in a row.
