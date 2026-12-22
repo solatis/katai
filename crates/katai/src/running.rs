@@ -386,7 +386,8 @@ impl RunningLogs {
     /// Starts a new unit of the repository whose folder is named
     /// `repository`, with a first event as `o` describes it, and returns
     /// that event, whose `meta` names the unit. The unit starter serves the
-    /// start, one start at a time, also where this caller leaves. It is the
+    /// start, one start at a time, also where this caller leaves, unless
+    /// the server closes before the start's turn. It is the
     /// one way a unit's tasks start while the server runs, so a later
     /// append finds them, and a restart finds the unit in its log. Fails as
     /// `serve_work_unit_start` does.
