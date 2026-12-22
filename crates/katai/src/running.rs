@@ -250,9 +250,9 @@ impl RunningLogs {
     /// touches the disk under it, and a task that starts under it is closed
     /// with the others.
     fn locked(&self) -> MutexGuard<'_, Option<LogsAndTasks>> {
-        // The code under the lock only reads and changes the maps and
-        // spawns tasks on the runtime that it runs on, and none of that
-        // panics, so a poisoned lock holds handles that are whole.
+        // The code under the lock only reads and changes the maps, sends a
+        // message to the unit starter and spawns tasks on the runtime that
+        // it runs on, and none of that panics, so a poisoned lock holds handles that are whole.
         self.logs.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
