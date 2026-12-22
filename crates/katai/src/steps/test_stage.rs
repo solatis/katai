@@ -50,8 +50,10 @@ pub struct RepoState {
 }
 
 pub const WORK_ITEM: StateKey<Slug> = StateKey::for_run("work-item");
-// The work item that the owner asked the run to begin at. No step reads it,
-// and the transition back to `start` takes it from the session.
+// The work item that the owner asked the run to begin at. No step reads it.
+// The transition back to `start` takes it from the session and requires it,
+// so that a call of `start` without options matches no command of `List`,
+// while `start` itself also takes a call without it.
 pub const BEGIN_AT: StateKey<Slug> = StateKey::for_run("begin-at");
 pub const SELECTION: StateKey<String> = StateKey::for_run("selection");
 // A call reports the choice of its work item for one step, and

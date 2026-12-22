@@ -209,6 +209,7 @@ proptest! {
     fn a_call_of_a_step_answers_that_step(
         (target, _, _) in target().prop_filter("a step", |(t, _, _)| *t != Target::Start),
         work_items in proptest::collection::vec(slug(), 1..4),
+        selection in proptest::option::of(".*"),
         current in any::<proptest::sample::Index>(),
         choices in proptest::collection::vec(proptest::option::of(choice()), 4),
     ) {
@@ -223,8 +224,10 @@ proptest! {
         let mut state = RunState::default();
         state.insert(&WORK_ITEM, current.get(&work_items).clone());
         state.insert(&CHOICES, run_choices);
-        // The answer to a call of a step reads none of the repository state.
-        let repo = RepoState { work_items, selection: None };
+        // The owner's selection is drawn too, because the answer to a call of
+        // a step does not depend on it. Every draw holds a work item, because
+        // the run's work item is one of them.
+        let repo = RepoState { work_items, selection };
         let none = Capabilities::default();
         let cx = Context { repo: &repo, state: &state, capabilities: &none };
         prop_assert_eq!(answer_call(target, &cx).map(Target::Step), Ok(target));
@@ -1014,14 +1017,23 @@ proptest! {
             &call(&[("begin-at", begin_at.as_str())]),
         )
         .expect("a test sends a valid call");
+        // The kept state holds a work item, choices and a step shown last, so
+        // these assertions pin that `call_state` drops it at `start`, and the
+        // others that the test stage derives nothing there, also from the
+        // option that the call names.
         let started = call_state::<TestStage>(Target::Start, &repo, kept.clone(), named);
         prop_assert_eq!(started.get(&WORK_ITEM), None);
         prop_assert_eq!(started.get(&CHOICES), None);
         prop_assert_eq!(started.get(&LAST_SHOWN), None);
         prop_assert_eq!(started.get(&BEGIN_AT), Some(&begin_at));
-        // A call without options sees no value of any key, so a derivation
-        // of any of them at `start` fails the property.
-        let bare = call_state::<TestStage>(Target::Start, &repo, kept, RunState::default());
+        prop_assert_eq!(started.get(&SELECTION), None);
+        prop_assert_eq!(started.get(&CHOICE), None);
+        prop_assert_eq!(started.get(&APPROVED), None);
+        // A call of `start` without options parses, and sees no value of any
+        // key, so a derivation of any of them at `start` fails the property.
+        let empty = parse_call::<TestStage>(Target::Start, &call(&[]))
+            .expect("`start` takes a call without options");
+        let bare = call_state::<TestStage>(Target::Start, &repo, kept, empty);
         prop_assert_eq!(bare.get(&WORK_ITEM), None);
         prop_assert_eq!(bare.get(&BEGIN_AT), None);
         prop_assert_eq!(bare.get(&SELECTION), None);
