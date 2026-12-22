@@ -394,7 +394,8 @@ proptest! {
     }
 }
 
-/// How many steps a drawn history has at most.
+/// How many steps a drawn history has at most. This bound and the next one
+/// are picked and not measured.
 const MAX_HISTORY_STEPS: usize = 12;
 /// How many values a drawn row of spans has at most.
 const MAX_SPANS: usize = 4;
@@ -424,6 +425,8 @@ fn drawn_spans<T: Clone + fmt::Debug + PartialEq>(
     )
         .prop_map(|(first, mut drawn)| {
             drawn.dedup_by(|later, earlier| later.0 == earlier.0);
+            // Each drawn value comes with a number of steps. The scan turns
+            // these numbers into the step that each span starts at.
             drawn
                 .into_iter()
                 .scan(first, |next, (value, steps)| {
@@ -561,11 +564,11 @@ impl DrawnHistory {
     }
 
     /// Returns the events of the history in the log of the unit `u`, and
-    /// the time of the event of each step. The first run
-    /// starts before every step and does not end. The second one starts and
-    /// ends around the steps that `second_run` picks, so that steps of two
-    /// runs, and steps of an ended run, change the same unit. Both runs are
-    /// of one stage, which only the id in a step's event tells apart.
+    /// the time of the event of each step. The first run starts before every
+    /// step and does not end. The second one starts and ends around the
+    /// steps that `second_run` picks, so that steps of two runs, and steps
+    /// of an ended run, change the same unit. Both runs are of one stage, so
+    /// only the id in a step's event tells them apart.
     fn events(&self, u: &WorkUnitKey) -> (Vec<RecordedEvent>, Vec<Timestamp>) {
         let start: Timestamp = "2026-12-08T10:41:07Z".parse().unwrap();
         let mut events: Vec<RecordedEvent> = Vec::new();
