@@ -727,6 +727,9 @@ proptest! {
         second in drawn_work_item(),
         position in any::<prop::sample::Index>(),
     ) {
+        // The check of a list on its own shows which slug the refusal
+        // names, and the check of a line shows that its read refuses such a
+        // list too.
         let slug = repeated.get(items.as_slice()).slug.clone();
         let second = WorkItem { slug: slug.clone(), ..second };
         let at = position.index(items.as_slice().len() + 1);
@@ -735,7 +738,7 @@ proptest! {
         listed.insert(at, second.clone());
         prop_assert_eq!(WorkItems::try_from(listed).unwrap_err().slug, slug);
 
-        let r =RecordedEvent {
+        let r = RecordedEvent {
             event: StepInvoked { work_items: Some(items.clone()), ..step }.into(),
             ..a_work_unit_started(FIRST_ID, None)
         };
@@ -985,7 +988,7 @@ fn lines_of_a_step_invoked() -> Vec<WrittenLine> {
             ),
         ),
         (
-            "a step invoked that leaves the unit without a work item",
+            "a step invoked with an empty list and the later status of the brief and of the lessons",
             StepInvoked {
                 work_items: Some(WorkItems::try_from(Vec::new()).unwrap()),
                 brief_status: Some(BriefStatus::Planned),
