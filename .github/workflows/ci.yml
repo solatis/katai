@@ -1,11 +1,12 @@
 name: ci
 
-# Temporary: the workflow runs for `next`. When the new katai replaces the
-# first one on `main`, the switch of ADR-14, both triggers, the branch of the
-# ruleset `default` and its required checks move to `main`.
+# A pull request is checked whatever its base, so that a pull request
+# stacked on another's branch has its own run before it lands.
+# Temporary: pushes are checked on `next`. When the new katai replaces the
+# first one on `main`, the switch of ADR-14, the push trigger, the branch of
+# the ruleset `default` and its required checks move to `main`.
 on:
   pull_request:
-    branches: [next]
   push:
     branches: [next]
 

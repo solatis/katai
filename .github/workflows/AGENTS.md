@@ -1,6 +1,7 @@
 # .github/workflows/
 
-`ci.yml` checks each pull request to `next` and each push to it:
+`ci.yml` checks each pull request, whatever its base, and each push to
+`next`:
 formatting, lints and tests on Linux, macOS and Windows, and the licences
 and advisories of the dependencies.
 
