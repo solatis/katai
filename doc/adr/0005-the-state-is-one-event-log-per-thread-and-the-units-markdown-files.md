@@ -565,8 +565,8 @@ forgotten at a restart is in the server's memory alone.
   `seeded` or `planned`, and the lessons `waiting` or `recorded`, each
   at the step that the stages document names ([stages.md](../stages.md)).
   A work item has no status before the plan stage reaches the step that
-  writes its plan. The status travels in the event of the step that earns
-  it. Once the stages ask on the web
+  writes its plan. The program writes the status in the event of the step
+  that earns it. Once the stages ask on the web
   ([0010](0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md)),
   it writes `approved` and `reviewed` only
   where, for the unit's run of that stage, the latest message of the review
@@ -836,13 +836,13 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   shows what a session passed for a single call.
 - An event of its own for a work item that joins the unit, which this
   record held. Rejected by the owner (2026-12-22), who picked "The whole
-  list, inside the step's event": a crash between the event of the step and
+  list, inside the step's event". A crash between the event of the step and
   the event of the work item leaves the first without the second.
 - A list of only what changed about the work items. Rejected by the owner
-  with the same pick: dropping a work item and changing the order would each
+  with the same pick. Dropping a work item and changing the order would each
   need a field.
-- A time beside each status in the list. Rejected by the session: the log
-  already has the time of each event, and the two could differ.
+- A time beside each status in the list. Rejected by the session, because
+  the log already has the time of each event, and the two could differ.
 
 ## Consequences
 
