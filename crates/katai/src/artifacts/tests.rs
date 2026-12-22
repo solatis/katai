@@ -40,36 +40,56 @@ fn collection_error(work_unit_folder: &Path) -> ArtifactErrorKind {
 #[test]
 fn an_artifact_that_cannot_be_kept_fails_with_its_path_on_disk() {
     // The rows are examples, because each is one named cause of its own
-    // error. Each has a unit's folder of its own with one artifact.
-    let artifact = |name: OsString| {
-        let tmp = TempDir::new().unwrap();
-        let path = artifacts_folder(tmp.path()).join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, b"text").unwrap();
-        (tmp, path)
-    };
-
-    let (unit, path) = artifact("checks/a:b.md".into());
-    assert_eq!(
-        collection_error(unit.path()),
-        ArtifactErrorKind::InvalidPath(path)
+    // error. A row holds its name, the path of the one artifact of its unit,
+    // whether the artifact loses its permissions, and the expected case.
+    type Row = (
+        &'static str,
+        OsString,
+        bool,
+        fn(PathBuf) -> ArtifactErrorKind,
     );
-
-    // A user whom the rights do not stop, such as root, skips this row.
-    let (unit, path) = artifact("brief.md".into());
-    without_permissions(&path, || {
-        assert_eq!(
-            collection_error(unit.path()),
-            ArtifactErrorKind::Unreadable(path.clone())
-        );
-    });
-
+    let mut rows: Vec<Row> = vec![
+        (
+            "a colon in the name",
+            "checks/a:b.md".into(),
+            false,
+            ArtifactErrorKind::InvalidPath,
+        ),
+        // A user whom the permissions do not stop, such as root, skips this
+        // row.
+        (
+            "no right to read the file",
+            "brief.md".into(),
+            true,
+            ArtifactErrorKind::Unreadable,
+        ),
+    ];
     // macOS refuses to make a file whose name is not UTF-8.
     if cfg!(target_os = "linux") {
-        let (unit, path) = artifact(OsString::from_vec(b"a\xff.md".to_vec()));
-        assert_eq!(
-            collection_error(unit.path()),
-            ArtifactErrorKind::PathNotUtf8(path)
-        );
+        rows.push((
+            "a name that is not UTF-8",
+            OsString::from_vec(b"a\xff.md".to_vec()),
+            false,
+            ArtifactErrorKind::PathNotUtf8,
+        ));
+    }
+
+    for (name, artifact, loses_permissions, expected) in rows {
+        let unit = TempDir::new().unwrap();
+        let path = artifacts_folder(unit.path()).join(artifact);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"text").unwrap();
+        let check = || {
+            assert_eq!(
+                collection_error(unit.path()),
+                expected(path.clone()),
+                "{name}"
+            );
+        };
+        if loses_permissions {
+            without_permissions(&path, check);
+        } else {
+            check();
+        }
     }
 }
