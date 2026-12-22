@@ -22,7 +22,7 @@ use super::{
     step_named,
 };
 use crate::adapter::{Capabilities, Capability};
-use crate::event::tests::drawn_text;
+use crate::event::tests::drawn_value_text;
 
 mod stage_templates;
 
@@ -1699,7 +1699,7 @@ fn drawn_test_stage_values() -> impl Strategy<Value = TestStageValues> {
         prop::option::of(slug()),
         prop::option::of(slug()),
         // A selection is any text.
-        prop::option::of(drawn_text()),
+        prop::option::of(drawn_value_text()),
         prop::option::of(choice()),
         prop::option::of(drawn_per_work_item(choice())),
         prop::option::of(drawn_per_work_item(shown_step())),
@@ -1737,7 +1737,7 @@ fn drawn_test_stage_value() -> impl Strategy<Value = (&'static str, Scope, Strin
     prop_oneof![
         slug().prop_map(|v| ("work-item", Scope::Run, v.to_text())),
         slug().prop_map(|v| ("start-at", Scope::Run, v.to_text())),
-        drawn_text().prop_map(|v| ("selection", Scope::Run, v)),
+        drawn_value_text().prop_map(|v| ("selection", Scope::Run, v)),
         choice().prop_map(|v| ("choice", Scope::Step, v.to_text())),
         drawn_per_work_item(choice()).prop_map(|v| ("choices", Scope::Run, v.to_text())),
         drawn_per_work_item(shown_step()).prop_map(|v| ("last-shown", Scope::Run, v.to_text())),

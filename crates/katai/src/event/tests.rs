@@ -2,7 +2,9 @@
 //! of the log use too.
 
 use super::repository::drawn_repository_seen;
-pub(crate) use super::run::{drawn_run_ended, drawn_run_started, drawn_step_invoked, drawn_text};
+pub(crate) use super::run::{
+    drawn_run_ended, drawn_run_started, drawn_step_invoked, drawn_value_text,
+};
 pub(crate) use super::work_unit::drawn_work_unit_started;
 use super::*;
 use crate::folders::CheckoutPath;

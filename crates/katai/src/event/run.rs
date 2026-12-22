@@ -133,7 +133,7 @@ fn drawn_name() -> impl proptest::strategy::Strategy<Value = String> {
 /// Draws the text of a recorded value: any short text, also an empty one
 /// and one with a comma, `=` or a line feed.
 #[cfg(test)]
-pub fn drawn_text() -> impl proptest::strategy::Strategy<Value = String> {
+pub fn drawn_value_text() -> impl proptest::strategy::Strategy<Value = String> {
     use proptest::prelude::*;
     // `.` draws no line feed, so the second pattern names one.
     prop_oneof![".{0,8}", "[a-z,=\n]{0,8}"]
@@ -143,7 +143,7 @@ pub fn drawn_text() -> impl proptest::strategy::Strategy<Value = String> {
 /// text.
 #[cfg(test)]
 fn drawn_values() -> impl proptest::strategy::Strategy<Value = BTreeMap<String, String>> {
-    proptest::collection::btree_map(drawn_name(), drawn_text(), 0..=3)
+    proptest::collection::btree_map(drawn_name(), drawn_value_text(), 0..=3)
 }
 
 /// Draws a `RunStarted` event.
