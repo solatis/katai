@@ -247,7 +247,10 @@ forgotten at a restart is in the server's memory alone.
   the event's time. The order of the events of one log is the order of
   its lines. Across logs only the time in the id orders, to the
   millisecond. A run is named by the id of the event that started it
-  (owner, 2026-12-11).
+  (owner, 2026-12-11). In the code each kind of id has a type of its own,
+  so a run's id is a `RunId` and no other event's id can stand for a run.
+  The owner's words are "nowhere in the code should an event id be reused
+  for, say, a run id or any type of other id" (owner, 2026-12-22).
 - **A unit's number comes from what is on the disk, and an event, a
   message and a reply have an id.** The server is the only writer of a
   data folder:
