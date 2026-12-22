@@ -327,6 +327,8 @@ proptest! {
         // 3. We apply a second start of the unit, which changes nothing.
         // 4. We ask for the unfinished run of each stage and check the
         //    answer against the expected runs.
+        // 5. We fold the mix without the unit's start, which gives no
+        //    unit.
         let u = work_unit_of_feed(1);
 
         // 1. mix the events
@@ -385,6 +387,7 @@ proptest! {
             }
         }
 
+        // 5. fold the mix without the unit's start
         // A unit that no event started keeps no run, so the same events
         // fold to no unit.
         prop_assert_eq!(mixed.iter().fold(None, WorkUnitLog::apply), None);
