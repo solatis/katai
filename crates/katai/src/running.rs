@@ -39,7 +39,7 @@ use messages::{
     StartWorkUnitMessage, TruncateFailed, Write, WriterChannels, run_blocking,
 };
 use projection::run_projection;
-use writer::{WriterLog, run_writer};
+use writer::run_writer;
 
 #[cfg(test)]
 mod tests;
@@ -95,7 +95,7 @@ fn start_log_tasks<L: Folds>(
     tasks.spawn(run_writer(
         path,
         log,
-        WriterLog::Open(l.open),
+        l.open,
         WriterChannels {
             appends: appends_received,
             synced,

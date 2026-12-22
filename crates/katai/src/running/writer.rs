@@ -14,7 +14,7 @@ use crate::state::Folds;
 
 /// The log of a writer: open, or with a truncation pending after one that
 /// failed.
-pub enum WriterLog<L: Folds> {
+enum WriterLog<L: Folds> {
     Open(OpenLog<L>),
     TruncatePending,
 }
@@ -187,18 +187,19 @@ async fn serve_append<L: Folds>(
     WriterLog::Open(open)
 }
 
-/// Runs the writer task of one log at `path`. It handles the messages of
-/// its mailbox one at a time until the mailbox is closed and empty. Where a
-/// truncation is still pending then, it tries it once more. It then drops
-/// its log and its channels, and ends with the warning of a truncation that
-/// failed again, or with none.
+/// Runs the writer task of the log `log` at `path`, which begins with the
+/// open log `open`. It handles the messages of its mailbox one at a time
+/// until the mailbox is closed and empty. Where a truncation is still
+/// pending then, it tries it once more. It then drops its log and its
+/// channels, and ends with the warning of a truncation that failed again,
+/// or with none.
 pub async fn run_writer<L: Folds>(
     path: PathBuf,
     log: L,
-    file: WriterLog<L>,
+    open: OpenLog<L>,
     mut channels: WriterChannels<L>,
 ) -> Option<TruncateFailed> {
-    let mut file = file;
+    let mut file = WriterLog::Open(open);
     while let Some(m) = channels.appends.recv().await {
         file = serve_append(&path, &log, file, m, &mut channels).await;
     }
