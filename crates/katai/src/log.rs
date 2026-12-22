@@ -2,7 +2,7 @@
 //! the whole lines after an offset, the open of a log for writes, which
 //! truncates the log at the offset it is given, and the append of an event,
 //! which writes the event's files before its line. A load reads a log into
-//! its state, at a start or at a thread's first event. At a load, the
+//! its state, at a start or at a unit's first event. At a load, the
 //! offset that the open is given ends the last line that was read, so the
 //! open truncates an unfinished end, which a crash in the middle of a write
 //! leaves after the last line feed. After a failed write, the log's writer
@@ -24,8 +24,8 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 
 use crate::event::{
-    Agent, Cause, EventId, FilePath, FileRef, Kind, LineError, Log, Meta, RecordedEvent, RootKind,
-    RootLog, Sha256Hex, ThreadKind, ThreadLog,
+    Agent, Cause, EventId, FilePath, FileRef, Kind, LineError, Log, Meta, RecordedEvent, RootLog,
+    RootLogKind, Sha256Hex, UnitLog, UnitLogKind,
 };
 #[cfg(unix)]
 use crate::folders::sync_folder;
@@ -137,7 +137,7 @@ impl Error for LogError {
     }
 }
 
-/// A log that takes events. `L` is `RootLog` or `ThreadLog` and decides
+/// A log that takes events. `L` is `RootLog` or `UnitLog` and decides
 /// which kinds `append` takes. Only `open_log` makes one, and `append`
 /// gives it back only after a line that is on the disk, so a log whose
 /// write failed takes no event until it was opened again at the end of its
@@ -146,7 +146,7 @@ impl Error for LogError {
 pub struct OpenLog<L> {
     path: PathBuf,
     file: File,
-    /// Which log this is, with the thread that each of its lines names.
+    /// Which log this is, with the unit that each of its lines names.
     log: L,
     /// The offset after the last line, which is on the disk.
     end: u64,
@@ -197,7 +197,7 @@ pub struct EventFile {
 /// What the caller knows of an event beside its kind: when it happened,
 /// which session caused it, where one did, the folder that the session
 /// worked in, where one is known, and the event's cause, where it follows
-/// another event. The log adds the thread and katai's version.
+/// another event. The log adds the unit and katai's version.
 #[derive(Debug)]
 pub struct Origin {
     pub at: Timestamp,
@@ -220,7 +220,7 @@ fn split_at_last_line_feed(bytes: &[u8]) -> (&[u8], &[u8]) {
 }
 
 /// Reads each whole line of the log `log` as an event, and checks each
-/// line's thread and kind against `log`. Fails with the number of the first
+/// line's unit and kind against `log`. Fails with the number of the first
 /// line that cannot be read, counted from 1, and why.
 fn read_lines<L: Log>(whole: &[u8], log: &L) -> Result<Vec<RecordedEvent>, (usize, LineError)> {
     // An empty line between two events is a line that cannot be read, as
@@ -389,7 +389,7 @@ pub fn open_log<L: Log>(
     //    after the synced offset. No caller got a success for that event,
     //    so nothing relied on it (ADR-5).
     // 2. We open the file to append, and make it where it was not there.
-    //    `claim_thread_folder` makes a thread's folder when the thread gets
+    //    `claim_unit_folder` makes a unit's folder when the unit gets
     //    its number. The open makes no folder, so for a log whose folder
     //    is missing it fails with `NotOpened`.
 
@@ -423,7 +423,7 @@ fn write_file(folder: &Path, f: EventFile) -> Result<FileRef, LogError> {
     make_folder(folder_of(&path)).map_err(LogError::Folders)?;
     // A file is refused where its path holds anything, so that it replaces
     // neither the log nor the file of an earlier event, which never changes.
-    // Only the server writes a thread's folder, so nothing appears there
+    // Only the server writes a unit's folder, so nothing appears there
     // between the look and the write.
     // The look does not follow a link, because the write would replace a
     // link at the path by a file.
@@ -449,12 +449,12 @@ fn append_line(file: &mut File, line: &[u8]) -> io::Result<()> {
     file.sync_all()
 }
 
-/// Puts together what a line holds under `meta`: the log's thread, what
+/// Puts together what a line holds under `meta`: the log's unit, what
 /// the caller knows of the session and of the cause, and this katai's
 /// version.
 fn meta_of<L: Log>(log: &L, o: Origin) -> Meta {
     Meta {
-        thread: log.thread().cloned(),
+        unit: log.unit().cloned(),
         agent: o.agent,
         folder: o.folder,
         cause: o.cause,
@@ -545,19 +545,19 @@ impl<L: Log> OpenLog<L> {
 
 impl OpenLog<RootLog> {
     /// Records an event of the root log, as `append_event`
-    /// does. Such an event names no file, because files lie in a thread's
-    /// folder. The compiler refuses a kind of a thread's log here.
-    pub fn append(self, k: impl RootKind, o: Origin) -> Result<(Self, RecordedEvent), LogError> {
+    /// does. Such an event names no file, because files lie in a unit's
+    /// folder. The compiler refuses a kind of a unit's log here.
+    pub fn append(self, k: impl RootLogKind, o: Origin) -> Result<(Self, RecordedEvent), LogError> {
         self.append_event(k, o, Vec::new())
     }
 }
 
-impl OpenLog<ThreadLog> {
-    /// Records an event of a thread's log, as `append_event` does. The
+impl OpenLog<UnitLog> {
+    /// Records an event of a unit's log, as `append_event` does. The
     /// compiler refuses a kind of the root log here.
     pub fn append(
         self,
-        k: impl ThreadKind,
+        k: impl UnitLogKind,
         o: Origin,
         files: Vec<EventFile>,
     ) -> Result<(Self, RecordedEvent), LogError> {

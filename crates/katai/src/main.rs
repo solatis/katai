@@ -1,6 +1,6 @@
 // Temporary: some modules below have items that no command uses yet, such
 // as the functions that append an event, change a settings key, claim a
-// thread, resolve a checkout, read the calling session or ask the step
+// unit, resolve a checkout, read the calling session or ask the step
 // engine, and the capabilities of a session. Each such module carries a pair
 // of attributes that allows its dead code. The functions that append to the
 // running logs, and the write that follows a check of the state, carry an
@@ -34,7 +34,7 @@ mod event;
     not(test),
     expect(
         dead_code,
-        reason = "no command changes a file under its lock, claims a thread or resolves a checkout yet"
+        reason = "no command changes a file under its lock, claims a unit or resolves a checkout yet"
     )
 )]
 #[cfg_attr(test, allow(dead_code))]
@@ -63,7 +63,7 @@ mod settings;
     not(test),
     expect(
         dead_code,
-        reason = "no command claims a thread or appends an event to a log yet"
+        reason = "no command claims a unit or appends an event to a log yet"
     )
 )]
 #[cfg_attr(test, allow(dead_code))]

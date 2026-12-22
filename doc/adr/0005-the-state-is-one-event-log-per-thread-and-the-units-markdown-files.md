@@ -120,10 +120,10 @@ forgotten at a restart is in the server's memory alone.
   can take the name of a field that katai adds.
 
   ```
-  {"id":"01a2553e-29b8-7...","at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e...","version":"2.1.345","effort":"medium"},"folder":"/Users/a/feed","katai_version":"0.1.0"},"files":[{"path":"messages/m-01a2553e-2010-7...-plan-review.md","size":2140,"sha256":"9f2c..."}],"data":{"run":"01a2553b-1c40-7...","message":"01a2553e-2010-7...","review":"01a2553e-1a90-7...","title":"The cursor of the feed"}}
-  {"id":"01a25549-5a80-7...","at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"katai_version":"0.1.0"},"files":[{"path":"messages/r-01a25549-5698-7....md","size":412,"sha256":"1b7e..."}],"data":{"reply":"01a25549-5698-7...","message":"01a2553e-2010-7...","decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}]}}
-  {"id":"01a25549-5e68-7...","at":"2026-12-08T10:53:21Z","kind":"reply_delivered","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
-  {"id":"01a25549-6a20-7...","at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
+  {"id":"01a2553e-29b8-7...","at":"2026-12-08T10:41:07Z","kind":"message_posted","v":1,"meta":{"unit":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e...","version":"2.1.345","effort":"medium"},"folder":"/Users/a/feed","katai_version":"0.1.0"},"files":[{"path":"messages/m-01a2553e-2010-7...-plan-review.md","size":2140,"sha256":"9f2c..."}],"data":{"run":"01a2553b-1c40-7...","message":"01a2553e-2010-7...","review":"01a2553e-1a90-7...","title":"The cursor of the feed"}}
+  {"id":"01a25549-5a80-7...","at":"2026-12-08T10:53:20Z","kind":"reply_sent","v":1,"meta":{"unit":{"repository":"feed-518cce","number":41},"katai_version":"0.1.0"},"files":[{"path":"messages/r-01a25549-5698-7....md","size":412,"sha256":"1b7e..."}],"data":{"reply":"01a25549-5698-7...","message":"01a2553e-2010-7...","decision":"approve","answers":[{"item":"cursor","picked":["Opaque token"]}]}}
+  {"id":"01a25549-5e68-7...","at":"2026-12-08T10:53:21Z","kind":"reply_delivered","v":1,"meta":{"unit":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
+  {"id":"01a25549-6a20-7...","at":"2026-12-08T10:53:24Z","kind":"reply_read","v":1,"meta":{"unit":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"9b9e..."},"katai_version":"0.1.0"},"data":{"reply":"01a25549-5698-7..."}}
   ```
 
 - **An event describes itself.** Under `meta`, a line of a unit's log
@@ -178,7 +178,7 @@ forgotten at a restart is in the server's memory alone.
   | the root log           | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                                                            |
 
   The first two kinds that the program has are `repository_seen` and
-  `thread_started` (owner,
+  `unit_started` (owner,
   2026-12-12). A repository seen carries the name of the repository's
   folder, the path of its main checkout and its remote where one is
   known. A unit started carries nothing under `data`, because its
@@ -228,7 +228,7 @@ forgotten at a restart is in the server's memory alone.
 - **A unit's number comes from what is on the disk, and an event, a
   message and a reply have an id.** The server is the only writer of a
   data folder:
-  - A unit's number is the next free folder below `threads/`, from the
+  - A unit's number is the next free folder below `units/`, from the
     number after the highest unit that the state knows, and making that
     folder gives the number. Making a folder that exists fails, so no two
     units share one.
@@ -389,7 +389,7 @@ forgotten at a restart is in the server's memory alone.
   document as it stood, so a document that differs between two such events
   changed after the earlier call.
 - **A unit's folder is its number, for life.** It lies below the folder
-  of its repository, as `<data>/repos/feed-518cce/threads/0041/`, and it
+  of its repository, as `<data>/repos/feed-518cce/units/0041/`, and it
   is made with the unit and never moved or renamed. There is no
   other folder for a unit or for a run. The owner picked the folders by
   repository and the number: "let's go for the number" (owner,
@@ -629,9 +629,9 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   have to be kept in step.
 - The same events as the rows of one table in a database. Rejected by the
   owner's pick: a person and an agent read lines of JSON with any tool.
-- Summaries beside the logs: `thread.json` in each unit's folder, with
-  the unit as it stands, and `threads.jsonl` beside each folder
-  `threads/`, with one line per unit, which the server would write
+- Summaries beside the logs: `unit.json` in each unit's folder, with
+  the unit as it stands, and `units.jsonl` beside each folder
+  `units/`, with one line per unit, which the server would write
   after each event and at each start and never read. The owner had asked
   for "metadata next to the events, I think, for quick inspection" and
   "some overall index of historical threads" (owner, 2026-12-08), and
@@ -648,7 +648,7 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   again, and the read of every log is fast enough. It comes back with a
   start that he finds slow.
 - A folder that carries the unit's name and is renamed when the name
-  comes or changes, as `threads/0041-feed-paging/`. An earlier form of
+  comes or changes, as `units/0041-feed-paging/`. An earlier form of
   this record renamed the folder of a seed's run to the folder of its
   unit. Rejected by the owner after he weighed it: a name comes in the
   middle of a seed, when a session and its subagents hold the folder's
@@ -782,9 +782,10 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
 
 ## Consequences
 
-- The names that the program stores still say thread: the folder
-  `threads/`, the key `thread` of an event's `meta` and the kind
-  `thread_started`, as the examples of this record write them.
+- A data folder that a build before the rename wrote holds `threads/`
+  and the kind `thread_started`, which the program does not read. No
+  release of katai existed then, so no user holds one, and nothing
+  migrates it.
 - A log that names the key `katai` under `meta` does not read, which no
   user meets yet.
 - The folder of a unit holds its whole history: its documents, each

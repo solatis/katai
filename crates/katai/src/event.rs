@@ -14,16 +14,16 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use uuid::{NoContext, Uuid};
 
-use crate::folders::{ResolvedPath, ThreadKey};
+use crate::folders::{ResolvedPath, UnitKey};
 
 mod repository;
-mod thread;
+mod unit;
 
 #[cfg(test)]
 pub(crate) mod tests;
 
 pub use repository::RepositorySeen;
-pub use thread::ThreadStarted;
+pub use unit::UnitStarted;
 
 /// Why a UUID is no id of an event.
 #[derive(Debug)]
@@ -141,10 +141,10 @@ pub struct Cause {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Meta {
-    /// The thread of the log, in every event of a thread's log and in no
+    /// The unit of the log, in every event of a unit's log and in no
     /// event of the root log.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thread: Option<ThreadKey>,
+    pub unit: Option<UnitKey>,
     /// The session that caused the event, where one did. The owner's
     /// reply on the web has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -289,22 +289,22 @@ pub struct FileRef {
     pub sha256: Sha256Hex,
 }
 
-/// Which of the two logs: the root log, or a thread's.
+/// Which of the two logs: the root log, or a unit's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WhichLog {
     Root,
-    Thread,
+    Unit,
 }
 
 /// One of the two logs. A kind of event names the type of the log that it
 /// belongs in, and a log that is open for the next event carries that
-/// type, so the compiler tells the two logs apart. A `ThreadLog` holds
-/// the key of its thread, and a `RootLog` holds nothing.
+/// type, so the compiler tells the two logs apart. A `UnitLog` holds
+/// the key of its unit, and a `RootLog` holds nothing.
 pub trait Log {
     const WHICH: WhichLog;
 
-    /// Returns the thread of this log, or `None` for the root log.
-    fn thread(&self) -> Option<&ThreadKey>;
+    /// Returns the unit of this log, or `None` for the root log.
+    fn unit(&self) -> Option<&UnitKey>;
 }
 
 /// The root log, `<data>/events.jsonl`.
@@ -314,19 +314,19 @@ pub struct RootLog;
 impl Log for RootLog {
     const WHICH: WhichLog = WhichLog::Root;
 
-    fn thread(&self) -> Option<&ThreadKey> {
+    fn unit(&self) -> Option<&UnitKey> {
         None
     }
 }
 
-/// The log of one thread, `events.jsonl` in the thread's folder.
+/// The log of one unit, `events.jsonl` in the unit's folder.
 #[derive(Clone, Debug)]
-pub struct ThreadLog(pub ThreadKey);
+pub struct UnitLog(pub UnitKey);
 
-impl Log for ThreadLog {
-    const WHICH: WhichLog = WhichLog::Thread;
+impl Log for UnitLog {
+    const WHICH: WhichLog = WhichLog::Unit;
 
-    fn thread(&self) -> Option<&ThreadKey> {
+    fn unit(&self) -> Option<&UnitKey> {
         Some(&self.0)
     }
 }
@@ -339,7 +339,7 @@ impl Log for ThreadLog {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     RepositorySeen(RepositorySeen),
-    ThreadStarted(ThreadStarted),
+    UnitStarted(UnitStarted),
 }
 
 /// The version that every kind starts at.
@@ -380,13 +380,13 @@ pub trait Kind: KindVersion + Serialize + Into<Event> {
 
 /// A kind of the root log. Every kind whose `Log` is
 /// `RootLog` is one, so a kind names its log in one place.
-pub trait RootKind: Kind<Log = RootLog> {}
-impl<K: Kind<Log = RootLog>> RootKind for K {}
+pub trait RootLogKind: Kind<Log = RootLog> {}
+impl<K: Kind<Log = RootLog>> RootLogKind for K {}
 
-/// A kind of a thread's log. Every kind whose `Log` is `ThreadLog` is one,
+/// A kind of a unit's log. Every kind whose `Log` is `UnitLog` is one,
 /// so a kind names its log in one place.
-pub trait ThreadKind: Kind<Log = ThreadLog> {}
-impl<K: Kind<Log = ThreadLog>> ThreadKind for K {}
+pub trait UnitLogKind: Kind<Log = UnitLog> {}
+impl<K: Kind<Log = UnitLog>> UnitLogKind for K {}
 
 /// Why a line of a log cannot be read as an event.
 #[derive(Debug)]
@@ -397,10 +397,10 @@ pub enum LineError {
     NotAnEvent {
         source: serde_json::Error,
     },
-    /// The line names another thread than the log's, or a thread in the
-    /// root log, or none in a thread's log.
-    WrongThread {
-        found: Option<ThreadKey>,
+    /// The line names another unit than the log's, or a unit in the
+    /// root log, or none in a unit's log.
+    WrongUnit {
+        found: Option<UnitKey>,
     },
     UnknownKind {
         kind: String,
@@ -422,7 +422,7 @@ pub enum LineError {
         version: u32,
     },
     /// A line of the root log names files, which only a
-    /// thread's event does.
+    /// unit's event does.
     FilesInRootLog,
     /// The object under `data` is not the data of the line's kind at the
     /// line's version.
@@ -437,13 +437,13 @@ impl fmt::Display for LineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotAnEvent { source } => write!(f, "the line is no event: {source}"),
-            Self::WrongThread { found: Some(t) } => write!(
+            Self::WrongUnit { found: Some(t) } => write!(
                 f,
-                "the line names thread {} of {}, which is not the thread of this log",
+                "the line names unit {} of {}, which is not the unit of this log",
                 t.number, t.repository
             ),
-            Self::WrongThread { found: None } => {
-                write!(f, "the line names no thread, and it lies in a thread's log")
+            Self::WrongUnit { found: None } => {
+                write!(f, "the line names no unit, and it lies in a unit's log")
             }
             Self::UnknownKind { kind } => write!(f, "katai does not know the kind `{kind}`"),
             Self::KindInWrongLog { kind } => {
@@ -474,7 +474,7 @@ impl Error for LineError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::NotAnEvent { source } | Self::NotTheKindsData { source, .. } => Some(source),
-            Self::WrongThread { .. }
+            Self::WrongUnit { .. }
             | Self::UnknownKind { .. }
             | Self::KindInWrongLog { .. }
             | Self::NewerVersion { .. }
@@ -552,7 +552,7 @@ impl Event {
         // home.
         match kind {
             RepositorySeen::NAME => read_kind::<RepositorySeen>(which, v, data),
-            ThreadStarted::NAME => read_kind::<ThreadStarted>(which, v, data),
+            UnitStarted::NAME => read_kind::<UnitStarted>(which, v, data),
             // A name outside the list fails, also the name of a kind that a
             // newer katai wrote.
             _ => Err(LineError::UnknownKind {
@@ -656,7 +656,7 @@ impl RecordedEvent {
     pub fn to_line(&self) -> Result<Vec<u8>, serde_json::Error> {
         match &self.event {
             Event::RepositorySeen(k) => line_of(self, k),
-            Event::ThreadStarted(k) => line_of(self, k),
+            Event::UnitStarted(k) => line_of(self, k),
         }
     }
 
@@ -666,18 +666,16 @@ impl RecordedEvent {
     pub fn from_line<L: Log>(bytes: &[u8], log: &L) -> Result<Self, LineError> {
         let l: LineIn =
             serde_json::from_slice(bytes).map_err(|source| LineError::NotAnEvent { source })?;
-        // A line names its own thread under `meta`. It has to be the thread
+        // A line names its own unit under `meta`. It has to be the unit
         // of the log that holds the line, and a line of the root log names
-        // none. So a log that was copied into the folder of another thread
+        // none. So a log that was copied into the folder of another unit
         // is refused.
-        if l.meta.thread.as_ref() != log.thread() {
-            return Err(LineError::WrongThread {
-                found: l.meta.thread,
-            });
+        if l.meta.unit.as_ref() != log.unit() {
+            return Err(LineError::WrongUnit { found: l.meta.unit });
         }
         // The folder of the root log is the whole data folder,
-        // so a file of such an event could lie in a thread's folder, where
-        // it would take the place of a file of that thread's events.
+        // so a file of such an event could lie in a unit's folder, where
+        // it would take the place of a file of that unit's events.
         if L::WHICH == WhichLog::Root && !l.files.is_empty() {
             return Err(LineError::FilesInRootLog);
         }

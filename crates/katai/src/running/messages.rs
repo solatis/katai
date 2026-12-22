@@ -19,7 +19,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
 use crate::event::RecordedEvent;
-use crate::folders::ThreadKey;
+use crate::folders::UnitKey;
 use crate::log::{LogError, OpenLog};
 use crate::state::{Folds, LogTruncation, MissingFileInLog};
 
@@ -35,20 +35,17 @@ pub enum AppendError {
     /// The projection could not read the running log. The next append
     /// makes it try again.
     Read(Arc<LogError>),
-    /// The thread's log could not be read, truncated or opened at the start or
-    /// at its first event, so the thread takes no event while the server
+    /// The unit's log could not be read, truncated or opened at the start or
+    /// at its first event, so the unit takes no event while the server
     /// runs. The error is in the warnings of the start or of the stop.
-    ThreadDamaged { thread: ThreadKey },
-    /// No claim made the thread's folder yet. The claim of a thread's
-    /// number, `claim_thread`, makes its folder, and an append after it
+    UnitDamaged { unit: UnitKey },
+    /// No claim made the unit's folder yet. The claim of a unit's
+    /// number, `claim_unit`, makes its folder, and an append after it
     /// finds the folder.
-    Unclaimed { thread: ThreadKey },
-    /// The look for the thread's folder failed. The next append looks
+    Unclaimed { unit: UnitKey },
+    /// The look for the unit's folder failed. The next append looks
     /// again.
-    ThreadFolder {
-        thread: ThreadKey,
-        source: io::Error,
-    },
+    UnitFolder { unit: UnitKey, source: io::Error },
     /// The server stopped before the append.
     Stopped,
 }
@@ -58,14 +55,14 @@ impl fmt::Display for AppendError {
         match self {
             Self::Append(e) => write!(f, "{e}"),
             Self::Read(e) => write!(f, "cannot read the log after the append: {e}"),
-            Self::ThreadDamaged { thread } => {
-                write!(f, "{thread} is damaged and takes no event")
+            Self::UnitDamaged { unit } => {
+                write!(f, "{unit} is damaged and takes no event")
             }
-            Self::Unclaimed { thread } => {
-                write!(f, "{thread} has no folder, because no claim made it")
+            Self::Unclaimed { unit } => {
+                write!(f, "{unit} has no folder, because no claim made it")
             }
-            Self::ThreadFolder { thread, source } => {
-                write!(f, "cannot look for the folder of {thread}: {source}")
+            Self::UnitFolder { unit, source } => {
+                write!(f, "cannot look for the folder of {unit}: {source}")
             }
             Self::Stopped => write!(f, "the server stopped"),
         }
@@ -77,8 +74,8 @@ impl Error for AppendError {
         match self {
             Self::Append(e) => Some(e),
             Self::Read(e) => Some(e.as_ref()),
-            Self::ThreadFolder { source, .. } => Some(source),
-            Self::ThreadDamaged { .. } | Self::Unclaimed { .. } | Self::Stopped => None,
+            Self::UnitFolder { source, .. } => Some(source),
+            Self::UnitDamaged { .. } | Self::Unclaimed { .. } | Self::Stopped => None,
         }
     }
 }
@@ -86,8 +83,8 @@ impl Error for AppendError {
 /// What a projection publishes after each read: the offset that it folded
 /// the log to, and the error of its last read, where it failed. It holds no
 /// part of the log's state. Each publish replaces the one before, so a read that succeeds
-/// clears the error. A new thread's projection publishes nothing until its
-/// writer has loaded the thread's log and handed it over, and its channel
+/// clears the error. A new unit's projection publishes nothing until its
+/// writer has loaded the unit's log and handed it over, and its channel
 /// holds offset 0 until then.
 #[derive(Clone, Debug)]
 pub struct ProjectionStatus {
@@ -153,9 +150,9 @@ pub struct AppendMessage<L: Folds> {
     pub reply: oneshot::Sender<Result<(RecordedEvent, u64), AppendError>>,
 }
 
-/// What a task of the logs leaves for the user. A new thread's load leaves
+/// What a task of the logs leaves for the user. A new unit's load leaves
 /// what it truncated, each file it found missing, and the error that damaged
-/// the thread. A writer leaves `TruncateFailed` where a failed write left
+/// the unit. A writer leaves `TruncateFailed` where a failed write left
 /// bytes after `synced` in the log at `path`, and the truncation of those
 /// bytes failed at the writer's last message and again at the stop, so the
 /// next start reads them.
@@ -164,7 +161,7 @@ pub enum LogWarning {
     TruncatedAtLoad(LogTruncation),
     MissingAtLoad(MissingFileInLog),
     DamagedAtLoad {
-        thread: ThreadKey,
+        unit: UnitKey,
         error: LogError,
     },
     TruncateFailed {

@@ -8,7 +8,7 @@
 //! append through a query once the projection has folded what is synced. A
 //! request appends through the writer and answers once the projection
 //! folded past its event, so the event reaches the state from the disk
-//! first (ADR-5). A thread's first event starts its two tasks, and its
+//! first (ADR-5). A unit's first event starts its two tasks, and its
 //! writer loads the log as the server's start does. The stop closes every
 //! mailbox. Each writer then ends after the messages before the close, and
 //! each projection once it has read past the writer's last publish.
@@ -24,12 +24,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
-use crate::event::{RecordedEvent, RootKind, RootLog, ThreadKind, ThreadLog};
-use crate::folders::{ThreadKey, thread_folder, thread_log_path};
+use crate::event::{RecordedEvent, RootLog, RootLogKind, UnitLog, UnitLogKind};
+use crate::folders::{UnitKey, unit_folder, unit_log_path};
 use crate::log::{EventFile, OpenLog, Origin};
 use crate::state::{
-    Folds, LoadedLog, LoadedLogs, LogCursor, LogLoad, LogLoadError, ThreadLoad, ThreadStatus,
-    load_thread, open_caught_up,
+    Folds, LoadedLog, LoadedLogs, LogCursor, LogLoad, LogLoadError, UnitLoad, UnitStatus,
+    load_unit, open_caught_up,
 };
 use messages::{
     AppendError, AppendMessage, PanicGuard, ProjectionChannels, ProjectionStatus, QueryMessage,
@@ -51,11 +51,11 @@ struct LogHandle<L: Folds> {
     folded: watch::Receiver<ProjectionStatus>,
 }
 
-/// The handles of the root log and of every thread, and every task, which
+/// The handles of the root log and of every unit, and every task, which
 /// `close` takes out together.
 struct LogsAndTasks {
     root: LogHandle<RootLog>,
-    threads: BTreeMap<ThreadKey, ThreadStatus<LogHandle<ThreadLog>>>,
+    units: BTreeMap<UnitKey, UnitStatus<LogHandle<UnitLog>>>,
     tasks: JoinSet<TaskWarnings>,
 }
 
@@ -69,7 +69,7 @@ pub struct RunningLogs {
 }
 
 /// How a log's tasks begin: with the log as the start loaded it, or with
-/// the loader of a new thread's log, which its writer runs at its first
+/// the loader of a new unit's log, which its writer runs at its first
 /// message.
 enum LogStart<L: Folds> {
     Loaded(LoadedLog<L>),
@@ -166,42 +166,38 @@ pub fn start_running(
         &mut tasks,
         &panicked,
     );
-    let mut threads = BTreeMap::new();
-    for (t, s) in l.threads {
+    let mut units = BTreeMap::new();
+    for (t, s) in l.units {
         let running = match s {
-            ThreadStatus::Ok(log) => ThreadStatus::Ok(start_log_tasks(
+            UnitStatus::Ok(log) => UnitStatus::Ok(start_log_tasks(
                 log.open.path().to_path_buf(),
-                ThreadLog(t.clone()),
+                UnitLog(t.clone()),
                 LogStart::Loaded(log),
                 &mut tasks,
                 &panicked,
             )),
-            ThreadStatus::Damaged(e) => ThreadStatus::Damaged(e),
+            UnitStatus::Damaged(e) => UnitStatus::Damaged(e),
         };
-        threads.insert(t, running);
+        units.insert(t, running);
     }
     let logs = RunningLogs {
         data_folder,
-        logs: Mutex::new(Some(LogsAndTasks {
-            root,
-            threads,
-            tasks,
-        })),
+        logs: Mutex::new(Some(LogsAndTasks { root, units, tasks })),
         panicked,
     };
     (Arc::new(logs), notices)
 }
 
-/// Loads the log of the new thread `t` in `data_folder` through
-/// `load_thread`. Where the folder holds no log, as after a claim, it
+/// Loads the log of the new unit `t` in `data_folder` through
+/// `load_unit`. Where the folder holds no log, as after a claim, it
 /// creates the log and opens it with a cursor at its start.
-fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<LogLoad<ThreadLog>, LogLoadError> {
-    match load_thread(data_folder, t) {
+fn load_new_unit(data_folder: &Path, t: &UnitKey) -> Result<LogLoad<UnitLog>, LogLoadError> {
+    match load_unit(data_folder, t) {
         // A folder without a log was claimed and not yet written, so the
-        // thread's first event creates its log here.
-        ThreadLoad::NoLog => open_caught_up(
-            LogCursor::new(thread_log_path(data_folder, t), ThreadLog(t.clone())),
-            // No event of the new log started the thread yet.
+        // unit's first event creates its log here.
+        UnitLoad::NoLog => open_caught_up(
+            LogCursor::new(unit_log_path(data_folder, t), UnitLog(t.clone())),
+            // No event of the new log started the unit yet.
             None,
         )
         .map(|(log, _)| LogLoad {
@@ -213,22 +209,19 @@ fn load_new_thread(data_folder: &Path, t: &ThreadKey) -> Result<LogLoad<ThreadLo
             error,
             missing: Vec::new(),
         }),
-        ThreadLoad::Loaded(l) => Ok(l),
-        ThreadLoad::Failed(e) => Err(e),
+        UnitLoad::Loaded(l) => Ok(l),
+        UnitLoad::Failed(e) => Err(e),
     }
 }
 
-/// Returns the handles of the thread `t` in `l` where its tasks run, and
-/// `None` where it has none. Fails with `ThreadDamaged` where the start
+/// Returns the handles of the unit `t` in `l` where its tasks run, and
+/// `None` where it has none. Fails with `UnitDamaged` where the start
 /// found it damaged.
-fn handles_of(
-    l: &LogsAndTasks,
-    t: &ThreadKey,
-) -> Result<Option<LogHandle<ThreadLog>>, AppendError> {
-    match l.threads.get(t) {
+fn handles_of(l: &LogsAndTasks, t: &UnitKey) -> Result<Option<LogHandle<UnitLog>>, AppendError> {
+    match l.units.get(t) {
         None => Ok(None),
-        Some(ThreadStatus::Ok(r)) => Ok(Some(r.clone())),
-        Some(ThreadStatus::Damaged(_)) => Err(AppendError::ThreadDamaged { thread: t.clone() }),
+        Some(UnitStatus::Ok(r)) => Ok(Some(r.clone())),
+        Some(UnitStatus::Damaged(_)) => Err(AppendError::UnitDamaged { unit: t.clone() }),
     }
 }
 
@@ -283,7 +276,7 @@ async fn append<L: Folds>(l: LogHandle<L>, w: Write<L>) -> Result<RecordedEvent,
 
 impl RunningLogs {
     /// Returns the data folder that the server serves. The running logs
-    /// keep it to create a new thread's log, and the route of the greeting
+    /// keep it to create a new unit's log, and the route of the greeting
     /// reads it from here, so the server keeps it in one place.
     pub fn data_folder(&self) -> &Path {
         &self.data_folder
@@ -309,80 +302,77 @@ impl RunningLogs {
             .ok_or(AppendError::Stopped)
     }
 
-    /// Returns the handles of the thread `t` where its tasks run, and `None`
+    /// Returns the handles of the unit `t` where its tasks run, and `None`
     /// where no tasks run for it, whether or not a claim made its folder.
-    /// Fails with `ThreadDamaged` where the start found it damaged, and with
+    /// Fails with `UnitDamaged` where the start found it damaged, and with
     /// `Stopped` after the close.
-    fn lookup(&self, t: &ThreadKey) -> Result<Option<LogHandle<ThreadLog>>, AppendError> {
+    fn lookup(&self, t: &UnitKey) -> Result<Option<LogHandle<UnitLog>>, AppendError> {
         let locked = self.locked();
         handles_of(locked.as_ref().ok_or(AppendError::Stopped)?, t)
     }
 
-    /// Starts the two tasks of the thread `t` and returns their handles,
+    /// Starts the two tasks of the unit `t` and returns their handles,
     /// unless another request started them meanwhile. The writer of the
-    /// tasks loads the thread's log at its first message, through
-    /// `load_new_thread`. Fails with `ThreadDamaged` or `Stopped` as `lookup`
+    /// tasks loads the unit's log at its first message, through
+    /// `load_new_unit`. Fails with `UnitDamaged` or `Stopped` as `lookup`
     /// does.
-    fn start_thread_once(&self, t: &ThreadKey) -> Result<LogHandle<ThreadLog>, AppendError> {
+    fn start_unit_once(&self, t: &UnitKey) -> Result<LogHandle<UnitLog>, AppendError> {
         let mut locked = self.locked();
         let l = locked.as_mut().ok_or(AppendError::Stopped)?;
         if let Some(r) = handles_of(l, t)? {
             return Ok(r);
         }
         let (data_folder, key) = (self.data_folder.clone(), t.clone());
-        let load: Loader<ThreadLog> = Box::new(move || load_new_thread(&data_folder, &key));
+        let load: Loader<UnitLog> = Box::new(move || load_new_unit(&data_folder, &key));
         let r = start_log_tasks(
-            thread_log_path(&self.data_folder, t),
-            ThreadLog(t.clone()),
+            unit_log_path(&self.data_folder, t),
+            UnitLog(t.clone()),
             LogStart::Unloaded(load),
             &mut l.tasks,
             &self.panicked,
         );
         // The entry stays where the load fails later. The writer then
-        // refuses every event of the thread with `ThreadDamaged`.
-        l.threads.insert(t.clone(), ThreadStatus::Ok(r.clone()));
+        // refuses every event of the unit with `UnitDamaged`.
+        l.units.insert(t.clone(), UnitStatus::Ok(r.clone()));
         Ok(r)
     }
 
-    /// Returns the handles of the thread `t`, and starts its two tasks
+    /// Returns the handles of the unit `t`, and starts its two tasks
     /// where it has none and the claim of its number made its folder. Fails
-    /// with `ThreadDamaged`, `Unclaimed`, `ThreadFolder` or `Stopped`.
-    async fn find_or_start_thread(
-        &self,
-        t: &ThreadKey,
-    ) -> Result<LogHandle<ThreadLog>, AppendError> {
-        // We start a thread's tasks only where a claim made its folder, and
+    /// with `UnitDamaged`, `Unclaimed`, `UnitFolder` or `Stopped`.
+    async fn find_or_start_unit(&self, t: &UnitKey) -> Result<LogHandle<UnitLog>, AppendError> {
+        // We start a unit's tasks only where a claim made its folder, and
         // only once. Its writer loads the log, so two requests cannot both
         // load it and truncate each other's line.
         //
-        // 1. We look the thread up under the lock. A damaged thread fails,
+        // 1. We look the unit up under the lock. A damaged unit fails,
         //    and a running one is returned.
         // 2. Without the lock, on a blocking thread, we look for the
-        //    thread's folder, and stop where it is missing or the look
+        //    unit's folder, and stop where it is missing or the look
         //    fails.
-        // 3. We start the thread's tasks under the lock, unless another
+        // 3. We start the unit's tasks under the lock, unless another
         //    request started them since step 1.
 
-        // 1. look the thread up
+        // 1. look the unit up
         if let Some(found) = self.lookup(t)? {
             return Ok(found);
         }
 
         // 2. look for its folder
-        let folder = thread_folder(&self.data_folder, t);
+        let folder = unit_folder(&self.data_folder, t);
         match run_blocking(move || folder.try_exists()).await {
             Ok(true) => {}
-            Ok(false) => return Err(AppendError::Unclaimed { thread: t.clone() }),
+            Ok(false) => return Err(AppendError::Unclaimed { unit: t.clone() }),
             Err(source) => {
-                return Err(AppendError::ThreadFolder {
-                    thread: t.clone(),
+                return Err(AppendError::UnitFolder {
+                    unit: t.clone(),
                     source,
                 });
             }
         }
 
         // 3. start its tasks once
-        self.start_thread_once(t)
+        self.start_unit_once(t)
     }
 
     /// Records the event `k` of the root log, as `o` describes it, and
@@ -394,30 +384,30 @@ impl RunningLogs {
     )]
     pub async fn append_root(
         &self,
-        k: impl RootKind + Send + 'static,
+        k: impl RootLogKind + Send + 'static,
         o: Origin,
     ) -> Result<RecordedEvent, AppendError> {
         let write = Write::Unchecked(Box::new(move |open: OpenLog<RootLog>| open.append(k, o)));
         append(self.root()?, write).await
     }
 
-    /// Records the event `k` of the thread `t`, with the files that it
-    /// brings, and returns it once the thread's projection folded it. Fails
-    /// with `ThreadDamaged`, `Unclaimed`, `ThreadFolder`, `Append`, `Read` or
+    /// Records the event `k` of the unit `t`, with the files that it
+    /// brings, and returns it once the unit's projection folded it. Fails
+    /// with `UnitDamaged`, `Unclaimed`, `UnitFolder`, `Append`, `Read` or
     /// `Stopped`.
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "no route or command appends an event yet")
     )]
-    pub async fn append_thread(
+    pub async fn append_unit(
         &self,
-        t: &ThreadKey,
-        k: impl ThreadKind + Send + 'static,
+        t: &UnitKey,
+        k: impl UnitLogKind + Send + 'static,
         o: Origin,
         files: Vec<EventFile>,
     ) -> Result<RecordedEvent, AppendError> {
-        let l = self.find_or_start_thread(t).await?;
-        let write = Write::Unchecked(Box::new(move |open: OpenLog<ThreadLog>| {
+        let l = self.find_or_start_unit(t).await?;
+        let write = Write::Unchecked(Box::new(move |open: OpenLog<UnitLog>| {
             open.append(k, o, files)
         }));
         append(l, write).await

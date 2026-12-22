@@ -4,8 +4,8 @@
 //! on values.
 
 use super::*;
-use crate::event::tests::{copy_fixture, thread_of_feed};
-use crate::folders::{GivenPaths, katai_paths, read_overrides, root_log_path, thread_log_path};
+use crate::event::tests::{copy_fixture, unit_of_feed};
+use crate::folders::{GivenPaths, katai_paths, read_overrides, root_log_path, unit_log_path};
 use crate::settings::settings_of_text;
 use crate::settings::tests::{drawn_host_name, drawn_hosts, drawn_socket_addr};
 use proptest::prelude::*;
@@ -200,33 +200,32 @@ fn put_fixture(name: &str, path: &Path) {
 fn start_gives_one_warning_per_finding_of_the_logs() {
     // One data folder holds one finding of each kind. The table of the
     // kinds of findings is in the test of the state
-    // `a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk`,
+    // `a_start_gives_each_unit_folder_its_state_and_a_second_start_agrees_on_disk`,
     // so this test checks only that each finding gives one line that names
     // its path, and never the wording of the line.
     let (_tmp, f) = a_home(BIND_ANY_PORT);
     let data = f.data_folder();
     // The root log was truncated in the middle of its last line.
     put_fixture("truncated-mid-line.jsonl", &root_log_path(data));
-    // The lines of `missing-file.jsonl` name thread 41, and a log whose
-    // lines name another thread than its folder cannot be read, so it goes
-    // into the folder of thread 41. It names `messages/gone.md`, which is
+    // The lines of `missing-file.jsonl` name unit 41, and a log whose
+    // lines name another unit than its folder cannot be read, so it goes
+    // into the folder of unit 41. It names `messages/gone.md`, which is
     // not there.
-    let (gone, without_log, unreadable) =
-        (thread_of_feed(41), thread_of_feed(42), thread_of_feed(43));
-    put_fixture("missing-file.jsonl", &thread_log_path(data, &gone));
-    // Thread 42's folder holds no log, as a claim and then a crash leave
-    // it, which the start reports as a folder that holds no thread.
-    fs::create_dir_all(thread_folder(data, &without_log)).unwrap();
+    let (gone, without_log, unreadable) = (unit_of_feed(41), unit_of_feed(42), unit_of_feed(43));
+    put_fixture("missing-file.jsonl", &unit_log_path(data, &gone));
+    // Unit 42's folder holds no log, as a claim and then a crash leave
+    // it, which the start reports as a folder that holds no unit.
+    fs::create_dir_all(unit_folder(data, &without_log)).unwrap();
     // The lines of `unreadable-line.jsonl` belong to the root log, so
-    // thread 43 cannot read them whatever its number.
-    put_fixture("unreadable-line.jsonl", &thread_log_path(data, &unreadable));
+    // unit 43 cannot read them whatever its number.
+    put_fixture("unreadable-line.jsonl", &unit_log_path(data, &unreadable));
 
     let s = start(&f).unwrap();
     let paths = [
         root_log_path(data),
-        thread_folder(data, &gone).join("messages").join("gone.md"),
-        thread_folder(data, &without_log),
-        thread_log_path(data, &unreadable),
+        unit_folder(data, &gone).join("messages").join("gone.md"),
+        unit_folder(data, &without_log),
+        unit_log_path(data, &unreadable),
     ];
     assert_eq!(s.warnings.len(), paths.len(), "{:?}", s.warnings);
     for p in paths {
@@ -350,7 +349,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
 
 /// The path of the log that the warnings of `warnings_of_every_kind` name.
 /// It is text in the warnings alone, and no check reads its form.
-const WARNED_LOG: &str = "/data/repos/feed-518cce/threads/00001/events.jsonl";
+const WARNED_LOG: &str = "/data/repos/feed-518cce/units/00001/events.jsonl";
 
 /// Returns the warnings of a task, one of each kind, and the lines that
 /// the start prints for the first three warnings, in their order. The
@@ -381,7 +380,7 @@ fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
             path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         },
     };
-    let t = thread_of_feed(1);
+    let t = unit_of_feed(1);
     let words = vec![
         format_truncation_warning(&truncation),
         missing_warning(&missing),
@@ -391,7 +390,7 @@ fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
         LogWarning::TruncatedAtLoad(truncation),
         LogWarning::MissingAtLoad(missing),
         LogWarning::DamagedAtLoad {
-            thread: t,
+            unit: t,
             error: refused(),
         },
         LogWarning::TruncateFailed {

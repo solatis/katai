@@ -9,7 +9,7 @@ use crate::log::LogError;
 use crate::state::{Folds, LogCursor, catch_up};
 
 /// How a projection task begins: with the cursor and the state that the
-/// start loaded, or waiting for the writer of a new thread to hand them
+/// start loaded, or waiting for the writer of a new unit to hand them
 /// over after its load.
 pub enum ProjectionStart<L: Folds> {
     Loaded {
@@ -52,8 +52,8 @@ pub async fn run_projection<L: Folds>(
         folded,
         guard: _guard,
     } = channels;
-    // A new thread's writer loads the log and hands the cursor and its state
-    // over, so one function loads a thread's log at the start and at run
+    // A new unit's writer loads the log and hands the cursor and its state
+    // over, so one function loads a unit's log at the start and at run
     // time. Until then the mailbox keeps any query.
     let (mut cursor, mut state) = match start {
         ProjectionStart::Loaded { cursor, state } => (cursor, state),

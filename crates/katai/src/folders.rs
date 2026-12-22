@@ -1,6 +1,6 @@
 //! Where katai keeps its files: the data folder and the settings file of
 //! each system or below a home folder, the folder of a repository and of a
-//! thread, the read of a file from an offset to its end and the write that
+//! unit, the read of a file from an offset to its end and the write that
 //! replaces a file whole, the change of a file under a lock, for a file
 //! that another process may change too, and a lock that is taken without
 //! waiting, as the server's.
@@ -61,15 +61,15 @@ pub enum FoldersError {
     },
     /// A folder was made, and the folder that holds it could not be
     /// synced after it, so the new folder stays and may not survive a
-    /// crash. Where the new folder is a thread's, a later call of
-    /// `claim_thread_folder` skips its number.
+    /// crash. Where the new folder is a unit's, a later call of
+    /// `claim_unit_folder` skips its number.
     FolderNotSynced {
         path: PathBuf,
         source: io::Error,
     },
     /// Every number from the one asked for up to `u32::MAX` has a folder.
-    NoThreadNumberLeft {
-        threads: PathBuf,
+    NoUnitNumberLeft {
+        units: PathBuf,
     },
     Write {
         path: PathBuf,
@@ -126,8 +126,8 @@ impl fmt::Display for FoldersError {
                 "made the folder {} and cannot sync its parent folder: {source}",
                 path.display()
             ),
-            Self::NoThreadNumberLeft { threads } => {
-                write!(f, "no thread number is left in {}", threads.display())
+            Self::NoUnitNumberLeft { units } => {
+                write!(f, "no unit number is left in {}", units.display())
             }
             Self::Write { path, source } => {
                 write!(f, "cannot write {}: {source}", path.display())
@@ -155,7 +155,7 @@ impl Error for FoldersError {
             Self::NoUserHomeFolder
             | Self::SettingsInsideData { .. }
             | Self::PathNotUtf8 { .. }
-            | Self::NoThreadNumberLeft { .. } => None,
+            | Self::NoUnitNumberLeft { .. } => None,
         }
     }
 }
@@ -398,53 +398,53 @@ pub fn repository_folder_name(c: &CheckoutPath) -> String {
     format!("{name}-{:02x}{:02x}{:02x}", d[0], d[1], d[2])
 }
 
-/// Names a thread's folder by its number in at least four digits, as `0041`.
-pub fn thread_folder_name(n: u32) -> String {
+/// Names a unit's folder by its number in at least four digits, as `0041`.
+pub fn unit_folder_name(n: u32) -> String {
     // Four digits make the names sort as their numbers below 10000, so a
-    // person who lists `threads/` sees the threads in order. No code reads
-    // that order, and from thread 10000 on a name has five digits and sorts
+    // person who lists `units/` sees the units in order. No code reads
+    // that order, and from unit 10000 on a name has five digits and sorts
     // apart in a plain listing.
     format!("{n:04}")
 }
 
-/// Names one thread: the name of its repository's folder in the data
+/// Names one unit: the name of its repository's folder in the data
 /// folder, as `feed-518cce`, and its number in that repository. A line of
-/// a thread's log holds one (ADR-5). The repository's name is taken as it
+/// a unit's log holds one (ADR-5). The repository's name is taken as it
 /// is given or read, and is not checked.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ThreadKey {
+pub struct UnitKey {
     pub repository: String,
     pub number: u32,
 }
 
-impl fmt::Display for ThreadKey {
+impl fmt::Display for UnitKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "thread {} of {}", self.number, self.repository)
+        write!(f, "unit {} of {}", self.number, self.repository)
     }
 }
 
 /// The name of the folder of all repositories in the data folder (ADR-5).
 const REPOSITORIES_FOLDER: &str = "repos";
-/// The name of the folder of all threads in a repository's folder (ADR-5).
-const THREADS_FOLDER: &str = "threads";
+/// The name of the folder of all units in a repository's folder (ADR-5).
+const UNITS_FOLDER: &str = "units";
 
-/// Returns the folder that holds the threads of the repository whose
-/// folder is named `repository`, as `repos/feed-518cce/threads/`.
-pub fn threads_folder(data_folder: &Path, repository: &str) -> PathBuf {
+/// Returns the folder that holds the units of the repository whose
+/// folder is named `repository`, as `repos/feed-518cce/units/`.
+pub fn units_folder(data_folder: &Path, repository: &str) -> PathBuf {
     data_folder
         .join(REPOSITORIES_FOLDER)
         .join(repository)
-        .join(THREADS_FOLDER)
+        .join(UNITS_FOLDER)
 }
 
-/// Returns the folder of the thread `t`, as
-/// `repos/feed-518cce/threads/0041/`.
-pub fn thread_folder(data_folder: &Path, t: &ThreadKey) -> PathBuf {
-    threads_folder(data_folder, &t.repository).join(thread_folder_name(t.number))
+/// Returns the folder of the unit `t`, as
+/// `repos/feed-518cce/units/0041/`.
+pub fn unit_folder(data_folder: &Path, t: &UnitKey) -> PathBuf {
+    units_folder(data_folder, &t.repository).join(unit_folder_name(t.number))
 }
 
-/// The name of a log's file, in a thread's folder and in the data folder
+/// The name of a log's file, in a unit's folder and in the data folder
 /// (ADR-5).
 const LOG_FILE: &str = "events.jsonl";
 
@@ -482,18 +482,18 @@ pub fn paths_eq_ignore_case(a: &Path, b: &Path) -> bool {
     a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
 }
 
-/// Returns the path of the log of the thread `t`, `events.jsonl` in the
-/// thread's folder.
-pub fn thread_log_path(data_folder: &Path, t: &ThreadKey) -> PathBuf {
-    thread_folder(data_folder, t).join(LOG_FILE)
+/// Returns the path of the log of the unit `t`, `events.jsonl` in the
+/// unit's folder.
+pub fn unit_log_path(data_folder: &Path, t: &UnitKey) -> PathBuf {
+    unit_folder(data_folder, t).join(LOG_FILE)
 }
 
-/// Returns the number of the thread whose folder has the name `name`, or
-/// `None` for a name that is no thread's folder, as `41` or `0041x`.
-fn thread_number_of(name: &str) -> Option<u32> {
-    // Only a name that `thread_folder_name` writes for its number counts,
-    // as `0041`, so that one thread has one folder.
-    name.parse().ok().filter(|n| thread_folder_name(*n) == name)
+/// Returns the number of the unit whose folder has the name `name`, or
+/// `None` for a name that is no unit's folder, as `41` or `0041x`.
+fn unit_number_of(name: &str) -> Option<u32> {
+    // Only a name that `unit_folder_name` writes for its number counts,
+    // as `0041`, so that one unit has one folder.
+    name.parse().ok().filter(|n| unit_folder_name(*n) == name)
 }
 
 /// Lists the names of the folders that `folder` holds, or returns `None`
@@ -523,7 +523,7 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
             // no folder.
             Err(e) if e.kind() == io::ErrorKind::NotFound => false,
             // The listing fails where the disk cannot say what an entry
-            // is, so that no thread goes missing without a word.
+            // is, so that no unit goes missing without a word.
             Err(source) => return Err(unreadable(&path, source)),
         };
         // An entry whose name is not UTF-8 is passed over, because katai
@@ -535,40 +535,40 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
     Ok(Some(names))
 }
 
-/// Lists every thread whose folder the data folder holds, in the order of
-/// the repositories' names and the threads' numbers. A data folder
-/// without `repos/` and a repository without `threads/` have none. Fails
+/// Lists every unit whose folder the data folder holds, in the order of
+/// the repositories' names and the units' numbers. A data folder
+/// without `repos/` and a repository without `units/` have none. Fails
 /// with `Unreadable` where a folder is there and cannot be listed.
-pub fn list_threads(data_folder: &Path) -> Result<Vec<ThreadKey>, FoldersError> {
-    // A data folder without `repos/` has no thread yet, which is how a
+pub fn list_units(data_folder: &Path) -> Result<Vec<UnitKey>, FoldersError> {
+    // A data folder without `repos/` has no unit yet, which is how a
     // first start finds it. Only a folder in `repos/` is a repository, so
     // a file that a file browser leaves there, such as `.DS_Store`, is
     // passed over.
     let repositories = subfolder_names(&data_folder.join(REPOSITORIES_FOLDER))?.unwrap_or_default();
-    let mut threads = Vec::new();
+    let mut units = Vec::new();
     for repository in repositories {
-        // A repository has no `threads/` until its first thread is
+        // A repository has no `units/` until its first unit is
         // claimed, so only a missing one counts as none. Anything else
-        // that cannot be listed fails the listing, because the threads
+        // that cannot be listed fails the listing, because the units
         // behind it could not be shown.
-        let names = subfolder_names(&threads_folder(data_folder, &repository))?.unwrap_or_default();
-        // Only a folder whose name `thread_number_of` takes is a thread's,
+        let names = subfolder_names(&units_folder(data_folder, &repository))?.unwrap_or_default();
+        // Only a folder whose name `unit_number_of` takes is a unit's,
         // so a file and any other folder are passed over.
-        threads.extend(
+        units.extend(
             names
                 .iter()
-                .filter_map(|n| thread_number_of(n))
-                .map(|number| ThreadKey {
+                .filter_map(|n| unit_number_of(n))
+                .map(|number| UnitKey {
                     repository: repository.clone(),
                     number,
                 }),
         );
     }
     // The system lists a folder in any order, and a caller gets one order
-    // at every call. The threads sort by their numbers and not by their
-    // names, which differ from thread 10000 on.
-    threads.sort();
-    Ok(threads)
+    // at every call. The units sort by their numbers and not by their
+    // names, which differ from unit 10000 on.
+    units.sort();
+    Ok(units)
 }
 
 /// Syncs a folder's entries to the disk, so that a file renamed into it,
@@ -635,32 +635,32 @@ pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
     Ok(())
 }
 
-/// Takes the first free thread number from `from` on, by making its folder
-/// below `threads`, which it makes first where it is missing, and returns
+/// Takes the first free unit number from `from` on, by making its folder
+/// below `units`, which it makes first where it is missing, and returns
 /// the number and the folder. A caller passes the number after the highest
 /// it knows (ADR-5). A folder can still exist from that number on, where an
 /// earlier claim made it and the caller did not learn of it, as after a
 /// crash, so the claim steps past each folder that exists.
 ///
-/// Fails with `FolderNotMade` where `threads` or the thread's folder
+/// Fails with `FolderNotMade` where `units` or the unit's folder
 /// cannot be made, other than because the folder exists. Fails with
-/// `NoThreadNumberLeft` where every number from `from` on is taken. Fails
+/// `NoUnitNumberLeft` where every number from `from` on is taken. Fails
 /// with `FolderNotSynced` where a folder that holds a new one cannot be
 /// synced after it.
-pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), FoldersError> {
-    // The first thread of a repository finds no `threads/` and no folder
-    // of the repository. The thread's first event rests on both, so they
+pub fn claim_unit_folder(units: &Path, from: u32) -> Result<(u32, PathBuf), FoldersError> {
+    // The first unit of a repository finds no `units/` and no folder
+    // of the repository. The unit's first event rests on both, so they
     // must survive a crash with it.
-    make_folder(threads)?;
+    make_folder(units)?;
     let mut n = from;
     loop {
-        let folder = threads.join(thread_folder_name(n));
+        let folder = units.join(unit_folder_name(n));
         match fs::create_dir(&folder) {
             Ok(()) => {
-                // An event that names the thread is written after this, and
+                // An event that names the unit is written after this, and
                 // the folder must survive a crash with it.
                 #[cfg(unix)]
-                sync_folder(threads).map_err(not_synced(&folder))?;
+                sync_folder(units).map_err(not_synced(&folder))?;
                 return Ok((n, folder));
             }
             // A folder that exists means its number is taken. `create_dir`
@@ -669,8 +669,8 @@ pub fn claim_thread_folder(threads: &Path, from: u32) -> Result<(u32, PathBuf), 
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 n = n
                     .checked_add(1)
-                    .ok_or_else(|| FoldersError::NoThreadNumberLeft {
-                        threads: threads.to_path_buf(),
+                    .ok_or_else(|| FoldersError::NoUnitNumberLeft {
+                        units: units.to_path_buf(),
                     })?;
             }
             Err(source) => return Err(not_made(&folder)(source)),

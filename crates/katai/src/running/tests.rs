@@ -6,21 +6,20 @@ use super::*;
 // The tests that take the rights of a file or a folder run on Unix alone,
 // and so do the helpers and names that only they use.
 #[cfg(unix)]
-use crate::event::tests::{copy_fixture, thread_of_feed};
-use crate::event::{Event, FilePath, FileRef, RepositorySeen, Sha256Hex, ThreadStarted};
+use crate::event::tests::{copy_fixture, unit_of_feed};
+use crate::event::{Event, FilePath, FileRef, RepositorySeen, Sha256Hex, UnitStarted};
 use crate::folders::root_log_path;
 #[cfg(unix)]
-use crate::folders::threads_folder;
+use crate::folders::units_folder;
 #[cfg(unix)]
 use crate::log::LogError;
 #[cfg(unix)]
 use crate::state::tests::a_changed_line;
 use crate::state::tests::{
-    CASES_ON_DISK, HALF_A_LINE, MAX_PICKS, MAX_THREADS, a_thread_started, drawn_repository_streams,
-    drawn_thread_streams, interleaved, origin_of, repositories_of, started_ids, threads_of,
-    write_log,
+    CASES_ON_DISK, HALF_A_LINE, MAX_PICKS, MAX_UNITS, a_unit_started, drawn_repository_streams,
+    drawn_unit_streams, interleaved, origin_of, repositories_of, started_ids, units_of, write_log,
 };
-use crate::state::{Repository, RootQuery, ThreadQuery, claim_thread, load_logs};
+use crate::state::{Repository, RootQuery, UnitQuery, claim_unit, load_logs};
 use messages::{LogWarning, Panicked, join_all_tasks, query};
 use proptest::prelude::*;
 use proptest::sample::Index;
@@ -55,14 +54,11 @@ fn seen(name: &str) -> RepositorySeen {
     serde_json::from_value(serde_json::json!({ "repository": name, "checkout": "/src/a" })).unwrap()
 }
 
-/// Returns the mailbox of the projection of the running thread `t`.
-fn thread_queries(
-    logs: &RunningLogs,
-    t: &ThreadKey,
-) -> mpsc::UnboundedSender<QueryMessage<ThreadLog>> {
+/// Returns the mailbox of the projection of the running unit `t`.
+fn unit_queries(logs: &RunningLogs, t: &UnitKey) -> mpsc::UnboundedSender<QueryMessage<UnitLog>> {
     match logs.lookup(t) {
         Ok(Some(r)) => r.queries,
-        _ => panic!("thread {t:?} runs no tasks"),
+        _ => panic!("unit {t:?} runs no tasks"),
     }
 }
 
@@ -104,17 +100,17 @@ fn check_root(
     Ok(())
 }
 
-/// Checks that the projection of each thread of `streams` answers the id of
+/// Checks that the projection of each unit of `streams` answers the id of
 /// the stream's first event.
-fn check_threads(
+fn check_units(
     rt: &Runtime,
     logs: &RunningLogs,
-    streams: &[(ThreadKey, Vec<RecordedEvent>)],
+    streams: &[(UnitKey, Vec<RecordedEvent>)],
 ) -> Result<(), TestCaseError> {
     for (t, stream) in streams {
         if let Some(first) = stream.first() {
             let answer = rt
-                .block_on(query(&thread_queries(logs, t), ThreadQuery::Started))
+                .block_on(query(&unit_queries(logs, t), UnitQuery::Started))
                 .unwrap();
             prop_assert_eq!(answer.map(|s| s.started), Some(first.id));
         }
@@ -128,13 +124,13 @@ proptest! {
     #[test]
     fn appends_land_in_their_logs_state_and_a_close_handles_every_message_on_disk(
         repositories in drawn_repository_streams(),
-        // Each thread's log has up to two threads started. The fold keeps
+        // Each unit's log has up to two units started. The fold keeps
         // the first, so the second changes nothing, and it lands on the
         // disk before the start or through an append, as the split draws.
-        threads in drawn_thread_streams(2),
+        units in drawn_unit_streams(2),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
-        // One index for the root log and one for each thread, at most.
-        splits in prop::collection::vec(any::<Index>(), 1..=MAX_THREADS + 1),
+        // One index for the root log and one for each unit, at most.
+        splits in prop::collection::vec(any::<Index>(), 1..=MAX_UNITS + 1),
     ) {
         // The drawn events of each log are split into the part on the disk
         // and the part that is appended through the running logs.
@@ -142,8 +138,8 @@ proptest! {
         // 1. It writes the first part of each log, starts the running logs
         //    on them, and queries every projection of a log on the disk.
         // 2. It appends and awaits every event of the appended part but the
-        //    last of each log, and also the first one of each thread whose
-        //    log holds none yet, so that every thread's tasks run.
+        //    last of each log, and also the first one of each unit whose
+        //    log holds none yet, so that every unit's tasks run.
         // 3. It queries every projection again.
         // 4. It sends the last event of each log that has one left, polls
         //    each append once so that its message is sent, drops it, and
@@ -168,13 +164,13 @@ proptest! {
         };
         let (on_disk, to_append) = split(interleaved(repositories.clone(), &picks));
         write_log(&root_log_path(&data), &on_disk, b"");
-        let thread_parts: Vec<_> = threads
+        let unit_parts: Vec<_> = units
             .into_iter()
             .map(|stream| {
-                // A drawn thread stream holds one event at least.
-                let t = stream[0].meta.thread.clone().unwrap();
+                // A drawn unit stream holds one event at least.
+                let t = stream[0].meta.unit.clone().unwrap();
                 let (first, second) = split(stream);
-                write_log(&thread_log_path(&data, &t), &first, b"");
+                write_log(&unit_log_path(&data, &t), &first, b"");
                 (t, first, second)
             })
             .collect();
@@ -184,8 +180,8 @@ proptest! {
         let root_queries = logs.root().unwrap().queries;
         check_root(&rt, &root_queries, &names, &on_disk)?;
         let on_disk_streams: Vec<_> =
-            thread_parts.iter().map(|(t, first, _)| (t.clone(), first.clone())).collect();
-        check_threads(&rt, &logs, &on_disk_streams)?;
+            unit_parts.iter().map(|(t, first, _)| (t.clone(), first.clone())).collect();
+        check_units(&rt, &logs, &on_disk_streams)?;
 
         // 2. append and await
         let mut root_events = on_disk;
@@ -201,9 +197,9 @@ proptest! {
             root_events.push(r.clone());
         }
         let mut streams = Vec::new();
-        let mut last_of_threads = Vec::new();
-        for (t, mut stream, second) in thread_parts {
-            // The first event of a thread whose log holds none starts its
+        let mut last_of_units = Vec::new();
+        for (t, mut stream, second) in unit_parts {
+            // The first event of a unit whose log holds none starts its
             // tasks, so it is awaited also where it is the last.
             let awaited = if stream.is_empty() && second.len() == 1 {
                 1
@@ -211,21 +207,21 @@ proptest! {
                 second.len().saturating_sub(1)
             };
             for r in &second[..awaited] {
-                let Event::ThreadStarted(k) = r.event.clone() else {
-                    unreachable!("a thread's log holds only threads started")
+                let Event::UnitStarted(k) = r.event.clone() else {
+                    unreachable!("a unit's log holds only units started")
                 };
                 let recorded = rt
-                    .block_on(logs.append_thread(&t, k, origin_of(r), Vec::new()))
+                    .block_on(logs.append_unit(&t, k, origin_of(r), Vec::new()))
                     .unwrap();
                 stream.push(recorded);
             }
-            last_of_threads.extend(second.get(awaited).map(|r| (t.clone(), r.clone())));
+            last_of_units.extend(second.get(awaited).map(|r| (t.clone(), r.clone())));
             streams.push((t, stream));
         }
 
         // 3. query every projection again
         check_root(&rt, &root_queries, &names, &root_events)?;
-        check_threads(&rt, &logs, &streams)?;
+        check_units(&rt, &logs, &streams)?;
 
         // 4. send the last, drop and close
         // The append's first poll sends its message and then waits for the
@@ -241,13 +237,13 @@ proptest! {
                     () = std::future::ready(()) => {}
                 }
             }
-            for (t, r) in &last_of_threads {
-                let Event::ThreadStarted(k) = r.event.clone() else {
-                    unreachable!("a thread's log holds only threads started")
+            for (t, r) in &last_of_units {
+                let Event::UnitStarted(k) = r.event.clone() else {
+                    unreachable!("a unit's log holds only units started")
                 };
                 tokio::select! {
                     biased;
-                    _ = logs.append_thread(t, k, origin_of(r), Vec::new()) => {}
+                    _ = logs.append_unit(t, k, origin_of(r), Vec::new()) => {}
                     () = std::future::ready(()) => {}
                 }
             }
@@ -267,14 +263,14 @@ proptest! {
         prop_assert!(matches!(after, Err(AppendError::Stopped)), "{after:?}");
 
         // 6. read again and compare
-        // A thread holds the id of its first event. Each thread's first
+        // A unit holds the id of its first event. Each unit's first
         // event lies on the disk or was awaited in step 2, so `streams`
         // holds its id, and the dropped appends, whose ids the test never
         // learns, are none of the first events.
         let (again, _) = load_logs(&data).unwrap();
         prop_assert_eq!(&again.root.state, &repositories_of(&repositories));
         let known: Vec<Vec<RecordedEvent>> = streams.into_iter().map(|(_, s)| s).collect();
-        prop_assert_eq!(started_ids(&again), threads_of(&known));
+        prop_assert_eq!(started_ids(&again), units_of(&known));
     }
 }
 
@@ -308,16 +304,16 @@ fn a_check_reaches_the_write_with_the_state_before_it_on_disk() {
     assert_eq!(line_count(&root_log_path(tmp.path())), 2);
 }
 
-/// Appends to the thread `t` of `logs` an event whose file goes to a path
+/// Appends to the unit `t` of `logs` an event whose file goes to a path
 /// where a file already lies, `messages/taken-<n>.md`, which
 /// `event_file_at_existing_path` puts there, and checks that the append fails there with `FileExists`, before its
 /// line. Each call takes its own `n`, so that no step depends on a file
 /// that an earlier step left.
 #[cfg(unix)]
-fn fail_on_an_existing_path(rt: &Runtime, logs: &RunningLogs, data: &Path, t: &ThreadKey, n: u32) {
-    let failed = rt.block_on(logs.append_thread(
+fn fail_on_an_existing_path(rt: &Runtime, logs: &RunningLogs, data: &Path, t: &UnitKey, n: u32) {
+    let failed = rt.block_on(logs.append_unit(
         t,
-        ThreadStarted {},
+        UnitStarted {},
         an_origin(),
         vec![event_file_at_existing_path(data, t, n)],
     ));
@@ -330,10 +326,10 @@ fn fail_on_an_existing_path(rt: &Runtime, logs: &RunningLogs, data: &Path, t: &T
     );
 }
 
-/// Claims the first thread of the repository `feed-518cce` in `data`,
-/// where no thread is known yet.
-fn claim_first(data: &Path) -> ThreadKey {
-    claim_thread(data, &Vec::new(), "feed-518cce").unwrap()
+/// Claims the first unit of the repository `feed-518cce` in `data`,
+/// where no unit is known yet.
+fn claim_first(data: &Path) -> UnitKey {
+    claim_unit(data, &Vec::new(), "feed-518cce").unwrap()
 }
 
 /// Appends `bytes` to the file at `path`, as a failed write leaves them.
@@ -347,13 +343,13 @@ fn append_bytes(path: &Path, bytes: &[u8]) {
         .unwrap();
 }
 
-/// Puts a file at `messages/taken-<n>.md` of the folder of the thread `t`
+/// Puts a file at `messages/taken-<n>.md` of the folder of the unit `t`
 /// in `data`, and returns a file that an event brings to that path, so
 /// that the event's write fails before its line.
 #[cfg(unix)]
-fn event_file_at_existing_path(data: &Path, t: &ThreadKey, n: u32) -> EventFile {
+fn event_file_at_existing_path(data: &Path, t: &UnitKey, n: u32) -> EventFile {
     let relative_path = format!("messages/taken-{n}.md");
-    let disk_path = thread_folder(data, t).join(&relative_path);
+    let disk_path = unit_folder(data, t).join(&relative_path);
     fs::create_dir_all(disk_path.parent().unwrap()).unwrap();
     fs::write(&disk_path, b"taken").unwrap();
     EventFile {
@@ -370,15 +366,15 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     // the synced offset, the end of the last line that the writer synced,
     // stand for what a failed write leaves (ADR-5). The rights of the log
     // make the truncation fail, as in the start's test
-    // `a_log_that_cannot_be_truncated_damages_its_thread_and_reports_its_missing_files_on_disk`.
+    // `a_log_that_cannot_be_truncated_damages_its_unit_and_reports_its_missing_files_on_disk`.
     //
-    // 1. It claims a thread and appends a thread started, which makes the
-    //    thread's log and loads it.
+    // 1. It claims a unit and appends a unit started, which makes the
+    //    unit's log and loads it.
     // 2. It writes a whole line and half a line after the synced offset,
     //    makes an append fail on an existing path, and checks that the log
     //    holds only the line of step 1 again.
     // 3. It appends, and checks that the new line follows the line of
-    //    step 1 and that the thread holds the id of step 1.
+    //    step 1 and that the unit holds the id of step 1.
     // 4. It writes half a line after the synced offset, lets the log only
     //    be read, and makes an append fail on an existing path, so the
     //    truncation fails.
@@ -396,21 +392,21 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
     let t = claim_first(data);
-    let path = thread_log_path(data, &t);
+    let path = unit_log_path(data, &t);
     let first = rt
-        .block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()))
+        .block_on(logs.append_unit(&t, UnitStarted {}, an_origin(), Vec::new()))
         .unwrap();
     let after_first = fs::read(&path).unwrap();
 
     // 2. leave bytes, fail and check the truncation
-    let whole_line = a_thread_started(&t, Vec::new()).to_line().unwrap();
+    let whole_line = a_unit_started(&t, Vec::new()).to_line().unwrap();
     append_bytes(&path, &[whole_line.as_slice(), HALF_A_LINE].concat());
     fail_on_an_existing_path(&rt, &logs, data, &t, 1);
     assert_eq!(fs::read(&path).unwrap(), after_first);
 
     // 3. append and compare
     let second = rt
-        .block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()))
+        .block_on(logs.append_unit(&t, UnitStarted {}, an_origin(), Vec::new()))
         .unwrap();
     let after_second = fs::read(&path).unwrap();
     assert_eq!(
@@ -418,10 +414,10 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
         [after_first, second.to_line().unwrap()].concat()
     );
     let answer = rt
-        .block_on(query(&thread_queries(&logs, &t), ThreadQuery::Started))
+        .block_on(query(&unit_queries(&logs, &t), UnitQuery::Started))
         .unwrap();
     // The writer truncated the whole line of step 2 before the projection
-    // could read it, so the thread holds the id of step 1.
+    // could read it, so the unit holds the id of step 1.
     assert_eq!(answer.map(|s| s.started), Some(first.id));
 
     // 4. make the truncation fail
@@ -438,7 +434,7 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     fail_on_an_existing_path(&rt, &logs, data, &t, 2);
 
     // 5. append while the truncation still fails
-    let still = rt.block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()));
+    let still = rt.block_on(logs.append_unit(&t, UnitStarted {}, an_origin(), Vec::new()));
     assert!(
         matches!(
             still,
@@ -454,7 +450,7 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     // 6. give the rights back and append
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
     let third = rt
-        .block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()))
+        .block_on(logs.append_unit(&t, UnitStarted {}, an_origin(), Vec::new()))
         .unwrap();
     let after_third = fs::read(&path).unwrap();
     assert_eq!(
@@ -489,10 +485,10 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     // The stop of the server names the offset that each load reached, which
     // no write of the server moved, once a truncation of each log fails.
     //
-    // 1. It writes the log of thread 1 before the start, so the start loads
+    // 1. It writes the log of unit 1 before the start, so the start loads
     //    it, and starts the running logs.
-    // 2. It writes the log of thread 2 into its folder after the start, as
-    //    a claim followed by a crash leaves it. The first event of thread 2
+    // 2. It writes the log of unit 2 into its folder after the start, as
+    //    a claim followed by a crash leaves it. The first event of unit 2
     //    loads that log and fails before its line, so the truncation after
     //    it finds nothing to truncate.
     // 3. For each log, it leaves half a line, lets the log only be read,
@@ -501,28 +497,20 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     // 4. It closes, and checks that the stop names each log at the offset
     //    that its load reached.
 
-    // 1. load thread 1 at the start
+    // 1. load unit 1 at the start
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
-    let (at_start, at_event) = (thread_of_feed(1), thread_of_feed(2));
-    let line_of = |t: &ThreadKey| a_thread_started(t, Vec::new());
-    write_log(
-        &thread_log_path(data, &at_start),
-        &[line_of(&at_start)],
-        b"",
-    );
+    let (at_start, at_event) = (unit_of_feed(1), unit_of_feed(2));
+    let line_of = |t: &UnitKey| a_unit_started(t, Vec::new());
+    write_log(&unit_log_path(data, &at_start), &[line_of(&at_start)], b"");
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
 
-    // 2. load thread 2 at its first event
-    write_log(
-        &thread_log_path(data, &at_event),
-        &[line_of(&at_event)],
-        b"",
-    );
-    let failed = rt.block_on(logs.append_thread(
+    // 2. load unit 2 at its first event
+    write_log(&unit_log_path(data, &at_event), &[line_of(&at_event)], b"");
+    let failed = rt.block_on(logs.append_unit(
         &at_event,
-        ThreadStarted {},
+        UnitStarted {},
         an_origin(),
         vec![event_file_at_existing_path(data, &at_event, 1)],
     ));
@@ -533,7 +521,7 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
     // 3. make the truncation of each log fail
     let mut expected = Vec::new();
     for t in [&at_start, &at_event] {
-        let path = thread_log_path(data, t);
+        let path = unit_log_path(data, t);
         expected.push((path.clone(), fs::metadata(&path).unwrap().len()));
         append_bytes(&path, HALF_A_LINE);
         fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
@@ -542,9 +530,9 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
         if fs::OpenOptions::new().write(true).open(&path).is_ok() {
             return;
         }
-        let failed = rt.block_on(logs.append_thread(
+        let failed = rt.block_on(logs.append_unit(
             t,
-            ThreadStarted {},
+            UnitStarted {},
             an_origin(),
             vec![event_file_at_existing_path(data, t, 2)],
         ));
@@ -617,18 +605,18 @@ fn an_append_whose_read_fails_returns_and_the_next_one_reads_again_on_disk() {
 #[cfg(unix)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum AppendErrorKind {
-    ThreadDamaged,
+    UnitDamaged,
     Unclaimed,
-    ThreadFolder,
+    UnitFolder,
 }
 
 /// Classifies the error that the refused append `r` failed with.
 #[cfg(unix)]
 fn classify_append_error(r: &Result<RecordedEvent, AppendError>) -> Option<AppendErrorKind> {
     match r {
-        Err(AppendError::ThreadDamaged { .. }) => Some(AppendErrorKind::ThreadDamaged),
+        Err(AppendError::UnitDamaged { .. }) => Some(AppendErrorKind::UnitDamaged),
         Err(AppendError::Unclaimed { .. }) => Some(AppendErrorKind::Unclaimed),
-        Err(AppendError::ThreadFolder { .. }) => Some(AppendErrorKind::ThreadFolder),
+        Err(AppendError::UnitFolder { .. }) => Some(AppendErrorKind::UnitFolder),
         _ => None,
     }
 }
@@ -669,16 +657,16 @@ fn a_gone_file() -> FileRef {
 }
 
 /// Puts into a data folder what a row of the table of refused appends
-/// says lies there for the thread it names.
+/// says lies there for the unit it names.
 #[cfg(unix)]
-type Prepare = fn(&Path, &ThreadKey);
+type Prepare = fn(&Path, &UnitKey);
 
-/// Claims the folder of the thread `t` in `data` and writes `bytes` as its
+/// Claims the folder of the unit `t` in `data` and writes `bytes` as its
 /// log.
 #[cfg(unix)]
-fn claimed_with_log(data: &Path, t: &ThreadKey, bytes: &[u8]) {
-    fs::create_dir_all(thread_folder(data, t)).unwrap();
-    fs::write(thread_log_path(data, t), bytes).unwrap();
+fn claimed_with_log(data: &Path, t: &UnitKey, bytes: &[u8]) {
+    fs::create_dir_all(unit_folder(data, t)).unwrap();
+    fs::write(unit_log_path(data, t), bytes).unwrap();
 }
 
 /// One row of the table of refused appends.
@@ -691,13 +679,13 @@ struct AppendErrorRow {
     after: Prepare,
     /// The folder whose rights the appends run without, where one is
     /// named.
-    without_permissions_of: Option<fn(&Path, &ThreadKey) -> PathBuf>,
+    without_permissions_of: Option<fn(&Path, &UnitKey) -> PathBuf>,
     /// Whether the row makes the log read-only. A user whom the rights do
     /// not stop can still write it, and the row is then skipped.
     read_only: bool,
     expected: AppendErrorKind,
     /// How many tasks the close joins: the root log's two, and two more
-    /// where the row's first event started the thread's tasks.
+    /// where the row's first event started the unit's tasks.
     tasks: usize,
     warnings: Vec<LogWarningKind>,
 }
@@ -707,18 +695,18 @@ struct AppendErrorRow {
 fn append_error_rows() -> Vec<AppendErrorRow> {
     let nothing: Prepare = |_, _| {};
     vec![
-        // The start found the thread damaged, so no tasks start for it, and
+        // The start found the unit damaged, so no tasks start for it, and
         // the start's own warning named it.
         AppendErrorRow {
-            name: "a thread that the start found damaged",
+            name: "a unit that the start found damaged",
             before: |data, t| {
-                fs::create_dir_all(thread_folder(data, t)).unwrap();
-                copy_fixture("unknown-kind.jsonl", &thread_log_path(data, t));
+                fs::create_dir_all(unit_folder(data, t)).unwrap();
+                copy_fixture("unknown-kind.jsonl", &unit_log_path(data, t));
             },
             after: nothing,
             without_permissions_of: None,
             read_only: false,
-            expected: AppendErrorKind::ThreadDamaged,
+            expected: AppendErrorKind::UnitDamaged,
             tasks: 2,
             warnings: Vec::new(),
         },
@@ -733,12 +721,12 @@ fn append_error_rows() -> Vec<AppendErrorRow> {
             warnings: Vec::new(),
         },
         AppendErrorRow {
-            name: "a thread in a repository folder without rights",
-            before: |data, t| fs::create_dir_all(thread_folder(data, t)).unwrap(),
+            name: "a unit in a repository folder without rights",
+            before: |data, t| fs::create_dir_all(unit_folder(data, t)).unwrap(),
             after: nothing,
-            without_permissions_of: Some(|data, t| threads_folder(data, &t.repository)),
+            without_permissions_of: Some(|data, t| units_folder(data, &t.repository)),
             read_only: false,
-            expected: AppendErrorKind::ThreadFolder,
+            expected: AppendErrorKind::UnitFolder,
             tasks: 2,
             warnings: Vec::new(),
         },
@@ -746,12 +734,12 @@ fn append_error_rows() -> Vec<AppendErrorRow> {
             name: "a first event whose log holds a line of an unknown kind",
             before: nothing,
             after: |data, t| {
-                let line = a_changed_line(t, "thread_started", "no_such_kind");
+                let line = a_changed_line(t, "unit_started", "no_such_kind");
                 claimed_with_log(data, t, &line);
             },
             without_permissions_of: None,
             read_only: false,
-            expected: AppendErrorKind::ThreadDamaged,
+            expected: AppendErrorKind::UnitDamaged,
             tasks: 4,
             warnings: vec![LogWarningKind::DamagedAtLoad],
         },
@@ -764,31 +752,31 @@ fn append_error_rows() -> Vec<AppendErrorRow> {
             },
             without_permissions_of: None,
             read_only: false,
-            expected: AppendErrorKind::ThreadDamaged,
+            expected: AppendErrorKind::UnitDamaged,
             tasks: 4,
             warnings: vec![LogWarningKind::DamagedAtLoad],
         },
         // The read finds the gone file, and the truncation of the half line
         // fails after it. A truncation that fails at a load damages the
-        // thread, and `TruncateFailed` names only a truncation that a writer
+        // unit, and `TruncateFailed` names only a truncation that a writer
         // still has pending at the stop.
         AppendErrorRow {
             name: "a first event whose log cannot be truncated",
             before: nothing,
             after: |data, t| {
                 use std::os::unix::fs::PermissionsExt;
-                fs::create_dir_all(thread_folder(data, t)).unwrap();
-                let path = thread_log_path(data, t);
+                fs::create_dir_all(unit_folder(data, t)).unwrap();
+                let path = unit_log_path(data, t);
                 write_log(
                     &path,
-                    &[a_thread_started(t, vec![a_gone_file()])],
+                    &[a_unit_started(t, vec![a_gone_file()])],
                     HALF_A_LINE,
                 );
                 fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
             },
             without_permissions_of: None,
             read_only: true,
-            expected: AppendErrorKind::ThreadDamaged,
+            expected: AppendErrorKind::UnitDamaged,
             tasks: 4,
             warnings: vec![LogWarningKind::MissingAtLoad, LogWarningKind::DamagedAtLoad],
         },
@@ -803,8 +791,8 @@ fn each_refused_append_fails_with_its_case_on_disk() {
         let name = row.name;
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
-        let t = thread_of_feed(1);
-        let path = thread_log_path(data, &t);
+        let t = unit_of_feed(1);
+        let path = unit_log_path(data, &t);
         (row.before)(data, &t);
         let rt = Runtime::new().unwrap();
         let (logs, _panicked) = started(&rt, data);
@@ -818,8 +806,7 @@ fn each_refused_append_fails_with_its_case_on_disk() {
         // The second append shows that the refusal stays. The warnings
         // below hold one `DamagedAtLoad` at most, which shows that it
         // starts no second load.
-        let refuse =
-            || rt.block_on(logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()));
+        let refuse = || rt.block_on(logs.append_unit(&t, UnitStarted {}, an_origin(), Vec::new()));
         let both = match row.without_permissions_of {
             None => Some((refuse(), refuse())),
             Some(folder) => {
@@ -863,13 +850,13 @@ fn two_first_events_load_a_log_that_is_already_there_once_on_disk() {
     let rt = Runtime::new().unwrap();
     let (logs, _panicked) = started(&rt, data);
     let t = claim_first(data);
-    let path = thread_log_path(data, &t);
-    let there = a_thread_started(&t, vec![a_gone_file()]);
+    let path = unit_log_path(data, &t);
+    let there = a_unit_started(&t, vec![a_gone_file()]);
     write_log(&path, std::slice::from_ref(&there), HALF_A_LINE);
     let (one, two) = rt.block_on(async {
         tokio::join!(
-            logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new()),
-            logs.append_thread(&t, ThreadStarted {}, an_origin(), Vec::new())
+            logs.append_unit(&t, UnitStarted {}, an_origin(), Vec::new()),
+            logs.append_unit(&t, UnitStarted {}, an_origin(), Vec::new())
         )
     });
     let appended: BTreeSet<_> = [one.unwrap().id, two.unwrap().id].into();
@@ -879,19 +866,15 @@ fn two_first_events_load_a_log_that_is_already_there_once_on_disk() {
     assert_eq!(lines[0], there.to_line().unwrap().as_slice());
     let written: BTreeSet<_> = lines[1..]
         .iter()
-        .map(|l| {
-            RecordedEvent::from_line(l, &ThreadLog(t.clone()))
-                .unwrap()
-                .id
-        })
+        .map(|l| RecordedEvent::from_line(l, &UnitLog(t.clone())).unwrap().id)
         .collect();
     assert_eq!(written, appended);
     let answer = rt
-        .block_on(query(&thread_queries(&logs, &t), ThreadQuery::Started))
+        .block_on(query(&unit_queries(&logs, &t), UnitQuery::Started))
         .unwrap();
     assert_eq!(answer.map(|s| s.started), Some(there.id));
     let tasks = logs.close();
-    // The root log's two tasks and the thread's two.
+    // The root log's two tasks and the unit's two.
     assert_eq!(tasks.len(), 4);
     let (warnings, panics) = rt.block_on(join_all_tasks(tasks));
     assert!(panics.is_empty(), "{panics:?}");

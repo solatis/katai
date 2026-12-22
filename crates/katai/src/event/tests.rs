@@ -2,14 +2,14 @@
 //! of the log use too.
 
 use super::repository::drawn_repository_seen;
-use super::thread::drawn_thread_started;
+use super::unit::drawn_unit_started;
 use super::*;
 use crate::folders::CheckoutPath;
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestRunner;
 
-/// How many files a drawn event of a thread names at most. The bound is
+/// How many files a drawn event of a unit names at most. The bound is
 /// small, so that a case that writes the files to the disk stays fast.
 pub(crate) const MAX_FILES: usize = 3;
 /// How many events `every_kind_of_the_list_is_drawn` draws. `drawn_event`
@@ -29,14 +29,14 @@ const YEAR_9999_S: i64 = 253_370_764_800;
 #[derive(Clone, Debug)]
 pub(crate) enum AnyLog {
     Root(RootLog),
-    Thread(ThreadLog),
+    Unit(UnitLog),
 }
 
 /// Reads a line of whichever log `log` is.
 fn read_line(bytes: &[u8], log: &AnyLog) -> Result<RecordedEvent, LineError> {
     match log {
         AnyLog::Root(l) => RecordedEvent::from_line(bytes, l),
-        AnyLog::Thread(l) => RecordedEvent::from_line(bytes, l),
+        AnyLog::Unit(l) => RecordedEvent::from_line(bytes, l),
     }
 }
 
@@ -62,19 +62,19 @@ pub(crate) fn an_event_id() -> impl Strategy<Value = EventId> {
     a_time().prop_map(EventId::at)
 }
 
-/// Draws a thread's key. The repository's name has the form that the
+/// Draws a unit's key. The repository's name has the form that the
 /// folders code gives a repository's folder, as `feed-518cce`.
-pub(crate) fn a_thread_key() -> impl Strategy<Value = ThreadKey> {
+pub(crate) fn a_unit_key() -> impl Strategy<Value = UnitKey> {
     ("[a-z]{1,8}-[0-9a-f]{6}", any::<u32>())
-        .prop_map(|(repository, number)| ThreadKey { repository, number })
+        .prop_map(|(repository, number)| UnitKey { repository, number })
 }
 
-/// Names the thread `number` of a repository whose folder is named
+/// Names the unit `number` of a repository whose folder is named
 /// `feed-518cce`, which the curated logs of `fixtures/logs/` name. The
 /// name has the form of a repository's folder, and no test depends on its
 /// hex characters.
-pub(crate) fn thread_of_feed(number: u32) -> ThreadKey {
-    ThreadKey {
+pub(crate) fn unit_of_feed(number: u32) -> UnitKey {
+    UnitKey {
         repository: "feed-518cce".to_owned(),
         number,
     }
@@ -128,8 +128,8 @@ pub(crate) fn a_cause() -> impl Strategy<Value = Cause> {
     })
 }
 
-/// Draws what a line holds under `meta`, with `thread` as its thread.
-fn a_meta(thread: Option<ThreadKey>) -> impl Strategy<Value = Meta> {
+/// Draws what a line holds under `meta`, with `unit` as its unit.
+fn a_meta(unit: Option<UnitKey>) -> impl Strategy<Value = Meta> {
     (
         prop::option::of(an_agent()),
         prop::option::of(a_resolved_path()),
@@ -137,7 +137,7 @@ fn a_meta(thread: Option<ThreadKey>) -> impl Strategy<Value = Meta> {
         "[0-9.]{1,8}",
     )
         .prop_map(move |(agent, folder, cause, katai_version)| Meta {
-            thread: thread.clone(),
+            unit: unit.clone(),
             agent,
             folder,
             cause,
@@ -170,28 +170,28 @@ pub(crate) fn drawn_root_event() -> impl Strategy<Value = Event> {
     prop_oneof![drawn_repository_seen().prop_map(Event::from)]
 }
 
-/// Draws an event of a thread's log, with one line per kind as well.
-pub(crate) fn drawn_thread_event() -> impl Strategy<Value = Event> {
-    prop_oneof![drawn_thread_started().prop_map(Event::from)]
+/// Draws an event of a unit's log, with one line per kind as well.
+pub(crate) fn drawn_unit_event() -> impl Strategy<Value = Event> {
+    prop_oneof![drawn_unit_started().prop_map(Event::from)]
 }
 
 pub(crate) fn drawn_event() -> impl Strategy<Value = Event> {
-    prop_oneof![drawn_root_event(), drawn_thread_event()]
+    prop_oneof![drawn_root_event(), drawn_unit_event()]
 }
 
 /// Draws a recorded event of the log `log`, whose kind `event` draws. Only
-/// an event of a thread's log names files.
+/// an event of a unit's log names files.
 pub(crate) fn a_recorded<L: Log, E: Strategy<Value = Event>>(
     log: &L,
     event: E,
 ) -> impl Strategy<Value = RecordedEvent> + use<L, E> {
     let most_files = match L::WHICH {
         WhichLog::Root => 0,
-        WhichLog::Thread => MAX_FILES,
+        WhichLog::Unit => MAX_FILES,
     };
     (
         a_time(),
-        a_meta(log.thread().cloned()),
+        a_meta(log.unit().cloned()),
         prop::collection::vec(a_file_ref(), 0..=most_files),
         event,
     )
@@ -204,15 +204,14 @@ pub(crate) fn a_recorded<L: Log, E: Strategy<Value = Event>>(
         })
 }
 
-/// Draws a log, the root log or the log of a drawn thread, and
+/// Draws a log, the root log or the log of a drawn unit, and
 /// one recorded event of it.
 fn a_log_and_one_recorded() -> impl Strategy<Value = (AnyLog, RecordedEvent)> {
     prop_oneof![
         a_recorded(&RootLog, drawn_root_event()).prop_map(|r| (AnyLog::Root(RootLog), r)),
-        a_thread_key().prop_flat_map(|t| {
-            let log = ThreadLog(t);
-            a_recorded(&log, drawn_thread_event())
-                .prop_map(move |r| (AnyLog::Thread(log.clone()), r))
+        a_unit_key().prop_flat_map(|t| {
+            let log = UnitLog(t);
+            a_recorded(&log, drawn_unit_event()).prop_map(move |r| (AnyLog::Unit(log.clone()), r))
         }),
     ]
 }
@@ -235,14 +234,14 @@ const FIRST_ID: &str = "0193a1e0-7b1c-7000-8000-000000000001";
 const SECOND_ID: &str = "0193a1e0-7b1d-7000-8000-000000000002";
 const THIRD_ID: &str = "0193a1e0-7b1e-7000-8000-000000000003";
 
-/// Builds a thread started of thread 41 of `feed-518cce` with the id `i`
+/// Builds a unit started of unit 41 of `feed-518cce` with the id `i`
 /// and the cause `cause`.
-fn a_thread_started(i: &str, cause: Option<Cause>) -> RecordedEvent {
+fn a_unit_started(i: &str, cause: Option<Cause>) -> RecordedEvent {
     RecordedEvent {
         id: id(i),
         at: "2026-12-08T10:41:07Z".parse().unwrap(),
         meta: Meta {
-            thread: Some(ThreadKey {
+            unit: Some(UnitKey {
                 repository: "feed-518cce".to_owned(),
                 number: 41,
             }),
@@ -252,7 +251,7 @@ fn a_thread_started(i: &str, cause: Option<Cause>) -> RecordedEvent {
             katai_version: "0.0.0".to_owned(),
         },
         files: Vec::new(),
-        event: Event::ThreadStarted(ThreadStarted {}),
+        event: Event::UnitStarted(UnitStarted {}),
     }
 }
 
@@ -261,7 +260,7 @@ fn a_cause_names_the_earlier_event_and_the_first_of_its_chain() {
     let rows = [
         (
             "after an event without a cause",
-            a_thread_started(SECOND_ID, None),
+            a_unit_started(SECOND_ID, None),
             Cause {
                 causation: id(SECOND_ID),
                 correlation: id(SECOND_ID),
@@ -269,7 +268,7 @@ fn a_cause_names_the_earlier_event_and_the_first_of_its_chain() {
         ),
         (
             "after an event with a cause",
-            a_thread_started(
+            a_unit_started(
                 THIRD_ID,
                 Some(Cause {
                     causation: id(SECOND_ID),
@@ -296,7 +295,7 @@ const KINDS: usize = 2;
 fn kind_index(e: &Event) -> usize {
     match e {
         Event::RepositorySeen(_) => 0,
-        Event::ThreadStarted(_) => 1,
+        Event::UnitStarted(_) => 1,
     }
 }
 
@@ -317,7 +316,7 @@ fn every_kind_of_the_list_is_drawn() {
 #[derive(Debug, PartialEq)]
 enum LineErrorKind {
     NotAnEvent,
-    WrongThread,
+    WrongUnit,
     UnknownKind,
     KindInWrongLog,
     NewerVersion,
@@ -329,7 +328,7 @@ enum LineErrorKind {
 fn classify_line_error(e: &LineError) -> LineErrorKind {
     match e {
         LineError::NotAnEvent { .. } => LineErrorKind::NotAnEvent,
-        LineError::WrongThread { .. } => LineErrorKind::WrongThread,
+        LineError::WrongUnit { .. } => LineErrorKind::WrongUnit,
         LineError::UnknownKind { .. } => LineErrorKind::UnknownKind,
         LineError::KindInWrongLog { .. } => LineErrorKind::KindInWrongLog,
         LineError::NewerVersion { .. } => LineErrorKind::NewerVersion,
@@ -342,9 +341,9 @@ fn classify_line_error(e: &LineError) -> LineErrorKind {
 /// A repository seen, as a line of the root log.
 const ROOT_LINE: &str = r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","kind":"repository_seen","v":1,"meta":{"katai_version":"0.0.0"},"data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}}"#;
 
-/// A thread started with every part that a line can have, as a line of the
-/// log of thread 41 of `feed-518cce`.
-const THREAD_LINE: &str = r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","kind":"thread_started","v":1,"meta":{"thread":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"32a20500","effort":"medium"},"cause":{"causation":"0193a1e0-7b1d-7000-8000-000000000002","correlation":"0193a1e0-7b1e-7000-8000-000000000003"},"katai_version":"0.0.0"},"files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"data":{}}"#;
+/// A unit started with every part that a line can have, as a line of the
+/// log of unit 41 of `feed-518cce`.
+const UNIT_LINE: &str = r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","kind":"unit_started","v":1,"meta":{"unit":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"32a20500","effort":"medium"},"cause":{"causation":"0193a1e0-7b1d-7000-8000-000000000002","correlation":"0193a1e0-7b1e-7000-8000-000000000003"},"katai_version":"0.0.0"},"files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"data":{}}"#;
 
 /// Replaces `from`, which `line` holds, by `to`.
 fn changed(line: &str, from: &str, to: &str) -> String {
@@ -356,9 +355,9 @@ fn root() -> AnyLog {
     AnyLog::Root(RootLog)
 }
 
-/// Returns the log of the thread `number` of `feed-518cce`.
-fn thread(number: u32) -> AnyLog {
-    AnyLog::Thread(ThreadLog(ThreadKey {
+/// Returns the log of the unit `number` of `feed-518cce`.
+fn unit(number: u32) -> AnyLog {
+    AnyLog::Unit(UnitLog(UnitKey {
         repository: "feed-518cce".to_owned(),
         number,
     }))
@@ -410,9 +409,9 @@ fn lines_whose_form_is_wrong() -> Vec<UnreadableLine> {
         ),
         (
             "a field of agent that it does not have",
-            thread(41),
+            unit(41),
             changed(
-                THREAD_LINE,
+                UNIT_LINE,
                 r#""effort":"medium""#,
                 r#""effort":"medium","pid":7"#,
             ),
@@ -420,24 +419,24 @@ fn lines_whose_form_is_wrong() -> Vec<UnreadableLine> {
         ),
         (
             "a cause with one of its two ids",
-            thread(41),
+            unit(41),
             changed(
-                THREAD_LINE,
+                UNIT_LINE,
                 r#","correlation":"0193a1e0-7b1e-7000-8000-000000000003""#,
                 "",
             ),
             LineErrorKind::NotAnEvent,
         ),
         (
-            "a field of the thread that it does not have",
-            thread(41),
-            changed(THREAD_LINE, r#""number":41"#, r#""number":41,"title":"a""#),
+            "a field of the unit that it does not have",
+            unit(41),
+            changed(UNIT_LINE, r#""number":41"#, r#""number":41,"title":"a""#),
             LineErrorKind::NotAnEvent,
         ),
         (
             "a field of a file that it does not have",
-            thread(41),
-            changed(THREAD_LINE, r#""size":3"#, r#""size":3,"mode":420"#),
+            unit(41),
+            changed(UNIT_LINE, r#""size":3"#, r#""size":3,"mode":420"#),
             LineErrorKind::NotAnEvent,
         ),
     ]
@@ -453,20 +452,20 @@ fn lines_with_a_wrong_value() -> Vec<UnreadableLine> {
         ),
         (
             "an effort outside the scale",
-            thread(41),
-            changed(THREAD_LINE, r#""effort":"medium""#, r#""effort":"extreme""#),
+            unit(41),
+            changed(UNIT_LINE, r#""effort":"medium""#, r#""effort":"extreme""#),
             LineErrorKind::NotAnEvent,
         ),
         (
             "a file's path with ..",
-            thread(41),
-            changed(THREAD_LINE, "messages/a.md", "../a.md"),
+            unit(41),
+            changed(UNIT_LINE, "messages/a.md", "../a.md"),
             LineErrorKind::NotAnEvent,
         ),
         (
             "a digest in upper case",
-            thread(41),
-            changed(THREAD_LINE, "ba7816bf", "BA7816BF"),
+            unit(41),
+            changed(UNIT_LINE, "ba7816bf", "BA7816BF"),
             LineErrorKind::NotAnEvent,
         ),
     ]
@@ -475,30 +474,30 @@ fn lines_with_a_wrong_value() -> Vec<UnreadableLine> {
 fn lines_of_another_log() -> Vec<UnreadableLine> {
     vec![
         (
-            "a line of thread 41 in the log of thread 42",
-            thread(42),
-            THREAD_LINE.to_owned(),
-            LineErrorKind::WrongThread,
+            "a line of unit 41 in the log of unit 42",
+            unit(42),
+            UNIT_LINE.to_owned(),
+            LineErrorKind::WrongUnit,
         ),
         (
-            "a line that names a thread in the root log",
+            "a line that names a unit in the root log",
             root(),
             changed(
                 ROOT_LINE,
                 r#""meta":{"#,
-                r#""meta":{"thread":{"repository":"feed-518cce","number":41},"#,
+                r#""meta":{"unit":{"repository":"feed-518cce","number":41},"#,
             ),
-            LineErrorKind::WrongThread,
+            LineErrorKind::WrongUnit,
         ),
         (
-            "a line that names no thread in a thread's log",
-            thread(41),
+            "a line that names no unit in a unit's log",
+            unit(41),
             changed(
-                THREAD_LINE,
-                r#""thread":{"repository":"feed-518cce","number":41},"#,
+                UNIT_LINE,
+                r#""unit":{"repository":"feed-518cce","number":41},"#,
                 "",
             ),
-            LineErrorKind::WrongThread,
+            LineErrorKind::WrongUnit,
         ),
         (
             "files in a line of the root log",
@@ -513,21 +512,21 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
         // The data changes with the kind, so that the kind's log is the
         // only thing that is wrong with the line.
         (
-            "a thread started in the root log",
+            "a unit started in the root log",
             root(),
             changed(
                 ROOT_LINE,
                 r#""kind":"repository_seen","v":1,"meta":{"katai_version":"0.0.0"},"data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}"#,
-                r#""kind":"thread_started","v":1,"meta":{"katai_version":"0.0.0"},"data":{}"#,
+                r#""kind":"unit_started","v":1,"meta":{"katai_version":"0.0.0"},"data":{}"#,
             ),
             LineErrorKind::KindInWrongLog,
         ),
         (
-            "a repository seen in a thread's log",
-            thread(41),
+            "a repository seen in a unit's log",
+            unit(41),
             changed(
-                THREAD_LINE,
-                r#""kind":"thread_started""#,
+                UNIT_LINE,
+                r#""kind":"unit_started""#,
                 r#""kind":"repository_seen""#,
             ),
             LineErrorKind::KindInWrongLog,
@@ -557,8 +556,8 @@ fn lines_whose_kind_does_not_read() -> Vec<UnreadableLine> {
         ),
         (
             "a field the kind does not have",
-            thread(41),
-            changed(THREAD_LINE, r#""data":{}"#, r#""data":{"number":41}"#),
+            unit(41),
+            changed(UNIT_LINE, r#""data":{}"#, r#""data":{"number":41}"#),
             LineErrorKind::NotTheKindsData,
         ),
         (
@@ -575,7 +574,7 @@ fn from_line_names_why_a_line_cannot_be_read() {
     // Each row but the first changes one thing of a line that reads, so
     // the two lines have to read as they are.
     read_line(ROOT_LINE.as_bytes(), &root()).unwrap();
-    read_line(THREAD_LINE.as_bytes(), &thread(41)).unwrap();
+    read_line(UNIT_LINE.as_bytes(), &unit(41)).unwrap();
     let rows = [
         lines_whose_form_is_wrong(),
         lines_with_a_wrong_value(),
@@ -693,7 +692,7 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
         id: id(FIRST_ID),
         at: "2026-12-08T10:41:07Z".parse().unwrap(),
         meta: Meta {
-            thread: Some(ThreadKey {
+            unit: Some(UnitKey {
                 repository: "feed-518cce".to_owned(),
                 number: 41,
             }),
@@ -720,14 +719,14 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
             size: 3,
             sha256: Sha256Hex::of(b"abc"),
         }],
-        event: Event::ThreadStarted(ThreadStarted {}),
+        event: Event::UnitStarted(UnitStarted {}),
     };
     // The digest is the published SHA-256 of `abc` (FIPS 180-2, appendix
     // B.1).
     let expected = concat!(
         r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","#,
-        r#""kind":"thread_started","v":1,"#,
-        r#""meta":{"thread":{"repository":"feed-518cce","number":41},"#,
+        r#""kind":"unit_started","v":1,"#,
+        r#""meta":{"unit":{"repository":"feed-518cce","number":41},"#,
         r#""agent":{"name":"claude-code","session":"32a20500","version":"2.1.345","model":"a-model","effort":"xhigh"},"#,
         r#""folder":"/Users/a/feed","#,
         r#""cause":{"causation":"0193a1e0-7b1d-7000-8000-000000000002","correlation":"0193a1e0-7b1e-7000-8000-000000000003"},"#,

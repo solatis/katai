@@ -25,8 +25,8 @@ use tokio::sync::oneshot;
 use url::{Host, Url};
 
 use crate::folders::{
-    FoldersError, HeldLock, KataiPaths, ThreadKey, folder_of, server_record_path, thread_folder,
-    try_lock, write_atomic,
+    FoldersError, HeldLock, KataiPaths, UnitKey, folder_of, server_record_path, try_lock,
+    unit_folder, write_atomic,
 };
 use crate::log::{KATAI_VERSION, LogError};
 use crate::running::messages::{LogWarning, Panicked, TaskWarnings, join_all_tasks};
@@ -35,7 +35,7 @@ use crate::settings::{
     HostName, Settings, SettingsError, SettingsKey, address_of_url, parse_host_name, read_settings,
 };
 use crate::state::{
-    LoadedLogs, LogTruncation, MissingFileInLog, StartReport, StateError, ThreadStatus, load_logs,
+    LoadedLogs, LogTruncation, MissingFileInLog, StartReport, StateError, UnitStatus, load_logs,
 };
 
 #[cfg(test)]
@@ -384,33 +384,33 @@ fn missing_warning(m: &MissingFileInLog) -> String {
     )
 }
 
-/// Returns the warning of the thread `t`, damaged by the error `e`.
-fn damaged_warning(t: &ThreadKey, e: &LogError) -> String {
+/// Returns the warning of the unit `t`, damaged by the error `e`.
+fn damaged_warning(t: &UnitKey, e: &LogError) -> String {
     format!("{t} is damaged and takes no command: {e}")
 }
 
 /// Returns one line for each thing that the read of the logs `l` in
 /// `data_folder` found and that the user should know, from its report `r`
-/// and its damaged threads: each log end that it truncated, each file that
-/// an event names and that is gone, each damaged thread and each thread
-/// folder that holds no thread.
+/// and its damaged units: each log end that it truncated, each file that
+/// an event names and that is gone, each damaged unit and each unit
+/// folder that holds no unit.
 fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<String> {
     let truncations = r.truncations.iter().map(format_truncation_warning);
     let missing = r.missing.iter().map(missing_warning);
-    let damaged = l.threads.iter().filter_map(|(t, s)| match s {
-        ThreadStatus::Damaged(e) => Some(damaged_warning(t, e)),
-        ThreadStatus::Ok(_) => None,
+    let damaged = l.units.iter().filter_map(|(t, s)| match s {
+        UnitStatus::Damaged(e) => Some(damaged_warning(t, e)),
+        UnitStatus::Ok(_) => None,
     });
-    let without_thread = r.folders_without_thread.iter().map(|t| {
+    let without_unit = r.folders_without_unit.iter().map(|t| {
         format!(
-            "the folder {} holds no thread",
-            thread_folder(data_folder, t).display()
+            "the folder {} holds no unit",
+            unit_folder(data_folder, t).display()
         )
     });
     truncations
         .chain(missing)
         .chain(damaged)
-        .chain(without_thread)
+        .chain(without_unit)
         .collect()
 }
 
@@ -435,7 +435,7 @@ pub struct Started {
     /// the logs (ADR-17).
     loaded: LoadedLogs,
     /// The data folder that the server serves, where the running logs
-    /// create a new thread's log and which the greeting names.
+    /// create a new unit's log and which the greeting names.
     data_folder: PathBuf,
     /// The hosts that katai allows, which it built at its start, so
     /// that an edit of the settings file changes them only at the next
@@ -583,7 +583,7 @@ fn task_warning(w: &LogWarning) -> String {
     match w {
         LogWarning::TruncatedAtLoad(t) => format_truncation_warning(t),
         LogWarning::MissingAtLoad(m) => missing_warning(m),
-        LogWarning::DamagedAtLoad { thread, error } => damaged_warning(thread, error),
+        LogWarning::DamagedAtLoad { unit, error } => damaged_warning(unit, error),
         LogWarning::TruncateFailed {
             path,
             synced,

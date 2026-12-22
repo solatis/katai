@@ -4,10 +4,10 @@
 
 use super::*;
 use crate::event::tests::{
-    a_recorded, a_thread_key, drawn_root_event, drawn_thread_event, thread_of_feed,
+    a_recorded, a_unit_key, drawn_root_event, drawn_unit_event, unit_of_feed,
 };
-use crate::event::{FilePath, FileRef, Meta, Sha256Hex, ThreadStarted};
-use crate::folders::thread_folder;
+use crate::event::{FilePath, FileRef, Meta, Sha256Hex, UnitStarted};
+use crate::folders::unit_folder;
 use crate::log::Origin;
 use proptest::prelude::*;
 use proptest::sample::Index;
@@ -22,17 +22,17 @@ const MAX_REPOSITORIES: usize = 4;
 /// How many times a drawn repository is seen at most. The last time
 /// counts.
 const MAX_SEEN: usize = 3;
-/// How many threads a drawn state has at most.
-pub(crate) const MAX_THREADS: usize = 6;
+/// How many units a drawn state has at most.
+pub(crate) const MAX_UNITS: usize = 6;
 /// How many positions the drawn order of the events has at most. An order
 /// with fewer positions than events is used again from its start.
 pub(crate) const MAX_PICKS: usize = 32;
 /// How many cases a property on real files runs, fewer than the default
 /// of 256, because each case writes and syncs files.
 pub(crate) const CASES_ON_DISK: u32 = 32;
-/// A drawn thread number stays below this, which leaves room for the next
+/// A drawn unit number stays below this, which leaves room for the next
 /// number.
-const MAX_THREAD_NUMBER: u32 = 1_000_000;
+const MAX_UNIT_NUMBER: u32 = 1_000_000;
 /// The start of a line that a crash interrupted.
 pub(crate) const HALF_A_LINE: &[u8] = b"{\"id\":\"01a2553e-29b8";
 
@@ -44,7 +44,7 @@ fn a_repository_seen_of(name: String) -> impl Strategy<Value = RecordedEvent> {
         // events of one stream have to name one repository.
         match &mut r.event {
             Event::RepositorySeen(seen) => seen.repository.clone_from(&name),
-            Event::ThreadStarted(_) => unreachable!("a root event is no thread started"),
+            Event::UnitStarted(_) => unreachable!("a root event is no unit started"),
         }
         r
     })
@@ -63,24 +63,24 @@ pub(crate) fn drawn_repository_streams() -> impl Strategy<Value = Vec<Vec<Record
     )
 }
 
-/// Draws a thread started of the thread `t` that names no file, so that a
+/// Draws a unit started of the unit `t` that names no file, so that a
 /// start finds no file missing.
-fn a_thread_started_of(t: ThreadKey) -> impl Strategy<Value = RecordedEvent> {
-    a_recorded(&ThreadLog(t), drawn_thread_event()).prop_map(|mut r| {
+fn a_unit_started_of(t: UnitKey) -> impl Strategy<Value = RecordedEvent> {
+    a_recorded(&UnitLog(t), drawn_unit_event()).prop_map(|mut r| {
         r.files.clear();
         r
     })
 }
 
-/// Draws the events of a few threads, one stream per thread: a thread
-/// started, and for some threads more of them after it, up to
+/// Draws the events of a few units, one stream per unit: a unit
+/// started, and for some units more of them after it, up to
 /// `most_started` in all.
-pub(crate) fn drawn_thread_streams(
+pub(crate) fn drawn_unit_streams(
     most_started: usize,
 ) -> impl Strategy<Value = Vec<Vec<RecordedEvent>>> {
-    prop::collection::btree_set(a_thread_key(), 0..=MAX_THREADS).prop_flat_map(move |keys| {
+    prop::collection::btree_set(a_unit_key(), 0..=MAX_UNITS).prop_flat_map(move |keys| {
         keys.into_iter()
-            .map(|k| prop::collection::vec(a_thread_started_of(k), 1..=most_started))
+            .map(|k| prop::collection::vec(a_unit_started_of(k), 1..=most_started))
             .collect::<Vec<_>>()
     })
 }
@@ -116,33 +116,33 @@ pub(crate) fn repositories_of(streams: &[Vec<RecordedEvent>]) -> Repositories {
                     remote: r.remote.clone(),
                 },
             )),
-            Event::ThreadStarted(_) => None,
+            Event::UnitStarted(_) => None,
         })
         .collect()
 }
 
-/// Returns the threads that the streams of events start, each with the id
+/// Returns the units that the streams of events start, each with the id
 /// of the first event of its stream.
-pub(crate) fn threads_of(streams: &[Vec<RecordedEvent>]) -> BTreeMap<ThreadKey, Option<EventId>> {
+pub(crate) fn units_of(streams: &[Vec<RecordedEvent>]) -> BTreeMap<UnitKey, Option<EventId>> {
     streams
         .iter()
         .filter_map(|stream| {
             let first = stream.first()?;
-            Some((first.meta.thread.clone()?, Some(first.id)))
+            Some((first.meta.unit.clone()?, Some(first.id)))
         })
         .collect()
 }
 
-/// Returns, for each thread of the loaded logs `l`, the id of the event
-/// that started it, or `None` for a damaged thread, whose error has no
-/// equality. A start keeps a loaded thread only where an event started
-/// it, so `None` names a damaged thread alone.
-pub(crate) fn started_ids(l: &LoadedLogs) -> BTreeMap<ThreadKey, Option<EventId>> {
-    l.threads
+/// Returns, for each unit of the loaded logs `l`, the id of the event
+/// that started it, or `None` for a damaged unit, whose error has no
+/// equality. A start keeps a loaded unit only where an event started
+/// it, so `None` names a damaged unit alone.
+pub(crate) fn started_ids(l: &LoadedLogs) -> BTreeMap<UnitKey, Option<EventId>> {
+    l.units
         .iter()
         .map(|(key, t)| match t {
-            ThreadStatus::Ok(log) => (key.clone(), log.state.as_ref().map(|t| t.started)),
-            ThreadStatus::Damaged(_) => (key.clone(), None),
+            UnitStatus::Ok(log) => (key.clone(), log.state.as_ref().map(|t| t.started)),
+            UnitStatus::Damaged(_) => (key.clone(), None),
         })
         .collect()
 }
@@ -151,16 +151,16 @@ proptest! {
     #[test]
     fn each_log_folds_its_events_and_answers_its_queries(
         repositories in drawn_repository_streams(),
-        threads in drawn_thread_streams(2),
+        units in drawn_unit_streams(2),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
     ) {
         // The test knows each log's state from the streams that it drew.
-        // The root log's events come in a drawn order, and each thread's
+        // The root log's events come in a drawn order, and each unit's
         // events fold into a state of their own. It runs on values, so it
         // draws proptest's full count of cases, where the drawn test of the
         // running logs runs only `CASES_ON_DISK` cases on the disk.
         let expected_repositories = repositories_of(&repositories);
-        let expected_threads = threads_of(&threads);
+        let expected_units = units_of(&units);
 
         let root = interleaved(repositories, &picks)
             .iter()
@@ -174,14 +174,14 @@ proptest! {
         let unknown = RootLog::answer(&root, &RootQuery::Repository("unknown".to_owned()));
         prop_assert_eq!(unknown, None);
 
-        for stream in &threads {
-            let t = stream[0].meta.thread.clone().unwrap();
-            let state = stream.iter().fold(None, ThreadLog::apply);
-            let answer = ThreadLog::answer(&state, &ThreadQuery::Started);
-            // A stream may hold two threads started, and `threads_of` takes
+        for stream in &units {
+            let t = stream[0].meta.unit.clone().unwrap();
+            let state = stream.iter().fold(None, UnitLog::apply);
+            let answer = UnitLog::answer(&state, &UnitQuery::Started);
+            // A stream may hold two units started, and `units_of` takes
             // the first one's id, so the check also shows that the second
             // leaves the id as it was.
-            prop_assert_eq!(answer.map(|t| t.started), expected_threads[&t]);
+            prop_assert_eq!(answer.map(|t| t.started), expected_units[&t]);
         }
     }
 }
@@ -224,17 +224,17 @@ proptest! {
     #[test]
     fn a_start_builds_the_state_of_the_logs_and_a_second_start_writes_nothing_on_disk(
         repositories in drawn_repository_streams(),
-        // One thread started per thread, because the test of the fold pins
+        // One `unit_started` per unit, because the test of the fold pins
         // what a second one does.
-        threads in drawn_thread_streams(1),
+        units in drawn_unit_streams(1),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
-        unfinished in prop::collection::vec(any::<bool>(), 1..=MAX_THREADS + 1),
+        unfinished in prop::collection::vec(any::<bool>(), 1..=MAX_UNITS + 1),
     ) {
         // The test writes the drawn events into the logs of a data folder,
         // some logs with an unfinished end, and starts twice.
         //
         // 1. It writes the root log, with the events of the
-        //    repositories in a drawn order, and the log of each thread.
+        //    repositories in a drawn order, and the log of each unit.
         // 2. It starts and compares the state with what it drew.
         // 3. It starts again. The first start truncated each unfinished
         //    end, so the second one finds nothing to truncate and changes
@@ -259,21 +259,21 @@ proptest! {
             }
         };
         write(root_log_path(&data), &interleaved(repositories.clone(), &picks));
-        for stream in &threads {
-            let t = stream[0].meta.thread.clone().unwrap();
-            write(thread_log_path(&data, &t), stream);
+        for stream in &units {
+            let t = stream[0].meta.unit.clone().unwrap();
+            write(unit_log_path(&data, &t), stream);
         }
 
         // 2. start and compare
         let (first, first_report) = load_logs(&data).unwrap();
         prop_assert_eq!(&first.root.state, &repositories_of(&repositories));
-        prop_assert_eq!(started_ids(&first), threads_of(&threads));
+        prop_assert_eq!(started_ids(&first), units_of(&units));
         prop_assert_eq!(truncated_paths(&first_report), with_unfinished_end);
-        // `a_thread_started_of` draws events that name no file, so no file
-        // is missing, and each drawn thread's log starts its thread, so
+        // `a_unit_started_of` draws events that name no file, so no file
+        // is missing, and each drawn unit's log starts its unit, so
         // every folder holds one.
         prop_assert!(
-            first_report.missing.is_empty() && first_report.folders_without_thread.is_empty()
+            first_report.missing.is_empty() && first_report.folders_without_unit.is_empty()
         );
 
         // 3. start again
@@ -286,34 +286,34 @@ proptest! {
     }
 }
 
-/// Builds a thread started of the thread `t` that names `files`.
-pub(crate) fn a_thread_started(t: &ThreadKey, files: Vec<FileRef>) -> RecordedEvent {
+/// Builds a unit started of the unit `t` that names `files`.
+pub(crate) fn a_unit_started(t: &UnitKey, files: Vec<FileRef>) -> RecordedEvent {
     let at = "2026-12-08T10:41:07Z".parse().unwrap();
     RecordedEvent {
         id: EventId::at(at),
         at,
         meta: Meta {
-            thread: Some(t.clone()),
+            unit: Some(t.clone()),
             agent: None,
             folder: None,
             cause: None,
             katai_version: "0.0.0".to_owned(),
         },
         files,
-        event: Event::ThreadStarted(ThreadStarted {}),
+        event: Event::UnitStarted(UnitStarted {}),
     }
 }
 
-/// Returns the line of a thread started of `t` with `from` replaced by
+/// Returns the line of a unit started of `t` with `from` replaced by
 /// `to`, as a line that another katai or a person wrote.
-pub(crate) fn a_changed_line(t: &ThreadKey, from: &str, to: &str) -> Vec<u8> {
-    let line = String::from_utf8(a_thread_started(t, Vec::new()).to_line().unwrap()).unwrap();
+pub(crate) fn a_changed_line(t: &UnitKey, from: &str, to: &str) -> Vec<u8> {
+    let line = String::from_utf8(a_unit_started(t, Vec::new()).to_line().unwrap()).unwrap();
     assert!(line.contains(from), "the line holds no `{from}`");
     line.replace(from, to).into_bytes()
 }
 
 /// Returns what the caller of an append knew of the recorded event `r`:
-/// all of it but its id, its thread, its files and katai's version, which
+/// all of it but its id, its unit, its files and katai's version, which
 /// the log adds.
 pub(crate) fn origin_of(r: &RecordedEvent) -> Origin {
     Origin {
@@ -324,7 +324,7 @@ pub(crate) fn origin_of(r: &RecordedEvent) -> Origin {
     }
 }
 
-/// What the folder of a thread holds in a row of the table of a start.
+/// What the folder of a unit holds in a row of the table of a start.
 enum Holds {
     /// A log with these bytes.
     Log(Vec<u8>),
@@ -334,10 +334,10 @@ enum Holds {
     FolderForALog,
 }
 
-/// What a start came to for one thread: the state holds it, holds it
+/// What a start came to for one unit: the state holds it, holds it
 /// damaged, or does not hold it.
 #[derive(Debug, PartialEq)]
-enum ThreadOutcome {
+enum UnitOutcome {
     Ok,
     /// Damaged by the line with this number that cannot be read.
     DamagedAtLine(usize),
@@ -348,34 +348,34 @@ enum ThreadOutcome {
     Absent,
 }
 
-/// What a start reports of a thread.
+/// What a start reports of a unit.
 #[derive(Debug, Default, PartialEq)]
 struct Reports {
     truncated: bool,
     missing: bool,
-    without_thread: bool,
+    without_unit: bool,
 }
 
-/// One row of the table of a start: its name, the thread, what its folder
+/// One row of the table of a start: its name, the unit, what its folder
 /// holds, what the state holds of it, and what the first start reports.
-type ThreadRow = (&'static str, ThreadKey, Holds, ThreadOutcome, Reports);
+type UnitRow = (&'static str, UnitKey, Holds, UnitOutcome, Reports);
 
-/// Returns the rows of the table of a start, one thread each.
-fn thread_rows() -> Vec<ThreadRow> {
-    let line = |t: &ThreadKey| a_thread_started(t, Vec::new()).to_line().unwrap();
+/// Returns the rows of the table of a start, one unit each.
+fn unit_rows() -> Vec<UnitRow> {
+    let line = |t: &UnitKey| a_unit_started(t, Vec::new()).to_line().unwrap();
     let nothing = Reports::default;
     let gone = FileRef {
         path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         size: 3,
         sha256: Sha256Hex::of(b"abc"),
     };
-    let t = thread_of_feed;
+    let t = unit_of_feed;
     vec![
         (
             "a good log",
             t(1),
             Holds::Log(line(&t(1))),
-            ThreadOutcome::Ok,
+            UnitOutcome::Ok,
             nothing(),
         ),
         // A log with a line that cannot be read is left as it was found,
@@ -386,39 +386,39 @@ fn thread_rows() -> Vec<ThreadRow> {
             Holds::Log(
                 [
                     line(&t(2)),
-                    a_changed_line(&t(2), "thread_started", "no_such_kind"),
+                    a_changed_line(&t(2), "unit_started", "no_such_kind"),
                     HALF_A_LINE.to_vec(),
                 ]
                 .concat(),
             ),
-            ThreadOutcome::DamagedAtLine(2),
+            UnitOutcome::DamagedAtLine(2),
             nothing(),
         ),
         (
             "a file that is gone",
             t(3),
-            Holds::Log(a_thread_started(&t(3), vec![gone]).to_line().unwrap()),
-            ThreadOutcome::Ok,
+            Holds::Log(a_unit_started(&t(3), vec![gone]).to_line().unwrap()),
+            UnitOutcome::Ok,
             Reports {
                 missing: true,
                 ..nothing()
             },
         ),
         // No katai writes version 0, which comes before every kind's first
-        // version. Such a line damages its thread, and only a newer version
+        // version. Such a line damages its unit, and only a newer version
         // stops the start.
         (
             "a version below the first",
             t(4),
             Holds::Log(a_changed_line(&t(4), r#""v":1"#, r#""v":0"#)),
-            ThreadOutcome::DamagedAtLine(1),
+            UnitOutcome::DamagedAtLine(1),
             nothing(),
         ),
         (
             "an unfinished end",
             t(5),
             Holds::Log([line(&t(5)), HALF_A_LINE.to_vec()].concat()),
-            ThreadOutcome::Ok,
+            UnitOutcome::Ok,
             Reports {
                 truncated: true,
                 ..nothing()
@@ -428,9 +428,9 @@ fn thread_rows() -> Vec<ThreadRow> {
             "no log",
             t(6),
             Holds::Nothing,
-            ThreadOutcome::Absent,
+            UnitOutcome::Absent,
             Reports {
-                without_thread: true,
+                without_unit: true,
                 ..nothing()
             },
         ),
@@ -438,10 +438,10 @@ fn thread_rows() -> Vec<ThreadRow> {
             "only an unfinished end",
             t(7),
             Holds::Log(HALF_A_LINE.to_vec()),
-            ThreadOutcome::Absent,
+            UnitOutcome::Absent,
             Reports {
                 truncated: true,
-                without_thread: true,
+                without_unit: true,
                 ..nothing()
             },
         ),
@@ -449,52 +449,52 @@ fn thread_rows() -> Vec<ThreadRow> {
             "a log that cannot be opened",
             t(8),
             Holds::FolderForALog,
-            ThreadOutcome::Damaged,
+            UnitOutcome::Damaged,
             nothing(),
         ),
     ]
 }
 
-/// Classifies what the loaded logs `l` of a start hold of the thread `t`.
-fn classify_thread(l: &LoadedLogs, t: &ThreadKey) -> ThreadOutcome {
-    match l.threads.get(t) {
-        Some(ThreadStatus::Ok(_)) => ThreadOutcome::Ok,
-        Some(ThreadStatus::Damaged(LogError::UnreadableLine { line, .. })) => {
-            ThreadOutcome::DamagedAtLine(*line)
+/// Classifies what the loaded logs `l` of a start hold of the unit `t`.
+fn classify_unit(l: &LoadedLogs, t: &UnitKey) -> UnitOutcome {
+    match l.units.get(t) {
+        Some(UnitStatus::Ok(_)) => UnitOutcome::Ok,
+        Some(UnitStatus::Damaged(LogError::UnreadableLine { line, .. })) => {
+            UnitOutcome::DamagedAtLine(*line)
         }
-        Some(ThreadStatus::Damaged(_)) => ThreadOutcome::Damaged,
-        None => ThreadOutcome::Absent,
+        Some(UnitStatus::Damaged(_)) => UnitOutcome::Damaged,
+        None => UnitOutcome::Absent,
     }
 }
 
-/// Says what the report `r` of a start says of the thread `t`, whose log
+/// Says what the report `r` of a start says of the unit `t`, whose log
 /// lies at `path`.
-fn reports(r: &StartReport, t: &ThreadKey, path: &Path) -> Reports {
+fn reports(r: &StartReport, t: &UnitKey, path: &Path) -> Reports {
     Reports {
         truncated: r.truncations.iter().any(|c| c.path == path),
         missing: r.missing.iter().any(|m| m.log_path == path),
-        without_thread: r.folders_without_thread.contains(t),
+        without_unit: r.folders_without_unit.contains(t),
     }
 }
 
 #[test]
-fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk() {
-    // One data folder holds the threads of one repository, one per row.
+fn a_start_gives_each_unit_folder_its_state_and_a_second_start_agrees_on_disk() {
+    // One data folder holds the units of one repository, one per row.
     //
-    // 1. The test makes each thread's folder with what its row says.
-    // 2. It starts and compares each thread with its row.
+    // 1. The test makes each unit's folder with what its row says.
+    // 2. It starts and compares each unit with its row.
     // 3. It starts again. The second start truncates nothing, because the
     //    first one truncated each end of a readable log, and the log of a
-    //    damaged thread still holds the bytes that it held. It finds each
-    //    thread as the first did.
+    //    damaged unit still holds the bytes that it held. It finds each
+    //    unit as the first did.
 
     // 1. make the folders
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
-    let rows = thread_rows();
+    let rows = unit_rows();
     for (_, t, holds, _, _) in &rows {
-        let path = thread_log_path(data, t);
-        fs::create_dir_all(thread_folder(data, t)).unwrap();
+        let path = unit_log_path(data, t);
+        fs::create_dir_all(unit_folder(data, t)).unwrap();
         match holds {
             Holds::Log(bytes) => fs::write(&path, bytes).unwrap(),
             Holds::Nothing => {}
@@ -505,8 +505,8 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
     // 2. start and compare
     let (first, first_report) = load_logs(data).unwrap();
     for (name, t, _, expected, reported) in &rows {
-        let path = thread_log_path(data, t);
-        assert_eq!(&classify_thread(&first, t), expected, "{name}");
+        let path = unit_log_path(data, t);
+        assert_eq!(&classify_unit(&first, t), expected, "{name}");
         assert_eq!(&reports(&first_report, t, &path), reported, "{name}");
     }
 
@@ -514,18 +514,18 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
     let (second, second_report) = load_logs(data).unwrap();
     assert!(second_report.truncations.is_empty());
     for (name, t, holds, expected, reported) in &rows {
-        let path = thread_log_path(data, t);
-        assert_eq!(&classify_thread(&second, t), expected, "{name}");
+        let path = unit_log_path(data, t);
+        assert_eq!(&classify_unit(&second, t), expected, "{name}");
         // The second start reports what the row says of the first, but
         // for the truncation.
         let again = Reports {
             truncated: false,
             missing: reported.missing,
-            without_thread: reported.without_thread,
+            without_unit: reported.without_unit,
         };
         assert_eq!(reports(&second_report, t, &path), again, "{name}");
         match (holds, expected) {
-            (Holds::Log(bytes), ThreadOutcome::DamagedAtLine(_)) => {
+            (Holds::Log(bytes), UnitOutcome::DamagedAtLine(_)) => {
                 assert_eq!(&fs::read(&path).unwrap(), bytes, "{name}");
             }
             // A start makes no log in a folder that has none.
@@ -540,9 +540,9 @@ fn a_start_gives_each_thread_folder_its_state_and_a_second_start_agrees_on_disk(
 enum StateErrorCase {
     /// The root log, at this line where a line stopped it.
     RootLog(Option<usize>),
-    /// A newer version in the log of this thread.
-    NewerVersion(ThreadKey),
-    /// The folders of the threads could not be listed.
+    /// A newer version in the log of this unit.
+    NewerVersion(UnitKey),
+    /// The folders of the units could not be listed.
     Folders,
 }
 
@@ -572,14 +572,14 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
             StateErrorCase::RootLog(None),
         ),
         (
-            "thread 1 holds a thread started in version 2",
+            "unit 1 holds a unit started in version 2",
             |data, _| {
-                let t = thread_of_feed(1);
-                fs::create_dir_all(thread_folder(data, &t)).unwrap();
+                let t = unit_of_feed(1);
+                fs::create_dir_all(unit_folder(data, &t)).unwrap();
                 let line = a_changed_line(&t, r#""v":1"#, r#""v":2"#);
-                fs::write(thread_log_path(data, &t), line).unwrap();
+                fs::write(unit_log_path(data, &t), line).unwrap();
             },
-            StateErrorCase::NewerVersion(thread_of_feed(1)),
+            StateErrorCase::NewerVersion(unit_of_feed(1)),
         ),
         // `repos` is where the folders of the repositories lie, so a file
         // of that name cannot be listed.
@@ -597,7 +597,7 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
                 source: LogError::UnreadableLine { line, .. },
             }) => StateErrorCase::RootLog(Some(line)),
             Err(StateError::RootLog { .. }) => StateErrorCase::RootLog(None),
-            Err(StateError::NewerVersion { thread, .. }) => StateErrorCase::NewerVersion(thread),
+            Err(StateError::NewerVersion { unit, .. }) => StateErrorCase::NewerVersion(unit),
             Err(StateError::Folders(_)) => StateErrorCase::Folders,
             Ok((l, _)) => panic!("{name}: the start gave {:?}", l.root.state),
         };
@@ -612,51 +612,51 @@ fn a_first_start_makes_the_root_log_on_disk() {
     let data = tmp.path().join("data");
     let (l, r) = load_logs(&data).unwrap();
     assert_eq!(fs::read(root_log_path(&data)).unwrap(), b"");
-    assert!(l.root.state.is_empty() && l.threads.is_empty() && r.truncations.is_empty());
-    assert!(r.missing.is_empty() && r.folders_without_thread.is_empty());
+    assert!(l.root.state.is_empty() && l.units.is_empty() && r.truncations.is_empty());
+    assert!(r.missing.is_empty() && r.folders_without_unit.is_empty());
 }
 
-/// Returns the keys of the threads `numbers` of `repository`.
-fn keys_of(repository: &str, numbers: impl IntoIterator<Item = u32>) -> Vec<ThreadKey> {
+/// Returns the keys of the units `numbers` of `repository`.
+fn keys_of(repository: &str, numbers: impl IntoIterator<Item = u32>) -> Vec<UnitKey> {
     numbers
         .into_iter()
-        .map(|number| ThreadKey {
+        .map(|number| UnitKey {
             repository: repository.to_owned(),
             number,
         })
         .collect()
 }
 
-/// Draws the highest thread number of a repository and some numbers below
+/// Draws the highest unit number of a repository and some numbers below
 /// it.
 fn drawn_number_and_numbers_below() -> impl Strategy<Value = (u32, BTreeSet<u32>)> {
     // The highest number is 2 at least, so that a number below it exists.
-    (2..MAX_THREAD_NUMBER).prop_flat_map(|highest| {
+    (2..MAX_UNIT_NUMBER).prop_flat_map(|highest| {
         (
             Just(highest),
-            prop::collection::btree_set(1..highest, 0..=MAX_THREADS),
+            prop::collection::btree_set(1..highest, 0..=MAX_UNITS),
         )
     })
 }
 
 proptest! {
     #[test]
-    fn next_thread_number_follows_the_highest_known_thread(
+    fn next_unit_number_follows_the_highest_known_unit(
         (highest, lower) in drawn_number_and_numbers_below(),
-        others in prop::collection::btree_set(1..MAX_THREAD_NUMBER, 0..=MAX_THREADS),
+        others in prop::collection::btree_set(1..MAX_UNIT_NUMBER, 0..=MAX_UNITS),
     ) {
         let mut known = keys_of("feed-518cce", lower.into_iter().chain([highest]));
-        // The threads of another repository change nothing.
+        // The units of another repository change nothing.
         known.extend(keys_of("shop-0a1b2c", others));
-        prop_assert_eq!(next_thread_number(&known, "feed-518cce"), highest + 1);
+        prop_assert_eq!(next_unit_number(&known, "feed-518cce"), highest + 1);
     }
 }
 
 #[test]
-fn next_thread_number_at_its_boundaries() {
+fn next_unit_number_at_its_boundaries() {
     let rows = [
-        ("no thread", Vec::new(), 1),
-        ("a thread 4", keys_of("feed-518cce", [4]), 5),
+        ("no unit", Vec::new(), 1),
+        ("a unit 4", keys_of("feed-518cce", [4]), 5),
         // No number follows the highest one, so the next number stays at
         // it, and the claim of its folder then fails.
         (
@@ -666,26 +666,23 @@ fn next_thread_number_at_its_boundaries() {
         ),
     ];
     for (name, known, expected) in rows {
-        assert_eq!(
-            next_thread_number(&known, "feed-518cce"),
-            expected,
-            "{name}"
-        );
+        assert_eq!(next_unit_number(&known, "feed-518cce"), expected, "{name}");
     }
 }
 
 #[test]
-fn claim_thread_takes_the_number_after_the_highest_known_on_disk() {
+fn claim_unit_takes_the_number_after_the_highest_known_on_disk() {
     let tmp = TempDir::new().unwrap();
-    // Threads 1 and 2 are known, and the disk holds no folder of them, so
-    // a claim that started at 1 would return thread 1.
+    // Units 1 and 2 are known, and the disk holds no folder of them, so
+    // a claim that started at 1 would return unit 1.
     let known = keys_of("feed-518cce", [1, 2]);
-    // The disk holds the folder of thread 3, which a claim made before a
+    // The disk holds the folder of unit 3, which a claim made before a
     // crash, and that folder keeps its number.
-    fs::create_dir_all(thread_folder(tmp.path(), &thread_of_feed(3))).unwrap();
-    let t = claim_thread(tmp.path(), &known, "feed-518cce").unwrap();
-    assert_eq!(t, thread_of_feed(4));
-    assert!(thread_folder(tmp.path(), &t).is_dir());
+    fs::create_dir_all(unit_folder(tmp.path(), &unit_of_feed(3))).unwrap();
+    let t = claim_unit(tmp.path(), &known, "feed-518cce").unwrap();
+    assert_eq!(t, unit_of_feed(4));
+    assert!(unit_folder(tmp.path(), &t).is_dir());
+    assert!(tmp.path().join("repos/feed-518cce/units/0004").is_dir());
 }
 
 /// A folder whose rights are taken until this value is dropped, so that
@@ -721,29 +718,29 @@ pub(crate) fn without_permissions(folder: &Path, check: impl FnOnce()) {
 #[cfg(unix)]
 #[test]
 fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
-    // The data folder holds two started threads. Each check takes the
+    // The data folder holds two started units. Each check takes the
     // rights from one folder, and the start runs without them.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
-    let (t1, t2) = (thread_of_feed(1), thread_of_feed(2));
+    let (t1, t2) = (unit_of_feed(1), unit_of_feed(2));
     for t in [&t1, &t2] {
         write_log(
-            &thread_log_path(data, t),
-            &[a_thread_started(t, Vec::new())],
+            &unit_log_path(data, t),
+            &[a_unit_started(t, Vec::new())],
             b"",
         );
     }
-    let threads = thread_folder(data, &t1).parent().unwrap().to_path_buf();
+    let units = unit_folder(data, &t1).parent().unwrap().to_path_buf();
 
-    // A thread's folder: that thread is damaged, and the other is loaded.
-    without_permissions(&thread_folder(data, &t1), || {
+    // A unit's folder: that unit is damaged, and the other is loaded.
+    without_permissions(&unit_folder(data, &t1), || {
         let (l, _) = load_logs(data).unwrap();
-        assert_eq!(classify_thread(&l, &t1), ThreadOutcome::Damaged);
-        assert_eq!(classify_thread(&l, &t2), ThreadOutcome::Ok);
+        assert_eq!(classify_unit(&l, &t1), UnitOutcome::Damaged);
+        assert_eq!(classify_unit(&l, &t2), UnitOutcome::Ok);
     });
-    // The folder of a repository's threads, and the folder of all
-    // repositories: the threads behind it cannot be listed.
-    for folder in [threads, data.join("repos")] {
+    // The folder of a repository's units, and the folder of all
+    // repositories: the units behind it cannot be listed.
+    for folder in [units, data.join("repos")] {
         without_permissions(&folder, || {
             assert!(matches!(load_logs(data), Err(StateError::Folders(_))));
         });
@@ -752,21 +749,21 @@ fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
 
 #[cfg(unix)]
 #[test]
-fn a_log_that_cannot_be_truncated_damages_its_thread_and_reports_its_missing_files_on_disk() {
+fn a_log_that_cannot_be_truncated_damages_its_unit_and_reports_its_missing_files_on_disk() {
     use std::os::unix::fs::PermissionsExt;
-    // The log of thread 1 holds one whole line, which names a file that is
+    // The log of unit 1 holds one whole line, which names a file that is
     // gone, and half a line after it. The log may only be read, so the
     // truncation of the half line fails after the read.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
-    let t = thread_of_feed(1);
-    let path = thread_log_path(data, &t);
+    let t = unit_of_feed(1);
+    let path = unit_log_path(data, &t);
     let gone = FileRef {
         path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         size: 3,
         sha256: Sha256Hex::of(b"abc"),
     };
-    write_log(&path, &[a_thread_started(&t, vec![gone])], HALF_A_LINE);
+    write_log(&path, &[a_unit_started(&t, vec![gone])], HALF_A_LINE);
     fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
     // A user whom the rights do not stop, as root in a container, can
     // truncate the log, and the test has nothing to show.
@@ -774,7 +771,7 @@ fn a_log_that_cannot_be_truncated_damages_its_thread_and_reports_its_missing_fil
         return;
     }
     let (l, r) = load_logs(data).unwrap();
-    assert_eq!(classify_thread(&l, &t), ThreadOutcome::Damaged);
+    assert_eq!(classify_unit(&l, &t), UnitOutcome::Damaged);
     // A start reports only a truncation that succeeded, so the failed one
     // shows as the damage alone.
     let expected = Reports {

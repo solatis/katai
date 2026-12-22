@@ -1,5 +1,5 @@
 //! The writer task of one log, which owns the log's open file, and the
-//! load of a new thread's log that it runs (ADR-17).
+//! load of a new unit's log that it runs (ADR-17).
 
 use std::path::{Path, PathBuf};
 
@@ -10,11 +10,11 @@ use super::messages::{
     WriterChannels, query, run_blocking,
 };
 use crate::event::RecordedEvent;
-use crate::folders::ThreadKey;
+use crate::folders::UnitKey;
 use crate::log::{LogError, OpenLog, open_log};
 use crate::state::{Folds, LogCursor, LogLoad, LogLoadError};
 
-/// The loader of a new thread's log, which the writer runs at its first
+/// The loader of a new unit's log, which the writer runs at its first
 /// message: it gives the log loaded and open, with what it truncated and
 /// found missing, or the error that damaged it, with what it found missing.
 /// The loader comes boxed from the running logs, so the writer stays generic
@@ -34,13 +34,13 @@ pub enum WriterLog<L: Folds> {
     Damaged,
 }
 
-/// Returns the thread of the log `log`, which a load or its error names.
-fn thread_of<L: Folds>(log: &L) -> ThreadKey {
-    // Only a thread's log starts its tasks with a load, and only a load
+/// Returns the unit of the log `log`, which a load or its error names.
+fn unit_of<L: Folds>(log: &L) -> UnitKey {
+    // Only a unit's log starts its tasks with a load, and only a load
     // damages a log, so the root log never reaches this.
-    log.thread()
+    log.unit()
         .cloned()
-        .expect("only a thread's log is loaded or damaged")
+        .expect("only a unit's log is loaded or damaged")
 }
 
 /// A step of the writer that failed with the error `E`, with the writer's
@@ -59,9 +59,9 @@ type Failed<L, E> = Box<(WriterLog<L>, E)>;
 ///   missing files in `warnings`.
 /// - `TruncatePending`: truncates the log at the synced offset and opens
 ///   it.
-/// - `Damaged`: fails with `ThreadDamaged`.
+/// - `Damaged`: fails with `UnitDamaged`.
 ///
-/// Fails with `ThreadDamaged` where the load failed too, and keeps that
+/// Fails with `UnitDamaged` where the load failed too, and keeps that
 /// load's error and missing files in `warnings`, and with `Append` where the
 /// truncation failed. A failure comes with the writer's log that the next
 /// message starts from.
@@ -77,9 +77,7 @@ async fn ensure_open<L: Folds>(
         WriterLog::Open(open) => Ok(open),
         WriterLog::Damaged => Err(Box::new((
             WriterLog::Damaged,
-            AppendError::ThreadDamaged {
-                thread: thread_of(log),
-            },
+            AppendError::UnitDamaged { unit: unit_of(log) },
         ))),
         WriterLog::TruncatePending => {
             let (path, log, at) = (path.to_path_buf(), log.clone(), *synced.borrow());
@@ -124,18 +122,18 @@ async fn ensure_open<L: Folds>(
                 Ok(open)
             }
             // A load that cannot read, truncate or open the log damages the
-            // thread, as the start does (ADR-5). The dropped handover ends
+            // unit, as the start does (ADR-5). The dropped handover ends
             // the projection.
             Err(LogLoadError { error, missing }) => {
-                let thread = thread_of(log);
+                let unit = unit_of(log);
                 warnings.extend(missing.into_iter().map(LogWarning::MissingAtLoad));
                 warnings.push(LogWarning::DamagedAtLoad {
-                    thread: thread.clone(),
+                    unit: unit.clone(),
                     error,
                 });
                 Err(Box::new((
                     WriterLog::Damaged,
-                    AppendError::ThreadDamaged { thread },
+                    AppendError::UnitDamaged { unit },
                 )))
             }
         },
