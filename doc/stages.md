@@ -107,8 +107,7 @@ of the unit that `--unit` names, its files and its events:
 ## The contract of each stage
 
 In the tables, "reads" and "writes" name artifacts, statuses, settings, and
-git or GitHub. An artifact is a file that a stage writes for the unit. It
-lies in the folder `artifacts/` of the unit, at one path in every stage,
+git or GitHub. An artifact lies in the folder `artifacts/` of the unit, at one path in every stage,
 and an agent writes to no other folder of the unit. A step that asks for a
 message prints the path of the file that the session writes, and the server
 keeps the posted document in `messages/`. The program writes every status,
