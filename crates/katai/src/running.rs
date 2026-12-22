@@ -329,9 +329,9 @@ impl RunningLogs {
     /// first event as `o` describes it, and returns that event. Fails with
     /// `Claim` where the number cannot be taken, with `Stopped` where the
     /// server closed, and with `Append` or `Read` as an append does. A
-    /// failure after the claim leaves the claimed folder, which holds no
-    /// unit unless the first event's line reached the disk, as it has after
-    /// `Read`.
+    /// failure after the claim leaves the claimed folder. The folder holds
+    /// a unit only where the first event's line reached the disk, as it has
+    /// after `Read`.
     async fn serve_work_unit_start(
         &self,
         repository: String,
@@ -379,6 +379,8 @@ impl RunningLogs {
         }
 
         // 4. append the first event
+        // The append looks the unit up again, as every later append does,
+        // and so gives `Stopped` where the server closed since step 3.
         self.append_work_unit(&u, WorkUnitStarted {}, o, Vec::new())
             .await
     }
@@ -387,9 +389,9 @@ impl RunningLogs {
     /// `repository`, with a first event as `o` describes it, and returns
     /// that event, whose `meta` names the unit. The unit starter serves the
     /// start, one start at a time, also where this caller leaves, unless
-    /// the server closes before the start's turn. It is the
-    /// one way a unit's tasks start while the server runs, so a later
-    /// append finds them, and a restart finds the unit in its log. Fails as
+    /// the server closes before the start's turn. No other call starts a
+    /// unit's tasks while the server runs. A later append to the unit finds
+    /// its tasks, and a restart finds the unit in its log. Fails as
     /// `serve_work_unit_start` does.
     #[cfg_attr(
         not(test),
