@@ -2,13 +2,12 @@ name: ci
 
 # A pull request is checked whatever its base, so that a pull request
 # stacked on another's branch has its own run before it lands.
-# Temporary: pushes are checked on `next`. When the new katai replaces the
-# first one on `main`, the switch of ADR-14, the push trigger, the branch of
-# the ruleset `default` and its required checks move to `main`.
+# Pushes are checked on `master`, the branch that the ruleset `default`
+# covers.
 on:
   pull_request:
   push:
-    branches: [next]
+    branches: [master]
 
 # No job writes to the repository.
 permissions:

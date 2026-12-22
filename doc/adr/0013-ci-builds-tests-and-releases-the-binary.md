@@ -84,18 +84,18 @@ its own schedule, and a hosted runner cannot be pinned to one build. The
 advisory database is read at its newest state on every run, so that a new
 advisory stops a merge (owner, 2026-12-10).
 
-The checks are required checks of the GitHub ruleset of `next`, so a push
-lands on `next` only when the checks of its last commit pass (owner,
-2026-12-10). The ruleset covers `next` alone, and no ruleset guards `main`
-until the switch (owner, 2026-12-10). A required check reads only the
-last commit of a push, so whoever makes a commit runs the same commands
-before it.
+The checks are required checks of the GitHub ruleset of `master`, so a push
+lands on `master` only when the checks of its last commit pass (owner,
+2026-12-10). The ruleset covers `master` alone, and no ruleset guards
+`main`, the branch of the first katai (owner, 2026-12-10). A required check
+reads only the last commit of a push, so whoever makes a commit runs the
+same commands before it.
 
 ### What a release is
 
 A release is a tag `v<version>`. Until the switch
 ([0014](0014-the-new-katai-is-built-beside-the-old-one.md)) the tags are
-cut on the branch `next`, as versions below 1.0, so that the new katai can
+cut on the branch `master`, as versions below 1.0, so that the new katai can
 be installed and run on real units before it replaces the first one. Before
 the milestone that sets the release up, the binary is built from the
 worktree with `cargo install`. The release workflow builds the
@@ -145,7 +145,7 @@ update is the package's update and `katai install` again.
 - A pinned copy of the advisory database. Rejected: a new advisory would
   reach katai only by a commit, after the merge that it should have
   stopped.
-- A new ruleset for `next` beside `default`, and a ruleset of its own for
+- A new ruleset for `master` beside `default`, and a ruleset of its own for
   `main` with the same five rules. Rejected by the owner, who asked to
   "Remove main from the existing ruleset and integrate the checks into the
   existing one" (owner, 2026-12-10).
@@ -163,16 +163,13 @@ update is the package's update and `katai install` again.
   red on every open pull request, also one that changes only a document,
   until a commit raises the crate or ignores the advisory in `deny.toml`
   with its reason.
-- Until the switch, no rule on GitHub stops a deletion of `main`, a forced
-  push, a merge commit, an unsigned commit or a push without a pull request
-  there.
-- CI runs for `next` until the switch. The switch moves the workflow's
-  triggers and the required checks to `main` (owner, 2026-12-10).
+- No rule on GitHub stops a deletion of `main`, a forced push, a merge
+  commit, an unsigned commit or a push without a pull request there.
+- CI runs for `master`, before and after the switch.
 - A release is a tag, so the version on the released branch is raised by a
   commit before the tag.
-- The release workflow takes tags below 1.0 on `next` until the switch.
-  The switch changes it to take tags on `main`, and tags the commit that
-  passed the test of the switch.
+- The release workflow takes tags below 1.0 on `master` until the switch.
+  The switch tags the commit that passed the test of the switch.
 - A binary for macOS that is not notarized may be refused when a browser
   downloaded it. Homebrew and the shell installer fetch it without the mark
   that makes macOS ask, which was read and not run. Signing and

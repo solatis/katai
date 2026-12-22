@@ -26,8 +26,10 @@ switch at parity (owner, 2026-12-15).
 
 ## Decision
 
-- **The branch.** The new katai is built on the orphan branch `next` of
-  katai's repository, in a git worktree beside the clone. The branch shares
+- **The branch.** The new katai is built on the orphan branch `master` of
+  katai's repository, in a git worktree beside the clone. `master` is
+  GitHub's default branch, so that the stages accept a pull request that
+  targets it (owner, 2026-12-22). The branch shares
   no commit with `main`. Its first commit holds the licence alone. The
   documents of the design, which are the decision records, the overview,
   the architecture, the requirements and the instruction files, are a
@@ -71,7 +73,7 @@ switch at parity (owner, 2026-12-15).
   | Skills and subagents | `kt-<name>`                                | `katai-<name>`                                      |
   | State                | `~/.local/state/katai/`                    | the system's data folder and settings file of katai |
   | What a session runs  | `python3 "<path>/step.py" ...`             | `katai ...`                                         |
-  | Installed by         | `install.py` of a clone of `main`          | `katai install` of a binary of `next`               |
+  | Installed by         | `install.py` of a clone of `main`          | `katai install` of a binary of `master`             |
 
   A unit lives in one katai from its seed to its merge. The two share two
   things. The first is the repository that a unit works in, with its
@@ -93,7 +95,7 @@ switch at parity (owner, 2026-12-15).
   `katai-build`, `katai-retrospective` and `katai-merge`, so that the
   switch renames nothing that a user learned in between.
 - **The binary before the switch** is built from the worktree at first, and
-  comes from a release of the branch `next` once the release is set up
+  comes from a release of the branch `master` once the release is set up
   ([0013](0013-ci-builds-tests-and-releases-the-binary.md)).
 - **The test of the switch** is one unit that the new katai runs from seed
   to merge in a real repository:
@@ -108,7 +110,7 @@ switch at parity (owner, 2026-12-15).
   are finished with it, or seeded again in the new one. The first katai is
   uninstalled with its own installer, which may take back the settings that
   it wrote. `katai install` then runs once more, finds those settings
-  missing and applies them as its own. `next` becomes `main`. No code of
+  missing and applies them as its own. No branch is renamed. No code of
   the new katai reads the state of the first.
 
 ## Rejected alternatives
