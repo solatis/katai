@@ -5,7 +5,8 @@ use super::repository::drawn_repository_seen;
 pub(crate) use super::run::{
     drawn_run_ended, drawn_run_started, drawn_step_invoked, drawn_value_text,
 };
-use super::work_item::{WorkItem, WorkItemStatus, drawn_work_item, drawn_work_items};
+pub(crate) use super::work_item::WorkItem;
+use super::work_item::{drawn_work_item, drawn_work_items};
 pub(crate) use super::work_unit::drawn_work_unit_started;
 use super::*;
 use crate::folders::CheckoutPath;

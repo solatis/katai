@@ -14,14 +14,18 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use jiff::Timestamp;
+
 use crate::event::{
-    Event, EventId, LineError, Log, RecordedEvent, RootLog, RunId, StepInvoked, WorkUnitLog,
+    BriefStatus, Event, EventId, LessonsStatus, LineError, Log, RecordedEvent, RootLog, RunId,
+    StepInvoked, WorkItemStatus, WorkItems, WorkUnitLog,
 };
 use crate::folders::{
     CheckoutPath, FoldersError, ResolvedPath, WorkUnitKey, claim_work_unit_folder, list_work_units,
     make_folder, root_log_path, work_unit_log_path, work_units_folder,
 };
 use crate::log::{LogError, MissingFile, OpenLog, Truncation, open_log, read_after};
+use crate::slug::Slug;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -46,10 +50,31 @@ pub struct Run {
     /// The latest event of a step of the run, which says the step that the
     /// run is at and the values of that step, or `None` before the run's
     /// first step. The values are recorded texts, because the fold knows
-    /// no stage, and `steps::parse_run_state` reads them for a stage.
+    /// no stage, and `steps::parse_run_state` reads them for a stage. The
+    /// event may also hold work items and statuses, which a later step of
+    /// another run may have changed, so those are read from the `WorkUnit`.
     pub current_step: Option<StepInvoked>,
     /// Whether an event ended the run.
     pub ended: bool,
+}
+
+/// A status with the time of the event that first showed it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TimedStatus<S> {
+    pub status: S,
+    /// The status held from this time on. A later event that repeats the
+    /// status leaves the time as it is.
+    pub since: Timestamp,
+}
+
+/// A work item as the state of its unit holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkItemState {
+    pub slug: Slug,
+    pub ticket: Option<String>,
+    /// The statuses that it went through, the latest last, and none before
+    /// its plan.
+    pub statuses: Vec<TimedStatus<WorkItemStatus>>,
 }
 
 /// A unit whose log holds the event that started it.
@@ -59,6 +84,13 @@ pub struct WorkUnit {
     pub started: EventId,
     /// The unit's runs, in the order in which the log started them.
     pub runs: Vec<Run>,
+    /// The work items of the latest event that lists them, in landing
+    /// order.
+    pub work_items: Vec<WorkItemState>,
+    /// The statuses that the brief went through, the latest last.
+    pub brief_statuses: Vec<TimedStatus<BriefStatus>>,
+    /// The statuses that the lessons went through, the latest last.
+    pub lessons_statuses: Vec<TimedStatus<LessonsStatus>>,
 }
 
 impl WorkUnit {
@@ -80,6 +112,69 @@ impl WorkUnit {
 /// such run.
 fn run_mut(u: &mut WorkUnit, run: RunId) -> Option<&mut Run> {
     u.runs.iter_mut().find(|r| r.id == run)
+}
+
+/// Adds the status `s`, which an event of the time `at` shows, to the end
+/// of `statuses`, or nothing where the latest of them is `s` already.
+fn add_status<S: PartialEq>(statuses: &mut Vec<TimedStatus<S>>, s: S, at: Timestamp) {
+    if statuses.last().is_none_or(|latest| latest.status != s) {
+        statuses.push(TimedStatus {
+            status: s,
+            since: at,
+        });
+    }
+}
+
+/// Returns the work items `latest`, which an event of the time `at` lists,
+/// as the state holds them after `earlier`. A work item that `latest`
+/// leaves out is dropped.
+fn work_item_states(
+    earlier: &[WorkItemState],
+    latest: &WorkItems,
+    at: Timestamp,
+) -> Vec<WorkItemState> {
+    latest
+        .as_slice()
+        .iter()
+        .map(|i| {
+            // A work item that `latest` lists without a status has none,
+            // also where `earlier` gave it one, because the latest list
+            // counts.
+            let statuses = i.status.map_or_else(Vec::new, |s| {
+                // The search goes by the slug, so a work item keeps its
+                // statuses where it only moved in the order or got its
+                // ticket.
+                let mut statuses = earlier
+                    .iter()
+                    .find(|w| w.slug == i.slug)
+                    .map_or_else(Vec::new, |w| w.statuses.clone());
+                add_status(&mut statuses, s, at);
+                statuses
+            });
+            WorkItemState {
+                slug: i.slug.clone(),
+                ticket: i.ticket.clone(),
+                statuses,
+            }
+        })
+        .collect()
+}
+
+/// Takes what the step `i`, whose event has the time `at`, changed about
+/// the unit `u`: its work items and the statuses of its brief and its
+/// lessons.
+fn apply_statuses(u: &mut WorkUnit, i: &StepInvoked, at: Timestamp) {
+    // An event without the list says nothing of the work items, so they
+    // stay, and an empty list drops them all.
+    if let Some(latest) = &i.work_items {
+        u.work_items = work_item_states(&u.work_items, latest, at);
+    }
+    if let Some(s) = i.brief_status {
+        add_status(&mut u.brief_statuses, s, at);
+    }
+    if let Some(s) = i.lessons_status {
+        add_status(&mut u.lessons_statuses, s, at);
+    }
 }
 
 /// The repositories that the root log names, by the name of each
@@ -171,6 +266,9 @@ impl Folds for WorkUnitLog {
                 return s.or(Some(WorkUnit {
                     started: e.id,
                     runs: Vec::new(),
+                    work_items: Vec::new(),
+                    brief_statuses: Vec::new(),
+                    lessons_statuses: Vec::new(),
                 }));
             }
             Event::RunStarted(r) => {
@@ -191,12 +289,16 @@ impl Folds for WorkUnitLog {
             }
             Event::StepInvoked(i) => {
                 // An event whose run the unit does not have changes
-                // nothing, because the check that refuses an event belongs
-                // to the command that writes it (ADR-5).
-                if let Some(r) = s.as_mut().and_then(|u| run_mut(u, i.run)) {
+                // nothing, also none of the unit's work items, because the
+                // check that refuses an event belongs to the command that
+                // writes it (ADR-5).
+                if let Some(u) = &mut s
+                    && let Some(r) = run_mut(u, i.run)
+                {
                     // The run is at this step from now on, also where the
                     // run has ended.
                     r.current_step = Some(i.clone());
+                    apply_statuses(u, i, e.at);
                 }
             }
             // An event whose run the unit does not have changes nothing, as
@@ -493,8 +595,9 @@ pub enum WorkUnitLoad {
     /// The folder holds no log, as after a claim.
     NoLog,
     /// The log, caught up and open. Its state is `None` where its lines
-    /// start no unit.
-    Loaded(LogLoad<WorkUnitLog>),
+    /// start no unit. It is boxed, because it is several times as large as
+    /// the other cases, and every value of the enum would take its size.
+    Loaded(Box<LogLoad<WorkUnitLog>>),
     /// The read, the truncation or the open failed.
     Failed(LogLoadError),
 }
@@ -539,11 +642,11 @@ pub fn load_work_unit(data_folder: &Path, u: &WorkUnitKey) -> WorkUnitLoad {
     // 3. open for writes
     // A failed open still reports the missing files that the read found.
     match open_caught_up(moved, state) {
-        Ok((log, truncation)) => WorkUnitLoad::Loaded(LogLoad {
+        Ok((log, truncation)) => WorkUnitLoad::Loaded(Box::new(LogLoad {
             log,
             truncation: attach_log_path(&path, truncation),
             missing,
-        }),
+        })),
         Err(error) => WorkUnitLoad::Failed(LogLoadError { error, missing }),
     }
 }
@@ -602,11 +705,12 @@ fn with_work_unit(
         // A log whose events start no unit, as one that was truncated to
         // nothing, is closed when this arm drops it, and the start reports
         // its folder.
-        WorkUnitLoad::Loaded(LogLoad {
-            log,
-            truncation,
-            missing,
-        }) => {
+        WorkUnitLoad::Loaded(load) => {
+            let LogLoad {
+                log,
+                truncation,
+                missing,
+            } = *load;
             if log.state.is_some() {
                 l.work_units.insert(u, WorkUnitStatus::Ok(log));
             } else {
