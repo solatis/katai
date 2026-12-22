@@ -64,8 +64,8 @@ pub struct StepInvoked {
     /// of its key, such as the work item that the call reported as
     /// approved.
     pub step_values: BTreeMap<String, String>,
-    /// Whether the returned text held the frame, the text that a run
-    /// prints once.
+    /// Whether the server puts the frame, the text that a run prints once,
+    /// into the text of this call.
     pub with_frame: bool,
 }
 
