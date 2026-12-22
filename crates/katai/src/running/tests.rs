@@ -16,8 +16,8 @@ use crate::log::LogError;
 use crate::state::tests::HALF_A_LINE;
 use crate::state::tests::{
     CASES_ON_DISK, MAX_PICKS, MAX_WORK_UNITS, a_changed_line, a_work_unit_started,
-    drawn_repository_streams, drawn_work_unit_streams, interleaved, origin_of, repositories_of,
-    started_ids, work_units_of, write_log,
+    drawn_repository_streams, drawn_runs, drawn_work_unit_streams, interleaved, origin_of,
+    repositories_of, started_ids, work_units_of, write_log,
 };
 use crate::state::{Repository, RootQuery, StateError, WorkUnitQuery, load_logs};
 use messages::{Panicked, join_all_tasks, query};
@@ -883,6 +883,79 @@ proptest! {
         }
         // Step 3 checked what a close leaves. This join only ends the tasks
         // before the temporary folder goes.
+        rt.block_on(join_all_tasks(logs.close()));
+    }
+}
+
+/// Appends `e`, an event of a run, to the unit `u` of `logs`, and returns
+/// the recorded event.
+async fn append_run_event(logs: &RunningLogs, u: &WorkUnitKey, e: Event) -> RecordedEvent {
+    // The append takes a kind and no `Event`, so each kind of a run is
+    // appended as its own type.
+    let appended = match e {
+        Event::RunStarted(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
+        Event::StepInvoked(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
+        Event::RunEnded(k) => logs.append_work_unit(u, k, an_origin(), Vec::new()).await,
+        Event::RepositorySeen(_) | Event::WorkUnitStarted(_) => {
+            unreachable!("a drawn run holds only events of a run")
+        }
+    };
+    appended.unwrap()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn a_run_is_restored_from_its_units_log_after_a_restart_on_disk(
+        runs in drawn_runs(),
+    ) {
+        // The test records drawn runs in the log of one unit and compares
+        // what the unit's projection answers before and after a restart.
+        // The log makes the id of each event, so the test learns a run's id
+        // from the recorded event of its start and names it in the events
+        // that follow.
+        //
+        // 1. We start a unit, whose event names its key, and append each
+        //    run's start, its steps and, where the run ends, its end.
+        // 2. We ask the unit's projection for the unit. Each run holds what
+        //    the test appended last for it.
+        // 3. We stop the server and start it again on the same files. The
+        //    projection of the loaded unit gives the same answer.
+        let tmp = TempDir::new().unwrap();
+        let data = tmp.path();
+        let rt = Runtime::new().unwrap();
+        let (logs, _panicked) = started(&rt, data);
+
+        // 1. start the unit and append its runs
+        let first = rt
+            .block_on(logs.start_work_unit("feed-518cce", an_origin()))
+            .unwrap();
+        let u = first.meta.work_unit.clone().unwrap();
+        let mut expected = Vec::new();
+        for r in &runs {
+            let started = rt.block_on(append_run_event(&logs, &u, r.started.clone().into()));
+            for e in r.events_after_start(started.id) {
+                rt.block_on(append_run_event(&logs, &u, e));
+            }
+            expected.push(r.run(started.id));
+        }
+
+        // 2. ask the projection
+        let before = rt
+            .block_on(query(&work_unit_queries(&logs, &u), WorkUnitQuery::Started))
+            .unwrap()
+            .expect("the start of the unit recorded its first event");
+        prop_assert_eq!(before.started, first.id);
+        prop_assert_eq!(&before.runs, &expected);
+
+        // 3. stop and start again
+        rt.block_on(join_all_tasks(logs.close()));
+        let (logs, _panicked) = started(&rt, data);
+        let after = rt
+            .block_on(query(&work_unit_queries(&logs, &u), WorkUnitQuery::Started))
+            .unwrap();
+        prop_assert_eq!(after, Some(before));
         rt.block_on(join_all_tasks(logs.close()));
     }
 }
