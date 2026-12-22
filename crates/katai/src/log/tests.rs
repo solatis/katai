@@ -493,8 +493,8 @@ proptest! {
         let (mut in_root, mut in_unit, mut on_disk) = (Vec::new(), Vec::new(), Vec::new());
         for (i, (event, origin, files)) in drawn.iter().enumerate() {
             if i == reopen_at {
-                let (r, opened) = open_both(&data, &u);
-                (root, unit) = (r.1, opened.1);
+                let (root_opened, unit_opened) = open_both(&data, &u);
+                (root, unit) = (root_opened.1, unit_opened.1);
             }
             // The match has no catch-all, so a new kind does not compile
             // until this test records it through its log.

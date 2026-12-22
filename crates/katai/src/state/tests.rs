@@ -369,6 +369,8 @@ fn unit_rows() -> Vec<UnitRow> {
         size: 3,
         sha256: Sha256Hex::of(b"abc"),
     };
+    // `t(n)` is the key of unit n of `feed-518cce`, short so that each row
+    // of the table fits on its lines.
     let t = unit_of_feed;
     vec![
         (
@@ -724,21 +726,21 @@ fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
     // rights from one folder, and the start runs without them.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
-    let (t1, t2) = (unit_of_feed(1), unit_of_feed(2));
-    for u in [&t1, &t2] {
+    let (u1, u2) = (unit_of_feed(1), unit_of_feed(2));
+    for u in [&u1, &u2] {
         write_log(
             &unit_log_path(data, u),
             &[a_unit_started(u, Vec::new())],
             b"",
         );
     }
-    let units = unit_folder(data, &t1).parent().unwrap().to_path_buf();
+    let units = unit_folder(data, &u1).parent().unwrap().to_path_buf();
 
     // A unit's folder: that unit is damaged, and the other is loaded.
-    without_permissions(&unit_folder(data, &t1), || {
+    without_permissions(&unit_folder(data, &u1), || {
         let (l, _) = load_logs(data).unwrap();
-        assert_eq!(classify_unit(&l, &t1), UnitOutcome::Damaged);
-        assert_eq!(classify_unit(&l, &t2), UnitOutcome::Ok);
+        assert_eq!(classify_unit(&l, &u1), UnitOutcome::Damaged);
+        assert_eq!(classify_unit(&l, &u2), UnitOutcome::Ok);
     });
     // The folder of a repository's units, and the folder of all
     // repositories: the units behind it cannot be listed.

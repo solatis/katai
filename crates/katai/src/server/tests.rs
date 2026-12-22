@@ -349,7 +349,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
 
 /// The path of the log that the warnings of `warnings_of_every_kind` name.
 /// It is text in the warnings alone, and no check reads its form.
-const WARNED_LOG: &str = "/data/repos/feed-518cce/units/00001/events.jsonl";
+const WARNED_LOG: &str = "/data/repos/feed-518cce/units/0001/events.jsonl";
 
 /// Returns the warnings of a task, one of each kind, and the lines that
 /// the start prints for the first three warnings, in their order. The
