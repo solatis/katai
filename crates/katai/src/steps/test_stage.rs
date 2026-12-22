@@ -326,7 +326,8 @@ fn last_shown(cx: &Context<TestStage>) -> TestStep {
         .unwrap_or(TestStep::Show)
 }
 
-/// Returns the run's work item, which the text of a step names.
+/// Returns the run's work item, which the text of a step names. Panics where
+/// the run has no work item.
 fn work_item<'a>(cx: &'a Context<TestStage>) -> &'a Slug {
     // Each step whose text names the work item requires the option, so a
     // call without it fails in `parse_call`.
@@ -440,13 +441,12 @@ fn reply_definition() -> StepDefinition<TestStage> {
 }
 
 /// Returns the refusal of a run for a unit that has no work item for the
-/// stage, which leaves the stage nothing to work on. A unit is the set of
-/// work items that a run is for.
+/// stage, which leaves the stage nothing to work on.
 fn no_work_item_refusal() -> Refusal<TestStage> {
     Refusal {
         text: render_text(&NoWorkItemTemplate),
-        // Every step works on a work item and the unit has none, so no
-        // command of the stage would help the session.
+        // The commands of `List` start work on a work item, and the unit has
+        // none, so no command of the stage would help the session.
         next: Vec::new(),
     }
 }

@@ -53,13 +53,14 @@ fn next_opening_mark(text: &str) -> Option<usize> {
 /// Finds the end of a tag. `open` is the tag's opening mark and `after` is
 /// the text behind it. Returns the position of the closing mark in `after`,
 /// or `None` where the tag has no end.
-/// A comment ends at its first `#}` here, although askama lets a comment
-/// hold another one. A tag behind the inner comment is then held against the
-/// allowed forms too, so the check refuses more than it has to.
 fn closing_mark(open: &str, after: &str) -> Option<usize> {
     after.find(match open {
         "{{" => "}}",
         "{%" => "%}",
+        // A comment ends at its first `#}` here, although askama lets a
+        // comment hold another one. A tag behind the inner comment is then
+        // held against the allowed forms too, so the check refuses more than
+        // it has to.
         _ => "#}",
     })
 }

@@ -4,11 +4,10 @@
 //! A run is the calls that a session makes of the steps of one stage, from a
 //! call of `start` on.
 //! A stage names its steps as one enum and declares each option that a
-//! session reports as a typed key. For each step it gives the texts of the
-//! step, each filled in from a template of its own, its transitions, which
-//! are the ways the step can end, each with the command that the session
-//! runs next, and a guard that makes a run skip the step where the guard
-//! fails.
+//! session reports as a typed key. For each step it gives the step's texts,
+//! its transitions and a guard. Each text is filled in from a template of its
+//! own. A transition is a way the step can end, and has the command that the
+//! session runs next. A run skips the step where its guard fails.
 //! A call names a step, or `start`, which starts a run. A call whose step
 //! and options parse answers with a step or with a refusal, the reason why
 //! the stage says no to it, and any other call fails with a `CallError`. A
@@ -668,17 +667,18 @@ impl<S: Stage> Eq for Target<S> {}
 /// # Panics
 ///
 /// Panics with the name of the template's type where a value cannot be
-/// printed, which is a fault of katai's code (ADR-10). No value of a stage
-/// fails to print, and the text is written into a string, which cannot fail.
+/// printed, which is a fault of katai's code (ADR-10).
 pub fn render_text(t: &impl Template) -> String {
+    // No value of a stage fails to print, and the text is written into a
+    // string, which cannot fail.
     t.render()
         .unwrap_or_else(|e| panic!("`{}` does not render: {e}", std::any::type_name_of_val(t)))
 }
 
 /// The reason why a stage says no to a call, which the call gets in place
 /// of a step (ADR-10).
-/// It is no step: it has one text and the commands with which the session
-/// can go on, and no step definition.
+/// A refusal is no step and has no step definition. It has one text and the
+/// commands with which the session can go on.
 pub struct Refusal<S: Stage> {
     /// The finished text, which gives the reason.
     pub text: String,
@@ -1100,9 +1100,9 @@ impl<S: Stage> PartialEq for Answer<S> {
 /// which `answer_call` holds a call against. The caller passes as `next` the
 /// commands that `content` returned for `step` and the recorded run state,
 /// which is what the run kept after its last step, such as its work item.
-/// The run state of a call of `start` is another one and holds only the
-/// options of that call, so `content` can panic when it gets that state for
-/// `step`.
+/// The run state of a call of `start` is another one. It holds the options of
+/// that call and what the stage derives from them, and it can lack the work
+/// item, so `content` can panic when it gets that state for `step`.
 pub struct CurrentStep<'a, S: Stage> {
     pub step: S::Step,
     pub next: &'a [NextCommand<S>],

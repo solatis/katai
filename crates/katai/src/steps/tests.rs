@@ -1,6 +1,7 @@
-//! The tests of the step engine, on the test stage. No caller of the step
-//! engine exists yet, and the engine answers from a stage's definition and
-//! prints nothing, so the tests are unit tests of its functions.
+//! The tests of the step engine. Most run on the test stage, and the tests of
+//! a defective definition run on `BrokenStage`. No caller of the step engine
+//! exists yet, and the engine answers from a stage's definition and prints
+//! nothing, so the tests are unit tests of its functions.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -728,11 +729,10 @@ proptest! {
         current in any::<proptest::sample::Index>(),
     ) {
         // The test asks for every text of the test stage in one drawn run.
-        // Steps 1 to 3 check the values in the texts, and step 4 compares
-        // all texts with each other.
         //
         // 1. We check that the text of `List` has one line per work item.
-        // 2. We check that each text on a work item names the run's.
+        // 2. We check that each text on a work item names the work item of
+        //    the run.
         // 3. We make a call that the run refuses, and check that the text
         //    names the stage, the run's step and the call.
         // 4. We collect the texts, with that of the unit without a work item,
@@ -918,7 +918,8 @@ proptest! {
 
 /// One case of `calls_are_held_against_the_run_step`: its name, the step
 /// that the run is at with the commands that it offers, the step that the
-/// call names with its options, and the answer, where a refusal is its text.
+/// call names with its options, and the expected answer. For a refusal, the
+/// case holds only the refusal's text.
 type HeldCase = (
     &'static str,
     TestStep,
@@ -928,8 +929,9 @@ type HeldCase = (
     Result<Answer<TestStage>, String>,
 );
 
-/// Returns the text of the refusal of `call`, a step's name and the options
-/// after it, where the run is at `current_step`.
+/// Returns the answer that a refused `call` gets where the run is at
+/// `current_step`: an `Err` with the refusal's text. `call` is a step's name
+/// and the options after it.
 fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> {
     Err(render_text(&CallNotOfferedTemplate {
         stage: "test",
