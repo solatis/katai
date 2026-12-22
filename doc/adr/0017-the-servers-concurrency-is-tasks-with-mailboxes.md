@@ -152,9 +152,10 @@ that a request reads after its write shows the write. Each query lands with the 
   by the session that wrote the record: a handle opened after a failed
   sync may not see the error, so the second sync may not reach the disk.
 - Starting a unit's tasks at the first append to its claimed folder, with
-  the unit's writer loading the log at its first message. Rejected by the owner (2026-12-22): once one call makes a unit, this is
-  a second way to bring a unit's tasks up, with states, warnings and
-  errors of its own.
+  the unit's writer loading the log at its first message. The owner
+  rejected it (2026-12-22). The start of a unit already starts the unit's
+  tasks, so this would be a second way to start them, with states,
+  warnings and errors of its own.
 - A request that claims a unit's number and makes its log itself, on a
   blocking thread. Rejected by the session that wrote the record: the
   stop would not wait for that thread, so it could write after the lock
