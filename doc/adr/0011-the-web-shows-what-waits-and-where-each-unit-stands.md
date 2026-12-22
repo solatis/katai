@@ -58,14 +58,14 @@ The web has these in its first version:
   stands in a list of its own. It keeps everything: its messages stay
   open as they were, and a reply of it that is on its way to a session is
   still delivered. A session that posts into an archived unit, or starts
-  a stage of it, takes it back, because there is something new for
+  a stage that may run in it, takes it back, because there is something new for
   the owner. Nothing deletes a unit.
 
   ```
   What waits for you
 
   katai
-    41 Paging for the feed (unit, plan)  Review of the plans          12 min
+    41 Paging for the feed (plan)        Review of the plans          12 min
     44 Review server                     Two questions on commands     3 min
   dotfiles
      3 Tidy the shell profile            One question                  1 h

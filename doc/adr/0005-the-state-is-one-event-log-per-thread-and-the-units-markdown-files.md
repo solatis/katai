@@ -539,7 +539,7 @@ forgotten at a restart is in the server's memory alone.
   (owner, 2026-12-22,
   [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
   Every command that a step prints names it by that number, `--unit 41`,
-  so a session that holds two seeds reaches each, and so does a session
+  so a session that worked on two seeds reaches each, and so does a session
   that follows another after a clear. The seed's `start` without `--unit`
   is what `katai-start` runs. It starts a run and makes
   the unit at once, with a number and no title, and the session
@@ -551,8 +551,8 @@ forgotten at a restart is in the server's memory alone.
   takes it back. `setup` typed alone, which means that the owner typed the
   skill of `setup` and no other stage led to it, makes a unit in the
   same way, and the program archives it when its run ends (owner,
-  2026-12-20). That unit holds no work item, and `--unit` names it by its
-  number. A seed run without a brief, and a run of
+  2026-12-20). That unit holds no work item. A post and a view name it by its
+  number with `--unit`, and a `start` that names it is refused, as below. A seed run without a brief, and a run of
   `setup` typed alone, also end before their last step when their session
   starts or picks up another run, as a session does after it was cleared,
   and the program archives their unit (owner, 2026-12-20). Neither run
