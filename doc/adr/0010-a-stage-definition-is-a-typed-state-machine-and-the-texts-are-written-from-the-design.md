@@ -146,8 +146,17 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   guard, which makes a run skip the step where it fails.
 - **A call of a stage names `start`, the step that the run is at, or a
   step that a transition of that step leads to**, and the program refuses
-  any other call (owner, 2026-12-19). A call of the codebase analysis is
-  answered from its step's definition alone, because the analysis keeps
+  any other call (owner, 2026-12-19). A call of a step that a transition
+  leads to carries the options of that transition's command: the values
+  that the command fills, and each answer that it requires of the agent.
+  Where two transitions of a step lead to one step, the program tells a
+  call of them apart by the values that each command shows, and answers
+  which transition the call took. Two such transitions that one call can
+  match are a defect of the stage's definition (owner, 2026-12-21). Any
+  other call is answered with a refusal, whose template names the step
+  that the run is at and each call that it offers (owner, 2026-12-21). A
+  call of the codebase analysis is answered from its step's definition
+  alone, because the analysis keeps
   no run (owner, 2026-12-20). A call of the step that the run is at prints
   its text again and writes no event
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
@@ -527,16 +536,12 @@ The templates, the files and the statuses:
   are then the only check that what the owner sees or answers stays.
 - The first katai's record that says that no stage shares anything with
   another does not hold on this branch, for the code or for the texts.
-- The code differs from this record until two work items land: the one
-  that has `start` pick an unfinished run up, and the one that checks
-  which step a call may name. Until then a `start` always begins a new
-  run. A step has a flag for whether a call may name it, and the engine
-  does not check that a call names the run's current step or a step that
-  one of its transitions leads to.
+- The code differs from this record until the work items that keep a run
+  between its calls and pick an unfinished run up land. Until then a
+  `start` always begins a new run, and no command holds a call against the
+  run's step, although the step engine has the rule.
 - The errors of a call are sentences that the code writes until the work
-  item that prints a step through its templates lands. Until the work item
-  that checks which step a call may name lands, as the bullet above says,
-  a call of a step is answered with the step that it names.
+  item that prints a step through its templates lands.
 - The refusal at `start` names its template and carries no values until
   the pipeline lands, so until then its template cannot name the stage
   that the unit waits for.
