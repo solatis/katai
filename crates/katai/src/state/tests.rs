@@ -1244,8 +1244,8 @@ fn claim_work_unit_takes_the_number_after_the_highest_known_in_work_units_on_dis
     );
 }
 
-/// A folder whose rights are taken until this value is dropped, so that
-/// the temporary folder can be removed also after a failed check.
+/// A folder or a file whose rights are taken until this value is dropped,
+/// so that the temporary folder can be removed also after a failed check.
 #[cfg(unix)]
 struct PermissionsGuard<'a>(&'a Path);
 
@@ -1261,15 +1261,16 @@ impl Drop for PermissionsGuard<'_> {
     }
 }
 
-/// Takes every permission from `folder`, runs `check`, and gives the
-/// permissions back. It runs no check for a user whom the permissions do
-/// not stop, as root in a container.
+/// Takes every permission from the folder or the file at `path`, runs
+/// `check`, and gives the permissions back. It runs no check for a user
+/// whom the permissions do not stop, as root in a container.
 #[cfg(unix)]
-pub(crate) fn without_permissions(folder: &Path, check: impl FnOnce()) {
+pub(crate) fn without_permissions(path: &Path, check: impl FnOnce()) {
     use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(folder, fs::Permissions::from_mode(0o000)).unwrap();
-    let _rights = PermissionsGuard(folder);
-    if fs::read_dir(folder).is_err() {
+    fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+    let _rights = PermissionsGuard(path);
+    // Unix opens a folder for reading as it opens a file.
+    if fs::File::open(path).is_err() {
         check();
     }
 }

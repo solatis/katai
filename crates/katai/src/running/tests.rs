@@ -5,10 +5,13 @@
 use super::*;
 // The tests that take the rights of a file or a folder run on Unix alone,
 // and so do the helpers and names that only they use.
+use crate::artifacts::collect_artifact_versions;
 #[cfg(unix)]
 use crate::event::FilePath;
 use crate::event::tests::{a_recorded, copy_fixture, work_unit_of_feed};
-use crate::event::{Event, RepositorySeen, RunId, WorkUnitStarted};
+use crate::event::{
+    Event, FileRef, RepositorySeen, RunId, RunStarted, Sha256Hex, StepInvoked, WorkUnitStarted,
+};
 use crate::folders::{root_log_path, work_unit_folder, work_units_folder};
 #[cfg(unix)]
 use crate::log::LogError;
@@ -20,6 +23,7 @@ use crate::state::tests::{
     repositories_of, started_ids, work_units_of, write_log,
 };
 use crate::state::{Repository, RootQuery, StateError, WorkUnitQuery, load_logs};
+use jiff::{SignedDuration, Timestamp};
 use messages::{Panicked, join_all_tasks, query};
 use proptest::prelude::*;
 use proptest::sample::Index;
@@ -958,6 +962,270 @@ proptest! {
             .block_on(query(&work_unit_queries(&logs, &u), WorkUnitQuery::Started))
             .unwrap();
         prop_assert_eq!(after, Some(before));
+        rt.block_on(join_all_tasks(logs.close()));
+    }
+}
+
+/// The paths of the drawn artifacts, each with the extension that its
+/// copies keep. One lies in a folder with the name of a folder of katai, one
+/// has a dot only in its folder's name, and one has a folder and a name that
+/// start with a dot.
+const ARTIFACT_PATHS: [(&str, &str); 5] = [
+    ("brief.md", ".md"),
+    ("checks/a-read.md", ".md"),
+    ("versions/b.json", ".json"),
+    ("v1.2/notes", ""),
+    (".hidden/.notes", ""),
+];
+/// The texts of the drawn artifacts. They are few, so that an artifact is
+/// often left as it was or goes back to an earlier text, and two of them
+/// have the same length.
+const ARTIFACT_TEXTS: [&str; 3] = ["one", "two", "three"];
+/// How many steps a drawn unit has at most. The number is picked and not
+/// measured.
+const MAX_ARTIFACT_STEPS: usize = 5;
+
+/// What the artifacts of a unit are at one step, and what happens before
+/// the step.
+#[derive(Clone, Debug)]
+struct DrawnArtifactStep {
+    /// The text of the artifact at each position of `ARTIFACT_PATHS`, or
+    /// `None` where it is not there.
+    texts: Vec<Option<&'static str>>,
+    /// Whether the server restarts before the step.
+    restarts: bool,
+    /// Which of the unit's two runs the step belongs to.
+    run: Index,
+    /// The position in `ARTIFACT_PATHS` of an artifact beside whose copies
+    /// the test puts a file that no event names, as a crash leaves one.
+    leftover: Option<Index>,
+}
+
+impl DrawnArtifactStep {
+    /// Returns the path, the extension and the text of each artifact that is
+    /// there at the step.
+    fn artifacts(&self) -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+        ARTIFACT_PATHS
+            .into_iter()
+            .zip(&self.texts)
+            .filter_map(|((path, extension), text)| Some((path, extension, (*text)?)))
+    }
+
+    /// Writes the artifacts of the step into the folder `artifacts` of the
+    /// unit whose folder is `folder`, and deletes the others. The first
+    /// artifact makes the folder.
+    fn write(&self, folder: &Path) {
+        for ((path, _), text) in ARTIFACT_PATHS.iter().zip(&self.texts) {
+            let path = folder.join("artifacts").join(path);
+            if let Some(text) = text {
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(&path, text).unwrap();
+            } else if path.exists() {
+                fs::remove_file(&path).unwrap();
+            }
+        }
+        // A link in the folder is no artifact, so no event may name it.
+        #[cfg(unix)]
+        if folder.join("artifacts").is_dir() && !folder.join("artifacts/link.md").exists() {
+            std::os::unix::fs::symlink("../messages/m.md", folder.join("artifacts/link.md"))
+                .unwrap();
+        }
+    }
+
+    /// Puts the file of `leftover` into the folder `folder` of the unit, and
+    /// returns its path in that folder. Its name is the digest of the
+    /// artifact's text, which a copy would have if its name came from its
+    /// bytes.
+    fn write_leftover(&self, folder: &Path) -> Option<String> {
+        let at = self.leftover?.index(ARTIFACT_PATHS.len());
+        let (path, extension) = ARTIFACT_PATHS[at];
+        let text = self.texts[at]?;
+        let digest = String::from(Sha256Hex::of(text.as_bytes()));
+        let leftover = format!("versions/{path}/{digest}{extension}");
+        fs::create_dir_all(folder.join("versions").join(path)).unwrap();
+        fs::write(folder.join(&leftover), text).unwrap();
+        Some(leftover)
+    }
+}
+
+fn drawn_artifact_step() -> impl Strategy<Value = DrawnArtifactStep> {
+    let text = prop::option::of(prop::sample::select(ARTIFACT_TEXTS.to_vec()));
+    (
+        prop::collection::vec(text, ARTIFACT_PATHS.len()),
+        any::<bool>(),
+        any::<Index>(),
+        any::<Option<Index>>(),
+    )
+        .prop_map(|(texts, restarts, run, leftover)| DrawnArtifactStep {
+            texts,
+            restarts,
+            run,
+            leftover,
+        })
+}
+
+/// Collects the versions of the artifacts of the unit `u`, whose folder is
+/// `folder`, and appends an event of a step of `run` that names them, both
+/// with the time `at`. Returns the path and the reference of each file that
+/// the event names.
+async fn append_step_with_artifacts(
+    logs: &RunningLogs,
+    u: &WorkUnitKey,
+    folder: &Path,
+    run: RunId,
+    at: Timestamp,
+) -> BTreeMap<String, FileRef> {
+    let unit = query(&work_unit_queries(logs, u), WorkUnitQuery::Started)
+        .await
+        .unwrap()
+        .expect("the test started the unit");
+    let files = collect_artifact_versions(folder, &unit.artifact_manifest, at).unwrap();
+    let step = StepInvoked {
+        run,
+        stage: "build".to_owned(),
+        step: "show".to_owned(),
+        run_values: BTreeMap::new(),
+        step_values: BTreeMap::new(),
+        with_frame: false,
+        work_items: None,
+        brief_status: None,
+        lessons_status: None,
+    };
+    let origin = Origin { at, ..an_origin() };
+    let recorded = logs.append_work_unit(u, step, origin, files).await.unwrap();
+    recorded
+        .files
+        .into_iter()
+        .map(|f| (String::from(f.path.clone()), f))
+        .collect()
+}
+
+/// What the events of the steps so far named, from which the test knows
+/// what the next event has to name.
+#[derive(Default)]
+struct NamedCopies {
+    /// The text and the copy of each artifact at the latest step.
+    latest: BTreeMap<&'static str, (&'static str, String)>,
+    /// The copies of each artifact, in the order of the steps that made
+    /// them.
+    of_artifact: BTreeMap<&'static str, Vec<String>>,
+    /// The text of every copy.
+    texts: BTreeMap<String, &'static str>,
+}
+
+impl NamedCopies {
+    /// Checks the files `named`, which the event of `step` names, against
+    /// the artifacts of the step, and adds them.
+    fn check_and_add(
+        &mut self,
+        step: &DrawnArtifactStep,
+        named: &BTreeMap<String, FileRef>,
+        leftovers: &BTreeSet<String>,
+    ) -> Result<(), TestCaseError> {
+        let mut latest = BTreeMap::new();
+        for (artifact, extension, text) in step.artifacts() {
+            let folder = format!("versions/{artifact}/");
+            let copies: Vec<_> = named.keys().filter(|p| p.starts_with(&folder)).collect();
+            prop_assert_eq!(copies.len(), 1, "{} has {:?}", artifact, copies);
+            let copy = copies[0];
+            let id = copy[folder.len()..].strip_suffix(extension);
+            // The id of a copy is a UUID, which has no dot, so the name has
+            // no extension beside the artifact's.
+            prop_assert!(
+                id.is_some_and(|i| i.len() == 36 && !i.contains('.')),
+                "{}",
+                copy
+            );
+            prop_assert_eq!(named[copy].size, text.len() as u64);
+            prop_assert_eq!(&named[copy].sha256, &Sha256Hex::of(text.as_bytes()));
+
+            match self.latest.get(artifact) {
+                Some((earlier, kept)) if *earlier == text => prop_assert_eq!(copy, kept),
+                _ => {
+                    prop_assert!(!self.texts.contains_key(copy) && !leftovers.contains(copy));
+                    self.of_artifact
+                        .entry(artifact)
+                        .or_default()
+                        .push(copy.clone());
+                    self.texts.insert(copy.clone(), text);
+                }
+            }
+            latest.insert(artifact, (text, copy.clone()));
+        }
+        // Each artifact has one file, so an equal count leaves none for a
+        // link, a message or a draft.
+        prop_assert_eq!(named.len(), latest.len());
+        self.latest = latest;
+        Ok(())
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES_ON_DISK))]
+
+    #[test]
+    fn a_step_keeps_each_changed_artifact_and_names_every_artifact_on_disk(
+        steps in prop::collection::vec(drawn_artifact_step(), 1..=MAX_ARTIFACT_STEPS),
+    ) {
+        // The test changes the artifacts of one unit before each step, and
+        // compares what the step's event names with the artifacts that it
+        // wrote and with the copies that the earlier events named.
+        //
+        // 1. We start a unit with two runs, and put a message and a draft
+        //    into its folder, which are no artifacts.
+        // 2. For each step we restart the server where the step says so,
+        //    write the artifacts and the leftover of a crash, and append the
+        //    step with the versions of its artifacts.
+        // 3. The names of each artifact's copies sort in the order of the
+        //    steps that made them, and every copy still has its text.
+        let tmp = TempDir::new().unwrap();
+        let data = tmp.path();
+        let rt = Runtime::new().unwrap();
+        let (mut logs, mut _panicked) = started(&rt, data);
+
+        // 1. start a unit with two runs
+        let first = rt
+            .block_on(logs.start_work_unit("feed-518cce", an_origin()))
+            .unwrap();
+        let u = first.meta.work_unit.clone().unwrap();
+        let folder = work_unit_folder(data, &u);
+        let runs = ["plan", "build"].map(|stage| {
+            let start = RunStarted {
+                stage: stage.to_owned(),
+                checkout: serde_json::from_value("/src/a".into()).unwrap(),
+            };
+            let started = rt.block_on(append_run_event(&logs, &u, start.into()));
+            RunId::started_by(&started).expect("the event starts a run")
+        });
+        for path in ["messages/m.md", "drafts/d.md"] {
+            fs::create_dir_all(folder.join(path).parent().unwrap()).unwrap();
+            fs::write(folder.join(path), "one").unwrap();
+        }
+
+        // 2. write the artifacts and append each step
+        let mut copies = NamedCopies::default();
+        let mut leftovers = BTreeSet::new();
+        let mut at = an_origin().at;
+        for s in &steps {
+            if s.restarts {
+                rt.block_on(join_all_tasks(logs.close()));
+                (logs, _panicked) = started(&rt, data);
+            }
+            s.write(&folder);
+            leftovers.extend(s.write_leftover(&folder));
+            at += SignedDuration::from_secs(1);
+            let run = *s.run.get(&runs);
+            let named = rt.block_on(append_step_with_artifacts(&logs, &u, &folder, run, at));
+            copies.check_and_add(s, &named, &leftovers)?;
+        }
+
+        // 3. compare the order and the texts of the copies
+        for of_artifact in copies.of_artifact.values() {
+            prop_assert!(of_artifact.is_sorted(), "{:?}", of_artifact);
+        }
+        for (copy, text) in &copies.texts {
+            prop_assert_eq!(&fs::read_to_string(folder.join(copy)).unwrap(), text);
+        }
         rt.block_on(join_all_tasks(logs.close()));
     }
 }

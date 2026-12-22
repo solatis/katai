@@ -1,8 +1,8 @@
 // Temporary: some modules below have items that no command uses yet, such
 // as the functions that change a settings key, resolve a checkout, read
-// the calling session or ask the step engine, and the capabilities of a
-// session. Each such module carries a pair
-// of attributes that allows its dead code. The functions of the running
+// the calling session, collect the versions of a unit's artifacts or ask
+// the step engine, and the capabilities of a session. Each such module
+// carries a pair of attributes that allows its dead code. The functions of the running
 // logs that append an event of the root log or start a unit, and the write
 // that follows a check of the state, carry an attribute of their own that
 // expects dead code outside the tests, in `src/running.rs` and
@@ -21,6 +21,9 @@
 // dead code instead.
 #[cfg_attr(test, allow(dead_code))]
 mod adapter;
+#[cfg_attr(not(test), expect(dead_code, reason = "no command invokes a step yet"))]
+#[cfg_attr(test, allow(dead_code))]
+mod artifacts;
 mod client;
 #[cfg_attr(
     not(test),
