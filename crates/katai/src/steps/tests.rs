@@ -1101,8 +1101,9 @@ enum BrokenStep {
 struct BrokenStage;
 
 const WORD: StateKey<String> = StateKey::for_run("word");
-// A second key of the name of `WORD`, with another type, which the list of
-// the stage's keys holds beside `WORD`.
+// A second key of the name of `WORD`, which the list of the stage's keys
+// holds beside `WORD`. It has another type, which plays no part, because
+// the check compares only the names.
 const WORD_AS_SLUG: StateKey<Slug> = StateKey::for_run("word");
 
 const BROKEN_STATE_KEYS: &[&UntypedKey] = &[WORD.untyped_key(), WORD_AS_SLUG.untyped_key()];
@@ -1760,9 +1761,8 @@ fn drawn_word_that_is_no_choice() -> impl Strategy<Value = String> {
 proptest! {
     #[test]
     fn a_run_state_reads_back_from_its_texts_with_each_value_in_its_scope(
-        values in drawn_test_stage_values(),
+        v in drawn_test_stage_values(),
     ) {
-        let v = values;
         let mut state = RunState::default();
         if let Some(x) = &v.work_item { state.insert(&WORK_ITEM, x.clone()); }
         if let Some(x) = &v.start_at { state.insert(&START_AT, x.clone()); }
@@ -1871,9 +1871,7 @@ fn two_keys_of_one_name_panic_when_a_run_state_is_read_back() {
     // looked at the text first would fail with `WrongScope` and not panic.
     let none = BTreeMap::new();
     let misplaced = BTreeMap::from([("word".to_owned(), "x".to_owned())]);
-    let outcome = catch_unwind(AssertUnwindSafe(|| {
-        parse_run_state::<BrokenStage>(&none, &misplaced)
-    }));
+    let outcome = catch_unwind(|| parse_run_state::<BrokenStage>(&none, &misplaced));
     match outcome {
         Err(panic) => assert_eq!(panic.downcast_ref::<String>(), Some(&defect.to_string())),
         Ok(read) => panic!("expected a panic, got {read:?}"),
