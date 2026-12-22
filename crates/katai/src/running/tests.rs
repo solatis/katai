@@ -1144,6 +1144,9 @@ impl NamedCopies {
 
             match self.latest.get(artifact) {
                 Some((earlier, kept)) if *earlier == text => prop_assert_eq!(&copy, kept),
+                // The artifact is new, came back or has another text than at
+                // the step before, so its copy is one that no event named
+                // and no crash left.
                 _ => {
                     prop_assert!(!self.texts.contains_key(&copy) && !leftovers.contains(&copy));
                     self.of_artifact
