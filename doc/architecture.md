@@ -236,8 +236,8 @@ alone. The [stages document](stages.md) says when such a run ends.
 3. For a stage, the server checks that the call names `start`, the step
    that the run is at, or a step that one of that step's transitions
    leads to, and a call of the codebase analysis skips that check. For both, it
-   checks that each option has the type the step takes. Where the step earns a state, such as
-   `approved`, and the stages ask on the web, it checks what the state
+   checks that each option has the type the step takes. Where the step earns a status, such as
+   `approved`, and the stages ask on the web, it checks what the status
    rests on, which is the owner's decision on the latest message that the
    step's definition names, posted for the unit's run of that stage. It
    also compares what that message showed with what stands now, and the
@@ -251,7 +251,7 @@ alone. The [stages document](stages.md) says when such a run ends.
 4. For a stage, it keeps a version of each changed file of the unit. Then
    it appends one event to the log of the run's unit, with the values that
    the run keeps after the step, the values that held for that call only,
-   each state that the step earned and, where the step changed anything
+   each status that the step earned and, where the step changed anything
    about them, all work items of the unit. The server applies the event to
    its state. A call of the step that the run is at writes no event, and a
    call of the codebase analysis keeps no version and writes no event.
