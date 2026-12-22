@@ -2,7 +2,7 @@
 //! the whole lines after an offset, the open of a log for writes, which
 //! truncates the log at the offset it is given, and the append of an event,
 //! which writes the event's files before its line. A load reads a log into
-//! its state, at a start. At a load, the
+//! its state, at the server's start. At a load, the
 //! offset that the open is given ends the last line that was read, so the
 //! open truncates an unfinished end, which a crash in the middle of a write
 //! leaves after the last line feed. After a failed write, the log's writer
