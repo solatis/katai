@@ -5,9 +5,11 @@ use super::repository::drawn_repository_seen;
 pub(crate) use super::run::{
     drawn_run_ended, drawn_run_started, drawn_step_invoked, drawn_value_text,
 };
+use super::work_item::{WorkItem, WorkItemStatus, drawn_work_item, drawn_work_items};
 pub(crate) use super::work_unit::drawn_work_unit_started;
 use super::*;
 use crate::folders::CheckoutPath;
+use crate::slug::Slug;
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestRunner;
@@ -574,20 +576,31 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
 }
 
 /// Returns a line of the log of unit 41 with the kind `kind` of a run, whose
-/// data holds `fields` and one more field, `reason`, which no kind of a run
-/// has. Panics where the line does not read without that field, so that
-/// the field is the only thing that is wrong with the line.
+/// data holds `fields`. Panics where the line does not read, so that what
+/// a row changes in it is the only thing that is wrong with the line.
+fn a_run_line(kind: &str, fields: &str) -> String {
+    let with_kind = changed(
+        WORK_UNIT_LINE,
+        r#""kind":"work_unit_started""#,
+        &format!(r#""kind":"{kind}""#),
+    );
+    let line = changed(
+        &with_kind,
+        r#""data":{}"#,
+        &format!(r#""data":{{{fields}}}"#),
+    );
+    read_line(line.as_bytes(), &work_unit(41)).unwrap();
+    line
+}
+
+/// Returns the line that `a_run_line` gives, whose data holds one more
+/// field, `reason`, which no kind of a run has.
 fn a_run_line_with_an_unknown_field(kind: &str, fields: &str) -> String {
-    let with_data = |data: &str| {
-        let line = changed(
-            WORK_UNIT_LINE,
-            r#""kind":"work_unit_started""#,
-            &format!(r#""kind":"{kind}""#),
-        );
-        changed(&line, r#""data":{}"#, &format!(r#""data":{{{data}}}"#))
-    };
-    read_line(with_data(fields).as_bytes(), &work_unit(41)).unwrap();
-    with_data(&format!(r#"{fields},"reason":"x""#))
+    changed(
+        &a_run_line(kind, fields),
+        fields,
+        &format!(r#"{fields},"reason":"x""#),
+    )
 }
 
 fn lines_whose_kind_does_not_read() -> Vec<UnreadableLine> {
@@ -635,6 +648,19 @@ fn lines_whose_kind_does_not_read() -> Vec<UnreadableLine> {
             LineErrorKind::NotTheKindsData,
         ),
         (
+            "a step invoked with a work item whose slug is `Retry_Backoff`",
+            work_unit(41),
+            changed(
+                &a_run_line(
+                    "step_invoked",
+                    r#""run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","run_values":{},"step_values":{},"with_frame":true,"work_items":[{"slug":"retry-backoff"}]"#,
+                ),
+                "retry-backoff",
+                "Retry_Backoff",
+            ),
+            LineErrorKind::NotTheKindsData,
+        ),
+        (
             "a field that a run ended does not have",
             work_unit(41),
             a_run_line_with_an_unknown_field(
@@ -672,6 +698,37 @@ fn from_line_names_why_a_line_cannot_be_read() {
             got.as_ref().map_err(classify_line_error).err(),
             Some(expected),
             "{name}: {got:?}"
+        );
+    }
+}
+
+proptest! {
+    #[test]
+    fn a_step_that_lists_a_work_item_twice_does_not_read(
+        step in drawn_step_invoked(),
+        items in drawn_work_items().prop_filter("the list is empty", |w| !w.as_slice().is_empty()),
+        repeated in any::<prop::sample::Index>(),
+        second in drawn_work_item(),
+        position in any::<prop::sample::Index>(),
+    ) {
+        let slug = repeated.get(items.as_slice()).slug.clone();
+        let r = RecordedEvent {
+            event: StepInvoked { work_items: Some(items.clone()), ..step }.into(),
+            ..a_work_unit_started(FIRST_ID, None)
+        };
+        let line = r.to_line().unwrap();
+        prop_assert!(read_line(&line, &work_unit(41)).is_ok());
+
+        // No `WorkItems` holds one slug twice, so the test puts the second
+        // work item into the JSON of the line.
+        let mut json: Value = serde_json::from_slice(&line).unwrap();
+        let listed = json["data"]["work_items"].as_array_mut().unwrap();
+        let at = position.index(listed.len() + 1);
+        listed.insert(at, serde_json::to_value(WorkItem { slug, ..second }).unwrap());
+        let got = read_line(json.to_string().as_bytes(), &work_unit(41));
+        prop_assert_eq!(
+            got.as_ref().map_err(classify_line_error).err(),
+            Some(LineErrorKind::NotTheKindsData)
         );
     }
 }
@@ -837,22 +894,100 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
     assert_eq!(String::from_utf8(r.to_line().unwrap()).unwrap(), expected);
 }
 
-#[test]
-fn each_kind_of_a_run_is_written_with_the_names_that_the_record_shows() {
-    // This test is an example, because a round trip reads a renamed field
-    // back as it wrote it, and only a written-out line shows the stored
-    // names. The record is ADR-5, which names the kinds and says what each
-    // carries.
+/// A row of the table of written lines: its name, the event, and two parts
+/// of its line written out by hand, which are the kind's name with its
+/// version and the object under `data`.
+type WrittenLine = (&'static str, Event, &'static str, &'static str);
+
+fn lines_of_a_step_invoked() -> Vec<WrittenLine> {
     let texts = |pairs: &[(&str, &str)]| {
         pairs
             .iter()
             .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
             .collect::<BTreeMap<_, _>>()
     };
-    // Each row holds the kind's name with its version and the object under
-    // `data`, written out by hand, and the test compares those two parts
-    // of the line.
-    let rows: [(&str, Event, &str, &str); 3] = [
+    let step = StepInvoked {
+        run: run_id(SECOND_ID),
+        stage: "build".to_owned(),
+        step: "show".to_owned(),
+        run_values: texts(&[("work-item", "retry-backoff")]),
+        step_values: texts(&[("approved", "retry-backoff")]),
+        with_frame: true,
+        work_items: None,
+        brief_status: None,
+        lessons_status: None,
+    };
+    let work_item = |slug: &str, ticket: Option<&str>, status| WorkItem {
+        slug: Slug::try_from(slug.to_owned()).unwrap(),
+        ticket: ticket.map(str::to_owned),
+        status: Some(status),
+    };
+    vec![
+        (
+            "a step invoked",
+            step.clone().into(),
+            r#""kind":"step_invoked","v":1,"#,
+            concat!(
+                r#""data":{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
+                r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
+                r#""with_frame":true}}"#,
+            ),
+        ),
+        (
+            "a step invoked with a work item of each status",
+            StepInvoked {
+                work_items: Some(
+                    WorkItems::try_from(vec![
+                        work_item("a", None, WorkItemStatus::Draft),
+                        work_item("b", Some("#116"), WorkItemStatus::Approved),
+                        work_item("c", Some("#117"), WorkItemStatus::Reviewed),
+                        work_item("d", Some("ABC-12"), WorkItemStatus::Merged),
+                    ])
+                    .unwrap(),
+                ),
+                brief_status: Some(BriefStatus::Seeded),
+                lessons_status: Some(LessonsStatus::Waiting),
+                ..step.clone()
+            }
+            .into(),
+            r#""kind":"step_invoked","v":1,"#,
+            concat!(
+                r#""data":{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
+                r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
+                r#""with_frame":true,"work_items":[{"slug":"a","status":"draft"},"#,
+                r##"{"slug":"b","ticket":"#116","status":"approved"},"##,
+                r##"{"slug":"c","ticket":"#117","status":"reviewed"},"##,
+                r#"{"slug":"d","ticket":"ABC-12","status":"merged"}],"#,
+                r#""brief_status":"seeded","lessons_status":"waiting"}}"#,
+            ),
+        ),
+        (
+            "a step invoked that leaves the unit without a work item",
+            StepInvoked {
+                work_items: Some(WorkItems::try_from(Vec::new()).unwrap()),
+                brief_status: Some(BriefStatus::Planned),
+                lessons_status: Some(LessonsStatus::Recorded),
+                ..step
+            }
+            .into(),
+            r#""kind":"step_invoked","v":1,"#,
+            concat!(
+                r#""data":{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
+                r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
+                r#""with_frame":true,"work_items":[],"#,
+                r#""brief_status":"planned","lessons_status":"recorded"}}"#,
+            ),
+        ),
+    ]
+}
+
+#[test]
+fn each_kind_of_a_run_is_written_with_the_names_that_the_record_shows() {
+    // This test is an example, because a round trip reads a renamed field
+    // back as it wrote it, and only a written-out line shows the stored
+    // names. The record is ADR-5, which names the kinds and says what each
+    // carries.
+    let start_and_end: [WrittenLine; 2] = [
         (
             "a run started",
             RunStarted {
@@ -867,24 +1002,6 @@ fn each_kind_of_a_run_is_written_with_the_names_that_the_record_shows() {
             r#""data":{"stage":"build","checkout":"/Users/a/feed"}}"#,
         ),
         (
-            "a step invoked",
-            StepInvoked {
-                run: run_id(SECOND_ID),
-                stage: "build".to_owned(),
-                step: "show".to_owned(),
-                run_values: texts(&[("work-item", "retry-backoff")]),
-                step_values: texts(&[("approved", "retry-backoff")]),
-                with_frame: true,
-            }
-            .into(),
-            r#""kind":"step_invoked","v":1,"#,
-            concat!(
-                r#""data":{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
-                r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
-                r#""with_frame":true}}"#,
-            ),
-        ),
-        (
             "a run ended",
             RunEnded {
                 run: run_id(SECOND_ID),
@@ -895,7 +1012,7 @@ fn each_kind_of_a_run_is_written_with_the_names_that_the_record_shows() {
             r#""data":{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build"}}"#,
         ),
     ];
-    for (name, event, kind, data) in rows {
+    for (name, event, kind, data) in start_and_end.into_iter().chain(lines_of_a_step_invoked()) {
         let r = RecordedEvent {
             event,
             ..a_work_unit_started(FIRST_ID, None)

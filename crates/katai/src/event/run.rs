@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Event, EventId, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, RecordedEvent, WorkUnitLog,
+    BriefStatus, Event, EventId, FIRST_VERSION, Kind, KindVersion, LessonsStatus,
+    NoPreviousVersion, RecordedEvent, WorkItems, WorkUnitLog,
 };
 use crate::folders::ResolvedPath;
 
@@ -68,6 +69,9 @@ impl From<RunStarted> for Event {
 /// (`steps::StateKey`), and the event holds each value as text under the
 /// name of its key. `step` and `run_values` are enough to restore the run
 /// after a restart, and `step_values` holds the values that only this call had.
+/// `work_items`, `brief_status` and `lessons_status` say what the step
+/// changed about the unit, so that a step and the statuses that it earned
+/// are one line, which a crash cannot separate.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StepInvoked {
@@ -91,6 +95,17 @@ pub struct StepInvoked {
     /// writes no event, and prints the frame again where this is true
     /// (ADR-5).
     pub with_frame: bool,
+    /// Every work item of the unit in landing order, where the step changed
+    /// anything about them, or `None` where it changed nothing. A work item
+    /// that the list leaves out is no longer part of the unit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_items: Option<WorkItems>,
+    /// The status that the step gave the brief, where it gave one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brief_status: Option<BriefStatus>,
+    /// The status that the step gave the lessons, where it gave one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lessons_status: Option<LessonsStatus>,
 }
 
 impl KindVersion for StepInvoked {
@@ -197,15 +212,37 @@ pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInv
         drawn_values(),
         drawn_values(),
         any::<bool>(),
+        prop::option::of(super::work_item::drawn_work_items()),
+        prop::option::of(prop::sample::select(vec![
+            BriefStatus::Seeded,
+            BriefStatus::Planned,
+        ])),
+        prop::option::of(prop::sample::select(vec![
+            LessonsStatus::Waiting,
+            LessonsStatus::Recorded,
+        ])),
     )
         .prop_map(
-            |(run, stage, step, run_values, step_values, with_frame)| StepInvoked {
+            |(
                 run,
                 stage,
                 step,
                 run_values,
                 step_values,
                 with_frame,
+                work_items,
+                brief_status,
+                lessons_status,
+            )| StepInvoked {
+                run,
+                stage,
+                step,
+                run_values,
+                step_values,
+                with_frame,
+                work_items,
+                brief_status,
+                lessons_status,
             },
         )
 }

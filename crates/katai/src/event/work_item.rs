@@ -1,0 +1,147 @@
+//! The work items of a unit and the statuses that a step earns, as the
+//! event of a step carries them.
+
+use std::collections::BTreeSet;
+use std::fmt;
+
+#[cfg(test)]
+use proptest::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::slug::Slug;
+#[cfg(test)]
+use crate::slug::drawn_slug;
+
+/// How far a work item has come (ADR-5). A status says that the step which
+/// earns it was called, and not that the step's work is done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkItemStatus {
+    /// Its plan is being written or waits for the owner.
+    Draft,
+    /// The owner approved its plan.
+    Approved,
+    /// The owner approved the review of its pull request.
+    Reviewed,
+    /// Its pull request landed.
+    Merged,
+}
+
+/// How far the brief of a unit has come (ADR-5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BriefStatus {
+    /// The seed reached the step that writes the brief.
+    Seeded,
+    /// The plan stage reported the approved plans.
+    Planned,
+}
+
+/// How far the lessons of a unit have come (ADR-5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LessonsStatus {
+    /// Every work item is reviewed, and the lessons are not written yet.
+    Waiting,
+    /// The retrospective reached the step that records the lessons.
+    Recorded,
+}
+
+/// A work item of a unit as an event lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkItem {
+    pub slug: Slug,
+    /// The ticket as its tracker writes it, such as `#116`, or `None` for a
+    /// work item without one. It is text, because a tracker other than
+    /// GitHub has other keys, such as `ABC-12`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<String>,
+    /// `None` until the plan stage reaches the step that writes the plan of
+    /// the work item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<WorkItemStatus>,
+}
+
+/// Why a list of work items is refused: two of them have the slug `slug`.
+#[derive(Debug)]
+pub struct DuplicateWorkItem {
+    pub slug: Slug,
+}
+
+impl fmt::Display for DuplicateWorkItem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "the list names the work item `{}` twice", self.slug)
+    }
+}
+
+/// All work items of a unit in landing order, each slug once, because the
+/// state finds a work item by its slug. Only `try_from` builds one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Vec<WorkItem>", into = "Vec<WorkItem>")]
+pub struct WorkItems(Vec<WorkItem>);
+
+impl TryFrom<Vec<WorkItem>> for WorkItems {
+    type Error = DuplicateWorkItem;
+
+    /// Refuses a list that names one slug twice, with that slug.
+    fn try_from(items: Vec<WorkItem>) -> Result<Self, Self::Error> {
+        let mut seen = BTreeSet::new();
+        match items.iter().find(|i| !seen.insert(&i.slug)) {
+            Some(i) => Err(DuplicateWorkItem {
+                slug: i.slug.clone(),
+            }),
+            None => Ok(Self(items)),
+        }
+    }
+}
+
+impl From<WorkItems> for Vec<WorkItem> {
+    fn from(w: WorkItems) -> Self {
+        w.0
+    }
+}
+
+impl WorkItems {
+    /// Returns the work items in landing order.
+    pub fn as_slice(&self) -> &[WorkItem] {
+        &self.0
+    }
+}
+
+/// Draws a work item.
+#[cfg(test)]
+pub fn drawn_work_item() -> impl Strategy<Value = WorkItem> {
+    let short_slug = prop::sample::select(vec!["a", "b", "c"])
+        .prop_map(|t| Slug::try_from(t.to_owned()).expect("a letter is a slug"));
+    let status = prop::sample::select(vec![
+        WorkItemStatus::Draft,
+        WorkItemStatus::Approved,
+        WorkItemStatus::Reviewed,
+        WorkItemStatus::Merged,
+    ]);
+    (
+        // Half of the draws take one of three short slugs, so that two
+        // lists of one test often name the same work item.
+        prop_oneof![short_slug, drawn_slug()],
+        prop::option::of("#[0-9]{1,4}|[A-Z]{2,4}-[0-9]{1,4}"),
+        prop::option::of(status),
+    )
+        .prop_map(|(slug, ticket, status)| WorkItem {
+            slug,
+            ticket,
+            status,
+        })
+}
+
+/// Draws the work items of a unit: up to four with different slugs, in a
+/// drawn order.
+#[cfg(test)]
+pub fn drawn_work_items() -> impl Strategy<Value = WorkItems> {
+    prop::collection::vec(drawn_work_item(), 0..=4).prop_map(|mut items| {
+        // Of the drawn work items with one slug, the first stays.
+        let mut seen = BTreeSet::new();
+        items.retain(|i| seen.insert(i.slug.clone()));
+        WorkItems::try_from(items).expect("each slug is there once")
+    })
+}

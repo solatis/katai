@@ -18,6 +18,7 @@ use crate::folders::{ResolvedPath, WorkUnitKey};
 
 mod repository;
 mod run;
+mod work_item;
 mod work_unit;
 
 #[cfg(test)]
@@ -25,6 +26,7 @@ pub(crate) mod tests;
 
 pub use repository::RepositorySeen;
 pub use run::{RunEnded, RunId, RunStarted, StepInvoked};
+pub use work_item::{BriefStatus, LessonsStatus, WorkItems};
 pub use work_unit::WorkUnitStarted;
 
 /// Why a UUID is no id of an event.
