@@ -203,15 +203,12 @@ pub async fn run_writer<L: Folds>(
     while let Some(m) = channels.appends.recv().await {
         file = serve_append(&path, &log, file, m, &mut channels).await;
     }
-    let WriterLog::TruncatePending = file else {
-        return None;
-    };
     // A stop must not leave a line after the synced offset without a word,
     // so a truncation that is still pending is tried once more, and a
-    // failure is the writer's warning.
+    // failure is the writer's warning. An open log has none pending and
+    // gives no warning.
     let synced = *channels.synced.borrow();
-    let (p, l) = (path.clone(), log.clone());
-    run_blocking(move || open_log(&p, l, synced))
+    ensure_open(&path, &log, file, synced)
         .await
         .err()
         .map(|error| TruncateFailed {
