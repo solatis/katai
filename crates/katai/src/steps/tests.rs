@@ -428,10 +428,13 @@ fn shown_content(title: &'static str, texts: Vec<String>) -> Response {
     })
 }
 
-/// Checks one case per shape of the test stage. A shape is one kind of
-/// behavior that a stage's step has, such as a skipped step, a transition
-/// that its values leave out or a text that a capability adds. The
-/// values of a transition decide where its command leads and fill the
+/// Checks one case per shape of the test stage. A shape is something that a
+/// step can do in a run: the run can skip it, it can leave a transition out,
+/// or it can add a text for a capability of the session.
+/// The expected texts come from the templates themselves, so a case checks
+/// that the step uses its own template with the right values, and not how
+/// the text is worded.
+/// The values of a transition decide where its command leads and fill the
 /// options that the command shows. `state_at` gives the choices and the
 /// steps shown last as `<work item>=<value>`, where the value of a step shown
 /// last is its name.
@@ -528,8 +531,9 @@ fn the_step_engine_answers_each_shape() {
             Query::Content(TestStep::List),
             list_content(&["a"], vec![to_first()]),
         ),
-        // The changes and the remarks lead to one step with one work item,
-        // and `approved` tells them apart, so `content` finds no conflict.
+        // The changes and the remarks lead to one step with one work item.
+        // `content` panics where one call could match two commands, and it
+        // does not here, because only one of the two shows `approved`.
         (
             "the next work item without a choice leads to Ask, although the current work item has one",
             repo_state(&["a", "b"], None),
@@ -721,6 +725,18 @@ proptest! {
         work_items in proptest::collection::vec("zq[0-9]{6}", 1..4),
         current in any::<proptest::sample::Index>(),
     ) {
+        // The test asks for every text of the test stage in one drawn run.
+        // Steps 1 to 3 check the values in the texts, and step 4 compares
+        // all texts with each other.
+        //
+        // 1. We check that the text of `List` has one line per work item.
+        // 2. We check that each text on a work item names the run's.
+        // 3. We make a call that the run refuses, and check that the text
+        //    names the stage, the run's step and the call.
+        // 4. We collect the texts, with that of the unit without a work item,
+        //    and check that no two are equal. Each template names its file by
+        //    hand, and two templates that name one file by mistake give one
+        //    text.
         let work_items: Vec<Slug> = work_items.iter().map(|i| slug_of(i)).collect();
         let current = current.get(&work_items).clone();
         let mut state = RunState::default();
@@ -730,6 +746,7 @@ proptest! {
         let cx = Context::<TestStage> { repo: &repo, state: &state, capabilities: &handover };
         let texts_of = |s| content(s, &cx).texts;
 
+        // 1. check the list
         // The entries of the loop form one block of lines, with one empty
         // line before it and one after it.
         let entries: Vec<String> = repo.work_items.iter().map(|i| format!("- `{i}`")).collect();
@@ -737,6 +754,7 @@ proptest! {
         let list = &texts_of(TestStep::List)[0];
         prop_assert!(list.contains(&block), "{}", list);
 
+        // 2. check the texts on a work item
         let on_a_work_item = [
             TestStep::Ask,
             TestStep::Work,
@@ -749,10 +767,13 @@ proptest! {
             prop_assert!(text.contains(current.as_str()), "{:?}: {}", s, text);
         }
 
+        // 3. check the refused call
         // No transition of `List` leads to `Report`, so the run refuses the
         // call.
         let next = content(TestStep::List, &cx).next;
         let at_list = CurrentStep { step: TestStep::List, next: &next };
+        // `state` holds only the work item, so it also serves as the options
+        // of a call with `--work-item`.
         let refused_call = answer_call(Some(at_list), Target::Step(TestStep::Report), &state, &cx)
             .unwrap_err()
             .text;
@@ -766,15 +787,14 @@ proptest! {
             rest = behind.unwrap_or_default();
         }
 
+        // 4. compare all texts
         let no_work_items = repo_state(&[], None);
         let empty_cx = Context::<TestStage> { repo: &no_work_items, ..cx };
         let no_work_item = answer_call(None, Target::Start, &RunState::default(), &empty_cx)
             .unwrap_err()
             .text;
 
-        // Each template names its file by hand, and two templates that name
-        // one file by mistake give one text. The second text of `Show` is
-        // the one on the handover.
+        // The second text of `Show` is the one on the handover.
         let mut texts: Vec<String> = TestStage::STEPS
             .iter()
             .map(|s| texts_of(*s)[0].clone())
