@@ -15,7 +15,8 @@ pub struct RunStarted {
     /// The stage's name, as `katai step <stage>` carries it.
     pub stage: String,
     /// The resolved path of the checkout that the run works in, which may
-    /// be a linked worktree.
+    /// be a linked worktree. The comment of `ResolvedPath` says who
+    /// can build one.
     pub checkout: ResolvedPath,
 }
 
@@ -45,8 +46,10 @@ impl From<RunStarted> for Event {
 /// this event on. The server writes the event before it puts the step's
 /// text together, so the event does not say that a session got the text
 /// or read it (ADR-5).
-/// It holds what restores the run after a restart, and what the one call
-/// passed beside that.
+/// A stage declares a key for each value of its run state
+/// (`steps::StateKey`), and the event holds each value as text under the
+/// name of its key. `run_values` is enough to restore the run after a
+/// restart, and `step_values` holds the values that only this call had.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StepInvoked {
@@ -65,7 +68,8 @@ pub struct StepInvoked {
     /// approved.
     pub step_values: BTreeMap<String, String>,
     /// Whether the server puts the frame, the text that a run prints once,
-    /// into the text of this call.
+    /// into the text of this call. A repeated call of the step prints the
+    /// frame again where this is true (ADR-5).
     pub with_frame: bool,
 }
 
@@ -91,7 +95,8 @@ impl From<StepInvoked> for Event {
     }
 }
 
-/// A run ended.
+/// A run ended. The unit's state marks the run as ended from this event
+/// on. The event says no reason for the end.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunEnded {
@@ -139,8 +144,8 @@ pub fn drawn_value_text() -> impl proptest::strategy::Strategy<Value = String> {
     prop_oneof![".{0,8}", "[a-z,=\n]{0,8}"]
 }
 
-/// Draws the recorded values of one scope: a few names, each with a drawn
-/// text.
+/// Draws a map of recorded values, as `run_values` or `step_values` holds
+/// one. It has a few names, each with a drawn text.
 #[cfg(test)]
 fn drawn_values() -> impl proptest::strategy::Strategy<Value = BTreeMap<String, String>> {
     proptest::collection::btree_map(drawn_name(), drawn_value_text(), 0..=3)
