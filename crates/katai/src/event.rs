@@ -374,7 +374,9 @@ pub struct FileRef {
 pub type ArtifactManifest = BTreeMap<ArtifactPath, FileRef>;
 
 /// Returns the artifacts whose copies are among `files`, the files of an
-/// event. A file that is no copy of an artifact, such as the document of a
+/// event. The event of a step names one copy of every artifact of the unit,
+/// so for such an event these are all the artifacts as they stood at the
+/// step. A file that is no copy of an artifact, such as the document of a
 /// message, is left out.
 pub fn artifact_manifest_of(files: &[FileRef]) -> ArtifactManifest {
     files
