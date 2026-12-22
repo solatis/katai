@@ -15,8 +15,7 @@ use std::collections::BTreeMap;
 
 use super::{
     CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState, Slug,
-    Source, Stage, StateKey, StepDefinition, StepTransition, Target, Token, ValueEnum, Visibility,
-    step_named,
+    Source, Stage, StateKey, StepDefinition, StepTransition, Target, Token, ValueEnum, step_named,
 };
 use crate::adapter::Capability;
 
@@ -292,8 +291,8 @@ fn show_templates(base: &'static str, cx: &Context<TestStage>) -> Vec<&'static s
     templates
 }
 
-/// Returns the definition of a public step that a run never skips.
-fn public_definition(
+/// Returns the definition of a step that a run never skips.
+fn unguarded_definition(
     name: &'static str,
     title: &'static str,
     params: &'static [Parameter],
@@ -303,7 +302,6 @@ fn public_definition(
     StepDefinition {
         name,
         title,
-        visibility: Visibility::Public,
         params,
         templates,
         transitions,
@@ -311,37 +309,10 @@ fn public_definition(
     }
 }
 
-/// Returns the definition of `List`, which is the initial step of a run
-/// where the stage read work items from the repository.
-fn list_definition() -> StepDefinition<TestStage> {
-    StepDefinition {
-        name: "list",
-        title: "The work items of this run",
-        visibility: Visibility::Internal,
-        params: &[],
-        templates: |_| vec!["list"],
-        transitions: vec![
-            StepTransition {
-                label: "work on the first work item",
-                to: Destination::Fixed(TestStep::Ask),
-                options: WORK_ITEM_OPTIONS,
-                values: first_work_item_values,
-            },
-            StepTransition {
-                label: "the owner picked the work item to start at",
-                to: Destination::Start,
-                options: START_AT_OPTIONS,
-                values: start_at_values,
-            },
-        ],
-        guard: None,
-    }
-}
-
 /// Returns the definition of `Reply`, which acts on the owner's reply to
 /// what `Preview` or `Show` showed.
 fn reply_definition() -> StepDefinition<TestStage> {
-    public_definition(
+    unguarded_definition(
         "reply",
         "Act on the owner's reply",
         WORK_ITEM_ONLY,
@@ -398,11 +369,31 @@ impl Stage for TestStage {
 
     fn definition(s: TestStep) -> StepDefinition<Self> {
         match s {
-            TestStep::List => list_definition(),
+            // A run reaches this step only as the initial step that `start`
+            // computes, because no transition leads to it.
+            TestStep::List => unguarded_definition(
+                "list",
+                "The work items of this run",
+                &[],
+                |_| vec!["list"],
+                vec![
+                    StepTransition {
+                        label: "work on the first work item",
+                        to: Destination::Fixed(TestStep::Ask),
+                        options: WORK_ITEM_OPTIONS,
+                        values: first_work_item_values,
+                    },
+                    StepTransition {
+                        label: "the owner picked the work item to start at",
+                        to: Destination::Start,
+                        options: START_AT_OPTIONS,
+                        values: start_at_values,
+                    },
+                ],
+            ),
             TestStep::Ask => StepDefinition {
                 name: "ask",
                 title: "Ask for a choice",
-                visibility: Visibility::Public,
                 params: WORK_ITEM_AND_APPROVED,
                 templates: |_| vec!["ask"],
                 transitions: vec![StepTransition {
@@ -413,7 +404,7 @@ impl Stage for TestStage {
                 }],
                 guard: Some(lacks_choice),
             },
-            TestStep::Work => public_definition(
+            TestStep::Work => unguarded_definition(
                 "work",
                 "Work on the work item",
                 WORK_PARAMS,
@@ -427,7 +418,7 @@ impl Stage for TestStage {
             ),
             // A run reaches this step by its name, or through the computed
             // transition of `Reply` where the run showed it last.
-            TestStep::Preview => public_definition(
+            TestStep::Preview => unguarded_definition(
                 "preview",
                 "Show a preview",
                 WORK_ITEM_AND_APPROVED,
@@ -439,7 +430,7 @@ impl Stage for TestStage {
                     values: work_item_values,
                 }],
             ),
-            TestStep::Show => public_definition(
+            TestStep::Show => unguarded_definition(
                 "show",
                 "Show the work",
                 WORK_ITEM_AND_APPROVED,
@@ -452,7 +443,7 @@ impl Stage for TestStage {
                 }],
             ),
             TestStep::Reply => reply_definition(),
-            TestStep::Report => public_definition(
+            TestStep::Report => unguarded_definition(
                 "report",
                 "Post the report",
                 WORK_ITEM_AND_APPROVED,

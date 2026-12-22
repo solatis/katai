@@ -380,8 +380,7 @@ pub struct CommandOption {
 /// carries the name that caused it, and the value where the call sent one.
 #[derive(Debug, PartialEq, Eq)]
 pub enum CallError {
-    /// The call names a step that the stage does not have, or an internal
-    /// step, which no call may name.
+    /// The call names a step that the stage does not have.
     UnknownStep { stage: &'static str, name: String },
     /// A call of the step, or of `start`, takes no option of that name.
     /// `target` is the name of the step that the call names, or `start`.
@@ -408,10 +407,7 @@ impl fmt::Display for CallError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownStep { stage, name } => {
-                write!(
-                    f,
-                    "the stage `{stage}` has no step `{name}` that a call may name"
-                )
+                write!(f, "the stage `{stage}` has no step `{name}`")
             }
             Self::UnknownOption {
                 target,
@@ -484,16 +480,8 @@ pub enum StageDefect {
         first: &'static str,
         second: &'static str,
     },
-    /// A transition leads to an internal step, which no call may name. The
-    /// step is the one that the transition leads to once the steps whose
-    /// guard fails are skipped.
-    InternalTarget {
-        stage: &'static str,
-        transition: &'static str,
-        step: &'static str,
-    },
-    /// A public step is named `start`, which a call names as the start of a
-    /// run, so no call can name the step.
+    /// A step is named `start`, which a call names as the start of a run,
+    /// so no call can name the step.
     ReservedStepName { stage: &'static str },
 }
 
@@ -525,17 +513,9 @@ impl fmt::Display for StageDefect {
                 f,
                 "the transitions `{first}` and `{second}` of the step `{step}` of the stage `{stage}` lead to one target, and one call can match the commands of both"
             ),
-            Self::InternalTarget {
-                stage,
-                transition,
-                step,
-            } => write!(
-                f,
-                "the transition `{transition}` of the stage `{stage}` leads to the internal step `{step}`, which no call may name"
-            ),
             Self::ReservedStepName { stage } => write!(
                 f,
-                "the stage `{stage}` has a public step named `start`, which a call names as the start of a run"
+                "the stage `{stage}` has a step named `start`, which a call names as the start of a run"
             ),
         }
     }
@@ -619,25 +599,15 @@ pub struct StepTransition<S: Stage> {
     pub values: fn(&Context<S>) -> Option<RunState>,
 }
 
-/// Whether a call may name a step.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Visibility {
-    Public,
-    /// No call may name the step. A run reaches it as the initial step that
-    /// `start` computes, such as the list of a run's work items.
-    Internal,
-}
-
 /// One step of a stage: its name as a command line and the log carry it,
-/// its title, whether a call may name it, the options that a call of it
-/// accepts, the templates of its text for a run, its transitions, and its
-/// guard, which is `None` for a step that a run never skips (ADR-10).
+/// its title, the options that a call of it accepts, the templates of its
+/// text for a run, its transitions, and its guard, which is `None` for a
+/// step that a run never skips (ADR-10).
 /// `templates` returns the names of the templates, each the name of a text
 /// of the step, in the order of the text.
 pub struct StepDefinition<S: Stage> {
     pub name: &'static str,
     pub title: &'static str,
-    pub visibility: Visibility,
     pub params: &'static [Parameter],
     pub templates: fn(&Context<S>) -> Vec<&'static str>,
     pub transitions: Vec<StepTransition<S>>,
@@ -733,8 +703,8 @@ pub const CALL_NOT_OFFERED: &str = "errors/call-not-offered";
 /// The name by which a call names `start`, as `katai step <stage> start`.
 const START: &str = "start";
 
-/// Returns the step of `S` named `name`, public or internal, as the log may
-/// carry the step that a run printed, or `None` where `S` has no such step.
+/// Returns the step of `S` named `name`, as the log may carry the step that
+/// a run printed, or `None` where `S` has no such step.
 pub fn step_named<S: Stage>(name: &str) -> Option<S::Step> {
     S::STEPS
         .iter()
@@ -742,15 +712,14 @@ pub fn step_named<S: Stage>(name: &str) -> Option<S::Step> {
         .find(|s| S::definition(*s).name == name)
 }
 
-/// Returns the target that a call names by `name`: `start`, or a public step
-/// of `S`. Fails with `CallError::UnknownStep` for any other name, the name
-/// of an internal step included.
+/// Returns the target that a call names by `name`: `start`, or a step of
+/// `S`. Fails with `CallError::UnknownStep` for any other name.
+/// Whether the run allows the target is `answer_call`'s answer.
 pub fn parse_target<S: Stage>(name: &str) -> Result<Target<S>, CallError> {
     if name == START {
         return Ok(Target::Start);
     }
     step_named::<S>(name)
-        .filter(|s| S::definition(*s).visibility == Visibility::Public)
         .map(Target::Step)
         .ok_or_else(|| CallError::UnknownStep {
             stage: S::NAME,
@@ -861,30 +830,12 @@ fn first_enabled<S: Stage>(s: S::Step, cx: &Context<S>) -> S::Step {
         })
 }
 
-/// Panics with `ReservedStepName` where step `s` is public and named
-/// `start`, because a call of `start` starts a run, so no call can reach
-/// the step.
+/// Panics with `ReservedStepName` where step `s` is named `start`, because
+/// a call of `start` starts a run, so no call can reach the step.
 fn check_name<S: Stage>(s: S::Step) {
-    let d = S::definition(s);
-    if d.visibility == Visibility::Public && d.name == START {
+    if S::definition(s).name == START {
         panic_with_defect(&StageDefect::ReservedStepName { stage: S::NAME });
     }
-}
-
-/// Returns step `s` as the target of transition `t`.
-/// Panics with `InternalTarget` where `s` is internal, and as `check_name`
-/// does.
-fn step_target<S: Stage>(t: &StepTransition<S>, s: S::Step) -> Target<S> {
-    let d = S::definition(s);
-    if d.visibility == Visibility::Internal {
-        panic_with_defect(&StageDefect::InternalTarget {
-            stage: S::NAME,
-            transition: t.label,
-            step: d.name,
-        });
-    }
-    check_name::<S>(s);
-    Target::Step(s)
 }
 
 /// The value of one option of a transition's command.
@@ -1231,9 +1182,9 @@ pub fn answer_call<S: Stage>(
 /// Returns the command of transition `t` for the context, or `None` where
 /// its values leave it out.
 /// Panics with `UnlistedStep` or `NoEnabledStep` for the destination's step,
-/// with `InternalTarget` or `ReservedStepName` for a target that no call can
-/// name, and with `OptionNotAccepted` for an option that the command shows
-/// and the target does not accept.
+/// with `ReservedStepName` for a step named `start`, and with
+/// `OptionNotAccepted` for an option that the command shows and the target
+/// does not accept.
 fn next_command<S: Stage>(t: &StepTransition<S>, cx: &Context<S>) -> Option<NextCommand<S>> {
     // A transition's command is found from its values: they decide where the
     // command leads and fill its options.
@@ -1245,8 +1196,8 @@ fn next_command<S: Stage>(t: &StepTransition<S>, cx: &Context<S>) -> Option<Next
     //    for. The values are therefore computed before the destination is
     //    found.
     // 3. We find the target: `start`, or the first step from the
-    //    destination's step on whose guard passes, which has to be a step
-    //    that a call can name.
+    //    destination's step on whose guard passes and whose name a call can
+    //    give.
     // 4. We give each option that the command shows the transition's value
     //    or the need that it declares, against the options that the target
     //    accepts.
@@ -1265,9 +1216,12 @@ fn next_command<S: Stage>(t: &StepTransition<S>, cx: &Context<S>) -> Option<Next
     // 3. find the target
     let target = match t.to {
         Destination::Start => Target::Start,
-        Destination::Fixed(s) => step_target(t, first_enabled(s, &next)),
-        Destination::Computed(to) => step_target(t, first_enabled(to(&next), &next)),
+        Destination::Fixed(s) => Target::Step(first_enabled(s, &next)),
+        Destination::Computed(to) => Target::Step(first_enabled(to(&next), &next)),
     };
+    if let Target::Step(s) = target {
+        check_name::<S>(s);
+    }
 
     // 4. fill the options
     let options = fill_options(t, params_of(target), &values);

@@ -15,8 +15,7 @@ use super::{
     Answer, Arrival, CallError, CommandOption, Context, CurrentStep, Destination, Need,
     NextCommand, NextOption, OptionValue, Parameter, PerWorkItem, Refusal, RunState, Slug, Source,
     Stage, StageDefect, StateKey, StateValue, StepContent, StepDefinition, StepTransition, Target,
-    Token, ValueEnum, Visibility, answer_call, call_state, content, parse_call, parse_target,
-    step_named,
+    Token, ValueEnum, answer_call, call_state, content, parse_call, parse_target, step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 
@@ -30,15 +29,14 @@ fn choice() -> impl Strategy<Value = Choice> {
     proptest::sample::select(Choice::ALL)
 }
 
-/// Draws the target of a call, `start` or a public step of the test stage,
-/// with the word that a call names it by and the names of the options that
-/// it accepts.
+/// Draws the target of a call, `start` or a step of the test stage, with the
+/// word that a call names it by and the names of the options that it
+/// accepts.
 fn target() -> impl Strategy<Value = (Target<TestStage>, &'static str, Vec<&'static str>)> {
     let names = |ps: &[Parameter]| ps.iter().map(|p| p.key.name).collect::<Vec<_>>();
     let steps = TestStage::STEPS
         .iter()
         .map(|s| (*s, TestStage::definition(*s)))
-        .filter(|(_, d)| d.visibility == Visibility::Public)
         .map(|(s, d)| (Target::Step(s), d.name, names(d.params)));
     proptest::sample::select(
         std::iter::once((Target::Start, "start", names(TestStage::START_PARAMS)))
@@ -264,15 +262,7 @@ proptest! {
 
 #[test]
 fn wrong_calls_are_refused() {
-    let cases: [(&str, Result<(), CallError>, CallError); 3] = [
-        (
-            "an internal step by name",
-            parse_target::<TestStage>("list").map(|_| ()),
-            CallError::UnknownStep {
-                stage: "test",
-                name: "list".to_owned(),
-            },
-        ),
+    let cases: [(&str, Result<(), CallError>, CallError); 2] = [
         (
             "open, the word of the first katai",
             parse_target::<TestStage>("open").map(|_| ()),
@@ -312,14 +302,12 @@ fn names_round_trip_and_each_is_a_slug() {
             "{}",
             definition.name
         );
-        if definition.visibility == Visibility::Public {
-            assert_eq!(
-                parse_target::<TestStage>(definition.name),
-                Ok(Target::Step(*s)),
-                "{}",
-                definition.name
-            );
-        }
+        assert_eq!(
+            parse_target::<TestStage>(definition.name),
+            Ok(Target::Step(*s)),
+            "{}",
+            definition.name
+        );
     }
     assert_eq!(parse_target::<TestStage>("start"), Ok(Target::Start));
 }
@@ -878,16 +866,14 @@ fn calls_are_held_against_the_run_step() {
 /// The steps of `BrokenStage`. Each step whose name starts with `To` leads
 /// somewhere and holds one defect, except `ToToldApart` and
 /// `ToToldApartReversed`, whose transitions can be told apart. The others
-/// are the steps they lead to. The list of steps lacks `Unlisted`,
-/// `Internal` is internal and `NamedStart` is public and named `start`.
+/// are the steps they lead to. The list of steps lacks `Unlisted`, and
+/// `NamedStart` is named `start`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BrokenStep {
     ToGated,
     ToUnlisted,
     ToMismatch,
     ToComputed,
-    ToInternal,
-    ToComputedInternal,
     ToSkipped,
     ToNamedStart,
     ToConflicting,
@@ -898,7 +884,6 @@ enum BrokenStep {
     Accepting,
     TakesWord,
     Skipped,
-    Internal,
     NamedStart,
     Gated,
     Unlisted,
@@ -1044,7 +1029,6 @@ fn broken_definition(
     StepDefinition {
         name,
         title: name,
-        visibility: Visibility::Public,
         params: &[],
         templates: |_| Vec::new(),
         transitions: to
@@ -1099,14 +1083,13 @@ impl Stage for BrokenStage {
     const NAME: &'static str = "broken";
 
     // `Gated` comes last, so no step from it on has a guard that passes.
-    // `Internal` follows `Skipped`, so a run that skips `Skipped` lands on it.
+    // `NamedStart` follows `Skipped`, so a run that skips `Skipped` lands on
+    // it.
     const STEPS: &'static [BrokenStep] = &[
         BrokenStep::ToGated,
         BrokenStep::ToUnlisted,
         BrokenStep::ToMismatch,
         BrokenStep::ToComputed,
-        BrokenStep::ToInternal,
-        BrokenStep::ToComputedInternal,
         BrokenStep::ToSkipped,
         BrokenStep::ToNamedStart,
         BrokenStep::ToConflicting,
@@ -1117,7 +1100,6 @@ impl Stage for BrokenStage {
         BrokenStep::Accepting,
         BrokenStep::TakesWord,
         BrokenStep::Skipped,
-        BrokenStep::Internal,
         BrokenStep::NamedStart,
         BrokenStep::Gated,
     ];
@@ -1140,19 +1122,6 @@ impl Stage for BrokenStage {
                 None,
             ),
             BrokenStep::ToComputed => to_computed_definition(),
-            BrokenStep::ToInternal => {
-                broken_definition("to-internal", Some(BrokenStep::Internal), &[], None)
-            }
-            BrokenStep::ToComputedInternal => {
-                let mut definition = broken_definition("to-computed-internal", None, &[], None);
-                definition.transitions.push(StepTransition {
-                    label: "go",
-                    to: Destination::Computed(|_| BrokenStep::Internal),
-                    options: &[],
-                    values: |_| Some(RunState::default()),
-                });
-                definition
-            }
             BrokenStep::ToSkipped => {
                 broken_definition("to-skipped", Some(BrokenStep::Skipped), &[], None)
             }
@@ -1170,10 +1139,6 @@ impl Stage for BrokenStage {
                 ..broken_definition("takes-word", None, &[], None)
             },
             BrokenStep::Skipped => broken_definition("skipped", None, &[], Some(|_| false)),
-            BrokenStep::Internal => StepDefinition {
-                visibility: Visibility::Internal,
-                ..broken_definition("internal", None, &[], None)
-            },
             BrokenStep::NamedStart => broken_definition("start", None, &[], None),
             BrokenStep::Gated => broken_definition("gated", None, &[], Some(|_| false)),
             BrokenStep::Unlisted => broken_definition("unlisted", None, &[], None),
@@ -1203,11 +1168,6 @@ fn stage_defects_panic() {
         stage: "broken",
         step: "unlisted",
     };
-    let internal_target = StageDefect::InternalTarget {
-        stage: "broken",
-        transition: "go",
-        step: "internal",
-    };
     let reserved_name = StageDefect::ReservedStepName { stage: "broken" };
     let conflicting = |step, first, second| StageDefect::ConflictingTransitions {
         stage: "broken",
@@ -1236,8 +1196,16 @@ fn stage_defects_panic() {
             Some(&unlisted_step),
         ),
         (
-            "an initial step that is a public step named start",
+            "an initial step that is a step named start",
             BrokenStep::NamedStart,
+            None,
+            Some(&reserved_name),
+        ),
+        // `Skipped` is no step named `start`, so this case passes only where
+        // `start` skips it and checks the name of the step after it.
+        (
+            "an initial step whose skip lands on a step named start",
+            BrokenStep::Skipped,
             None,
             Some(&reserved_name),
         ),
@@ -1274,28 +1242,17 @@ fn stage_defects_panic() {
                 option: "word",
             }),
         ),
+        // `Skipped` is no step named `start`, so this case passes only where
+        // the engine checks the name of the step after the skip, which
+        // `ToNamedStart` cannot show.
         (
-            "a destination that is an internal step",
-            BrokenStep::ToGated,
-            Some(BrokenStep::ToInternal),
-            Some(&internal_target),
-        ),
-        // `Skipped` itself is public, so this case passes only where the
-        // engine checks the step after the skip.
-        (
-            "a destination whose skip lands on an internal step",
+            "a destination whose skip lands on a step named start",
             BrokenStep::ToGated,
             Some(BrokenStep::ToSkipped),
-            Some(&internal_target),
+            Some(&reserved_name),
         ),
         (
-            "a computed destination that is an internal step",
-            BrokenStep::ToGated,
-            Some(BrokenStep::ToComputedInternal),
-            Some(&internal_target),
-        ),
-        (
-            "a destination that is a public step named start",
+            "a destination that is a step named start",
             BrokenStep::ToGated,
             Some(BrokenStep::ToNamedStart),
             Some(&reserved_name),
@@ -1364,25 +1321,6 @@ fn stage_defects_panic() {
             ),
         }
     }
-}
-
-#[test]
-fn start_skips_to_the_first_step_whose_guard_passes() {
-    // The guard of `Skipped` fails, and `Internal` follows it in the list of
-    // steps.
-    let initial = BrokenStep::Skipped;
-    let cx = Context::<BrokenStage> {
-        repo: &initial,
-        state: &RunState::default(),
-        capabilities: &Capabilities::default(),
-    };
-    assert_eq!(
-        answer_call(None, Target::Start, &RunState::default(), &cx),
-        Ok(Answer {
-            step: BrokenStep::Internal,
-            arrival: Arrival::Start,
-        })
-    );
 }
 
 // The run state from one step to the next
