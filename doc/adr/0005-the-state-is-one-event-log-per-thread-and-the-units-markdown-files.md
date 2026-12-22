@@ -454,11 +454,12 @@ forgotten at a restart is in the server's memory alone.
   folder's name. So a rename moves nothing, and a path that katai printed
   works for good. The tools that the owner compared keep it the same way:
   each names what it stores by an id, and keeps the name as data inside.
-- **Every unit's folder has the same parts**: `events.jsonl`,
+- **Every unit's folder has the same layout**: `events.jsonl`,
   `messages/` with the documents and the replies, `drafts/`, `artifacts/`
-  and `versions/`. The file with the repository state of a run, which is
-  described below, is no artifact, because katai writes it, and it lies
-  outside `artifacts/`.
+  and `versions/`. Only a stage writes artifacts, so a unit outside a stage
+  has no folder `artifacts/` and no folder `versions/`. The file with the
+  repository state of a run, which is described below, is no artifact,
+  because katai writes it, and it lies outside `artifacts/`.
 - **A file that an event names is on the disk before the event.** The
   document of a message, the text of each of its embeds and the bytes of
   a figure are files beside each other, and the event of the post names
@@ -529,9 +530,11 @@ forgotten at a restart is in the server's memory alone.
   leaves the folder where it is, so no unit loses its files, and the
   characters then no longer follow from the path. A folder that is no
   repository is kept in the same way, by its own path.
-- **Every version of a unit's artifacts is kept as files.** Before each
-  step that writes an event, and before each post of a message of a stage,
-  the server looks at every artifact of the unit. It keeps a copy of each
+- **Each version of an artifact that stood at a step or at a post is kept
+  as a file.** Before each step that writes an event, and before each post
+  of a message of a stage, the server looks at every artifact of the unit.
+  A post outside a stage keeps none, because only a stage writes artifacts.
+  The server keeps a copy of each
   one that changed since the last event that named the artifacts, so
   neither a session nor a list in the program has to name the file (owner,
   2026-12-22).
@@ -553,7 +556,9 @@ forgotten at a restart is in the server's memory alone.
     from the same bytes. An artifact that is deleted while the server looks
     is not in the list, because editors make files that live for a moment
     (owner, 2026-12-22).
-  - A link in `artifacts/` has no version. An artifact that cannot be
+  - A symbolic link in `artifacts/` is no artifact. It has no version and
+    gives no error, because an error for it is more code than the case is
+    worth (owner, 2026-12-22). An artifact that cannot be
     read, or whose name a log cannot hold, such as one with a colon, fails
     the call with its path.
   - A text that was written over between two calls is not kept. The text
@@ -954,8 +959,8 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
 - A unit's folder that is moved by hand to another number cannot be
   read, because its lines name the unit.
 - The list of every artifact grows with the unit and stands in the event of
-  every step. A start that the owner finds slow brings back an event that
-  leaves the list out where nothing changed.
+  every step, and a start reads all of these events. If the owner finds a
+  start slow, an event can leave the list out where nothing changed.
 - A copy that someone deletes by hand is reported at each start once per
   event that names it, and no step makes it again.
 - Two calls of one unit at one moment may copy one artifact twice. Where
