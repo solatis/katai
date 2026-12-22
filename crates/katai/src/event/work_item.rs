@@ -12,8 +12,10 @@ use crate::slug::Slug;
 #[cfg(test)]
 use crate::slug::drawn_slug;
 
-/// How far a work item has come (ADR-5). A status says that the step which
-/// earns it was called, and not that the step's work is done.
+/// How far a work item has come (ADR-5). The event of the step that earns a
+/// status carries it, and is written before the session does the work of
+/// that step. `doc/stages.md` says which step earns each status here and in
+/// the two types below.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WorkItemStatus {
@@ -31,7 +33,7 @@ pub enum WorkItemStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BriefStatus {
-    /// The seed reached the step that writes the brief.
+    /// The seed stage reached the step that writes the brief.
     Seeded,
     /// The plan stage reported the approved plans.
     Planned,
@@ -41,7 +43,8 @@ pub enum BriefStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LessonsStatus {
-    /// Every work item is reviewed, and the lessons are not written yet.
+    /// The build stage reached its report with every work item reviewed,
+    /// and the lessons are not written yet.
     Waiting,
     /// The retrospective reached the step that records the lessons.
     Recorded,
@@ -75,8 +78,9 @@ impl fmt::Display for DuplicateWorkItem {
     }
 }
 
-/// All work items of a unit in landing order, each slug once, because the
-/// state finds a work item by its slug. Only `try_from` builds one.
+/// All work items of a unit in landing order, which is the order in which
+/// their pull requests land. Each slug is there once, because the state
+/// finds a work item by its slug. Only `try_from` builds one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Vec<WorkItem>", into = "Vec<WorkItem>")]
 pub struct WorkItems(Vec<WorkItem>);
