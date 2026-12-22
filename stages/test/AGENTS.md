@@ -1,10 +1,11 @@
 # stages/test/
 
 The texts of the test stage, which stands for no real stage
-(`crates/katai/src/steps/test_stage.rs`). They give the tests of the step
-engine a text of each form: one without a value, one with a value and one
-with a loop. Each file is the template that a type in `test_stage.rs` names
-by its path.
+(`crates/katai/src/steps/test_stage.rs`). The step engine is the code that
+reads a stage's definition and answers a call of a step
+(`crates/katai/src/steps.rs`), and these texts give its tests a text of each
+form: one without a value, one with a value and one with a loop. Each file
+is the template that a type in `test_stage.rs` names by its path.
 
 | File                       | What it holds                                                                                                                  |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
