@@ -7,7 +7,7 @@ use super::*;
 // and so do the helpers and names that only they use.
 #[cfg(unix)]
 use crate::event::FilePath;
-use crate::event::tests::{copy_fixture, work_unit_of_feed};
+use crate::event::tests::{a_recorded, copy_fixture, work_unit_of_feed};
 use crate::event::{Event, RepositorySeen, WorkUnitStarted};
 use crate::folders::{root_log_path, work_unit_folder, work_units_folder};
 #[cfg(unix)]
@@ -513,6 +513,12 @@ fn a_failed_truncation_names_the_offset_that_a_load_reached_on_disk() {
         .map(|w| (w.path.clone(), w.synced))
         .collect();
     assert_eq!(truncations_failed, vec![(path, loaded_to)]);
+    // The truncation of the half line failed, and not a later step of the
+    // open.
+    assert!(
+        matches!(warnings[0].error, LogError::NotTruncated { .. }),
+        "{warnings:?}"
+    );
 }
 
 #[cfg(unix)]
@@ -703,6 +709,12 @@ proptest! {
     #[test]
     fn started_units_get_numbers_of_their_own_and_a_restart_finds_them_on_disk(
         starts in drawn_starts_per_repository(),
+        // An event whose time, session, folder and cause the starts of
+        // step 5 give as what their caller knows.
+        described in a_recorded(
+            &WorkUnitLog(work_unit_of_feed(1)),
+            Just(Event::WorkUnitStarted(WorkUnitStarted {})),
+        ),
     ) {
         // The test knows each repository's numbers from what it drew: n
         // starts after a unit `h` take h + 1 to h + n, and 1 to n where the
@@ -730,7 +742,8 @@ proptest! {
         //    event where the test holds it, and reports no folder without
         //    a unit, so the start after the close made none.
         // 5. We start the server again on the same files and start one
-        //    more unit in each repository, which gets the next number.
+        //    more unit in each repository, which gets the next number. Its
+        //    event holds what the caller of the start knew of it.
 
         // 1. write the units on the disk, start every drawn unit
         let tmp = TempDir::new().unwrap();
@@ -850,11 +863,18 @@ proptest! {
         // 5. start again, and one more unit per repository
         let (logs, _panicked) = started(&rt, data);
         for (i, s) in starts.iter().enumerate() {
-            let next = rt.block_on(logs.start_work_unit(&s.repository, an_origin())).unwrap();
+            let next = rt
+                .block_on(logs.start_work_unit(&s.repository, origin_of(&described)))
+                .unwrap();
             // The first repository got two more units in step 2.
             let since = if i == 0 { 2 } else { 0 };
             let number = highest(s) + s.count + since + 1;
-            prop_assert_eq!(next.meta.work_unit, Some(key(&s.repository, number)));
+            prop_assert_eq!(&next.meta.work_unit, &Some(key(&s.repository, number)));
+            prop_assert_eq!(next.at, described.at);
+            prop_assert_eq!(
+                (&next.meta.agent, &next.meta.folder, &next.meta.cause),
+                (&described.meta.agent, &described.meta.folder, &described.meta.cause)
+            );
         }
         rt.block_on(join_all_tasks(logs.close()));
     }
@@ -898,9 +918,12 @@ fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
     //    blocking call waits behind the held thread.
     // 3. We close the running logs, and only then let the held thread go.
     // 4. We await the start, which claims its folder and then finds the
-    //    server closed. It fails with `Stopped`, the close gave no task of
-    //    the unit, and a read of the data folder reports unit 1 as a folder
-    //    without a unit.
+    //    server closed. It fails with `Stopped`, and the close gave no task
+    //    of the unit.
+    // 5. We serve one more start, as the unit starter does for a message
+    //    that waited in its mailbox at the close. It fails with `Stopped`
+    //    before it claims a folder, so a read of the data folder reports
+    //    unit 1 alone as a folder without a unit.
 
     // 1. hold the blocking thread
     let tmp = TempDir::new().unwrap();
@@ -934,6 +957,10 @@ fn a_close_in_the_middle_of_a_start_stops_it_and_leaves_its_folder_on_disk() {
     // The root log's two tasks and the unit starter.
     assert_eq!(tasks.len(), 3);
     rt.block_on(join_all_tasks(tasks));
+
+    // 5. serve a start after the close
+    let after = rt.block_on(logs.serve_work_unit_start("feed-518cce".to_owned(), an_origin()));
+    assert!(matches!(after, Err(AppendError::Stopped)), "{after:?}");
     let (_, report) = load_logs(data).unwrap();
     assert_eq!(report.folders_without_work_unit, vec![work_unit_of_feed(1)]);
 }
