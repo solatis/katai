@@ -22,6 +22,7 @@ use super::{
     step_named,
 };
 use crate::adapter::{Capabilities, Capability};
+use crate::event::tests::drawn_text;
 
 mod stage_templates;
 
@@ -1681,12 +1682,6 @@ struct TestStageValues {
     approved: Option<Slug>,
 }
 
-/// Draws a selection: any short text, also an empty one and one with a
-/// comma or `=`.
-fn selection() -> impl Strategy<Value = String> {
-    prop_oneof![".{0,8}", "[a-z,=]{0,8}"]
-}
-
 /// Draws a value per work item for up to three work items, each value from
 /// `value`.
 fn drawn_per_work_item<T: Token>(
@@ -1703,7 +1698,8 @@ fn drawn_test_stage_values() -> impl Strategy<Value = TestStageValues> {
     (
         prop::option::of(slug()),
         prop::option::of(slug()),
-        prop::option::of(selection()),
+        // A selection is any text.
+        prop::option::of(drawn_text()),
         prop::option::of(choice()),
         prop::option::of(drawn_per_work_item(choice())),
         prop::option::of(drawn_per_work_item(shown_step())),
@@ -1741,7 +1737,7 @@ fn drawn_test_stage_value() -> impl Strategy<Value = (&'static str, Scope, Strin
     prop_oneof![
         slug().prop_map(|v| ("work-item", Scope::Run, v.to_text())),
         slug().prop_map(|v| ("start-at", Scope::Run, v.to_text())),
-        selection().prop_map(|v| ("selection", Scope::Run, v)),
+        drawn_text().prop_map(|v| ("selection", Scope::Run, v)),
         choice().prop_map(|v| ("choice", Scope::Step, v.to_text())),
         drawn_per_work_item(choice()).prop_map(|v| ("choices", Scope::Run, v.to_text())),
         drawn_per_work_item(shown_step()).prop_map(|v| ("last-shown", Scope::Run, v.to_text())),
@@ -1870,11 +1866,13 @@ fn two_keys_of_one_name_panic_when_a_run_state_is_read_back() {
         stage: "broken",
         name: "word",
     };
-    // The read panics before it looks at a text, so the test passes no
-    // value.
+    // The read panics before it looks at a text. `word` is a key of run
+    // scope and stands among the values of step scope here, so a read that
+    // looked at the text first would fail with `WrongScope` and not panic.
     let none = BTreeMap::new();
+    let misplaced = BTreeMap::from([("word".to_owned(), "x".to_owned())]);
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        parse_run_state::<BrokenStage>(&none, &none)
+        parse_run_state::<BrokenStage>(&none, &misplaced)
     }));
     match outcome {
         Err(panic) => assert_eq!(panic.downcast_ref::<String>(), Some(&defect.to_string())),

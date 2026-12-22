@@ -343,6 +343,10 @@ proptest! {
             .fold(None, WorkUnitLog::apply);
         let unit = state.expect("the first event starts the unit");
         prop_assert_eq!(&unit.runs, &expected);
+        // A second start of the unit changes nothing, so the unit keeps its
+        // id and its runs.
+        let again = WorkUnitLog::apply(Some(unit.clone()), &a_work_unit_started(&u, Vec::new()));
+        prop_assert_eq!(again.as_ref(), Some(&unit));
 
         // The test does not search for the expected run. It checks what
         // holds of the answer.

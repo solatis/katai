@@ -2,7 +2,7 @@
 //! of the log use too.
 
 use super::repository::drawn_repository_seen;
-pub(crate) use super::run::{drawn_run_ended, drawn_run_started, drawn_step_invoked};
+pub(crate) use super::run::{drawn_run_ended, drawn_run_started, drawn_step_invoked, drawn_text};
 pub(crate) use super::work_unit::drawn_work_unit_started;
 use super::*;
 use crate::folders::CheckoutPath;
@@ -565,6 +565,23 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
     ]
 }
 
+/// Returns a line of the log of unit 41 with the kind `kind` of a run, whose
+/// data holds `fields` and one more field, `reason`, which no kind of a run
+/// has. Panics where the line does not read without that field, so that
+/// the field is the only thing that is wrong with the line.
+fn a_run_line_with_an_unknown_field(kind: &str, fields: &str) -> String {
+    let with_data = |data: &str| {
+        let line = changed(
+            WORK_UNIT_LINE,
+            r#""kind":"work_unit_started""#,
+            &format!(r#""kind":"{kind}""#),
+        );
+        changed(&line, r#""data":{}"#, &format!(r#""data":{{{data}}}"#))
+    };
+    read_line(with_data(fields).as_bytes(), &work_unit(41)).unwrap();
+    with_data(&format!(r#"{fields},"reason":"x""#))
+}
+
 fn lines_whose_kind_does_not_read() -> Vec<UnreadableLine> {
     vec![
         (
@@ -589,6 +606,33 @@ fn lines_whose_kind_does_not_read() -> Vec<UnreadableLine> {
             "a field the kind does not have",
             work_unit(41),
             changed(WORK_UNIT_LINE, r#""data":{}"#, r#""data":{"number":41}"#),
+            LineErrorKind::NotTheKindsData,
+        ),
+        (
+            "a field that a run started does not have",
+            work_unit(41),
+            a_run_line_with_an_unknown_field(
+                "run_started",
+                r#""stage":"build","checkout":"/Users/a/feed""#,
+            ),
+            LineErrorKind::NotTheKindsData,
+        ),
+        (
+            "a field that a step invoked does not have",
+            work_unit(41),
+            a_run_line_with_an_unknown_field(
+                "step_invoked",
+                r#""run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","run_values":{},"step_values":{},"with_frame":true"#,
+            ),
+            LineErrorKind::NotTheKindsData,
+        ),
+        (
+            "a field that a run ended does not have",
+            work_unit(41),
+            a_run_line_with_an_unknown_field(
+                "run_ended",
+                r#""run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build""#,
+            ),
             LineErrorKind::NotTheKindsData,
         ),
         (
