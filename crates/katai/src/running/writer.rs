@@ -13,7 +13,9 @@ use crate::log::{LogError, OpenLog, open_log};
 use crate::state::Folds;
 
 /// The log of a writer: open, or with a truncation pending after one that
-/// failed.
+/// failed. An open that truncated the log and then failed leaves the
+/// truncation pending too, and the next open at the same offset finds
+/// nothing to truncate.
 enum WriterLog<L: Folds> {
     Open(OpenLog<L>),
     TruncatePending,
