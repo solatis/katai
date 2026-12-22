@@ -20,6 +20,8 @@ use super::{
 };
 use crate::adapter::{Capabilities, Capability};
 
+mod stage_templates;
+
 /// Draws the slug of a work item.
 fn slug() -> impl Strategy<Value = Slug> {
     "[a-z0-9-]{1,16}".prop_map(|t| Slug::parse(&t).expect("the pattern draws a slug"))
