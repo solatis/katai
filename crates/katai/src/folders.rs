@@ -534,8 +534,8 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
     let mut names = Vec::new();
     for entry in entries {
         // An entry counts as a folder where it is a folder or a link to
-        // one. The folders code follows a link wherever it reads a path,
-        // as `resolve_checkout` does, and the listing does the same.
+        // one, because a link is followed here as `resolve_checkout` follows
+        // it.
         let path = entry.path();
         let is_folder = match fs::metadata(&path) {
             Ok(m) => m.is_dir(),
@@ -613,7 +613,9 @@ fn collect_file_paths(
     for entry in folder_entries(folder)?.unwrap_or_default() {
         let path = entry.path();
         // This type does not follow a link, so a link is neither a file nor
-        // a folder here and is passed over.
+        // a folder here and is passed over. A link among the artifacts has
+        // no version and gives no error, because its case is not worth the
+        // code of one (ADR-5).
         let entry_type = entry.file_type().map_err(unreadable(&path))?;
         if !entry_type.is_file() && !entry_type.is_dir() {
             continue;
@@ -634,7 +636,9 @@ fn collect_file_paths(
 /// Lists the artifacts of the unit whose folder is `work_unit_folder`: the
 /// path of each file in its folder `artifacts`, at every depth and also
 /// where a name starts with a dot. The paths are relative to that folder,
-/// have forward slashes, as `checks/a.md`, and are sorted. Fails with
+/// have forward slashes, as `checks/a.md`, and are sorted. They are the
+/// names as the disk has them, also one that an `ArtifactPath` refuses, such
+/// as one with a colon, so that the caller can name that file. Fails with
 /// `Unreadable`, and with `PathNotUtf8` for a name that is not UTF-8,
 /// because a log holds paths as text.
 pub fn list_artifacts(work_unit_folder: &Path) -> Result<Vec<String>, FoldersError> {
@@ -826,7 +830,8 @@ pub fn read_from(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersErr
     // A read takes no lock. `write_atomic` replaces a file by a rename, so a
     // reader of a file that katai wrote sees the old file or the new one
     // (ADR-5). A session writes an artifact with its own tools, so a read
-    // during that write can see a part of the text. A log grows at its
+    // during that write can see a part of the text. No caller notices, and
+    // the next step finds the whole text as a change. A log grows at its
     // end, and its reader stops before a line without its line feed. In the
     // server each log has a writer task, which writes and truncates it, and
     // a projection task, which reads its lines and applies each to the
