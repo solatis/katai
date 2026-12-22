@@ -92,11 +92,12 @@ log's state (owner, 2026-12-16: "Yes, this design").
   Where the projection's read fails, the request fails, and the writer
   makes the projection read once more before its next write.
 - **One task, the unit starter, starts every unit, one at a time.** A
-  request that starts a unit sends it a message. The unit starter claims
-  the unit's number, makes the unit's log and opens it in one blocking
-  call, starts the unit's two tasks on the open log, and appends the
-  unit's first event through the unit's writer (owner, 2026-12-22, for the
-  start that makes the log).
+  request that starts a unit sends it a message. In one blocking call, the
+  unit starter takes the unit's number by making the unit's folder, and
+  makes the unit's log and opens it. It then starts the unit's two tasks
+  on the open log, and appends the unit's first event through the unit's
+  writer. That the start of a unit makes the log and starts the tasks is
+  the owner's pick (owner, 2026-12-22).
 - **Starts run one at a time**, because a claim makes and syncs the
   folders above a repository's first unit, and a second claim at the same
   moment would find them made and not yet synced.
@@ -150,9 +151,8 @@ that a request reads after its write shows the write. Each query lands with the 
 - Keeping a whole line after a failed sync and syncing it again. Rejected
   by the session that wrote the record: a handle opened after a failed
   sync may not see the error, so the second sync may not reach the disk.
-- A new unit's writer that loads the unit's log at its first message,
-  with the unit's tasks started by the first append to a claimed folder.
-  Rejected by the owner (2026-12-22): once one call makes a unit, this is
+- Starting a unit's tasks at the first append to its claimed folder, with
+  the unit's writer loading the log at its first message. Rejected by the owner (2026-12-22): once one call makes a unit, this is
   a second way to bring a unit's tasks up, with states, warnings and
   errors of its own.
 - A request that claims a unit's number and makes its log itself, on a
