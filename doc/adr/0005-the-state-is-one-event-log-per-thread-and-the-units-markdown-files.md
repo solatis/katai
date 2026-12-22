@@ -456,8 +456,8 @@ forgotten at a restart is in the server's memory alone.
   each names what it stores by an id, and keeps the name as data inside.
 - **Every unit's folder has the same layout**: `events.jsonl`,
   `messages/` with the documents and the replies, `drafts/`, `artifacts/`
-  and `versions/`. Only a stage writes artifacts, so a unit outside a stage
-  has no folder `artifacts/` and no folder `versions/`. The file with the
+  and `versions/`. Only a stage writes artifacts, so a unit in which no stage
+  ran has no folder `artifacts/` and no folder `versions/`. The file with the
   repository state of a run, which is described below, is no artifact,
   because katai writes it, and it lies outside `artifacts/`.
 - **A file that an event names is on the disk before the event.** The
