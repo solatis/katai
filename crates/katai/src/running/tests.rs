@@ -3,9 +3,10 @@
 //! before it starts the running logs.
 
 use super::*;
-// The tests that take the rights of a file or a folder run on Unix alone,
-// and so do the helpers and names that only they use.
 use crate::artifacts::collect_artifact_versions;
+// The tests that take the rights of a file or a folder run on Unix alone,
+// and so do the helpers and the names marked `cfg(unix)`, which only they
+// use.
 #[cfg(unix)]
 use crate::event::FilePath;
 use crate::event::tests::{a_recorded, copy_fixture, work_unit_of_feed};
@@ -966,8 +967,8 @@ proptest! {
     }
 }
 
-/// The paths of the drawn artifacts, each with the extension that its
-/// copies keep, in the order in which an event names them. One lies two
+/// The paths of the drawn artifacts, each with the extension that its kept
+/// copies below `versions/` have, in the order in which an event names them. One lies two
 /// folders deep and has a folder and a name that start with a dot, one has
 /// a dot only in its folder's name, and one lies in a folder with the name
 /// of a folder of katai.
@@ -1035,8 +1036,8 @@ impl DrawnArtifactStep {
 
     /// Puts the file of `leftover` into the folder `folder` of the unit, and
     /// returns its path in that folder. Its name is the digest of the
-    /// artifact's text, which a copy would have if its name came from its
-    /// bytes.
+    /// artifact's text. If katai named a copy by its bytes, the new copy
+    /// would meet the leftover at its path, and the append would fail.
     fn write_leftover(&self, folder: &Path) -> Option<String> {
         let at = self.leftover?.index(ARTIFACT_PATHS.len());
         let (path, extension) = ARTIFACT_PATHS[at];
@@ -1082,6 +1083,8 @@ async fn append_step_with_artifacts(
     let files = collect_artifact_versions(folder, &unit.artifact_manifest, at).unwrap();
     let step = StepInvoked {
         run,
+        // The state finds the run by its id and takes the stage from the
+        // run's start, so one stage serves the steps of both runs.
         stage: "build".to_owned(),
         step: "show".to_owned(),
         run_values: BTreeMap::new(),
@@ -1210,6 +1213,8 @@ proptest! {
             }
             s.write(&folder);
             leftovers.extend(s.write_leftover(&folder));
+            // The ids of two copies sort by time only where their events lie
+            // in different milliseconds, and step 3 compares that order.
             at += SignedDuration::from_secs(1);
             let run = *s.run.get(&runs);
             let named = rt.block_on(append_step_with_artifacts(&logs, &u, &folder, run, at));
