@@ -445,8 +445,8 @@ fn reply_definition() -> StepDefinition<TestStage> {
 fn no_work_item_refusal() -> Refusal<TestStage> {
     Refusal {
         text: render_text(&NoWorkItemTemplate),
-        // The refused `start` began no run, so there is no step whose
-        // commands the session could go on with.
+        // Every step works on a work item and the unit has none, so no
+        // command of the stage would help the session.
         next: Vec::new(),
     }
 }

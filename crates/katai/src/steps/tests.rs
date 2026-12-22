@@ -428,9 +428,11 @@ fn shown_content(title: &'static str, texts: Vec<String>) -> Response {
     })
 }
 
-/// Checks one case per shape of the test stage. A shape is something that a
-/// step can do in a run: the run can skip it, it can leave a transition out,
-/// or it can add a text for a capability of the session.
+/// Checks one case per shape of the test stage. A shape is one kind of answer
+/// that a stage's definition can lead to, and the name of each case says
+/// which. Examples are a skipped step, a transition left out, a text with a
+/// value of the run, a text added for a capability of the session, and the
+/// refusal at `start`.
 /// The expected texts come from the templates themselves, so a case checks
 /// that the step uses its own template with the right values, and not how
 /// the text is worded.
@@ -778,8 +780,9 @@ proptest! {
             .unwrap_err()
             .text;
         let values = ["`test`".to_owned(), "`list`".to_owned(), format!("`report --work-item {current}`")];
-        // Each value is searched for behind the one before it, so the text
-        // that a session reads names the three in this order.
+        // Each value is searched for behind the one before it. A text with
+        // the stage and the step swapped holds all three values too, and only
+        // their order shows the mistake.
         let mut rest = refused_call.as_str();
         for value in &values {
             let behind = rest.split_once(value.as_str()).map(|(_, behind)| behind);

@@ -1099,9 +1099,10 @@ impl<S: Stage> PartialEq for Answer<S> {
 /// The step that a run is at, with the commands that the run offers there,
 /// which `answer_call` holds a call against. The caller passes as `next` the
 /// commands that `content` returned for `step` and the recorded run state,
-/// which is what the run kept after its last step. A call of `start` has a
-/// run state of its own without those values, such as the work item, and
-/// `content` can panic when it gets that state for `step`.
+/// which is what the run kept after its last step, such as its work item.
+/// The run state of a call of `start` is another one and holds only the
+/// options of that call, so `content` can panic when it gets that state for
+/// `step`.
 pub struct CurrentStep<'a, S: Stage> {
     pub step: S::Step,
     pub next: &'a [NextCommand<S>],
