@@ -196,7 +196,8 @@ proptest! {
     }
 }
 
-/// How many runs a drawn unit has at most.
+/// How many runs a drawn unit has at most. This bound and the one below
+/// it are small, so that a case on real files stays fast.
 const MAX_RUNS: usize = 4;
 /// How many steps a drawn run has at most before its end, and as many
 /// after it.
@@ -364,7 +365,6 @@ proptest! {
         prop_assert_eq!(&unit.runs, &expected);
 
         // 3. start the unit again
-        // The unit keeps its id and its runs.
         let again = WorkUnitLog::apply(Some(unit.clone()), &a_work_unit_started(&u, Vec::new()));
         prop_assert_eq!(again.as_ref(), Some(&unit));
 
@@ -388,8 +388,6 @@ proptest! {
         }
 
         // 5. fold the mix without the unit's start
-        // A unit that no event started keeps no run, so the same events
-        // fold to no unit.
         prop_assert_eq!(mixed.iter().fold(None, WorkUnitLog::apply), None);
     }
 }
