@@ -67,7 +67,6 @@ pub const CHOICES: StateKey<PerWorkItem<Choice>> = StateKey::for_run("choices");
 pub const LAST_SHOWN: StateKey<PerWorkItem<Slug>> = StateKey::for_run("last-shown");
 pub const APPROVED: StateKey<Slug> = StateKey::for_step("approved");
 
-// Every key of the stage's run state, each once.
 const STATE_KEYS: &[&UntypedKey] = &[
     WORK_ITEM.untyped_key(),
     START_AT.untyped_key(),
