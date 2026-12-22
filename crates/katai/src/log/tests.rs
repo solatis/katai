@@ -453,8 +453,8 @@ type Appended = (
 );
 
 /// Appends `k` to `log`, the log of the unit `u`, with the drawn files of
-/// the event at index `i`, and checks the log's end, the event's `meta`
-/// and the files that it names. Returns the log, the recorded event and
+/// the event at index `i`, and checks the log's end, the event's time and
+/// `meta` and the files that it names. Returns the log, the recorded event and
 /// the files that the disk now holds for it.
 fn append_and_check(
     log: OpenLog<WorkUnitLog>,
@@ -467,6 +467,7 @@ fn append_and_check(
     let (given, expected) = given_files(i, files);
     let (log, r) = log.append(k, origin_of(origin), given).unwrap();
     prop_assert_eq!(log.end(), fs::metadata(log.path()).unwrap().len());
+    prop_assert_eq!(r.at, origin.0);
     prop_assert_eq!(&r.meta, &meta_expected(Some(u), origin));
     // The digest has a test of its own, on bytes whose SHA-256 is
     // published.
@@ -562,7 +563,6 @@ proptest! {
             let (log, r, brought) = appended?;
             work_unit = log;
             on_disk.extend(brought);
-            prop_assert_eq!(r.at, origin.0);
             in_work_unit.push(r);
         }
 
