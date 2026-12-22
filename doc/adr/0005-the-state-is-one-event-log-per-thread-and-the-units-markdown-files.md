@@ -212,7 +212,8 @@ forgotten at a restart is in the server's memory alone.
   - A ticket is text, because a tracker other than GitHub has other keys,
     such as `ABC-12`.
   - The status of the brief and the status of the lessons are fields beside
-    the list, each there only where the step earned one.
+    the list. The event has each field only where the step earned that
+    status.
   - The log holds no time of a status beside the time of its event. The
     state keeps each status that a work item, the brief and the lessons
     went through, with the time of the event that changed it to that
@@ -558,7 +559,8 @@ forgotten at a restart is in the server's memory alone.
 
 ### What the events say
 
-- **The state of a work item is an event, and no line of its plan.** A work
+- **The status of a work item is in the event of the step that earns it,
+  and no line of its plan holds it.** A work
   item is the piece of a unit that gets one plan, one branch and one pull
   request, and its ticket is its entry in the tracker (owner, 2026-12-17).
   A work item is `draft`, `approved`, `reviewed` or `merged`, a brief
@@ -572,7 +574,7 @@ forgotten at a restart is in the server's memory alone.
   where, for the unit's run of that stage, the latest message of the review
   that the step asked for holds the owner's approval
   ([0008](0008-a-document-is-markdown-with-marked-parts.md)). No session
-  edits a state. Where a state is wrong, the owner sets it in a terminal
+  edits a status. Where a status is wrong, the owner sets it in a terminal
   with `katai state set`, which is an event too. That command refuses to
   run where its environment names a session of an agent, which keeps a
   session from using it by mistake.
@@ -978,3 +980,6 @@ start --unit 41`, with a number that it was given or that it found in
 - A value can stand in several events, such as the stage of a run, and no
   check holds the copies equal. The state takes the stage of the event
   that started the run.
+- A step that changes one work item repeats all the others in its event. A
+  work item that a later list leaves out is gone from the state, and only
+  the log still shows it.
