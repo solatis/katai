@@ -3,6 +3,7 @@
 //! exists yet, and the engine answers from a stage's definition and prints
 //! nothing, so the tests are unit tests of its functions.
 
+use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use proptest::prelude::*;
@@ -14,10 +15,11 @@ use super::test_stage::{
 };
 use super::{
     Answer, Arrival, CallError, CallNotOfferedTemplate, CommandOption, Context, CurrentStep,
-    Destination, Need, NextCommand, NextOption, OptionValue, Parameter, PerWorkItem, Refusal,
-    RunState, Slug, Source, Stage, StageDefect, StateKey, StateValue, StepContent, StepDefinition,
-    StepTransition, Target, Token, UntypedKey, ValueEnum, answer_call, call_state, content,
-    parse_call, parse_target, render_text, step_named,
+    Destination, Need, NextCommand, NextOption, OptionValue, Parameter, PerWorkItem,
+    RecordedValueError, Refusal, RunState, Scope, Slug, Source, Stage, StageDefect, StateKey,
+    StateValue, StepContent, StepDefinition, StepTransition, Target, Token, UntypedKey, ValueEnum,
+    answer_call, call_state, content, parse_call, parse_run_state, parse_target, render_text,
+    step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 
@@ -1094,11 +1096,15 @@ enum BrokenStep {
 /// A stage whose definition holds a defect in each step that leads
 /// somewhere, except `ToToldApart` and `ToToldApartReversed`, which pin that
 /// no defect is found. Its repository state is the initial step of a run.
+/// Its list of keys names `word` twice.
 struct BrokenStage;
 
 const WORD: StateKey<String> = StateKey::for_run("word");
+// A second key of the name of `WORD`, with another type, which the list of
+// the stage's keys holds beside `WORD`.
+const WORD_AS_SLUG: StateKey<Slug> = StateKey::for_run("word");
 
-const BROKEN_STATE_KEYS: &[&UntypedKey] = &[WORD.untyped_key()];
+const BROKEN_STATE_KEYS: &[&UntypedKey] = &[WORD.untyped_key(), WORD_AS_SLUG.untyped_key()];
 
 const WORD_OPTIONS: &[CommandOption] = &[CommandOption {
     key: WORD.untyped_key(),
@@ -1658,5 +1664,220 @@ proptest! {
         prop_assert_eq!(bare.get(&CHOICES), None);
         prop_assert_eq!(bare.get(&LAST_SHOWN), None);
         prop_assert_eq!(bare.get(&APPROVED), None);
+    }
+}
+
+// A run state as recorded texts
+
+/// A value, or none, for each of the seven keys of the test stage.
+#[derive(Clone, Debug)]
+struct TestStageValues {
+    work_item: Option<Slug>,
+    start_at: Option<Slug>,
+    selection: Option<String>,
+    choice: Option<Choice>,
+    choices: Option<PerWorkItem<Choice>>,
+    last_shown: Option<PerWorkItem<Slug>>,
+    approved: Option<Slug>,
+}
+
+/// Draws a selection: any short text, also an empty one and one with a
+/// comma or `=`.
+fn selection() -> impl Strategy<Value = String> {
+    prop_oneof![".{0,8}", "[a-z,=]{0,8}"]
+}
+
+/// Draws a value per work item for up to three work items, each value from
+/// `value`.
+fn drawn_per_work_item<T: Token>(
+    value: impl Strategy<Value = T>,
+) -> impl Strategy<Value = PerWorkItem<T>> {
+    prop::collection::btree_map(slug(), value, 0..=3).prop_map(|m| {
+        m.into_iter()
+            .fold(PerWorkItem::default(), |all, (i, v)| all.with(i, v))
+    })
+}
+
+/// Draws a value or none for each key of the test stage.
+fn drawn_test_stage_values() -> impl Strategy<Value = TestStageValues> {
+    (
+        prop::option::of(slug()),
+        prop::option::of(slug()),
+        prop::option::of(selection()),
+        prop::option::of(choice()),
+        prop::option::of(drawn_per_work_item(choice())),
+        prop::option::of(drawn_per_work_item(shown_step())),
+        prop::option::of(slug()),
+    )
+        .prop_map(
+            |(work_item, start_at, selection, choice, choices, last_shown, approved)| {
+                TestStageValues {
+                    work_item,
+                    start_at,
+                    selection,
+                    choice,
+                    choices,
+                    last_shown,
+                    approved,
+                }
+            },
+        )
+}
+
+/// Returns the map of recorded texts that holds each pair of `texts` whose
+/// text is present, by the pair's name.
+fn recorded(texts: Vec<(&str, Option<String>)>) -> BTreeMap<String, String> {
+    texts
+        .into_iter()
+        .filter_map(|(name, text)| text.map(|t| (name.to_owned(), t)))
+        .collect()
+}
+
+/// Draws one key of the test stage with the text of a value of it: the
+/// key's name, the key's scope and the text.
+fn drawn_test_stage_value() -> impl Strategy<Value = (&'static str, Scope, String)> {
+    // The scope beside each name is written out here and not read from the
+    // key, so that a test which uses it does not compute it from the key.
+    prop_oneof![
+        slug().prop_map(|v| ("work-item", Scope::Run, v.to_text())),
+        slug().prop_map(|v| ("start-at", Scope::Run, v.to_text())),
+        selection().prop_map(|v| ("selection", Scope::Run, v)),
+        choice().prop_map(|v| ("choice", Scope::Step, v.to_text())),
+        drawn_per_work_item(choice()).prop_map(|v| ("choices", Scope::Run, v.to_text())),
+        drawn_per_work_item(shown_step()).prop_map(|v| ("last-shown", Scope::Run, v.to_text())),
+        slug().prop_map(|v| ("approved", Scope::Step, v.to_text())),
+    ]
+}
+
+/// Draws a name that no key of the test stage has.
+fn drawn_unknown_name() -> impl Strategy<Value = String> {
+    "[a-z-]{1,10}".prop_filter("the name of a key of the test stage", |n| {
+        TestStage::STATE_KEYS.iter().all(|k| k.name != n)
+    })
+}
+
+/// Draws a word that is no choice.
+fn drawn_word_that_is_no_choice() -> impl Strategy<Value = String> {
+    "[a-z]{0,8}".prop_filter("a choice", |w| Choice::parse(w).is_none())
+}
+
+proptest! {
+    #[test]
+    fn a_run_state_reads_back_from_its_texts_with_each_value_in_its_scope(
+        values in drawn_test_stage_values(),
+    ) {
+        let v = values;
+        let mut state = RunState::default();
+        if let Some(x) = &v.work_item { state.insert(&WORK_ITEM, x.clone()); }
+        if let Some(x) = &v.start_at { state.insert(&START_AT, x.clone()); }
+        if let Some(x) = &v.selection { state.insert(&SELECTION, x.clone()); }
+        if let Some(x) = &v.choice { state.insert(&CHOICE, *x); }
+        if let Some(x) = &v.choices { state.insert(&CHOICES, x.clone()); }
+        if let Some(x) = &v.last_shown { state.insert(&LAST_SHOWN, x.clone()); }
+        if let Some(x) = &v.approved { state.insert(&APPROVED, x.clone()); }
+        // The test names the keys of each scope itself, `choice` and
+        // `approved` for step scope, so the split is not computed from the
+        // keys' own scope.
+        let run_values = recorded(vec![
+            ("work-item", v.work_item.as_ref().map(StateValue::to_text)),
+            ("start-at", v.start_at.as_ref().map(StateValue::to_text)),
+            ("selection", v.selection.clone()),
+            ("choices", v.choices.as_ref().map(StateValue::to_text)),
+            ("last-shown", v.last_shown.as_ref().map(StateValue::to_text)),
+        ]);
+        let step_values = recorded(vec![
+            ("choice", v.choice.as_ref().map(StateValue::to_text)),
+            ("approved", v.approved.as_ref().map(StateValue::to_text)),
+        ]);
+        prop_assert_eq!(&state.to_texts(Scope::Run), &run_values);
+        prop_assert_eq!(&state.to_texts(Scope::Step), &step_values);
+
+        let read = parse_run_state::<TestStage>(&run_values, &step_values).unwrap();
+        // Each value comes back under the typed key that the test inserted
+        // it with.
+        prop_assert_eq!(read.get(&WORK_ITEM), v.work_item.as_ref());
+        prop_assert_eq!(read.get(&START_AT), v.start_at.as_ref());
+        prop_assert_eq!(read.get(&SELECTION), v.selection.as_ref());
+        prop_assert_eq!(read.get(&CHOICE), v.choice.as_ref());
+        prop_assert_eq!(read.get(&CHOICES), v.choices.as_ref());
+        prop_assert_eq!(read.get(&LAST_SHOWN), v.last_shown.as_ref());
+        prop_assert_eq!(read.get(&APPROVED), v.approved.as_ref());
+        // A read that gave a value the other scope fails here.
+        prop_assert_eq!(&read.to_texts(Scope::Run), &run_values);
+        prop_assert_eq!(&read.to_texts(Scope::Step), &step_values);
+        // The values of run scope are what the run keeps after a step.
+        let kept = read.after_step();
+        prop_assert_eq!(&kept.to_texts(Scope::Run), &run_values);
+        prop_assert!(kept.to_texts(Scope::Step).is_empty());
+    }
+
+    #[test]
+    fn recorded_texts_that_do_not_read_are_refused(
+        unknown in drawn_unknown_name(),
+        text in ".{0,8}",
+        word in drawn_word_that_is_no_choice(),
+        misplaced in drawn_test_stage_value(),
+    ) {
+        let none = BTreeMap::new();
+        let one = |name: &str, text: &str| BTreeMap::from([(name.to_owned(), text.to_owned())]);
+
+        prop_assert_eq!(
+            parse_run_state::<TestStage>(&one(&unknown, &text), &none).err(),
+            Some(RecordedValueError::UnknownKey {
+                stage: "test",
+                name: unknown,
+                text,
+            })
+        );
+        prop_assert_eq!(
+            parse_run_state::<TestStage>(&none, &one("choice", &word)).err(),
+            Some(RecordedValueError::InvalidValue {
+                stage: "test",
+                name: "choice",
+                text: word,
+            })
+        );
+        // The value goes into the map of the scope that its key does not
+        // have, and the error names the scope of that map.
+        let (name, scope, text) = misplaced;
+        let (failed, other) = match scope {
+            Scope::Run => (
+                parse_run_state::<TestStage>(&none, &one(name, &text)),
+                Scope::Step,
+            ),
+            Scope::Step => (
+                parse_run_state::<TestStage>(&one(name, &text), &none),
+                Scope::Run,
+            ),
+        };
+        prop_assert_eq!(
+            failed.err(),
+            Some(RecordedValueError::WrongScope {
+                stage: "test",
+                name,
+                scope: other,
+                text,
+            })
+        );
+    }
+}
+
+#[test]
+fn two_keys_of_one_name_panic_when_a_run_state_is_read_back() {
+    // This test is an example, because the defect is one fixed definition
+    // and no drawn input.
+    let defect = StageDefect::DuplicateKeyName {
+        stage: "broken",
+        name: "word",
+    };
+    // The read panics before it looks at a text, so the test passes no
+    // value.
+    let none = BTreeMap::new();
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        parse_run_state::<BrokenStage>(&none, &none)
+    }));
+    match outcome {
+        Err(panic) => assert_eq!(panic.downcast_ref::<String>(), Some(&defect.to_string())),
+        Ok(read) => panic!("expected a panic, got {read:?}"),
     }
 }

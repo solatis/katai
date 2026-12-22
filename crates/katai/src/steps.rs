@@ -22,7 +22,7 @@
 //! type.
 
 use std::any::Any;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
 use std::marker::PhantomData;
@@ -340,6 +340,17 @@ impl RunState {
         self
     }
 
+    /// Returns the text of each value of scope `scope`, by the name of its
+    /// key, as an event records them. `parse_run_state` reads the texts
+    /// back.
+    pub fn to_texts(&self, scope: Scope) -> BTreeMap<String, String> {
+        self.0
+            .iter()
+            .filter(|(_, (s, _))| *s == scope)
+            .map(|(name, (_, v))| ((*name).to_owned(), v.to_text()))
+            .collect()
+    }
+
     /// Returns the text of the value named `name`, as an option carries it,
     /// or `None` where the run state has no such value. An option of a
     /// command holds only the untyped part of its key, so the step engine
@@ -454,6 +465,67 @@ impl fmt::Display for CallError {
 
 impl Error for CallError {}
 
+/// Why a recorded value cannot be read back for a stage. A log that an
+/// older build wrote can hold such a value, so it is no defect of the
+/// stage, and the caller decides what follows.
+#[derive(Debug, PartialEq, Eq)]
+pub enum RecordedValueError {
+    /// No key of the stage has this name.
+    UnknownKey {
+        stage: &'static str,
+        name: String,
+        text: String,
+    },
+    /// The text is no value of the type of the key of this name.
+    InvalidValue {
+        stage: &'static str,
+        name: &'static str,
+        text: String,
+    },
+    /// The value stands in the map of the scope that the key of this name
+    /// does not have, as where a build gave the key another scope after the
+    /// event was written.
+    WrongScope {
+        stage: &'static str,
+        name: &'static str,
+        /// The scope of the map that held the value.
+        scope: Scope,
+        text: String,
+    },
+}
+
+impl fmt::Display for RecordedValueError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownKey { stage, name, text } => write!(
+                f,
+                "the stage `{stage}` has no key `{name}`, which is recorded as `{text}`"
+            ),
+            Self::InvalidValue { stage, name, text } => write!(
+                f,
+                "the key `{name}` of the stage `{stage}` takes no value `{text}`, which is recorded for it"
+            ),
+            Self::WrongScope {
+                stage,
+                name,
+                scope,
+                text,
+            } => {
+                let scope = match scope {
+                    Scope::Run => "the run keeps",
+                    Scope::Step => "hold for one step",
+                };
+                write!(
+                    f,
+                    "the key `{name}` of the stage `{stage}` is recorded as `{text}` among the values that {scope}, and it has the other scope"
+                )
+            }
+        }
+    }
+}
+
+impl Error for RecordedValueError {}
+
 /// A defect of a stage's definition, which the step engine finds while it
 /// answers a call. The engine then panics with it through
 /// `panic_with_defect` (ADR-10).
@@ -493,6 +565,13 @@ pub enum StageDefect {
     /// A step is named `start`, which a call names as the start of a run,
     /// so no call can name the step.
     ReservedStepName { stage: &'static str },
+    /// Two keys of the stage's `STATE_KEYS` have one name. A run keeps each
+    /// value under its key's name, so a value of the second key would be
+    /// read as a value of the first.
+    DuplicateKeyName {
+        stage: &'static str,
+        name: &'static str,
+    },
 }
 
 impl fmt::Display for StageDefect {
@@ -526,6 +605,10 @@ impl fmt::Display for StageDefect {
             Self::ReservedStepName { stage } => write!(
                 f,
                 "the stage `{stage}` has a step named `start`, which a call names as the start of a run"
+            ),
+            Self::DuplicateKeyName { stage, name } => write!(
+                f,
+                "two keys of the run state of the stage `{stage}` are named `{name}`"
             ),
         }
     }
@@ -561,7 +644,8 @@ pub trait Stage: Sized + 'static {
     /// key of an option that a call accepts or a command shows, and each
     /// key of a value that the stage derives. A recorded value is read back
     /// through the key of its name in this list, so a value whose key the
-    /// list lacks cannot be read back.
+    /// list lacks cannot be read back. Two keys of one name are a defect,
+    /// with which `parse_run_state` panics.
     const STATE_KEYS: &'static [&'static UntypedKey];
 
     /// Returns the definition of step `s`.
@@ -831,6 +915,75 @@ pub fn parse_call<S: Stage>(
 /// caller handles it (ADR-10).
 fn panic_with_defect(e: &StageDefect) -> ! {
     panic!("{e}")
+}
+
+/// Panics with `DuplicateKeyName` where two keys of `S::STATE_KEYS` have
+/// one name.
+fn check_key_names<S: Stage>() {
+    let mut names = BTreeSet::new();
+    for k in S::STATE_KEYS {
+        if !names.insert(k.name) {
+            panic_with_defect(&StageDefect::DuplicateKeyName {
+                stage: S::NAME,
+                name: k.name,
+            });
+        }
+    }
+}
+
+/// Reads the recorded values of a run of stage `S` back into a run state.
+/// `run_values` holds the texts of the values of run scope by the name of
+/// each key, and `step_values` those of step scope, as an event of a step
+/// holds them.
+/// Fails with `UnknownKey` for a name that no key of `S::STATE_KEYS` has,
+/// with `InvalidValue` for a text that is no value of its key's type, and
+/// with `WrongScope` for a value in the map of the scope that its key does
+/// not have.
+///
+/// # Panics
+///
+/// Panics with `DuplicateKeyName` where two keys of `S::STATE_KEYS` have
+/// one name.
+pub fn parse_run_state<S: Stage>(
+    run_values: &BTreeMap<String, String>,
+    step_values: &BTreeMap<String, String>,
+) -> Result<RunState, RecordedValueError> {
+    // The check comes before the first lookup. A lookup by name finds the
+    // first of two keys of one name, and would parse a value of the second
+    // key with the first key's type.
+    check_key_names::<S>();
+    let mut state = RunState::default();
+    for (scope, texts) in [(Scope::Run, run_values), (Scope::Step, step_values)] {
+        for (name, text) in texts {
+            let key = S::STATE_KEYS
+                .iter()
+                .find(|k| k.name == name)
+                .ok_or_else(|| RecordedValueError::UnknownKey {
+                    stage: S::NAME,
+                    name: name.clone(),
+                    text: text.clone(),
+                })?;
+            // A value keeps the scope of the map that held it only where
+            // its key has that scope. With the map's scope, a value of one
+            // call would stay in every later step, or the run would drop a
+            // value that it keeps.
+            if key.scope != scope {
+                return Err(RecordedValueError::WrongScope {
+                    stage: S::NAME,
+                    name: key.name,
+                    scope,
+                    text: text.clone(),
+                });
+            }
+            let v = (key.parse)(text).ok_or_else(|| RecordedValueError::InvalidValue {
+                stage: S::NAME,
+                name: key.name,
+                text: text.clone(),
+            })?;
+            state.0.insert(key.name, (key.scope, v));
+        }
+    }
+    Ok(state)
 }
 
 /// Returns step `s` where its guard passes for the context, and else the
