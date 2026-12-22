@@ -216,9 +216,10 @@ forgotten at a restart is in the server's memory alone.
   - The log holds no time of a status beside the time of its event. The
     state keeps each status that a work item, the brief and the lessons
     went through, with the time of the event that changed it to that
-    status, because the header of the lessons is written from the state. A
-    list that leaves a work item out, or names it without a status, clears
-    its earlier statuses.
+    status, because katai writes the header of the lessons, with lines such
+    as `Seeded:` and `Plans approved:`, from the state. A list that leaves a
+    work item out, or names it without a status, clears its earlier
+    statuses.
 
   The work item that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
@@ -835,8 +836,8 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   shows what a session passed for a single call.
 - An event of its own for a work item that joins the unit, which this
   record held. Rejected by the owner (2026-12-22), who picked "The whole
-  list, inside the step's event": a crash between the two events leaves one
-  without the other.
+  list, inside the step's event": a crash between the event of the step and
+  the event of the work item leaves the first without the second.
 - A list of only what changed about the work items. Rejected by the owner
   with the same pick: dropping a work item and changing the order would each
   need a field.
