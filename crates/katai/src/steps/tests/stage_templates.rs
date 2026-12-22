@@ -87,11 +87,12 @@ fn first_refused_tag(text: &str) -> Option<&str> {
         };
 
         // 3. check the tag
-        let (inner, behind) = (&after[..end], &after[end + 2..]);
-        if !is_allowed(open, inner) {
-            return Some(&rest[at..rest.len() - behind.len()]);
+        if !is_allowed(open, &after[..end]) {
+            // `end` counts from behind the opening mark, so the length of
+            // the tag is `end` and the two marks.
+            return Some(&rest[at..at + 2 + end + 2]);
         }
-        rest = behind;
+        rest = &after[end + 2..];
     }
     None
 }
