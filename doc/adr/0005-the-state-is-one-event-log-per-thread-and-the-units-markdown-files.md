@@ -215,9 +215,10 @@ forgotten at a restart is in the server's memory alone.
     the list, each there only where the step earned one.
   - The log holds no time of a status beside the time of its event. The
     state keeps each status that a work item, the brief and the lessons
-    went through, with the time of the event that first showed it, because
-    the header of the lessons is written from the state. A work item that
-    was dropped and comes back starts without its earlier statuses.
+    went through, with the time of the event that changed it to that
+    status, because the header of the lessons is written from the state. A
+    list that leaves a work item out, or names it without a status, clears
+    its earlier statuses.
 
   The work item that builds the first pages holds a table from each thing
   that a page shows to the event that holds it, and a test that draws the
