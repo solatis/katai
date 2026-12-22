@@ -91,10 +91,18 @@ log's state (owner, 2026-12-16: "Yes, this design").
 - **A request answers once the projection has folded past its event.**
   Where the projection's read fails, the request fails, and the writer
   makes the projection read once more before its next write.
-- **A new unit's writer loads its log at its first message**, through
-  the function that the start loads a unit's log with, or makes the log
-  where a claim left none, and hands the projection its state. A load that
-  cannot read the log damages the unit, as at the start.
+- **One task, the unit starter, starts every unit, one at a time.** A
+  request that starts a unit sends it a message. The unit starter claims
+  the unit's number, makes the unit's log and opens it in one blocking
+  call, starts the unit's two tasks on the open log, and appends the
+  unit's first event through the unit's writer (owner, 2026-12-22, for the
+  start that makes the log).
+- **Starts run one at a time**, because a claim makes and syncs the
+  folders above a repository's first unit, and a second claim at the same
+  moment would find them made and not yet synced.
+- **No task loads a log while the server runs.** An append reaches a unit
+  that the server's start loaded or that the unit starter made, and is
+  refused for any other.
 - **After a failed write or sync, the writer truncates the log to the
   synced offset**, in the same blocking call. Where the truncation fails,
   the writer tries it again at its next message, and once more at the
@@ -142,9 +150,16 @@ that a request reads after its write shows the write. Each query lands with the 
 - Keeping a whole line after a failed sync and syncing it again. Rejected
   by the session that wrote the record: a handle opened after a failed
   sync may not see the error, so the second sync may not reach the disk.
-- A request that loads a unit's log before the unit's tasks start.
-  Rejected by the session that wrote the record: two requests would both
-  load the log, and the open of one would truncate the event of the other.
+- A new unit's writer that loads the unit's log at its first message,
+  with the unit's tasks started by the first append to a claimed folder.
+  Rejected by the owner (2026-12-22): once one call makes a unit, this is
+  a second way to bring a unit's tasks up, with states, warnings and
+  errors of its own.
+- A request that claims a unit's number and makes its log itself, on a
+  blocking thread. Rejected by the session that wrote the record: the
+  stop would not wait for that thread, so it could write after the lock
+  is given back, and two claims at one moment could leave a folder
+  unsynced.
 - The offset alone as what a projection publishes, with the error of its
   read on a second channel. Rejected by the owner (2026-12-16): each waiter
   would listen on two channels, and an offset and an error that change
@@ -157,8 +172,8 @@ that a request reads after its write shows the write. Each query lands with the 
   An append with its sync takes 4.4 ms (this Mac, release build,
   2026-12-16).
 - A query waits behind a fold that runs.
-- Each log has two tasks, and the server has one index task, for the life
-  of the server.
+- Each log has two tasks, and the server has one index task and one unit
+  starter, for the life of the server.
 - Every write to one log waits behind the one before it, and a request
   waits for the fold of its own event.
 - A mailbox has no bound, by the owner's rule that clients behave.
@@ -168,8 +183,10 @@ that a request reads after its write shows the write. Each query lands with the 
   until the log's next message or the stop, which tries the truncation
   again and warns where it fails. A kill, a closed console or a crash in that time leaves the
   line without a warning, and the next start reads it.
-- What a new unit's load truncates, finds missing or finds damaged is
-  reported at the stop, because each task keeps its warnings and returns
-  them when it ends.
+- A start of a unit waits behind the start before it, with the sync of
+  that start's first event.
+- A start of a unit that fails after its claim leaves the claimed folder.
+  The folder takes no append, the next start of the server reports it
+  where it holds no unit, and its number stays unused.
 - The start still reads the logs one after another. A start that takes
   long brings back a start that folds the logs in parallel.
