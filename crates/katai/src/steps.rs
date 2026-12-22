@@ -535,8 +535,8 @@ impl fmt::Display for StageDefect {
 
 /// The definition of one stage: its steps in the order that a run passes
 /// them, the definition of each step, the options of `start`, the step that
-/// a run starts at or its refusal, and the values of the run state that the
-/// stage's code derives (ADR-10).
+/// a run starts at or its refusal, every key of its run state, and the
+/// values of the run state that the stage's code derives (ADR-10).
 /// `RepoState` is what the stage read from the repository for a call, such
 /// as the work items of a unit. It is the stage's own type, so the step
 /// engine requires no unit, no work item and no repository.
@@ -556,6 +556,13 @@ pub trait Stage: Sized + 'static {
 
     /// The options that a call of `start` accepts.
     const START_PARAMS: &'static [Parameter];
+
+    /// Every key of the stage's run state, each once. The list holds each
+    /// key of an option that a call accepts or a command shows, and each
+    /// key of a value that the stage derives. A recorded value is read back
+    /// through the key of its name in this list, so a value whose key the
+    /// list lacks cannot be read back.
+    const STATE_KEYS: &'static [&'static UntypedKey];
 
     /// Returns the definition of step `s`.
     fn definition(s: Self::Step) -> StepDefinition<Self>;

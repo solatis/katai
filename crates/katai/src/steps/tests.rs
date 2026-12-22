@@ -16,8 +16,8 @@ use super::{
     Answer, Arrival, CallError, CallNotOfferedTemplate, CommandOption, Context, CurrentStep,
     Destination, Need, NextCommand, NextOption, OptionValue, Parameter, PerWorkItem, Refusal,
     RunState, Slug, Source, Stage, StageDefect, StateKey, StateValue, StepContent, StepDefinition,
-    StepTransition, Target, Token, ValueEnum, answer_call, call_state, content, parse_call,
-    parse_target, render_text, step_named,
+    StepTransition, Target, Token, UntypedKey, ValueEnum, answer_call, call_state, content,
+    parse_call, parse_target, render_text, step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 
@@ -1098,6 +1098,8 @@ struct BrokenStage;
 
 const WORD: StateKey<String> = StateKey::for_run("word");
 
+const BROKEN_STATE_KEYS: &[&UntypedKey] = &[WORD.untyped_key()];
+
 const WORD_OPTIONS: &[CommandOption] = &[CommandOption {
     key: WORD.untyped_key(),
     source: Source::Transition,
@@ -1308,6 +1310,8 @@ impl Stage for BrokenStage {
     ];
 
     const START_PARAMS: &'static [Parameter] = &[];
+
+    const STATE_KEYS: &'static [&'static UntypedKey] = BROKEN_STATE_KEYS;
 
     fn definition(s: BrokenStep) -> StepDefinition<Self> {
         match s {

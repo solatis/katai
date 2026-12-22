@@ -15,8 +15,8 @@ use askama::Template;
 
 use super::{
     CommandOption, Context, Destination, Need, Parameter, PerWorkItem, Refusal, RunState, Slug,
-    Source, Stage, StateKey, StepDefinition, StepTransition, Target, Token, ValueEnum, render_text,
-    step_named,
+    Source, Stage, StateKey, StepDefinition, StepTransition, Target, Token, UntypedKey, ValueEnum,
+    render_text, step_named,
 };
 use crate::adapter::Capability;
 
@@ -66,6 +66,17 @@ pub const CHOICES: StateKey<PerWorkItem<Choice>> = StateKey::for_run("choices");
 // item, `preview` or `show`. A step's name has the form of a slug.
 pub const LAST_SHOWN: StateKey<PerWorkItem<Slug>> = StateKey::for_run("last-shown");
 pub const APPROVED: StateKey<Slug> = StateKey::for_step("approved");
+
+// Every key of the stage's run state, each once.
+const STATE_KEYS: &[&UntypedKey] = &[
+    WORK_ITEM.untyped_key(),
+    START_AT.untyped_key(),
+    SELECTION.untyped_key(),
+    CHOICE.untyped_key(),
+    CHOICES.untyped_key(),
+    LAST_SHOWN.untyped_key(),
+    APPROVED.untyped_key(),
+];
 
 // The templates of the stage's texts. Most are named for their step, as
 // `AskTemplate` for `Ask`. `HandoverTemplate` gives a second text, which
@@ -468,6 +479,8 @@ impl Stage for TestStage {
     ];
 
     const START_PARAMS: &'static [Parameter] = START_PARAMS;
+
+    const STATE_KEYS: &'static [&'static UntypedKey] = STATE_KEYS;
 
     fn definition(s: TestStep) -> StepDefinition<Self> {
         match s {
