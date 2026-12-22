@@ -3,6 +3,9 @@
 //! (ADR-10). The tests read the files as text and hold each tag against the
 //! forms that are allowed, because a list of what is refused would miss a
 //! form, such as a `match` or a filter.
+//! The tests do not see the type of a value, so a loop over a value that may
+//! be missing passes, although it prints its line only where the value is
+//! there. The review of a change has to find such a loop.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -48,6 +51,9 @@ fn next_opening_mark(text: &str) -> Option<usize> {
 
 /// Returns where the closing mark of a tag that opens with `open` stands in
 /// `after`, the text behind its opening mark, or `None` where it has none.
+/// A comment ends at its first `#}` here, although askama lets a comment
+/// hold another one. A tag behind the inner comment is then held against the
+/// allowed forms too, so the check refuses more than it has to.
 fn closing_mark(open: &str, after: &str) -> Option<usize> {
     after.find(match open {
         "{{" => "}}",
