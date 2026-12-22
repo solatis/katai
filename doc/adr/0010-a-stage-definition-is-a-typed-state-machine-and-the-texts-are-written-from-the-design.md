@@ -154,7 +154,7 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   which transition the call took. Two such transitions that one call can
   match are a defect of the stage's definition (owner, 2026-12-21). Any
   other call is answered with a refusal, whose template names the step
-  that the run is at and each call that it offers (owner, 2026-12-21). A
+  that the run is at and each call that the run offers (owner, 2026-12-21). A
   call of the codebase analysis is answered from its step's definition
   alone, because the analysis keeps
   no run (owner, 2026-12-20). A call of the step that the run is at prints
