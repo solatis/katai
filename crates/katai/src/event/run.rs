@@ -70,8 +70,8 @@ impl From<RunStarted> for Event {
 /// name of its key. `step` and `run_values` are enough to restore the run
 /// after a restart, and `step_values` holds the values that only this call had.
 /// `work_items`, `brief_status` and `lessons_status` say what the step
-/// changed about the unit, so that a step and the statuses that it earned
-/// are one line, which a crash cannot separate.
+/// changed about the unit. They are in this event, so that a step and the
+/// statuses that it gave are one line, which a crash cannot separate.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StepInvoked {
