@@ -14,16 +14,16 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use uuid::{NoContext, Uuid};
 
-use crate::folders::{ResolvedPath, UnitKey};
+use crate::folders::{ResolvedPath, WorkUnitKey};
 
 mod repository;
-mod unit;
+mod work_unit;
 
 #[cfg(test)]
 pub(crate) mod tests;
 
 pub use repository::RepositorySeen;
-pub use unit::UnitStarted;
+pub use work_unit::WorkUnitStarted;
 
 /// Why a UUID is no id of an event.
 #[derive(Debug)]
@@ -144,7 +144,7 @@ pub struct Meta {
     /// The unit of the log, in every event of a unit's log and in no
     /// event of the root log.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub unit: Option<UnitKey>,
+    pub work_unit: Option<WorkUnitKey>,
     /// The session that caused the event, where one did. The owner's
     /// reply on the web has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -293,18 +293,18 @@ pub struct FileRef {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WhichLog {
     Root,
-    Unit,
+    WorkUnit,
 }
 
 /// One of the two logs. A kind of event names the type of the log that it
 /// belongs in, and a log that is open for the next event carries that
-/// type, so the compiler tells the two logs apart. A `UnitLog` holds
+/// type, so the compiler tells the two logs apart. A `WorkUnitLog` holds
 /// the key of its unit, and a `RootLog` holds nothing.
 pub trait Log {
     const WHICH: WhichLog;
 
     /// Returns the unit of this log, or `None` for the root log.
-    fn unit(&self) -> Option<&UnitKey>;
+    fn work_unit(&self) -> Option<&WorkUnitKey>;
 }
 
 /// The root log, `<data>/events.jsonl`.
@@ -314,19 +314,19 @@ pub struct RootLog;
 impl Log for RootLog {
     const WHICH: WhichLog = WhichLog::Root;
 
-    fn unit(&self) -> Option<&UnitKey> {
+    fn work_unit(&self) -> Option<&WorkUnitKey> {
         None
     }
 }
 
 /// The log of one unit, `events.jsonl` in the unit's folder.
 #[derive(Clone, Debug)]
-pub struct UnitLog(pub UnitKey);
+pub struct WorkUnitLog(pub WorkUnitKey);
 
-impl Log for UnitLog {
-    const WHICH: WhichLog = WhichLog::Unit;
+impl Log for WorkUnitLog {
+    const WHICH: WhichLog = WhichLog::WorkUnit;
 
-    fn unit(&self) -> Option<&UnitKey> {
+    fn work_unit(&self) -> Option<&WorkUnitKey> {
         Some(&self.0)
     }
 }
@@ -339,7 +339,7 @@ impl Log for UnitLog {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     RepositorySeen(RepositorySeen),
-    UnitStarted(UnitStarted),
+    WorkUnitStarted(WorkUnitStarted),
 }
 
 /// The version that every kind starts at.
@@ -383,10 +383,10 @@ pub trait Kind: KindVersion + Serialize + Into<Event> {
 pub trait RootLogKind: Kind<Log = RootLog> {}
 impl<K: Kind<Log = RootLog>> RootLogKind for K {}
 
-/// A kind of a unit's log. Every kind whose `Log` is `UnitLog` is one,
+/// A kind of a unit's log. Every kind whose `Log` is `WorkUnitLog` is one,
 /// so a kind names its log in one place.
-pub trait UnitLogKind: Kind<Log = UnitLog> {}
-impl<K: Kind<Log = UnitLog>> UnitLogKind for K {}
+pub trait WorkUnitLogKind: Kind<Log = WorkUnitLog> {}
+impl<K: Kind<Log = WorkUnitLog>> WorkUnitLogKind for K {}
 
 /// Why a line of a log cannot be read as an event.
 #[derive(Debug)]
@@ -399,8 +399,8 @@ pub enum LineError {
     },
     /// The line names another unit than the log's, or a unit in the
     /// root log, or none in a unit's log.
-    WrongUnit {
-        found: Option<UnitKey>,
+    WrongWorkUnit {
+        found: Option<WorkUnitKey>,
     },
     UnknownKind {
         kind: String,
@@ -437,12 +437,12 @@ impl fmt::Display for LineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotAnEvent { source } => write!(f, "the line is no event: {source}"),
-            Self::WrongUnit { found: Some(u) } => write!(
+            Self::WrongWorkUnit { found: Some(u) } => write!(
                 f,
                 "the line names unit {} of {}, which is not the unit of this log",
                 u.number, u.repository
             ),
-            Self::WrongUnit { found: None } => {
+            Self::WrongWorkUnit { found: None } => {
                 write!(f, "the line names no unit, and it lies in a unit's log")
             }
             Self::UnknownKind { kind } => write!(f, "katai does not know the kind `{kind}`"),
@@ -474,7 +474,7 @@ impl Error for LineError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::NotAnEvent { source } | Self::NotTheKindsData { source, .. } => Some(source),
-            Self::WrongUnit { .. }
+            Self::WrongWorkUnit { .. }
             | Self::UnknownKind { .. }
             | Self::KindInWrongLog { .. }
             | Self::NewerVersion { .. }
@@ -552,7 +552,7 @@ impl Event {
         // home.
         match kind {
             RepositorySeen::NAME => read_kind::<RepositorySeen>(which, v, data),
-            UnitStarted::NAME => read_kind::<UnitStarted>(which, v, data),
+            WorkUnitStarted::NAME => read_kind::<WorkUnitStarted>(which, v, data),
             // A name outside the list fails, also the name of a kind that a
             // newer katai wrote.
             _ => Err(LineError::UnknownKind {
@@ -656,7 +656,7 @@ impl RecordedEvent {
     pub fn to_line(&self) -> Result<Vec<u8>, serde_json::Error> {
         match &self.event {
             Event::RepositorySeen(k) => line_of(self, k),
-            Event::UnitStarted(k) => line_of(self, k),
+            Event::WorkUnitStarted(k) => line_of(self, k),
         }
     }
 
@@ -670,8 +670,10 @@ impl RecordedEvent {
         // of the log that holds the line, and a line of the root log names
         // none. So a log that was copied into the folder of another unit
         // is refused.
-        if l.meta.unit.as_ref() != log.unit() {
-            return Err(LineError::WrongUnit { found: l.meta.unit });
+        if l.meta.work_unit.as_ref() != log.work_unit() {
+            return Err(LineError::WrongWorkUnit {
+                found: l.meta.work_unit,
+            });
         }
         // The folder of the root log is the whole data folder,
         // so a file of such an event could lie in a unit's folder, where

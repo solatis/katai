@@ -53,12 +53,12 @@ for each system.
   spool/                                 what an adapter told while no server took it
   repos/feed-518cce/                     a repository: the name of its main checkout's folder and six hex characters of the SHA-256 of that checkout's resolved path
     note.md                              the local note of the repository: the facts of its workflow, which the agent edits freely
-    units/0044/                          a unit outside a stage: its number, for life
+    work_units/0044/                     a unit outside a stage: its number, for life
       events.jsonl                       what happened in it, one event per line
       messages/m-<id>-notes.md           a message as the owner saw it
       messages/r-<id>.md                 a reply to it, or the owner's own words in the unit, as text
       drafts/                            the owner's replies that he has not sent
-    units/0041/                          a unit with work items
+    work_units/0041/                     a unit with work items
       events.jsonl                       what happened in the unit, one event per line
       brief.md, <work-item>-plan.md, ... what the stages wrote
       drafts/                            the owner's replies that he has not sent

@@ -62,14 +62,14 @@ pub enum FoldersError {
     /// A folder was made, and the folder that holds it could not be
     /// synced after it, so the new folder stays and may not survive a
     /// crash. Where the new folder is a unit's, a later call of
-    /// `claim_unit_folder` skips its number.
+    /// `claim_work_unit_folder` skips its number.
     FolderNotSynced {
         path: PathBuf,
         source: io::Error,
     },
     /// Every number from the one asked for up to `u32::MAX` has a folder.
-    NoUnitNumberLeft {
-        units: PathBuf,
+    NoWorkUnitNumberLeft {
+        work_units: PathBuf,
     },
     Write {
         path: PathBuf,
@@ -126,8 +126,8 @@ impl fmt::Display for FoldersError {
                 "made the folder {} and cannot sync its parent folder: {source}",
                 path.display()
             ),
-            Self::NoUnitNumberLeft { units } => {
-                write!(f, "no unit number is left in {}", units.display())
+            Self::NoWorkUnitNumberLeft { work_units } => {
+                write!(f, "no unit number is left in {}", work_units.display())
             }
             Self::Write { path, source } => {
                 write!(f, "cannot write {}: {source}", path.display())
@@ -155,7 +155,7 @@ impl Error for FoldersError {
             Self::NoUserHomeFolder
             | Self::SettingsInsideData { .. }
             | Self::PathNotUtf8 { .. }
-            | Self::NoUnitNumberLeft { .. } => None,
+            | Self::NoWorkUnitNumberLeft { .. } => None,
         }
     }
 }
@@ -399,9 +399,9 @@ pub fn repository_folder_name(c: &CheckoutPath) -> String {
 }
 
 /// Names a unit's folder by its number in at least four digits, as `0041`.
-pub fn unit_folder_name(n: u32) -> String {
+pub fn work_unit_folder_name(n: u32) -> String {
     // Four digits make the names sort as their numbers below 10000, so a
-    // person who lists `units/` sees the units in order. No code reads
+    // person who lists `work_units/` sees the units in order. No code reads
     // that order, and from unit 10000 on a name has five digits and sorts
     // apart in a plain listing.
     format!("{n:04}")
@@ -413,12 +413,12 @@ pub fn unit_folder_name(n: u32) -> String {
 /// is given or read, and is not checked.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct UnitKey {
+pub struct WorkUnitKey {
     pub repository: String,
     pub number: u32,
 }
 
-impl fmt::Display for UnitKey {
+impl fmt::Display for WorkUnitKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "unit {} of {}", self.number, self.repository)
     }
@@ -426,22 +426,22 @@ impl fmt::Display for UnitKey {
 
 /// The name of the folder of all repositories in the data folder (ADR-5).
 const REPOSITORIES_FOLDER: &str = "repos";
-/// The name of the folder of all units in a repository's folder (ADR-5).
-const UNITS_FOLDER: &str = "units";
+/// The folder of the work units of one repository, `work_units/` in its folder.
+const WORK_UNITS_FOLDER: &str = "work_units";
 
 /// Returns the folder that holds the units of the repository whose
-/// folder is named `repository`, as `repos/feed-518cce/units/`.
-pub fn units_folder(data_folder: &Path, repository: &str) -> PathBuf {
+/// folder is named `repository`, as `repos/feed-518cce/work_units/`.
+pub fn work_units_folder(data_folder: &Path, repository: &str) -> PathBuf {
     data_folder
         .join(REPOSITORIES_FOLDER)
         .join(repository)
-        .join(UNITS_FOLDER)
+        .join(WORK_UNITS_FOLDER)
 }
 
 /// Returns the folder of the unit `u`, as
-/// `repos/feed-518cce/units/0041/`.
-pub fn unit_folder(data_folder: &Path, u: &UnitKey) -> PathBuf {
-    units_folder(data_folder, &u.repository).join(unit_folder_name(u.number))
+/// `repos/feed-518cce/work_units/0041/`.
+pub fn work_unit_folder(data_folder: &Path, u: &WorkUnitKey) -> PathBuf {
+    work_units_folder(data_folder, &u.repository).join(work_unit_folder_name(u.number))
 }
 
 /// The name of a log's file, in a unit's folder and in the data folder
@@ -484,16 +484,18 @@ pub fn paths_eq_ignore_case(a: &Path, b: &Path) -> bool {
 
 /// Returns the path of the log of the unit `u`, `events.jsonl` in the
 /// unit's folder.
-pub fn unit_log_path(data_folder: &Path, u: &UnitKey) -> PathBuf {
-    unit_folder(data_folder, u).join(LOG_FILE)
+pub fn work_unit_log_path(data_folder: &Path, u: &WorkUnitKey) -> PathBuf {
+    work_unit_folder(data_folder, u).join(LOG_FILE)
 }
 
 /// Returns the number of the unit whose folder has the name `name`, or
 /// `None` for a name that is no unit's folder, as `41` or `0041x`.
-fn unit_number_of(name: &str) -> Option<u32> {
-    // Only a name that `unit_folder_name` writes for its number counts,
+fn work_unit_number_of(name: &str) -> Option<u32> {
+    // Only a name that `work_unit_folder_name` writes for its number counts,
     // as `0041`, so that one unit has one folder.
-    name.parse().ok().filter(|n| unit_folder_name(*n) == name)
+    name.parse()
+        .ok()
+        .filter(|n| work_unit_folder_name(*n) == name)
 }
 
 /// Lists the names of the folders that `folder` holds, or returns `None`
@@ -537,28 +539,29 @@ fn subfolder_names(folder: &Path) -> Result<Option<Vec<String>>, FoldersError> {
 
 /// Lists every unit whose folder the data folder holds, in the order of
 /// the repositories' names and the units' numbers. A data folder
-/// without `repos/` and a repository without `units/` have none. Fails
+/// without `repos/` and a repository without `work_units/` have none. Fails
 /// with `Unreadable` where a folder is there and cannot be listed.
-pub fn list_units(data_folder: &Path) -> Result<Vec<UnitKey>, FoldersError> {
+pub fn list_work_units(data_folder: &Path) -> Result<Vec<WorkUnitKey>, FoldersError> {
     // A data folder without `repos/` has no unit yet, which is how a
     // first start finds it. Only a folder in `repos/` is a repository, so
     // a file that a file browser leaves there, such as `.DS_Store`, is
     // passed over.
     let repositories = subfolder_names(&data_folder.join(REPOSITORIES_FOLDER))?.unwrap_or_default();
-    let mut units = Vec::new();
+    let mut work_units = Vec::new();
     for repository in repositories {
-        // A repository has no `units/` until its first unit is
+        // A repository has no `work_units/` until its first unit is
         // claimed, so only a missing one counts as none. Anything else
         // that cannot be listed fails the listing, because the units
         // behind it could not be shown.
-        let names = subfolder_names(&units_folder(data_folder, &repository))?.unwrap_or_default();
-        // Only a folder whose name `unit_number_of` takes is a unit's,
+        let names =
+            subfolder_names(&work_units_folder(data_folder, &repository))?.unwrap_or_default();
+        // Only a folder whose name `work_unit_number_of` takes is a unit's,
         // so a file and any other folder are passed over.
-        units.extend(
+        work_units.extend(
             names
                 .iter()
-                .filter_map(|n| unit_number_of(n))
-                .map(|number| UnitKey {
+                .filter_map(|n| work_unit_number_of(n))
+                .map(|number| WorkUnitKey {
                     repository: repository.clone(),
                     number,
                 }),
@@ -567,8 +570,8 @@ pub fn list_units(data_folder: &Path) -> Result<Vec<UnitKey>, FoldersError> {
     // The system lists a folder in any order, and a caller gets one order
     // at every call. The units sort by their numbers and not by their
     // names, which differ from unit 10000 on.
-    units.sort();
-    Ok(units)
+    work_units.sort();
+    Ok(work_units)
 }
 
 /// Syncs a folder's entries to the disk, so that a file renamed into it,
@@ -636,31 +639,34 @@ pub fn make_folder(folder: &Path) -> Result<(), FoldersError> {
 }
 
 /// Takes the first free unit number from `from` on, by making its folder
-/// below `units`, which it makes first where it is missing, and returns
+/// below `work_units`, which it makes first where it is missing, and returns
 /// the number and the folder. A caller passes the number after the highest
 /// it knows (ADR-5). A folder can still exist from that number on, where an
 /// earlier claim made it and the caller did not learn of it, as after a
 /// crash, so the claim steps past each folder that exists.
 ///
-/// Fails with `FolderNotMade` where `units` or the unit's folder
+/// Fails with `FolderNotMade` where `work_units` or the unit's folder
 /// cannot be made, other than because the folder exists. Fails with
-/// `NoUnitNumberLeft` where every number from `from` on is taken. Fails
+/// `NoWorkUnitNumberLeft` where every number from `from` on is taken. Fails
 /// with `FolderNotSynced` where a folder that holds a new one cannot be
 /// synced after it.
-pub fn claim_unit_folder(units: &Path, from: u32) -> Result<(u32, PathBuf), FoldersError> {
-    // The first unit of a repository finds no `units/` and no folder
+pub fn claim_work_unit_folder(
+    work_units: &Path,
+    from: u32,
+) -> Result<(u32, PathBuf), FoldersError> {
+    // The first unit of a repository finds no `work_units/` and no folder
     // of the repository. The unit's first event rests on both, so they
     // must survive a crash with it.
-    make_folder(units)?;
+    make_folder(work_units)?;
     let mut n = from;
     loop {
-        let folder = units.join(unit_folder_name(n));
+        let folder = work_units.join(work_unit_folder_name(n));
         match fs::create_dir(&folder) {
             Ok(()) => {
                 // An event that names the unit is written after this, and
                 // the folder must survive a crash with it.
                 #[cfg(unix)]
-                sync_folder(units).map_err(not_synced(&folder))?;
+                sync_folder(work_units).map_err(not_synced(&folder))?;
                 return Ok((n, folder));
             }
             // A folder that exists means its number is taken. `create_dir`
@@ -669,8 +675,8 @@ pub fn claim_unit_folder(units: &Path, from: u32) -> Result<(u32, PathBuf), Fold
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 n = n
                     .checked_add(1)
-                    .ok_or_else(|| FoldersError::NoUnitNumberLeft {
-                        units: units.to_path_buf(),
+                    .ok_or_else(|| FoldersError::NoWorkUnitNumberLeft {
+                        work_units: work_units.to_path_buf(),
                     })?;
             }
             Err(source) => return Err(not_made(&folder)(source)),

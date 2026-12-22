@@ -25,7 +25,7 @@ use jiff::Timestamp;
 
 use crate::event::{
     Agent, Cause, EventId, FilePath, FileRef, Kind, LineError, Log, Meta, RecordedEvent, RootLog,
-    RootLogKind, Sha256Hex, UnitLog, UnitLogKind,
+    RootLogKind, Sha256Hex, WorkUnitLog, WorkUnitLogKind,
 };
 #[cfg(unix)]
 use crate::folders::sync_folder;
@@ -137,7 +137,7 @@ impl Error for LogError {
     }
 }
 
-/// A log that takes events. `L` is `RootLog` or `UnitLog` and decides
+/// A log that takes events. `L` is `RootLog` or `WorkUnitLog` and decides
 /// which kinds `append` takes. Only `open_log` makes one, and `append`
 /// gives it back only after a line that is on the disk, so a log whose
 /// write failed takes no event until it was opened again at the end of its
@@ -389,7 +389,7 @@ pub fn open_log<L: Log>(
     //    after the synced offset. No caller got a success for that event,
     //    so nothing relied on it (ADR-5).
     // 2. We open the file to append, and make it where it was not there.
-    //    `claim_unit_folder` makes a unit's folder when the unit gets
+    //    `claim_work_unit_folder` makes a unit's folder when the unit gets
     //    its number. The open makes no folder, so for a log whose folder
     //    is missing it fails with `NotOpened`.
 
@@ -454,7 +454,7 @@ fn append_line(file: &mut File, line: &[u8]) -> io::Result<()> {
 /// version.
 fn meta_of<L: Log>(log: &L, o: Origin) -> Meta {
     Meta {
-        unit: log.unit().cloned(),
+        work_unit: log.work_unit().cloned(),
         agent: o.agent,
         folder: o.folder,
         cause: o.cause,
@@ -552,12 +552,12 @@ impl OpenLog<RootLog> {
     }
 }
 
-impl OpenLog<UnitLog> {
+impl OpenLog<WorkUnitLog> {
     /// Records an event of a unit's log, as `append_event` does. The
     /// compiler refuses a kind of the root log here.
     pub fn append(
         self,
-        k: impl UnitLogKind,
+        k: impl WorkUnitLogKind,
         o: Origin,
         files: Vec<EventFile>,
     ) -> Result<(Self, RecordedEvent), LogError> {

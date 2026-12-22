@@ -10,7 +10,7 @@ use super::messages::{
     WriterChannels, query, run_blocking,
 };
 use crate::event::RecordedEvent;
-use crate::folders::UnitKey;
+use crate::folders::WorkUnitKey;
 use crate::log::{LogError, OpenLog, open_log};
 use crate::state::{Folds, LogCursor, LogLoad, LogLoadError};
 
@@ -35,10 +35,10 @@ pub enum WriterLog<L: Folds> {
 }
 
 /// Returns the unit of the log `log`, which a load or its error names.
-fn unit_of<L: Folds>(log: &L) -> UnitKey {
+fn work_unit_of<L: Folds>(log: &L) -> WorkUnitKey {
     // Only a unit's log starts its tasks with a load, and only a load
     // damages a log, so the root log never reaches this.
-    log.unit()
+    log.work_unit()
         .cloned()
         .expect("only a unit's log is loaded or damaged")
 }
@@ -59,9 +59,9 @@ type Failed<L, E> = Box<(WriterLog<L>, E)>;
 ///   missing files in `warnings`.
 /// - `TruncatePending`: truncates the log at the synced offset and opens
 ///   it.
-/// - `Damaged`: fails with `UnitDamaged`.
+/// - `Damaged`: fails with `WorkUnitDamaged`.
 ///
-/// Fails with `UnitDamaged` where the load failed too, and keeps that
+/// Fails with `WorkUnitDamaged` where the load failed too, and keeps that
 /// load's error and missing files in `warnings`, and with `Append` where the
 /// truncation failed. A failure comes with the writer's log that the next
 /// message starts from.
@@ -77,7 +77,9 @@ async fn ensure_open<L: Folds>(
         WriterLog::Open(open) => Ok(open),
         WriterLog::Damaged => Err(Box::new((
             WriterLog::Damaged,
-            AppendError::UnitDamaged { unit: unit_of(log) },
+            AppendError::WorkUnitDamaged {
+                work_unit: work_unit_of(log),
+            },
         ))),
         WriterLog::TruncatePending => {
             let (path, log, at) = (path.to_path_buf(), log.clone(), *synced.borrow());
@@ -125,15 +127,15 @@ async fn ensure_open<L: Folds>(
             // unit, as the start does (ADR-5). The dropped handover ends
             // the projection.
             Err(LogLoadError { error, missing }) => {
-                let unit = unit_of(log);
+                let work_unit = work_unit_of(log);
                 warnings.extend(missing.into_iter().map(LogWarning::MissingAtLoad));
                 warnings.push(LogWarning::DamagedAtLoad {
-                    unit: unit.clone(),
+                    work_unit: work_unit.clone(),
                     error,
                 });
                 Err(Box::new((
                     WriterLog::Damaged,
-                    AppendError::UnitDamaged { unit },
+                    AppendError::WorkUnitDamaged { work_unit },
                 )))
             }
         },

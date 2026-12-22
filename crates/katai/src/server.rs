@@ -25,8 +25,8 @@ use tokio::sync::oneshot;
 use url::{Host, Url};
 
 use crate::folders::{
-    FoldersError, HeldLock, KataiPaths, UnitKey, folder_of, server_record_path, try_lock,
-    unit_folder, write_atomic,
+    FoldersError, HeldLock, KataiPaths, WorkUnitKey, folder_of, server_record_path, try_lock,
+    work_unit_folder, write_atomic,
 };
 use crate::log::{KATAI_VERSION, LogError};
 use crate::running::messages::{LogWarning, Panicked, TaskWarnings, join_all_tasks};
@@ -35,7 +35,7 @@ use crate::settings::{
     HostName, Settings, SettingsError, SettingsKey, address_of_url, parse_host_name, read_settings,
 };
 use crate::state::{
-    LoadedLogs, LogTruncation, MissingFileInLog, StartReport, StateError, UnitStatus, load_logs,
+    LoadedLogs, LogTruncation, MissingFileInLog, StartReport, StateError, WorkUnitStatus, load_logs,
 };
 
 #[cfg(test)]
@@ -385,7 +385,7 @@ fn missing_warning(m: &MissingFileInLog) -> String {
 }
 
 /// Returns the warning of the unit `u`, damaged by the error `e`.
-fn damaged_warning(u: &UnitKey, e: &LogError) -> String {
+fn damaged_warning(u: &WorkUnitKey, e: &LogError) -> String {
     format!("{u} is damaged and takes no command: {e}")
 }
 
@@ -397,20 +397,20 @@ fn damaged_warning(u: &UnitKey, e: &LogError) -> String {
 fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<String> {
     let truncations = r.truncations.iter().map(format_truncation_warning);
     let missing = r.missing.iter().map(missing_warning);
-    let damaged = l.units.iter().filter_map(|(u, s)| match s {
-        UnitStatus::Damaged(e) => Some(damaged_warning(u, e)),
-        UnitStatus::Ok(_) => None,
+    let damaged = l.work_units.iter().filter_map(|(u, s)| match s {
+        WorkUnitStatus::Damaged(e) => Some(damaged_warning(u, e)),
+        WorkUnitStatus::Ok(_) => None,
     });
-    let without_unit = r.folders_without_unit.iter().map(|u| {
+    let without_work_unit = r.folders_without_work_unit.iter().map(|u| {
         format!(
             "the folder {} holds no unit",
-            unit_folder(data_folder, u).display()
+            work_unit_folder(data_folder, u).display()
         )
     });
     truncations
         .chain(missing)
         .chain(damaged)
-        .chain(without_unit)
+        .chain(without_work_unit)
         .collect()
 }
 
@@ -583,7 +583,7 @@ fn task_warning(w: &LogWarning) -> String {
     match w {
         LogWarning::TruncatedAtLoad(t) => format_truncation_warning(t),
         LogWarning::MissingAtLoad(m) => missing_warning(m),
-        LogWarning::DamagedAtLoad { unit, error } => damaged_warning(unit, error),
+        LogWarning::DamagedAtLoad { work_unit, error } => damaged_warning(work_unit, error),
         LogWarning::TruncateFailed {
             path,
             synced,

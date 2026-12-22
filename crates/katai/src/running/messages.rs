@@ -19,7 +19,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
 use crate::event::RecordedEvent;
-use crate::folders::UnitKey;
+use crate::folders::WorkUnitKey;
 use crate::log::{LogError, OpenLog};
 use crate::state::{Folds, LogTruncation, MissingFileInLog};
 
@@ -38,14 +38,17 @@ pub enum AppendError {
     /// The unit's log could not be read, truncated or opened at the start or
     /// at its first event, so the unit takes no event while the server
     /// runs. The error is in the warnings of the start or of the stop.
-    UnitDamaged { unit: UnitKey },
+    WorkUnitDamaged { work_unit: WorkUnitKey },
     /// No claim made the unit's folder yet. The claim of a unit's
-    /// number, `claim_unit`, makes its folder, and an append after it
+    /// number, `claim_work_unit`, makes its folder, and an append after it
     /// finds the folder.
-    Unclaimed { unit: UnitKey },
+    Unclaimed { work_unit: WorkUnitKey },
     /// The look for the unit's folder failed. The next append looks
     /// again.
-    UnitFolder { unit: UnitKey, source: io::Error },
+    WorkUnitFolder {
+        work_unit: WorkUnitKey,
+        source: io::Error,
+    },
     /// The server stopped before the append.
     Stopped,
 }
@@ -55,14 +58,14 @@ impl fmt::Display for AppendError {
         match self {
             Self::Append(e) => write!(f, "{e}"),
             Self::Read(e) => write!(f, "cannot read the log after the append: {e}"),
-            Self::UnitDamaged { unit } => {
-                write!(f, "{unit} is damaged and takes no event")
+            Self::WorkUnitDamaged { work_unit } => {
+                write!(f, "{work_unit} is damaged and takes no event")
             }
-            Self::Unclaimed { unit } => {
-                write!(f, "{unit} has no folder, because no claim made it")
+            Self::Unclaimed { work_unit } => {
+                write!(f, "{work_unit} has no folder, because no claim made it")
             }
-            Self::UnitFolder { unit, source } => {
-                write!(f, "cannot look for the folder of {unit}: {source}")
+            Self::WorkUnitFolder { work_unit, source } => {
+                write!(f, "cannot look for the folder of {work_unit}: {source}")
             }
             Self::Stopped => write!(f, "the server stopped"),
         }
@@ -74,8 +77,8 @@ impl Error for AppendError {
         match self {
             Self::Append(e) => Some(e),
             Self::Read(e) => Some(e.as_ref()),
-            Self::UnitFolder { source, .. } => Some(source),
-            Self::UnitDamaged { .. } | Self::Unclaimed { .. } | Self::Stopped => None,
+            Self::WorkUnitFolder { source, .. } => Some(source),
+            Self::WorkUnitDamaged { .. } | Self::Unclaimed { .. } | Self::Stopped => None,
         }
     }
 }
@@ -161,7 +164,7 @@ pub enum LogWarning {
     TruncatedAtLoad(LogTruncation),
     MissingAtLoad(MissingFileInLog),
     DamagedAtLoad {
-        unit: UnitKey,
+        work_unit: WorkUnitKey,
         error: LogError,
     },
     TruncateFailed {

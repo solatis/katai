@@ -4,8 +4,8 @@
 //! on values.
 
 use super::*;
-use crate::event::tests::{copy_fixture, unit_of_feed};
-use crate::folders::{GivenPaths, katai_paths, read_overrides, root_log_path, unit_log_path};
+use crate::event::tests::{copy_fixture, work_unit_of_feed};
+use crate::folders::{GivenPaths, katai_paths, read_overrides, root_log_path, work_unit_log_path};
 use crate::settings::settings_of_text;
 use crate::settings::tests::{drawn_host_name, drawn_hosts, drawn_socket_addr};
 use proptest::prelude::*;
@@ -200,7 +200,7 @@ fn put_fixture(name: &str, path: &Path) {
 fn start_gives_one_warning_per_finding_of_the_logs() {
     // One data folder holds one finding of each kind. The table of the
     // kinds of findings is in the test of the state
-    // `a_start_gives_each_unit_folder_its_state_and_a_second_start_agrees_on_disk`,
+    // `a_start_gives_each_work_unit_folder_its_state_and_a_second_start_agrees_on_disk`,
     // so this test checks only that each finding gives one line that names
     // its path, and never the wording of the line.
     let (_tmp, f) = a_home(BIND_ANY_PORT);
@@ -211,21 +211,30 @@ fn start_gives_one_warning_per_finding_of_the_logs() {
     // lines name another unit than its folder cannot be read, so it goes
     // into the folder of unit 41. It names `messages/gone.md`, which is
     // not there.
-    let (gone, without_log, unreadable) = (unit_of_feed(41), unit_of_feed(42), unit_of_feed(43));
-    put_fixture("missing-file.jsonl", &unit_log_path(data, &gone));
+    let (gone, without_log, unreadable) = (
+        work_unit_of_feed(41),
+        work_unit_of_feed(42),
+        work_unit_of_feed(43),
+    );
+    put_fixture("missing-file.jsonl", &work_unit_log_path(data, &gone));
     // Unit 42's folder holds no log, as a claim and then a crash leave
     // it, which the start reports as a folder that holds no unit.
-    fs::create_dir_all(unit_folder(data, &without_log)).unwrap();
+    fs::create_dir_all(work_unit_folder(data, &without_log)).unwrap();
     // The lines of `unreadable-line.jsonl` belong to the root log, so
     // unit 43 cannot read them whatever its number.
-    put_fixture("unreadable-line.jsonl", &unit_log_path(data, &unreadable));
+    put_fixture(
+        "unreadable-line.jsonl",
+        &work_unit_log_path(data, &unreadable),
+    );
 
     let s = start(&f).unwrap();
     let paths = [
         root_log_path(data),
-        unit_folder(data, &gone).join("messages").join("gone.md"),
-        unit_folder(data, &without_log),
-        unit_log_path(data, &unreadable),
+        work_unit_folder(data, &gone)
+            .join("messages")
+            .join("gone.md"),
+        work_unit_folder(data, &without_log),
+        work_unit_log_path(data, &unreadable),
     ];
     assert_eq!(s.warnings.len(), paths.len(), "{:?}", s.warnings);
     for p in paths {
@@ -349,7 +358,7 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
 
 /// The path of the log that the warnings of `warnings_of_every_kind` name.
 /// It is text in the warnings alone, and no check reads its form.
-const WARNED_LOG: &str = "/data/repos/feed-518cce/units/0001/events.jsonl";
+const WARNED_LOG: &str = "/data/repos/feed-518cce/work_units/0001/events.jsonl";
 
 /// Returns the warnings of a task, one of each kind, and the lines that
 /// the start prints for the first three warnings, in their order. The
@@ -380,7 +389,7 @@ fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
             path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         },
     };
-    let u = unit_of_feed(1);
+    let u = work_unit_of_feed(1);
     let words = vec![
         format_truncation_warning(&truncation),
         missing_warning(&missing),
@@ -390,7 +399,7 @@ fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
         LogWarning::TruncatedAtLoad(truncation),
         LogWarning::MissingAtLoad(missing),
         LogWarning::DamagedAtLoad {
-            unit: u,
+            work_unit: u,
             error: refused(),
         },
         LogWarning::TruncateFailed {

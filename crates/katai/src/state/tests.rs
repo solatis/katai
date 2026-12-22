@@ -4,10 +4,10 @@
 
 use super::*;
 use crate::event::tests::{
-    a_recorded, a_unit_key, drawn_root_event, drawn_unit_event, unit_of_feed,
+    a_recorded, a_work_unit_key, drawn_root_event, drawn_work_unit_event, work_unit_of_feed,
 };
-use crate::event::{FilePath, FileRef, Meta, Sha256Hex, UnitStarted};
-use crate::folders::unit_folder;
+use crate::event::{FilePath, FileRef, Meta, Sha256Hex, WorkUnitStarted};
+use crate::folders::work_unit_folder;
 use crate::log::Origin;
 use proptest::prelude::*;
 use proptest::sample::Index;
@@ -23,7 +23,7 @@ const MAX_REPOSITORIES: usize = 4;
 /// counts.
 const MAX_SEEN: usize = 3;
 /// How many units a drawn state has at most.
-pub(crate) const MAX_UNITS: usize = 6;
+pub(crate) const MAX_WORK_UNITS: usize = 6;
 /// How many positions the drawn order of the events has at most. An order
 /// with fewer positions than events is used again from its start.
 pub(crate) const MAX_PICKS: usize = 32;
@@ -32,7 +32,7 @@ pub(crate) const MAX_PICKS: usize = 32;
 pub(crate) const CASES_ON_DISK: u32 = 32;
 /// A drawn unit number stays below this, which leaves room for the next
 /// number.
-const MAX_UNIT_NUMBER: u32 = 1_000_000;
+const MAX_WORK_UNIT_NUMBER: u32 = 1_000_000;
 /// The start of a line that a crash interrupted.
 pub(crate) const HALF_A_LINE: &[u8] = b"{\"id\":\"01a2553e-29b8";
 
@@ -44,7 +44,7 @@ fn a_repository_seen_of(name: String) -> impl Strategy<Value = RecordedEvent> {
         // events of one stream have to name one repository.
         match &mut r.event {
             Event::RepositorySeen(seen) => seen.repository.clone_from(&name),
-            Event::UnitStarted(_) => unreachable!("a root event is no `UnitStarted` event"),
+            Event::WorkUnitStarted(_) => unreachable!("a root event is no `WorkUnitStarted` event"),
         }
         r
     })
@@ -63,24 +63,24 @@ pub(crate) fn drawn_repository_streams() -> impl Strategy<Value = Vec<Vec<Record
     )
 }
 
-/// Draws a `UnitStarted` event of the unit `u` that names no file, so that a
+/// Draws a `WorkUnitStarted` event of the unit `u` that names no file, so that a
 /// start finds no file missing.
-fn a_unit_started_of(u: UnitKey) -> impl Strategy<Value = RecordedEvent> {
-    a_recorded(&UnitLog(u), drawn_unit_event()).prop_map(|mut r| {
+fn a_work_unit_started_of(u: WorkUnitKey) -> impl Strategy<Value = RecordedEvent> {
+    a_recorded(&WorkUnitLog(u), drawn_work_unit_event()).prop_map(|mut r| {
         r.files.clear();
         r
     })
 }
 
-/// Draws the events of a few units, one stream per unit: a `UnitStarted`
+/// Draws the events of a few units, one stream per unit: a `WorkUnitStarted`
 /// event, and for some units more such events after it, up to
 /// `most_started` in all.
-pub(crate) fn drawn_unit_streams(
+pub(crate) fn drawn_work_unit_streams(
     most_started: usize,
 ) -> impl Strategy<Value = Vec<Vec<RecordedEvent>>> {
-    prop::collection::btree_set(a_unit_key(), 0..=MAX_UNITS).prop_flat_map(move |keys| {
+    prop::collection::btree_set(a_work_unit_key(), 0..=MAX_WORK_UNITS).prop_flat_map(move |keys| {
         keys.into_iter()
-            .map(|k| prop::collection::vec(a_unit_started_of(k), 1..=most_started))
+            .map(|k| prop::collection::vec(a_work_unit_started_of(k), 1..=most_started))
             .collect::<Vec<_>>()
     })
 }
@@ -116,19 +116,21 @@ pub(crate) fn repositories_of(streams: &[Vec<RecordedEvent>]) -> Repositories {
                     remote: r.remote.clone(),
                 },
             )),
-            Event::UnitStarted(_) => None,
+            Event::WorkUnitStarted(_) => None,
         })
         .collect()
 }
 
 /// Returns the units that the streams of events start, each with the id
 /// of the first event of its stream.
-pub(crate) fn units_of(streams: &[Vec<RecordedEvent>]) -> BTreeMap<UnitKey, Option<EventId>> {
+pub(crate) fn work_units_of(
+    streams: &[Vec<RecordedEvent>],
+) -> BTreeMap<WorkUnitKey, Option<EventId>> {
     streams
         .iter()
         .filter_map(|stream| {
             let first = stream.first()?;
-            Some((first.meta.unit.clone()?, Some(first.id)))
+            Some((first.meta.work_unit.clone()?, Some(first.id)))
         })
         .collect()
 }
@@ -137,12 +139,12 @@ pub(crate) fn units_of(streams: &[Vec<RecordedEvent>]) -> BTreeMap<UnitKey, Opti
 /// that started it, or `None` for a damaged unit, whose error has no
 /// equality. A start keeps a loaded unit only where an event started
 /// it, so `None` names a damaged unit alone.
-pub(crate) fn started_ids(l: &LoadedLogs) -> BTreeMap<UnitKey, Option<EventId>> {
-    l.units
+pub(crate) fn started_ids(l: &LoadedLogs) -> BTreeMap<WorkUnitKey, Option<EventId>> {
+    l.work_units
         .iter()
-        .map(|(key, t)| match t {
-            UnitStatus::Ok(log) => (key.clone(), log.state.as_ref().map(|t| t.started)),
-            UnitStatus::Damaged(_) => (key.clone(), None),
+        .map(|(key, s)| match s {
+            WorkUnitStatus::Ok(log) => (key.clone(), log.state.as_ref().map(|s| s.started)),
+            WorkUnitStatus::Damaged(_) => (key.clone(), None),
         })
         .collect()
 }
@@ -151,7 +153,7 @@ proptest! {
     #[test]
     fn each_log_folds_its_events_and_answers_its_queries(
         repositories in drawn_repository_streams(),
-        units in drawn_unit_streams(2),
+        work_units in drawn_work_unit_streams(2),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
     ) {
         // The test knows each log's state from the streams that it drew.
@@ -160,7 +162,7 @@ proptest! {
         // draws proptest's full count of cases, where the drawn test of the
         // running logs runs only `CASES_ON_DISK` cases on the disk.
         let expected_repositories = repositories_of(&repositories);
-        let expected_units = units_of(&units);
+        let expected_work_units = work_units_of(&work_units);
 
         let root = interleaved(repositories, &picks)
             .iter()
@@ -174,14 +176,14 @@ proptest! {
         let unknown = RootLog::answer(&root, &RootQuery::Repository("unknown".to_owned()));
         prop_assert_eq!(unknown, None);
 
-        for stream in &units {
-            let u = stream[0].meta.unit.clone().unwrap();
-            let state = stream.iter().fold(None, UnitLog::apply);
-            let answer = UnitLog::answer(&state, &UnitQuery::Started);
-            // A stream may hold two `UnitStarted` events, and `units_of` takes
+        for stream in &work_units {
+            let u = stream[0].meta.work_unit.clone().unwrap();
+            let state = stream.iter().fold(None, WorkUnitLog::apply);
+            let answer = WorkUnitLog::answer(&state, &WorkUnitQuery::Started);
+            // A stream may hold two `WorkUnitStarted` events, and `work_units_of` takes
             // the first one's id, so the check also shows that the second
             // leaves the id as it was.
-            prop_assert_eq!(answer.map(|t| t.started), expected_units[&u]);
+            prop_assert_eq!(answer.map(|s| s.started), expected_work_units[&u]);
         }
     }
 }
@@ -224,11 +226,11 @@ proptest! {
     #[test]
     fn a_start_builds_the_state_of_the_logs_and_a_second_start_writes_nothing_on_disk(
         repositories in drawn_repository_streams(),
-        // One `unit_started` per unit, because the test of the fold pins
+        // One `work_unit_started` per unit, because the test of the fold pins
         // what a second one does.
-        units in drawn_unit_streams(1),
+        work_units in drawn_work_unit_streams(1),
         picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
-        unfinished in prop::collection::vec(any::<bool>(), 1..=MAX_UNITS + 1),
+        unfinished in prop::collection::vec(any::<bool>(), 1..=MAX_WORK_UNITS + 1),
     ) {
         // The test writes the drawn events into the logs of a data folder,
         // some logs with an unfinished end, and starts twice.
@@ -259,21 +261,21 @@ proptest! {
             }
         };
         write(root_log_path(&data), &interleaved(repositories.clone(), &picks));
-        for stream in &units {
-            let u = stream[0].meta.unit.clone().unwrap();
-            write(unit_log_path(&data, &u), stream);
+        for stream in &work_units {
+            let u = stream[0].meta.work_unit.clone().unwrap();
+            write(work_unit_log_path(&data, &u), stream);
         }
 
         // 2. start and compare
         let (first, first_report) = load_logs(&data).unwrap();
         prop_assert_eq!(&first.root.state, &repositories_of(&repositories));
-        prop_assert_eq!(started_ids(&first), units_of(&units));
+        prop_assert_eq!(started_ids(&first), work_units_of(&work_units));
         prop_assert_eq!(truncated_paths(&first_report), with_unfinished_end);
-        // `a_unit_started_of` draws events that name no file, so no file
+        // `a_work_unit_started_of` draws events that name no file, so no file
         // is missing, and each drawn unit's log starts its unit, so
         // every folder holds one.
         prop_assert!(
-            first_report.missing.is_empty() && first_report.folders_without_unit.is_empty()
+            first_report.missing.is_empty() && first_report.folders_without_work_unit.is_empty()
         );
 
         // 3. start again
@@ -286,28 +288,28 @@ proptest! {
     }
 }
 
-/// Builds a `UnitStarted` event of the unit `u` that names `files`.
-pub(crate) fn a_unit_started(u: &UnitKey, files: Vec<FileRef>) -> RecordedEvent {
+/// Builds a `WorkUnitStarted` event of the unit `u` that names `files`.
+pub(crate) fn a_work_unit_started(u: &WorkUnitKey, files: Vec<FileRef>) -> RecordedEvent {
     let at = "2026-12-08T10:41:07Z".parse().unwrap();
     RecordedEvent {
         id: EventId::at(at),
         at,
         meta: Meta {
-            unit: Some(u.clone()),
+            work_unit: Some(u.clone()),
             agent: None,
             folder: None,
             cause: None,
             katai_version: "0.0.0".to_owned(),
         },
         files,
-        event: Event::UnitStarted(UnitStarted {}),
+        event: Event::WorkUnitStarted(WorkUnitStarted {}),
     }
 }
 
-/// Returns the line of a `UnitStarted` event of `u` with `from` replaced by
+/// Returns the line of a `WorkUnitStarted` event of `u` with `from` replaced by
 /// `to`, as a line that another katai or a person wrote.
-pub(crate) fn a_changed_line(u: &UnitKey, from: &str, to: &str) -> Vec<u8> {
-    let line = String::from_utf8(a_unit_started(u, Vec::new()).to_line().unwrap()).unwrap();
+pub(crate) fn a_changed_line(u: &WorkUnitKey, from: &str, to: &str) -> Vec<u8> {
+    let line = String::from_utf8(a_work_unit_started(u, Vec::new()).to_line().unwrap()).unwrap();
     assert!(line.contains(from), "the line holds no `{from}`");
     line.replace(from, to).into_bytes()
 }
@@ -337,7 +339,7 @@ enum Holds {
 /// What a start came to for one unit: the state holds it, holds it
 /// damaged, or does not hold it.
 #[derive(Debug, PartialEq)]
-enum UnitOutcome {
+enum WorkUnitOutcome {
     Ok,
     /// Damaged by the line with this number that cannot be read.
     DamagedAtLine(usize),
@@ -353,16 +355,16 @@ enum UnitOutcome {
 struct Reports {
     truncated: bool,
     missing: bool,
-    without_unit: bool,
+    without_work_unit: bool,
 }
 
 /// One row of the table of a start: its name, the unit, what its folder
 /// holds, what the state holds of it, and what the first start reports.
-type UnitRow = (&'static str, UnitKey, Holds, UnitOutcome, Reports);
+type WorkUnitRow = (&'static str, WorkUnitKey, Holds, WorkUnitOutcome, Reports);
 
 /// Returns the rows of the table of a start, one unit each.
-fn unit_rows() -> Vec<UnitRow> {
-    let line = |k: &UnitKey| a_unit_started(k, Vec::new()).to_line().unwrap();
+fn work_unit_rows() -> Vec<WorkUnitRow> {
+    let line = |k: &WorkUnitKey| a_work_unit_started(k, Vec::new()).to_line().unwrap();
     let nothing = Reports::default;
     let gone = FileRef {
         path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
@@ -370,13 +372,13 @@ fn unit_rows() -> Vec<UnitRow> {
         sha256: Sha256Hex::of(b"abc"),
     };
     // `u(n)` is the key of unit n of `feed-518cce`.
-    let u = unit_of_feed;
+    let u = work_unit_of_feed;
     vec![
         (
             "a good log",
             u(1),
             Holds::Log(line(&u(1))),
-            UnitOutcome::Ok,
+            WorkUnitOutcome::Ok,
             nothing(),
         ),
         // A log with a line that cannot be read is left as it was found,
@@ -387,19 +389,19 @@ fn unit_rows() -> Vec<UnitRow> {
             Holds::Log(
                 [
                     line(&u(2)),
-                    a_changed_line(&u(2), "unit_started", "no_such_kind"),
+                    a_changed_line(&u(2), "work_unit_started", "no_such_kind"),
                     HALF_A_LINE.to_vec(),
                 ]
                 .concat(),
             ),
-            UnitOutcome::DamagedAtLine(2),
+            WorkUnitOutcome::DamagedAtLine(2),
             nothing(),
         ),
         (
             "a file that is gone",
             u(3),
-            Holds::Log(a_unit_started(&u(3), vec![gone]).to_line().unwrap()),
-            UnitOutcome::Ok,
+            Holds::Log(a_work_unit_started(&u(3), vec![gone]).to_line().unwrap()),
+            WorkUnitOutcome::Ok,
             Reports {
                 missing: true,
                 ..nothing()
@@ -412,14 +414,14 @@ fn unit_rows() -> Vec<UnitRow> {
             "a version below the first",
             u(4),
             Holds::Log(a_changed_line(&u(4), r#""v":1"#, r#""v":0"#)),
-            UnitOutcome::DamagedAtLine(1),
+            WorkUnitOutcome::DamagedAtLine(1),
             nothing(),
         ),
         (
             "an unfinished end",
             u(5),
             Holds::Log([line(&u(5)), HALF_A_LINE.to_vec()].concat()),
-            UnitOutcome::Ok,
+            WorkUnitOutcome::Ok,
             Reports {
                 truncated: true,
                 ..nothing()
@@ -429,9 +431,9 @@ fn unit_rows() -> Vec<UnitRow> {
             "no log",
             u(6),
             Holds::Nothing,
-            UnitOutcome::Absent,
+            WorkUnitOutcome::Absent,
             Reports {
-                without_unit: true,
+                without_work_unit: true,
                 ..nothing()
             },
         ),
@@ -439,10 +441,10 @@ fn unit_rows() -> Vec<UnitRow> {
             "only an unfinished end",
             u(7),
             Holds::Log(HALF_A_LINE.to_vec()),
-            UnitOutcome::Absent,
+            WorkUnitOutcome::Absent,
             Reports {
                 truncated: true,
-                without_unit: true,
+                without_work_unit: true,
                 ..nothing()
             },
         ),
@@ -450,36 +452,36 @@ fn unit_rows() -> Vec<UnitRow> {
             "a log that cannot be opened",
             u(8),
             Holds::FolderForALog,
-            UnitOutcome::Damaged,
+            WorkUnitOutcome::Damaged,
             nothing(),
         ),
     ]
 }
 
 /// Classifies what the loaded logs `l` of a start hold of the unit `u`.
-fn classify_unit(l: &LoadedLogs, u: &UnitKey) -> UnitOutcome {
-    match l.units.get(u) {
-        Some(UnitStatus::Ok(_)) => UnitOutcome::Ok,
-        Some(UnitStatus::Damaged(LogError::UnreadableLine { line, .. })) => {
-            UnitOutcome::DamagedAtLine(*line)
+fn classify_work_unit(l: &LoadedLogs, u: &WorkUnitKey) -> WorkUnitOutcome {
+    match l.work_units.get(u) {
+        Some(WorkUnitStatus::Ok(_)) => WorkUnitOutcome::Ok,
+        Some(WorkUnitStatus::Damaged(LogError::UnreadableLine { line, .. })) => {
+            WorkUnitOutcome::DamagedAtLine(*line)
         }
-        Some(UnitStatus::Damaged(_)) => UnitOutcome::Damaged,
-        None => UnitOutcome::Absent,
+        Some(WorkUnitStatus::Damaged(_)) => WorkUnitOutcome::Damaged,
+        None => WorkUnitOutcome::Absent,
     }
 }
 
 /// Says what the report `r` of a start says of the unit `u`, whose log
 /// lies at `path`.
-fn reports(r: &StartReport, u: &UnitKey, path: &Path) -> Reports {
+fn reports(r: &StartReport, u: &WorkUnitKey, path: &Path) -> Reports {
     Reports {
         truncated: r.truncations.iter().any(|c| c.path == path),
         missing: r.missing.iter().any(|m| m.log_path == path),
-        without_unit: r.folders_without_unit.contains(u),
+        without_work_unit: r.folders_without_work_unit.contains(u),
     }
 }
 
 #[test]
-fn a_start_gives_each_unit_folder_its_state_and_a_second_start_agrees_on_disk() {
+fn a_start_gives_each_work_unit_folder_its_state_and_a_second_start_agrees_on_disk() {
     // One data folder holds the units of one repository, one per row.
     //
     // 1. The test makes each unit's folder with what its row says.
@@ -492,10 +494,10 @@ fn a_start_gives_each_unit_folder_its_state_and_a_second_start_agrees_on_disk() 
     // 1. make the folders
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
-    let rows = unit_rows();
+    let rows = work_unit_rows();
     for (_, u, holds, _, _) in &rows {
-        let path = unit_log_path(data, u);
-        fs::create_dir_all(unit_folder(data, u)).unwrap();
+        let path = work_unit_log_path(data, u);
+        fs::create_dir_all(work_unit_folder(data, u)).unwrap();
         match holds {
             Holds::Log(bytes) => fs::write(&path, bytes).unwrap(),
             Holds::Nothing => {}
@@ -506,8 +508,8 @@ fn a_start_gives_each_unit_folder_its_state_and_a_second_start_agrees_on_disk() 
     // 2. start and compare
     let (first, first_report) = load_logs(data).unwrap();
     for (name, u, _, expected, reported) in &rows {
-        let path = unit_log_path(data, u);
-        assert_eq!(&classify_unit(&first, u), expected, "{name}");
+        let path = work_unit_log_path(data, u);
+        assert_eq!(&classify_work_unit(&first, u), expected, "{name}");
         assert_eq!(&reports(&first_report, u, &path), reported, "{name}");
     }
 
@@ -515,18 +517,18 @@ fn a_start_gives_each_unit_folder_its_state_and_a_second_start_agrees_on_disk() 
     let (second, second_report) = load_logs(data).unwrap();
     assert!(second_report.truncations.is_empty());
     for (name, u, holds, expected, reported) in &rows {
-        let path = unit_log_path(data, u);
-        assert_eq!(&classify_unit(&second, u), expected, "{name}");
+        let path = work_unit_log_path(data, u);
+        assert_eq!(&classify_work_unit(&second, u), expected, "{name}");
         // The second start reports what the row says of the first, but
         // for the truncation.
         let again = Reports {
             truncated: false,
             missing: reported.missing,
-            without_unit: reported.without_unit,
+            without_work_unit: reported.without_work_unit,
         };
         assert_eq!(reports(&second_report, u, &path), again, "{name}");
         match (holds, expected) {
-            (Holds::Log(bytes), UnitOutcome::DamagedAtLine(_)) => {
+            (Holds::Log(bytes), WorkUnitOutcome::DamagedAtLine(_)) => {
                 assert_eq!(&fs::read(&path).unwrap(), bytes, "{name}");
             }
             // A start makes no log in a folder that has none.
@@ -542,7 +544,7 @@ enum StateErrorCase {
     /// The root log, at this line where a line stopped it.
     RootLog(Option<usize>),
     /// A newer version in the log of this unit.
-    NewerVersion(UnitKey),
+    NewerVersion(WorkUnitKey),
     /// The folders of the units could not be listed.
     Folders,
 }
@@ -573,14 +575,14 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
             StateErrorCase::RootLog(None),
         ),
         (
-            "unit 1 holds a `UnitStarted` event in version 2",
+            "unit 1 holds a `WorkUnitStarted` event in version 2",
             |data, _| {
-                let u = unit_of_feed(1);
-                fs::create_dir_all(unit_folder(data, &u)).unwrap();
+                let u = work_unit_of_feed(1);
+                fs::create_dir_all(work_unit_folder(data, &u)).unwrap();
                 let line = a_changed_line(&u, r#""v":1"#, r#""v":2"#);
-                fs::write(unit_log_path(data, &u), line).unwrap();
+                fs::write(work_unit_log_path(data, &u), line).unwrap();
             },
-            StateErrorCase::NewerVersion(unit_of_feed(1)),
+            StateErrorCase::NewerVersion(work_unit_of_feed(1)),
         ),
         // `repos` is where the folders of the repositories lie, so a file
         // of that name cannot be listed.
@@ -598,7 +600,9 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
                 source: LogError::UnreadableLine { line, .. },
             }) => StateErrorCase::RootLog(Some(line)),
             Err(StateError::RootLog { .. }) => StateErrorCase::RootLog(None),
-            Err(StateError::NewerVersion { unit, .. }) => StateErrorCase::NewerVersion(unit),
+            Err(StateError::NewerVersion { work_unit, .. }) => {
+                StateErrorCase::NewerVersion(work_unit)
+            }
             Err(StateError::Folders(_)) => StateErrorCase::Folders,
             Ok((l, _)) => panic!("{name}: the start gave {:?}", l.root.state),
         };
@@ -613,15 +617,15 @@ fn a_first_start_makes_the_root_log_on_disk() {
     let data = tmp.path().join("data");
     let (l, r) = load_logs(&data).unwrap();
     assert_eq!(fs::read(root_log_path(&data)).unwrap(), b"");
-    assert!(l.root.state.is_empty() && l.units.is_empty() && r.truncations.is_empty());
-    assert!(r.missing.is_empty() && r.folders_without_unit.is_empty());
+    assert!(l.root.state.is_empty() && l.work_units.is_empty() && r.truncations.is_empty());
+    assert!(r.missing.is_empty() && r.folders_without_work_unit.is_empty());
 }
 
 /// Returns the keys of the units `numbers` of `repository`.
-fn keys_of(repository: &str, numbers: impl IntoIterator<Item = u32>) -> Vec<UnitKey> {
+fn keys_of(repository: &str, numbers: impl IntoIterator<Item = u32>) -> Vec<WorkUnitKey> {
     numbers
         .into_iter()
-        .map(|number| UnitKey {
+        .map(|number| WorkUnitKey {
             repository: repository.to_owned(),
             number,
         })
@@ -632,29 +636,29 @@ fn keys_of(repository: &str, numbers: impl IntoIterator<Item = u32>) -> Vec<Unit
 /// it.
 fn drawn_number_and_numbers_below() -> impl Strategy<Value = (u32, BTreeSet<u32>)> {
     // The highest number is 2 at least, so that a number below it exists.
-    (2..MAX_UNIT_NUMBER).prop_flat_map(|highest| {
+    (2..MAX_WORK_UNIT_NUMBER).prop_flat_map(|highest| {
         (
             Just(highest),
-            prop::collection::btree_set(1..highest, 0..=MAX_UNITS),
+            prop::collection::btree_set(1..highest, 0..=MAX_WORK_UNITS),
         )
     })
 }
 
 proptest! {
     #[test]
-    fn next_unit_number_follows_the_highest_known_unit(
+    fn next_work_unit_number_follows_the_highest_known_work_unit(
         (highest, lower) in drawn_number_and_numbers_below(),
-        others in prop::collection::btree_set(1..MAX_UNIT_NUMBER, 0..=MAX_UNITS),
+        others in prop::collection::btree_set(1..MAX_WORK_UNIT_NUMBER, 0..=MAX_WORK_UNITS),
     ) {
         let mut known = keys_of("feed-518cce", lower.into_iter().chain([highest]));
         // The units of another repository change nothing.
         known.extend(keys_of("shop-0a1b2c", others));
-        prop_assert_eq!(next_unit_number(&known, "feed-518cce"), highest + 1);
+        prop_assert_eq!(next_work_unit_number(&known, "feed-518cce"), highest + 1);
     }
 }
 
 #[test]
-fn next_unit_number_at_its_boundaries() {
+fn next_work_unit_number_at_its_boundaries() {
     let rows = [
         ("no unit", Vec::new(), 1),
         ("a unit 4", keys_of("feed-518cce", [4]), 5),
@@ -667,25 +671,33 @@ fn next_unit_number_at_its_boundaries() {
         ),
     ];
     for (name, known, expected) in rows {
-        assert_eq!(next_unit_number(&known, "feed-518cce"), expected, "{name}");
+        assert_eq!(
+            next_work_unit_number(&known, "feed-518cce"),
+            expected,
+            "{name}"
+        );
     }
 }
 
 #[test]
-fn claim_unit_takes_the_number_after_the_highest_known_in_units_on_disk() {
+fn claim_work_unit_takes_the_number_after_the_highest_known_in_work_units_on_disk() {
     let tmp = TempDir::new().unwrap();
     // Units 1 and 2 are known, and the disk holds no folder of them, so
     // a claim that started at 1 would return unit 1.
     let known = keys_of("feed-518cce", [1, 2]);
     // The disk holds the folder of unit 3, which a claim made before a
     // crash, and that folder keeps its number.
-    fs::create_dir_all(unit_folder(tmp.path(), &unit_of_feed(3))).unwrap();
-    let u = claim_unit(tmp.path(), &known, "feed-518cce").unwrap();
-    assert_eq!(u, unit_of_feed(4));
-    assert!(unit_folder(tmp.path(), &u).is_dir());
-    // The path is written out, so that it pins the stored folder `units/`,
-    // which `unit_folder` would agree with whatever its name.
-    assert!(tmp.path().join("repos/feed-518cce/units/0004").is_dir());
+    fs::create_dir_all(work_unit_folder(tmp.path(), &work_unit_of_feed(3))).unwrap();
+    let u = claim_work_unit(tmp.path(), &known, "feed-518cce").unwrap();
+    assert_eq!(u, work_unit_of_feed(4));
+    assert!(work_unit_folder(tmp.path(), &u).is_dir());
+    // The path is written out, so that it pins the stored folder `work_units/`,
+    // which `work_unit_folder` would agree with whatever its name.
+    assert!(
+        tmp.path()
+            .join("repos/feed-518cce/work_units/0004")
+            .is_dir()
+    );
 }
 
 /// A folder whose rights are taken until this value is dropped, so that
@@ -725,25 +737,25 @@ fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
     // rights from one folder, and the start runs without them.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
-    let (u1, u2) = (unit_of_feed(1), unit_of_feed(2));
+    let (u1, u2) = (work_unit_of_feed(1), work_unit_of_feed(2));
     for u in [&u1, &u2] {
         write_log(
-            &unit_log_path(data, u),
-            &[a_unit_started(u, Vec::new())],
+            &work_unit_log_path(data, u),
+            &[a_work_unit_started(u, Vec::new())],
             b"",
         );
     }
-    let units = unit_folder(data, &u1).parent().unwrap().to_path_buf();
+    let work_units = work_unit_folder(data, &u1).parent().unwrap().to_path_buf();
 
     // A unit's folder: that unit is damaged, and the other is loaded.
-    without_permissions(&unit_folder(data, &u1), || {
+    without_permissions(&work_unit_folder(data, &u1), || {
         let (l, _) = load_logs(data).unwrap();
-        assert_eq!(classify_unit(&l, &u1), UnitOutcome::Damaged);
-        assert_eq!(classify_unit(&l, &u2), UnitOutcome::Ok);
+        assert_eq!(classify_work_unit(&l, &u1), WorkUnitOutcome::Damaged);
+        assert_eq!(classify_work_unit(&l, &u2), WorkUnitOutcome::Ok);
     });
     // The folder of a repository's units, and the folder of all
     // repositories: the units behind it cannot be listed.
-    for folder in [units, data.join("repos")] {
+    for folder in [work_units, data.join("repos")] {
         without_permissions(&folder, || {
             assert!(matches!(load_logs(data), Err(StateError::Folders(_))));
         });
@@ -752,21 +764,21 @@ fn a_start_meets_a_folder_without_the_right_to_read_it_on_disk() {
 
 #[cfg(unix)]
 #[test]
-fn a_log_that_cannot_be_truncated_damages_its_unit_and_reports_its_missing_files_on_disk() {
+fn a_log_that_cannot_be_truncated_damages_its_work_unit_and_reports_its_missing_files_on_disk() {
     use std::os::unix::fs::PermissionsExt;
     // The log of unit 1 holds one whole line, which names a file that is
     // gone, and half a line after it. The log may only be read, so the
     // truncation of the half line fails after the read.
     let tmp = TempDir::new().unwrap();
     let data = tmp.path();
-    let u = unit_of_feed(1);
-    let path = unit_log_path(data, &u);
+    let u = work_unit_of_feed(1);
+    let path = work_unit_log_path(data, &u);
     let gone = FileRef {
         path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         size: 3,
         sha256: Sha256Hex::of(b"abc"),
     };
-    write_log(&path, &[a_unit_started(&u, vec![gone])], HALF_A_LINE);
+    write_log(&path, &[a_work_unit_started(&u, vec![gone])], HALF_A_LINE);
     fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
     // A user whom the rights do not stop, as root in a container, can
     // truncate the log, and the test has nothing to show.
@@ -774,7 +786,7 @@ fn a_log_that_cannot_be_truncated_damages_its_unit_and_reports_its_missing_files
         return;
     }
     let (l, r) = load_logs(data).unwrap();
-    assert_eq!(classify_unit(&l, &u), UnitOutcome::Damaged);
+    assert_eq!(classify_work_unit(&l, &u), WorkUnitOutcome::Damaged);
     // A start reports only a truncation that succeeded, so the failed one
     // shows as the damage alone.
     let expected = Reports {

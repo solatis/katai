@@ -24,12 +24,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 
-use crate::event::{RecordedEvent, RootLog, RootLogKind, UnitLog, UnitLogKind};
-use crate::folders::{UnitKey, unit_folder, unit_log_path};
+use crate::event::{RecordedEvent, RootLog, RootLogKind, WorkUnitLog, WorkUnitLogKind};
+use crate::folders::{WorkUnitKey, work_unit_folder, work_unit_log_path};
 use crate::log::{EventFile, OpenLog, Origin};
 use crate::state::{
-    Folds, LoadedLog, LoadedLogs, LogCursor, LogLoad, LogLoadError, UnitLoad, UnitStatus,
-    load_unit, open_caught_up,
+    Folds, LoadedLog, LoadedLogs, LogCursor, LogLoad, LogLoadError, WorkUnitLoad, WorkUnitStatus,
+    load_work_unit, open_caught_up,
 };
 use messages::{
     AppendError, AppendMessage, PanicGuard, ProjectionChannels, ProjectionStatus, QueryMessage,
@@ -55,7 +55,7 @@ struct LogHandle<L: Folds> {
 /// `close` takes out together.
 struct LogsAndTasks {
     root: LogHandle<RootLog>,
-    units: BTreeMap<UnitKey, UnitStatus<LogHandle<UnitLog>>>,
+    work_units: BTreeMap<WorkUnitKey, WorkUnitStatus<LogHandle<WorkUnitLog>>>,
     tasks: JoinSet<TaskWarnings>,
 }
 
@@ -166,37 +166,44 @@ pub fn start_running(
         &mut tasks,
         &panicked,
     );
-    let mut units = BTreeMap::new();
-    for (u, s) in l.units {
+    let mut work_units = BTreeMap::new();
+    for (u, s) in l.work_units {
         let running = match s {
-            UnitStatus::Ok(log) => UnitStatus::Ok(start_log_tasks(
+            WorkUnitStatus::Ok(log) => WorkUnitStatus::Ok(start_log_tasks(
                 log.open.path().to_path_buf(),
-                UnitLog(u.clone()),
+                WorkUnitLog(u.clone()),
                 LogStart::Loaded(log),
                 &mut tasks,
                 &panicked,
             )),
-            UnitStatus::Damaged(e) => UnitStatus::Damaged(e),
+            WorkUnitStatus::Damaged(e) => WorkUnitStatus::Damaged(e),
         };
-        units.insert(u, running);
+        work_units.insert(u, running);
     }
     let logs = RunningLogs {
         data_folder,
-        logs: Mutex::new(Some(LogsAndTasks { root, units, tasks })),
+        logs: Mutex::new(Some(LogsAndTasks {
+            root,
+            work_units,
+            tasks,
+        })),
         panicked,
     };
     (Arc::new(logs), notices)
 }
 
 /// Loads the log of the new unit `u` in `data_folder` through
-/// `load_unit`. Where the folder holds no log, as after a claim, it
+/// `load_work_unit`. Where the folder holds no log, as after a claim, it
 /// creates the log and opens it with a cursor at its start.
-fn load_new_unit(data_folder: &Path, u: &UnitKey) -> Result<LogLoad<UnitLog>, LogLoadError> {
-    match load_unit(data_folder, u) {
+fn load_new_work_unit(
+    data_folder: &Path,
+    u: &WorkUnitKey,
+) -> Result<LogLoad<WorkUnitLog>, LogLoadError> {
+    match load_work_unit(data_folder, u) {
         // A folder without a log was claimed and not yet written, so the
         // unit's first event creates its log here.
-        UnitLoad::NoLog => open_caught_up(
-            LogCursor::new(unit_log_path(data_folder, u), UnitLog(u.clone())),
+        WorkUnitLoad::NoLog => open_caught_up(
+            LogCursor::new(work_unit_log_path(data_folder, u), WorkUnitLog(u.clone())),
             // No event of the new log started the unit yet.
             None,
         )
@@ -209,19 +216,24 @@ fn load_new_unit(data_folder: &Path, u: &UnitKey) -> Result<LogLoad<UnitLog>, Lo
             error,
             missing: Vec::new(),
         }),
-        UnitLoad::Loaded(l) => Ok(l),
-        UnitLoad::Failed(e) => Err(e),
+        WorkUnitLoad::Loaded(l) => Ok(l),
+        WorkUnitLoad::Failed(e) => Err(e),
     }
 }
 
 /// Returns the handles of the unit `u` in `l` where its tasks run, and
-/// `None` where it has none. Fails with `UnitDamaged` where the start
+/// `None` where it has none. Fails with `WorkUnitDamaged` where the start
 /// found it damaged.
-fn handles_of(l: &LogsAndTasks, u: &UnitKey) -> Result<Option<LogHandle<UnitLog>>, AppendError> {
-    match l.units.get(u) {
+fn handles_of(
+    l: &LogsAndTasks,
+    u: &WorkUnitKey,
+) -> Result<Option<LogHandle<WorkUnitLog>>, AppendError> {
+    match l.work_units.get(u) {
         None => Ok(None),
-        Some(UnitStatus::Ok(r)) => Ok(Some(r.clone())),
-        Some(UnitStatus::Damaged(_)) => Err(AppendError::UnitDamaged { unit: u.clone() }),
+        Some(WorkUnitStatus::Ok(r)) => Ok(Some(r.clone())),
+        Some(WorkUnitStatus::Damaged(_)) => Err(AppendError::WorkUnitDamaged {
+            work_unit: u.clone(),
+        }),
     }
 }
 
@@ -304,9 +316,9 @@ impl RunningLogs {
 
     /// Returns the handles of the unit `u` where its tasks run, and `None`
     /// where no tasks run for it, whether or not a claim made its folder.
-    /// Fails with `UnitDamaged` where the start found it damaged, and with
+    /// Fails with `WorkUnitDamaged` where the start found it damaged, and with
     /// `Stopped` after the close.
-    fn lookup(&self, u: &UnitKey) -> Result<Option<LogHandle<UnitLog>>, AppendError> {
+    fn lookup(&self, u: &WorkUnitKey) -> Result<Option<LogHandle<WorkUnitLog>>, AppendError> {
         let locked = self.locked();
         handles_of(locked.as_ref().ok_or(AppendError::Stopped)?, u)
     }
@@ -314,33 +326,37 @@ impl RunningLogs {
     /// Starts the two tasks of the unit `u` and returns their handles,
     /// unless another request started them meanwhile. The writer of the
     /// tasks loads the unit's log at its first message, through
-    /// `load_new_unit`. Fails with `UnitDamaged` or `Stopped` as `lookup`
-    /// does.
-    fn start_unit_once(&self, u: &UnitKey) -> Result<LogHandle<UnitLog>, AppendError> {
+    /// `load_new_work_unit`. Fails with `WorkUnitDamaged` or `Stopped` as
+    /// `lookup` does.
+    fn start_work_unit_once(&self, u: &WorkUnitKey) -> Result<LogHandle<WorkUnitLog>, AppendError> {
         let mut locked = self.locked();
         let l = locked.as_mut().ok_or(AppendError::Stopped)?;
         if let Some(r) = handles_of(l, u)? {
             return Ok(r);
         }
         let (data_folder, key) = (self.data_folder.clone(), u.clone());
-        let load: Loader<UnitLog> = Box::new(move || load_new_unit(&data_folder, &key));
+        let load: Loader<WorkUnitLog> = Box::new(move || load_new_work_unit(&data_folder, &key));
         let r = start_log_tasks(
-            unit_log_path(&self.data_folder, u),
-            UnitLog(u.clone()),
+            work_unit_log_path(&self.data_folder, u),
+            WorkUnitLog(u.clone()),
             LogStart::Unloaded(load),
             &mut l.tasks,
             &self.panicked,
         );
         // The entry stays where the load fails later. The writer then
-        // refuses every event of the unit with `UnitDamaged`.
-        l.units.insert(u.clone(), UnitStatus::Ok(r.clone()));
+        // refuses every event of the unit with `WorkUnitDamaged`.
+        l.work_units
+            .insert(u.clone(), WorkUnitStatus::Ok(r.clone()));
         Ok(r)
     }
 
     /// Returns the handles of the unit `u`, and starts its two tasks
     /// where it has none and the claim of its number made its folder. Fails
-    /// with `UnitDamaged`, `Unclaimed`, `UnitFolder` or `Stopped`.
-    async fn find_or_start_unit(&self, u: &UnitKey) -> Result<LogHandle<UnitLog>, AppendError> {
+    /// with `WorkUnitDamaged`, `Unclaimed`, `WorkUnitFolder` or `Stopped`.
+    async fn find_or_start_work_unit(
+        &self,
+        u: &WorkUnitKey,
+    ) -> Result<LogHandle<WorkUnitLog>, AppendError> {
         // We start a unit's tasks only where a claim made its folder, and
         // only once. Its writer loads the log, so two requests cannot both
         // load it and truncate each other's line.
@@ -359,20 +375,24 @@ impl RunningLogs {
         }
 
         // 2. look for its folder
-        let folder = unit_folder(&self.data_folder, u);
+        let folder = work_unit_folder(&self.data_folder, u);
         match run_blocking(move || folder.try_exists()).await {
             Ok(true) => {}
-            Ok(false) => return Err(AppendError::Unclaimed { unit: u.clone() }),
+            Ok(false) => {
+                return Err(AppendError::Unclaimed {
+                    work_unit: u.clone(),
+                });
+            }
             Err(source) => {
-                return Err(AppendError::UnitFolder {
-                    unit: u.clone(),
+                return Err(AppendError::WorkUnitFolder {
+                    work_unit: u.clone(),
                     source,
                 });
             }
         }
 
         // 3. start its tasks once
-        self.start_unit_once(u)
+        self.start_work_unit_once(u)
     }
 
     /// Records the event `k` of the root log, as `o` describes it, and
@@ -393,21 +413,21 @@ impl RunningLogs {
 
     /// Records the event `k` of the unit `u`, with the files that it
     /// brings, and returns it once the unit's projection folded it. Fails
-    /// with `UnitDamaged`, `Unclaimed`, `UnitFolder`, `Append`, `Read` or
-    /// `Stopped`.
+    /// with `WorkUnitDamaged`, `Unclaimed`, `WorkUnitFolder`, `Append`, `Read`
+    /// or `Stopped`.
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "no route or command appends an event yet")
     )]
-    pub async fn append_unit(
+    pub async fn append_work_unit(
         &self,
-        u: &UnitKey,
-        k: impl UnitLogKind + Send + 'static,
+        u: &WorkUnitKey,
+        k: impl WorkUnitLogKind + Send + 'static,
         o: Origin,
         files: Vec<EventFile>,
     ) -> Result<RecordedEvent, AppendError> {
-        let l = self.find_or_start_unit(u).await?;
-        let write = Write::Unchecked(Box::new(move |open: OpenLog<UnitLog>| {
+        let l = self.find_or_start_work_unit(u).await?;
+        let write = Write::Unchecked(Box::new(move |open: OpenLog<WorkUnitLog>| {
             open.append(k, o, files)
         }));
         append(l, write).await

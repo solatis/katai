@@ -11,7 +11,7 @@ use std::time::Duration;
 /// on the disk stays fast.
 const MAX_LISTED_REPOSITORIES: usize = 3;
 /// How many units a drawn repository has at most.
-const MAX_LISTED_UNITS: usize = 4;
+const MAX_LISTED_WORK_UNITS: usize = 4;
 /// How many cases the property of the listing runs, fewer than the
 /// default of 256, because each case makes folders on the disk.
 const CASES_ON_DISK: u32 = 32;
@@ -329,45 +329,45 @@ proptest::proptest! {
 
 proptest::proptest! {
     #[test]
-    fn unit_folder_names_below_10000_sort_as_their_numbers(a in 0u32..10000, b in 0u32..10000) {
-        let (na, nb) = (unit_folder_name(a), unit_folder_name(b));
+    fn work_unit_folder_names_below_10000_sort_as_their_numbers(a in 0u32..10000, b in 0u32..10000) {
+        let (na, nb) = (work_unit_folder_name(a), work_unit_folder_name(b));
         proptest::prop_assert_eq!(na.cmp(&nb), a.cmp(&b));
         proptest::prop_assert_eq!(na.parse::<u32>().unwrap(), a);
     }
 }
 
 #[test]
-fn unit_folder_name_of_10000_has_five_digits() {
-    assert_eq!(unit_folder_name(10000), "10000");
+fn work_unit_folder_name_of_10000_has_five_digits() {
+    assert_eq!(work_unit_folder_name(10000), "10000");
 }
 
 #[test]
-fn claim_unit_folder_makes_units_and_skips_a_taken_number_on_disk() {
+fn claim_work_unit_folder_makes_work_units_and_skips_a_taken_number_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
-    let units = tmp.path().join("units");
-    let (n, folder) = claim_unit_folder(&units, 1).unwrap();
-    assert_eq!((n, folder.clone()), (1, units.join("0001")));
+    let work_units = tmp.path().join("work_units");
+    let (n, folder) = claim_work_unit_folder(&work_units, 1).unwrap();
+    assert_eq!((n, folder.clone()), (1, work_units.join("0001")));
     assert!(folder.is_dir());
     // Unit 1 is taken now, so a claim from 1 takes 2.
-    let (n, folder) = claim_unit_folder(&units, 1).unwrap();
-    assert_eq!((n, folder), (2, units.join("0002")));
+    let (n, folder) = claim_work_unit_folder(&work_units, 1).unwrap();
+    assert_eq!((n, folder), (2, work_units.join("0002")));
 }
 
 #[test]
-fn claim_unit_folder_fails_when_no_number_is_left_on_disk() {
+fn claim_work_unit_folder_fails_when_no_number_is_left_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
-    let units = tmp.path().join("units");
-    fs::create_dir_all(units.join(unit_folder_name(u32::MAX))).unwrap();
+    let work_units = tmp.path().join("work_units");
+    fs::create_dir_all(work_units.join(work_unit_folder_name(u32::MAX))).unwrap();
     assert!(matches!(
-        claim_unit_folder(&units, u32::MAX),
-        Err(FoldersError::NoUnitNumberLeft { .. })
+        claim_work_unit_folder(&work_units, u32::MAX),
+        Err(FoldersError::NoWorkUnitNumberLeft { .. })
     ));
 }
 
 /// Draws a few repository names, each with a few unit numbers. A number
 /// lies near 1, the first number of a unit, or on either side of 10000,
 /// where a folder's name gets a fifth digit.
-fn drawn_unit_numbers_by_repository()
+fn drawn_work_unit_numbers_by_repository()
 -> impl Strategy<Value = std::collections::BTreeMap<String, std::collections::BTreeSet<u32>>> {
     proptest::collection::btree_map(
         "[a-z]{1,6}-[0-9a-f]{6}",
@@ -377,7 +377,7 @@ fn drawn_unit_numbers_by_repository()
                 FIRST_FIVE_DIGITS - NUMBERS_BESIDE_A_BOUND
                     ..FIRST_FIVE_DIGITS + NUMBERS_BESIDE_A_BOUND
             ],
-            1..=MAX_LISTED_UNITS,
+            1..=MAX_LISTED_WORK_UNITS,
         ),
         0..=MAX_LISTED_REPOSITORIES,
     )
@@ -387,61 +387,66 @@ proptest::proptest! {
     #![proptest_config(proptest::test_runner::Config::with_cases(CASES_ON_DISK))]
 
     #[test]
-    fn list_units_lists_the_drawn_units_in_order_on_disk(
-        drawn in drawn_unit_numbers_by_repository(),
+    fn list_work_units_lists_the_drawn_work_units_in_order_on_disk(
+        drawn in drawn_work_unit_numbers_by_repository(),
     ) {
         let tmp = tempfile::tempdir().unwrap();
         // The drawn map and its sets hold the units by repository name
         // and then by number, which is the order of the listing.
-        let expected: Vec<UnitKey> = drawn
+        let expected: Vec<WorkUnitKey> = drawn
             .iter()
             .flat_map(|(repository, numbers)| {
-                numbers.iter().map(|number| UnitKey { repository: repository.clone(), number: *number })
+                numbers.iter().map(|number| WorkUnitKey { repository: repository.clone(), number: *number })
             })
             .collect();
         for u in &expected {
-            fs::create_dir_all(unit_folder(tmp.path(), u)).unwrap();
+            fs::create_dir_all(work_unit_folder(tmp.path(), u)).unwrap();
         }
-        proptest::prop_assert_eq!(list_units(tmp.path()).unwrap(), expected);
+        proptest::prop_assert_eq!(list_work_units(tmp.path()).unwrap(), expected);
     }
 }
 
 #[test]
-fn list_units_passes_over_what_is_no_unit_on_disk() {
+fn list_work_units_passes_over_what_is_no_work_unit_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path();
-    let unit = UnitKey {
+    let work_unit = WorkUnitKey {
         repository: "a-111111".to_owned(),
         number: 1,
     };
-    let units = units_folder(data, &unit.repository);
+    let work_units = work_units_folder(data, &work_unit.repository);
     // The unit's folder holds a folder whose name is a unit's number.
     // The listing does not look into a unit's folder.
-    fs::create_dir_all(unit_folder(data, &unit).join("versions").join("0001")).unwrap();
+    fs::create_dir_all(
+        work_unit_folder(data, &work_unit)
+            .join("versions")
+            .join("0001"),
+    )
+    .unwrap();
     // `41` is a number without the four digits of a unit's folder, and
     // `0003x` has more than a number.
-    fs::create_dir(units.join("41")).unwrap();
-    fs::create_dir(units.join("0003x")).unwrap();
+    fs::create_dir(work_units.join("41")).unwrap();
+    fs::create_dir(work_units.join("0003x")).unwrap();
     // A file has the name of a unit's folder.
-    fs::write(units.join("0004"), b"").unwrap();
-    // A repository holds a note and no `units/`.
+    fs::write(work_units.join("0004"), b"").unwrap();
+    // A repository holds a note and no `work_units/`.
     let noted = data.join("repos").join("c-333333");
     fs::create_dir(&noted).unwrap();
     fs::write(noted.join("note.md"), b"").unwrap();
     // `repos/` holds a file, as a file browser leaves one.
     fs::write(data.join("repos").join(".DS_Store"), b"").unwrap();
 
-    assert_eq!(list_units(data).unwrap(), [unit]);
+    assert_eq!(list_work_units(data).unwrap(), [work_unit]);
 }
 
 #[cfg(unix)]
 #[test]
-fn list_units_follows_a_link_to_a_folder_on_disk() {
+fn list_work_units_follows_a_link_to_a_folder_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path().join("data");
     let elsewhere = tmp.path().join("elsewhere");
-    fs::create_dir_all(elsewhere.join("repository").join("units")).unwrap();
-    fs::create_dir_all(elsewhere.join("unit")).unwrap();
+    fs::create_dir_all(elsewhere.join("repository").join("work_units")).unwrap();
+    fs::create_dir_all(elsewhere.join("work_unit")).unwrap();
     fs::create_dir_all(data.join("repos")).unwrap();
     // The repository's folder and the unit's folder are each a link to a
     // folder outside the data folder.
@@ -451,32 +456,32 @@ fn list_units_follows_a_link_to_a_folder_on_disk() {
     )
     .unwrap();
     std::os::unix::fs::symlink(
-        elsewhere.join("unit"),
-        units_folder(&data, "a-111111").join("0007"),
+        elsewhere.join("work_unit"),
+        work_units_folder(&data, "a-111111").join("0007"),
     )
     .unwrap();
 
-    let linked = UnitKey {
+    let linked = WorkUnitKey {
         repository: "a-111111".to_owned(),
         number: 7,
     };
-    assert_eq!(list_units(&data).unwrap(), [linked]);
+    assert_eq!(list_work_units(&data).unwrap(), [linked]);
 }
 
 #[cfg(unix)]
 #[test]
-fn list_units_passes_over_a_link_to_nothing_on_disk() {
+fn list_work_units_passes_over_a_link_to_nothing_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
     let repos = tmp.path().join("repos");
     fs::create_dir(&repos).unwrap();
     std::os::unix::fs::symlink(tmp.path().join("gone"), repos.join("b-222222")).unwrap();
-    assert_eq!(list_units(tmp.path()).unwrap(), []);
+    assert_eq!(list_work_units(tmp.path()).unwrap(), []);
 }
 
 #[test]
-fn list_units_of_a_data_folder_without_repos_is_empty_on_disk() {
+fn list_work_units_of_a_data_folder_without_repos_is_empty_on_disk() {
     let tmp = tempfile::tempdir().unwrap();
-    assert_eq!(list_units(tmp.path()).unwrap(), []);
+    assert_eq!(list_work_units(tmp.path()).unwrap(), []);
 }
 
 #[test]

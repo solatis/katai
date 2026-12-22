@@ -6,7 +6,7 @@
 //! log's `Folds::apply`, and `Folds::answer` answers a query on the state with a
 //! copy of only what it asks. The server's start is one call of
 //! `load_logs`, which catches each log up from its first line and opens it
-//! for writes. `load_unit` does this for one unit, at the start and at
+//! for writes. `load_work_unit` does this for one unit, at the start and at
 //! a unit's first event in a running server, before that event is
 //! written.
 
@@ -15,10 +15,10 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::event::{Event, EventId, LineError, Log, RecordedEvent, RootLog, UnitLog};
+use crate::event::{Event, EventId, LineError, Log, RecordedEvent, RootLog, WorkUnitLog};
 use crate::folders::{
-    CheckoutPath, FoldersError, UnitKey, claim_unit_folder, list_units, make_folder, root_log_path,
-    unit_log_path, units_folder,
+    CheckoutPath, FoldersError, WorkUnitKey, claim_work_unit_folder, list_work_units, make_folder,
+    root_log_path, work_unit_log_path, work_units_folder,
 };
 use crate::log::{LogError, MissingFile, OpenLog, Truncation, open_log, read_after};
 
@@ -34,7 +34,7 @@ pub struct Repository {
 
 /// A unit whose log holds the event that started it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Unit {
+pub struct WorkUnit {
     /// The id of the event that started it.
     pub started: EventId,
 }
@@ -72,7 +72,7 @@ pub enum RootQuery {
 
 /// What a check before a write of a unit's log asks.
 #[derive(Debug)]
-pub enum UnitQuery {
+pub enum WorkUnitQuery {
     /// The unit, where an event started it.
     Started,
 }
@@ -99,7 +99,7 @@ impl Folds for RootLog {
             // of the root log refuses such a line and the compiler refuses
             // such a write. The case leaves the state as it is, so that a
             // new kind does not compile until it has a case.
-            Event::UnitStarted(_) => {}
+            Event::WorkUnitStarted(_) => {}
         }
         s
     }
@@ -111,17 +111,17 @@ impl Folds for RootLog {
     }
 }
 
-impl Folds for UnitLog {
-    type State = Option<Unit>;
-    type Query = UnitQuery;
-    type Answer = Option<Unit>;
+impl Folds for WorkUnitLog {
+    type State = Option<WorkUnit>;
+    type Query = WorkUnitQuery;
+    type Answer = Option<WorkUnit>;
 
-    fn apply(s: Option<Unit>, e: &RecordedEvent) -> Option<Unit> {
+    fn apply(s: Option<WorkUnit>, e: &RecordedEvent) -> Option<WorkUnit> {
         match &e.event {
             // Only the first event that starts the unit counts. A second
             // one changes nothing, so the id that a unit holds never
             // changes.
-            Event::UnitStarted(_) => s.or(Some(Unit { started: e.id })),
+            Event::WorkUnitStarted(_) => s.or(Some(WorkUnit { started: e.id })),
             // An event of the root log's kind cannot come here, because the
             // read of a unit's log refuses such a line and the compiler
             // refuses such a write. The case leaves the state as it is, so
@@ -130,9 +130,9 @@ impl Folds for UnitLog {
         }
     }
 
-    fn answer(s: &Option<Unit>, q: &UnitQuery) -> Option<Unit> {
+    fn answer(s: &Option<WorkUnit>, q: &WorkUnitQuery) -> Option<WorkUnit> {
         match q {
-            UnitQuery::Started => s.clone(),
+            WorkUnitQuery::Started => s.clone(),
         }
     }
 }
@@ -140,14 +140,17 @@ impl Folds for UnitLog {
 /// Returns the number that the next unit of `repository` asks for: one
 /// more than the highest of the `known` units, the usable ones and the
 /// damaged ones, and 1 for a repository without a unit.
-pub fn next_unit_number<'a>(known: impl IntoIterator<Item = &'a UnitKey>, repository: &str) -> u32 {
+pub fn next_work_unit_number<'a>(
+    known: impl IntoIterator<Item = &'a WorkUnitKey>,
+    repository: &str,
+) -> u32 {
     known
         .into_iter()
         .filter(|u| u.repository == repository)
         .map(|u| u.number)
         .max()
         // The addition stops at the highest number there is, and the claim
-        // of the folder then fails with `NoUnitNumberLeft`.
+        // of the folder then fails with `NoWorkUnitNumberLeft`.
         .map_or(1, |highest| highest.saturating_add(1))
 }
 
@@ -159,7 +162,10 @@ pub enum StateError {
     RootLog { source: LogError },
     /// A unit's log holds an event in a version that a newer katai
     /// wrote. The source names the file and the line.
-    NewerVersion { unit: UnitKey, source: LogError },
+    NewerVersion {
+        work_unit: WorkUnitKey,
+        source: LogError,
+    },
     /// The folders code failed. It could not list the units, or it
     /// could not claim a unit's folder.
     Folders(FoldersError),
@@ -171,10 +177,10 @@ impl fmt::Display for StateError {
             Self::RootLog { source } => {
                 write!(f, "cannot read the root log: {source}")
             }
-            Self::NewerVersion { unit, source } => write!(
+            Self::NewerVersion { work_unit, source } => write!(
                 f,
                 "a newer katai wrote the log of unit {} of {}: {source}",
-                unit.number, unit.repository
+                work_unit.number, work_unit.repository
             ),
             Self::Folders(e) => write!(f, "{e}"),
         }
@@ -191,25 +197,25 @@ impl Error for StateError {
 }
 
 /// Takes the number of a new unit of `repository` by making its folder,
-/// and returns the unit's key, whose folder `unit_folder` names. The
+/// and returns the unit's key, whose folder `work_unit_folder` names. The
 /// number starts after the highest of the `known` units, and the claim
 /// skips a number whose folder is already there. That holds also for a
 /// folder that no known unit names, which a claim leaves when the program
 /// ends before the unit's first event. Fails with `Folders`, as
-/// `claim_unit_folder` does.
-pub fn claim_unit<'a>(
+/// `claim_work_unit_folder` does.
+pub fn claim_work_unit<'a>(
     data_folder: &Path,
-    known: impl IntoIterator<Item = &'a UnitKey>,
+    known: impl IntoIterator<Item = &'a WorkUnitKey>,
     repository: &str,
-) -> Result<UnitKey, StateError> {
-    // The claim also returns the folder that it made, which `unit_folder`
+) -> Result<WorkUnitKey, StateError> {
+    // The claim also returns the folder that it made, which `work_unit_folder`
     // gives again from the key.
-    let (number, _) = claim_unit_folder(
-        &units_folder(data_folder, repository),
-        next_unit_number(known, repository),
+    let (number, _) = claim_work_unit_folder(
+        &work_units_folder(data_folder, repository),
+        next_work_unit_number(known, repository),
     )
     .map_err(StateError::Folders)?;
-    Ok(UnitKey {
+    Ok(WorkUnitKey {
         repository: repository.to_owned(),
         number,
     })
@@ -349,7 +355,7 @@ fn missing_at(path: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
 /// hold no event that starts it, as after a claim or a first event that
 /// failed.
 #[derive(Debug)]
-pub enum UnitStatus<T> {
+pub enum WorkUnitStatus<T> {
     Ok(T),
     /// The error names the file, and for a line that cannot be read, the
     /// line and why.
@@ -361,9 +367,9 @@ pub enum UnitStatus<T> {
 pub struct LoadedLogs {
     pub root: LoadedLog<RootLog>,
     /// Each unit that was started, or whose log cannot be read. A
-    /// unit's folder whose log holds no `unit_started` is no unit
+    /// unit's folder whose log holds no `work_unit_started` is no unit
     /// here.
-    pub units: BTreeMap<UnitKey, UnitStatus<LoadedLog<UnitLog>>>,
+    pub work_units: BTreeMap<WorkUnitKey, WorkUnitStatus<LoadedLog<WorkUnitLog>>>,
 }
 
 /// What a start found that the user should know: each end that it
@@ -377,12 +383,12 @@ pub struct StartReport {
     pub missing: Vec<MissingFileInLog>,
     /// Each unit's folder that has no log, or a log whose events start no
     /// unit, as after a crash at its first event.
-    pub folders_without_unit: Vec<UnitKey>,
+    pub folders_without_work_unit: Vec<WorkUnitKey>,
 }
 
 /// A log that a load caught up and opened, with what the load reports: the
 /// truncation of an end without a line feed, and the files that its events
-/// name and that are gone. `load_unit` gives it to the start and to the
+/// name and that are gone. `load_work_unit` gives it to the start and to the
 /// writer of a new unit's log, so a unit's log loads one way.
 #[derive(Debug)]
 pub struct LogLoad<L: Folds> {
@@ -399,14 +405,14 @@ pub struct LogLoadError {
     pub missing: Vec<MissingFileInLog>,
 }
 
-/// What `load_unit` found in a unit's folder.
+/// What `load_work_unit` found in a unit's folder.
 #[derive(Debug)]
-pub enum UnitLoad {
+pub enum WorkUnitLoad {
     /// The folder holds no log, as after a claim.
     NoLog,
     /// The log, caught up and open. Its state is `None` where its lines
     /// start no unit.
-    Loaded(LogLoad<UnitLog>),
+    Loaded(LogLoad<WorkUnitLog>),
     /// The read, the truncation or the open failed.
     Failed(LogLoadError),
 }
@@ -416,7 +422,7 @@ pub enum UnitLoad {
 /// unit in a running server call it, so both load a unit's log one way.
 /// It makes no log, so a folder that was claimed before a crash stays as it
 /// is.
-pub fn load_unit(data_folder: &Path, u: &UnitKey) -> UnitLoad {
+pub fn load_work_unit(data_folder: &Path, u: &WorkUnitKey) -> WorkUnitLoad {
     // We read the unit's log into its state and only then open it for
     // writes, so that the truncation of an unfinished end drops only what
     // the state did not apply.
@@ -426,22 +432,22 @@ pub fn load_unit(data_folder: &Path, u: &UnitKey) -> UnitLoad {
     // 3. We open the log for writes at the cursor's offset.
 
     // 1. look for the log
-    let path = unit_log_path(data_folder, u);
+    let path = work_unit_log_path(data_folder, u);
     // A path that the disk refuses to look at counts as a log that is
     // there, and the read of its lines then fails and says why.
     if let Ok(false) = path.try_exists() {
-        return UnitLoad::NoLog;
+        return WorkUnitLoad::NoLog;
     }
 
     // 2. catch the cursor up
-    let unread = LogCursor::new(path.clone(), UnitLog(u.clone()));
+    let unread = LogCursor::new(path.clone(), WorkUnitLog(u.clone()));
     let (state, caught_up) = catch_up(None, &unread);
     let (moved, missing) = match caught_up {
         Ok(read) => read,
         // A read that fails reports no missing file, because the read did
         // not finish.
         Err(error) => {
-            return UnitLoad::Failed(LogLoadError {
+            return WorkUnitLoad::Failed(LogLoadError {
                 error,
                 missing: Vec::new(),
             });
@@ -452,28 +458,28 @@ pub fn load_unit(data_folder: &Path, u: &UnitKey) -> UnitLoad {
     // 3. open for writes
     // A failed open still reports the missing files that the read found.
     match open_caught_up(moved, state) {
-        Ok((log, truncation)) => UnitLoad::Loaded(LogLoad {
+        Ok((log, truncation)) => WorkUnitLoad::Loaded(LogLoad {
             log,
             truncation: attach_log_path(&path, truncation),
             missing,
         }),
-        Err(error) => UnitLoad::Failed(LogLoadError { error, missing }),
+        Err(error) => WorkUnitLoad::Failed(LogLoadError { error, missing }),
     }
 }
 
 /// Takes what the load of the unit `u` found into what the start of
 /// `data_folder` has built so far, the logs `l` and the report `r`. Fails
 /// with `NewerVersion`.
-fn with_unit(
+fn with_work_unit(
     data_folder: &Path,
     (mut l, mut r): (LoadedLogs, StartReport),
-    u: UnitKey,
+    u: WorkUnitKey,
 ) -> Result<(LoadedLogs, StartReport), StateError> {
     // We load the unit's log and sort what the load found by the start's
     // rule: which unit is started, which is damaged, which stops the
     // start, and what the start reports.
     //
-    // 1. We load the log through `load_unit`, which catches it up and
+    // 1. We load the log through `load_work_unit`, which catches it up and
     //    opens it.
     // 2. We sort the outcome. A newer version ends the start, any other
     //    failure damages this unit alone, and a folder whose log starts
@@ -481,44 +487,49 @@ fn with_unit(
     // 3. We report the truncation and the missing files of the log.
 
     // 1. load the log
-    let found = load_unit(data_folder, &u);
+    let found = load_work_unit(data_folder, &u);
 
     // 2. sort the outcome
     let (truncation, missing) = match found {
-        UnitLoad::NoLog => {
-            r.folders_without_unit.push(u);
+        WorkUnitLoad::NoLog => {
+            r.folders_without_work_unit.push(u);
             return Ok((l, r));
         }
         // This program would show the unit of a newer katai wrong.
-        UnitLoad::Failed(LogLoadError {
+        WorkUnitLoad::Failed(LogLoadError {
             error:
                 source @ LogError::UnreadableLine {
                     source: LineError::NewerVersion { .. },
                     ..
                 },
             ..
-        }) => return Err(StateError::NewerVersion { unit: u, source }),
+        }) => {
+            return Err(StateError::NewerVersion {
+                work_unit: u,
+                source,
+            });
+        }
         // An unknown kind, a version below the first, or a log that cannot
         // be read, truncated or opened. ADR-5 stops a start only for a newer
         // version of a kind, so that the user runs the newer katai, which
         // reads the unit.
-        UnitLoad::Failed(LogLoadError { error, missing }) => {
-            l.units.insert(u, UnitStatus::Damaged(error));
+        WorkUnitLoad::Failed(LogLoadError { error, missing }) => {
+            l.work_units.insert(u, WorkUnitStatus::Damaged(error));
             // The files that a read found missing are still reported.
             (None, missing)
         }
         // A log whose events start no unit, as one that was truncated to
         // nothing, is closed when this arm drops it, and the start reports
         // its folder.
-        UnitLoad::Loaded(LogLoad {
+        WorkUnitLoad::Loaded(LogLoad {
             log,
             truncation,
             missing,
         }) => {
             if log.state.is_some() {
-                l.units.insert(u, UnitStatus::Ok(log));
+                l.work_units.insert(u, WorkUnitStatus::Ok(log));
             } else {
-                r.folders_without_unit.push(u);
+                r.folders_without_work_unit.push(u);
             }
             (truncation, missing)
         }
@@ -557,7 +568,7 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
     //    data folder, so we make it first, and the log is the first file in
     //    it.
     // 3. We list the folders of the units.
-    // 4. We load each unit's log through `with_unit`. No log refers to
+    // 4. We load each unit's log through `with_work_unit`. No log refers to
     //    an event of another, so the order of the units changes nothing.
 
     // 1. the root log's cursor
@@ -572,18 +583,18 @@ pub fn load_logs(data_folder: &Path) -> Result<(LoadedLogs, StartReport), StateE
     let report = StartReport {
         truncations: attach_log_path(&path, truncation).into_iter().collect(),
         missing: missing_at(&path, missing),
-        folders_without_unit: Vec::new(),
+        folders_without_work_unit: Vec::new(),
     };
     let loaded = LoadedLogs {
         root,
-        units: BTreeMap::new(),
+        work_units: BTreeMap::new(),
     };
 
     // 3. list the units
-    let units = list_units(data_folder).map_err(StateError::Folders)?;
+    let work_units = list_work_units(data_folder).map_err(StateError::Folders)?;
 
     // 4. load each unit's log
-    units
+    work_units
         .into_iter()
-        .try_fold((loaded, report), |l, u| with_unit(data_folder, l, u))
+        .try_fold((loaded, report), |l, u| with_work_unit(data_folder, l, u))
 }
