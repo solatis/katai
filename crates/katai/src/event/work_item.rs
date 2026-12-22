@@ -12,10 +12,11 @@ use crate::slug::Slug;
 #[cfg(test)]
 use crate::slug::drawn_slug;
 
-/// How far a work item has come (ADR-5). The event of the step that earns a
-/// status carries it, and is written before the session does the work of
-/// that step. `doc/stages.md` says which step earns each status here and in
-/// the two types below.
+/// How far a work item has come (ADR-5). A step gives a status by being
+/// called, so the event of the step carries the status before the session
+/// does the work of that step. `doc/stages.md` says which step gives each
+/// status here and in the two types below, and what the brief and the
+/// lessons of a unit are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WorkItemStatus {
