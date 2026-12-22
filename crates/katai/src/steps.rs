@@ -1099,9 +1099,9 @@ impl<S: Stage> PartialEq for Answer<S> {
 /// The step that a run is at, with the commands that the run offers there,
 /// which `answer_call` holds a call against. The caller passes as `next` the
 /// commands that `content` returned for `step` and the recorded run state,
-/// which is what the run kept after its last step. The state of a new call
-/// of `start` lacks what the run kept, so the text of `step` can panic for
-/// it.
+/// which is what the run kept after its last step. A call of `start` has a
+/// run state of its own without those values, such as the work item, and
+/// `content` can panic when it gets that state for `step`.
 pub struct CurrentStep<'a, S: Stage> {
     pub step: S::Step,
     pub next: &'a [NextCommand<S>],
@@ -1301,13 +1301,14 @@ impl<S: Stage> PartialEq for StepContent<S> {
 /// Returns the content of step `s` for the context: its title, the texts
 /// that its definition gives for the run state and the capabilities, and the
 /// command of each transition that the run offers.
-/// Panics with the `StageDefect` of the first transition that the run
-/// offers and that has one, and with `ConflictingTransitions` where two of
-/// the step's commands cannot be told apart. A transition that the run does
-/// not offer is not checked.
-/// A text may also panic where the run state lacks a value that it names and
-/// that a call of the step requires, so the caller passes the run state of a
-/// call that `parse_call` checked.
+/// Checks each transition that the run offers, in order, and panics with the
+/// first `StageDefect` that it finds. It then panics with
+/// `ConflictingTransitions` where two of the step's commands cannot be told
+/// apart. A transition that the run does not offer is not checked.
+/// A text can also panic where the run state lacks a value that the text
+/// names. The caller passes a state that has each value which the step
+/// requires: what a call of `s` sees after `parse_call` checked it, or the
+/// recorded run state where the run is at `s`.
 pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
     let definition = S::definition(s);
     // A transition whose values leave it out gives no command.
