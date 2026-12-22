@@ -937,8 +937,8 @@ fn check_key_names<S: Stage>() {
 
 /// Reads the recorded values of a run of stage `S` back into a run state.
 /// `run_values` holds the texts of the values of run scope by the name of
-/// each key, and `step_values` those of step scope, as an event of a step
-/// holds them.
+/// each key, and `step_values` those of step scope, as a `StepInvoked`
+/// event holds them.
 /// Fails with `UnknownKey` for a name that no key of `S::STATE_KEYS` has,
 /// with `InvalidValue` for a text that is no value of its key's type, and
 /// with `WrongScope` for a value in the map of the scope that its key does
