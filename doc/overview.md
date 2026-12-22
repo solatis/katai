@@ -124,8 +124,9 @@ the units of every repository and posts only into those of its own.
   unit. Its folder is named after its number and
   never moves, and the unit's log says what the unit is called. It
   holds
-  the unit's brief, its plans, its other documents, the messages, the
-  owner's replies as text, every version of each file, and the log of
+  the unit's artifacts, which are its brief, its plans and the other files
+  that the stages write, every version of each artifact, the messages, the
+  owner's replies as text, and the log of
   what happened in the unit, one event per line. There is no database:
   everything is a file that a person and a session can read.
 - A settings file, `config.yaml`. `architecture.md` lists where the data

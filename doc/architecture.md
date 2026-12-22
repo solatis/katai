@@ -24,7 +24,7 @@ choice per question, adds a note, accepts or overrules a proposal, comments
 on any passage, writes words of his own, and gives a "Looks good" or "Needs
 changes" where the message asks for it. He sends all of it as one reply. He
 can also write into a unit unasked. The view of a unit shows its messages
-with its work items, the step its session is at, its documents and a trail of
+with its work items, the step its session is at, its artifacts and a trail of
 what happened. Everything on the web changes by itself when the state
 changes.
 
@@ -60,13 +60,13 @@ for each system.
       drafts/                            the owner's replies that he has not sent
     work_units/0041/                     a unit with work items
       events.jsonl                       what happened in the unit, one event per line
-      brief.md, <work-item>-plan.md, ... what the stages wrote
+      artifacts/                         what the stages wrote: brief.md, <work-item>-plan.md, ...
+      artifacts/checks/                  the tasks and answers of the readers
       drafts/                            the owner's replies that he has not sent
-      checks/                            the tasks and answers of the readers
       messages/m-<id>-plan-review.md     a message as the owner saw it
       messages/m-<id>-figure-1.png       a figure of it, as it was posted
       messages/r-<id>.md                 each reply to it, as text
-      versions/0012-plan-check/          every earlier version of each file
+      versions/brief.md/<id>.md          every version of one artifact, in the order of their ids
     worktrees/unit-0041/                 where the build works
   repos/scratch-9a41d2/                  a folder that is no repository, kept in the same way
 <settings file>                          the settings of the user: the address the server binds, the public address that links are printed with, the host names that the server accepts, and what the stages read at the user's scope
@@ -122,7 +122,7 @@ The files below `<data>` are laid out the same on each system.
   starts each new unit. It makes the unit's log and starts the log's two
   tasks
   ([0017](adr/0017-the-servers-concurrency-is-tasks-with-mailboxes.md)). There is one log per unit, which lies in the folder of the
-  unit beside its documents. There is no database
+  unit beside its artifacts. There is no database
   ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
 - **The step engine** answers each call of a step from the definition that
   the stage declares, with the texts of the stage
@@ -248,8 +248,10 @@ alone. The [stages document](stages.md) says when such a run ends.
    compares, and the session reports the approval by the transition that
    it takes
    ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
-4. For a stage, it keeps a version of each changed file of the unit. Then
-   it appends one event to the log of the run's unit, with the values that
+4. For a stage, it collects a version of every artifact of the unit, a new
+   copy where the artifact changed since the unit's last step. Then it
+   appends one event to the log of the run's unit, which names these
+   versions, with the values that
    the run keeps after the step, the values that held for that call only,
    each status that the step earned and, where the step changed anything
    about them, all work items of the unit. The server applies the event to
@@ -370,7 +372,7 @@ something and comes from a page of another name
 | Route                                                                                                                                                                         | What it serves                                                                                          |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `/`                                                                                                                                                                           | The list of what waits for the owner, and of the units in flight                                        |
-| `/units/<id>`                                                                                                                                                                 | A unit: its messages and replies, its work items and its documents                                      |
+| `/units/<id>`                                                                                                                                                                 | A unit: its messages and replies, its work items and its artifacts                                      |
 | `/messages/<id>`                                                                                                                                                              | One message in its layout, with the form of its reply                                                   |
 | `POST /messages/<id>/draft`, `/reply`, `POST /units/<id>/draft`, `/reply`                                                                                                     | The draft of a reply and the reply, to a message and of the owner's own words in a unit                 |
 | `POST /units/<id>/archive`, `/restore`                                                                                                                                        | The owner's archiving of a unit that he gave up, and taking back a unit that he or the program archived |

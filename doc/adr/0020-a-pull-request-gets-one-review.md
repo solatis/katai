@@ -23,8 +23,9 @@ The approval of "How it works" passed with no remark in 81% of 27 rounds.
   [0018](0018-the-stages-run-the-checks-that-a-measurement-kept.md) holds
   the measurement.
 - **The review of a work item is one document**,
-  `<work-item>-review.md` in the unit's folder. The answer of its cold
-  read is `checks/<work-item>-review-read.md`.
+  `<work-item>-review.md` in the folder `artifacts/` of the unit. The
+  answer of its cold read is `checks/<work-item>-review-read.md` in the same
+  folder.
 - **An approval with remarks needs no second review.** The build applies
   the remarks. Where the owner asked for changes, the review is shown
   again.

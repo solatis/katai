@@ -91,12 +91,12 @@ unit list` and the documents, keeps "unit".
 What happened is an event, and the events are the truth. A text is a
 Markdown file. There is no database.
 
-| What                                                                                                                                 | Who reads it                             | Home                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | --------------------------------------------------------------------------- |
-| A text that a session or a reader wrote: the brief, a plan, the review of a pull request, a message for the owner, a reader's answer | a model or a person, as text             | a Markdown file in the folder of the unit                                   |
-| What happened: a step, a post, a reply with what the owner picked, a reply that was delivered or read, a state that was reached      | the program, and a model or a person too | one line of the log of its unit, `events.jsonl` in the folder of that unit  |
-| What the owner replied and remarked, as he would read it back                                                                        | a model or a person, as text             | a Markdown file beside the message, which the program writes from the event |
-| Where everything stands now                                                                                                          | the program alone                        | the server's memory, which is built from the logs                           |
+| What                                                                                                                                 | Who reads it                             | Home                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| A text that a session or a reader wrote: the brief, a plan, the review of a pull request, a message for the owner, a reader's answer | a model or a person, as text             | a file in the folder `artifacts/` of the unit, or in `messages/` for a message, and most are Markdown |
+| What happened: a step, a post, a reply with what the owner picked, a reply that was delivered or read, a state that was reached      | the program, and a model or a person too | one line of the log of its unit, `events.jsonl` in the folder of that unit                            |
+| What the owner replied and remarked, as he would read it back                                                                        | a model or a person, as text             | a Markdown file beside the message, which the program writes from the event                           |
+| Where everything stands now                                                                                                          | the program alone                        | the server's memory, which is built from the logs                                                     |
 
 One rule says where a thing goes. A fact of the workflow is an event in
 the log of what it belongs to. What someone wrote is a file at a path.
@@ -179,7 +179,7 @@ forgotten at a restart is in the server's memory alone.
   | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | a unit                 | the unit was made; it got its title, from a session or from the owner; the owner or the program archived it, or the owner or a session took it back; a message was posted, with each thing that it asks, what it showed, which message it replaces and the request of a review that it serves; a reply was sent, with the idempotency key of its form, each answer, each comment and its anchors with their places                                                                                                            |
   | a unit, for delivery   | a reply or the notice of an assignment was delivered, with the session and the request that it answers; a reply was read, with the session whose command printed it; a reply was refused; the owner queued a reply again; the unit was bound to a session by a post, a `start`, the owner or a clear, or let go by its session for another unit                                                                                                                                                                               |
-  | a unit, for a run      | a run was started, with its stage and its checkout; a step was invoked, with the run and its stage, the step's name, the values that the run keeps after the step, the values that held for that call only, the documents as they stood, whether its text held the frame and, where the step changed them, every work item of the unit in landing order, each with its ticket and its status, and the status of the brief or of the lessons that the step earned (owner, 2026-12-22); a run ended, with the run and its stage |
+  | a unit, for a run      | a run was started, with its stage and its checkout; a step was invoked, with the run and its stage, the step's name, the values that the run keeps after the step, the values that held for that call only, the artifacts as they stood, whether its text held the frame and, where the step changed them, every work item of the unit in landing order, each with its ticket and its status, and the status of the brief or of the lessons that the step earned (owner, 2026-12-22); a run ended, with the run and its stage |
   | a unit, for work items | the owner set a status with `katai state set`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
   | the root log           | a repository was seen, or its remote changed; a session was seen, or the way to reach it or the folder it works in changed; a session was cleared into another one, compacted, or ended                                                                                                                                                                                                                                                                                                                                       |
 
@@ -421,21 +421,27 @@ forgotten at a restart is in the server's memory alone.
 
 ### The files
 
-- **What a session or a reader writes is a Markdown file.** The brief, the
+- **What a stage or a reader writes for a unit is an artifact.** An
+  artifact is a file of any kind, and most are Markdown. The brief, the
   plans, the review of each pull request, the candidate lessons, the
-  lessons, the tasks and answers of the readers and the messages that a
-  session posts for the owner lie in the unit's folder, with the readers'
-  files in `checks/`. A unit keeps every file, and no stage deletes one.
-- **The unit's folder is open to every stage** (owner, 2026-12-18). A
+  lessons and the tasks and answers of the readers are artifacts. They lie
+  in the folder `artifacts/` of the unit, with the readers' files in
+  `artifacts/checks/` (owner, 2026-12-22). A message that a session posted
+  is no artifact, and it lies in `messages/`. A unit keeps every artifact,
+  and no stage deletes one.
+- **An artifact has one path for the life of the unit.** Every stage reads
+  and changes it there, and an agent gives no version a name. Only katai
+  writes to `versions/`.
+- **The folder `artifacts/` is open to every stage** (owner, 2026-12-18). A
   stage has to write its required output, which the stages document gives
   as its "Output" ([stages.md](../stages.md)), and may write any other
-  file there. Every later stage may read every file and change every
-  document, also one that an earlier stage wrote. A posted message, a kept
-  version and the log are not changed. The program tracks every document
-  of the folder and no fixed list of names. The events say in which
-  stage a document changed. The event of each call of a step names every
-  document as it stood, so a document that differs between two such events
-  changed after the earlier call.
+  file there. Every later stage may read and change every artifact, also
+  one that an earlier stage wrote. A posted message, a kept version and the
+  log are not changed. The program tracks every file of the folder and has
+  no list of names.
+- **The event of a step says how every artifact stood, and not who changed
+  one.** The owner or a second session can edit an artifact between two
+  calls, and the program cannot tell who did (owner, 2026-12-22).
 - **A unit's folder is its number, for life.** It lies below the folder
   of its repository, as `<data>/repos/feed-518cce/work_units/0041/`, and it
   is made with the unit and never moved or renamed. There is no
@@ -449,17 +455,20 @@ forgotten at a restart is in the server's memory alone.
   works for good. The tools that the owner compared keep it the same way:
   each names what it stores by an id, and keeps the name as data inside.
 - **Every unit's folder has the same parts**: `events.jsonl`,
-  `messages/` with the documents and the replies, and `drafts/`. The
-  unit's documents lie beside them.
+  `messages/` with the documents and the replies, `drafts/`, `artifacts/`
+  and `versions/`. The file with the repository state of a run, which is
+  described below, is no artifact, because katai writes it, and it lies
+  outside `artifacts/`.
 - **A file that an event names is on the disk before the event.** The
   document of a message, the text of each of its embeds and the bytes of
   a figure are files beside each other, and the event of the post names
   them, each with its size and a digest of its bytes. The server has the
   system write each file and its folder to the disk before it appends the
-  event. An event names only files that it brings, which the server
-  writes for it (owner, 2026-12-13). A file that an event brings is
-  written only where nothing lies, so no event replaces the file of
-  another, or the log.
+  event. An event names the files that it brings, which the server writes
+  for it. The event of a step also names the kept copy of each artifact
+  that did not change, which an earlier event brought (owner, 2026-12-22).
+  A file that an event brings is written only where nothing lies, so no
+  event replaces the file of another, or the log.
   When the server reads a log, it looks whether each named file is there
   and compares neither its size nor its digest. A file that is gone is
   named with its event, and the event stands (owner, 2026-12-11). Before
@@ -520,24 +529,39 @@ forgotten at a restart is in the server's memory alone.
   leaves the folder where it is, so no unit loses its files, and the
   characters then no longer follow from the path. A folder that is no
   repository is kept in the same way, by its own path.
-- **Every version of a unit's files is kept as files.** Each call of a step
-  for a unit, and each post of a message of a stage, first copies each
-  document of the unit's folder that changed since its last kept copy
-  into `versions/<number>-<stage>-<step>/`, as in the first katai, so
-  that a later analysis and a reader can open a version by its path. The
-  log, the drafts, the messages and the versions themselves are not
-  copied: a message never changes after its post. The number is
-  one more than the highest folder that `versions/` holds, and a call
-  that finds nothing changed makes no folder. The event of the step or of
-  the post then names every document of the unit as it stood: for each,
-  the kept copy that holds it and its digest. So what a message showed is
-  read from its event, a document that was not there is not in the list,
-  and nothing is found by searching back through the folders
-  ([0008](0008-a-document-is-markdown-with-marked-parts.md)). What is
-  kept is each file as it stood at a step or at a post, and not what a
-  session wrote and wrote over in between. A folder of versions that no
-  event names, because the server ended in between, is left and counts
-  for nothing: the next call compares with what the last event named.
+- **Every version of a unit's artifacts is kept as files.** Before each
+  step that writes an event, and before each post of a message of a stage,
+  the server looks at every artifact of the unit. It keeps a copy of each
+  one that changed since the last event that named the artifacts, so
+  neither a session nor a list in the program has to name the file (owner,
+  2026-12-22).
+  - The copies of one artifact lie in one folder, as
+    `versions/<path of the artifact>/<id>.<extension>` (owner,
+    2026-12-22). The id is a UUID version 7 of a type of its own, so a
+    listing of the folder shows how the artifact changed over time. Each
+    copy gets a new id, so a copy that a crash left never blocks a retry.
+  - The server collects the versions first and then appends the event with
+    them. The append writes the new copies as it writes every file that an
+    event brings (owner, 2026-12-22).
+  - The event names a copy of every artifact in its list of files, each
+    with its digest, and the path of a copy says which artifact it is of.
+    So what a message showed is read from its event, an artifact that was
+    not there is not in the list, and nothing is found by searching back
+    through the log
+    ([0008](0008-a-document-is-markdown-with-marked-parts.md)).
+  - The server reads an artifact once, and takes its digest and its copy
+    from the same bytes. An artifact that is deleted while the server looks
+    is not in the list, because editors make files that live for a moment
+    (owner, 2026-12-22).
+  - A link in `artifacts/` has no version. An artifact that cannot be
+    read, or whose name a log cannot hold, such as one with a colon, fails
+    the call with its path.
+  - A text that was written over between two calls is not kept. The text
+    that a check reads is the exception, because the command that prepares
+    the check saves it (owner, 2026-12-22).
+  - A copy that no event names, because the server ended in between, is
+    left and counts for nothing. The next call compares with what the last
+    event named.
 - **What a command reads from git and GitHub is the repository state of a
   run**, kept as a file of the run from its first call, which the step's
   event names, and read
@@ -793,10 +817,6 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   kind's field could take the name of one that katai adds.
 - A line that names no unit, because its folder does. Rejected by the
   owner (2026-12-11), who wants an event to "describe itself, fully".
-- An event that can also name a file that already lies below the folder
-  of its log, which the log then reads for its size and its digest. This
-  record held it. Rejected by the owner (2026-12-13): no command needs it
-  yet.
 - A number for each message and each reply, counted from the names of
   their files, which this record held. Rejected by the owner
   (2026-12-11): "it means we need to keep track of some counter
@@ -845,6 +865,33 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   need a field.
 - A time beside each status in the list. Rejected by the session, because
   the log already has the time of each event, and the two could differ.
+- A folder of versions per step, `versions/<number>-<stage>-<step>/`, which
+  this record held. Rejected by the owner (2026-12-22), because it spreads
+  the history of one artifact over many folders.
+- The artifacts directly in the unit's folder, which this record held.
+  Rejected by the owner (2026-12-22), because katai would keep a list of
+  its own files to pass over, which the owner called fragile.
+- A fixed list of artifacts in the program. Rejected by the owner
+  (2026-12-22), who picked "katai finds what changed". A file outside the
+  list has no history.
+- A command by which a session posts each file. Rejected by the owner with
+  the same pick, although "only officially posted files" was the owner's
+  first direction. A file that a session forgets to post has no history.
+  What the owner gives up is a clear mark of what is official.
+- Git below the unit's folder. Rejected by the owner with the same pick.
+  Plain files give the same diffs, and katai would have to guard against
+  the user's git settings and stale locks.
+- An overlay filesystem. Rejected by the owner with the same pick, because
+  it is tied to one operating system.
+- A collection of the versions inside the write of the log, which would
+  keep two calls at one moment from copying one artifact twice. Rejected by
+  the owner (2026-12-22): "writing an event should only write an event, not
+  do anything else".
+- An error for a link in `artifacts/`, a rule for names that start with a
+  dot, and a report that names a missing copy once. Rejected by the owner
+  (2026-12-22), because each is more code than its case is worth.
+- A list of the artifacts as a field of the step's event. Rejected by the
+  owner (2026-12-22), because an event has one list of files.
 
 ## Consequences
 
@@ -853,7 +900,7 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   is not read. No release of katai wrote one, and nothing migrates it.
 - A log that names the key `katai` under `meta` does not read, which no
   user meets yet.
-- The folder of a unit holds its whole history: its documents, each
+- The folder of a unit holds its whole history: its artifacts, each
   version of them, the owner's replies as text, and the log of what
   happened. A person, a session and the retrospective read it with any tool.
 - The form of an event is read by more than the program. A session that
@@ -872,7 +919,7 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
 - A log that someone changes by hand can make its unit unreadable, and
   the server says which line. A wrong state is still repaired with
   `katai state set`, which appends an event, and not with an editor.
-- A lost log loses what happened in its unit, while the documents and
+- A lost log loses what happened in its unit, while the artifacts and
   the text of every answer stay in the folder. A backup of `<data>` holds
   everything.
 - One server at a time may write a data folder, which its lock keeps
@@ -906,10 +953,17 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   session that is cleared, it reads the times of the two ids.
 - A unit's folder that is moved by hand to another number cannot be
   read, because its lines name the unit.
-- An event cannot name a file that an earlier event brought. The event
-  of a step, which names the kept copy of a document that did not change
-  since an earlier step, is the evidence that brings back an event that
-  names a file that is already there.
+- The list of every artifact grows with the unit and stands in the event of
+  every step. A start that the owner finds slow brings back an event that
+  leaves the list out where nothing changed.
+- A copy that someone deletes by hand is reported at each start once per
+  event that names it, and no step makes it again.
+- Two calls of one unit at one moment may copy one artifact twice. Where
+  someone edits the artifact between the two and the later call is recorded
+  first, the last event names the older text. The next step names the newer
+  text again, and no text is lost.
+- A clock that steps back puts two copies of an artifact in the wrong order
+  in a listing.
 - The tests of the log run on real files in a temporary folder, and
   curated logs in the repository show the named cases, such as a log that
   was truncated in the middle of a line (owner, 2026-12-11). A write or a sync
@@ -937,7 +991,7 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   the next version, stay in the program for as long as a log may hold
   such an event, which is for good.
 - A unit that the owner or the program archived keeps its log, its
-  documents and what
+  artifacts and what
   is on its way to a session
   ([0011](0011-the-web-shows-what-waits-and-where-each-unit-stands.md)).
   Nothing removes a unit's folder.
