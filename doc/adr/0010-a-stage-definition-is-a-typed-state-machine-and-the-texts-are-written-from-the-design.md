@@ -50,7 +50,10 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   `stages/<stage>/tasks/<task>.md` and
   `stages/<stage>/refusals/<refusal>.md`. One more folder,
   `stages/shared/`, holds what the stages share, and its folder `errors/`
-  holds the texts of a wrong call that any stage gives a session.
+  holds the texts of a wrong call that any stage gives a session. The test
+  stage is no real stage, and its texts lie in `stages/test/` beside the
+  others, because it is part of the program and `katai serve` is to offer
+  it (owner, 2026-12-22).
 - **The texts are written for the steps of the stages document**
   ([stages.md](../stages.md)), and they are not the first katai's texts
   moved (owner, 2026-12-18). The design of the stages is, on this branch,
@@ -101,17 +104,28 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   build puts it into the binary (owner, 2026-12-08)
   ([0002](0002-the-program-is-written-in-rust.md)). A text may name a
   value, as `{{ work_item }}`, and may repeat a line for each entry of a
-  list, such as one line per pull request. A text holds no condition
-  (owner, 2026-12-08). Which case holds is decided in the stage's
-  definition, which names one template per case, as the first katai did:
-  its build's step on CI printed `where.md`, then one of `ci-skill.md`,
-  `ci-watch.md`, `ci-local.md` and `ci-unknown.md`, then `ci.md`.
+  list, such as one line per pull request. It may also hold a comment. A
+  text holds no condition (owner, 2026-12-08), and also no filter and no
+  call, because either can hide one. A text that needs a joined list or
+  another prepared value gets it from the code. Which case holds is decided
+  in the stage's definition, which names one template per case, as the
+  first katai did: its build's step on CI printed `where.md`, then one of
+  `ci-skill.md`, `ci-watch.md`, `ci-local.md` and `ci-unknown.md`, then
+  `ci.md`.
+- **Each template has a type in Rust that is written by hand** (owner,
+  2026-12-22), as `AskTemplate` for the step `ask` of the test stage. The
+  type names the file once, by its path from `stages/`, and has one field
+  per value. The code names a text only by this type, so no bare name is
+  looked up in two folders (owner, 2026-12-22).
 - **Every text that a stage gives a session is such a template**, a
   refusal included (owner, 2026-12-21). The code names the template and
-  gives its values, and never builds the sentence. Only a hard, unexpected
-  failure is a sentence that the code writes. Such a failure is a fault of
-  katai's own code that no session can mend, such as a defect of a stage's
-  definition. The step engine panics with the sentence of a defect (owner,
+  gives its values, and never builds the sentence. The step engine answers
+  with finished texts, because every value is known before a text is put
+  together. A template that cannot be filled in is a fault of katai's code
+  and stops the call as a defect does (owner, 2026-12-22). Only a hard,
+  unexpected failure is a sentence that the code writes. Such a failure is
+  a fault of katai's own code that no session can mend, such as a defect of
+  a stage's definition. The step engine panics with the sentence of a defect (owner,
   2026-12-21). The call then ends as a crash of katai: the session reads
   the sentence on standard error, and the exit code is not the 2 of a
   refused call. A defect is a bug of katai, so a crash is the right end,
@@ -121,28 +135,29 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   templates in `stages/shared/errors/` (owner, 2026-12-21). A stage's own
   refusal says that the stage cannot run for the unit. A wrong call gets
   one of two texts from `stages/shared/errors/`. A call that the run does
-  not offer gets a refusal, which names its template there. A call whose
+  not offer gets a refusal, whose template lies there. A call whose
   step or options do not parse gets an error of the call before any stage
   answers it. So does a call that lacks an option that it requires, such
   as a later stage's `start` without `--unit`, whose error tells the
-  session to pass the number that it was given (owner, 2026-12-22). A
-  refusal or an error carries the values with which its
-  text tells the session how to recover, such as the step that the run is
-  at and each call that the run offers (owner, 2026-12-21).
+  session to pass the number that it was given (owner, 2026-12-22). Each
+  of them tells the session how to recover (owner, 2026-12-21). A refusal
+  carries its finished text, which names the step that the run is at, and
+  the calls that the run offers. Those calls stand below the text and are
+  printed as the commands of a step are (owner, 2026-12-22).
 - **A stage's definition is a state machine, written in Rust**, one module
   per stage, in which a run moves from step to step by the transitions that
   each step offers (owner, 2026-12-17). The step engine is the code that
   reads a definition and answers a call of a step from it (owner,
   2026-12-17).
 - A stage's definition uses the words of a state machine (owner,
-  2026-12-17). A run has a run state. A step has templates, transitions and
-  a guard. What a stage read from the repository is its repository state.
+  2026-12-17). A run has a run state. A step has texts, transitions and a
+  guard. What a stage read from the repository is its repository state.
 - A stage declares its steps as one enum, and every step that a transition
   leads to is a value of that enum (owner, 2026-12-16).
 - A command line and the log name a step by its text, and the program turns
   that text into the step where the text enters the program.
 - A step has a name, a title, the options that a call of it accepts, the
-  function that gives its templates for a run, its transitions, and a
+  function that gives its texts for a run, its transitions, and a
   guard, which makes a run skip the step where it fails.
 - **A call of a stage names `start`, the step that the run is at, or a
   step that a transition of that step leads to**, and the program refuses
@@ -153,11 +168,10 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   call of them apart by the values that each command shows, and answers
   which transition the call took. Two such transitions that one call can
   match are a defect of the stage's definition (owner, 2026-12-21). Any
-  other call is answered with a refusal, whose template names the step
-  that the run is at and each call that the run offers (owner, 2026-12-21). A
-  call of the codebase analysis is answered from its step's definition
-  alone, because the analysis keeps
-  no run (owner, 2026-12-20). A call of the step that the run is at prints
+  other call is answered with a refusal, whose text names the step that
+  the run is at, and with each call that the run offers (owner,
+  2026-12-21). A call of the codebase analysis is answered from its step's
+  definition alone, because the analysis keeps no run (owner, 2026-12-20). A call of the step that the run is at prints
   its text again and writes no event
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
   so a command whose answer was lost can be run again. The owner kept that
@@ -180,11 +194,11 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   the unit, its files, its events and a review that waits.
 - **Every call whose step and options parse answers with a step or a
   refusal** (owner, 2026-12-21). A refusal tells the session why the stage
-  says no to the call, and it names the template that gives that reason.
-  A call that does not parse gets an error of the call, as the bullet on
-  the texts of a wrong call says. Where the stage cannot run for the unit, `start` answers with a
-  refusal of the stage, whose template gives the reason and the stage that
-  the unit waits for. A refusal is no step.
+  says no to the call. A call that does not parse gets an error of the
+  call, as the bullet on the texts of a wrong call says. Where the stage
+  cannot run for the unit, `start` answers with a refusal of the stage,
+  whose text gives the reason and the stage that the unit waits for. A
+  refusal is no step.
 - **A `start` for a unit whose run of the stage is not finished picks that
   run up and begins no new one.** It writes no event that starts a run, so
   the run keeps its id and its events. It drops only the recorded run
@@ -218,13 +232,13 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   (owner, 2026-12-16). No step searches a text for a value of the run
   state.
 - **The build of the binary checks every text.** A text that names a value
-  which its step does not give, and a template that a stage's definition names and
-  that has no file, stop the build, where the first katai found both by a
-  test. A test still prints every step of every stage in each context, as
-  the first katai's tests did. A context is what a step is printed for: the
+  which its template's type lacks, and a type that names a file which does
+  not exist, stop the build, where the first katai found both by a test. A
+  test still prints every step of every stage in each context, as the first
+  katai's tests did. A context is what a step is printed for: the
   repository state, the run state and the capabilities of the calling
-  session. A change of a text then shows as a change of what a session reads.
-  A test refuses a text that holds a condition.
+  session. A change of a text then shows as a change of what a session
+  reads. A test refuses a template that holds a condition.
 - **A step differs per agent by its templates.** A template can ask for a
   capability of the calling session
   ([0003](0003-katai-serves-two-agents-and-adapts-to-each.md)), as it can
@@ -329,6 +343,17 @@ this for review", as the bullet on parity says.
 - No template engine, and a function of katai's own that fills `{{name}}`.
   Rejected by the owner, who asked for the engine of the web. What it would
   have kept: a text that can be tried without a build.
+- One list of values per step, from which a macro of katai's own makes the
+  types of all its texts. Rejected by the owner (owner, 2026-12-22), who
+  picked a type per text: the compiler's warning about a value that no text
+  uses would have to be switched off.
+- A test of katai's own that a missing file or a missing value stops the
+  build. Rejected by the owner (owner, 2026-12-22): it would test the
+  template engine and the compiler, and katai itself does not compile with
+  such a mistake.
+- The calls that the run offers as a loop inside the text of a refusal.
+  Rejected by the owner (owner, 2026-12-22): one function prints the
+  commands below a step and below a refusal.
 - A stage's definition as data, such as a TOML file per stage. Rejected by
   the session that wrote this record: the templates of a step are chosen by conditions, which are code, and the
   types of the run state and of the repository state would be lost.
@@ -517,12 +542,15 @@ The templates, the files and the statuses:
 - A change to a text needs a build to be seen, also while katai itself is
   worked on, because the template engine reads a text when the program is
   compiled.
-- The template engine gives each template a type in Rust that names its
-  values. How the many template files get their types without a type
-  written by hand for each is decided by the work item that builds the
-  steps.
+- A type per template costs about five lines of Rust for each text.
 - The template engine itself allows a condition in a template. Only the
   test above keeps one out of a step text.
+- No test sees three mistakes in the few lines of a template's type, and
+  they are left to the review of a change: a stage that builds a text in
+  the code or writes it into the type in place of a file, two types that
+  each name the other's file, and a loop over a value that may be missing.
+  Such a loop prints its line only where the value is there, so it is a
+  condition.
 - The run's state, a call's options and a transition's values have one
   type, so a function that takes two of them, such as the one that returns
   the run state that a call sees, tells them apart only by the names of its
@@ -544,18 +572,21 @@ The templates, the files and the statuses:
   option that its target does not accept, are sentences that the code
   writes until the work item that prints a step through its templates
   lands.
-- The refusal at `start` names its template and carries no values until
-  the pipeline lands, so until then its template cannot name the stage
-  that the unit waits for.
-- A refusal shows nothing to the session until the work items that put
-  the templates into the binary and print a step land.
+- The text of the refusal at `start` has no values until the pipeline
+  lands, so until then it cannot name the stage that the unit waits for.
+- A refusal shows nothing to the session until the work item that prints a
+  step lands.
 - A session reads two forms of error text: the template of a stage, and
   the line of a command that failed.
 - The value per work item is keyed by the slug of a work item. A stage that
   needs another key for such values changes the type.
 - The program still trusts the session on how a step ended.
 - The compiler does not prove that a value of the run state is present at
-  a step, so each read of a value handles the case of a missing one.
+  a step, so each read of a value handles the case of a missing one. A text
+  that names a value which its step requires panics without it (owner,
+  2026-12-22). A checked call of the step always has the value, so only a
+  fault of katai's code gets there, such as a caller that asks for the
+  content of the run's step with the state of a new `start`.
 - A `start` that picks an unfinished run up drops the recorded run state.
   The seed keeps its candidates and the owner's answers in the run state
   until it writes the brief, so a seed that is picked up after a cleared
