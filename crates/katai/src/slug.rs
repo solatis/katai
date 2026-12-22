@@ -24,7 +24,7 @@ impl fmt::Display for NotASlug {
     }
 }
 
-/// A slug: a text of one or more lowercase ASCII letters, digits and
+/// A slug is a text of one or more lowercase ASCII letters, digits and
 /// hyphens, as `retry-backoff`. A work item is one piece of work with its
 /// own branch and pull request, and its slug names it in its unit. A stage
 /// may also keep another name of this form in a slug, such as the name of
