@@ -485,9 +485,8 @@ pub enum RecordedValueError {
         text: String,
     },
     /// The key of this name has one scope, and the value was recorded
-    /// among the values of the other. `scope` is the one it was recorded
-    /// in. A build that changed the key's scope after the value was
-    /// recorded gives this error.
+    /// among the values of the other. A build that changed the key's scope
+    /// after the value was recorded gives this error.
     WrongScope {
         stage: &'static str,
         name: &'static str,
