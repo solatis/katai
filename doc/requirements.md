@@ -69,6 +69,6 @@ branch:
 
 | #   | Requirement                                                                                                          | Record                                                                                                    |
 | --- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 29  | A unit keeps every file, and each version of a file that stood at a step.                                            | [0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)                    |
+| 29  | A unit keeps every artifact, and each version of an artifact that stood at a step or at a post of a stage.           | [0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)                    |
 | 30  | No stage text names a coding agent, and no text exists per agent.                                                    | [0010](adr/0010-a-stage-definition-is-a-typed-state-machine-and-the-texts-are-written-from-the-design.md) |
 | 31  | The installer lists the settings that an agent still needs and asks once, and an uninstall takes back what it wrote. | [0012](adr/0012-katai-installs-itself-into-each-agent-from-its-binary.md)                                 |
