@@ -66,8 +66,8 @@ impl WorkUnit {
     pub fn unfinished_run(&self, stage: &str) -> Option<&Run> {
         // The search runs from the end. Where several runs of the stage
         // have not ended, the one that started last is the run. The fold
-        // keeps every run that the log starts, and refusing a second run
-        // of a stage belongs to the command that starts a run (ADR-5).
+        // keeps every run that the log starts. The `start` of a stage
+        // picks an unfinished run up and starts no second one (ADR-5).
         self.runs
             .iter()
             .rev()
@@ -172,14 +172,13 @@ impl Folds for WorkUnitLog {
                     runs: Vec::new(),
                 }));
             }
-            // The id of this event names the run, and the run joins the end
-            // of the unit's runs, also where a run of its stage has not
-            // ended. A run that starts before any event started the unit
-            // is dropped, because the state has no unit that could hold
-            // it. The event of the unit's start is the first that a unit's
-            // log gets, so only a log without that event has such a run.
             Event::RunStarted(r) => {
+                // The event of the unit's start is the first that a unit's
+                // log gets. In a log without it, the state has no unit
+                // that could hold the run, and the run is dropped.
                 if let Some(u) = &mut s {
+                    // The id of this event names the run. The run joins
+                    // the end also where a run of its stage has not ended.
                     u.runs.push(Run {
                         id: e.id,
                         stage: r.stage.clone(),
@@ -189,13 +188,13 @@ impl Folds for WorkUnitLog {
                     });
                 }
             }
-            // The run is at this step from now on, and the event replaces
-            // the one that the run held, also where the run has ended. An
-            // event whose run the unit does not have changes nothing. The
-            // fold only applies, and the check that refuses an event
-            // belongs to the command that writes it (ADR-5).
             Event::StepInvoked(i) => {
+                // An event whose run the unit does not have changes
+                // nothing, because the check that refuses an event belongs
+                // to the command that writes it (ADR-5).
                 if let Some(r) = s.as_mut().and_then(|u| run_mut(u, i.run)) {
+                    // The run is at this step from now on, also where the
+                    // run has ended.
                     r.current_step = Some(i.clone());
                 }
             }
