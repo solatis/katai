@@ -53,8 +53,9 @@ impl Error for ArtifactError {
 }
 
 /// Returns how an event of the time `at` names the artifact at `path`,
-/// which holds `bytes`: by its latest copy `latest` where that copy has the
-/// same bytes, and else by a new copy.
+/// which holds `bytes`. It names the latest copy `latest` where that copy
+/// was made from the same bytes, and else a new copy. Whether the latest
+/// copy still lies on the disk is not checked.
 fn choose_artifact_version(
     latest: Option<&FileRef>,
     path: &ArtifactPath,

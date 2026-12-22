@@ -426,8 +426,8 @@ fn write_file(folder: &Path, file_path: FilePath, bytes: &[u8]) -> Result<FileRe
     make_folder(folder_of(&path)).map_err(LogError::Folders)?;
     // A file is refused where its path holds anything, so that it replaces
     // neither the log nor the file of an earlier event, which never changes.
-    // Only the server writes a unit's folder, so nothing appears there
-    // between the look and the write.
+    // Only the server writes the folders of the files that an event brings,
+    // so nothing appears at the path between the look and the write.
     // The look does not follow a link, because the write would replace a
     // link at the path by a file.
     // A look that fails counts as a free path, and the write then says

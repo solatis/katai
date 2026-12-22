@@ -820,7 +820,9 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FoldersError> {
 /// `None` where no file is there. Fails with `Unreadable`.
 pub fn read_from(path: &Path, offset: u64) -> Result<Option<Vec<u8>>, FoldersError> {
     // A read takes no lock. `write_atomic` replaces a file by a rename, so a
-    // reader sees the old file or the new one (ADR-5). A log grows at its
+    // reader of a file that katai wrote sees the old file or the new one
+    // (ADR-5). A session writes an artifact with its own tools, so a read
+    // during that write can see a part of the text. A log grows at its
     // end, and its reader stops before a line without its line feed. In the
     // server each log has a writer task, which writes and truncates it, and
     // a projection task, which reads its lines and applies each to the

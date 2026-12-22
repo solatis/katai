@@ -99,9 +99,10 @@ impl EventId {
     }
 }
 
-/// The id of a kept copy of an artifact: a UUID version 7, so that the
-/// names of an artifact's copies sort by the time of their events. Only the
-/// path of the copy holds it.
+/// The id of a kept copy of an artifact. It is a UUID version 7, so that the
+/// names of an artifact's copies sort by the time of their events. Which of
+/// two copies of one millisecond sorts first says nothing. Only the path of
+/// the copy holds the id.
 #[derive(Clone, Copy, Debug)]
 pub struct ArtifactVersionId(Uuid);
 
@@ -292,7 +293,8 @@ impl ArtifactPath {
 impl FilePath {
     /// Returns the artifact that the file at this path is a copy of, as
     /// `checks/a.md` for `versions/checks/a.md/<id>.md`, or `None` for a
-    /// path that `version_path` does not give, as `messages/a.md`.
+    /// path that lies in no folder of copies, as `messages/a.md`. The name of
+    /// the copy is not checked.
     fn versioned_artifact(&self) -> Option<ArtifactPath> {
         let (artifact, _) = self
             .0

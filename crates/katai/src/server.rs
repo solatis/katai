@@ -393,7 +393,8 @@ fn damaged_warning(u: &WorkUnitKey, e: &LogError) -> String {
 /// `data_folder` found and that the user should know, from its report `r`
 /// and its damaged units: each log end that it truncated, each file that
 /// an event names and that is gone, each damaged unit and each unit's
-/// folder whose log starts no unit.
+/// folder whose log starts no unit. A file that is gone has one line for
+/// each event that names it.
 fn warnings_of(data_folder: &Path, l: &LoadedLogs, r: &StartReport) -> Vec<String> {
     let truncations = r.truncations.iter().map(format_truncation_warning);
     let missing = r.missing.iter().map(missing_warning);
