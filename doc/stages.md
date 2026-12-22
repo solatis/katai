@@ -106,19 +106,22 @@ of the unit that `--unit` names, its files and its events:
 
 ## The contract of each stage
 
-In the tables, "reads" and "writes" name files of the unit's folder,
-statuses, settings, and git or GitHub. The program writes every status,
+In the tables, "reads" and "writes" name artifacts, statuses, settings, and
+git or GitHub. An artifact is a file that a stage writes for the unit. It
+lies in the folder `artifacts/` of the unit, at one path in every stage,
+and an agent writes to no other folder of the unit. The program writes every status,
 when the step that earns it is called. No session writes one. What else
 each call of a step does is in `architecture.md`, "One step, from the call
 to the print". The tables do not repeat that.
 
-The unit's folder is open to every stage. Each stage has to write its
+The folder `artifacts/` is open to every stage. Each stage has to write its
 required output, which is its "Output" below. Beyond that a stage may
 write any other file into the folder, and every later stage may read and
-change every file there, also one that an earlier stage wrote. The program
-keeps each version, and the event of the step call says which stage
-changed it. So the "reads" and "writes" of the tables are what a step
-needs, and they forbid nothing.
+change every artifact, also one that an earlier stage wrote. The program
+keeps each version that stood at a step, and the event of the step says how
+every artifact stood. So the "reads" and "writes" of the tables are what a
+step needs, and they forbid nothing. A step refuses to go on where an
+artifact that it requires is missing (owner, 2026-12-22).
 
 The frame of a stage is printed once per run. It has two parts: one that
 every stage shares, written once, and one that only that stage has.
@@ -252,8 +255,8 @@ request, in the same order.
 - Output: `lessons.md` with the status `recorded`. The owner does not
   review it.
 - Handover: to `merge`.
-- The stage changes no rule. A chosen lesson waits in the unit's folder
-  for a later session that improves the rules.
+- The stage changes no rule. A chosen lesson waits in `lessons.md` in the
+  folder `artifacts/` for a later session that improves the rules.
 - Until the stages ask on the web, the unit holds no remark, and
   the session gives the reader of `collect` the owner's remarks from where
   it showed the reviews.

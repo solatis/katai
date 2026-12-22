@@ -312,6 +312,10 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   subagent's role, which is `katai models set` and writes a key of the
   settings file
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
+  The command that prepares a check also saves the exact text that the
+  check reads, beside the check's task, because a session can change a plan
+  between two checks of one step (owner, 2026-12-22). The work item that
+  builds the command names it.
 - **The rule files of the standards stay files that a session opens.** The
   installer writes them into each agent as a skill, as before, and a step
   names the rule files it reads by their paths.
