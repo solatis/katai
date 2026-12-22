@@ -56,9 +56,9 @@ fn shown_step() -> impl Strategy<Value = Slug> {
         .prop_map(|n| Slug::parse(n).expect("a step's name is a slug"))
 }
 
-/// Returns the values `draws` as the values per work item of the first work
-/// items of `work_items`, one each, and leaves out each work item whose draw
-/// is `None`.
+/// Returns a value per work item that pairs each work item of `work_items`
+/// with the draw at its position. A work item whose draw is `None` gets no
+/// value, and a draw beyond the last work item is dropped.
 fn per_work_item<T: Token>(work_items: &[Slug], draws: &[Option<T>]) -> PerWorkItem<T> {
     work_items
         .iter()
@@ -512,6 +512,8 @@ fn the_step_engine_answers_each_shape() {
             Query::Content(TestStep::List),
             list_content(vec![to_first()]),
         ),
+        // The changes and the remarks lead to one step with one work item,
+        // and `approved` tells them apart, so `content` finds no conflict.
         (
             "the next work item without a choice leads to Ask, although the current work item has one",
             repo_state(&["a", "b"], None),
@@ -645,7 +647,9 @@ fn the_step_engine_answers_each_shape() {
 
 /// Returns the call that a session sends for command `c`: each option that
 /// the command filled with its text, and each option that the agent fills
-/// with the first of its words, or with `start_at` where it has none.
+/// with the first of its words, or with `start_at` where it has none. The
+/// only such option in the test stage is `start-at`, which takes the slug of
+/// a work item, so a drawn slug is a valid text for it.
 fn call_of(c: &NextCommand<TestStage>, start_at: &Slug) -> RunState {
     let options: Vec<(String, String)> = c
         .options
@@ -671,20 +675,27 @@ proptest! {
         work_items in proptest::collection::vec(slug(), 1..4),
         current in any::<proptest::sample::Index>(),
         start_at in slug(),
+        // Each draw list is longer than the longest list of work items, so
+        // that every work item can get a draw, and `per_work_item` drops
+        // the surplus.
         choices in proptest::collection::vec(proptest::option::of(choice()), 4),
         shown in proptest::collection::vec(proptest::option::of(shown_step()), 4),
         named in step(),
     ) {
         // The test asks for the content of a drawn step, sends each offered
-        // command back as a call, and then calls a drawn step.
+        // command back as a call, and then calls a drawn step. The drawn
+        // choices decide whether the next work item skips `Ask`, and the
+        // drawn shown steps decide whether the changes lead to `Preview` or
+        // `Show`, so the commands that the run offers vary.
         //
         // 1. We build a call from each command and answer it with the run
         //    at the step. Each takes its own transition, since no two
         //    commands to one step match one call.
-        // 2. We call `start` with no option, which no command of the test
-        //    stage matches, since "the owner picked the work item to start
-        //    at" requires `start-at`, and the drawn work items give the
-        //    initial step `List`.
+        // 2. We call `start` with no option. No command of the test stage
+        //    matches it, since "the owner picked the work item to start at"
+        //    requires `start-at`, so the call is a first call. It answers
+        //    `List`, the initial step for the drawn work items, which are
+        //    never empty.
         // 3. We call the drawn step with no option. Each command of the test
         //    stage fills the work item, so the call matches none. The run's
         //    own step is answered again by way of `Repeat`, and any other
@@ -704,6 +715,8 @@ proptest! {
         for c in &next {
             let step = match c.target {
                 Target::Step(s) => s,
+                // The initial step of the test stage for non-empty work
+                // items.
                 Target::Start => TestStep::List,
             };
             prop_assert_eq!(
@@ -743,20 +756,41 @@ proptest! {
 /// One case of `calls_are_held_against_the_run_step`: its name, the step
 /// that the run is at with the commands that it offers, the step that the
 /// call names with its options, and the answer, where a refusal is the name
-/// of its template.
+/// of its template with its variables.
 type HeldCase = (
     &'static str,
     TestStep,
     Vec<NextCommand<TestStage>>,
     TestStep,
     Vec<(String, String)>,
-    Result<Answer<TestStage>, &'static str>,
+    Result<Answer<TestStage>, (&'static str, BTreeMap<&'static str, String>)>,
 );
 
-// The cases that the property above rarely builds or does not assert. The
-// test stage has no transition of a step to itself and no option that a
-// command leaves to the agent as optional, so those rows pass `answer_call`
-// a command that the test builds.
+/// Returns the refusal of a call of `target` with the options `call`, where
+/// the run is at `current_step`, as the template and the variables of
+/// `HeldCase`.
+fn refused(
+    current_step: &str,
+    target: &str,
+    call: &str,
+) -> Result<Answer<TestStage>, (&'static str, BTreeMap<&'static str, String>)> {
+    Err((
+        "errors/call-not-offered",
+        BTreeMap::from([
+            ("stage", "test".to_owned()),
+            ("current_step", current_step.to_owned()),
+            ("target", target.to_owned()),
+            ("call", call.to_owned()),
+        ]),
+    ))
+}
+
+// The cases of calls that the property above never sends, since it sends
+// each offered command's own call and calls with no option. The first two
+// rows send options that match no command of the step's content. The test
+// stage has no transition of a step to itself and no option that a command
+// leaves to the agent as optional, so the other rows pass `answer_call` a
+// command that the test builds.
 #[test]
 fn calls_are_held_against_the_run_step() {
     let repo = repo_state(&["a", "b"], None);
@@ -767,7 +801,6 @@ fn calls_are_held_against_the_run_step() {
         state: &state,
         capabilities: &none,
     };
-    let refused = || Err("errors/call-not-offered");
     let review_again = vec![command(
         "review again",
         Target::Step(TestStep::Reply),
@@ -800,7 +833,7 @@ fn calls_are_held_against_the_run_step() {
             content(TestStep::Reply, &cx).next,
             TestStep::Show,
             call(&[("work-item", "b")]),
-            refused(),
+            refused("reply", "show", "--work-item b"),
         ),
         (
             "a call that leaves out the answer that the command requires",
@@ -808,7 +841,7 @@ fn calls_are_held_against_the_run_step() {
             content(TestStep::Ask, &cx).next,
             TestStep::Work,
             call(&[("work-item", "a")]),
-            refused(),
+            refused("ask", "work", "--work-item a"),
         ),
         (
             "a transition of the run's step to itself wins over a repeat",
@@ -837,8 +870,9 @@ fn calls_are_held_against_the_run_step() {
             call(&[("work-item", "a"), ("approved", "b")]),
             transition(TestStep::Show, "show with a note"),
         ),
-        // A rule that requires an optional option, or compares its text,
-        // fails this case and the one above.
+        // A rule that requires the optional option fails the case below,
+        // where it is left out, and a rule that compares its text fails the
+        // case above, where the text is not the command's.
         (
             "an option that the command leaves to the agent as optional, left out",
             TestStep::Reply,
@@ -856,12 +890,13 @@ fn calls_are_held_against_the_run_step() {
             next: &offered,
         };
         let actual = answer_call(Some(current_step), Target::Step(target), &sent, &cx)
-            .map_err(|r| r.template);
+            .map_err(|r| (r.template, r.variables));
         assert_eq!(actual, expected, "{name}");
     }
 }
 
-// A stage whose definition has a defect in each step that leads somewhere
+// A stage whose definition has a defect in each step that leads somewhere,
+// except two steps whose transitions a value tells apart
 
 /// The steps of `BrokenStage`. Each step whose name starts with `To` leads
 /// somewhere and holds one defect, except `ToToldApart` and
@@ -890,7 +925,8 @@ enum BrokenStep {
 }
 
 /// A stage whose definition holds a defect in each step that leads
-/// somewhere, and whose repository state is the initial step of a run.
+/// somewhere, except `ToToldApart` and `ToToldApartReversed`, which pin that
+/// no defect is found. Its repository state is the initial step of a run.
 struct BrokenStage;
 
 const WORD: StateKey<String> = StateKey::for_run("word");
@@ -1134,6 +1170,9 @@ impl Stage for BrokenStage {
             BrokenStep::ToToldApart => to_told_apart_definition(),
             BrokenStep::ToToldApartReversed => to_told_apart_reversed_definition(),
             BrokenStep::Accepting => broken_definition("accepting", None, &[], None),
+            // The transitions that show `word` lead here, and a target that
+            // accepts no option would make the mixed and told-apart cases
+            // find `OptionNotAccepted` in place of the case's own outcome.
             BrokenStep::TakesWord => StepDefinition {
                 params: WORD_PARAMS,
                 ..broken_definition("takes-word", None, &[], None)
@@ -1281,7 +1320,10 @@ fn stage_defects_panic() {
             Some(BrokenStep::ToToldApart),
             None,
         ),
-        // A check of one direction alone fails one of the two cases.
+        // The two orders put the transition that fills `word` first and
+        // second, so a check that depends on the order of the two commands
+        // fails one of these cases. Each case expects the labels of both
+        // commands in `content`.
         (
             "the same two transitions in the other order",
             BrokenStep::ToGated,
@@ -1298,23 +1340,28 @@ fn stage_defects_panic() {
             capabilities: &none,
         };
         // The closure only reads the context, which a panic leaves as it was.
-        // The case expects a panic, so it never reads what a call returns.
+        // It returns the labels of the commands that `content` answers,
+        // which only a case that expects no defect reads. A case that
+        // expects a defect never reads what a call returns.
         let outcome = catch_unwind(AssertUnwindSafe(|| match step {
             None => {
                 let _ = answer_call(None, Target::Start, &RunState::default(), &cx);
+                Vec::new()
             }
-            Some(s) => {
-                let _ = content(s, &cx);
-            }
+            Some(s) => content(s, &cx)
+                .next
+                .iter()
+                .map(|c| c.label)
+                .collect::<Vec<_>>(),
         }));
         match (outcome, expected) {
-            (Ok(()), None) => {}
+            (Ok(labels), None) => assert_eq!(labels, ["go", "go too"], "{name}"),
             (Err(panic), Some(defect)) => assert_eq!(
                 panic.downcast_ref::<String>(),
                 Some(&defect.to_string()),
                 "{name}"
             ),
-            (Ok(()), Some(_)) => panic!("{name}: expected a panic"),
+            (Ok(_), Some(_)) => panic!("{name}: expected a panic"),
             (Err(panic), None) => panic!(
                 "{name}: expected no panic, got {:?}",
                 panic.downcast_ref::<String>()
