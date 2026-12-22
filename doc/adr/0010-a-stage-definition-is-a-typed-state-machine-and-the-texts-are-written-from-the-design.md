@@ -124,8 +124,8 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   gives its values, and never builds the sentence. The step engine answers
   with finished texts, because a step's values come from the repository
   state and the run state, which are both read before the text is put
-  together. The compiler checks that the template and its type have the same
-  values. It cannot see that a run state lacks a value or that a value
+  together. The compiler checks that the template's type has each value that
+  the template names. It cannot see that a run state lacks a value or that a value
   fails to print. A template that cannot be filled in for such a reason is a
   fault of katai's code and stops the call as a defect does (owner,
   2026-12-22). Only a hard,
@@ -596,8 +596,9 @@ The templates, the files and the statuses:
   value is missing (owner, 2026-12-22). A checked call of the step always
   has the value, so only a fault of katai's code gets there. An example is
   code that asks for the text of the step that a run is at, and passes the
-  run state of a new call of `start`. That state holds only the options of
-  `start`, and not the work item that the run kept.
+  run state of a new call of `start`. That state holds the options of
+  `start` and what the stage derives from them, and it can lack the work
+  item that the run kept.
 - A `start` that picks an unfinished run up drops the recorded run state.
   The seed keeps its candidates and the owner's answers in the run state
   until it writes the brief, so a seed that is picked up after a cleared
