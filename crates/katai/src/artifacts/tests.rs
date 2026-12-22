@@ -39,8 +39,8 @@ fn collection_error(work_unit_folder: &Path) -> ArtifactErrorKind {
 
 #[test]
 fn an_artifact_that_cannot_be_kept_fails_with_its_path_on_disk() {
-    // The test draws nothing, because each error has one cause, and a row
-    // is that cause. A row holds its name, the path of the one artifact of its unit,
+    // The test draws nothing, because each row is one named cause of an
+    // error. A row holds its name, the path of the one artifact of its unit,
     // whether the artifact loses its permissions, and the expected case.
     type Row = (
         &'static str,
