@@ -1,14 +1,14 @@
 // Temporary: some modules below have items that no command uses yet, such
-// as the functions that append an event, change a settings key, claim a
-// unit, resolve a checkout, read the calling session or ask the step
-// engine, and the capabilities of a session. Each such module carries a pair
+// as the functions that change a settings key, resolve a checkout, read
+// the calling session or ask the step engine, and the capabilities of a
+// session. Each such module carries a pair
 // of attributes that allows its dead code. The functions of the running
 // logs that append an event of the root log or start a unit, and the write
 // that follows a check of the state, carry an attribute of their own that
 // expects dead code outside the tests, in `src/running.rs` and
 // `src/running/messages.rs`. Once the commands use the
 // rest of a module or item, its `expect` finds no dead code and warns,
-// clippy's `-D warnings` fails the build, and the pair goes.
+// clippy's `-D warnings` fails the build, and its attributes go.
 #[cfg_attr(
     not(test),
     expect(
@@ -111,7 +111,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Runs the server in the foreground, until the user stops it, or until
-    /// a task of a log panics.
+    /// a task of the running logs panics.
     Serve,
     /// Prints the server that this katai reaches: the address where it
     /// reached it, its katai version, the API prefix that the command spoke
@@ -167,7 +167,7 @@ fn status(given: GivenPaths) -> Result<(), Box<dyn Error>> {
 
 /// Runs `katai serve` with the folders that `given` names: starts the
 /// server, prints what its start found and its address, and serves until
-/// Ctrl-C or until a task of a log panics, and prints what the tasks of the
+/// Ctrl-C or until a task of the running logs panics, and prints what the tasks of the
 /// logs left. Fails with the error of the first step that fails.
 fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     // We find katai's paths, start the server and then run it on a runtime
@@ -179,8 +179,8 @@ fn serve(given: GivenPaths) -> Result<(), Box<dyn Error>> {
     //    after `start` wrote `server.json`, so the record already exists
     //    when the user sees the line. A failed write of the address, as on
     //    a closed pipe, fails the command.
-    // 3. We serve on a runtime of tokio until Ctrl-C or a panic of a log's
-    //    task, and print a line for each warning of the run on stderr
+    // 3. We serve on a runtime of tokio until Ctrl-C or a panic of a task
+    //    of the running logs, and print a line for each warning of the run on stderr
     //    before its outcome. Only this step builds the runtime, so that the
     //    start does its file work without one. A `kill` or a closed console
     //    ends the process without this stop. The system then gives the lock
