@@ -30,8 +30,8 @@ type Failed<L> = Box<(WriterLog<L>, LogError)>;
 /// Ensures that `file`, the writer's state of the log `log` at `path`, is
 /// an open log, and returns the open log. An open log is returned as it is.
 /// A pending truncation truncates the log at `synced` and opens it. Fails as
-/// `open_log` does where the truncation failed, and the truncation then
-/// stays pending.
+/// `open_log` does where the truncation or the open after it failed, and
+/// the truncation then stays pending.
 async fn ensure_open<L: Folds>(
     path: &Path,
     log: &L,
@@ -89,8 +89,8 @@ async fn wait_for_projection(
 /// Runs `write` on the open log `open` of `log` at `path`. Where the write
 /// fails, truncates the log to `synced`, the offset that was last synced,
 /// and returns the writer's log for the next message with the write's
-/// error: the log open again, or `TruncatePending` where the truncation
-/// failed too.
+/// error. That log is open again, or it is `TruncatePending` where the
+/// truncation or the open after it failed too.
 fn write_or_truncate<L: Folds>(
     write: WriteFn<L>,
     open: OpenLog<L>,
