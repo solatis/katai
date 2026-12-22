@@ -360,8 +360,8 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
 /// warning only prints the path, so no file lies there.
 const WARNED_LOG: &str = "/data/repos/feed-518cce/work_units/0001/events.jsonl";
 
-/// Returns the warning that a writer leaves where the truncation of the log
-/// at `WARNED_LOG` failed at the stop, after the synced offset 42.
+/// Returns the warning that a writer leaves where it could not open the log
+/// at `WARNED_LOG` again at the stop, at the synced offset 42.
 fn a_truncate_failed() -> TruncateFailed {
     let path = PathBuf::from(WARNED_LOG);
     TruncateFailed {
