@@ -122,9 +122,11 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
 - **Every text that a stage gives a session is such a template**, a
   refusal included (owner, 2026-12-21). The code names the template and
   gives its values, and never builds the sentence. The step engine answers
-  with finished texts, because every value is known before a text is put
-  together. The build cannot see a value that fails to print or that the
-  run lacks. A template that cannot be filled in for such a reason is a
+  with finished texts, because a step's values come from the repository
+  state and the run state, which are both read before the text is put
+  together. The compiler checks that the template and its type have the same
+  values. It cannot see that a run state lacks a value or that a value
+  fails to print. A template that cannot be filled in for such a reason is a
   fault of katai's code and stops the call as a defect does (owner,
   2026-12-22). Only a hard,
   unexpected failure is a sentence that the code writes. Such a failure is
