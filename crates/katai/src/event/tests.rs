@@ -649,7 +649,7 @@ fn lines_whose_kind_does_not_read() -> Vec<UnreadableLine> {
 
 #[test]
 fn from_line_names_why_a_line_cannot_be_read() {
-    // Each row but the first changes one thing of a line that reads, so
+    // Each row but the first is a changed copy of a line that reads, so
     // the two lines have to read as they are.
     read_line(ROOT_LINE.as_bytes(), &root()).unwrap();
     read_line(WORK_UNIT_LINE.as_bytes(), &work_unit(41)).unwrap();
