@@ -1048,9 +1048,10 @@ pub fn content<S: Stage>(s: S::Step, cx: &Context<S>) -> StepContent<S> {
 
 /// Returns the run state that a call of target `t` sees. For a step it is
 /// the `recorded` run state, which is what the run kept after its last step,
-/// with the state of `call` laid over it. For `start`, which starts a new
-/// run, it is the state of `call` alone. The stage then adds what it derives
-/// from that state and from `repo`. After the step,
+/// with the state of `call` laid over it. For `start`, which begins a run or
+/// picks one up, it is the state of `call` alone. The stage then adds what it
+/// derives from that state and from `repo`, which at a `start` that picks a
+/// run up is what the unit's files hold now. After the step,
 /// `RunState::after_step` gives what the run keeps.
 pub fn call_state<S: Stage>(
     t: Target<S>,
@@ -1059,9 +1060,9 @@ pub fn call_state<S: Stage>(
     call: RunState,
 ) -> RunState {
     let seen = match t {
-        // The recorded state is dropped, so that a stale work item or the
-        // choices of an earlier run cannot steer the initial step of the new
-        // run and its skips.
+        // The recorded state is dropped, so that a stale work item or stale
+        // choices cannot steer the initial step and its skips. What still
+        // holds comes back only through the stage's derivation.
         Target::Start => call,
         Target::Step(_) => recorded.with_call(call),
     };
