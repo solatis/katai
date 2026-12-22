@@ -44,7 +44,7 @@ fn a_repository_seen_of(name: String) -> impl Strategy<Value = RecordedEvent> {
         // events of one stream have to name one repository.
         match &mut r.event {
             Event::RepositorySeen(seen) => seen.repository.clone_from(&name),
-            Event::UnitStarted(_) => unreachable!("a root event is no unit started"),
+            Event::UnitStarted(_) => unreachable!("a root event is no `UnitStarted` event"),
         }
         r
     })
@@ -63,7 +63,7 @@ pub(crate) fn drawn_repository_streams() -> impl Strategy<Value = Vec<Vec<Record
     )
 }
 
-/// Draws a unit started of the unit `u` that names no file, so that a
+/// Draws a `UnitStarted` event of the unit `u` that names no file, so that a
 /// start finds no file missing.
 fn a_unit_started_of(u: UnitKey) -> impl Strategy<Value = RecordedEvent> {
     a_recorded(&UnitLog(u), drawn_unit_event()).prop_map(|mut r| {
@@ -72,8 +72,8 @@ fn a_unit_started_of(u: UnitKey) -> impl Strategy<Value = RecordedEvent> {
     })
 }
 
-/// Draws the events of a few units, one stream per unit: a unit
-/// started, and for some units more of them after it, up to
+/// Draws the events of a few units, one stream per unit: a `UnitStarted`
+/// event, and for some units more such events after it, up to
 /// `most_started` in all.
 pub(crate) fn drawn_unit_streams(
     most_started: usize,
@@ -178,7 +178,7 @@ proptest! {
             let u = stream[0].meta.unit.clone().unwrap();
             let state = stream.iter().fold(None, UnitLog::apply);
             let answer = UnitLog::answer(&state, &UnitQuery::Started);
-            // A stream may hold two units started, and `units_of` takes
+            // A stream may hold two `UnitStarted` events, and `units_of` takes
             // the first one's id, so the check also shows that the second
             // leaves the id as it was.
             prop_assert_eq!(answer.map(|t| t.started), expected_units[&u]);
@@ -286,7 +286,7 @@ proptest! {
     }
 }
 
-/// Builds a unit started of the unit `u` that names `files`.
+/// Builds a `UnitStarted` event of the unit `u` that names `files`.
 pub(crate) fn a_unit_started(u: &UnitKey, files: Vec<FileRef>) -> RecordedEvent {
     let at = "2026-12-08T10:41:07Z".parse().unwrap();
     RecordedEvent {
@@ -304,7 +304,7 @@ pub(crate) fn a_unit_started(u: &UnitKey, files: Vec<FileRef>) -> RecordedEvent 
     }
 }
 
-/// Returns the line of a unit started of `u` with `from` replaced by
+/// Returns the line of a `UnitStarted` event of `u` with `from` replaced by
 /// `to`, as a line that another katai or a person wrote.
 pub(crate) fn a_changed_line(u: &UnitKey, from: &str, to: &str) -> Vec<u8> {
     let line = String::from_utf8(a_unit_started(u, Vec::new()).to_line().unwrap()).unwrap();
@@ -573,7 +573,7 @@ fn a_start_fails_on_each_of_what_stops_it_on_disk() {
             StateErrorCase::RootLog(None),
         ),
         (
-            "unit 1 holds a unit started in version 2",
+            "unit 1 holds a `UnitStarted` event in version 2",
             |data, _| {
                 let u = unit_of_feed(1);
                 fs::create_dir_all(unit_folder(data, &u)).unwrap();

@@ -234,7 +234,7 @@ const FIRST_ID: &str = "0193a1e0-7b1c-7000-8000-000000000001";
 const SECOND_ID: &str = "0193a1e0-7b1d-7000-8000-000000000002";
 const THIRD_ID: &str = "0193a1e0-7b1e-7000-8000-000000000003";
 
-/// Builds a unit started of unit 41 of `feed-518cce` with the id `i`
+/// Builds a `UnitStarted` event of unit 41 of `feed-518cce` with the id `i`
 /// and the cause `cause`.
 fn a_unit_started(i: &str, cause: Option<Cause>) -> RecordedEvent {
     RecordedEvent {
@@ -341,7 +341,7 @@ fn classify_line_error(e: &LineError) -> LineErrorKind {
 /// A repository seen, as a line of the root log.
 const ROOT_LINE: &str = r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","kind":"repository_seen","v":1,"meta":{"katai_version":"0.0.0"},"data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}}"#;
 
-/// A unit started with every part that a line can have, as a line of the
+/// A `UnitStarted` event with every part that a line can have, as a line of the
 /// log of unit 41 of `feed-518cce`.
 const UNIT_LINE: &str = r#"{"id":"0193a1e0-7b1c-7000-8000-000000000001","at":"2026-12-08T10:41:07Z","kind":"unit_started","v":1,"meta":{"unit":{"repository":"feed-518cce","number":41},"agent":{"name":"claude-code","session":"32a20500","effort":"medium"},"cause":{"causation":"0193a1e0-7b1d-7000-8000-000000000002","correlation":"0193a1e0-7b1e-7000-8000-000000000003"},"katai_version":"0.0.0"},"files":[{"path":"messages/a.md","size":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"data":{}}"#;
 
@@ -512,7 +512,7 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
         // The data changes with the kind, so that the kind's log is the
         // only thing that is wrong with the line.
         (
-            "a unit started in the root log",
+            "a `UnitStarted` event in the root log",
             root(),
             changed(
                 ROOT_LINE,

@@ -32,7 +32,7 @@ impl From<UnitStarted> for Event {
     }
 }
 
-/// Draws a unit started, which has one value.
+/// Draws a `UnitStarted` event, which has one value.
 #[cfg(test)]
 pub fn drawn_unit_started() -> impl proptest::strategy::Strategy<Value = UnitStarted> {
     proptest::strategy::Just(UnitStarted {})

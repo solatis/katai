@@ -124,7 +124,7 @@ proptest! {
     #[test]
     fn appends_land_in_their_logs_state_and_a_close_handles_every_message_on_disk(
         repositories in drawn_repository_streams(),
-        // Each unit's log has up to two units started. The fold keeps
+        // Each unit's log has up to two `UnitStarted` events. The fold keeps
         // the first, so the second changes nothing, and it lands on the
         // disk before the start or through an append, as the split draws.
         units in drawn_unit_streams(2),
@@ -208,7 +208,7 @@ proptest! {
             };
             for r in &second[..awaited] {
                 let Event::UnitStarted(k) = r.event.clone() else {
-                    unreachable!("a unit's log holds only units started")
+                    unreachable!("a unit's log holds only `UnitStarted` events")
                 };
                 let recorded = rt
                     .block_on(logs.append_unit(&u, k, origin_of(r), Vec::new()))
@@ -239,7 +239,7 @@ proptest! {
             }
             for (u, r) in &last_of_units {
                 let Event::UnitStarted(k) = r.event.clone() else {
-                    unreachable!("a unit's log holds only units started")
+                    unreachable!("a unit's log holds only `UnitStarted` events")
                 };
                 tokio::select! {
                     biased;
@@ -368,7 +368,7 @@ fn an_append_that_fails_truncates_the_log_and_a_failed_truncation_is_retried_and
     // make the truncation fail, as in the start's test
     // `a_log_that_cannot_be_truncated_damages_its_unit_and_reports_its_missing_files_on_disk`.
     //
-    // 1. It claims a unit and appends a unit started, which makes the
+    // 1. It claims a unit and appends a `UnitStarted` event, which makes the
     //    unit's log and loads it.
     // 2. It writes a whole line and half a line after the synced offset,
     //    makes an append fail on an existing path, and checks that the log

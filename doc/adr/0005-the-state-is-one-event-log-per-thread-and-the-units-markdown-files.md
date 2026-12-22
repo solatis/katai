@@ -782,11 +782,9 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
 
 ## Consequences
 
-- A data folder that a build before the rename of thread to unit wrote
-  holds `threads/`
-  and the kind `thread_started`, which the program does not read. No
-  release of katai existed then, so no user holds one, and nothing
-  migrates it.
+- The program lists units only below `units/` and knows no kind
+  `thread_started`, so a data folder that holds `threads/` or such a line
+  is not read. No release of katai wrote one, and nothing migrates it.
 - A log that names the key `katai` under `meta` does not read, which no
   user meets yet.
 - The folder of a unit holds its whole history: its documents, each
