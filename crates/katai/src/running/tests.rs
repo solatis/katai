@@ -967,15 +967,16 @@ proptest! {
 }
 
 /// The paths of the drawn artifacts, each with the extension that its
-/// copies keep. One lies in a folder with the name of a folder of katai, one
-/// has a dot only in its folder's name, and one has a folder and a name that
-/// start with a dot.
+/// copies keep, in the order in which an event names them. One lies two
+/// folders deep and has a folder and a name that start with a dot, one has
+/// a dot only in its folder's name, and one lies in a folder with the name
+/// of a folder of katai.
 const ARTIFACT_PATHS: [(&str, &str); 5] = [
+    (".hidden/deep/.notes", ""),
     ("brief.md", ".md"),
     ("checks/a-read.md", ".md"),
-    ("versions/b.json", ".json"),
     ("v1.2/notes", ""),
-    (".hidden/.notes", ""),
+    ("versions/b.json", ".json"),
 ];
 /// The texts of the drawn artifacts. They are few, so that an artifact is
 /// often left as it was or goes back to an earlier text, and two of them
@@ -1003,7 +1004,7 @@ struct DrawnArtifactStep {
 
 impl DrawnArtifactStep {
     /// Returns the path, the extension and the text of each artifact that is
-    /// there at the step.
+    /// there at the step, in the order of `ARTIFACT_PATHS`.
     fn artifacts(&self) -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
         ARTIFACT_PATHS
             .into_iter()
@@ -1066,15 +1067,14 @@ fn drawn_artifact_step() -> impl Strategy<Value = DrawnArtifactStep> {
 
 /// Collects the versions of the artifacts of the unit `u`, whose folder is
 /// `folder`, and appends an event of a step of `run` that names them, both
-/// with the time `at`. Returns the path and the reference of each file that
-/// the event names.
+/// with the time `at`. Returns the files that the event names.
 async fn append_step_with_artifacts(
     logs: &RunningLogs,
     u: &WorkUnitKey,
     folder: &Path,
     run: RunId,
     at: Timestamp,
-) -> BTreeMap<String, FileRef> {
+) -> Vec<FileRef> {
     let unit = query(&work_unit_queries(logs, u), WorkUnitQuery::Started)
         .await
         .unwrap()
@@ -1093,11 +1093,7 @@ async fn append_step_with_artifacts(
     };
     let origin = Origin { at, ..an_origin() };
     let recorded = logs.append_work_unit(u, step, origin, files).await.unwrap();
-    recorded
-        .files
-        .into_iter()
-        .map(|f| (String::from(f.path.clone()), f))
-        .collect()
+    recorded.files
 }
 
 /// What the events of the steps so far named, from which the test knows
@@ -1119,30 +1115,34 @@ impl NamedCopies {
     fn check_and_add(
         &mut self,
         step: &DrawnArtifactStep,
-        named: &BTreeMap<String, FileRef>,
+        named: &[FileRef],
         leftovers: &BTreeSet<String>,
     ) -> Result<(), TestCaseError> {
+        // The event names one file per artifact and in the order of the
+        // artifacts, so an equal count leaves none for a link, a message or
+        // a draft.
+        prop_assert_eq!(named.len(), step.artifacts().count(), "{:?}", named);
         let mut latest = BTreeMap::new();
-        for (artifact, extension, text) in step.artifacts() {
-            let folder = format!("versions/{artifact}/");
-            let copies: Vec<_> = named.keys().filter(|p| p.starts_with(&folder)).collect();
-            prop_assert_eq!(copies.len(), 1, "{} has {:?}", artifact, copies);
-            let copy = copies[0];
-            let id = copy[folder.len()..].strip_suffix(extension);
-            // The id of a copy is a UUID, which has no dot, so the name has
-            // no extension beside the artifact's.
+        for ((artifact, extension, text), file) in step.artifacts().zip(named) {
+            let copy = String::from(file.path.clone());
+            // The id of a copy is a UUID, which has 36 characters and no
+            // dot, so the name has no extension beside the artifact's.
+            let id = copy
+                .strip_prefix(&format!("versions/{artifact}/"))
+                .and_then(|name| name.strip_suffix(extension));
             prop_assert!(
                 id.is_some_and(|i| i.len() == 36 && !i.contains('.')),
-                "{}",
-                copy
+                "{} is no copy of {}",
+                copy,
+                artifact
             );
-            prop_assert_eq!(named[copy].size, text.len() as u64);
-            prop_assert_eq!(&named[copy].sha256, &Sha256Hex::of(text.as_bytes()));
+            prop_assert_eq!(file.size, text.len() as u64);
+            prop_assert_eq!(&file.sha256, &Sha256Hex::of(text.as_bytes()));
 
             match self.latest.get(artifact) {
-                Some((earlier, kept)) if *earlier == text => prop_assert_eq!(copy, kept),
+                Some((earlier, kept)) if *earlier == text => prop_assert_eq!(&copy, kept),
                 _ => {
-                    prop_assert!(!self.texts.contains_key(copy) && !leftovers.contains(copy));
+                    prop_assert!(!self.texts.contains_key(&copy) && !leftovers.contains(&copy));
                     self.of_artifact
                         .entry(artifact)
                         .or_default()
@@ -1150,11 +1150,8 @@ impl NamedCopies {
                     self.texts.insert(copy.clone(), text);
                 }
             }
-            latest.insert(artifact, (text, copy.clone()));
+            latest.insert(artifact, (text, copy));
         }
-        // Each artifact has one file, so an equal count leaves none for a
-        // link, a message or a draft.
-        prop_assert_eq!(named.len(), latest.len());
         self.latest = latest;
         Ok(())
     }

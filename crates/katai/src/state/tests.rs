@@ -323,9 +323,11 @@ proptest! {
         //
         // 1. We mix the events of the drawn runs with events that name a
         //    run which no event started. Those must change nothing, so the
-        //    expected runs are built from the drawn runs alone.
+        //    expected runs are built from the drawn runs alone. Each of
+        //    them also names a copy of an artifact, and no event of a drawn
+        //    run does.
         // 2. We fold the unit's start and the mix. The state holds the
-        //    expected runs in the order of their starts.
+        //    expected runs in the order of their starts, and no artifact.
         // 3. We apply a second start of the unit, which changes nothing.
         // 4. We ask for the unfinished run of each stage and check the
         //    answer against the expected runs.
@@ -338,7 +340,13 @@ proptest! {
         // the events of no run are one more. The mix keeps the order
         // inside a stream.
         let mut expected_by_id = BTreeMap::new();
-        let mut streams = vec![strays.into_iter().map(|e| recorded_of(&u, e)).collect::<Vec<_>>()];
+        let copy = FileRef {
+            path: FilePath::try_from("versions/a.md/b.md".to_owned()).unwrap(),
+            size: 0,
+            sha256: Sha256Hex::of(b""),
+        };
+        let stray_of = |e| RecordedEvent { files: vec![copy.clone()], ..recorded_of(&u, e) };
+        let mut streams = vec![strays.into_iter().map(stray_of).collect::<Vec<_>>()];
         for r in &runs {
             let started = recorded_of(&u, r.started.clone().into());
             let id = RunId::started_by(&started).expect("the event starts a run");
@@ -365,6 +373,7 @@ proptest! {
             .fold(None, WorkUnitLog::apply);
         let unit = state.expect("the first event starts the unit");
         prop_assert_eq!(&unit.runs, &expected);
+        prop_assert!(unit.artifact_manifest.is_empty());
 
         // 3. start the unit again
         let again = WorkUnitLog::apply(Some(unit.clone()), &a_work_unit_started(&u, Vec::new()));
@@ -1247,17 +1256,18 @@ fn claim_work_unit_takes_the_number_after_the_highest_known_in_work_units_on_dis
 /// A folder or a file whose rights are taken until this value is dropped,
 /// so that the temporary folder can be removed also after a failed check.
 #[cfg(unix)]
-struct PermissionsGuard<'a>(&'a Path);
+struct PermissionsGuard<'a> {
+    path: &'a Path,
+    /// The permissions that `path` had before they were taken.
+    earlier: fs::Permissions,
+}
 
 #[cfg(unix)]
 impl Drop for PermissionsGuard<'_> {
     fn drop(&mut self) {
-        use std::os::unix::fs::PermissionsExt;
-        // The guard gives back 0o755, the mode of a folder that a test
-        // made, so that the temporary folder can be removed. A folder whose
-        // permissions cannot be given back fails that removal, which says
-        // so.
-        let _ = fs::set_permissions(self.0, fs::Permissions::from_mode(0o755));
+        // A folder whose permissions cannot be given back fails the removal
+        // of the temporary folder, which says so.
+        let _ = fs::set_permissions(self.path, self.earlier.clone());
     }
 }
 
@@ -1267,8 +1277,9 @@ impl Drop for PermissionsGuard<'_> {
 #[cfg(unix)]
 pub(crate) fn without_permissions(path: &Path, check: impl FnOnce()) {
     use std::os::unix::fs::PermissionsExt;
+    let earlier = fs::metadata(path).unwrap().permissions();
     fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
-    let _rights = PermissionsGuard(path);
+    let _rights = PermissionsGuard { path, earlier };
     // Unix opens a folder for reading as it opens a file.
     if fs::File::open(path).is_err() {
         check();
