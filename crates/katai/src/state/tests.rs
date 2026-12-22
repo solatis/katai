@@ -323,12 +323,12 @@ proptest! {
         //
         // 1. We mix the events of the drawn runs with events that name a
         //    run which no event started. Those must change nothing, so the
-        //    expected runs are built from the drawn runs alone. Each of
-        //    them also names a copy of an artifact, and no event of a drawn
-        //    run does.
+        //    expected runs are built from the drawn runs alone. Each event
+        //    that names no started run also names a copy of an artifact,
+        //    and no event of a drawn run does.
         // 2. We fold the unit's start and the mix. The state holds no
-        //    artifact after any event, and at the end the expected runs in
-        //    the order of their starts.
+        //    artifact after any event. At the end it holds the expected
+        //    runs in the order of their starts.
         // 3. We apply a second start of the unit, which changes nothing.
         // 4. We ask for the unfinished run of each stage and check the
         //    answer against the expected runs.
