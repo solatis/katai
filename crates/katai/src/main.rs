@@ -21,7 +21,13 @@
 // dead code instead.
 #[cfg_attr(test, allow(dead_code))]
 mod adapter;
-#[cfg_attr(not(test), expect(dead_code, reason = "no command invokes a step yet"))]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "only the call of a step collects the versions of the artifacts, and no command invokes a step yet"
+    )
+)]
 #[cfg_attr(test, allow(dead_code))]
 mod artifacts;
 mod client;
