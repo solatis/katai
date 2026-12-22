@@ -919,8 +919,8 @@ proptest! {
         // 1. We start a unit, whose event names its key, and append each
         //    run's start, its steps and, where the run ends, its end and
         //    the steps that the test drew after it.
-        // 2. We ask the unit's projection for the unit. Each run holds what
-        //    the test appended last for it.
+        // 2. We ask the unit's projection for the unit. Each run is at the
+        //    step that the test appended last for it.
         // 3. We stop the server and start it again on the same files. The
         //    projection of the loaded unit gives the same answer.
         let tmp = TempDir::new().unwrap();
