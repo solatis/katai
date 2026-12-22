@@ -362,21 +362,20 @@ type UnitRow = (&'static str, UnitKey, Holds, UnitOutcome, Reports);
 
 /// Returns the rows of the table of a start, one unit each.
 fn unit_rows() -> Vec<UnitRow> {
-    let line = |u: &UnitKey| a_unit_started(u, Vec::new()).to_line().unwrap();
+    let line = |k: &UnitKey| a_unit_started(k, Vec::new()).to_line().unwrap();
     let nothing = Reports::default;
     let gone = FileRef {
         path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
         size: 3,
         sha256: Sha256Hex::of(b"abc"),
     };
-    // `t(n)` is the key of unit n of `feed-518cce`, short so that each row
-    // of the table fits on its lines.
-    let t = unit_of_feed;
+    // `u(n)` is the key of unit n of `feed-518cce`.
+    let u = unit_of_feed;
     vec![
         (
             "a good log",
-            t(1),
-            Holds::Log(line(&t(1))),
+            u(1),
+            Holds::Log(line(&u(1))),
             UnitOutcome::Ok,
             nothing(),
         ),
@@ -384,11 +383,11 @@ fn unit_rows() -> Vec<UnitRow> {
         // its unfinished end included, so the start reports no truncation.
         (
             "an unknown kind",
-            t(2),
+            u(2),
             Holds::Log(
                 [
-                    line(&t(2)),
-                    a_changed_line(&t(2), "unit_started", "no_such_kind"),
+                    line(&u(2)),
+                    a_changed_line(&u(2), "unit_started", "no_such_kind"),
                     HALF_A_LINE.to_vec(),
                 ]
                 .concat(),
@@ -398,8 +397,8 @@ fn unit_rows() -> Vec<UnitRow> {
         ),
         (
             "a file that is gone",
-            t(3),
-            Holds::Log(a_unit_started(&t(3), vec![gone]).to_line().unwrap()),
+            u(3),
+            Holds::Log(a_unit_started(&u(3), vec![gone]).to_line().unwrap()),
             UnitOutcome::Ok,
             Reports {
                 missing: true,
@@ -411,15 +410,15 @@ fn unit_rows() -> Vec<UnitRow> {
         // stops the start.
         (
             "a version below the first",
-            t(4),
-            Holds::Log(a_changed_line(&t(4), r#""v":1"#, r#""v":0"#)),
+            u(4),
+            Holds::Log(a_changed_line(&u(4), r#""v":1"#, r#""v":0"#)),
             UnitOutcome::DamagedAtLine(1),
             nothing(),
         ),
         (
             "an unfinished end",
-            t(5),
-            Holds::Log([line(&t(5)), HALF_A_LINE.to_vec()].concat()),
+            u(5),
+            Holds::Log([line(&u(5)), HALF_A_LINE.to_vec()].concat()),
             UnitOutcome::Ok,
             Reports {
                 truncated: true,
@@ -428,7 +427,7 @@ fn unit_rows() -> Vec<UnitRow> {
         ),
         (
             "no log",
-            t(6),
+            u(6),
             Holds::Nothing,
             UnitOutcome::Absent,
             Reports {
@@ -438,7 +437,7 @@ fn unit_rows() -> Vec<UnitRow> {
         ),
         (
             "only an unfinished end",
-            t(7),
+            u(7),
             Holds::Log(HALF_A_LINE.to_vec()),
             UnitOutcome::Absent,
             Reports {
@@ -449,7 +448,7 @@ fn unit_rows() -> Vec<UnitRow> {
         ),
         (
             "a log that cannot be opened",
-            t(8),
+            u(8),
             Holds::FolderForALog,
             UnitOutcome::Damaged,
             nothing(),
