@@ -326,8 +326,9 @@ proptest! {
         //    expected runs are built from the drawn runs alone. Each of
         //    them also names a copy of an artifact, and no event of a drawn
         //    run does.
-        // 2. We fold the unit's start and the mix. The state holds the
-        //    expected runs in the order of their starts, and no artifact.
+        // 2. We fold the unit's start and the mix. The state holds no
+        //    artifact after any event, and at the end the expected runs in
+        //    the order of their starts.
         // 3. We apply a second start of the unit, which changes nothing.
         // 4. We ask for the unfinished run of each stage and check the
         //    answer against the expected runs.
@@ -340,6 +341,9 @@ proptest! {
         // the events of no run are one more. The mix keeps the order
         // inside a stream.
         let mut expected_by_id = BTreeMap::new();
+        // A file two or more names below `versions/` counts as a copy of the
+        // artifact that its folder is named after, here `a.md`. The name of
+        // the copy, which katai makes from an id, can be any.
         let copy = FileRef {
             path: FilePath::try_from("versions/a.md/b.md".to_owned()).unwrap(),
             size: 0,
@@ -368,12 +372,14 @@ proptest! {
 
         // 2. fold the log
         let start = a_work_unit_started(&u, Vec::new());
-        let state = std::iter::once(&start)
-            .chain(&mixed)
-            .fold(None, WorkUnitLog::apply);
-        let unit = state.expect("the first event starts the unit");
+        // The artifacts are checked after each event, because a later step
+        // of a drawn run would clear what a stray event had left.
+        let mut unit = WorkUnitLog::apply(None, &start).expect("the first event starts the unit");
+        for e in &mixed {
+            unit = WorkUnitLog::apply(Some(unit), e).expect("no event ends the unit");
+            prop_assert!(unit.artifact_manifest.is_empty());
+        }
         prop_assert_eq!(&unit.runs, &expected);
-        prop_assert!(unit.artifact_manifest.is_empty());
 
         // 3. start the unit again
         let again = WorkUnitLog::apply(Some(unit.clone()), &a_work_unit_started(&u, Vec::new()));
@@ -1265,8 +1271,8 @@ struct PermissionsGuard<'a> {
 #[cfg(unix)]
 impl Drop for PermissionsGuard<'_> {
     fn drop(&mut self) {
-        // A folder whose permissions cannot be given back fails the removal
-        // of the temporary folder, which says so.
+        // Where the permissions cannot be given back, the temporary folder
+        // stays on the disk, and no check depends on its removal.
         let _ = fs::set_permissions(self.path, self.earlier.clone());
     }
 }
