@@ -40,8 +40,8 @@ pub enum AppendError {
     /// of the server, so the unit takes no event while the server runs. The
     /// error is in the warnings of the start.
     WorkUnitDamaged { work_unit: WorkUnitKey },
-    /// The server runs no tasks for the unit: its start did not load it,
-    /// and no start of a unit made it since. That holds also where a start
+    /// The server runs no tasks for the unit, because its start did not
+    /// load it and no start of a unit made it since. That holds also where a start
     /// of a unit made the unit's folder and then failed before it started
     /// the unit's tasks.
     UnknownWorkUnit { work_unit: WorkUnitKey },
