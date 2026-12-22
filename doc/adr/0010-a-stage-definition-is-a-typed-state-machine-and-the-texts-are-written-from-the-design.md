@@ -53,7 +53,9 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   holds the texts of a wrong call that any stage gives a session. The test
   stage is no real stage, and its texts lie in `stages/test/` beside the
   others, because it is part of the program and `katai serve` is to offer
-  it (owner, 2026-12-22).
+  it (owner, 2026-12-22). It is a small stage with one step for each
+  behavior that the real stages need, and the tests of the step engine run
+  on it.
 - **The texts are written for the steps of the stages document**
   ([stages.md](../stages.md)), and they are not the first katai's texts
   moved (owner, 2026-12-18). The design of the stages is, on this branch,
@@ -121,8 +123,10 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   refusal included (owner, 2026-12-21). The code names the template and
   gives its values, and never builds the sentence. The step engine answers
   with finished texts, because every value is known before a text is put
-  together. A template that cannot be filled in is a fault of katai's code
-  and stops the call as a defect does (owner, 2026-12-22). Only a hard,
+  together. The build cannot see a value that fails to print or that the
+  run lacks. A template that cannot be filled in for such a reason is a
+  fault of katai's code and stops the call as a defect does (owner,
+  2026-12-22). Only a hard,
   unexpected failure is a sentence that the code writes. Such a failure is
   a fault of katai's own code that no session can mend, such as a defect of
   a stage's definition. The step engine panics with the sentence of a defect (owner,
@@ -134,16 +138,19 @@ iteration _may_ be ok, but conditionals seem one step too far" (owner,
   the texts of a wrong call, which any stage gives a session, are
   templates in `stages/shared/errors/` (owner, 2026-12-21). A stage's own
   refusal says that the stage cannot run for the unit. A wrong call gets
-  one of two texts from `stages/shared/errors/`. A call that the run does
+  one of two kinds of text from `stages/shared/errors/`. A call that the run does
   not offer gets a refusal, whose template lies there. A call whose
   step or options do not parse gets an error of the call before any stage
   answers it. So does a call that lacks an option that it requires, such
   as a later stage's `start` without `--unit`, whose error tells the
   session to pass the number that it was given (owner, 2026-12-22). Each
-  of them tells the session how to recover (owner, 2026-12-21). A refusal
-  carries its finished text, which names the step that the run is at, and
-  the calls that the run offers. Those calls stand below the text and are
-  printed as the commands of a step are (owner, 2026-12-22).
+  of them tells the session how to recover (owner, 2026-12-21). Every
+  refusal carries its finished text and the calls with which the session
+  can go on. The text for a call that the run does not offer names the step
+  that the run is at, and its calls are those that the run offers. The
+  calls stand below the text and are printed as the commands of a step are
+  (owner, 2026-12-22). A stage's own refusal at `start` has no such calls
+  where nothing in the stage can go on.
 - **A stage's definition is a state machine, written in Rust**, one module
   per stage, in which a run moves from step to step by the transitions that
   each step offers (owner, 2026-12-17). The step engine is the code that
@@ -582,11 +589,13 @@ The templates, the files and the statuses:
   needs another key for such values changes the type.
 - The program still trusts the session on how a step ended.
 - The compiler does not prove that a value of the run state is present at
-  a step, so each read of a value handles the case of a missing one. A text
-  that names a value which its step requires panics without it (owner,
-  2026-12-22). A checked call of the step always has the value, so only a
-  fault of katai's code gets there, such as a caller that asks for the
-  content of the run's step with the state of a new `start`.
+  a step, so each read of a value handles the case of a missing one. Where a
+  step requires a value and its text names it, the program panics when the
+  value is missing (owner, 2026-12-22). A checked call of the step always
+  has the value, so only a fault of katai's code gets there. An example is
+  code that asks for the text of the step that a run is at, and passes the
+  run state of a new call of `start`. That state holds only the options of
+  `start`, and not the work item that the run kept.
 - A `start` that picks an unfinished run up drops the recorded run state.
   The seed keeps its candidates and the owner's answers in the run state
   until it writes the brief, so a seed that is picked up after a cleared
