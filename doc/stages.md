@@ -94,8 +94,8 @@ of the unit that `--unit` names, its files and its events:
   unit. A seed run without a brief, and a run of `setup` typed alone,
   also end when their session starts or picks up another run. A seed's
   `start` with `--unit` takes up the seed of that unit. A later stage's
-  `start` without `--unit` is an error of the call. katai finds no unit
-  that waits and lists none.
+  `start` without `--unit` is an error of the call. No `start` finds a
+  unit that waits or offers a list of them.
 - Where the stage cannot run, it refuses with a template of its refusals,
   which gives the reason and the stage that the unit waits for. A refusal
   is not a step.

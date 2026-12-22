@@ -125,7 +125,8 @@ unit's log
 ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
 and is due from the moment that event is written: a reply to a message,
 the owner's own words in a unit, or the notice of an assignment. Its
-first line names the reply, the message that it answers and the unit
+first line names the reply, the message that it answers where it answers
+one, and the unit
 ([0008](0008-a-document-is-markdown-with-marked-parts.md)):
 
 ```
@@ -160,7 +161,7 @@ Then run: katai step plan start --unit 41
   it. The owner set the bound: "we can cap responses at, say, 128kb
   (let's be strict until we have a reason not to)" (owner, 2026-12-08).
   The server counts when the owner sends and refuses a longer reply with
-  the count, and his draft stays. The pushed text is three lines, so no
+  the count, and his draft stays. The pushed text is at most three lines, so no
   command line of any system holds the bound. It is the owner's own, and
   it stays until he lifts it.
 - **A reply goes to the session that holds its unit**, and to no other
@@ -333,7 +334,7 @@ environment (run). The module does three things:
 3. It runs `katai session changed` at a clear, with the id before and
    after, at a compaction and at the session's end. A clear is a
    conversation that a new and empty one replaces in the same process,
-   and only that makes the units follow. A load of another conversation
+   and only that makes the session's unit follow. A load of another conversation
    that already exists, as a resume does, ends the one and starts the
    other, and no unit follows. The interface of a module has an event
    for each of these (read in the outside tool's plugin and in the
@@ -523,8 +524,8 @@ replies in full, each with the path of its file.
   holds the unit from its `start`, so a reply that the owner sends
   before its first post reaches it.
 - **The handover between two stages.** In Claude Code the handover
-  replaces the conversation in its process, which is a clear, so every
-  unit of the earlier conversation follows, also one of other work.
+  replaces the conversation in its process, which is a clear, so the
+  unit that the earlier conversation held follows, also one of other work.
 - **A session of Codex in a long turn.** The server runs `codex queue` as
   soon as a reply is due, so the reply is delivered while the turn still
   runs, and Codex holds it (read). Where the unit passes to another

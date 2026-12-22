@@ -19,9 +19,13 @@ that the first thing to work is a round of the seed's questions.
 He then asked for one general thing in place of a form per sort, which
 "can have different types of rich content -- code snippets, questions, an
 'accepted' / 'looks good', etc. they should be general purpose" (owner,
-2026-12-08). He picked its words: a session posts a message into a unit,
-and the owner replies (owner, 2026-12-08, "Thread, message, reply")
+2026-12-08). He picked its words: a session posts a message into a
+thread, and the owner replies (owner, 2026-12-08, "Thread, message,
+reply")
 ([0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
+He later renamed the thread to unit (owner, 2026-12-22,
+[0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)),
+so this record says unit.
 
 A study of five weeks of his answers gave the requirements:
 
@@ -182,7 +186,7 @@ is.
   holds a title, so a rename breaks nothing.
 - **A unit inside a stage is reached through the stage and the unit.** A
   step of a stage prints the command that posts, and that command names
-  the stage and the unit:
+  the stage and the unit, or the request of a review as below:
   `katai message post <file> --stage plan --unit 41`. The message goes
   into that unit and belongs to the run of that stage. So a post is
   inside a stage exactly where its command names one, and the program

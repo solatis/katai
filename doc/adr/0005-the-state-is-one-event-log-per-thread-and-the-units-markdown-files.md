@@ -78,7 +78,10 @@ messages and the log, and a unit was a thread that holds work items. The
 owner asked: "what about renaming thread to unit instead? that the concept
 of thread disappears, and we replace it with work unit?" Asked whether the
 rename reaches the code too, he picked "Docs and code" (owner,
-2026-12-22).
+2026-12-22). The code is renamed after this record, so until then the
+names that the program stores keep the old word: the folder `threads/`,
+the key `thread` of an event's `meta` and the kind `thread_started`, as
+the examples below write them.
 
 ## Decision
 
@@ -102,8 +105,9 @@ forgotten at a restart is in the server's memory alone.
 - **A unit is the numbered container of katai's conversation and work.**
   It holds the messages, the owner's replies, the event log and the files,
   and it may hold work items. A report that a session posts outside a
-  stage, `setup` typed alone and a seed without a brief are units with no
-  work item (owner, 2026-12-22).
+  stage, `setup` typed alone, which means that the owner typed the skill
+  of `setup` and no other stage led to it, and a seed without a brief are
+  units with no work item (owner, 2026-12-22).
 - **Each unit has one log**, the file `events.jsonl` in the unit's
   folder, beside its plans. One line is one
   event, as one object of JSON that ends with a line feed. The order of
@@ -530,8 +534,9 @@ forgotten at a restart is in the server's memory alone.
 - **A run is found by its unit and its stage.** A call that names a unit
   with `--unit` reaches the run of that unit's stage. A unit is named by
   its number, which it has from its first command. The session always
-  names the unit that a call works on, and katai never finds, lists,
-  derives or guesses it (owner, 2026-12-22,
+  names the unit that a call works on, and katai never picks one for it:
+  no call finds, derives or guesses a unit that the session did not name
+  (owner, 2026-12-22,
   [0004](0004-a-session-talks-to-the-program-by-the-command-katai.md)).
   Every command that a step prints names it by that number, `--unit 41`,
   so a session that holds two seeds reaches each, and so does a session
@@ -606,7 +611,8 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
 
 ## Rejected alternatives
 
-- "Thread" as the container beside "unit" as a thread with work items.
+- Two words for one numbered thing: "thread" for the container of the
+  messages and the log, and "unit" for a thread that holds work items.
   Rejected by the owner (2026-12-22), who made the unit the one word. What
   he gives up: "unit" no longer means only the work items that the owner
   does in one go.
@@ -817,11 +823,11 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   only looked.
 - A unit's folder that is deleted by hand can give its number to a new
   unit, and a number alone then no longer says which unit is meant.
-  An id is never given twice.
+  The id of an event or of a message is never given twice.
 - The id of a message has 36 characters. The server writes the files of
   the messages, and a session reaches a message through a command that
   katai printed with the id, so nobody types one.
-- The server keeps the log of every unit that stands open, one open
+- The server keeps the log of every unit that is not archived, one open
   file each (owner, 2026-12-12). A process on macOS may hold 256 files by
   default, so a data folder near 250 units brings back a server that
   raises that limit at its start or closes the logs of idle units. Each

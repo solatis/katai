@@ -68,7 +68,7 @@ The web has these in its first version:
     41 Paging for the feed (unit, plan)  Review of the plans          12 min
     44 Review server                     Two questions on commands     3 min
   dotfiles
-    Tidy the shell profile               One question                  1 h
+     3 Tidy the shell profile            One question                  1 h
   ```
 
 - **A unit.** Its messages and the owner's replies in order, as a
