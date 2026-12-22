@@ -117,8 +117,8 @@ fn run_mut(u: &mut WorkUnit, run: RunId) -> Option<&mut Run> {
     u.runs.iter_mut().find(|r| r.id == run)
 }
 
-/// Adds the status `s`, which an event of the time `at` shows, to the end
-/// of `statuses`, or nothing where the latest of them is `s` already.
+/// Adds the status `s` to the end of `statuses`, with `at`, the time of its
+/// event. It adds nothing where the latest status is `s` already.
 fn add_status<S: PartialEq>(statuses: &mut Vec<TimedStatus<S>>, s: S, at: Timestamp) {
     if statuses.last().is_none_or(|latest| latest.status != s) {
         statuses.push(TimedStatus {
@@ -128,9 +128,9 @@ fn add_status<S: PartialEq>(statuses: &mut Vec<TimedStatus<S>>, s: S, at: Timest
     }
 }
 
-/// Returns the work items `latest`, which an event of the time `at` lists,
-/// as the state holds them after `earlier`. A work item that `latest`
-/// leaves out is dropped.
+/// Returns the unit's work items after an event that lists `latest`.
+/// `earlier` holds the work items before the event, and `at` is the event's
+/// time. A work item that `latest` leaves out is dropped.
 fn work_item_states(
     earlier: &[WorkItemState],
     latest: &WorkItems,
