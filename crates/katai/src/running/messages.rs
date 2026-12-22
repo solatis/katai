@@ -41,9 +41,9 @@ pub enum AppendError {
     /// error is in the warnings of the start.
     WorkUnitDamaged { work_unit: WorkUnitKey },
     /// The server runs no tasks for the unit: its start did not load it,
-    /// and no start of a unit made it since. A folder that a start of a
-    /// unit left when it failed before it started the unit's tasks is such
-    /// a unit too.
+    /// and no start of a unit made it since. That holds also where a start
+    /// of a unit made the unit's folder and then failed before it started
+    /// the unit's tasks.
     UnknownWorkUnit { work_unit: WorkUnitKey },
     /// The claim of a new unit's number failed, so the unit has no log and
     /// no event. The source names the folder that could not be made or
@@ -149,9 +149,10 @@ pub struct AppendMessage<L: Folds> {
     pub reply: oneshot::Sender<Result<(RecordedEvent, u64), AppendError>>,
 }
 
-/// A message to the unit starter: the name of the folder of the repository
-/// that gets a new unit, what the caller knows of the unit's first event,
-/// and the oneshot of its reply, the recorded first event. A message whose
+/// Asks the unit starter for a new unit. `repository` names the folder of
+/// the unit's repository, `origin` is what the caller knows of the unit's
+/// first event, and `reply` takes that event as it was recorded. A message
+/// whose
 /// caller left is served all the same. A message that still waits in the
 /// mailbox at the close is answered with `Stopped`, and its start makes no
 /// folder.
@@ -161,11 +162,11 @@ pub struct StartWorkUnitMessage {
     pub reply: oneshot::Sender<Result<RecordedEvent, AppendError>>,
 }
 
-/// What a writer leaves for the user when it ends. A write to the log at
-/// `path` failed, and the open that truncates what the write left after
-/// `synced` failed at the writer's last message and again at the stop, so
-/// the next start reads the bytes after `synced`, where the write left
-/// any.
+/// The warning that a writer leaves for the user when it ends. A write to
+/// the log at `path` failed, and the writer could not open the log again
+/// at `synced`, at its last message and again at the stop. That open
+/// truncates what the failed write left, so bytes that the write left
+/// after `synced` are still there, and the next start reads them.
 #[derive(Debug)]
 pub struct TruncateFailed {
     pub path: PathBuf,
