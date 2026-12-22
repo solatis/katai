@@ -165,8 +165,8 @@ pub struct StartWorkUnitMessage {
 /// The warning that a writer leaves for the user when it ends. A write to
 /// the log at `path` failed, and the writer could not open the log again
 /// at `synced`, at its last message and again at the stop. That open
-/// truncates what the failed write left, so bytes that the write left
-/// after `synced` are still there, and the next start reads them.
+/// truncates what the failed write left. So the log may still hold bytes
+/// that the write left after `synced`, and the next start reads them.
 #[derive(Debug)]
 pub struct TruncateFailed {
     pub path: PathBuf,
