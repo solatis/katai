@@ -28,6 +28,8 @@ its merge. `architecture.md` says how the program does it, and
 - **A stage** is one of setup, seed, plan, build, retrospective and merge.
   A stage
   runs as steps, and katai prints one step at a time into the session.
+- **An artifact** is a file that a stage writes for its unit, such as the
+  brief or a plan. It is a file of any kind, and most are Markdown.
 - **A message** is one document that a session posts for the owner. It
   holds any mix of prose, code, diffs, figures, questions and proposals,
   and it may ask for a decision such as "Looks good". A stage posts its
