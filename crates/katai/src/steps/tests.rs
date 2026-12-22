@@ -1103,7 +1103,7 @@ struct BrokenStage;
 const WORD: StateKey<String> = StateKey::for_run("word");
 // A second key of the name of `WORD`, which the list of the stage's keys
 // holds beside `WORD`. It has another type, which plays no part, because
-// the check compares only the names.
+// `check_key_names` compares only the names.
 const WORD_AS_SLUG: StateKey<Slug> = StateKey::for_run("word");
 
 const BROKEN_STATE_KEYS: &[&UntypedKey] = &[WORD.untyped_key(), WORD_AS_SLUG.untyped_key()];
@@ -1810,7 +1810,7 @@ proptest! {
     #[test]
     fn recorded_texts_that_do_not_read_are_refused(
         unknown in drawn_unknown_name(),
-        text in ".{0,8}",
+        text in drawn_value_text(),
         word in drawn_word_that_is_no_choice(),
         misplaced in drawn_test_stage_value(),
     ) {
