@@ -6,9 +6,7 @@
 //! log's `Folds::apply`, and `Folds::answer` answers a query on the state with a
 //! copy of only what it asks. The server's start is one call of
 //! `load_logs`, which catches each log up from its first line and opens it
-//! for writes. `load_work_unit` does this for one unit, at the start and at
-//! a unit's first event in a running server, before that event is
-//! written.
+//! for writes. `load_work_unit` does this for one unit, at the start.
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -310,17 +308,15 @@ pub(crate) fn open_caught_up<L: Folds>(
     ))
 }
 
-/// An end without a line feed that the open of a log truncated, at a
-/// start or at a unit's first event in a running server, with the log it
-/// was truncated off.
+/// An end without a line feed that the open of a log truncated at a start,
+/// with the log it was truncated off.
 #[derive(Debug)]
 pub struct LogTruncation {
     pub path: PathBuf,
     pub truncation: Truncation,
 }
 
-/// A file that an event of a log names and that a start or a unit's
-/// first event found gone.
+/// A file that an event of a log names and that a start found gone.
 #[derive(Debug)]
 pub struct MissingFileInLog {
     pub log_path: PathBuf,
@@ -352,8 +348,8 @@ fn missing_at(path: &Path, missing: Vec<MissingFile>) -> Vec<MissingFileInLog> {
 /// A damaged unit takes no command (ADR-5). At the start a usable unit
 /// holds its loaded log, whose events started it. While the server runs, a
 /// usable unit holds the handles of its log's tasks. Its log may then
-/// hold no event that starts it, as after a claim or a first event that
-/// failed.
+/// hold no event that starts it, as after a start of a unit whose first
+/// event failed.
 #[derive(Debug)]
 pub enum WorkUnitStatus<T> {
     Ok(T),
@@ -388,8 +384,7 @@ pub struct StartReport {
 
 /// A log that a load caught up and opened, with what the load reports: the
 /// truncation of an end without a line feed, and the files that its events
-/// name and that are gone. `load_work_unit` gives it to the start and to the
-/// writer of a new unit's log, so a unit's log loads one way.
+/// name and that are gone. `load_work_unit` gives it to the start.
 #[derive(Debug)]
 pub struct LogLoad<L: Folds> {
     pub log: LoadedLog<L>,
@@ -418,10 +413,9 @@ pub enum WorkUnitLoad {
 }
 
 /// Looks for the log of the unit `u` in `data_folder`, catches it up from
-/// its first line and opens it at its end. The start and the load of a new
-/// unit in a running server call it, so both load a unit's log one way.
-/// It makes no log, so a folder that was claimed before a crash stays as it
-/// is.
+/// its first line and opens it at its end. The server's start calls it for
+/// each unit's folder. It makes no log, so a folder that a claim left
+/// without one stays as it is.
 pub fn load_work_unit(data_folder: &Path, u: &WorkUnitKey) -> WorkUnitLoad {
     // We read the unit's log into its state and only then open it for
     // writes, so that the truncation of an unfinished end drops only what

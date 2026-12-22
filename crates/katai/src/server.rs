@@ -29,7 +29,7 @@ use crate::folders::{
     work_unit_folder, write_atomic,
 };
 use crate::log::{KATAI_VERSION, LogError};
-use crate::running::messages::{LogWarning, Panicked, TaskWarnings, join_all_tasks};
+use crate::running::messages::{Panicked, TruncateFailed, join_all_tasks};
 use crate::running::{RunningLogs, start_running};
 use crate::settings::{
     HostName, Settings, SettingsError, SettingsKey, address_of_url, parse_host_name, read_settings,
@@ -577,39 +577,27 @@ pub struct RunOutcome {
     pub result: Result<(), RunError>,
 }
 
-/// Returns the warning of `w`, in the words of the start's warnings where
-/// the start has one of its kind.
-fn task_warning(w: &LogWarning) -> String {
-    match w {
-        LogWarning::TruncatedAtLoad(t) => format_truncation_warning(t),
-        LogWarning::MissingAtLoad(m) => missing_warning(m),
-        LogWarning::DamagedAtLoad { work_unit, error } => damaged_warning(work_unit, error),
-        LogWarning::TruncateFailed {
-            path,
-            synced,
-            error,
-        } => format!(
-            "the log {} holds bytes that a failed write left after offset {synced}, the end of its last synced line, and the next start reads them as a line or truncates them: {error}",
-            path.display()
-        ),
-    }
+/// Returns the warning of `w`.
+fn task_warning(w: &TruncateFailed) -> String {
+    format!(
+        "the log {} holds bytes that a failed write left after offset {}, the end of its last synced line, and the next start reads them as a line or truncates them: {}",
+        w.path.display(),
+        w.synced,
+        w.error
+    )
 }
 
-/// Returns the outcome of a run. Each `LogWarning` that the tasks left in
-/// `task_warnings` gives a warning, in the words of the start's warnings.
-/// Where the tasks panicked, `panics` holds their texts, and the result is
-/// `Task` with every panic, and with `stopped` beside them where the serve
-/// or the stop failed. Otherwise the result is `stopped`.
+/// Returns the outcome of a run. Each `TruncateFailed` that a task left in
+/// `task_warnings` gives a warning. Where the tasks panicked, `panics`
+/// holds their texts, and the result is `Task` with every panic, and with
+/// `stopped` beside them where the serve or the stop failed. Otherwise the
+/// result is `stopped`.
 fn outcome_of(
-    task_warnings: Vec<TaskWarnings>,
+    task_warnings: &[TruncateFailed],
     panics: Vec<Panicked>,
     stopped: Result<(), RunError>,
 ) -> RunOutcome {
-    let warnings = task_warnings
-        .into_iter()
-        .flat_map(|e| e.0)
-        .map(|w| task_warning(&w))
-        .collect();
+    let warnings = task_warnings.iter().map(task_warning).collect();
     let mut panics = panics.into_iter();
     let result = match panics.next() {
         None => stopped,
@@ -711,5 +699,5 @@ pub async fn run(
     let stopped = served
         .map_err(RunError::Listener)
         .and_then(|()| stopped.try_recv().unwrap_or(Ok(())).map_err(RunError::Stop));
-    outcome_of(task_warnings, panics, stopped)
+    outcome_of(&task_warnings, panics, stopped)
 }

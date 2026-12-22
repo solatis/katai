@@ -356,59 +356,22 @@ fn start_fails_with_its_cause_and_leaves_no_record() {
     }
 }
 
-/// The path of the log that the warnings of `warnings_of_every_kind` name.
-/// It is text in the warnings alone, and no check reads its form.
+/// The path of the log that the warning of `a_truncate_failed` names. It is
+/// text in the warning alone, and no check reads its form.
 const WARNED_LOG: &str = "/data/repos/feed-518cce/work_units/0001/events.jsonl";
 
-/// Returns the warnings of a task, one of each kind, and the lines that
-/// the start prints for the first three warnings, in their order. The
-/// fourth, of a truncation that failed at the stop, has no warning of the
-/// start.
-fn warnings_of_every_kind() -> (TaskWarnings, Vec<String>) {
-    use crate::event::EventId;
-    use crate::event::FilePath;
-    use crate::log::{MissingFile, Truncation};
+/// Returns the warning that a writer leaves where the truncation of the log
+/// at `WARNED_LOG` failed at the stop, after the synced offset 42.
+fn a_truncate_failed() -> TruncateFailed {
     let path = PathBuf::from(WARNED_LOG);
-    // `LogError` has no `Clone`, so each warning and each expected text
-    // gets an error of its own.
-    let refused = || LogError::NotOpened {
-        path: path.clone(),
-        source: io::Error::other("refused"),
-    };
-    let truncation = LogTruncation {
-        path: path.clone(),
-        truncation: Truncation {
-            offset: 10,
-            length: 3,
-        },
-    };
-    let missing = MissingFileInLog {
-        log_path: path.clone(),
-        file: MissingFile {
-            event_id: EventId::at("2026-12-08T10:41:07Z".parse().unwrap()),
-            path: FilePath::try_from("messages/gone.md".to_owned()).unwrap(),
-        },
-    };
-    let u = work_unit_of_feed(1);
-    let words = vec![
-        format_truncation_warning(&truncation),
-        missing_warning(&missing),
-        damaged_warning(&u, &refused()),
-    ];
-    let warnings = TaskWarnings(vec![
-        LogWarning::TruncatedAtLoad(truncation),
-        LogWarning::MissingAtLoad(missing),
-        LogWarning::DamagedAtLoad {
-            work_unit: u,
-            error: refused(),
-        },
-        LogWarning::TruncateFailed {
+    TruncateFailed {
+        error: LogError::NotOpened {
             path: path.clone(),
-            synced: 42,
-            error: refused(),
+            source: io::Error::other("refused"),
         },
-    ]);
-    (warnings, words)
+        path,
+        synced: 42,
+    }
 }
 
 /// What the end of a run says of its outcome, without what it carries.
@@ -438,24 +401,23 @@ proptest::proptest! {
     fn the_end_of_a_run_keeps_every_warning_panic_and_failed_stop(
         texts in proptest::collection::vec("[a-z]{1,8}", 0..4),
         stop_failed in proptest::bool::ANY,
-        // How many tasks end, each with one warning of every kind.
+        // How many tasks end with a warning.
         end_count in 0usize..3,
     ) {
-        let (task_warnings, words): (Vec<_>, Vec<_>) = (0..end_count).map(|_| warnings_of_every_kind()).unzip();
+        let task_warnings: Vec<_> = (0..end_count).map(|_| a_truncate_failed()).collect();
         let stopped = if stop_failed {
             Err(RunError::Stop(io::Error::other("the stop failed")))
         } else {
             Ok(())
         };
         let panics = texts.iter().cloned().map(Panicked).collect();
-        let ended = outcome_of(task_warnings, panics, stopped);
+        let ended = outcome_of(&task_warnings, panics, stopped);
 
-        // Each task gives its four warnings in order: the first three in the
-        // start's words, and the fourth names the log and the synced offset.
-        proptest::prop_assert_eq!(ended.warnings.len(), 4 * end_count);
-        for (given, words) in ended.warnings.chunks(4).zip(&words) {
-            proptest::prop_assert_eq!(&given[..3], words.as_slice());
-            proptest::prop_assert!(given[3].contains(WARNED_LOG) && given[3].contains("42"), "{}", given[3]);
+        // Each task gives one warning, which names the log and the synced
+        // offset.
+        proptest::prop_assert_eq!(ended.warnings.len(), end_count);
+        for given in &ended.warnings {
+            proptest::prop_assert!(given.contains(WARNED_LOG) && given.contains("42"), "{given}");
         }
         // Where a task panicked, the outcome is `Task`, which also holds a
         // failed stop. Where none panicked, the outcome is the stop's own.

@@ -2,7 +2,7 @@
 //! what else they share: the errors of an append, the messages to a writer,
 //! to a projection and to the unit starter, the status that a projection
 //! publishes, the
-//! channels of each task, the warnings that a task ends with, the guard
+//! channels of each task, the warning that a writer ends with, the guard
 //! that reports a panic, the run of a blocking call, and the join of the
 //! tasks. It uses neither task nor the running logs, so the dependencies
 //! point one way (ADR-17).
@@ -10,7 +10,6 @@
 use std::any::Any;
 use std::error::Error;
 use std::fmt;
-use std::io;
 use std::panic;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -22,7 +21,7 @@ use tokio::task::JoinSet;
 use crate::event::RecordedEvent;
 use crate::folders::WorkUnitKey;
 use crate::log::{LogError, OpenLog, Origin};
-use crate::state::{Folds, LogTruncation, MissingFileInLog, StateError};
+use crate::state::{Folds, StateError};
 
 /// An append that did not happen or whose event the projection could not
 /// read, or the claim of a new unit's number that failed before the unit's
@@ -37,20 +36,14 @@ pub enum AppendError {
     /// The projection could not read the running log. The next append
     /// makes it try again.
     Read(Arc<LogError>),
-    /// The unit's log could not be read, truncated or opened at the start or
-    /// at its first event, so the unit takes no event while the server
-    /// runs. The error is in the warnings of the start or of the stop.
+    /// The unit's log could not be read, truncated or opened at the start
+    /// of the server, so the unit takes no event while the server runs. The
+    /// error is in the warnings of the start.
     WorkUnitDamaged { work_unit: WorkUnitKey },
-    /// No claim made the unit's folder yet. The claim of a unit's
-    /// number, `claim_work_unit`, makes its folder, and an append after it
-    /// finds the folder.
-    Unclaimed { work_unit: WorkUnitKey },
-    /// The look for the unit's folder failed. The next append looks
-    /// again.
-    WorkUnitFolder {
-        work_unit: WorkUnitKey,
-        source: io::Error,
-    },
+    /// The server runs no tasks for the unit: its start did not load it,
+    /// and no start of a unit made it since. A folder that a failed start
+    /// of a unit left is such a unit too.
+    UnknownWorkUnit { work_unit: WorkUnitKey },
     /// The claim of a new unit's number failed, so the unit has no log and
     /// no event. The source names the folder that could not be made or
     /// synced, or says that no number is left.
@@ -67,11 +60,8 @@ impl fmt::Display for AppendError {
             Self::WorkUnitDamaged { work_unit } => {
                 write!(f, "{work_unit} is damaged and takes no event")
             }
-            Self::Unclaimed { work_unit } => {
-                write!(f, "{work_unit} has no folder, because no claim made it")
-            }
-            Self::WorkUnitFolder { work_unit, source } => {
-                write!(f, "cannot look for the folder of {work_unit}: {source}")
+            Self::UnknownWorkUnit { work_unit } => {
+                write!(f, "{work_unit} is no unit that the server runs")
             }
             Self::Claim(e) => write!(f, "{e}"),
             Self::Stopped => write!(f, "the server stopped"),
@@ -84,19 +74,16 @@ impl Error for AppendError {
         match self {
             Self::Append(e) => Some(e),
             Self::Read(e) => Some(e.as_ref()),
-            Self::WorkUnitFolder { source, .. } => Some(source),
             Self::Claim(e) => Some(e),
-            Self::WorkUnitDamaged { .. } | Self::Unclaimed { .. } | Self::Stopped => None,
+            Self::WorkUnitDamaged { .. } | Self::UnknownWorkUnit { .. } | Self::Stopped => None,
         }
     }
 }
 
 /// What a projection publishes after each read: the offset that it folded
 /// the log to, and the error of its last read, where it failed. It holds no
-/// part of the log's state. Each publish replaces the one before, so a read that succeeds
-/// clears the error. A new unit's projection publishes nothing until its
-/// writer has loaded the unit's log and handed it over, and its channel
-/// holds offset 0 until then.
+/// part of the log's state. Each publish replaces the one before, so a read
+/// that succeeds clears the error.
 #[derive(Clone, Debug)]
 pub struct ProjectionStatus {
     pub offset: u64,
@@ -171,30 +158,16 @@ pub struct StartWorkUnitMessage {
     pub reply: oneshot::Sender<Result<RecordedEvent, AppendError>>,
 }
 
-/// What a task of the logs leaves for the user. A new unit's load leaves
-/// what it truncated, each file it found missing, and the error that damaged
-/// the unit. A writer leaves `TruncateFailed` where a failed write left
+/// What a writer leaves for the user when it ends: a failed write left
 /// bytes after `synced` in the log at `path`, and the truncation of those
 /// bytes failed at the writer's last message and again at the stop, so the
 /// next start reads them.
 #[derive(Debug)]
-pub enum LogWarning {
-    TruncatedAtLoad(LogTruncation),
-    MissingAtLoad(MissingFileInLog),
-    DamagedAtLoad {
-        work_unit: WorkUnitKey,
-        error: LogError,
-    },
-    TruncateFailed {
-        path: PathBuf,
-        synced: u64,
-        error: LogError,
-    },
+pub struct TruncateFailed {
+    pub path: PathBuf,
+    pub synced: u64,
+    pub error: LogError,
 }
-
-/// The warnings that a task of the logs leaves when it ends.
-#[derive(Debug, Default)]
-pub struct TaskWarnings(pub Vec<LogWarning>);
 
 /// A task of the running logs panicked. It holds the panic's text, or a
 /// fixed text where the panic carried none.
@@ -288,17 +261,17 @@ fn panic_text(p: &(dyn Any + Send)) -> String {
         .unwrap_or_else(|| "a panic that carries no text".to_owned())
 }
 
-/// Joins every task of `tasks` and returns every task's warnings and every
-/// panic's text.
+/// Joins every task of `tasks` and returns each warning that a task left
+/// and every panic's text.
 pub async fn join_all_tasks(
-    mut tasks: JoinSet<TaskWarnings>,
-) -> (Vec<TaskWarnings>, Vec<Panicked>) {
+    mut tasks: JoinSet<Option<TruncateFailed>>,
+) -> (Vec<TruncateFailed>, Vec<Panicked>) {
     let (mut warnings, mut panics) = (Vec::new(), Vec::new());
     // `JoinSet::join_all` panics where a task panicked, so each task is
     // joined on its own and its panic kept.
     while let Some(joined) = tasks.join_next().await {
         match joined {
-            Ok(w) => warnings.push(w),
+            Ok(w) => warnings.extend(w),
             Err(e) if e.is_panic() => panics.push(Panicked(panic_text(&*e.into_panic()))),
             // A cancel comes only from a shutdown of the runtime, which
             // also drops this call.

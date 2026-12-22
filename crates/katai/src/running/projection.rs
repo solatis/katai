@@ -2,22 +2,9 @@
 
 use std::sync::Arc;
 
-use tokio::sync::oneshot;
-
-use super::messages::{ProjectionChannels, ProjectionStatus, TaskWarnings, run_blocking};
+use super::messages::{ProjectionChannels, ProjectionStatus, TruncateFailed, run_blocking};
 use crate::log::LogError;
 use crate::state::{Folds, LogCursor, catch_up};
-
-/// How a projection task begins: with the cursor and the state that the
-/// start loaded, or waiting for the writer of a new unit to hand them
-/// over after its load.
-pub enum ProjectionStart<L: Folds> {
-    Loaded {
-        cursor: LogCursor<L>,
-        state: L::State,
-    },
-    AwaitLoad(oneshot::Receiver<(LogCursor<L>, L::State)>),
-}
 
 /// Reads the log of `c` after its offset and folds the new lines into
 /// `s`, and returns the cursor and the state, moved past the lines, or as
@@ -33,48 +20,26 @@ fn fold<L: Folds>(c: LogCursor<L>, s: L::State) -> (LogCursor<L>, L::State, Opti
     }
 }
 
-/// Runs the projection task of one log. It begins as `start` says. Each time
-/// the synced offset moves, it reads the log to its end, folds the new
-/// lines into the state and publishes the offset. It answers each query of
-/// its mailbox with `Folds::answer`. It ends once every sender of the synced
-/// offset is gone, it read after the last publish, and its mailbox is
-/// closed and empty. It also ends where the writer dropped the handover,
-/// because its load failed. A read after the last publish that failed
-/// stays the last, so the state may then end short of the last synced
-/// offset, which the next start reads.
+/// Runs the projection task of one log, which begins with `cursor` and
+/// `state` as a load left them. Each time the synced offset moves, it reads
+/// the log to its end, folds the new lines into the state and publishes the
+/// offset. It answers each query of its mailbox with `Folds::answer`. It
+/// ends once every sender of the synced offset is gone, it read after the
+/// last publish, and its mailbox is closed and empty. A read after the last
+/// publish that failed stays the last, so the state may then end short of
+/// the last synced offset, which the next start reads. It leaves no
+/// warning.
 pub async fn run_projection<L: Folds>(
-    start: ProjectionStart<L>,
+    mut cursor: LogCursor<L>,
+    mut state: L::State,
     channels: ProjectionChannels<L>,
-) -> TaskWarnings {
+) -> Option<TruncateFailed> {
     let ProjectionChannels {
         mut synced,
         mut queries,
         folded,
         guard: _guard,
     } = channels;
-    // A new unit's writer loads the log and hands the cursor and its state
-    // over, so one function loads a unit's log at the start and at run
-    // time. Until then the mailbox keeps any query.
-    let (mut cursor, mut state) = match start {
-        ProjectionStart::Loaded { cursor, state } => (cursor, state),
-        ProjectionStart::AwaitLoad(handover) => match handover.await {
-            Ok(loaded) => {
-                // The writer published the offset of the load before the
-                // handover, and the handed-over cursor stands at it, so that
-                // publish asks for no read.
-                synced.borrow_and_update();
-                loaded
-            }
-            Err(_) => return TaskWarnings::default(),
-        },
-    };
-    // For a handed-over cursor this publish tells the writer that the
-    // projection holds the load, and the writer writes only after it. For a
-    // loaded start it repeats the value that the channel began with.
-    folded.send_replace(ProjectionStatus {
-        offset: cursor.offset(),
-        error: None,
-    });
     let (mut following, mut answering) = (true, true);
     // A fold and a query never run at once, because the task owns the state
     // alone.
@@ -112,5 +77,5 @@ pub async fn run_projection<L: Folds>(
             },
         }
     }
-    TaskWarnings::default()
+    None
 }

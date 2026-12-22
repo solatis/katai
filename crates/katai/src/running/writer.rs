@@ -1,144 +1,52 @@
-//! The writer task of one log, which owns the log's open file, and the
-//! load of a new unit's log that it runs (ADR-17).
+//! The writer task of one log, which owns the log's open file (ADR-17).
 
 use std::path::{Path, PathBuf};
 
-use tokio::sync::{oneshot, watch};
+use tokio::sync::watch;
 
 use super::messages::{
-    AppendError, AppendMessage, LogWarning, ProjectionStatus, TaskWarnings, Write, WriteFn,
-    WriterChannels, query, run_blocking,
+    AppendError, AppendMessage, ProjectionStatus, TruncateFailed, Write, WriteFn, WriterChannels,
+    query, run_blocking,
 };
 use crate::event::RecordedEvent;
-use crate::folders::WorkUnitKey;
 use crate::log::{LogError, OpenLog, open_log};
-use crate::state::{Folds, LogCursor, LogLoad, LogLoadError};
+use crate::state::Folds;
 
-/// The loader of a new unit's log, which the writer runs at its first
-/// message: it gives the log loaded and open, with what it truncated and
-/// found missing, or the error that damaged it, with what it found missing.
-/// The loader comes boxed from the running logs, so the writer stays generic
-/// over its log and needs no data folder and no key.
-pub type Loader<L> = Box<dyn FnOnce() -> Result<LogLoad<L>, LogLoadError> + Send>;
-
-/// The log of a writer: open, unloaded with its loader and the handover to
-/// its projection task, with a truncation pending after one that failed, or
-/// damaged by a load that could not read the log.
+/// The log of a writer: open, or with a truncation pending after one that
+/// failed.
 pub enum WriterLog<L: Folds> {
     Open(OpenLog<L>),
-    Unloaded {
-        load: Loader<L>,
-        handover: oneshot::Sender<(LogCursor<L>, L::State)>,
-    },
     TruncatePending,
-    Damaged,
 }
 
-/// Returns the unit of the log `log`, which a load or its error names.
-fn work_unit_of<L: Folds>(log: &L) -> WorkUnitKey {
-    // Only a unit's log starts its tasks with a load, and only a load
-    // damages a log, so the root log never reaches this.
-    log.work_unit()
-        .cloned()
-        .expect("only a unit's log is loaded or damaged")
-}
-
-/// A step of the writer that failed with the error `E`, with the writer's
-/// log that the next message starts from. It is boxed, because the two
-/// together are large enough for clippy's `result_large_err` to refuse them
-/// as an error where the system's errors are large, as on Windows.
-type Failed<L, E> = Box<(WriterLog<L>, E)>;
+/// A write that failed with its error, with the writer's log that the next
+/// message starts from. It is boxed, because the two together are large
+/// enough for clippy's `result_large_err` to refuse them as an error where
+/// the system's errors are large, as on Windows.
+type Failed<L> = Box<(WriterLog<L>, LogError)>;
 
 /// Ensures that `file`, the writer's state of the log `log` at `path`, is
-/// an open log, and returns the open log.
-///
-/// - `Open`: returns the open log as it is.
-/// - `Unloaded`: runs the loader, publishes the offset that it reached on
-///   `synced`, hands the cursor and its state over, waits on `folded`
-///   until the projection holds them, and keeps the truncation and the
-///   missing files in `warnings`.
-/// - `TruncatePending`: truncates the log at the synced offset and opens
-///   it.
-/// - `Damaged`: fails with `WorkUnitDamaged`.
-///
-/// Fails with `WorkUnitDamaged` where the load failed too, and keeps that
-/// load's error and missing files in `warnings`, and with `Append` where the
-/// truncation failed. A failure comes with the writer's log that the next
-/// message starts from.
+/// an open log, and returns the open log. An open log is returned as it is.
+/// A pending truncation truncates the log at `synced` and opens it. Fails as
+/// `open_log` does where the truncation failed, and the truncation then
+/// stays pending.
 async fn ensure_open<L: Folds>(
     path: &Path,
     log: &L,
     file: WriterLog<L>,
-    synced: &watch::Sender<u64>,
-    folded: &mut watch::Receiver<ProjectionStatus>,
-    warnings: &mut Vec<LogWarning>,
-) -> Result<OpenLog<L>, Failed<L, AppendError>> {
+    synced: u64,
+) -> Result<OpenLog<L>, LogError> {
     match file {
         WriterLog::Open(open) => Ok(open),
-        WriterLog::Damaged => Err(Box::new((
-            WriterLog::Damaged,
-            AppendError::WorkUnitDamaged {
-                work_unit: work_unit_of(log),
-            },
-        ))),
         WriterLog::TruncatePending => {
-            let (path, log, at) = (path.to_path_buf(), log.clone(), *synced.borrow());
+            let (path, log) = (path.to_path_buf(), log.clone());
             // What the truncation removes is what a failed write left, which
             // that write's reply already reported, so the truncation goes
             // unreported.
-            match run_blocking(move || open_log(&path, log, at)).await {
-                Ok((open, _)) => Ok(open),
-                Err(e) => Err(Box::new((
-                    WriterLog::TruncatePending,
-                    AppendError::Append(e),
-                ))),
-            }
+            run_blocking(move || open_log(&path, log, synced))
+                .await
+                .map(|(open, _)| open)
         }
-        WriterLog::Unloaded { load, handover } => match run_blocking(load).await {
-            Ok(LogLoad {
-                log: l,
-                truncation,
-                missing,
-            }) => {
-                warnings.extend(truncation.map(LogWarning::TruncatedAtLoad));
-                warnings.extend(missing.into_iter().map(LogWarning::MissingAtLoad));
-                let open = l.open;
-                // The offset that the load reached is published before the
-                // handover. When the projection takes the handover, it marks
-                // that offset as seen (`run_projection`), so it reads nothing
-                // more until the next write is synced.
-                synced.send_replace(open.end());
-                // Only a panic ends the projection before the writer, and a
-                // panic stops the server. The write may then still go ahead,
-                // and its caller's wait for the projection fails with
-                // `Stopped`, so the dropped send and the failed wait need no
-                // word here.
-                handover.send((l.cursor, l.state)).ok();
-                // The projection publishes once it holds what was handed
-                // over, and it publishes nothing before, so this change is
-                // that publish. Only then may the writer write. A fold that
-                // ran while a line is written could read the whole line
-                // before its sync failed and the writer truncated it, and
-                // the state would then hold an event that the disk lost.
-                folded.changed().await.ok();
-                Ok(open)
-            }
-            // A load that cannot read, truncate or open the log damages the
-            // unit, as the start does (ADR-5). The dropped handover ends
-            // the projection.
-            Err(LogLoadError { error, missing }) => {
-                let work_unit = work_unit_of(log);
-                warnings.extend(missing.into_iter().map(LogWarning::MissingAtLoad));
-                warnings.push(LogWarning::DamagedAtLoad {
-                    work_unit: work_unit.clone(),
-                    error,
-                });
-                Err(Box::new((
-                    WriterLog::Damaged,
-                    AppendError::WorkUnitDamaged { work_unit },
-                )))
-            }
-        },
     }
 }
 
@@ -187,7 +95,7 @@ fn write_or_truncate<L: Folds>(
     path: &Path,
     log: L,
     synced: u64,
-) -> Result<(OpenLog<L>, RecordedEvent), Failed<L, LogError>> {
+) -> Result<(OpenLog<L>, RecordedEvent), Failed<L>> {
     write(open).map_err(|e| match open_log(path, log, synced) {
         Ok((open, _)) => Box::new((WriterLog::Open(open), e)),
         // The writer replies with the write's error, and its next message
@@ -205,7 +113,6 @@ async fn serve_append<L: Folds>(
     file: WriterLog<L>,
     m: AppendMessage<L>,
     channels: &mut WriterChannels<L>,
-    warnings: &mut Vec<LogWarning>,
 ) -> WriterLog<L> {
     // We open a log that is not open, let the projection catch up, check,
     // write and publish, so the projection reads only what is on the disk
@@ -213,8 +120,7 @@ async fn serve_append<L: Folds>(
     // the caller left, and the message has done its work all the same.
     //
     // 1. Where the log is not open, we ensure that it is. A failure replies
-    //    its error and keeps the writer's log that `ensure_open` gives
-    //    back.
+    //    its error and keeps the truncation pending.
     // 2. We wait for the projection to fold what is synced, so a check
     //    reads a state that holds every event of the log. A failure replies
     //    and keeps the open log, and the message writes nothing.
@@ -231,21 +137,14 @@ async fn serve_append<L: Folds>(
     //    and reply.
 
     // 1. ensure the log is open
-    let open = match ensure_open(
-        path,
-        log,
-        file,
-        &channels.synced,
-        &mut channels.folded,
-        warnings,
-    )
-    .await
-    {
+    // The offset is copied in a statement of its own, because the borrow of
+    // a watch channel must not live across an await.
+    let synced = *channels.synced.borrow();
+    let open = match ensure_open(path, log, file, synced).await {
         Ok(open) => open,
-        Err(failed) => {
-            let (file, e) = *failed;
-            m.reply.send(Err(e)).ok();
-            return file;
+        Err(e) => {
+            m.reply.send(Err(AppendError::Append(e))).ok();
+            return WriterLog::TruncatePending;
         }
     };
 
@@ -291,31 +190,32 @@ async fn serve_append<L: Folds>(
 /// Runs the writer task of one log at `path`. It handles the messages of
 /// its mailbox one at a time until the mailbox is closed and empty. Where a
 /// truncation is still pending then, it tries it once more. It then drops
-/// its log and its channels, and ends with the warnings it keeps.
+/// its log and its channels, and ends with the warning of a truncation that
+/// failed again, or with none.
 pub async fn run_writer<L: Folds>(
     path: PathBuf,
     log: L,
     file: WriterLog<L>,
     mut channels: WriterChannels<L>,
-) -> TaskWarnings {
-    let mut warnings = Vec::new();
+) -> Option<TruncateFailed> {
     let mut file = file;
     while let Some(m) = channels.appends.recv().await {
-        file = serve_append(&path, &log, file, m, &mut channels, &mut warnings).await;
+        file = serve_append(&path, &log, file, m, &mut channels).await;
     }
+    let WriterLog::TruncatePending = file else {
+        return None;
+    };
     // A stop must not leave a line after the synced offset without a word,
     // so a truncation that is still pending is tried once more, and a
-    // failure is kept for the warnings of the stop.
-    if let WriterLog::TruncatePending = file {
-        let synced = *channels.synced.borrow();
-        let (p, l) = (path.clone(), log.clone());
-        if let Err(error) = run_blocking(move || open_log(&p, l, synced)).await {
-            warnings.push(LogWarning::TruncateFailed {
-                path,
-                synced,
-                error,
-            });
-        }
-    }
-    TaskWarnings(warnings)
+    // failure is the writer's warning.
+    let synced = *channels.synced.borrow();
+    let (p, l) = (path.clone(), log.clone());
+    run_blocking(move || open_log(&p, l, synced))
+        .await
+        .err()
+        .map(|error| TruncateFailed {
+            path,
+            synced,
+            error,
+        })
 }
