@@ -610,7 +610,7 @@ fn outcome_of(
     RunOutcome { warnings, result }
 }
 
-/// Serves the started server until `stop` resolves or a task of a log
+/// Serves the started server until `stop` resolves or a task of the logs
 /// panics, then closes every log, waits for its tasks and gives the lock
 /// back. A connection that cannot be accepted is tried again and ends
 /// nothing. Returns the warnings of the tasks beside the result, which is
@@ -620,15 +620,16 @@ pub async fn run(
     s: Started,
     stop: impl Future<Output = io::Result<()>> + Send + 'static,
 ) -> RunOutcome {
-    // We start the tasks of the logs, serve until `stop` resolves or a task
-    // of a log panics, and let a new server in only once every task ended
-    // and so closed its log.
+    // We start the tasks of the logs, serve until `stop` resolves or one of
+    // those tasks panics, and let a new server in only once every task
+    // ended and so closed its log.
     //
     // 1. We hand the listener to tokio, which takes a listener of the
     //    standard library only in non-blocking mode.
-    // 2. We start the two tasks of each log: the writer, and the
-    //    projection, which owns the log's state. They start here and not in
-    //    `start`, because only `run` has a runtime.
+    // 2. We start the tasks of the logs: the writer of each log, its
+    //    projection, which owns the log's state, and the unit starter,
+    //    which starts each new unit. They start here and not in `start`,
+    //    because only `run` has a runtime.
     // 3. We serve until `stop` resolves or a task's panic notice comes,
     //    whichever comes first. A stop that fails, as a signal handler that
     //    could not be set up does at once, still ends the run, and the
