@@ -206,7 +206,8 @@ forgotten at a restart is in the server's memory alone.
 
 - **An event is relatively denormalized.** An event repeats what a reader
   of its line would otherwise look up in another line, such as the stage
-  of a run in each event of that run. The owner's words are "in general,
+  of a run in the event of each of its steps and in the event of its end.
+  The owner's words are "in general,
   we want events to be relatively denormalized, it makes replaying and
   reasoning about events easier" (owner, 2026-12-22).
 
