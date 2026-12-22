@@ -3,9 +3,10 @@
 //! (ADR-10). The tests read the files as text and hold each tag against the
 //! forms that are allowed, because a list of what is refused would miss a
 //! form, such as a `match` or a filter.
-//! The tests do not see the type of a value, so a loop over a value that may
-//! be missing passes, although it prints its line only where the value is
-//! there. The review of a change has to find such a loop.
+//! The tests do not see the type of a value, so they miss one hidden
+//! condition. Where a template has a field `note: Option<&str>`, the loop
+//! `{% for n in note %}` prints its line only where there is a note, as an
+//! `if` would. The review of a change has to find such a loop.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -49,8 +50,9 @@ fn next_opening_mark(text: &str) -> Option<usize> {
         .min()
 }
 
-/// Returns where the closing mark of a tag that opens with `open` stands in
-/// `after`, the text behind its opening mark, or `None` where it has none.
+/// Finds the end of a tag. `open` is the tag's opening mark and `after` is
+/// the text behind it. Returns the position of the closing mark in `after`,
+/// or `None` where the tag has no end.
 /// A comment ends at its first `#}` here, although askama lets a comment
 /// hold another one. A tag behind the inner comment is then held against the
 /// allowed forms too, so the check refuses more than it has to.
@@ -98,7 +100,8 @@ fn first_refused_tag(text: &str) -> Option<&str> {
 }
 
 /// Returns the path of each file below `folder`, whatever its extension,
-/// because a template may name any file. It leaves out the `AGENTS.md` files
+/// because the `path` of a template's type in Rust may name a file with any
+/// extension. It leaves out the `AGENTS.md` files
 /// and `.gitattributes`, which are no texts.
 fn templates_below(folder: &Path) -> Vec<PathBuf> {
     fs::read_dir(folder)
