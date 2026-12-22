@@ -49,10 +49,10 @@ pub struct RepoState {
 }
 
 pub const WORK_ITEM: StateKey<Slug> = StateKey::for_run("work-item");
-// Holds the work item that the owner asked the run to begin at. No step
+// Holds the work item that the owner asked the run to start at. No step
 // reads it. The transition back to `start` requires it, so its command always
 // differs from a call of `start` without options, which `start` also takes.
-pub const BEGIN_AT: StateKey<Slug> = StateKey::for_run("begin-at");
+pub const START_AT: StateKey<Slug> = StateKey::for_run("start-at");
 pub const SELECTION: StateKey<String> = StateKey::for_run("selection");
 // A call reports the choice of its work item for one step, and
 // `derive_state` keeps it in `choices` under that work item, which the later
@@ -88,7 +88,7 @@ pub enum TestStep {
 
 const START_PARAMS: &[Parameter] = &[
     Parameter {
-        key: BEGIN_AT.untyped_key(),
+        key: START_AT.untyped_key(),
         need: Need::Optional,
     },
     Parameter {
@@ -160,9 +160,9 @@ const CHOICE_OPTIONS: &[CommandOption] = &[
     },
 ];
 
-const BEGIN_AT_OPTIONS: &[CommandOption] = &[
+const START_AT_OPTIONS: &[CommandOption] = &[
     CommandOption {
-        key: BEGIN_AT.untyped_key(),
+        key: START_AT.untyped_key(),
         source: Source::Agent(Need::Required),
     },
     CommandOption {
@@ -227,12 +227,12 @@ fn last_approved_values(cx: &Context<TestStage>) -> Option<RunState> {
 }
 
 /// Returns the owner's selection of work items as the values of the
-/// transition that picks the work item to begin at, which are empty where
+/// transition that picks the work item to start at, which are empty where
 /// the owner gave none. Returns `None` where fewer than two work items
-/// exist, because the run then has no other work item to begin at. No step
+/// exist, because the run then has no other work item to start at. No step
 /// of the test stage reads the selection. The transition passes it so that
 /// a command has an option that its transition may have no value for.
-fn begin_at_values(cx: &Context<TestStage>) -> Option<RunState> {
+fn start_at_values(cx: &Context<TestStage>) -> Option<RunState> {
     if cx.repo.work_items.len() < 2 {
         return None;
     }
@@ -316,10 +316,10 @@ fn list_definition() -> StepDefinition<TestStage> {
                 values: first_work_item_values,
             },
             StepTransition {
-                label: "the owner picked the work item to begin at",
+                label: "the owner picked the work item to start at",
                 to: Destination::Start,
-                options: BEGIN_AT_OPTIONS,
-                values: begin_at_values,
+                options: START_AT_OPTIONS,
+                values: start_at_values,
             },
         ],
         guard: None,

@@ -7,7 +7,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use proptest::prelude::*;
 
 use super::test_stage::{
-    APPROVED, BEGIN_AT, CHOICE, CHOICES, Choice, LAST_SHOWN, RepoState, SELECTION, TestStage,
+    APPROVED, CHOICE, CHOICES, Choice, LAST_SHOWN, RepoState, SELECTION, START_AT, TestStage,
     TestStep, WORK_ITEM,
 };
 use super::{
@@ -75,7 +75,7 @@ const WORK: Target<TestStage> = Target::Step(TestStep::Work);
 proptest! {
     #[test]
     fn option_values_round_trip(
-        begin_at in slug(),
+        start_at in slug(),
         selection in ".*",
         choice in choice(),
         work_item in slug(),
@@ -83,10 +83,10 @@ proptest! {
     ) {
         let started = parse_call::<TestStage>(
             Target::Start,
-            &call(&[("begin-at", &begin_at.to_text()), ("selection", &selection)]),
+            &call(&[("start-at", &start_at.to_text()), ("selection", &selection)]),
         )
         .unwrap();
-        prop_assert_eq!(started.get(&BEGIN_AT), Some(&begin_at));
+        prop_assert_eq!(started.get(&START_AT), Some(&start_at));
         prop_assert_eq!(started.get(&SELECTION), Some(&selection));
 
         let work = parse_call(
@@ -99,8 +99,8 @@ proptest! {
 
         // A text with an uppercase letter is no slug.
         prop_assert_eq!(
-            parse_call::<TestStage>(Target::Start, &call(&[("begin-at", &junk)])).unwrap_err(),
-            CallError::InvalidValue { option: "begin-at", value: junk.clone(), choices: Vec::new() }
+            parse_call::<TestStage>(Target::Start, &call(&[("start-at", &junk)])).unwrap_err(),
+            CallError::InvalidValue { option: "start-at", value: junk.clone(), choices: Vec::new() }
         );
     }
 
@@ -352,7 +352,7 @@ fn command(
 }
 
 const FIRST_WORK_ITEM: &str = "work on the first work item";
-const BEGIN_AT_PICKED: &str = "the owner picked the work item to begin at";
+const START_AT_PICKED: &str = "the owner picked the work item to start at";
 const NEXT_WORK_ITEM: &str = "the owner approved, and a work item follows";
 const CHANGES: &str = "the owner asked for changes";
 const LAST_WORK_ITEM: &str = "the owner approved the last work item";
@@ -424,8 +424,8 @@ fn the_step_engine_answers_each_shape() {
     };
     // The transition to `start` needs the work item that the owner picked,
     // although `start` also takes a call without one.
-    let begin_at_option = || NextOption {
-        name: "begin-at",
+    let start_at_option = || NextOption {
+        name: "start-at",
         value: OptionValue::Unfilled(Need::Required),
         choices: Vec::new(),
     };
@@ -462,7 +462,7 @@ fn the_step_engine_answers_each_shape() {
             Query::Content(TestStep::List),
             list_content(vec![
                 to_first(),
-                command(BEGIN_AT_PICKED, Target::Start, vec![begin_at_option()]),
+                command(START_AT_PICKED, Target::Start, vec![start_at_option()]),
             ]),
         ),
         (
@@ -474,14 +474,14 @@ fn the_step_engine_answers_each_shape() {
             list_content(vec![
                 to_first(),
                 command(
-                    BEGIN_AT_PICKED,
+                    START_AT_PICKED,
                     Target::Start,
-                    vec![begin_at_option(), filled("selection", "a and b")],
+                    vec![start_at_option(), filled("selection", "a and b")],
                 ),
             ]),
         ),
-        // With one work item the run has no other work item to begin at, so
-        // `begin_at_values` leaves the transition out.
+        // With one work item the run has no other work item to start at, so
+        // `start_at_values` leaves the transition out.
         (
             "the transition to start is left out with one work item",
             repo_state(&["a"], Some("a")),
@@ -945,7 +945,7 @@ proptest! {
         later in slug(),
         choice in choice(),
         approved in slug(),
-        begin_at in slug(),
+        start_at in slug(),
     ) {
         // A run passes Work, Preview, Show and Report, and then a call of
         // `start` starts a new run.
@@ -958,7 +958,7 @@ proptest! {
         // 3. Report reports a work item as approved, which holds for that
         //    step only.
         // 4. `start` keeps none of the run's state, derives nothing, and
-        //    keeps the work item to begin at that the call names.
+        //    keeps the work item to start at that the call names.
 
         // A work item equal to the run's could not show that the call
         // replaces the run's work item.
@@ -1014,7 +1014,7 @@ proptest! {
         // 4. start
         let named = parse_call::<TestStage>(
             Target::Start,
-            &call(&[("begin-at", begin_at.as_str())]),
+            &call(&[("start-at", start_at.as_str())]),
         )
         .expect("a test sends a valid call");
         // The first three assertions pin that `call_state` drops the kept
@@ -1025,7 +1025,7 @@ proptest! {
         prop_assert_eq!(started.get(&WORK_ITEM), None);
         prop_assert_eq!(started.get(&CHOICES), None);
         prop_assert_eq!(started.get(&LAST_SHOWN), None);
-        prop_assert_eq!(started.get(&BEGIN_AT), Some(&begin_at));
+        prop_assert_eq!(started.get(&START_AT), Some(&start_at));
         prop_assert_eq!(started.get(&SELECTION), None);
         prop_assert_eq!(started.get(&CHOICE), None);
         prop_assert_eq!(started.get(&APPROVED), None);
@@ -1035,7 +1035,7 @@ proptest! {
             .expect("`start` takes a call without options");
         let bare = call_state::<TestStage>(Target::Start, &repo, kept, empty);
         prop_assert_eq!(bare.get(&WORK_ITEM), None);
-        prop_assert_eq!(bare.get(&BEGIN_AT), None);
+        prop_assert_eq!(bare.get(&START_AT), None);
         prop_assert_eq!(bare.get(&SELECTION), None);
         prop_assert_eq!(bare.get(&CHOICE), None);
         prop_assert_eq!(bare.get(&CHOICES), None);
