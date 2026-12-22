@@ -52,12 +52,11 @@ impl Error for ArtifactError {
     }
 }
 
-/// Returns the file by which an event of the time `at` names the artifact
-/// at `path`, which holds `bytes`. That is the artifact's latest copy
+/// Decides which file the event at the time `at` names for the artifact at
+/// `path`, whose content is `bytes`. That is the artifact's latest copy
 /// `latest` where the copy was made from the same bytes, and else a new
 /// copy. `latest` is `None` where the unit's last step did not name the
-/// artifact. Whether the latest copy still lies on the disk is not checked,
-/// because only a deletion by hand removes it.
+/// artifact.
 fn choose_artifact_version(
     latest: Option<&FileRef>,
     path: &ArtifactPath,
@@ -68,6 +67,8 @@ fn choose_artifact_version(
         // Only the latest copy counts. An artifact that went back to an
         // earlier text gets a new copy, so the listing of its copies shows
         // the return.
+        // Whether the copy still lies on the disk is not checked, because
+        // only a deletion by hand removes it.
         Some(copy) if copy.sha256 == Sha256Hex::of(&bytes) => EventFile::Existing(copy.clone()),
         _ => EventFile::New {
             path: path.version_path(ArtifactVersionId::at(at)),
@@ -77,9 +78,10 @@ fn choose_artifact_version(
 }
 
 /// Returns the files that an event of the time `at` names for the artifacts
-/// of the unit whose folder is `work_unit_folder`. There is one per
-/// artifact, a new copy where the artifact differs from its copy in
-/// `latest`, the artifacts as the unit's last step named them. The caller
+/// of the unit whose folder is `work_unit_folder`. Each artifact gets one
+/// file. It is a new copy where the artifact changed, and else the copy in
+/// `latest`, which holds the artifacts as the unit's last step named them.
+/// The caller
 /// appends the event with these files, and the unit's state then holds them
 /// as the latest. Fails with the path of an artifact that cannot be read or
 /// whose name a log cannot hold.
@@ -99,6 +101,8 @@ pub fn collect_artifact_versions(
         // The comparison with the latest copy, the new copy and the digest
         // that the append takes of it all come from these bytes, so an edit
         // during the call cannot make them disagree.
+        // A session may be writing the artifact, and the copy then holds a
+        // part of the text. The next step finds the whole text as a change.
         let Some(bytes) = read_from(&disk_path, FROM_THE_START).map_err(ArtifactError::Folders)?
         else {
             // The artifact was deleted after the listing, as a file that an
