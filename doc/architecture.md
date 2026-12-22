@@ -248,9 +248,10 @@ alone. The [stages document](stages.md) says when such a run ends.
    compares, and the session reports the approval by the transition that
    it takes
    ([0005](adr/0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
-4. For a stage, it collects a version of every artifact of the unit, a new
-   copy where the artifact changed since the last event that named the
-   unit's artifacts, which is that of a step or of a stage's post. Then it
+4. For a stage, it collects a version of every artifact of the unit, which
+   is a new copy where the artifact changed. It compares with the last event
+   that named the unit's artifacts, which a step or a post of a stage
+   wrote. Then it
    appends one event to the log of the run's unit, which names these
    versions, with the values that
    the run keeps after the step, the values that held for that call only,
