@@ -317,8 +317,8 @@ the commit or the checkout is gone
   decides it (owner, 2026-12-09). A session may post any other message
   beside it, and such a message approves nothing.
 - **A message of a stage keeps what the owner saw.** Its event names the
-  commits of its embeds, and the kept version of the unit's files at the
-  moment of the post
+  commits of its embeds, and the kept copy of each of the unit's artifacts
+  at the moment of the post
   ([0005](0005-the-state-is-one-event-log-per-thread-and-the-units-markdown-files.md)).
   The step that follows an approval prints each thing that changed since:
   a plan that was edited after the review was posted, and a pull request
