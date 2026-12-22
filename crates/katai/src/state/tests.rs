@@ -4,9 +4,10 @@
 
 use super::*;
 use crate::event::tests::{
-    a_recorded, a_work_unit_key, drawn_root_event, drawn_work_unit_event, work_unit_of_feed,
+    a_recorded, a_resolved_path, a_work_unit_key, drawn_root_event, drawn_run_ended,
+    drawn_step_invoked, drawn_work_unit_started, work_unit_of_feed,
 };
-use crate::event::{FilePath, FileRef, Meta, Sha256Hex, WorkUnitStarted};
+use crate::event::{FilePath, FileRef, Meta, RunEnded, RunStarted, Sha256Hex, WorkUnitStarted};
 use crate::folders::work_unit_folder;
 use crate::log::Origin;
 use proptest::prelude::*;
@@ -44,7 +45,10 @@ fn a_repository_seen_of(name: String) -> impl Strategy<Value = RecordedEvent> {
         // events of one stream have to name one repository.
         match &mut r.event {
             Event::RepositorySeen(seen) => seen.repository.clone_from(&name),
-            Event::WorkUnitStarted(_) => unreachable!("a root event is no `WorkUnitStarted` event"),
+            Event::WorkUnitStarted(_)
+            | Event::RunStarted(_)
+            | Event::StepInvoked(_)
+            | Event::RunEnded(_) => unreachable!("a root event is no event of a unit's log"),
         }
         r
     })
@@ -66,7 +70,8 @@ pub(crate) fn drawn_repository_streams() -> impl Strategy<Value = Vec<Vec<Record
 /// Draws a `WorkUnitStarted` event of the unit `u` that names no file, so that a
 /// start finds no file missing.
 fn a_work_unit_started_of(u: WorkUnitKey) -> impl Strategy<Value = RecordedEvent> {
-    a_recorded(&WorkUnitLog(u), drawn_work_unit_event()).prop_map(|mut r| {
+    let started = drawn_work_unit_started().prop_map(Event::from);
+    a_recorded(&WorkUnitLog(u), started).prop_map(|mut r| {
         r.files.clear();
         r
     })
@@ -116,7 +121,10 @@ pub(crate) fn repositories_of(streams: &[Vec<RecordedEvent>]) -> Repositories {
                     remote: r.remote.clone(),
                 },
             )),
-            Event::WorkUnitStarted(_) => None,
+            Event::WorkUnitStarted(_)
+            | Event::RunStarted(_)
+            | Event::StepInvoked(_)
+            | Event::RunEnded(_) => None,
         })
         .collect()
 }
@@ -185,6 +193,177 @@ proptest! {
             // leaves the id as it was.
             prop_assert_eq!(answer.map(|s| s.started), expected_work_units[&u]);
         }
+    }
+}
+
+/// How many runs a drawn unit has at most.
+const MAX_RUNS: usize = 4;
+/// How many steps a drawn run has at most before its end, and as many
+/// after it.
+const MAX_STEPS: usize = 3;
+/// The names of the stages of the drawn runs. Two names make runs of one
+/// stage likely.
+pub(crate) const RUN_STAGES: [&str; 2] = ["plan", "build"];
+
+/// A drawn run without its id, which is the id of the recorded event of
+/// its start. `steps_after_end` is empty for a run that does not end.
+#[derive(Clone, Debug)]
+pub(crate) struct DrawnRun {
+    pub started: RunStarted,
+    steps: Vec<StepInvoked>,
+    ended: bool,
+    steps_after_end: Vec<StepInvoked>,
+}
+
+impl DrawnRun {
+    /// Returns step `s` as a step of this run, whose id is `id`.
+    fn step_of(&self, id: EventId, s: &StepInvoked) -> StepInvoked {
+        StepInvoked {
+            run: id,
+            stage: self.started.stage.clone(),
+            ..s.clone()
+        }
+    }
+
+    /// Returns the events that follow the start of the run, whose id is
+    /// `id`, in their order: its steps, its end where it ends, and the
+    /// steps after its end.
+    pub(crate) fn events_after_start(&self, id: EventId) -> Vec<Event> {
+        let steps = |all: &[StepInvoked]| {
+            all.iter()
+                .map(|s| Event::from(self.step_of(id, s)))
+                .collect::<Vec<_>>()
+        };
+        let end = self.ended.then(|| {
+            Event::from(RunEnded {
+                run: id,
+                stage: self.started.stage.clone(),
+            })
+        });
+        [
+            steps(&self.steps),
+            end.into_iter().collect(),
+            steps(&self.steps_after_end),
+        ]
+        .concat()
+    }
+
+    /// Returns the run that the state holds once every event of this run
+    /// is applied, where `id` is the run's id. The last drawn step is the
+    /// step that the run is at, also where it comes after the run's end.
+    pub(crate) fn run(&self, id: EventId) -> Run {
+        let last = self.steps_after_end.last().or(self.steps.last());
+        Run {
+            id,
+            stage: self.started.stage.clone(),
+            checkout: self.started.checkout.clone(),
+            current_step: last.map(|s| self.step_of(id, s)),
+            ended: self.ended,
+        }
+    }
+}
+
+/// Draws a few runs of the two stage names, each with its steps, whether
+/// it ends and, where it ends, a few steps after its end.
+pub(crate) fn drawn_runs() -> impl Strategy<Value = Vec<DrawnRun>> {
+    let steps = || prop::collection::vec(drawn_step_invoked(), 0..=MAX_STEPS);
+    let run = (
+        proptest::sample::select(&RUN_STAGES[..]),
+        a_resolved_path(),
+        steps(),
+        any::<bool>(),
+        steps(),
+    )
+        .prop_map(|(stage, checkout, steps, ended, after)| DrawnRun {
+            started: RunStarted {
+                stage: stage.to_owned(),
+                checkout,
+            },
+            steps,
+            ended,
+            steps_after_end: if ended { after } else { Vec::new() },
+        });
+    prop::collection::vec(run, 0..=MAX_RUNS)
+}
+
+/// Draws a few events of steps and ends, each of which names a run by a
+/// drawn id, so that no event of a log started that run.
+fn drawn_events_of_no_run() -> impl Strategy<Value = Vec<Event>> {
+    prop::collection::vec(
+        prop_oneof![
+            drawn_step_invoked().prop_map(Event::from),
+            drawn_run_ended().prop_map(Event::from),
+        ],
+        0..=MAX_STEPS,
+    )
+}
+
+/// Returns `e` as a recorded event of the unit `u`, with an id of its own.
+fn recorded_of(u: &WorkUnitKey, e: Event) -> RecordedEvent {
+    RecordedEvent {
+        event: e,
+        ..a_work_unit_started(u, Vec::new())
+    }
+}
+
+proptest! {
+    #[test]
+    fn a_units_log_folds_its_runs_and_answers_the_unfinished_run_of_a_stage(
+        runs in drawn_runs(),
+        strays in drawn_events_of_no_run(),
+        picks in prop::collection::vec(any::<Index>(), 1..=MAX_PICKS),
+    ) {
+        let u = work_unit_of_feed(1);
+        // Each run is one stream, which begins with the run's start, and
+        // the events of no run are one more. The mix keeps the order
+        // inside a stream.
+        let mut expected_by_id = BTreeMap::new();
+        let mut streams = vec![strays.into_iter().map(|e| recorded_of(&u, e)).collect::<Vec<_>>()];
+        for r in &runs {
+            let started = recorded_of(&u, r.started.clone().into());
+            expected_by_id.insert(started.id, r.run(started.id));
+            let after = r.events_after_start(started.id);
+            streams.push(
+                std::iter::once(started)
+                    .chain(after.into_iter().map(|e| recorded_of(&u, e)))
+                    .collect(),
+            );
+        }
+        let mixed = interleaved(streams, &picks);
+        // The test knows each run from what it drew, and the order of the
+        // runs from the order of their starts in the mixed list.
+        let expected: Vec<Run> = mixed
+            .iter()
+            .filter_map(|e| expected_by_id.get(&e.id).cloned())
+            .collect();
+
+        let start = a_work_unit_started(&u, Vec::new());
+        let state = std::iter::once(&start)
+            .chain(&mixed)
+            .fold(None, WorkUnitLog::apply);
+        let unit = state.expect("the first event starts the unit");
+        prop_assert_eq!(&unit.runs, &expected);
+
+        // The test does not search for the expected run. It checks what
+        // holds of the answer.
+        for stage in RUN_STAGES {
+            let unended_of_stage = |r: &Run| r.stage == stage && !r.ended;
+            match unit.unfinished_run(stage) {
+                // A run that is given is an unended run of the stage, and no
+                // run of the stage that started after it is unended.
+                Some(given) => {
+                    prop_assert!(unended_of_stage(given), "{given:?}");
+                    let at = expected.iter().position(|r| r.id == given.id);
+                    let at = at.expect("the given run is one of the unit's runs");
+                    prop_assert!(!expected[at + 1..].iter().any(unended_of_stage));
+                }
+                None => prop_assert!(!expected.iter().any(unended_of_stage)),
+            }
+        }
+
+        // A unit that no event started keeps no run, so the same events
+        // fold to no unit.
+        prop_assert_eq!(mixed.iter().fold(None, WorkUnitLog::apply), None);
     }
 }
 

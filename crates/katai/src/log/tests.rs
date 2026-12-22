@@ -444,6 +444,41 @@ fn given_files(event: usize, files: &[DrawnFile]) -> (Vec<EventFile>, Vec<(FileP
         .unzip()
 }
 
+/// What `append_and_check` returns: the log, the recorded event and the
+/// files that the disk now holds for it, each with its path and its bytes.
+type Appended = (
+    OpenLog<WorkUnitLog>,
+    RecordedEvent,
+    Vec<(FilePath, Vec<u8>)>,
+);
+
+/// Appends `k` to `log`, the log of the unit `u`, with the drawn files of
+/// the event at index `i`, and checks the log's end, the event's `meta`
+/// and the files that it names. Returns the log, the recorded event and
+/// the files that the disk now holds for it.
+fn append_and_check(
+    log: OpenLog<WorkUnitLog>,
+    k: impl WorkUnitLogKind,
+    u: &WorkUnitKey,
+    i: usize,
+    origin: &DrawnOrigin,
+    files: &[DrawnFile],
+) -> Result<Appended, TestCaseError> {
+    let (given, expected) = given_files(i, files);
+    let (log, r) = log.append(k, origin_of(origin), given).unwrap();
+    prop_assert_eq!(log.end(), fs::metadata(log.path()).unwrap().len());
+    prop_assert_eq!(&r.meta, &meta_expected(Some(u), origin));
+    // The digest has a test of its own, on bytes whose SHA-256 is
+    // published.
+    let named: Vec<_> = r.files.iter().map(|f| (f.path.clone(), f.size)).collect();
+    let brought: Vec<_> = expected
+        .iter()
+        .map(|(p, b)| (p.clone(), b.len() as u64))
+        .collect();
+    prop_assert_eq!(named, brought);
+    Ok((log, r, expected))
+}
+
 /// What `read_and_open` gives for one log.
 type ReadAndOpened<L> = (ReadLines, OpenLog<L>, Option<Truncation>);
 
@@ -517,21 +552,30 @@ proptest! {
                     r
                 }
                 Event::WorkUnitStarted(k) => {
-                    let (given, expected) = given_files(i, files);
-                    let (log, r) = work_unit.append(k, origin_of(origin), given).unwrap();
+                    let (log, r, brought) = append_and_check(work_unit, k, &u, i, origin, files)?;
                     work_unit = log;
-                    prop_assert_eq!(
-                        work_unit.end(),
-                        fs::metadata(work_unit.path()).unwrap().len()
-                    );
-                    prop_assert_eq!(&r.meta, &meta_expected(Some(&u), origin));
-                    // The digest has a test of its own, on bytes whose
-                    // SHA-256 is published.
-                    let named: Vec<_> = r.files.iter().map(|f| (f.path.clone(), f.size)).collect();
-                    let brought: Vec<_> =
-                        expected.iter().map(|(p, b)| (p.clone(), b.len() as u64)).collect();
-                    prop_assert_eq!(named, brought);
-                    on_disk.extend(expected);
+                    on_disk.extend(brought);
+                    in_work_unit.push(r.clone());
+                    r
+                }
+                Event::RunStarted(k) => {
+                    let (log, r, brought) = append_and_check(work_unit, k, &u, i, origin, files)?;
+                    work_unit = log;
+                    on_disk.extend(brought);
+                    in_work_unit.push(r.clone());
+                    r
+                }
+                Event::StepInvoked(k) => {
+                    let (log, r, brought) = append_and_check(work_unit, k, &u, i, origin, files)?;
+                    work_unit = log;
+                    on_disk.extend(brought);
+                    in_work_unit.push(r.clone());
+                    r
+                }
+                Event::RunEnded(k) => {
+                    let (log, r, brought) = append_and_check(work_unit, k, &u, i, origin, files)?;
+                    work_unit = log;
+                    on_disk.extend(brought);
                     in_work_unit.push(r.clone());
                     r
                 }

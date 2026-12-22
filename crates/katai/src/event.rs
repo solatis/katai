@@ -17,12 +17,14 @@ use uuid::{NoContext, Uuid};
 use crate::folders::{ResolvedPath, WorkUnitKey};
 
 mod repository;
+mod run;
 mod work_unit;
 
 #[cfg(test)]
 pub(crate) mod tests;
 
 pub use repository::RepositorySeen;
+pub use run::{RunEnded, RunStarted, StepInvoked};
 pub use work_unit::WorkUnitStarted;
 
 /// Why a UUID is no id of an event.
@@ -340,6 +342,9 @@ impl Log for WorkUnitLog {
 pub enum Event {
     RepositorySeen(RepositorySeen),
     WorkUnitStarted(WorkUnitStarted),
+    RunStarted(RunStarted),
+    StepInvoked(StepInvoked),
+    RunEnded(RunEnded),
 }
 
 /// The version that every kind starts at.
@@ -553,6 +558,9 @@ impl Event {
         match kind {
             RepositorySeen::NAME => read_kind::<RepositorySeen>(which, v, data),
             WorkUnitStarted::NAME => read_kind::<WorkUnitStarted>(which, v, data),
+            RunStarted::NAME => read_kind::<RunStarted>(which, v, data),
+            StepInvoked::NAME => read_kind::<StepInvoked>(which, v, data),
+            RunEnded::NAME => read_kind::<RunEnded>(which, v, data),
             // A name outside the list fails, also the name of a kind that a
             // newer katai wrote.
             _ => Err(LineError::UnknownKind {
@@ -657,6 +665,9 @@ impl RecordedEvent {
         match &self.event {
             Event::RepositorySeen(k) => line_of(self, k),
             Event::WorkUnitStarted(k) => line_of(self, k),
+            Event::RunStarted(k) => line_of(self, k),
+            Event::StepInvoked(k) => line_of(self, k),
+            Event::RunEnded(k) => line_of(self, k),
         }
     }
 

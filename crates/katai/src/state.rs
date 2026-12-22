@@ -14,10 +14,12 @@ use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::event::{Event, EventId, LineError, Log, RecordedEvent, RootLog, WorkUnitLog};
+use crate::event::{
+    Event, EventId, LineError, Log, RecordedEvent, RootLog, StepInvoked, WorkUnitLog,
+};
 use crate::folders::{
-    CheckoutPath, FoldersError, WorkUnitKey, claim_work_unit_folder, list_work_units, make_folder,
-    root_log_path, work_unit_log_path, work_units_folder,
+    CheckoutPath, FoldersError, ResolvedPath, WorkUnitKey, claim_work_unit_folder, list_work_units,
+    make_folder, root_log_path, work_unit_log_path, work_units_folder,
 };
 use crate::log::{LogError, MissingFile, OpenLog, Truncation, open_log, read_after};
 
@@ -31,11 +33,52 @@ pub struct Repository {
     pub remote: Option<String>,
 }
 
+/// A run of a stage in a unit, as the events of the run built it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Run {
+    /// The id of the event that started the run, which names it (ADR-5).
+    pub id: EventId,
+    /// The stage's name.
+    pub stage: String,
+    /// The checkout that the run works in.
+    pub checkout: ResolvedPath,
+    /// The latest event of a step of the run, which says the step that the
+    /// run is at and the values of that step, or `None` before the run's
+    /// first step. The values are recorded texts, because the fold knows
+    /// no stage, and `steps::parse_run_state` reads them for a stage.
+    pub current_step: Option<StepInvoked>,
+    /// Whether an event ended the run.
+    pub ended: bool,
+}
+
 /// A unit whose log holds the event that started it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkUnit {
     /// The id of the event that started it.
     pub started: EventId,
+    /// The unit's runs, in the order in which the log started them.
+    pub runs: Vec<Run>,
+}
+
+impl WorkUnit {
+    /// Returns the run of `stage` that has not ended, or `None` where the
+    /// unit has none.
+    pub fn unfinished_run(&self, stage: &str) -> Option<&Run> {
+        // The search runs from the end. Where several runs of the stage
+        // have not ended, the one that started last is the run, because
+        // the fold keeps every run that the log starts, and the command
+        // that starts a run checks for an unfinished one.
+        self.runs
+            .iter()
+            .rev()
+            .find(|r| r.stage == stage && !r.ended)
+    }
+}
+
+/// Returns the run of `u` that the event with the id `run` started, or
+/// `None` where `u` holds no such run.
+fn run_mut(u: &mut WorkUnit, run: EventId) -> Option<&mut Run> {
+    u.runs.iter_mut().find(|r| r.id == run)
 }
 
 /// The repositories that the root log names, by the name of each
@@ -98,7 +141,10 @@ impl Folds for RootLog {
             // of the root log refuses such a line and the compiler refuses
             // such a write. The case leaves the state as it is, so that a
             // new kind does not compile until it has a case.
-            Event::WorkUnitStarted(_) => {}
+            Event::WorkUnitStarted(_)
+            | Event::RunStarted(_)
+            | Event::StepInvoked(_)
+            | Event::RunEnded(_) => {}
         }
         s
     }
@@ -115,18 +161,57 @@ impl Folds for WorkUnitLog {
     type Query = WorkUnitQuery;
     type Answer = Option<WorkUnit>;
 
-    fn apply(s: Option<WorkUnit>, e: &RecordedEvent) -> Option<WorkUnit> {
+    fn apply(mut s: Option<WorkUnit>, e: &RecordedEvent) -> Option<WorkUnit> {
         match &e.event {
             // Only the first event that starts the unit counts. A second
             // one changes nothing, so the id that a unit holds never
             // changes.
-            Event::WorkUnitStarted(_) => s.or(Some(WorkUnit { started: e.id })),
+            Event::WorkUnitStarted(_) => {
+                return s.or(Some(WorkUnit {
+                    started: e.id,
+                    runs: Vec::new(),
+                }));
+            }
+            // The id of this event names the run, and the run joins the end
+            // of the unit's runs, also where a run of its stage has not
+            // ended. Where no event has started the unit yet, the state
+            // stays without a unit and the run is in no state, because a
+            // unit's log begins with the event of its start and the fold
+            // only applies.
+            Event::RunStarted(r) => {
+                if let Some(u) = &mut s {
+                    u.runs.push(Run {
+                        id: e.id,
+                        stage: r.stage.clone(),
+                        checkout: r.checkout.clone(),
+                        current_step: None,
+                        ended: false,
+                    });
+                }
+            }
+            // The run is at this step from now on, and the event replaces
+            // the one that the run held. An event that names a run which
+            // the unit does not hold leaves the state, because the command
+            // that writes an event checks it and the fold only applies.
+            Event::StepInvoked(i) => {
+                if let Some(r) = s.as_mut().and_then(|u| run_mut(u, i.run)) {
+                    r.current_step = Some(i.clone());
+                }
+            }
+            // An event that names a run which the unit does not hold leaves
+            // the state, as at `StepInvoked`.
+            Event::RunEnded(n) => {
+                if let Some(r) = s.as_mut().and_then(|u| run_mut(u, n.run)) {
+                    r.ended = true;
+                }
+            }
             // An event of the root log's kind cannot come here, because the
             // read of a unit's log refuses such a line and the compiler
             // refuses such a write. The case leaves the state as it is, so
             // that a new kind does not compile until it has a case.
-            Event::RepositorySeen(_) => s,
+            Event::RepositorySeen(_) => {}
         }
+        s
     }
 
     fn answer(s: &Option<WorkUnit>, q: &WorkUnitQuery) -> Option<WorkUnit> {

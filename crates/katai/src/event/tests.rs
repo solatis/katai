@@ -2,20 +2,24 @@
 //! of the log use too.
 
 use super::repository::drawn_repository_seen;
-use super::work_unit::drawn_work_unit_started;
+pub(crate) use super::run::{drawn_run_ended, drawn_run_started, drawn_step_invoked};
+pub(crate) use super::work_unit::drawn_work_unit_started;
 use super::*;
 use crate::folders::CheckoutPath;
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestRunner;
+use std::collections::BTreeMap;
 
 /// How many files a drawn event of a unit names at most. The bound is
 /// small, so that a case that writes the files to the disk stays fast.
 pub(crate) const MAX_FILES: usize = 3;
 /// How many events `every_kind_of_the_list_is_drawn` draws. `drawn_event`
-/// picks one of the two logs evenly and then one of its kinds. Each log
-/// has one kind, so 64 draws miss a kind with a chance of 2^-63.
-const DRAWS_FOR_EVERY_KIND: usize = 64;
+/// picks one of the two logs evenly and then one of its kinds. A unit's
+/// log has four kinds, so one draw gives a kind of it with a chance of one
+/// in eight, and 256 draws miss it with a chance of (7/8)^256, which is
+/// below 10^-14.
+const DRAWS_FOR_EVERY_KIND: usize = 256;
 /// The largest gap between two drawn times, in milliseconds, which is one
 /// day. A gap of one millisecond already orders two ids, and a gap of at
 /// most a day keeps the later time inside the year 9999.
@@ -172,7 +176,12 @@ pub(crate) fn drawn_root_event() -> impl Strategy<Value = Event> {
 
 /// Draws an event of a unit's log, with one line per kind as well.
 pub(crate) fn drawn_work_unit_event() -> impl Strategy<Value = Event> {
-    prop_oneof![drawn_work_unit_started().prop_map(Event::from)]
+    prop_oneof![
+        drawn_work_unit_started().prop_map(Event::from),
+        drawn_run_started().prop_map(Event::from),
+        drawn_step_invoked().prop_map(Event::from),
+        drawn_run_ended().prop_map(Event::from),
+    ]
 }
 
 pub(crate) fn drawn_event() -> impl Strategy<Value = Event> {
@@ -289,7 +298,7 @@ fn a_cause_names_the_earlier_event_and_the_first_of_its_chain() {
 
 /// How many kinds the list of events has. A kind that is added without a
 /// higher count fails the test, because its index lies outside the row.
-const KINDS: usize = 2;
+const KINDS: usize = 5;
 
 /// Gives each kind its index in a row of `KINDS` flags. The match has no
 /// catch-all, so a new kind does not compile until it has an index.
@@ -297,6 +306,9 @@ fn kind_index(e: &Event) -> usize {
     match e {
         Event::RepositorySeen(_) => 0,
         Event::WorkUnitStarted(_) => 1,
+        Event::RunStarted(_) => 2,
+        Event::StepInvoked(_) => 3,
+        Event::RunEnded(_) => 4,
     }
 }
 
@@ -531,6 +543,16 @@ fn lines_of_another_log() -> Vec<UnreadableLine> {
             LineErrorKind::KindInWrongLog,
         ),
         (
+            "a run started in the root log",
+            root(),
+            changed(
+                ROOT_LINE,
+                r#""kind":"repository_seen","v":1,"meta":{"katai_version":"0.0.0"},"data":{"repository":"feed-518cce","checkout":"/Users/a/feed"}"#,
+                r#""kind":"run_started","v":1,"meta":{"katai_version":"0.0.0"},"data":{"stage":"build","checkout":"/Users/a/feed"}"#,
+            ),
+            LineErrorKind::KindInWrongLog,
+        ),
+        (
             "a repository seen in a unit's log",
             work_unit(41),
             changed(
@@ -745,6 +767,73 @@ fn a_line_is_written_with_the_names_that_the_record_shows() {
         "\n",
     );
     assert_eq!(String::from_utf8(r.to_line().unwrap()).unwrap(), expected);
+}
+
+#[test]
+fn each_kind_of_a_run_is_written_with_the_names_that_the_record_shows() {
+    // This test is an example, because a round trip reads a renamed field
+    // back as it wrote it, and only a written-out line shows the stored
+    // names.
+    let texts = |pairs: &[(&str, &str)]| {
+        pairs
+            .iter()
+            .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
+            .collect::<BTreeMap<_, _>>()
+    };
+    // Each row holds the kind's name and the object under `data`, written
+    // out by hand, and the test compares those two parts of the line.
+    let rows: [(&str, Event, &str, &str); 3] = [
+        (
+            "a run started",
+            RunStarted {
+                stage: "build".to_owned(),
+                // Only the read of JSON builds a `ResolvedPath`, as the
+                // read of a line does.
+                checkout: serde_json::from_value(Value::String("/Users/a/feed".to_owned()))
+                    .unwrap(),
+            }
+            .into(),
+            r#""kind":"run_started","v":1,"#,
+            r#""data":{"stage":"build","checkout":"/Users/a/feed"}}"#,
+        ),
+        (
+            "a step invoked",
+            StepInvoked {
+                run: id(SECOND_ID),
+                stage: "build".to_owned(),
+                step: "show".to_owned(),
+                run_values: texts(&[("work-item", "retry-backoff")]),
+                step_values: texts(&[("approved", "retry-backoff")]),
+                with_frame: true,
+            }
+            .into(),
+            r#""kind":"step_invoked","v":1,"#,
+            concat!(
+                r#""data":{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build","step":"show","#,
+                r#""run_values":{"work-item":"retry-backoff"},"step_values":{"approved":"retry-backoff"},"#,
+                r#""with_frame":true}}"#,
+            ),
+        ),
+        (
+            "a run ended",
+            RunEnded {
+                run: id(SECOND_ID),
+                stage: "build".to_owned(),
+            }
+            .into(),
+            r#""kind":"run_ended","v":1,"#,
+            r#""data":{"run":"0193a1e0-7b1d-7000-8000-000000000002","stage":"build"}}"#,
+        ),
+    ];
+    for (name, event, kind, data) in rows {
+        let r = RecordedEvent {
+            event,
+            ..a_work_unit_started(FIRST_ID, None)
+        };
+        let line = String::from_utf8(r.to_line().unwrap()).unwrap();
+        assert!(line.contains(kind), "{name}: {line}");
+        assert!(line.ends_with(&format!("{data}\n")), "{name}: {line}");
+    }
 }
 
 /// Version 1 of `tally`, a kind that exists only in these tests: a count.

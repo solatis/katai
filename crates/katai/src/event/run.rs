@@ -1,0 +1,178 @@
+//! The kinds of events about a run of a stage.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use super::{Event, EventId, FIRST_VERSION, Kind, KindVersion, NoPreviousVersion, WorkUnitLog};
+use crate::folders::ResolvedPath;
+
+/// A run of a stage started in the unit of the log. The id of this event
+/// names the run in the events that follow (ADR-5).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunStarted {
+    /// The stage's name, as `katai step <stage>` carries it.
+    pub stage: String,
+    /// The resolved path of the checkout that the run works in, which may
+    /// be a linked worktree.
+    pub checkout: ResolvedPath,
+}
+
+impl KindVersion for RunStarted {
+    const VERSION: u32 = FIRST_VERSION;
+    type Previous = NoPreviousVersion;
+}
+
+impl From<NoPreviousVersion> for RunStarted {
+    fn from(n: NoPreviousVersion) -> Self {
+        match n {}
+    }
+}
+
+impl Kind for RunStarted {
+    const NAME: &'static str = "run_started";
+    type Log = WorkUnitLog;
+}
+
+impl From<RunStarted> for Event {
+    fn from(k: RunStarted) -> Self {
+        Self::RunStarted(k)
+    }
+}
+
+/// A session invoked a step of a run, and the run is at that step from
+/// this event on. The server writes the event before it puts the step's
+/// text together, so the event does not say that a session got the text
+/// or read it (ADR-5).
+/// It holds what restores the run after a restart, and what the one call
+/// passed beside that.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StepInvoked {
+    /// The id of the event that started the run.
+    pub run: EventId,
+    /// The run's stage, which the event of the run's start holds too, so
+    /// that this line can be read without that one.
+    pub stage: String,
+    /// The step's name, as a command line carries it.
+    pub step: String,
+    /// The text of each value that the run keeps after the step, by the
+    /// name of its key.
+    pub run_values: BTreeMap<String, String>,
+    /// The text of each value that held for this call only, by the name
+    /// of its key, such as the work item that the call reported as
+    /// approved.
+    pub step_values: BTreeMap<String, String>,
+    /// Whether the returned text held the frame, the text that a run
+    /// prints once.
+    pub with_frame: bool,
+}
+
+impl KindVersion for StepInvoked {
+    const VERSION: u32 = FIRST_VERSION;
+    type Previous = NoPreviousVersion;
+}
+
+impl From<NoPreviousVersion> for StepInvoked {
+    fn from(n: NoPreviousVersion) -> Self {
+        match n {}
+    }
+}
+
+impl Kind for StepInvoked {
+    const NAME: &'static str = "step_invoked";
+    type Log = WorkUnitLog;
+}
+
+impl From<StepInvoked> for Event {
+    fn from(k: StepInvoked) -> Self {
+        Self::StepInvoked(k)
+    }
+}
+
+/// A run ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunEnded {
+    /// The id of the event that started the run.
+    pub run: EventId,
+    /// The run's stage, as in `StepInvoked`.
+    pub stage: String,
+}
+
+impl KindVersion for RunEnded {
+    const VERSION: u32 = FIRST_VERSION;
+    type Previous = NoPreviousVersion;
+}
+
+impl From<NoPreviousVersion> for RunEnded {
+    fn from(n: NoPreviousVersion) -> Self {
+        match n {}
+    }
+}
+
+impl Kind for RunEnded {
+    const NAME: &'static str = "run_ended";
+    type Log = WorkUnitLog;
+}
+
+impl From<RunEnded> for Event {
+    fn from(k: RunEnded) -> Self {
+        Self::RunEnded(k)
+    }
+}
+
+/// Draws the name of a stage, of a step or of a key: a short word of
+/// lowercase letters.
+#[cfg(test)]
+fn drawn_name() -> impl proptest::strategy::Strategy<Value = String> {
+    "[a-z]{1,8}"
+}
+
+/// Draws the recorded values of one scope: a few names, each with any short
+/// text, also an empty one and one with a comma or `=`.
+#[cfg(test)]
+fn drawn_values() -> impl proptest::strategy::Strategy<Value = BTreeMap<String, String>> {
+    use proptest::prelude::*;
+    prop::collection::btree_map(drawn_name(), prop_oneof![".{0,8}", "[a-z,=]{0,8}"], 0..=3)
+}
+
+/// Draws a `RunStarted` event.
+#[cfg(test)]
+pub fn drawn_run_started() -> impl proptest::strategy::Strategy<Value = RunStarted> {
+    use proptest::prelude::*;
+    (drawn_name(), super::tests::a_resolved_path())
+        .prop_map(|(stage, checkout)| RunStarted { stage, checkout })
+}
+
+/// Draws a `StepInvoked` event of any run.
+#[cfg(test)]
+pub fn drawn_step_invoked() -> impl proptest::strategy::Strategy<Value = StepInvoked> {
+    use proptest::prelude::*;
+    (
+        super::tests::an_event_id(),
+        drawn_name(),
+        drawn_name(),
+        drawn_values(),
+        drawn_values(),
+        any::<bool>(),
+    )
+        .prop_map(
+            |(run, stage, step, run_values, step_values, with_frame)| StepInvoked {
+                run,
+                stage,
+                step,
+                run_values,
+                step_values,
+                with_frame,
+            },
+        )
+}
+
+/// Draws a `RunEnded` event of any run.
+#[cfg(test)]
+pub fn drawn_run_ended() -> impl proptest::strategy::Strategy<Value = RunEnded> {
+    use proptest::prelude::*;
+    (super::tests::an_event_id(), drawn_name()).prop_map(|(run, stage)| RunEnded { run, stage })
+}
