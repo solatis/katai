@@ -88,8 +88,8 @@ unit list` and the documents, keeps "unit".
 
 ## Decision
 
-What happened is an event, and the events are the truth. A text is a
-Markdown file. There is no database.
+What happened is an event, and the events are the truth. A text is a file,
+and most are Markdown. There is no database.
 
 | What                                                                                                                                 | Who reads it                             | Home                                                                                                  |
 | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -112,7 +112,7 @@ forgotten at a restart is in the server's memory alone.
   of `setup` and no other stage led to it, and a seed without a brief are
   units with no work item (owner, 2026-12-22).
 - **Each unit has one log**, the file `events.jsonl` in the unit's
-  folder, beside its plans. One line is one
+  folder, beside the folder `artifacts/`. One line is one
   event, as one object of JSON that ends with a line feed. The order of
   the events of one log is the order of its lines. The time is what the
   server's clock said, and inside a log it changes nothing of that order.
@@ -560,7 +560,8 @@ forgotten at a restart is in the server's memory alone.
     gives no error, because an error for it is more code than the case is
     worth (owner, 2026-12-22). An artifact that cannot be
     read, or whose name a log cannot hold, such as one with a colon, fails
-    the call with its path.
+    the call with its path. If it were passed over, it would have no
+    history, and nothing would say so.
   - A text that was written over between two calls is not kept. The text
     that a check reads is the exception, because the command that prepares
     the check saves it (owner, 2026-12-22).
@@ -897,6 +898,13 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   (2026-12-22), because each is more code than its case is worth.
 - A list of the artifacts as a field of the step's event. Rejected by the
   owner (2026-12-22), because an event has one list of files.
+- A watch of the folder `artifacts/`, which would also keep a text that is
+  written over between two calls. Rejected because it would keep
+  half-written texts, and because it needs a process that never misses an
+  event.
+- The word "assets" or "documents" for the files that the stages write.
+  Rejected for "artifacts" (2026-12-22), because assets usually means files
+  that a program ships with, and documents suggests text only.
 
 ## Consequences
 
@@ -969,6 +977,9 @@ step seed start --unit 41`, and no `start` names it to a session (owner,
   text again, and no text is lost.
 - A clock that steps back puts two copies of an artifact in the wrong order
   in a listing.
+- The id in the name of a copy takes 36 bytes, so an artifact whose
+  extension has more than about 200 bytes cannot be copied, and the append
+  fails with the path of the copy.
 - The tests of the log run on real files in a temporary folder, and
   curated logs in the repository show the named cases, such as a log that
   was truncated in the middle of a line (owner, 2026-12-11). A write or a sync
