@@ -2,22 +2,21 @@
 //! engine exists yet, and the engine answers from a stage's definition and
 //! prints nothing, so the tests are unit tests of its functions.
 
-use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use proptest::prelude::*;
 
 use super::test_stage::{
     APPROVED, AskTemplate, CHOICE, CHOICES, Choice, HandoverTemplate, LAST_SHOWN, ListTemplate,
-    PreviewTemplate, ReplyTemplate, RepoState, ReportTemplate, SELECTION, START_AT, ShowTemplate,
-    TestStage, TestStep, WORK_ITEM, WorkTemplate,
+    NoWorkItemTemplate, PreviewTemplate, ReplyTemplate, RepoState, ReportTemplate, SELECTION,
+    START_AT, ShowTemplate, TestStage, TestStep, WORK_ITEM, WorkTemplate,
 };
 use super::{
-    Answer, Arrival, CallError, CommandOption, Context, CurrentStep, Destination, Need,
-    NextCommand, NextOption, OptionValue, Parameter, PerWorkItem, Refusal, RunState, Slug, Source,
-    Stage, StageDefect, StateKey, StateValue, StepContent, StepDefinition, StepTransition, Target,
-    Token, ValueEnum, answer_call, call_state, content, parse_call, parse_target, render_text,
-    step_named,
+    Answer, Arrival, CallError, CallNotOfferedTemplate, CommandOption, Context, CurrentStep,
+    Destination, Need, NextCommand, NextOption, OptionValue, Parameter, PerWorkItem, Refusal,
+    RunState, Slug, Source, Stage, StageDefect, StateKey, StateValue, StepContent, StepDefinition,
+    StepTransition, Target, Token, ValueEnum, answer_call, call_state, content, parse_call,
+    parse_target, render_text, step_named,
 };
 use crate::adapter::{Capabilities, Capability};
 
@@ -469,10 +468,8 @@ fn the_step_engine_answers_each_shape() {
             RunState::default(),
             &none,
             Query::Call(Target::Start),
-            // The template is written out, so that the case pins its name.
             Response::Call(Err(Refusal {
-                template: "refusals/no-work-item",
-                variables: BTreeMap::new(),
+                text: render_text(&NoWorkItemTemplate),
                 next: Vec::new(),
             })),
         ),
@@ -716,7 +713,7 @@ fn the_step_engine_answers_each_shape() {
 
 proptest! {
     #[test]
-    fn each_step_has_its_own_text_with_the_values_of_its_run(
+    fn each_step_and_refusal_has_its_own_text_with_the_values_of_its_run(
         // No text of the test stage has a word of this form, so a slug that
         // a text holds came from the run.
         work_items in proptest::collection::vec("zq[0-9]{6}", 1..4),
@@ -749,6 +746,29 @@ proptest! {
             prop_assert!(text.contains(current.as_str()), "{:?}: {}", s, text);
         }
 
+        // No transition of `List` leads to `Report`, so the run refuses the
+        // call.
+        let next = content(TestStep::List, &cx).next;
+        let at_list = CurrentStep { step: TestStep::List, next: &next };
+        let refused_call = answer_call(Some(at_list), Target::Step(TestStep::Report), &state, &cx)
+            .unwrap_err()
+            .text;
+        let values = ["`test`".to_owned(), "`list`".to_owned(), format!("`report --work-item {current}`")];
+        // Each value is searched for behind the one before it, so the text
+        // that a session reads names the three in this order.
+        let mut rest = refused_call.as_str();
+        for value in &values {
+            let behind = rest.split_once(value.as_str()).map(|(_, behind)| behind);
+            prop_assert!(behind.is_some(), "{} is missing or out of order: {}", value, refused_call);
+            rest = behind.unwrap_or_default();
+        }
+
+        let no_work_items = repo_state(&[], None);
+        let empty_cx = Context::<TestStage> { repo: &no_work_items, ..cx };
+        let no_work_item = answer_call(None, Target::Start, &RunState::default(), &empty_cx)
+            .unwrap_err()
+            .text;
+
         // Each template names its file by hand, and two templates that name
         // one file by mistake give one text. The second text of `Show` is
         // the one on the handover.
@@ -756,7 +776,7 @@ proptest! {
             .iter()
             .map(|s| texts_of(*s)[0].clone())
             .collect();
-        texts.push(texts_of(TestStep::Show)[1].clone());
+        texts.extend([texts_of(TestStep::Show)[1].clone(), refused_call, no_work_item]);
         for (at, text) in texts.iter().enumerate() {
             prop_assert!(!texts[at + 1..].contains(text), "two templates give: {}", text);
         }
@@ -855,13 +875,11 @@ proptest! {
             Ok(Answer { step: at, arrival: Arrival::Repeat })
         } else {
             Err(Refusal {
-                template: "errors/call-not-offered",
-                variables: BTreeMap::from([
-                    ("stage", "test".to_owned()),
-                    ("current_step", TestStage::definition(at).name.to_owned()),
-                    ("target", TestStage::definition(named).name.to_owned()),
-                    ("call", String::new()),
-                ]),
+                text: render_text(&CallNotOfferedTemplate {
+                    stage: "test",
+                    current_step: TestStage::definition(at).name,
+                    call: TestStage::definition(named).name,
+                }),
                 next: next.clone(),
             })
         };
@@ -874,34 +892,24 @@ proptest! {
 
 /// One case of `calls_are_held_against_the_run_step`: its name, the step
 /// that the run is at with the commands that it offers, the step that the
-/// call names with its options, and the answer, where a refusal is the name
-/// of its template with its variables.
+/// call names with its options, and the answer, where a refusal is its text.
 type HeldCase = (
     &'static str,
     TestStep,
     Vec<NextCommand<TestStage>>,
     TestStep,
     Vec<(String, String)>,
-    Result<Answer<TestStage>, (&'static str, BTreeMap<&'static str, String>)>,
+    Result<Answer<TestStage>, String>,
 );
 
-/// Returns the refusal of a call of `target` with the options `call`, where
-/// the run is at `current_step`, as the template and the variables of
-/// `HeldCase`.
-fn refused(
-    current_step: &str,
-    target: &str,
-    call: &str,
-) -> Result<Answer<TestStage>, (&'static str, BTreeMap<&'static str, String>)> {
-    Err((
-        "errors/call-not-offered",
-        BTreeMap::from([
-            ("stage", "test".to_owned()),
-            ("current_step", current_step.to_owned()),
-            ("target", target.to_owned()),
-            ("call", call.to_owned()),
-        ]),
-    ))
+/// Returns the text of the refusal of `call`, a step's name and the options
+/// after it, where the run is at `current_step`.
+fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> {
+    Err(render_text(&CallNotOfferedTemplate {
+        stage: "test",
+        current_step,
+        call,
+    }))
 }
 
 // The cases of calls that the property above never sends, since it sends
@@ -952,7 +960,7 @@ fn calls_are_held_against_the_run_step() {
             content(TestStep::Reply, &cx).next,
             TestStep::Show,
             call(&[("work-item", "b")]),
-            refused("reply", "show", "--work-item b"),
+            refused("reply", "show --work-item b"),
         ),
         (
             "a call that leaves out the answer that the command requires",
@@ -960,7 +968,7 @@ fn calls_are_held_against_the_run_step() {
             content(TestStep::Ask, &cx).next,
             TestStep::Work,
             call(&[("work-item", "a")]),
-            refused("ask", "work", "--work-item a"),
+            refused("ask", "work --work-item a"),
         ),
         (
             "a transition of the run's step to itself wins over a repeat",
@@ -1008,8 +1016,8 @@ fn calls_are_held_against_the_run_step() {
             step: at,
             next: &offered,
         };
-        let actual = answer_call(Some(current_step), Target::Step(target), &sent, &cx)
-            .map_err(|r| (r.template, r.variables));
+        let actual =
+            answer_call(Some(current_step), Target::Step(target), &sent, &cx).map_err(|r| r.text);
         assert_eq!(actual, expected, "{name}");
     }
 }

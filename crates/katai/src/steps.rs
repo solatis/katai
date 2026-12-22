@@ -677,21 +677,13 @@ pub fn render_text(t: &impl Template) -> String {
 
 /// The reason why a stage says no to a call, which the call gets in place
 /// of a step (ADR-10).
-/// It names the template that gives the reason, the variables that the
-/// template reads, and the commands with which the session can go on, so
-/// that the text tells the session how to recover. A refusal is no step. It
-/// has one template and a list of commands, and no step definition with
-/// templates and transitions.
+/// It is no step: it has one text and the commands with which the session
+/// can go on, and no step definition.
 pub struct Refusal<S: Stage> {
-    /// The path of the template without `.md`. A stage's own refusal names
-    /// it from the stage's folder, as `refusals/no-work-item`, and a refusal
-    /// that any stage gives names it from `stages/shared/`, as
-    /// `errors/<error>`, so a path that starts with `errors/` names the
-    /// shared folder, and a stage's own refusals sit in other folders.
-    pub template: &'static str,
-    /// The named texts that the template reads.
-    pub variables: BTreeMap<&'static str, String>,
-    /// The commands with which the session can go on.
+    /// The finished text, which gives the reason.
+    pub text: String,
+    /// The commands with which the session can go on. The text does not list
+    /// them.
     pub next: Vec<NextCommand<S>>,
 }
 
@@ -700,8 +692,7 @@ pub struct Refusal<S: Stage> {
 impl<S: Stage> fmt::Debug for Refusal<S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Refusal")
-            .field("template", &self.template)
-            .field("variables", &self.variables)
+            .field("text", &self.text)
             .field("next", &self.next)
             .finish()
     }
@@ -709,21 +700,23 @@ impl<S: Stage> fmt::Debug for Refusal<S> {
 
 impl<S: Stage> PartialEq for Refusal<S> {
     fn eq(&self, other: &Self) -> bool {
-        self.template == other.template
-            && self.variables == other.variables
-            && self.next == other.next
+        self.text == other.text && self.next == other.next
     }
 }
 
-/// The template of the refusal of a call of a step that the run's step
-/// does not offer, among the errors that every stage shares.
-/// Its variables are `stage`, `current_step`, `target` and `call`.
-/// `current_step` is the step that the run is at, and `target` is the step
-/// that the call named, which is never `start`. `call` lists each option of
-/// the call that the target accepts as `--name text`, with the text of the
-/// parsed value, in the order of the names.
-/// Its commands are those that the run offers.
-pub const CALL_NOT_OFFERED: &str = "errors/call-not-offered";
+/// The text of the refusal of a call that the run's step does not offer,
+/// which every stage shares.
+/// `current_step` is the step that the run is at. `call` is the step that
+/// the call names, which is never `start`, and after it each option of the
+/// call that this step accepts, in the order of the names, as
+/// `show --work-item b`.
+#[derive(Template)]
+#[template(path = "shared/errors/call-not-offered.md")]
+pub struct CallNotOfferedTemplate<'a> {
+    pub stage: &'a str,
+    pub current_step: &'a str,
+    pub call: &'a str,
+}
 
 // The step engine
 
@@ -1105,7 +1098,10 @@ impl<S: Stage> PartialEq for Answer<S> {
 
 /// The step that a run is at, with the commands that the run offers there,
 /// which `answer_call` holds a call against. The caller passes as `next` the
-/// commands that `content` returned for `step`.
+/// commands that `content` returned for `step` and the recorded run state,
+/// which is what the run kept after its last step. The state of a new call
+/// of `start` lacks what the run kept, so the text of `step` can panic for
+/// it.
 pub struct CurrentStep<'a, S: Stage> {
     pub step: S::Step,
     pub next: &'a [NextCommand<S>],
@@ -1135,8 +1131,8 @@ impl<S: Stage> Copy for CurrentStep<'_, S> {}
 /// or the first step after it whose guard passes. A call of a step gets
 /// that step where it is the run's own step, or where the call holds the
 /// options of a command of the run that leads to it (`call_matches`). Where
-/// there is no run, it gets the step that it names, and otherwise the
-/// refusal `CALL_NOT_OFFERED`.
+/// there is no run, it gets the step that it names, and otherwise a refusal
+/// with the text of `CallNotOfferedTemplate` and the commands of the run.
 /// Panics as `first_enabled` does, and as `check_name` does for the step
 /// of `start`.
 pub fn answer_call<S: Stage>(
@@ -1202,23 +1198,23 @@ pub fn answer_call<S: Stage>(
                 step: s,
                 arrival: Arrival::Repeat,
             }),
-            (None, Some(r)) => Err(Refusal {
-                template: CALL_NOT_OFFERED,
-                variables: BTreeMap::from([
-                    ("stage", S::NAME.to_owned()),
-                    ("current_step", S::definition(r.step).name.to_owned()),
-                    ("target", target_name(t).to_owned()),
-                    (
-                        "call",
-                        texts
-                            .iter()
-                            .map(|(name, text)| format!("--{name} {text}"))
-                            .collect::<Vec<_>>()
-                            .join(" "),
-                    ),
-                ]),
-                next: r.next.to_vec(),
-            }),
+            (None, Some(r)) => {
+                let options = texts.iter().map(|(name, text)| format!("--{name} {text}"));
+                // A call without options is the step's name alone, so the
+                // sentence of the refusal has no gap where they would stand.
+                let call_text = std::iter::once(target_name(t).to_owned())
+                    .chain(options)
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                Err(Refusal {
+                    text: render_text(&CallNotOfferedTemplate {
+                        stage: S::NAME,
+                        current_step: S::definition(r.step).name,
+                        call: &call_text,
+                    }),
+                    next: r.next.to_vec(),
+                })
+            }
         },
     }
 }

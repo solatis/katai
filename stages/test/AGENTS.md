@@ -6,16 +6,17 @@ engine a text of each form: one without a value, one with a value and one
 with a loop. Each file is the template that a type in `test_stage.rs` names
 by its path.
 
-| File                | What it holds                                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `steps/list.md`     | The text of `List`, with a loop over the work items of the run                                                                 |
-| `steps/ask.md`      | The text of `Ask`, with the work item                                                                                          |
-| `steps/work.md`     | The text of `Work`, with the work item                                                                                         |
-| `steps/preview.md`  | The text of `Preview`, with the work item                                                                                      |
-| `steps/show.md`     | The text of `Show`, with the work item                                                                                         |
-| `steps/handover.md` | The text on the handover, which `Preview` and `Show` add for a session that can be handed over to a fresh one. It has no value |
-| `steps/reply.md`    | The text of `Reply`, with the work item                                                                                        |
-| `steps/report.md`   | The text of `Report`, which has no value                                                                                       |
+| File                       | What it holds                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `steps/list.md`            | The text of `List`, with a loop over the work items of the run                                                                 |
+| `steps/ask.md`             | The text of `Ask`, with the work item                                                                                          |
+| `steps/work.md`            | The text of `Work`, with the work item                                                                                         |
+| `steps/preview.md`         | The text of `Preview`, with the work item                                                                                      |
+| `steps/show.md`            | The text of `Show`, with the work item                                                                                         |
+| `steps/handover.md`        | The text on the handover, which `Preview` and `Show` add for a session that can be handed over to a fresh one. It has no value |
+| `steps/reply.md`           | The text of `Reply`, with the work item                                                                                        |
+| `steps/report.md`          | The text of `Report`, which has no value                                                                                       |
+| `refusals/no-work-item.md` | The text of the stage's refusal of a unit without a work item, which has no value                                              |
 
 - A list is a loop in the form of `steps/list.md`: `{% for i in items %}` on
   the line below its lead-in, and `{%- endfor %}` on the line after the entry.

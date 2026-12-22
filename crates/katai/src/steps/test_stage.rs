@@ -11,8 +11,6 @@
 //! `katai serve`, is to offer it to a person who tries the steps by hand.
 //! No command reaches it until `katai step` serves a stage.
 
-use std::collections::BTreeMap;
-
 use askama::Template;
 
 use super::{
@@ -69,17 +67,10 @@ pub const CHOICES: StateKey<PerWorkItem<Choice>> = StateKey::for_run("choices");
 pub const LAST_SHOWN: StateKey<PerWorkItem<Slug>> = StateKey::for_run("last-shown");
 pub const APPROVED: StateKey<Slug> = StateKey::for_step("approved");
 
-/// The refusal of a run for a unit that has no work item for the stage,
-/// which leaves the stage nothing to work on.
-pub const NO_WORK_ITEM_REFUSAL: Refusal<TestStage> = Refusal {
-    template: "refusals/no-work-item",
-    variables: BTreeMap::new(),
-    next: Vec::new(),
-};
-
-// The templates of the steps' texts. Each struct is the template of the step
-// that it is named for, except `HandoverTemplate`, whose text `Preview` and
-// `Show` add to their own.
+// The templates of the stage's texts. Each struct is the template of the step
+// that it is named for, except two. `Preview` and `Show` add the text of
+// `HandoverTemplate` to their own, and `NoWorkItemTemplate` is the template
+// of the stage's refusal.
 
 /// The text of `List`, with the work items in landing order.
 #[derive(Template)]
@@ -125,6 +116,10 @@ pub struct ReplyTemplate<'a> {
 #[derive(Template)]
 #[template(path = "test/steps/report.md")]
 pub struct ReportTemplate;
+
+#[derive(Template)]
+#[template(path = "test/refusals/no-work-item.md")]
+pub struct NoWorkItemTemplate;
 
 /// The steps of the test stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -444,6 +439,15 @@ fn reply_definition() -> StepDefinition<TestStage> {
     )
 }
 
+/// Returns the refusal of a run for a unit that has no work item for the
+/// stage, which leaves the stage nothing to work on.
+fn no_work_item_refusal() -> Refusal<TestStage> {
+    Refusal {
+        text: render_text(&NoWorkItemTemplate),
+        next: Vec::new(),
+    }
+}
+
 impl Stage for TestStage {
     type Step = TestStep;
     type RepoState = RepoState;
@@ -547,7 +551,7 @@ impl Stage for TestStage {
 
     fn initial(cx: &Context<Self>) -> Result<TestStep, Refusal<Self>> {
         if cx.repo.work_items.is_empty() {
-            Err(NO_WORK_ITEM_REFUSAL)
+            Err(no_work_item_refusal())
         } else {
             Ok(TestStep::List)
         }
