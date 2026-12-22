@@ -52,10 +52,11 @@ impl Error for ArtifactError {
     }
 }
 
-/// Returns how an event of the time `at` names the artifact at `path`,
-/// which holds `bytes`. It names the latest copy `latest` where that copy
-/// was made from the same bytes, and else a new copy. Whether the latest
-/// copy still lies on the disk is not checked.
+/// Returns the file by which an event of the time `at` names the artifact
+/// at `path`, which holds `bytes`. That is the artifact's latest copy
+/// `latest` where the copy was made from the same bytes, and else a new
+/// copy. `latest` is `None` where the unit's last step did not name the
+/// artifact. Whether the latest copy still lies on the disk is not checked.
 fn choose_artifact_version(
     latest: Option<&FileRef>,
     path: &ArtifactPath,
@@ -94,12 +95,15 @@ pub fn collect_artifact_versions(
             path: disk_path.clone(),
             source,
         })?;
-        // The digest and the copy both come from these bytes, so an edit
+        // The comparison with the latest copy, the new copy and the digest
+        // that the append takes of it all come from these bytes, so an edit
         // during the call cannot make them disagree.
         let Some(bytes) = read_from(&disk_path, FROM_THE_START).map_err(ArtifactError::Folders)?
         else {
             // The artifact was deleted after the listing, as a file that an
-            // editor makes for a moment is. The event does not name it.
+            // editor makes for a moment is. The event does not name it, so
+            // the unit's state drops it, and an artifact that comes back
+            // gets a new copy at the next step.
             continue;
         };
         files.push(choose_artifact_version(latest.get(&path), &path, bytes, at));
