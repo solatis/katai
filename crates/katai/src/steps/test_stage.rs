@@ -67,10 +67,10 @@ pub const CHOICES: StateKey<PerWorkItem<Choice>> = StateKey::for_run("choices");
 pub const LAST_SHOWN: StateKey<PerWorkItem<Slug>> = StateKey::for_run("last-shown");
 pub const APPROVED: StateKey<Slug> = StateKey::for_step("approved");
 
-// The templates of the stage's texts. Each struct is the template of the step
-// that it is named for, except two. `Preview` and `Show` add the text of
-// `HandoverTemplate` to their own, and `NoWorkItemTemplate` is the template
-// of the stage's refusal.
+// The templates of the stage's texts. Most are named for their step, as
+// `AskTemplate` for `Ask`. `HandoverTemplate` gives a second text, which
+// `Preview` and `Show` add to their own, and `NoWorkItemTemplate` gives the
+// text of the stage's refusal.
 
 /// The text of `List`, with the work items in landing order.
 #[derive(Template)]
@@ -440,10 +440,13 @@ fn reply_definition() -> StepDefinition<TestStage> {
 }
 
 /// Returns the refusal of a run for a unit that has no work item for the
-/// stage, which leaves the stage nothing to work on.
+/// stage, which leaves the stage nothing to work on. A unit is the set of
+/// work items that a run is for.
 fn no_work_item_refusal() -> Refusal<TestStage> {
     Refusal {
         text: render_text(&NoWorkItemTemplate),
+        // The refused `start` began no run, so there is no step whose
+        // commands the session could go on with.
         next: Vec::new(),
     }
 }
