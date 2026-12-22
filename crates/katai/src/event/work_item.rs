@@ -67,7 +67,8 @@ pub struct WorkItem {
     pub status: Option<WorkItemStatus>,
 }
 
-/// Why a list of work items is refused: two of them have the slug `slug`.
+/// A list of work items is refused, because two of them have the slug
+/// `slug`.
 #[derive(Debug)]
 pub struct DuplicateWorkItem {
     pub slug: Slug,
