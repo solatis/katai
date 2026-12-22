@@ -719,9 +719,10 @@ proptest! {
         // No text of the test stage has a word of this form, so a slug that
         // a text holds came from the run.
         work_items in proptest::collection::vec("zq[0-9]{6}", 1..4),
+        current in any::<proptest::sample::Index>(),
     ) {
         let work_items: Vec<Slug> = work_items.iter().map(|i| slug_of(i)).collect();
-        let current = work_items[0].clone();
+        let current = current.get(&work_items).clone();
         let mut state = RunState::default();
         state.insert(&WORK_ITEM, current.clone());
         let repo = RepoState { work_items, selection: None };
@@ -915,12 +916,16 @@ fn refused(current_step: &str, call: &str) -> Result<Answer<TestStage>, String> 
 }
 
 // The cases of calls that the property above never sends, since it sends
-// each offered command's own call and calls with no option. The first two
+// each offered command's own call and calls with no option. The first three
 // rows send options that match no command of the step's content. The test
 // stage has no transition of a step to itself and no option that a command
 // leaves to the agent as optional, so the other rows pass `answer_call` a
 // command that the test builds.
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table holds a case per call that the property never sends"
+)]
 fn calls_are_held_against_the_run_step() {
     let repo = repo_state(&["a", "b"], None);
     let state = state_at("a", "", "");
@@ -963,6 +968,14 @@ fn calls_are_held_against_the_run_step() {
             TestStep::Show,
             call(&[("work-item", "b")]),
             refused("reply", "show --work-item b"),
+        ),
+        (
+            "a refused call with two options names both, in the order of the names",
+            TestStep::Reply,
+            content(TestStep::Reply, &cx).next,
+            TestStep::Show,
+            call(&[("work-item", "b"), ("approved", "b")]),
+            refused("reply", "show --approved b --work-item b"),
         ),
         (
             "a call that leaves out the answer that the command requires",
