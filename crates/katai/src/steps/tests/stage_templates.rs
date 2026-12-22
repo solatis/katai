@@ -164,9 +164,14 @@ proptest! {
 
         // A tag without its end takes the rest of the text, so it stands
         // last.
-        for tag in ["{{ x", "{% for i in xs", "{# a note"] {
+        let unfinished = [
+            ("a value without its end", "{{ x"),
+            ("a loop without its end", "{% for i in xs"),
+            ("a comment without its end", "{# a note"),
+        ];
+        for (name, tag) in unfinished {
             let text = format!("{before}{tag}");
-            prop_assert_eq!(first_refused_tag(&text), Some(tag));
+            prop_assert_eq!(first_refused_tag(&text), Some(tag), "{}", name);
         }
     }
 }
