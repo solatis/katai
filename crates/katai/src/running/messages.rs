@@ -41,8 +41,9 @@ pub enum AppendError {
     /// error is in the warnings of the start.
     WorkUnitDamaged { work_unit: WorkUnitKey },
     /// The server runs no tasks for the unit: its start did not load it,
-    /// and no start of a unit made it since. A folder that a failed start
-    /// of a unit left is such a unit too.
+    /// and no start of a unit made it since. A folder that a start of a
+    /// unit left when it failed before it started the unit's tasks is such
+    /// a unit too.
     UnknownWorkUnit { work_unit: WorkUnitKey },
     /// The claim of a new unit's number failed, so the unit has no log and
     /// no event. The source names the folder that could not be made or
@@ -151,17 +152,20 @@ pub struct AppendMessage<L: Folds> {
 /// A message to the unit starter: the name of the folder of the repository
 /// that gets a new unit, what the caller knows of the unit's first event,
 /// and the oneshot of its reply, the recorded first event. A message whose
-/// caller left still runs to its end, as an append does.
+/// caller left is served all the same. A message that still waits in the
+/// mailbox at the close is answered with `Stopped`, and its start makes no
+/// folder.
 pub struct StartWorkUnitMessage {
     pub repository: String,
     pub origin: Origin,
     pub reply: oneshot::Sender<Result<RecordedEvent, AppendError>>,
 }
 
-/// What a writer leaves for the user when it ends: a failed write left
-/// bytes after `synced` in the log at `path`, and the truncation of those
-/// bytes failed at the writer's last message and again at the stop, so the
-/// next start reads them.
+/// What a writer leaves for the user when it ends. A write to the log at
+/// `path` failed, and the open that truncates what the write left after
+/// `synced` failed at the writer's last message and again at the stop, so
+/// the next start reads the bytes after `synced`, where the write left
+/// any.
 #[derive(Debug)]
 pub struct TruncateFailed {
     pub path: PathBuf,
