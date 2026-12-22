@@ -398,8 +398,9 @@ proptest! {
 const MAX_HISTORY_STEPS: usize = 12;
 /// How many values a drawn row of spans has at most.
 const MAX_SPANS: usize = 4;
-/// How many steps a span covers at most. A row of the most spans is as
-/// long as the longest history.
+/// How many steps lie at most from the start of a span to the start of the
+/// next one. With this bound, every span of a row that starts at the first
+/// step starts within the longest history.
 const MAX_SPAN_STEPS: usize = MAX_HISTORY_STEPS / MAX_SPANS;
 /// The position of the first step of a history.
 const FIRST_STEP: usize = 0;
@@ -474,7 +475,7 @@ struct DrawnStep {
     /// started. The step may also come after the end of that run.
     in_second_run: bool,
     /// A step of a run that the unit does not have, which comes before this
-    /// one with a list and statuses of its own.
+    /// one with a list and statuses of its own. The state has to ignore it.
     stray: Option<StepInvoked>,
 }
 
@@ -491,7 +492,9 @@ struct DrawnHistory {
     /// The landing order, as positions in `WORK_ITEM_SLUGS`.
     order: Spans<Vec<usize>>,
     steps: Vec<DrawnStep>,
-    /// The steps that the second run starts before and ends after.
+    /// The step that the second run starts before, picked from all steps,
+    /// and the step that it ends after, picked from that step and the later
+    /// ones.
     second_run: (Index, Index),
 }
 
@@ -509,6 +512,8 @@ impl DrawnHistory {
         order
             .iter()
             .filter_map(|i| {
+                // The order names every slug, and the history may have
+                // fewer work items.
                 let w = self.work_items.get(*i)?;
                 let listing = value_at(&w.listings, step);
                 let ticket = value_at(&w.tickets, step);
@@ -527,8 +532,9 @@ impl DrawnHistory {
             .collect()
     }
 
-    /// Returns what `step` changed about the unit, as a step of the run
-    /// `run`.
+    /// Returns the event of `step` as a step of the run `run`. It carries
+    /// what the step changed about the unit, and also what it left as it
+    /// was where the drawn step repeats that.
     fn step_at(&self, step: usize, run: RunId) -> StepInvoked {
         let drawn = &self.steps[step];
         let list = |n| {
@@ -555,7 +561,9 @@ impl DrawnHistory {
     }
 
     /// Returns the events of the history in the log of the unit `u`, and
-    /// the time of the event of each step.
+    /// the time of the event of each step. The unit has two runs of one
+    /// stage, which only the id in a step's event tells apart. The first run starts before every step and does not end. The second one
+    /// starts and ends around the steps that `second_run` picks.
     fn events(&self, u: &WorkUnitKey) -> (Vec<RecordedEvent>, Vec<Timestamp>) {
         let start: Timestamp = "2026-12-08T10:41:07Z".parse().unwrap();
         let mut events: Vec<RecordedEvent> = Vec::new();
@@ -615,8 +623,9 @@ fn status_given_at<S: Copy>(spans: &Spans<S>, step: usize, repeats: bool) -> Opt
     value_at(spans, step).copied().filter(|_| starts || repeats)
 }
 
-/// Returns the status of each span that starts within the steps whose
-/// events have the times `times`, with the time of the span's first event.
+/// Returns the status of each span with the time of the step that the span
+/// starts at. `times` holds the time of each step, and a span that starts
+/// after the last step is left out.
 fn timed_statuses<S: Copy>(spans: &Spans<S>, times: &[Timestamp]) -> Vec<TimedStatus<S>> {
     spans
         .iter()
@@ -629,6 +638,9 @@ fn timed_statuses<S: Copy>(spans: &Spans<S>, times: &[Timestamp]) -> Vec<TimedSt
         .collect()
 }
 
+/// Draws a history of one or more steps. The brief and the lessons may get
+/// their first status late or, where it starts after the last step, never.
+/// A work item has a listing and the unit an order from the first step on.
 fn drawn_history() -> impl Strategy<Value = DrawnHistory> {
     // Most spans have a status, so that a work item often goes through
     // several in a row.
