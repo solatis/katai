@@ -596,7 +596,8 @@ struct AppendErrorRow {
 /// Returns the rows of the table of refused appends.
 fn append_error_rows() -> Vec<AppendErrorRow> {
     vec![
-        // The start's own warning named the unit.
+        // The server's start cannot read this log, so it starts no tasks
+        // for the unit and marks it damaged.
         AppendErrorRow {
             name: "a unit that the start found damaged",
             before: |data, u| {
