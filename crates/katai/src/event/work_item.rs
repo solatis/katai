@@ -1,5 +1,8 @@
 //! The work items of a unit and the statuses that a step earns, as the
-//! event of a step carries them.
+//! event of a step carries them. A step gives a status by being called, so
+//! the event of the step carries the status before the session does the work
+//! of that step. `doc/stages.md` says which step gives each status, and what
+//! the brief and the lessons of a unit are.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -12,11 +15,7 @@ use crate::slug::Slug;
 #[cfg(test)]
 use crate::slug::drawn_slug;
 
-/// How far a work item has come (ADR-5). A step gives a status by being
-/// called, so the event of the step carries the status before the session
-/// does the work of that step. `doc/stages.md` says which step gives each
-/// status here and in the two types below, and what the brief and the
-/// lessons of a unit are.
+/// How far a work item has come (ADR-5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WorkItemStatus {
