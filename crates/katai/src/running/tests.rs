@@ -968,10 +968,10 @@ proptest! {
 }
 
 /// The paths of the drawn artifacts, each with the extension that its kept
-/// copies below `versions/` have, in the order in which an event names them. One lies two
-/// folders deep and has a folder and a name that start with a dot, one has
-/// a dot only in its folder's name, and one lies in a folder with the name
-/// of a folder of katai.
+/// copies below `versions/` have, in the order in which an event names them.
+/// One lies two folders deep and has a folder and a name that start with a
+/// dot, one has a dot only in its folder's name, and one lies in a folder
+/// with the name of a folder of katai.
 const ARTIFACT_PATHS: [(&str, &str); 5] = [
     (".hidden/deep/.notes", ""),
     ("brief.md", ".md"),
@@ -1179,8 +1179,9 @@ proptest! {
         // 2. For each step we restart the server where the step says so,
         //    write the artifacts and the leftover of a crash, and append the
         //    step with the versions of its artifacts.
-        // 3. The names of each artifact's copies sort in the order of the
-        //    steps that made them, and every copy still has its text.
+        // 3. We check that the names of each artifact's copies sort in the
+        //    order of the steps that made them, and that every copy still
+        //    has its text.
         let tmp = TempDir::new().unwrap();
         let data = tmp.path();
         let rt = Runtime::new().unwrap();
@@ -1224,7 +1225,7 @@ proptest! {
             copies.check_and_add(s, &named, &leftovers)?;
         }
 
-        // 3. compare the order and the texts of the copies
+        // 3. check the names and the texts of the copies
         for of_artifact in copies.of_artifact.values() {
             prop_assert!(of_artifact.is_sorted(), "{:?}", of_artifact);
         }
